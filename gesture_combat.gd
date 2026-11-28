@@ -108,6 +108,21 @@ var duel_parries_landed: int = 0
 var duel_stagger_finishers: int = 0
 var last_victory_summary: Dictionary = {}
 const DUEL_RANK_BANDS: Array = [["S", 900], ["A", 650], ["B", 400], ["C", 0]]
+# --- V8 Task 4: Z-Chase vanish pursuit --------------------------------------
+# A launched rival leaves blade reach, so the answer is a 20-mana vanish onto
+# its back that buys one 1.35x follow-up. WINDUP cancels stay the counter's job
+# and a rival still inside dash range is left to the normal dash.
+var duel_vanish_pursuits: int = 0
+var pursuit_bonus_timer: float = 0.0
+var pursuit_banner_timer: float = 0.0
+const VANISH_PURSUIT_COST: float = 20.0
+const VANISH_PURSUIT_MIN_DIST: float = 4.5
+const VANISH_PURSUIT_MAX_DIST: float = 24.0
+const VANISH_PURSUIT_DAMAGE_MULT: float = 1.35
+const VANISH_PURSUIT_BONUS_TIME: float = 1.25
+const VANISH_PURSUIT_BANNER_TIME: float = 0.9
+const VANISH_PURSUIT_OFFSET: float = 2.4
+const VANISH_PURSUIT_ARENA_RADIUS: float = 46.0
 var ai_attack_cooldown: float = 1.25
 var ai_adaptation_rate: float = 0.30
 var parry_window_timer: float = 0.0
@@ -445,6 +460,10 @@ func _reset_duel_metrics() -> void:
 	duel_damage_taken = 0.0
 	duel_parries_landed = 0
 	duel_stagger_finishers = 0
+	# V8 Task 4: a fresh duel never inherits pursuits or a live damage window.
+	duel_vanish_pursuits = 0
+	pursuit_bonus_timer = 0.0
+	pursuit_banner_timer = 0.0
 	last_victory_summary = {}
 
 # Pure and deterministic: same metrics always give the same rank. Speed, clean
@@ -454,7 +473,8 @@ func compute_duel_rank() -> Dictionary:
 	var taken: float = maxf(0.0, duel_damage_taken)
 	var parries: int = maxi(0, duel_parries_landed)
 	var finishers: int = maxi(0, duel_stagger_finishers)
-	var score: int = 1000 + parries * 90 + finishers * 140 - int(round(elapsed * 20.0)) - int(round(taken * 2.0))
+	var pursuits: int = maxi(0, duel_vanish_pursuits)
+	var score: int = 1000 + parries * 90 + finishers * 140 + pursuits * 50 - int(round(elapsed * 20.0)) - int(round(taken * 2.0))
 	score = clampi(score, 0, 1600)
 	var rank: String = "C"
 	for band in DUEL_RANK_BANDS:
@@ -464,6 +484,7 @@ func compute_duel_rank() -> Dictionary:
 	return {
 		"rank": rank, "score": score, "elapsed": elapsed,
 		"damage_taken": taken, "parries": parries, "finishers": finishers,
+		"vanish_pursuits": pursuits,
 	}
 
 func _phase_speed(s: Dictionary) -> float:
@@ -695,6 +716,60 @@ func _release_right_orb(pos: Vector2) -> void:
 
 func try_vanish_counter_on_dash() -> bool:
 	return _check_active_parry_against_enemies()
+
+# V8 Task 4: dash onto a LAUNCHED rival. Returns false for everything else, so a
+# close-range dash, a WINDUP cancel and a shadow-step dodge are untouched.
+func try_vanish_pursuit() -> bool:
+	if not tune_bool("vanish_pursuit_enabled", true):
+		return false
+	if player == null or player.is_defeated:
+		return false
+	if player.state == PlayerController.MoveState.HITSTUN:
+		return false
+	if player.mana < VANISH_PURSUIT_COST:
+		return false
+	var td := primary_rival()
+	if td == null or not is_instance_valid(td) or not target_stats.has(td):
+		return false
+	var s: Dictionary = target_stats[td]
+	if int(s.get("ai_state", AIState.IDLE)) != AIState.LAUNCHED:
+		return false
+	var dist: float = player.global_position.distance_to(td.global_position)
+	if dist < VANISH_PURSUIT_MIN_DIST or dist > VANISH_PURSUIT_MAX_DIST:
+		return false
+
+	player.mana = maxf(0.0, player.mana - VANISH_PURSUIT_COST)
+	# Land behind/beside the airborne rival, never outside the arena bounds.
+	var behind: Vector3 = td.global_transform.basis.z
+	behind.y = 0.0
+	if behind.length_squared() < 0.01:
+		behind = player.global_position - td.global_position
+		behind.y = 0.0
+	behind = behind.normalized()
+	var dest: Vector3 = td.global_position + behind * VANISH_PURSUIT_OFFSET
+	dest.x = clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+	dest.z = clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+	dest.y = maxf(1.2, td.global_position.y)
+	player.global_position = dest
+	# Face the rival: the same yaw convention the lock-on camera writes.
+	var face: Vector3 = td.global_position - player.global_position
+	var flat := Vector2(face.x, face.z)
+	if flat.length_squared() > 0.01:
+		var yaw: float = rad_to_deg(atan2(-flat.x, -flat.y))
+		player.cam_rot_y = yaw
+		if player.visual_root:
+			player.visual_root.rotation.y = deg_to_rad(yaw)
+	player.trigger_air_hang(0.55)
+	player.whip_lag_timer = player.camera_whip_lag
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx("vanish")
+		player.dash_vfx.spawn_cel_smoke(player.global_position + Vector3(0.0, 1.0, 0.0), 5, Vector3.UP, 1.1)
+		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 1.6)
+	duel_vanish_pursuits += 1
+	pursuit_bonus_timer = VANISH_PURSUIT_BONUS_TIME
+	pursuit_banner_timer = VANISH_PURSUIT_BANNER_TIME
+	last_combat_action = "Z-CHASE VANISH PURSUIT!!"
+	return true
 
 func _check_active_parry_against_enemies() -> bool:
 	if not player: return false
@@ -964,6 +1039,10 @@ func _commit_strike(dir: Vector2) -> void:
 				duel_stagger_finishers += 1
 				_stagger_finisher_fx(td)
 			var dmg_out: float = float(data.get("dmg", 90.0)) * player.physical_strength * mult * tune("player_damage_mult", 1.0)
+			# V8 Task 4: the pursuit window pays once, then it is spent.
+			if pursuit_bonus_timer > 0.0:
+				dmg_out *= VANISH_PURSUIT_DAMAGE_MULT
+				pursuit_bonus_timer = 0.0
 			apply_damage(td, dmg_out, float(data.get("posture", 40.0)), fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0)
 			if staggered and float(s["hp"]) > 0.0:
 				s["posture"] = 0.0
@@ -1072,6 +1151,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 		"damage_taken": float(rank_info["damage_taken"]),
 		"parries": int(rank_info["parries"]),
 		"finishers": int(rank_info["finishers"]),
+		"vanish_pursuits": int(rank_info.get("vanish_pursuits", duel_vanish_pursuits)),
 		"unlock_note": unlock_note,
 		"best_rank": str(mastery.get("best_rank", "")),
 		"clears": int(mastery.get("clears", 0)),
@@ -1318,6 +1398,9 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 			last_combat_action = "HIT BY ENEMY! (TAP BOTH ORBS TO BREAK)"
 
 func _process(delta: float) -> void:
+	# V8 Task 4: the pursuit damage window and its callout run on the render tick.
+	if pursuit_bonus_timer > 0.0: pursuit_bonus_timer = maxf(0.0, pursuit_bonus_timer - delta)
+	if pursuit_banner_timer > 0.0: pursuit_banner_timer = maxf(0.0, pursuit_banner_timer - delta)
 	if parry_window_timer > 0.0: parry_window_timer -= delta
 	if impact_flash_timer > 0.0: impact_flash_timer -= delta
 	if impact_slash_timer > 0.0: impact_slash_timer = maxf(0.0, impact_slash_timer - delta)

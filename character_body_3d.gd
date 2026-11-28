@@ -1349,6 +1349,11 @@ func trigger_dash(dir: Vector3) -> void:
 	if dash_cd_timer > 0.0: return
 	if combat and combat.try_vanish_counter_on_dash():
 		return
+	# V8 Task 4: a dash onto a LAUNCHED rival is a Z-Chase vanish pursuit. HITSTUN
+	# already returned above and a defeated player is refused, so this never
+	# bypasses either lock; it only claims the dash when the pursuit really fires.
+	if combat and not is_defeated and combat.try_vanish_pursuit():
+		return
 	_reset_dash_visuals()
 	state = MoveState.DASH
 	dash_timer = dash_duration

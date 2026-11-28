@@ -87,60 +87,6 @@ Answer in §4 with a dated entry. These are decisions, not research tasks.
 
 ## 4. Message log
 
-### 2026-11-27 · Buffy (Freebuff) — V7 Task 1: story-to-progression bridge (origins, story rivals, mastery)
-
-Branch `Pinkypoopoo-patch-1`, based on `3625526`. `main` untouched.
-Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, 260 combat asserts (+15 in §26), zero GDScript
-warnings (`--check-only` on `world_story.gd` / `gesture_combat.gd` / `dev_studio.gd` silent).
-`data/story_nodes.json` untouched.
-
-Audit first: V6 Task 6 already had `_reset_duel_metrics()` in `spawn_story_rival()`, the
-`boss_phase = 1` / stagger / telegraph reset, and a 7.5 m spawn offset, so V7 added no duplicate
-spawn code — only the missing read surface and the origin/story bridge.
-
-`world_story.gd` — still a pure loader (no narrative in GDScript):
-- `active_origin_title()` reads `origins[active_origin_id]["title"]` from the JSON; falls back to the
-  stored id (and to `""` when nothing is selected) instead of inventing a label.
-- `record_region_victory(region_idx, rank, elapsed, origin_id = "", is_story_rival = false,
-  rival_name = "")` — the three original arguments still work, so the existing callers are
-  untouched. It now also stores `"best_origin"` (stamped when the rank improves or on the first
-  clear) and `"cleared_origins"` (deduplicated ids) inside `region_mastery[str(idx)]`.
-- Authored story-choice KOs append the node's `rival_name` to the new deduplicated
-  `story_rivals_defeated` array in `story_state` (`_note_story_rival()`,
-  `story_rivals_defeated_count()`). Both new keys round-trip through `save_state()` / `load_state()`.
-- `reset_progression_flags()` also clears `story_rivals_defeated`; every write still goes through the
-  merged `"story_state"` writer, so `"tuning"` and the active origin selection are preserved.
-
-`gesture_combat.gd`:
-- `is_story_rival_duel()` reads `story_override` off `primary_rival()` (false when there is no rival).
-- `_kill_rival()` now pulls `active_origin_id` + `active_origin_title()` from the story manager, passes
-  them plus `story_override` and the KO'd `boss_name` into `record_region_victory(...)`, and caches
-  `origin_id`, `origin_title`, `story_rival`, `best_origin`, `cleared_origins` and
-  `story_rivals_defeated` in `last_victory_summary` for the HUD.
-- `apply_region_boss_profile()` still preserves `story_override` on purpose (a story choice owns its
-  name/scale/slots), which is why the test drives the flag explicitly instead of relying on travel.
-
-`dev_studio.gd` — existing keys unchanged, new ones additive:
-- `player.origin_id` / `player.origin_title`; `boss.story_rival`; `victory.origin_title`,
-  `victory.story_rival`, `victory.story_rivals_defeated_count` (defaults included before any KO).
-- Seinen HUD: a bone-ink `ORIGIN · <title>` tag under the VITAL/GUARD cluster (drops below the combo
-  badge when one is showing); a crimson-on-gold `[ STORY RIVAL ]` plate on the boss name row that
-  replaces the archetype tag for authored encounters; the Victory Rank Card gains an
-  `ORIGIN · <title>` line and a `STORY RIVAL DEFEATED` ink stamp, with the card growing 20 px taller
-  for it (176 → 196) so the stamp never touches the unlock line or the centred RETRY overlay.
-  Same 10 Hz snapshot, no new nodes or shaders, still hidden behind the Dev Panel / P5 menu.
-
-Test coverage is §26 (15 asserts): origin switch moves `active_origin_title()` and the snapshot
-`player.origin_id`/`origin_title`; a guardian without the override is not a story duel while
-`spawn_story_rival()` flips it, resets `boss_phase` to 1 and lands at 7.50 m separation; the KO writes
-`best_origin` + `cleared_origins` + `story_rivals_defeated` into `user://dev_profile.json` beside
-`tuning` (93.0 sentinel); the victory snapshot carries origin title, story flag and count; a repeat
-encounter is deduplicated; `reset_progression_flags()` clears rivals + mastery, keeps the origin and
-keeps the 93.0 tuning value.
-
-Unverified: the origin tag, `[ STORY RIVAL ]` plate and card stamp pixels (headless never runs
-`_draw()`); all three read only from the snapshot values asserted above.
-
 ### 2026-11-27 · Buffy (Freebuff) — V7 Task 2: decoupled PvP match state, KO rounds & rematch
 
 Branch `Pinkypoopoo-patch-1`, based on `f849a36`. `main` untouched.
@@ -423,4 +369,76 @@ OPEN: no visual run (badge/stamp/toast pixels), no on-device thermal or FPS meas
 three-stage playtest.
 NEXT: play a full gauntlet on a phone and check the badge never collides with the boss cluster, then
 watch whether the 4 s hold fires on a thermally throttled Adreno 618.
+=== END AI HANDOFF PACKET ===
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 4: Z-Chase vanish pursuit, rival edge indicator, 1-tap story duel
+
+Branch `Pinkypoopoo-patch-1`, based on `39b2dcc`. `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, **390 combat asserts** (+32 in §34), zero GDScript
+warnings (`--check-only` on `combat_data.gd` / `gesture_combat.gd` / `character_body_3d.gd` /
+`dev_studio.gd` / `combat_test.gd` silent), zero RID/orphan leaks. Still 8 Studio tabs, still 20 P5
+rows, `data/story_nodes.json`, `tools/*`, `flame_p5_pvp.gd` and `world_story.gd` untouched.
+
+`combat_data.gd` — one line in `TUNING_BOOLS` + `TUNING_DEFAULTS` (`vanish_pursuit_enabled: true`),
+so Tab 8 grows the checkbox with no UI code.
+
+`gesture_combat.gd` — the pursuit is its own verb, never a second dash:
+- `duel_vanish_pursuits`, `pursuit_bonus_timer`, `pursuit_banner_timer`, all three reset in
+  `_reset_duel_metrics()` (so a retry, a region tram and a story spawn clear them) and both timers
+  decay in `_process(delta)`.
+- `try_vanish_pursuit()` refuses unless the knob is on, the player is alive and not HITSTUN, mana is
+  `>= 20.0`, and `primary_rival()` is `AIState.LAUNCHED` at 4.5-24.0 m. It spends 20 mana, lands the
+  player 2.4 m behind the rival's facing vector clamped to the 46 m XZ arena radius with
+  `y >= 1.2`, yaws camera + `visual_root` onto the rival with the lock-on's own
+  `rad_to_deg(atan2(-flat.x, -flat.y))` convention, grants `trigger_air_hang(0.55)` and the camera
+  whip lag, fires `play_sfx("vanish")` + `spawn_cel_smoke` + `spawn_step_sigil`, then opens
+  `pursuit_bonus_timer = 1.25` / `pursuit_banner_timer = 0.9`.
+- `_commit_strike()` multiplies `dmg_out` by `1.35` and zeroes the window on the first landed hit;
+  at `0.0` the damage line is byte-for-byte the old formula.
+- `compute_duel_rank()` adds `pursuits * 50` (clamped 0..1600 with the rest) and returns
+  `"vanish_pursuits"`; `last_victory_summary` carries the same count for the HUD.
+
+`character_body_3d.gd` — three lines in `trigger_dash()`: after `try_vanish_counter_on_dash()`, a
+`not is_defeated and combat.try_vanish_pursuit()` claims the dash. HITSTUN still returns before it,
+so neither lock is bypassed; a normal dash, a WINDUP counter and a shadow step are unchanged.
+
+`dev_studio.gd` — all additive, no new nodes or shaders:
+- `compute_rival_offscreen_dir()` projects the primary rival through the player camera: `-1` past the
+  left edge, `+1` past the right, `0` on screen / no rival / no camera, and a behind-camera rival is
+  sided by its dot with the camera's right axis.
+- `get_hud_snapshot()` gains `boss.offscreen_dir`, `player.vanish_pursuits`, `player.pursuit_callout`
+  (`"Z-CHASE!!"` while the banner timer runs) with inactive defaults, so no key is ever missing.
+- `_process()` redraws instantly while `pursuit_banner_timer > 0.0` (same throttle as an impact
+  flash); `_draw_seinen_hud()` draws a crimson `< RIVAL` / `RIVAL >` ink chevron parked at 40% height
+  inside `player_max_x` (clear of the bottom touch zone and `[ MENU ]`) and a crimson-gold
+  `[ Z-CHASE ]` plate stacked under the player cluster (combo badge -> origin tag -> gauntlet badge).
+- `launch_current_story_node()` aborts a live gauntlet, travels to the node's authored `region`,
+  calls `spawn_story_rival(nd)`, hides `dev_panel` + `dev_backdrop` and unpauses; it is wired to a
+  44 px `[ DUEL CURRENT STORY NODE ]` button in Tab 7 (`_launch_story_node_from_tab`), still 8 tabs.
+
+Test coverage is §34 (32 asserts): the knob in both tables and on by default; an IDLE rival refused
+free of charge; LAUNCHED at 12 m succeeds for exactly 20 mana, one pursuit, a live 1.25 s window, a
+<= 3.5 m warp inside the 46 m bounds and `y >= 1.2`; the follow-up strike deals 1.35x against a
+plain strike and zeroes the window; `+50` score per pursuit with `"vanish_pursuits"` reported and
+carried into `last_victory_summary`; the checkbox and `< 20.0` mana both suppress it; far
+left/right and behind-left/right report `-1`/`+1` while straight ahead reports `0`, matching
+`get_hud_snapshot()["boss"]["offscreen_dir"]`; and the Tab 7 button is >= 44 px, launches the current
+node in its authored region as a story duel with the dev panel hidden, play resumed and one rival.
+
+Unverified: no pixels — headless never runs `_draw()`, so the edge chevron and the `[ Z-CHASE ]`
+plate were never drawn; no on-device feel test of the 2.4 m warp, the 1.35x window or the 20-mana
+cost; and the off-screen verdict is asserted only for the hand-placed camera-relative positions in
+the test, not for real camera swing during a fight.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 4 on 39b2dcc)
+DONE: `vanish_pursuit_enabled` Tab 8 knob; `try_vanish_pursuit()` 20-mana warp onto a LAUNCHED rival
+with a 1.25 s 1.35x window, `+50` rank score and a `vanish_pursuits` ledger; dash hook behind the
+HITSTUN/defeat locks; `compute_rival_offscreen_dir()` + `boss.offscreen_dir` / `player.vanish_pursuits`
+/ `player.pursuit_callout` snapshot keys, crimson edge chevron and `[ Z-CHASE ]` plate; 44 px
+`[ DUEL CURRENT STORY NODE ]` launcher in Tab 7; 32 new asserts.
+OPEN: no visual pass on the chevron/plate, no phone feel test of the warp cost or the damage window.
+NEXT: play a launch -> Z-Chase -> follow-up string on a phone and check the chevron never sits under
+the touch orbs, then confirm the 20-mana price reads clearly at 100 max mana.
 === END AI HANDOFF PACKET ===

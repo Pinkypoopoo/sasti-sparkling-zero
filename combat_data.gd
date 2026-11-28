@@ -61,6 +61,8 @@ const TUNING_BOOLS: Dictionary = {
 	"seinen_hud_enabled": "Dark Seinen Combat HUD",
 	"sfx_enabled": "Procedural Synth SFX",
 	"thermal_guard_enabled": "Sustained Low-FPS Thermal Guard",
+	# V8 Task 4: Z-Chase vanish pursuit on a launched rival
+	"vanish_pursuit_enabled": "Z-Chase Vanish Pursuit (dash onto a launched rival)",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -81,6 +83,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"seinen_hud_enabled": true,
 	"sfx_enabled": true, "sfx_volume": 0.75,
 	"thermal_guard_enabled": true, "thermal_fps_floor": 75.0,
+	"vanish_pursuit_enabled": true,
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,

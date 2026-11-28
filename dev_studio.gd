@@ -502,6 +502,30 @@ func _cycle_region() -> void:
 func travel_to_region(idx: int) -> void:
 	_apply_region(clampi(idx, 0, REGION_NAMES.size() - 1))
 
+# V8 Task 4: one tap from Tab 7 travels to the node's authored region and starts
+# that story duel. A live gauntlet is aborted first, so the authored rival can
+# never be swapped out from under a run.
+func launch_current_story_node() -> bool:
+	if not (combat and story_mgr):
+		return false
+	var nd: Dictionary = story_mgr.get_current_node()
+	if nd.is_empty():
+		return false
+	if boss_rush_active:
+		abort_boss_rush()
+	var reg_i: int = REGION_NAMES.find(str(nd.get("region", "")))
+	if reg_i != -1:
+		travel_to_region(reg_i)
+	combat.spawn_story_rival(nd)
+	dev_panel.visible = false
+	if dev_backdrop:
+		dev_backdrop.visible = false
+	_set_paused(false)
+	return true
+
+func _launch_story_node_from_tab() -> void:
+	launch_current_story_node()
+
 # The P5 row's right-hand value: 1 tap from the menu tells the player whether a
 # tap now starts the gauntlet or ends it.
 func boss_rush_value_text() -> String:
@@ -1372,7 +1396,7 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		queue_redraw()
-	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0:
+	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0:
 		queue_redraw()
 
 func _refresh_telemetry() -> void:
@@ -1435,14 +1459,43 @@ func _sync_seinen_visibility() -> void:
 	if telemetry:
 		telemetry.visible = not _seinen_hud_active()
 
+# V8 Task 4: which edge an off-screen rival sits behind. -1 = off-screen left /
+# behind-left, +1 = right / behind-right, 0 = on screen, no rival or no camera.
+# Read-only: it projects the same rival the boss cluster already names.
+func compute_rival_offscreen_dir() -> int:
+	if not (player and combat and player.camera):
+		return 0
+	var rival: Node3D = combat.primary_rival()
+	if rival == null or not is_instance_valid(rival):
+		return 0
+	var cam: Camera3D = player.camera
+	var focus: Vector3 = rival.global_position + Vector3(0.0, 1.0, 0.0)
+	if cam.is_position_behind(focus):
+		# Behind the camera: fall back to the rival's side of the player.
+		var rel: Vector3 = rival.global_position - player.global_position
+		rel.y = 0.0
+		if rel.length_squared() < 0.01:
+			return 0
+		return 1 if rel.dot(cam.global_transform.basis.x) >= 0.0 else -1
+	var vp: Vector2 = get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return 0
+	var screen_pos: Vector2 = cam.unproject_position(focus)
+	var edge: float = 36.0
+	if screen_pos.x < -edge:
+		return -1
+	if screen_pos.x > vp.x + edge:
+		return 1
+	return 0
+
 func get_hud_snapshot() -> Dictionary:
 	var snap: Dictionary = {
 		"visible": _seinen_hud_active(),
-		"player": {"hp_ratio": 0.0, "posture_ratio": 0.0, "combo": 0, "origin_id": "", "origin_title": ""},
+		"player": {"hp_ratio": 0.0, "posture_ratio": 0.0, "combo": 0, "origin_id": "", "origin_title": "", "vanish_pursuits": 0, "pursuit_callout": ""},
 		"boss": {
 			"name": "", "phase": 1, "archetype": "", "hp_ratio": 0.0,
 			"posture_ratio": 0.0, "telegraph_kind": "NONE", "staggered": false, "present": false,
-			"story_rival": false,
+			"story_rival": false, "offscreen_dir": 0,
 		},
 		"world": {"region_title": "", "gate_status": "", "gate_dwell_ratio": 0.0},
 		"victory": {
@@ -1494,6 +1547,8 @@ func get_hud_snapshot() -> Dictionary:
 		"combo": combat.combo_hits,
 		"origin_id": str(story_mgr.active_origin_id) if story_mgr != null else "",
 		"origin_title": str(story_mgr.call("active_origin_title")) if (story_mgr != null and story_mgr.has_method("active_origin_title")) else "",
+		"vanish_pursuits": int(combat.duel_vanish_pursuits),
+		"pursuit_callout": "Z-CHASE!!" if float(combat.pursuit_banner_timer) > 0.0 else "",
 	}
 	snap["thermal_status"] = str(player.thermal_status) if float(player.thermal_status_timer) > 0.0 else ""
 	var rival: Node3D = combat.primary_rival()
@@ -1507,6 +1562,7 @@ func get_hud_snapshot() -> Dictionary:
 		"staggered": combat.is_boss_staggered(),
 		"present": rival != null,
 		"story_rival": combat.is_story_rival_duel() if combat.has_method("is_story_rival_duel") else false,
+		"offscreen_dir": compute_rival_offscreen_dir(),
 	}
 	var ri: int = clampi(int(region_idx), 0, REGION_NAMES.size() - 1)
 	var titles: Array = player.SHORTCUT_REGION_BANNERS
@@ -1612,6 +1668,19 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(px, g_y), Vector2(g_w, 26.0), SEINEN_INK_CRIMSON)
 		draw_string(font, Vector2(px, g_y + 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_w, 14, SEINEN_INK_BONE)
 
+	# --- V8 Task 4: [ Z-CHASE ] ink pill, tucked under the player cluster ----
+	if not str(pstat.get("pursuit_callout", "")).is_empty():
+		var zc_y: float = py + 40.0
+		if combo > 1:
+			zc_y = py + 70.0
+		if not origin_title.is_empty():
+			zc_y += 22.0
+		if bool(br["active"]):
+			zc_y += 30.0
+		var zc_w: float = minf(150.0, vp.x * 0.24)
+		_draw_ink_panel(Vector2(px, zc_y), Vector2(zc_w, 24.0), SEINEN_INK_CRIMSON)
+		draw_string(font, Vector2(px, zc_y + 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_w, 13, SEINEN_INK_GOLD)
+
 	# --- Boss cluster (top-centre, always left of [ MENU ]) ------------------
 	var bstat: Dictionary = snap["boss"]
 	var bw: float = minf(440.0, vp.x * 0.42)
@@ -1686,6 +1755,22 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var cx: float = clampf(vp.x * 0.5 - cw * 0.5, margin, maxf(margin, player_max_x - cw))
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
 		draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
+
+	# --- V8 Task 4: off-screen rival edge chevron ---------------------------
+	# Crimson, one per side, parked clear of the bottom touch zone and [ MENU ].
+	var os_dir: int = int(bstat.get("offscreen_dir", 0))
+	if os_dir != 0:
+		var chev_w: float = 116.0
+		var chev_h: float = 26.0
+		var chev_y: float = clampf(vp.y * 0.40, 150.0, maxf(150.0, vp.y - 260.0))
+		var chev_x: float = margin if os_dir < 0 else maxf(margin, player_max_x - chev_w)
+		_draw_ink_panel(Vector2(chev_x, chev_y), Vector2(chev_w, chev_h), SEINEN_INK_CRIMSON)
+		if os_dir < 0:
+			draw_colored_polygon(PackedVector2Array([Vector2(chev_x - 12.0, chev_y + chev_h * 0.5), Vector2(chev_x + 2.0, chev_y + 2.0), Vector2(chev_x + 2.0, chev_y + chev_h - 2.0)]), SEINEN_INK_CRIMSON)
+			draw_string(font, Vector2(chev_x, chev_y + 18.0), "< RIVAL", HORIZONTAL_ALIGNMENT_CENTER, chev_w, 12, SEINEN_INK_BONE)
+		else:
+			draw_colored_polygon(PackedVector2Array([Vector2(chev_x + chev_w + 12.0, chev_y + chev_h * 0.5), Vector2(chev_x + chev_w - 2.0, chev_y + 2.0), Vector2(chev_x + chev_w - 2.0, chev_y + chev_h - 2.0)]), SEINEN_INK_CRIMSON)
+			draw_string(font, Vector2(chev_x, chev_y + 18.0), "RIVAL >", HORIZONTAL_ALIGNMENT_CENTER, chev_w, 12, SEINEN_INK_BONE)
 
 	# --- Shortcut dwell bar, above the bottom touch zone --------------------
 	var dwell: float = float(snap["world"]["gate_dwell_ratio"])
@@ -1900,6 +1985,14 @@ func _build_tab_world_map() -> void:
 	rush_note.text = "3 regional guardians back to back. Each cleared stage pays +35% max HP."
 	rush_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(rush_note)
+
+	# V8 Task 4: one tap unlocks the authored node's arena and starts its duel.
+	var story_duel_btn := Button.new()
+	story_duel_btn.text = "[ DUEL CURRENT STORY NODE ]"
+	story_duel_btn.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+	story_duel_btn.focus_mode = Control.FOCUS_NONE
+	story_duel_btn.pressed.connect(_launch_story_node_from_tab)
+	vb.add_child(story_duel_btn)
 
 	var orig_lbl := Label.new()
 	orig_lbl.text = "— 1. CHOOSE STARTING CHARACTER ORIGIN (INTERTWINED PATHS) —"
