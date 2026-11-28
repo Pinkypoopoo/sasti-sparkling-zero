@@ -439,7 +439,7 @@
 				"Slot_Weapon_": "VEIL"
 			},
 			"rival_scale": 1.14,
-			"rival_hp": 148.0,
+			"rival_hp": 2450.0,
 			"rival_taunt": "The relic was sealed with better men than you.",
 			"is_boss_node": true,
 			"desc": "The reliquary door is a jaw of blackened silver. Behind it the Ashen Cardinal stands in a robe of fused prayer cards, relic chain wound twice around one fist, and does not raise his eyes until the door shuts.",
@@ -506,7 +506,7 @@
 				"Slot_Weapon_": "HERO"
 			},
 			"rival_scale": 1.2,
-			"rival_hp": 172.0,
+			"rival_hp": 2750.0,
 			"rival_taunt": "The structure closed its gate on your kind already.",
 			"is_boss_node": true,
 			"desc": "The gateway iris is three metres of wet concrete and dead cable. Safeguard Prime unfolds from the housing with a cutting bar welded where an arm should end, and the corridor lights die in sequence behind it.",
@@ -573,7 +573,7 @@
 				"Slot_Weapon_": "HERO"
 			},
 			"rival_scale": 1.24,
-			"rival_hp": 190.0,
+			"rival_hp": 3100.0,
 			"rival_taunt": "Sit. The throne eats the ones who wait.",
 			"is_boss_node": true,
 			"desc": "The throne is a slab of obsidian split down the middle, water running off its lip into the shallows. The Vigil stands where the sovereign should be, veil pinned with brass nails, and steps down without a word.",

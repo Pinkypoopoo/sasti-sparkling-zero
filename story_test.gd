@@ -598,11 +598,15 @@ func _check_climax_arcs() -> void:
 	if total < 16:
 		failures.append("the story graph has %d node(s), expected at least 16" % total)
 	var boss_by_region: Dictionary = {}
+	var boss_min_hp: Dictionary = {}
+	var normal_max_hp: Dictionary = {}
 	var boss_total := 0
 	var taunt_count := 0
 	for node_key in mgr.story_nodes.keys():
 		var authored: Dictionary = mgr.story_nodes[node_key]
 		var node_id := str(node_key)
+		var region := str(authored.get("region", ""))
+		var rival_hp := float(authored.get("rival_hp", 0.0))
 		if authored.has("rival_taunt"):
 			taunt_count += 1
 			var taunt := str(authored.get("rival_taunt", ""))
@@ -611,13 +615,13 @@ func _check_climax_arcs() -> void:
 			if taunt.length() > 80:
 				failures.append("node '%s' rival_taunt is %d chars (limit 80)" % [node_id, taunt.length()])
 		if not bool(authored.get("is_boss_node", false)):
+			normal_max_hp[region] = maxf(float(normal_max_hp.get(region, 0.0)), rival_hp)
 			continue
 		boss_total += 1
-		var region := str(authored.get("region", ""))
 		boss_by_region[region] = int(boss_by_region.get(region, 0)) + 1
-		var rival_hp := float(authored.get("rival_hp", 0.0))
-		if rival_hp < 145.0 or rival_hp > 190.0:
-			failures.append("apex boss '%s' rival_hp %.1f is outside the authored 145-190 band" % [node_id, rival_hp])
+		boss_min_hp[region] = minf(float(boss_min_hp.get(region, 1000000.0)), rival_hp)
+		if rival_hp < 2200.0 or rival_hp > 3500.0:
+			failures.append("apex boss '%s' rival_hp %.1f is outside the authored 2200-3500 band" % [node_id, rival_hp])
 		var rival_scale := float(authored.get("rival_scale", 0.0))
 		if rival_scale < 1.12 or rival_scale > 1.25:
 			failures.append("apex boss '%s' rival_scale %.2f is outside 1.12-1.25" % [node_id, rival_scale])
@@ -628,6 +632,12 @@ func _check_climax_arcs() -> void:
 			failures.append("region %s has no is_boss_node apex encounter" % region_name)
 	if taunt_count < 6:
 		failures.append("only %d node(s) carry a rival_taunt, expected the authored climax arcs" % taunt_count)
+	# V8 Task 9B: an apex climax must out-tank every normal encounter of its region.
+	for region_key in boss_min_hp.keys():
+		var boss_floor := float(boss_min_hp[region_key])
+		var normal_ceiling := float(normal_max_hp.get(region_key, 0.0))
+		if boss_floor <= normal_ceiling:
+			failures.append("region '%s' apex rival_hp %.1f is not above every non-boss rival_hp %.1f" % [str(region_key), boss_floor, normal_ceiling])
 
 	# Every origin must be able to reach an apex climax, and the full graph must be
 	# reachable from the four roots with zero orphans.
@@ -751,6 +761,94 @@ func _check_climax_arcs() -> void:
 	for key in ["visited_count", "total_nodes", "rivals_defeated_count", "regions_cleared", "completion_pct", "current_region_name"]:
 		if not summary_after.has(key):
 			failures.append("get_story_progress_summary() dropped the existing '%s' key" % key)
+
+	# --- V8 Task 9B: origin campaign overview --------------------------------
+	var overview: Array = mgr.get_origin_campaign_overview()
+	if overview.size() != 4:
+		failures.append("get_origin_campaign_overview() expected 4 origin entries, got %d" % overview.size())
+	var seen_origins: Dictionary = {}
+	for entry in overview:
+		if typeof(entry) != TYPE_DICTIONARY:
+			failures.append("get_origin_campaign_overview() returned a non-dictionary entry")
+			continue
+		var origin_entry: Dictionary = entry
+		var origin_id := str(origin_entry.get("origin_id", ""))
+		if seen_origins.has(origin_id):
+			failures.append("get_origin_campaign_overview() listed origin '%s' twice" % origin_id)
+		seen_origins[origin_id] = true
+		if not mgr.origins.has(origin_id):
+			failures.append("get_origin_campaign_overview() invented origin '%s'" % origin_id)
+			continue
+		var authored_origin: Dictionary = mgr.origins[origin_id]
+		if str(origin_entry.get("title", "")) != str(authored_origin.get("title", "")):
+			failures.append("origin '%s' overview title does not match the authored title" % origin_id)
+		if str(origin_entry.get("start_node", "")) != str(authored_origin.get("start_node", "")):
+			failures.append("origin '%s' overview start_node does not match the authored start_node" % origin_id)
+		if str(origin_entry.get("start_region_name", "")).is_empty():
+			failures.append("origin '%s' overview has no start_region_name" % origin_id)
+		if typeof(origin_entry.get("start_region", null)) != TYPE_INT:
+			failures.append("origin '%s' overview start_region is not an int" % origin_id)
+		if typeof(origin_entry.get("boss_nodes_reachable", null)) != TYPE_INT:
+			failures.append("origin '%s' overview boss_nodes_reachable is not an int" % origin_id)
+		if int(origin_entry.get("boss_nodes_reachable", 0)) < 1:
+			failures.append("origin '%s' overview reaches no apex boss" % origin_id)
+		if bool(origin_entry.get("is_active", false)) != (origin_id == mgr.active_origin_id):
+			failures.append("origin '%s' overview is_active flag is wrong" % origin_id)
+	for origin_expected in ["Profile_1", "Profile_2", "Profile_3", "Profile_4"]:
+		if not seen_origins.has(origin_expected):
+			failures.append("get_origin_campaign_overview() skipped '%s'" % origin_expected)
+
+	# The active flag tracks a real origin switch, and nothing else moves.
+	mgr.select_origin("Profile_3")
+	if str(mgr.active_origin_id) != "Profile_3":
+		failures.append("select_origin() did not adopt Profile_3 for the overview check")
+	var switched: Array = mgr.get_origin_campaign_overview()
+	var active_count := 0
+	for entry in switched:
+		var switched_entry: Dictionary = entry
+		var switched_active := bool(switched_entry.get("is_active", false))
+		if switched_active:
+			active_count += 1
+		if switched_active != (str(switched_entry.get("origin_id", "")) == "Profile_3"):
+			failures.append("the origin overview did not move the active flag to Profile_3")
+		if int(switched_entry.get("boss_nodes_reachable", 0)) < 1:
+			failures.append("origin '%s' lost its reachable apex boss after a switch" % str(switched_entry.get("origin_id", "")))
+	if active_count != 1:
+		failures.append("the origin overview reports %d active origins, expected exactly 1" % active_count)
+
+	# --- V8 Task 9B: next recommended node -----------------------------------
+	mgr.select_origin("Profile_1")
+	var recommendation: Dictionary = mgr.get_next_recommended_node()
+	var recommended_id := str(recommendation.get("id", ""))
+	if recommended_id.is_empty():
+		failures.append("get_next_recommended_node() returned {} while rivals remain")
+	elif not mgr.node_exists(recommended_id):
+		failures.append("get_next_recommended_node() returned unknown node '%s'" % recommended_id)
+	elif bool(recommendation.get("defeated", true)):
+		failures.append("get_next_recommended_node() recommended an already defeated rival")
+	for key in ["id", "region", "region_name", "rival_name", "rival_hp", "rival_taunt", "is_boss_node", "visited", "defeated"]:
+		if not recommendation.has(key):
+			failures.append("get_next_recommended_node() is missing the brief field '%s'" % key)
+	# Defeating the recommended rival must move the recommendation forward.
+	var first_recommended := recommended_id
+	mgr.record_region_victory(0, "S", 15.0, "Profile_1", true, str(recommendation.get("rival_name", "")))
+	var moved: Dictionary = mgr.get_next_recommended_node()
+	if str(moved.get("id", "")) == first_recommended:
+		failures.append("get_next_recommended_node() kept recommending defeated node '%s'" % first_recommended)
+	if str(moved.get("id", "")).is_empty():
+		failures.append("get_next_recommended_node() emptied out before every rival was defeated")
+	if bool(moved.get("defeated", true)):
+		failures.append("get_next_recommended_node() recommended a defeated rival after an update")
+	# With every authored rival defeated the recommendation must collapse to {}.
+	for remaining_entry in mgr.list_undefeated_story_rivals():
+		var remaining_name := str((remaining_entry as Dictionary).get("rival_name", ""))
+		if not remaining_name.is_empty():
+			mgr.story_rivals_defeated.append(remaining_name)
+	if not mgr.list_undefeated_story_rivals().is_empty():
+		failures.append("the gate could not mark every story rival as defeated")
+	var exhausted: Dictionary = mgr.get_next_recommended_node()
+	if not exhausted.is_empty():
+		failures.append("get_next_recommended_node() still recommends something with every rival defeated")
 	_drop_manager(mgr)
 	_restore_profile(backup)
 

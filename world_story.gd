@@ -718,6 +718,113 @@ func _region_label(region: String) -> String:
 		return REGION_LABELS[idx]
 	return region
 
+# --- V8 Task 9B: campaign navigation -----------------------------------------
+# One entry per origin, sorted by id so the Tab 7 roster is deterministic. The
+# reachable-boss count walks the same choice graph the campaign walks, so it can
+# never advertise a climax the player cannot path to.
+func get_origin_campaign_overview() -> Array:
+	var overview: Array = []
+	var origin_keys: Array = origins.keys()
+	origin_keys.sort()
+	for origin_key in origin_keys:
+		var entry = origins[origin_key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var authored: Dictionary = entry
+		var origin_id := str(origin_key)
+		var start_node := _as_string(authored.get("start_node", ""))
+		var authored_region := ""
+		if typeof(story_nodes.get(start_node, null)) == TYPE_DICTIONARY:
+			authored_region = _as_string((story_nodes[start_node] as Dictionary).get("region", ""))
+		var region_index := REGION_ORDER.find(authored_region)
+		if region_index < 0:
+			region_index = 0
+		overview.append({
+			"origin_id": origin_id,
+			"title": _as_string(authored.get("title", origin_id)),
+			"start_node": start_node,
+			"start_region": region_index,
+			"start_region_name": _region_label(REGION_ORDER[region_index]),
+			"boss_nodes_reachable": _count_reachable_boss_nodes(start_node),
+			"is_active": origin_id == active_origin_id,
+		})
+	return overview
+
+# V8 Task 9B recommendation order:
+#   1. an outgoing choice that is unvisited and still has an undefeated rival,
+#   2. an outgoing choice already visited but still undefeated,
+#   3. an outgoing undefeated apex boss,
+#   4. the first undefeated rival anywhere in the graph,
+#   5. {} once every authored story rival has been defeated.
+func get_next_recommended_node() -> Dictionary:
+	var choice_targets: Array[String] = []
+	var raw_choices = get_current_node().get("choices", [])
+	if typeof(raw_choices) == TYPE_ARRAY:
+		for choice in raw_choices:
+			if typeof(choice) != TYPE_DICTIONARY:
+				continue
+			var target_id := _as_string((choice as Dictionary).get("next", ""))
+			if target_id.is_empty() or not story_nodes.has(target_id) or choice_targets.has(target_id):
+				continue
+			choice_targets.append(target_id)
+	var fresh_target := ""
+	var revisited_target := ""
+	var boss_target := ""
+	for target_id in choice_targets:
+		var brief := get_node_brief(target_id)
+		if bool(brief.get("defeated", false)):
+			continue
+		if bool(brief.get("is_boss_node", false)):
+			if boss_target.is_empty():
+				boss_target = target_id
+		elif bool(brief.get("visited", false)):
+			if revisited_target.is_empty():
+				revisited_target = target_id
+		elif fresh_target.is_empty():
+			fresh_target = target_id
+	if not fresh_target.is_empty():
+		return get_node_brief(fresh_target)
+	if not revisited_target.is_empty():
+		return get_node_brief(revisited_target)
+	if not boss_target.is_empty():
+		return get_node_brief(boss_target)
+	var remaining: Array = list_undefeated_story_rivals()
+	if remaining.is_empty():
+		return {}
+	return get_node_brief(_as_string((remaining[0] as Dictionary).get("node_id", "")))
+
+func _count_reachable_boss_nodes(start_node_id: String) -> int:
+	var count := 0
+	for node_id in _reachable_node_ids(start_node_id).keys():
+		var node = story_nodes.get(node_id, null)
+		if typeof(node) == TYPE_DICTIONARY and bool((node as Dictionary).get("is_boss_node", false)):
+			count += 1
+	return count
+
+func _reachable_node_ids(start_node_id: String) -> Dictionary:
+	var reached: Dictionary = {}
+	if start_node_id.is_empty() or not story_nodes.has(start_node_id):
+		return reached
+	reached[start_node_id] = true
+	var frontier: Array[String] = [start_node_id]
+	while not frontier.is_empty():
+		var current_id: String = frontier.pop_front()
+		var node = story_nodes.get(current_id, null)
+		if typeof(node) != TYPE_DICTIONARY:
+			continue
+		var raw_choices = (node as Dictionary).get("choices", [])
+		if typeof(raw_choices) != TYPE_ARRAY:
+			continue
+		for choice in raw_choices:
+			if typeof(choice) != TYPE_DICTIONARY:
+				continue
+			var next_id := _as_string((choice as Dictionary).get("next", ""))
+			if next_id.is_empty() or reached.has(next_id) or not story_nodes.has(next_id):
+				continue
+			reached[next_id] = true
+			frontier.append(next_id)
+	return reached
+
 # --- Persistence (shares user://dev_profile.json with CombatData) -------------
 func save_state() -> void:
 	if not schema_ok:
