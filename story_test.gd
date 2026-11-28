@@ -9,6 +9,9 @@ const STORY_PATH := "res://data/story_nodes.json"
 const PROFILE_PATH := "user://dev_profile.json"
 
 var failures: Array[String] = []
+# V8 Task 7: every world_story.gd instance the test instantiates is tracked so
+# the gate can prove none of them survives to quit(0) as an orphan node.
+var open_managers: Array = []
 
 func _initialize() -> void:
 	var raw := FileAccess.get_file_as_string(STORY_PATH)
@@ -23,6 +26,10 @@ func _initialize() -> void:
 		return
 	_validate(parsed)
 	_check_merged_save()
+	_check_profile_corruption()
+	_check_progress_summary()
+	_check_region_teardown()
+	_report_leaked_managers()
 	if failures.is_empty():
 		print("STORY_SCHEMA_PASS")
 		quit(0)
@@ -216,3 +223,296 @@ func _check_merged_save() -> void:
 			rf.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PROFILE_PATH))
+
+# --- V8 Task 7: save-file corruption resilience ------------------------------
+# A truncated, hand-edited or half-written profile must never crash the loader
+# and must never cost the player the sibling "tuning" block.
+func _check_profile_corruption() -> void:
+	var backup := _backup_profile()
+
+	# 1. Truncated JSON (a save interrupted mid-write).
+	_write_profile("{\"tuning\": {\"enemy_damage\": 61.0}, \"story_state\": {")
+	var truncated = _new_manager()
+	if truncated != null:
+		if not truncated.story_flags.is_empty():
+			failures.append("a truncated profile leaked entries into story_flags")
+		if (truncated.get_current_node() as Dictionary).is_empty():
+			failures.append("a truncated profile left get_current_node() without a valid node")
+		truncated.save_state()
+		var healed = JSON.parse_string(FileAccess.get_file_as_string(PROFILE_PATH))
+		if typeof(healed) != TYPE_DICTIONARY or not (healed as Dictionary).has("story_state"):
+			failures.append("a save after a truncated profile did not rewrite 'story_state'")
+		_drop_manager(truncated)
+
+	# 2. Well-formed JSON with wrong-typed story_state fields.
+	_write_profile(JSON.stringify({
+		"tuning": {"enemy_damage": 42.0, "master_volume": 0.5},
+		"story_state": {
+			"schema_version": 1,
+			"active_origin_id": 7,
+			"current_node_id": "node_removed_by_author",
+			"story_flags": "not-a-dictionary",
+			"region_mastery": 12,
+			"story_rivals_defeated": "not-an-array",
+			"boss_rush": [],
+			"completed_nodes": {"not": "an-array"},
+			"visited_nodes": "not-an-array",
+			"unlocks": 3,
+		},
+		"hand_written_key": 11,
+	}))
+	var typed = _new_manager()
+	if typed != null:
+		if typeof(typed.story_flags) != TYPE_DICTIONARY:
+			failures.append("a wrong-typed story_flags did not degrade to an empty Dictionary")
+		if typeof(typed.region_mastery) != TYPE_DICTIONARY:
+			failures.append("a wrong-typed region_mastery did not degrade to an empty Dictionary")
+		if not typed.story_rivals_defeated.is_empty():
+			failures.append("a wrong-typed story_rivals_defeated leaked entries into the rival list")
+		if not typed.boss_rush_mastery.is_empty():
+			failures.append("a wrong-typed boss_rush leaked entries into the gauntlet record")
+		var origin_zero := ""
+		var origin_zero_start := ""
+		if not typed.origins.is_empty():
+			origin_zero = str(typed.origins.keys()[0])
+			origin_zero_start = str((typed.origins[origin_zero] as Dictionary).get("start_node", ""))
+		if typed.current_node_id != origin_zero_start:
+			failures.append("an unknown current_node did not recover to origin 0's start_node (got '%s')" % typed.current_node_id)
+		if (typed.get_current_node() as Dictionary).is_empty():
+			failures.append("the recovered current_node is not a valid node")
+		typed.save_state()
+		var typed_doc = JSON.parse_string(FileAccess.get_file_as_string(PROFILE_PATH))
+		var typed_root: Dictionary = typed_doc if typeof(typed_doc) == TYPE_DICTIONARY else {}
+		var typed_tuning = typed_root.get("tuning", null)
+		if typeof(typed_tuning) != TYPE_DICTIONARY:
+			failures.append("a malformed story_state erased the sibling 'tuning' block")
+		else:
+			if not is_equal_approx(float((typed_tuning as Dictionary).get("enemy_damage", 0.0)), 42.0):
+				failures.append("a malformed story_state mangled tuning.enemy_damage")
+			if not is_equal_approx(float((typed_tuning as Dictionary).get("master_volume", 0.0)), 0.5):
+				failures.append("a malformed story_state mangled tuning.master_volume")
+		if int(typed_root.get("hand_written_key", 0)) != 11:
+			failures.append("a story save dropped an unknown top-level profile key")
+		_drop_manager(typed)
+
+	# 3. A valid origin whose saved node id no longer exists in story_nodes.json.
+	_write_profile(JSON.stringify({
+		"tuning": {"enemy_damage": 91.0},
+		"story_state": {
+			"schema_version": 1,
+			"active_origin_id": "Profile_4",
+			"current_node_id": "node_deleted_by_author",
+		},
+	}))
+	var recovered = _new_manager()
+	if recovered != null:
+		var want_node := str((recovered.origins["Profile_4"] as Dictionary).get("start_node", ""))
+		if recovered.active_origin_id != "Profile_4":
+			failures.append("a valid saved active_origin_id was not restored")
+		if recovered.current_node_id != want_node:
+			failures.append("an unknown current_node did not recover to Profile_4's start_node")
+		recovered.save_state()
+		var rec_doc = JSON.parse_string(FileAccess.get_file_as_string(PROFILE_PATH))
+		var rec_root: Dictionary = rec_doc if typeof(rec_doc) == TYPE_DICTIONARY else {}
+		var rec_state = rec_root.get("story_state", null)
+		if typeof(rec_state) != TYPE_DICTIONARY:
+			failures.append("the recovered profile lost its story_state")
+		elif str((rec_state as Dictionary).get("current_node_id", "")) != want_node:
+			failures.append("the recovered current_node was not persisted")
+		var rec_tuning = rec_root.get("tuning", null)
+		if typeof(rec_tuning) != TYPE_DICTIONARY:
+			failures.append("node recovery erased the sibling tuning keys")
+		elif not is_equal_approx(float((rec_tuning as Dictionary).get("enemy_damage", 0.0)), 91.0):
+			failures.append("node recovery mangled the sibling tuning keys")
+		_drop_manager(recovered)
+
+	_restore_profile(backup)
+
+# --- V8 Task 7: deduplicated campaign progress telemetry ---------------------
+func _check_progress_summary() -> void:
+	var backup := _backup_profile()
+	_write_profile(JSON.stringify({"tuning": {"enemy_damage": 55.0}}))
+	var mgr = _new_manager()
+	if mgr == null:
+		_restore_profile(backup)
+		return
+	var total := int(mgr.story_nodes.size())
+	var fresh: Dictionary = mgr.get_story_progress_summary()
+	_expect_summary(fresh, "a fresh profile")
+	if int(fresh.get("total_nodes", -1)) != total:
+		failures.append("get_story_progress_summary().total_nodes = %d, expected %d" % [int(fresh.get("total_nodes", -1)), total])
+	if int(fresh.get("visited_count", -1)) != 1:
+		failures.append("the start node is not the first visited entry (visited_count = %d)" % int(fresh.get("visited_count", -1)))
+	if int(fresh.get("rivals_defeated_count", -1)) != 0 or int(fresh.get("regions_cleared", -1)) != 0:
+		failures.append("a fresh profile reports rivals/regions as already cleared")
+	if str(fresh.get("current_region_name", "")) != str(mgr.get_current_node().get("region", "")):
+		failures.append("current_region_name does not match the current node's authored region")
+
+	# A choice records exactly one new node ...
+	mgr.make_choice(0)
+	var after_choice: Dictionary = mgr.get_story_progress_summary()
+	if int(after_choice.get("visited_count", -1)) != mini(2, total):
+		failures.append("a choice did not add exactly one visited node (visited_count = %d)" % int(after_choice.get("visited_count", -1)))
+	# ... and re-entering an already visited node never duplicates it.
+	mgr.select_origin("Profile_2")
+	var after_origin: Dictionary = mgr.get_story_progress_summary()
+	if int(after_origin.get("visited_count", -1)) != int(after_choice.get("visited_count", -1)):
+		failures.append("re-entering a visited node duplicated visited_nodes")
+	var seen: Dictionary = {}
+	for v in mgr.visited_nodes:
+		if seen.has(str(v)):
+			failures.append("visited_nodes stored '%s' twice" % str(v))
+		seen[str(v)] = true
+
+	# Full graph coverage plus all three clears reads 100%.
+	for node_key in mgr.story_nodes.keys():
+		if not mgr.visited_nodes.has(str(node_key)):
+			mgr.visited_nodes.append(str(node_key))
+	for clear_flag in mgr.REGION_CLEAR_FLAGS:
+		mgr.story_flags[clear_flag] = true
+	var full: Dictionary = mgr.get_story_progress_summary()
+	_expect_summary(full, "a fully explored profile")
+	if int(full.get("visited_count", -1)) != total:
+		failures.append("visited_count = %d, expected every one of the %d authored nodes" % [int(full.get("visited_count", -1)), total])
+	if int(full.get("regions_cleared", -1)) != 3:
+		failures.append("regions_cleared = %d, expected 3" % int(full.get("regions_cleared", -1)))
+	if int(full.get("completion_pct", -1)) != 100:
+		failures.append("full coverage + 3 clears reads %d%%, expected 100" % int(full.get("completion_pct", -1)))
+
+	# An untouched campaign reads 0% and is never negative or over 100.
+	mgr.visited_nodes.clear()
+	for clear_flag in mgr.REGION_CLEAR_FLAGS:
+		mgr.story_flags.erase(clear_flag)
+	var untouched: Dictionary = mgr.get_story_progress_summary()
+	_expect_summary(untouched, "an untouched profile")
+	if int(untouched.get("completion_pct", -1)) != 0:
+		failures.append("an untouched profile reads %d%%, expected 0" % int(untouched.get("completion_pct", -1)))
+
+	# The trail persists through the merged writer beside "tuning".
+	mgr.visited_nodes.append(mgr.current_node_id)
+	mgr.save_state()
+	var saved_doc = JSON.parse_string(FileAccess.get_file_as_string(PROFILE_PATH))
+	var saved_root: Dictionary = saved_doc if typeof(saved_doc) == TYPE_DICTIONARY else {}
+	var saved_visited: Array = []
+	var saved_state = saved_root.get("story_state", null)
+	if typeof(saved_state) == TYPE_DICTIONARY:
+		var raw_visited = (saved_state as Dictionary).get("visited_nodes", null)
+		if typeof(raw_visited) == TYPE_ARRAY:
+			saved_visited = raw_visited
+	if not saved_visited.has(mgr.current_node_id):
+		failures.append("visited_nodes was not persisted inside story_state")
+	if typeof(saved_root.get("tuning", null)) != TYPE_DICTIONARY:
+		failures.append("the progress save erased the sibling tuning block")
+
+	# Authored story rivals stay deduplicated while the summary counts them.
+	mgr.record_region_victory(0, "A", 12.0, "Profile_1", true, "INQUISITOR VANGUARD")
+	mgr.record_region_victory(0, "S", 9.0, "Profile_1", true, "INQUISITOR VANGUARD")
+	if mgr.story_rivals_defeated_count() != 1:
+		failures.append("a repeated story-rival clear was not deduplicated (count = %d)" % mgr.story_rivals_defeated_count())
+	var rivals_summary: Dictionary = mgr.get_story_progress_summary()
+	if int(rivals_summary.get("rivals_defeated_count", -1)) != 1:
+		failures.append("get_story_progress_summary() does not report the defeated story rival")
+	_expect_summary(rivals_summary, "a cleared region")
+	_drop_manager(mgr)
+	_restore_profile(backup)
+
+# --- V8 Task 7: region teardown hygiene --------------------------------------
+# Repeated 0 -> 1 -> 2 -> 0 switching must free the previous region's children so
+# no orphan node, RID or collision body survives, while the manager itself never
+# parents arena geometry inside the 12 m ring or past the 46 m perimeter.
+func _check_region_teardown() -> void:
+	var backup := _backup_profile()
+	_write_profile(JSON.stringify({"tuning": {"enemy_damage": 44.0}}))
+	var mgr = _new_manager()
+	if mgr == null:
+		_restore_profile(backup)
+		return
+	var probe := Node3D.new()
+	probe.name = "RegionProbe"
+	mgr.add_child(probe)
+	if not mgr.is_ancestor_of(probe):
+		failures.append("the teardown probe could not be parented to the story manager")
+	var sequence: Array[String] = ["Profile_2", "Profile_3", "Profile_4", "Profile_1"]
+	for profile in sequence:
+		mgr.select_origin(profile)
+		if mgr.get_child_count() != 0:
+			failures.append("switching to %s left %d orphan child(ren) behind" % [profile, mgr.get_child_count()])
+			break
+	if is_instance_valid(probe):
+		failures.append("a region switch left the previous region child alive")
+	var bodies := 0
+	for child in mgr.get_children():
+		if child is PhysicsBody3D:
+			bodies += 1
+	if bodies != 0:
+		failures.append("the story manager parented %d collision body/bodies it must not own" % bodies)
+	if not mgr.node_exists(mgr.current_node_id):
+		failures.append("0 -> 1 -> 2 -> 0 switching left current_node_id pointing at a missing node")
+	var sweep_probe := Node3D.new()
+	mgr.add_child(sweep_probe)
+	if mgr.teardown_region_children() != 1:
+		failures.append("teardown_region_children() did not report the freed child")
+	if is_instance_valid(sweep_probe):
+		failures.append("teardown_region_children() did not actually free the region child")
+	if mgr.get_child_count() != 0:
+		failures.append("the story manager still owns %d child node(s) after teardown" % mgr.get_child_count())
+	_drop_manager(mgr)
+	_restore_profile(backup)
+
+func _expect_summary(summary: Dictionary, label: String) -> void:
+	for key in ["visited_count", "total_nodes", "rivals_defeated_count", "regions_cleared", "completion_pct", "current_region_name"]:
+		if not summary.has(key):
+			failures.append("%s: get_story_progress_summary() is missing '%s'" % [label, key])
+	if typeof(summary.get("current_region_name", null)) != TYPE_STRING:
+		failures.append("%s: current_region_name is not a String" % label)
+	if not summary.has("completion_pct"):
+		return
+	var pct := int(summary["completion_pct"])
+	if pct < 0 or pct > 100:
+		failures.append("%s: completion_pct %d is outside 0..100" % [label, pct])
+
+# --- V8 Task 7: profile sandbox helpers --------------------------------------
+func _new_manager():
+	var mgr = load("res://world_story.gd").new()
+	open_managers.append(mgr)
+	if not mgr.load_story_data():
+		failures.append("world_story could not load res://data/story_nodes.json")
+		_drop_manager(mgr)
+		return null
+	mgr.load_state()
+	return mgr
+
+func _drop_manager(mgr) -> void:
+	if mgr == null:
+		return
+	open_managers.erase(mgr)
+	if is_instance_valid(mgr):
+		mgr.free()
+
+func _report_leaked_managers() -> void:
+	if open_managers.is_empty():
+		return
+	failures.append("%d world_story instance(s) were never freed" % open_managers.size())
+	for mgr in open_managers:
+		if is_instance_valid(mgr):
+			mgr.free()
+	open_managers.clear()
+
+func _backup_profile() -> Dictionary:
+	var had := FileAccess.file_exists(PROFILE_PATH)
+	return {"had": had, "text": FileAccess.get_file_as_string(PROFILE_PATH) if had else ""}
+
+func _restore_profile(backup: Dictionary) -> void:
+	if bool(backup.get("had", false)):
+		var f := FileAccess.open(PROFILE_PATH, FileAccess.WRITE)
+		if f:
+			f.store_string(str(backup.get("text", "")))
+			f.close()
+	elif FileAccess.file_exists(PROFILE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PROFILE_PATH))
+
+func _write_profile(text: String) -> void:
+	var f := FileAccess.open(PROFILE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()

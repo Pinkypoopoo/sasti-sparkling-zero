@@ -18,6 +18,9 @@ var last_blocked_reason: String = ""
 
 var origins: Dictionary = {}
 var story_nodes: Dictionary = {}
+# V8 Task 7: every node the campaign has entered, deduplicated, in first-visit
+# order and persisted inside "story_state" beside the flags.
+var visited_nodes: Array[String] = []
 
 func _ready() -> void:
 	load_story_data()
@@ -35,7 +38,7 @@ func load_story_data() -> bool:
 		push_warning("WorldStory: %s is not a JSON object" % STORY_PATH)
 		return false
 	var doc: Dictionary = parsed
-	if int(doc.get("schema_version", 0)) != SCHEMA_VERSION:
+	if not _schema_version_ok(doc.get("schema_version", null)):
 		push_warning("WorldStory: schema_version %s unsupported" % str(doc.get("schema_version", -1)))
 		return false
 	if typeof(doc.get("origins", null)) != TYPE_DICTIONARY or typeof(doc.get("nodes", null)) != TYPE_DICTIONARY:
@@ -45,16 +48,33 @@ func load_story_data() -> bool:
 	if loaded_nodes.is_empty():
 		push_warning("WorldStory: no nodes")
 		return false
-	origins = doc["origins"]
+	# Only authored dictionaries survive: dev_studio.gd reads origins[key].get(...)
+	# directly, so a hand-edited scalar entry must never reach it.
+	var loaded_origins: Dictionary = doc["origins"]
+	origins = {}
+	for origin_key in loaded_origins.keys():
+		if typeof(loaded_origins[origin_key]) == TYPE_DICTIONARY:
+			origins[str(origin_key)] = loaded_origins[origin_key]
 	story_nodes = loaded_nodes
-	if not story_nodes.has(current_node_id):
-		current_node_id = _origin_start(active_origin_id, str(story_nodes.keys()[0]))
+	current_node_id = _recover_node_id(active_origin_id, current_node_id)
+	_note_visited(current_node_id)
 	schema_ok = true
 	return true
 
+# Never returns a dangling id: a saved node the JSON no longer ships is healed to
+# the saved origin's start_node on the next read, so callers always get a node.
 func get_current_node() -> Dictionary:
-	var node = story_nodes.get(current_node_id, {})
-	return node if typeof(node) == TYPE_DICTIONARY else {}
+	var node = story_nodes.get(current_node_id, null)
+	if typeof(node) == TYPE_DICTIONARY:
+		return node
+	var recovered := _recover_node_id(active_origin_id, current_node_id)
+	if story_nodes.has(recovered):
+		current_node_id = recovered
+		_note_visited(current_node_id)
+		node = story_nodes.get(current_node_id, null)
+		if typeof(node) == TYPE_DICTIONARY:
+			return node
+	return {}
 
 func node_exists(node_id: String) -> bool:
 	return story_nodes.has(node_id)
@@ -120,22 +140,22 @@ func record_region_victory(region_idx: int, rank: String, elapsed: float, origin
 	if typeof(region_mastery.get(key, null)) == TYPE_DICTIONARY:
 		prev = region_mastery[key]
 	var origin: String = origin_id if not origin_id.is_empty() else active_origin_id
-	var prev_best: String = str(prev.get("best_rank", ""))
+	var prev_best: String = _as_string(prev.get("best_rank", ""))
 	var new_best: bool = prev_best.is_empty() or _rank_value(rank) > _rank_value(prev_best)
 	var best_rank: String = prev_best
 	if new_best:
 		best_rank = rank if _rank_value(rank) > 0 else "C"
-	var best_time: float = float(prev.get("best_time", 0.0))
+	var best_time: float = _as_float(prev.get("best_time", 0.0))
 	if elapsed > 0.0 and (best_time <= 0.0 or elapsed < best_time):
 		best_time = elapsed
-	var best_origin: String = str(prev.get("best_origin", ""))
+	var best_origin: String = _as_string(prev.get("best_origin", ""))
 	if new_best or best_origin.is_empty():
 		best_origin = origin
 	var cleared_origins: Array[String] = []
 	var raw_cleared = prev.get("cleared_origins", [])
 	if typeof(raw_cleared) == TYPE_ARRAY:
 		for o in raw_cleared:
-			var cleared_id := str(o)
+			var cleared_id := _as_string(o)
 			if not cleared_id.is_empty() and not cleared_origins.has(cleared_id):
 				cleared_origins.append(cleared_id)
 	if not origin.is_empty() and not cleared_origins.has(origin):
@@ -143,7 +163,7 @@ func record_region_victory(region_idx: int, rank: String, elapsed: float, origin
 	var entry := {
 		"best_rank": best_rank,
 		"best_time": best_time,
-		"clears": maxi(0, int(prev.get("clears", 0))) + 1,
+		"clears": maxi(0, _as_int(prev.get("clears", 0))) + 1,
 		"last_rank": rank,
 		"best_origin": best_origin,
 		"cleared_origins": cleared_origins,
@@ -168,26 +188,43 @@ func story_rivals_defeated_count() -> int:
 
 func get_region_mastery(region_idx: int) -> Dictionary:
 	var saved = region_mastery.get(str(clampi(region_idx, 0, REGION_CLEAR_FLAGS.size() - 1)), null)
-	if typeof(saved) == TYPE_DICTIONARY:
-		return (saved as Dictionary).duplicate(true)
-	return {"best_rank": "", "best_time": 0.0, "clears": 0, "last_rank": "", "best_origin": "", "cleared_origins": []}
+	if typeof(saved) != TYPE_DICTIONARY:
+		return {"best_rank": "", "best_time": 0.0, "clears": 0, "last_rank": "", "best_origin": "", "cleared_origins": []}
+	# Sanitized copy: a hand-edited profile can carry any scalar inside an entry
+	# and the HUD still gets the documented types back.
+	var entry: Dictionary = saved
+	var cleared_origins: Array[String] = []
+	var raw_cleared = entry.get("cleared_origins", [])
+	if typeof(raw_cleared) == TYPE_ARRAY:
+		for o in raw_cleared:
+			var origin_id := _as_string(o)
+			if not origin_id.is_empty() and not cleared_origins.has(origin_id):
+				cleared_origins.append(origin_id)
+	return {
+		"best_rank": _as_string(entry.get("best_rank", "")),
+		"best_time": _as_float(entry.get("best_time", 0.0)),
+		"clears": maxi(0, _as_int(entry.get("clears", 0))),
+		"last_rank": _as_string(entry.get("last_rank", "")),
+		"best_origin": _as_string(entry.get("best_origin", "")),
+		"cleared_origins": cleared_origins,
+	}
 
 # --- V8 Task 2: Boss Rush gauntlet mastery ----------------------------------
 # Same contracts as record_region_victory: the rank only ever moves up
 # (S>A>B>C), best_time only takes a faster positive time, clears always counts.
 func record_boss_rush_result(rank: String, elapsed: float) -> Dictionary:
 	var prev: Dictionary = boss_rush_mastery
-	var prev_best: String = str(prev.get("best_rank", ""))
+	var prev_best: String = _as_string(prev.get("best_rank", ""))
 	var best_rank: String = prev_best
 	if prev_best.is_empty() or _rank_value(rank) > _rank_value(prev_best):
 		best_rank = rank if _rank_value(rank) > 0 else "C"
-	var best_time: float = float(prev.get("best_time", 0.0))
+	var best_time: float = _as_float(prev.get("best_time", 0.0))
 	if elapsed > 0.0 and (best_time <= 0.0 or elapsed < best_time):
 		best_time = elapsed
 	boss_rush_mastery = {
 		"best_rank": best_rank,
 		"best_time": best_time,
-		"clears": maxi(0, int(prev.get("clears", 0))) + 1,
+		"clears": maxi(0, _as_int(prev.get("clears", 0))) + 1,
 		"last_rank": rank,
 	}
 	save_state()
@@ -195,10 +232,10 @@ func record_boss_rush_result(rank: String, elapsed: float) -> Dictionary:
 
 func get_boss_rush_mastery() -> Dictionary:
 	return {
-		"best_rank": str(boss_rush_mastery.get("best_rank", "")),
-		"best_time": float(boss_rush_mastery.get("best_time", 0.0)),
-		"clears": maxi(0, int(boss_rush_mastery.get("clears", 0))),
-		"last_rank": str(boss_rush_mastery.get("last_rank", "")),
+		"best_rank": _as_string(boss_rush_mastery.get("best_rank", "")),
+		"best_time": _as_float(boss_rush_mastery.get("best_time", 0.0)),
+		"clears": maxi(0, _as_int(boss_rush_mastery.get("clears", 0))),
+		"last_rank": _as_string(boss_rush_mastery.get("last_rank", "")),
 	}
 
 func is_vertical_slice_cleared() -> bool:
@@ -209,12 +246,15 @@ func is_vertical_slice_cleared() -> bool:
 
 # Wipes progression only: shortcut/finale flags and every mastery record. The
 # merged writer leaves "tuning" untouched, so tuned sliders survive a replay.
+# V8 Task 7: the campaign trail restarts at the node the player is standing on.
 func reset_progression_flags() -> void:
 	for f in REGION_CLEAR_FLAGS:
 		story_flags.erase(f)
 	region_mastery.clear()
 	story_rivals_defeated.clear()
 	boss_rush_mastery.clear()
+	visited_nodes.clear()
+	_note_visited(current_node_id)
 	save_state()
 
 func _rank_value(rank: String) -> int:
@@ -233,8 +273,12 @@ func unlock_shortcut(flag: String) -> bool:
 
 func select_origin(profile_key: String) -> Dictionary:
 	if typeof(origins.get(profile_key, null)) == TYPE_DICTIONARY:
+		# V8 Task 7: a region switch drops the previous region's children before
+		# the new start node is adopted, so no stale arena can survive the swap.
+		teardown_region_children()
 		active_origin_id = profile_key
-		current_node_id = _origin_start(profile_key, current_node_id)
+		current_node_id = _recover_node_id(profile_key, current_node_id)
+		_note_visited(current_node_id)
 		save_state()
 	return get_current_node()
 
@@ -244,10 +288,31 @@ func _origin_start(profile_key: String, fallback: String) -> String:
 	var entry = origins.get(profile_key, null)
 	if typeof(entry) != TYPE_DICTIONARY:
 		return fallback
-	var start := str((entry as Dictionary).get("start_node", fallback))
+	var start := _as_string((entry as Dictionary).get("start_node", fallback))
 	if story_nodes.is_empty() or story_nodes.has(start):
 		return start
 	return fallback
+
+func _first_origin_key() -> String:
+	if origins.is_empty():
+		return ""
+	return str(origins.keys()[0])
+
+# V8 Task 7: the saved origin's start_node wins; anything unusable falls back to
+# the first authored origin (origin 0) and finally to any node that exists.
+func _recover_node_id(preferred_origin: String, fallback_id: String) -> String:
+	var candidate := _origin_start(preferred_origin, "")
+	if story_nodes.has(candidate):
+		return candidate
+	var first_origin := _first_origin_key()
+	candidate = _origin_start(first_origin, "")
+	if story_nodes.has(candidate):
+		return candidate
+	if story_nodes.has(fallback_id):
+		return fallback_id
+	if story_nodes.is_empty():
+		return fallback_id
+	return str(story_nodes.keys()[0])
 
 func _flags_met(choice: Dictionary) -> bool:
 	var raw_required = choice.get("requires_flags", [])
@@ -285,22 +350,83 @@ func make_choice(choice_idx: int) -> Dictionary:
 	if typeof(raw_unlocks) == TYPE_ARRAY:
 		for u in raw_unlocks:
 			unlocks[str(u)] = true
-	completed_nodes.append(current_node_id)
-	current_node_id = str(ch.get("next", current_node_id))
+	var previous_id := current_node_id
+	completed_nodes.append(previous_id)
+	# A half-authored "next" must leave the player where they stand instead of
+	# selecting an id that no longer resolves to a node.
+	var next_id := _as_string(ch.get("next", previous_id))
+	current_node_id = next_id if story_nodes.has(next_id) else previous_id
+	_note_visited(current_node_id)
 	save_state()
 	return get_current_node()
+
+# --- V8 Task 7: campaign progress telemetry ----------------------------------
+# Deduplicated, first-visit ordered and only ever fed node ids the graph ships.
+func _note_visited(node_id: String) -> bool:
+	var nid := node_id.strip_edges()
+	if nid.is_empty() or visited_nodes.has(nid):
+		return false
+	if not story_nodes.is_empty() and not story_nodes.has(nid):
+		return false
+	visited_nodes.append(nid)
+	return true
+
+# Read-only snapshot for the HUD / Tab 7. Completion blends how much of the
+# authored graph was explored with how many regions were cleared, so a cleared
+# region still reads as progress even on an untouched branch of the story.
+func get_story_progress_summary() -> Dictionary:
+	var total := story_nodes.size()
+	var seen: Dictionary = {}
+	for n in visited_nodes:
+		var nid := str(n)
+		if story_nodes.has(nid):
+			seen[nid] = true
+	var visited_count: int = seen.size()
+	var cleared := 0
+	for f in REGION_CLEAR_FLAGS:
+		if has_flag(f):
+			cleared += 1
+	var explore_pct := 0.0
+	if total > 0:
+		explore_pct = (float(visited_count) / float(total)) * 100.0
+	var clear_pct := 0.0
+	if not REGION_CLEAR_FLAGS.is_empty():
+		clear_pct = (float(cleared) / float(REGION_CLEAR_FLAGS.size())) * 100.0
+	var pct := int(roundf((explore_pct + clear_pct) * 0.5))
+	return {
+		"visited_count": visited_count,
+		"total_nodes": total,
+		"rivals_defeated_count": story_rivals_defeated.size(),
+		"regions_cleared": cleared,
+		"completion_pct": clampi(pct, 0, 100),
+		"current_region_name": str(get_current_node().get("region", "")),
+	}
+
+# --- V8 Task 7: region teardown hygiene --------------------------------------
+# This manager is a pure loader and owns no arena geometry: the Tab 6 builder in
+# dev_studio.gd parents every mesh, so the central 12 m duel ring and the 46 m
+# arena perimeter are never touched from here and no shader or PhysicsBody3D is
+# created. The sweep below still frees anything a future builder attaches to this
+# manager, so 0 -> 1 -> 2 -> 0 switching cannot strand an orphan node or a RID.
+func teardown_region_children() -> int:
+	var freed := 0
+	for child in get_children():
+		if not is_instance_valid(child):
+			continue
+		if child.is_inside_tree():
+			child.queue_free()
+		else:
+			child.free()
+		freed += 1
+	return freed
 
 # --- Persistence (shares user://dev_profile.json with CombatData) -------------
 func save_state() -> void:
 	if not schema_ok:
 		return
-	var doc: Dictionary = {}
-	if FileAccess.file_exists(PROFILE_PATH):
-		var old_f := FileAccess.open(PROFILE_PATH, FileAccess.READ)
-		if old_f:
-			var old = JSON.parse_string(old_f.get_as_text())
-			if typeof(old) == TYPE_DICTIONARY:
-				doc = old
+	# Read first: every unknown top-level key (and the whole "tuning" block owned
+	# by combat_data.gd) must survive this write untouched.
+	var doc: Dictionary = _read_profile_doc()
 	# Key name is part of the contract (.agents/rules/world-story.md): "story_state".
 	# The old reader/writer used "story"; load_state() still migrates it once and
 	# this writer removes it so the two copies can never diverge.
@@ -313,50 +439,135 @@ func save_state() -> void:
 		"story_rivals_defeated": story_rivals_defeated,
 		"boss_rush": boss_rush_mastery,
 		"completed_nodes": completed_nodes,
+		"visited_nodes": visited_nodes,
 		"unlocks": unlocks,
 	}
 	doc.erase("story")
 	var w := FileAccess.open(PROFILE_PATH, FileAccess.WRITE)
-	if w:
-		w.store_string(JSON.stringify(doc, "\t"))
+	if w == null:
+		return
+	w.store_string(JSON.stringify(doc, "\t"))
+	w.close()
 
 func load_state() -> void:
-	if not FileAccess.file_exists(PROFILE_PATH):
+	var doc := _read_profile_doc()
+	if doc.is_empty():
 		return
-	var f := FileAccess.open(PROFILE_PATH, FileAccess.READ)
-	if not f:
-		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
-	var doc: Dictionary = parsed
 	var st = doc.get("story_state", doc.get("story", null))
 	if typeof(st) != TYPE_DICTIONARY:
 		return
 	var s: Dictionary = st
-	if int(s.get("schema_version", 0)) != SCHEMA_VERSION:
+	if not _schema_version_ok(s.get("schema_version", null)):
 		return
-	active_origin_id = str(s.get("active_origin_id", active_origin_id))
-	var saved_node := str(s.get("current_node_id", current_node_id))
-	if story_nodes.is_empty() or story_nodes.has(saved_node):
+	var saved_origin := _as_string(s.get("active_origin_id", ""))
+	if not saved_origin.is_empty() and typeof(origins.get(saved_origin, null)) == TYPE_DICTIONARY:
+		active_origin_id = saved_origin
+	elif typeof(origins.get(active_origin_id, null)) != TYPE_DICTIONARY:
+		var first_origin := _first_origin_key()
+		if not first_origin.is_empty():
+			active_origin_id = first_origin
+	var saved_node := _as_string(s.get("current_node_id", ""))
+	if story_nodes.has(saved_node):
 		current_node_id = saved_node
-	if typeof(s.get("story_flags", null)) == TYPE_DICTIONARY:
-		story_flags = s["story_flags"]
-	region_mastery = {}
-	if typeof(s.get("region_mastery", null)) == TYPE_DICTIONARY:
-		region_mastery = s["region_mastery"]
-	story_rivals_defeated.clear()
-	if typeof(s.get("story_rivals_defeated", null)) == TYPE_ARRAY:
-		for r in s["story_rivals_defeated"]:
-			var rival_id := str(r)
+	else:
+		# V8 Task 7: a node id the authored JSON no longer ships recovers to the
+		# saved origin's start_node (or origin 0's) instead of leaving a dead id.
+		current_node_id = _recover_node_id(active_origin_id, current_node_id)
+	# Each section is read defensively on its own: a wrong-typed "story_flags"
+	# must never stop "region_mastery", "boss_rush" or the rival list from loading.
+	var raw_flags = s.get("story_flags", null)
+	if typeof(raw_flags) == TYPE_DICTIONARY:
+		story_flags = _sanitize_flag_map(raw_flags)
+	var raw_mastery = s.get("region_mastery", null)
+	if typeof(raw_mastery) == TYPE_DICTIONARY:
+		var mastery: Dictionary = {}
+		for mastery_key in raw_mastery.keys():
+			if typeof(raw_mastery[mastery_key]) == TYPE_DICTIONARY:
+				mastery[str(mastery_key)] = raw_mastery[mastery_key]
+		region_mastery = mastery
+	var raw_rivals = s.get("story_rivals_defeated", null)
+	if typeof(raw_rivals) == TYPE_ARRAY:
+		story_rivals_defeated.clear()
+		for r in raw_rivals:
+			var rival_id := _as_string(r)
 			if not rival_id.is_empty() and not story_rivals_defeated.has(rival_id):
 				story_rivals_defeated.append(rival_id)
-	boss_rush_mastery = {}
-	if typeof(s.get("boss_rush", null)) == TYPE_DICTIONARY:
-		boss_rush_mastery = s["boss_rush"]
-	if typeof(s.get("completed_nodes", null)) == TYPE_ARRAY:
+	var raw_rush = s.get("boss_rush", null)
+	if typeof(raw_rush) == TYPE_DICTIONARY:
+		boss_rush_mastery = raw_rush
+	var raw_completed = s.get("completed_nodes", null)
+	if typeof(raw_completed) == TYPE_ARRAY:
 		completed_nodes.clear()
-		for n in s["completed_nodes"]:
-			completed_nodes.append(str(n))
-	if typeof(s.get("unlocks", null)) == TYPE_DICTIONARY:
-		unlocks = s["unlocks"]
+		for n in raw_completed:
+			var done_id := _as_string(n)
+			if not done_id.is_empty():
+				completed_nodes.append(done_id)
+	var raw_unlocks = s.get("unlocks", null)
+	if typeof(raw_unlocks) == TYPE_DICTIONARY:
+		unlocks = _sanitize_flag_map(raw_unlocks)
+	var raw_visited = s.get("visited_nodes", null)
+	if typeof(raw_visited) == TYPE_ARRAY:
+		visited_nodes.clear()
+		for v in raw_visited:
+			_note_visited(_as_string(v))
+	_note_visited(current_node_id)
+
+# Truncated / hand-edited / unreadable profiles all degrade to {} instead of a
+# crash, and save_state() then rewrites a clean document over them.
+func _read_profile_doc() -> Dictionary:
+	if not FileAccess.file_exists(PROFILE_PATH):
+		return {}
+	var f := FileAccess.open(PROFILE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var text := f.get_as_text()
+	f.close()
+	# JSON.parse() reports a bad document through its return value instead of
+	# spamming the engine error log the way JSON.parse_string() does, so a
+	# truncated save recovers silently.
+	var reader := JSON.new()
+	if reader.parse(text) != OK:
+		return {}
+	var parsed = reader.data
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var doc: Dictionary = parsed
+		return doc
+	return {}
+
+func _sanitize_flag_map(raw: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for key in raw.keys():
+		var value = raw[key]
+		if typeof(value) == TYPE_BOOL or typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+			out[str(key)] = bool(value)
+		else:
+			out[str(key)] = true
+	return out
+
+func _schema_version_ok(raw) -> bool:
+	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
+		return int(raw) == SCHEMA_VERSION
+	if typeof(raw) == TYPE_STRING:
+		return str(raw).is_valid_int() and int(raw) == SCHEMA_VERSION
+	return false
+
+func _as_string(value) -> String:
+	if typeof(value) == TYPE_STRING:
+		return value
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_BOOL:
+		return str(value)
+	return ""
+
+func _as_float(value) -> float:
+	if typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT:
+		return float(value)
+	if typeof(value) == TYPE_STRING and str(value).is_valid_float():
+		return float(value)
+	return 0.0
+
+func _as_int(value) -> int:
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+		return int(value)
+	if typeof(value) == TYPE_STRING and str(value).is_valid_int():
+		return int(value)
+	return 0
