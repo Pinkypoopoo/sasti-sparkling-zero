@@ -157,6 +157,38 @@ class Part:
             self.nor[i] = vnorm(n) if vlen(n) > 1e-9 else (0.0, 1.0, 0.0)
 
 
+def npr_vertex_colors(part, rule):
+    """Compute per-vertex 4-channel NPR vertex colors from geometry.
+
+    R = cel shadow bias: rim-lit on top-facing surfaces, deep cavity below.
+    G = outline weight: stronger at silhouette extremities.
+    B = spec mask: metallic edge boost, cloth stays matte.
+    A = 0.0 (masked/veiled characters stay off the SDF face path).
+    """
+    base_r, base_g, base_b, _base_a = rule
+    colors = []
+    for i in range(len(part.pos)):
+        n = part.nor[i]
+        p = part.pos[i]
+        # R: top-facing (positive normal.y) is rim-lit, bottom-facing is cavity.
+        # Extreme masks (unlit void, crimson accent) keep their authored value.
+        if base_r <= 0.01 or base_r >= 0.99:
+            r = base_r
+        else:
+            r = max(0.0, min(1.0, base_r + 0.45 * n[1]))
+        # G: silhouette extremities (far from Y axis) get stronger outline.
+        dist = math.hypot(p[0], p[2])
+        g = max(0.0, min(1.0, base_g * (0.70 + 0.30 * min(1.0, dist / 0.5))))
+        # B: metallic parts get a slight edge spec boost; cloth stays flat.
+        if base_b > 0.5:
+            b = min(1.0, base_b + 0.10 * max(0.0, n[1]))
+        else:
+            b = base_b
+        a = 0.0
+        colors.append((r, g, b, a))
+    return colors
+
+
 def w1(joint):
     return ((JIDX[joint], 1.0),)
 
@@ -348,24 +380,24 @@ def slot_veil(style):
              seg=12, squash=0.80, cap0=False, cap1=False)
         # Six ragged panels, alternating length, so the hem is torn not cut.
         panels = [
-            ("Veil_Back", [(0.00, 1.50, 0.13), (0.02, 1.10, 0.17), (0.03, 0.62, 0.20), (0.02, 0.26, 0.22)], 0.20),
-            ("Veil_Back", [(-0.13, 1.48, 0.12), (-0.17, 1.06, 0.15), (-0.20, 0.56, 0.18), (-0.19, 0.36, 0.20)], 0.10),
-            ("Veil_Back", [(0.14, 1.48, 0.11), (0.18, 1.02, 0.14), (0.21, 0.50, 0.17), (0.20, 0.30, 0.19)], 0.10),
-            ("Veil_L", [(0.17, 1.46, 0.06), (0.24, 1.04, 0.08), (0.27, 0.60, 0.09), (0.25, 0.42, 0.10)], 0.12),
-            ("Veil_R", [(-0.17, 1.46, 0.06), (-0.24, 1.04, 0.08), (-0.27, 0.58, 0.09), (-0.25, 0.46, 0.10)], 0.12),
+            ("Veil_Back", [(0.00, 1.50, 0.13), (0.02, 1.10, 0.17), (0.03, 0.62, 0.20), (0.02, 0.26, 0.22), (0.04, 0.12, 0.24)], 0.20),
+            ("Veil_Back", [(-0.13, 1.48, 0.12), (-0.17, 1.06, 0.15), (-0.20, 0.56, 0.18), (-0.19, 0.36, 0.20), (-0.22, 0.14, 0.22)], 0.10),
+            ("Veil_Back", [(0.14, 1.48, 0.11), (0.18, 1.02, 0.14), (0.21, 0.50, 0.17), (0.20, 0.30, 0.19), (0.23, 0.10, 0.21)], 0.10),
+            ("Veil_L", [(0.17, 1.46, 0.06), (0.24, 1.04, 0.08), (0.27, 0.60, 0.09), (0.25, 0.42, 0.10), (0.28, 0.20, 0.12)], 0.12),
+            ("Veil_R", [(-0.17, 1.46, 0.06), (-0.24, 1.04, 0.08), (-0.27, 0.58, 0.09), (-0.25, 0.46, 0.10), (-0.28, 0.22, 0.12)], 0.12),
         ]
         for j, pts, hw in panels:
-            widths = [hw, hw * 1.25, hw * 1.45, hw * 1.30]
+            widths = [hw, hw * 1.25, hw * 1.45, hw * 1.30, hw * 0.90]
             ribbon(p, pts, widths, 0.020, "Chest", j)
         return [(p.mat, p)]
     p = Part("Slot_VeilCloak_VEIL", "CathedralVeil")
     # Long cathedral veil: three broad translucent panels.
-    ribbon(p, [(0.00, 1.52, 0.14), (0.00, 1.10, 0.19), (0.00, 0.66, 0.22), (0.00, 0.30, 0.24)],
-           [0.26, 0.32, 0.36, 0.30], 0.012, "Chest", "Veil_Back")
-    ribbon(p, [(-0.16, 1.48, 0.12), (-0.26, 1.06, 0.15), (-0.32, 0.62, 0.17), (-0.30, 0.34, 0.18)],
-           [0.14, 0.18, 0.20, 0.16], 0.012, "Chest", "Veil_Back")
-    ribbon(p, [(0.16, 1.48, 0.12), (0.26, 1.06, 0.15), (0.32, 0.60, 0.17), (0.30, 0.38, 0.18)],
-           [0.14, 0.18, 0.20, 0.16], 0.012, "Chest", "Veil_Back")
+    ribbon(p, [(0.00, 1.52, 0.14), (0.00, 1.10, 0.19), (0.00, 0.66, 0.22), (0.00, 0.08, 0.24)],
+           [0.26, 0.34, 0.40, 0.34], 0.012, "Chest", "Veil_Back")
+    ribbon(p, [(-0.16, 1.48, 0.12), (-0.26, 1.06, 0.15), (-0.32, 0.62, 0.17), (-0.30, 0.08, 0.18)],
+           [0.14, 0.18, 0.22, 0.18], 0.012, "Chest", "Veil_Back")
+    ribbon(p, [(0.16, 1.48, 0.12), (0.26, 1.06, 0.15), (0.32, 0.60, 0.17), (0.30, 0.12, 0.18)],
+           [0.14, 0.18, 0.22, 0.18], 0.012, "Chest", "Veil_Back")
     return [(p.mat, p)]
 
 
@@ -396,8 +428,8 @@ def slot_upper(style):
         return [(p.mat, p), (q.mat, q), (e.mat, e)]
     p = Part("Slot_UpperGarb_VEIL", "GildedFiligree")
     box(p, (0.0, 1.26, -0.10), (0.30, 0.34, 0.05), w1("Chest"))
-    box(p, (-0.24, 1.50, 0.0), (0.20, 0.12, 0.24), w1("Arm_R"))
-    box(p, (0.24, 1.50, 0.0), (0.20, 0.12, 0.24), w1("Arm_L"))
+    box(p, (-0.26, 1.50, 0.0), (0.24, 0.14, 0.28), w1("Arm_R"))
+    box(p, (0.26, 1.50, 0.0), (0.24, 0.14, 0.28), w1("Arm_L"))
     return [(p.mat, p)]
 
 
@@ -560,6 +592,7 @@ def build_glb(path, parts, style):
     materials = []
     mat_index = {}
     mesh_defs = []
+    all_colors = []
 
     for mat_name, part in parts:
         part.finish_normals()
@@ -581,10 +614,10 @@ def build_glb(path, parts, style):
         pos = [c for p in part.pos for c in p]
         nrm = [c for n in part.nor for c in n]
         uvs = [c for t in part.uv for c in t]
-        col = []
         _rgb, rule = PAL[part.mat.lower()]
-        for _ in part.pos:
-            col += list(rule)
+        colors = npr_vertex_colors(part, rule)
+        col = [c for color in colors for c in color]
+        all_colors.extend(colors)
         joints = []
         weights = []
         for w in part.weights:
@@ -624,6 +657,17 @@ def build_glb(path, parts, style):
             "material": mat_index[key],
         }
         mesh_defs.append({"name": part.name, "primitives": [prim]})
+
+    # --- V8 Art Pipeline: embed mesh metadata for Godot contract test ---
+    total_tris = sum(len(p.idx) // 3 for _m, p in parts)
+    has_color = len(all_colors) > 0
+    nonuniform = False
+    if has_color and len(all_colors) > 1:
+        first = all_colors[0]
+        for c in all_colors[1:]:
+            if abs(c[0] - first[0]) > 1e-6 or abs(c[1] - first[1]) > 1e-6 or abs(c[2] - first[2]) > 1e-6 or abs(c[3] - first[3]) > 1e-6:
+                nonuniform = True
+                break
 
     # Node graph: skeleton root with joints, then one mesh node per part.
     # JOINTS holds WORLD positions; glTF node translation is relative to parent.
@@ -690,6 +734,7 @@ def build_glb(path, parts, style):
         "accessors": g.accessors,
         "bufferViews": g.views,
         "buffers": [{"byteLength": len(g.blob)}],
+        "extras": {"triangle_count": total_tris, "has_vertex_colors": has_color, "vertex_colors_nonuniform": nonuniform},
     }
 
     js = json.dumps(doc, separators=(",", ":")).encode("utf-8")
