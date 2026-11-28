@@ -107,6 +107,7 @@ const RANK_VALUE: Dictionary = {"S": 4, "A": 3, "B": 2, "C": 1}
 # V8 Task 8: arena landmark contract. Region order matches dev_studio's
 # REGION_NAMES, so a story node's authored region resolves to the same arena.
 const REGION_ORDER: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
+const REGION_LABELS: Array[String] = ["Ink Cathedral", "Blame! Megastructure", "Gothic Eclipse"]
 const ARENA_MAX_RADIUS: float = 45.0
 const ARENA_DUEL_RING_RADIUS: float = 12.5
 const LANDMARK_INNER_RADIUS: float = 14.0
@@ -414,6 +415,20 @@ func get_story_progress_summary() -> Dictionary:
 	if not REGION_CLEAR_FLAGS.is_empty():
 		clear_pct = (float(cleared) / float(REGION_CLEAR_FLAGS.size())) * 100.0
 	var pct := int(roundf((explore_pct + clear_pct) * 0.5))
+	# V8 Task 9: the apex climax tallies ride along additively; every Task 7 key
+	# keeps its exact name and meaning.
+	var boss_total := 0
+	var boss_defeated := 0
+	for node_key in story_nodes.keys():
+		var node = story_nodes[node_key]
+		if typeof(node) != TYPE_DICTIONARY:
+			continue
+		var authored: Dictionary = node
+		if not bool(authored.get("is_boss_node", false)):
+			continue
+		boss_total += 1
+		if _rival_defeated(_as_string(authored.get("rival_name", ""))):
+			boss_defeated += 1
 	return {
 		"visited_count": visited_count,
 		"total_nodes": total,
@@ -421,6 +436,8 @@ func get_story_progress_summary() -> Dictionary:
 		"regions_cleared": cleared,
 		"completion_pct": clampi(pct, 0, 100),
 		"current_region_name": str(get_current_node().get("region", "")),
+		"boss_nodes_total": boss_total,
+		"boss_nodes_defeated": boss_defeated,
 	}
 
 # --- V8 Task 7: region teardown hygiene --------------------------------------
@@ -624,6 +641,82 @@ func region_index_for_current_node() -> int:
 	var region_name := str(get_current_node().get("region", ""))
 	var idx := REGION_ORDER.find(region_name)
 	return idx if idx >= 0 else 0
+
+# --- V8 Task 9: campaign brief & rivalry API --------------------------------
+# Read-only projection of the authored node plus the persisted progress. Every
+# field is normalized, so a half-authored JSON entry can never leak a Variant
+# into the HUD and an unknown id returns a safe empty brief instead of null.
+func get_node_brief(node_id: String = "") -> Dictionary:
+	var wanted := node_id.strip_edges()
+	if wanted.is_empty():
+		wanted = current_node_id
+	var node = story_nodes.get(wanted, null)
+	if typeof(node) != TYPE_DICTIONARY:
+		return {
+			"id": wanted,
+			"region": "",
+			"region_name": "",
+			"rival_name": "",
+			"rival_hp": 0.0,
+			"rival_taunt": "",
+			"is_boss_node": false,
+			"visited": false,
+			"defeated": false,
+		}
+	var authored: Dictionary = node
+	var region := _as_string(authored.get("region", ""))
+	var rival_name := _as_string(authored.get("rival_name", "")).strip_edges()
+	return {
+		"id": wanted,
+		"region": region,
+		"region_name": _region_label(region),
+		"rival_name": rival_name,
+		"rival_hp": _as_float(authored.get("rival_hp", 0.0)),
+		"rival_taunt": _as_string(authored.get("rival_taunt", "")).strip_edges(),
+		"is_boss_node": bool(authored.get("is_boss_node", false)),
+		"visited": visited_nodes.has(wanted),
+		"defeated": _rival_defeated(rival_name),
+	}
+
+# Every authored rival still standing, deduplicated by name (the id the save
+# records) and ordered normal encounters first, apex climaxes last.
+func list_undefeated_story_rivals() -> Array:
+	var normal: Array = []
+	var bosses: Array = []
+	var seen_rivals: Dictionary = {}
+	for node_key in story_nodes.keys():
+		var node = story_nodes[node_key]
+		if typeof(node) != TYPE_DICTIONARY:
+			continue
+		var authored: Dictionary = node
+		var rival_name := _as_string(authored.get("rival_name", "")).strip_edges()
+		if rival_name.is_empty() or story_rivals_defeated.has(rival_name) or seen_rivals.has(rival_name):
+			continue
+		seen_rivals[rival_name] = true
+		var entry := {
+			"node_id": str(node_key),
+			"rival_name": rival_name,
+			"region": _as_string(authored.get("region", "")),
+			"is_boss_node": bool(authored.get("is_boss_node", false)),
+		}
+		if bool(entry["is_boss_node"]):
+			bosses.append(entry)
+		else:
+			normal.append(entry)
+	normal.sort_custom(func(a, b): return str(a["rival_name"]) < str(b["rival_name"]))
+	bosses.sort_custom(func(a, b): return str(a["rival_name"]) < str(b["rival_name"]))
+	normal.append_array(bosses)
+	return normal
+
+func _rival_defeated(rival_name: String) -> bool:
+	var rival_id := rival_name.strip_edges()
+	return (not rival_id.is_empty()) and story_rivals_defeated.has(rival_id)
+
+func _region_label(region: String) -> String:
+	var idx := REGION_ORDER.find(region)
+	if idx >= 0 and idx < REGION_LABELS.size():
+		return REGION_LABELS[idx]
+	return region
 
 # --- Persistence (shares user://dev_profile.json with CombatData) -------------
 func save_state() -> void:

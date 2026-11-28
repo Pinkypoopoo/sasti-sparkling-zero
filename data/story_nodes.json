@@ -40,6 +40,7 @@
 			},
 			"rival_scale": 1.05,
 			"rival_hp": 1500.0,
+			"rival_taunt": "You knelt here once. I remember how easy it was.",
 			"desc": "You wake beneath the weeping arches of the Ink Cathedral. A scarred Inquisitor in hybrid obsidian-and-lace vestments blocks the stairway to the Megastructure elevator.",
 			"requires_flags": [],
 			"choices": [
@@ -72,6 +73,7 @@
 			},
 			"rival_scale": 1.12,
 			"rival_hp": 1950.0,
+			"rival_taunt": "Gold hides nothing. Stand still and I'll show you.",
 			"desc": "The Gilded Veil Boss descends in a storm of porcelain lilies and gold filigree. Her ritual blade hums with cathedral resonance.",
 			"requires_flags": [],
 			"choices": [
@@ -104,6 +106,7 @@
 			},
 			"rival_scale": 1.18,
 			"rival_hp": 2200.0,
+			"rival_taunt": "Wrong floor. Nobody comes back up from this one.",
 			"desc": "Cold cyan fog rolls across brutalist megastructure bridges. The Silicon Nomad intercepts your path with Sandevistan afterimages.",
 			"requires_flags": [],
 			"choices": [
@@ -143,6 +146,7 @@
 			},
 			"rival_scale": 1.25,
 			"rival_hp": 2600.0,
+			"rival_taunt": "The sun died first. You're only slower about it.",
 			"desc": "Beneath a blood-red eclipsed sun, your intertwined paths collide. The Eclipse Sovereign awaits at the shattered altar for the final duel.",
 			"requires_flags": [],
 			"choices": [
@@ -196,6 +200,7 @@
 			},
 			"rival_scale": 1.02,
 			"rival_hp": 1200.0,
+			"rival_taunt": "Kneel or bleed. The choir has no third verse.",
 			"desc": "The nave lights fail one by one. A masked choir priest with a censer of black incense steps from the confession alcove and names you heretic before you can kneel.",
 			"requires_flags": [],
 			"choices": [
@@ -210,6 +215,13 @@
 					"text": "Slip past him into the Ink Cathedral crypt",
 					"next": "node_cathedral_crypt_descent",
 					"flag": "took_crypt_passage",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Follow the censer smoke up to the reliquary",
+					"next": "node_ink_apex_reliquary",
+					"flag": "reliquary_ascended",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}
@@ -228,6 +240,7 @@
 			},
 			"rival_scale": 1.10,
 			"rival_hp": 1700.0,
+			"rival_taunt": "The water's warm. It has been waiting for you.",
 			"desc": "Black water laps at the crypt steps. A sepulcher inquisitor in rusted plate waits below with a hammer wired to a dead saint's cable.",
 			"requires_flags": [],
 			"choices": [
@@ -242,6 +255,13 @@
 					"text": "Flee up the crypt ladder to the Megastructure shaft",
 					"next": "node_megastructure_descent",
 					"flag": "escaped_crypt",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Climb toward the ossuary pilgrim's lantern",
+					"next": "node_cathedral_ossuary_pilgrim",
+					"flag": "ossuary_found",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}
@@ -260,6 +280,7 @@
 			},
 			"rival_scale": 1.16,
 			"rival_hp": 1980.0,
+			"rival_taunt": "Cross this line and the railing is the last thing you hold.",
 			"desc": "A netherworld overseer in a cracked exosuit pins you to the bridge railing with a mag-rail spear. Beyond the rail, the megastructure drops into a shaft of dead cabling.",
 			"requires_flags": [],
 			"choices": [
@@ -274,6 +295,13 @@
 					"text": "Drop off the bridge back to the Ink Cathedral shaft",
 					"next": "node_megastructure_descent",
 					"flag": "bridge_abandoned",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Ride the mag-rail down to the safeguard gateway",
+					"next": "node_blame_apex_gateway",
+					"flag": "gateway_ridden",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}
@@ -292,6 +320,7 @@
 			},
 			"rival_scale": 1.22,
 			"rival_hp": 2320.0,
+			"rival_taunt": "The reactor screams louder than you ever will.",
 			"desc": "At the core well, a siren in salvaged veil rigging hammers the control cage with a monofilament whip. The reactor hum turns into a scream.",
 			"requires_flags": [],
 			"choices": [
@@ -306,6 +335,13 @@
 					"text": "Drop the cage ladder back to the Megastructure bridge",
 					"next": "node_megastructure_bridge_defense",
 					"flag": "cage_retreated",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Crawl the silica drift before the core vents",
+					"next": "node_megastructure_silica_drift",
+					"flag": "silica_drift_entered",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}
@@ -324,6 +360,7 @@
 			},
 			"rival_scale": 1.14,
 			"rival_hp": 1850.0,
+			"rival_taunt": "Stone remembers. You're just the next mark on it.",
 			"desc": "A gargoyle keeper of the eclipse perches in the ruined alcove with a stone-carved mace. The eclipsed sky bleeds through the shattered nave roof above.",
 			"requires_flags": [],
 			"choices": [
@@ -338,6 +375,13 @@
 					"text": "Descend the eclipse stairwell back to the cathedral choir",
 					"next": "node_cathedral_choir_nave",
 					"flag": "stairwell_descent",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Take the eclipse throne stair",
+					"next": "node_eclipse_apex_throne",
+					"flag": "throne_stair_taken",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}
@@ -356,6 +400,7 @@
 			},
 			"rival_scale": 1.19,
 			"rival_hp": 2100.0,
+			"rival_taunt": "Every name in this bell is someone who hesitated.",
 			"desc": "The cathedral bell tolls once for every name carved in the ash. At the tower stairhead, the Tolling Abbot in smoke-black robes waits with a priestbreaker drawn from the church's dead iron.",
 			"requires_flags": [],
 			"choices": [
@@ -370,6 +415,214 @@
 					"text": "Drop through the tower floor into the nave crypt",
 					"next": "node_cathedral_crypt_descent",
 					"flag": "tower_floor_broken",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Step onto the ash balcony",
+					"next": "node_eclipse_ash_balcony",
+					"flag": "balcony_stepped",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_ink_apex_reliquary": {
+			"title": "Node 11: The Reliquary Verdict",
+			"region": "INK_CATHEDRAL",
+			"rival_name": "ASHEN CARDINAL OF THE RELIQUARY",
+			"rival_slots": {
+				"Slot_HeadMask_": "VEIL",
+				"Slot_VeilCloak_": "HERO",
+				"Slot_UpperGarb_": "VEIL",
+				"Slot_LowerSkirt_": "NONE",
+				"Slot_Weapon_": "VEIL"
+			},
+			"rival_scale": 1.14,
+			"rival_hp": 148.0,
+			"rival_taunt": "The relic was sealed with better men than you.",
+			"is_boss_node": true,
+			"desc": "The reliquary door is a jaw of blackened silver. Behind it the Ashen Cardinal stands in a robe of fused prayer cards, relic chain wound twice around one fist, and does not raise his eyes until the door shuts.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Break the reliquary seal & walk into the eclipse",
+					"next": "node_eclipse_summit",
+					"flag": "reliquary_broken",
+					"requires_flags": [],
+					"grants_unlocks": ["arena_ink_apex"]
+				},
+				{
+					"text": "Leave the cardinal kneeling in his own ash",
+					"next": "node_cathedral_choir_nave",
+					"flag": "reliquary_abandoned",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_cathedral_ossuary_pilgrim": {
+			"title": "Node 12: The Ossuary Pilgrim",
+			"region": "INK_CATHEDRAL",
+			"rival_name": "OSSARY PILGRIM",
+			"rival_slots": {
+				"Slot_HeadMask_": "HERO",
+				"Slot_VeilCloak_": "NONE",
+				"Slot_UpperGarb_": "HERO",
+				"Slot_LowerSkirt_": "HERO",
+				"Slot_Weapon_": "NONE"
+			},
+			"rival_scale": 1.04,
+			"rival_hp": 1250.0,
+			"rival_taunt": "I dug the last one's grave. It's still warm.",
+			"desc": "Bone shelves climb past the crypt ceiling. A pilgrim in wax-stiff wraps drags a lantern hooked to a femur and keeps walking toward you, unhurried, as if the corridor already belongs to him.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Take the pilgrim's lantern & descend to the nave",
+					"next": "node_cathedral_choir_nave",
+					"flag": "ossuary_lantern_taken",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Follow the bone stair back to the Gilded Veil duel",
+					"next": "node_boss_veil_duel",
+					"flag": "ossuary_withdrawn",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_blame_apex_gateway": {
+			"title": "Node 13: The Safeguard Gateway",
+			"region": "BLAME_MEGASTRUC",
+			"rival_name": "SAFEGUARD PRIME OF THE GATEWAY",
+			"rival_slots": {
+				"Slot_HeadMask_": "HERO",
+				"Slot_VeilCloak_": "NONE",
+				"Slot_UpperGarb_": "VEIL",
+				"Slot_LowerSkirt_": "HERO",
+				"Slot_Weapon_": "HERO"
+			},
+			"rival_scale": 1.2,
+			"rival_hp": 172.0,
+			"rival_taunt": "The structure closed its gate on your kind already.",
+			"is_boss_node": true,
+			"desc": "The gateway iris is three metres of wet concrete and dead cable. Safeguard Prime unfolds from the housing with a cutting bar welded where an arm should end, and the corridor lights die in sequence behind it.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Force the gateway & ride the shaft to the eclipse",
+					"next": "node_eclipse_summit",
+					"flag": "safeguard_gateway_forced",
+					"requires_flags": [],
+					"grants_unlocks": ["arena_blame_apex"]
+				},
+				{
+					"text": "Back off the gateway to the core cage",
+					"next": "node_megastructure_core_descent",
+					"flag": "gateway_refused",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_megastructure_silica_drift": {
+			"title": "Node 14: The Silica Drift",
+			"region": "BLAME_MEGASTRUC",
+			"rival_name": "SILICA DRIFT WARDEN",
+			"rival_slots": {
+				"Slot_HeadMask_": "NONE",
+				"Slot_VeilCloak_": "HERO",
+				"Slot_UpperGarb_": "NONE",
+				"Slot_LowerSkirt_": "HERO",
+				"Slot_Weapon_": "VEIL"
+			},
+			"rival_scale": 1.08,
+			"rival_hp": 1650.0,
+			"rival_taunt": "Clean air, safe footing. Both are lies the drift tells.",
+			"desc": "Silica dust hangs in the shaft like static. A warden in a filter mask and split coat waits on the drift ledge, tapping a shock baton against the rail, patient as rust.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Cut through the drift to the safeguard gateway",
+					"next": "node_blame_apex_gateway",
+					"flag": "silica_drift_crossed",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Climb the drift scaffolding to the bridge",
+					"next": "node_megastructure_bridge_defense",
+					"flag": "drift_scaffold_climbed",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_eclipse_apex_throne": {
+			"title": "Node 15: The Eclipse Throne Vigil",
+			"region": "GOTHIC_ECLIPSE",
+			"rival_name": "VIGIL OF THE BROKEN ECLIPSE",
+			"rival_slots": {
+				"Slot_HeadMask_": "VEIL",
+				"Slot_VeilCloak_": "NONE",
+				"Slot_UpperGarb_": "HERO",
+				"Slot_LowerSkirt_": "VEIL",
+				"Slot_Weapon_": "HERO"
+			},
+			"rival_scale": 1.24,
+			"rival_hp": 190.0,
+			"rival_taunt": "Sit. The throne eats the ones who wait.",
+			"is_boss_node": true,
+			"desc": "The throne is a slab of obsidian split down the middle, water running off its lip into the shallows. The Vigil stands where the sovereign should be, veil pinned with brass nails, and steps down without a word.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Kneel at the throne & end the cycle",
+					"next": "node_eclipse_summit",
+					"flag": "throne_vigil_broken",
+					"requires_flags": [],
+					"grants_unlocks": ["arena_gothic_apex"]
+				},
+				{
+					"text": "Retreat down the throne stair to the alcove",
+					"next": "node_eclipse_gargoyle_alcove",
+					"flag": "throne_retreated",
+					"requires_flags": [],
+					"grants_unlocks": []
+				}
+			]
+		},
+		"node_eclipse_ash_balcony": {
+			"title": "Node 16: The Ash Balcony",
+			"region": "GOTHIC_ECLIPSE",
+			"rival_name": "ASH BALCONY SENTINEL",
+			"rival_slots": {
+				"Slot_HeadMask_": "VEIL",
+				"Slot_VeilCloak_": "NONE",
+				"Slot_UpperGarb_": "VEIL",
+				"Slot_LowerSkirt_": "HERO",
+				"Slot_Weapon_": "NONE"
+			},
+			"rival_scale": 1.10,
+			"rival_hp": 1780.0,
+			"rival_taunt": "One step out there and the ash claims you.",
+			"desc": "The balcony rail is gone; only stubs of iron remain above the water. A sentinel in a scorched coat stands at the edge with a hooked spear, watching the eclipse instead of you.",
+			"requires_flags": [],
+			"choices": [
+				{
+					"text": "Step back inside from the ash balcony",
+					"next": "node_eclipse_bell_tower",
+					"flag": "balcony_withdrawn",
+					"requires_flags": [],
+					"grants_unlocks": []
+				},
+				{
+					"text": "Cross the balcony to the eclipse throne",
+					"next": "node_eclipse_apex_throne",
+					"flag": "balcony_crossed",
 					"requires_flags": [],
 					"grants_unlocks": []
 				}

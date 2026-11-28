@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_check_progress_summary()
 	_check_region_teardown()
 	_check_arena_geometry()
+	_check_climax_arcs()
 	_report_leaked_managers()
 	if failures.is_empty():
 		print("STORY_SCHEMA_PASS")
@@ -582,6 +583,198 @@ func _count_canvas_layers(node: Node) -> int:
 			total += 1
 		total += _count_canvas_layers(child)
 	return total
+
+# --- V8 Task 9: climax arcs, pre-duel taunts & campaign brief gate -----------
+# _validate() already fails on any broken choice target, so this gate adds the
+# authored climax contract and exercises the new read-only APIs end to end.
+func _check_climax_arcs() -> void:
+	var backup := _backup_profile()
+	_write_profile(JSON.stringify({"tuning": {"enemy_damage": 58.0}}))
+	var mgr = _new_manager()
+	if mgr == null:
+		_restore_profile(backup)
+		return
+	var total := int(mgr.story_nodes.size())
+	if total < 16:
+		failures.append("the story graph has %d node(s), expected at least 16" % total)
+	var boss_by_region: Dictionary = {}
+	var boss_total := 0
+	var taunt_count := 0
+	for node_key in mgr.story_nodes.keys():
+		var authored: Dictionary = mgr.story_nodes[node_key]
+		var node_id := str(node_key)
+		if authored.has("rival_taunt"):
+			taunt_count += 1
+			var taunt := str(authored.get("rival_taunt", ""))
+			if taunt.strip_edges().is_empty():
+				failures.append("node '%s' has an empty rival_taunt" % node_id)
+			if taunt.length() > 80:
+				failures.append("node '%s' rival_taunt is %d chars (limit 80)" % [node_id, taunt.length()])
+		if not bool(authored.get("is_boss_node", false)):
+			continue
+		boss_total += 1
+		var region := str(authored.get("region", ""))
+		boss_by_region[region] = int(boss_by_region.get(region, 0)) + 1
+		var rival_hp := float(authored.get("rival_hp", 0.0))
+		if rival_hp < 145.0 or rival_hp > 190.0:
+			failures.append("apex boss '%s' rival_hp %.1f is outside the authored 145-190 band" % [node_id, rival_hp])
+		var rival_scale := float(authored.get("rival_scale", 0.0))
+		if rival_scale < 1.12 or rival_scale > 1.25:
+			failures.append("apex boss '%s' rival_scale %.2f is outside 1.12-1.25" % [node_id, rival_scale])
+	if boss_total < 3:
+		failures.append("the graph has %d apex boss node(s), expected 3" % boss_total)
+	for region_name in ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]:
+		if int(boss_by_region.get(region_name, 0)) < 1:
+			failures.append("region %s has no is_boss_node apex encounter" % region_name)
+	if taunt_count < 6:
+		failures.append("only %d node(s) carry a rival_taunt, expected the authored climax arcs" % taunt_count)
+
+	# Every origin must be able to reach an apex climax, and the full graph must be
+	# reachable from the four roots with zero orphans.
+	var all_reached: Dictionary = {}
+	for origin_key in mgr.origins.keys():
+		var start_node := str((mgr.origins[origin_key] as Dictionary).get("start_node", ""))
+		if not mgr.node_exists(start_node):
+			failures.append("origin '%s' start_node '%s' is missing" % [str(origin_key), start_node])
+			continue
+		var reached := _bfs_reach(mgr, start_node)
+		for node_key in reached.keys():
+			all_reached[node_key] = true
+		var boss_reached := false
+		for node_key in reached.keys():
+			if bool((mgr.story_nodes[node_key] as Dictionary).get("is_boss_node", false)):
+				boss_reached = true
+				break
+		if not boss_reached:
+			failures.append("origin '%s' can never reach an is_boss_node apex encounter" % str(origin_key))
+	for node_key in mgr.story_nodes.keys():
+		if not all_reached.has(node_key):
+			failures.append("node '%s' is unreachable from every origin start_node" % str(node_key))
+
+	# get_node_brief(): defaults to the current node and normalizes every field.
+	var current_brief: Dictionary = mgr.get_node_brief()
+	if str(current_brief.get("id", "")) != mgr.current_node_id:
+		failures.append("get_node_brief() does not default to the current node")
+	for key in ["id", "region", "region_name", "rival_name", "rival_hp", "rival_taunt", "is_boss_node", "visited", "defeated"]:
+		if not current_brief.has(key):
+			failures.append("get_node_brief() is missing '%s'" % key)
+	if typeof(current_brief.get("rival_taunt", null)) != TYPE_STRING:
+		failures.append("get_node_brief().rival_taunt is not a String")
+	if typeof(current_brief.get("is_boss_node", null)) != TYPE_BOOL:
+		failures.append("get_node_brief().is_boss_node is not a bool")
+	if typeof(current_brief.get("visited", null)) != TYPE_BOOL or typeof(current_brief.get("defeated", null)) != TYPE_BOOL:
+		failures.append("get_node_brief().visited/defeated are not bools")
+	if typeof(current_brief.get("rival_hp", null)) != TYPE_FLOAT:
+		failures.append("get_node_brief().rival_hp is not a float")
+	if not bool(current_brief.get("visited", false)):
+		failures.append("get_node_brief() does not mark the current node as visited")
+	if str(current_brief.get("region_name", "")).is_empty():
+		failures.append("get_node_brief() does not resolve a region_name for a valid node")
+	if str(current_brief.get("rival_taunt", "")).strip_edges().is_empty():
+		failures.append("get_node_brief() dropped the current node's rival_taunt")
+	var missing_brief: Dictionary = mgr.get_node_brief("node_not_in_the_graph")
+	if str(missing_brief.get("id", "")) != "node_not_in_the_graph":
+		failures.append("get_node_brief() did not echo an unknown id")
+	if bool(missing_brief.get("is_boss_node", true)) or bool(missing_brief.get("visited", true)) or bool(missing_brief.get("defeated", true)):
+		failures.append("get_node_brief() did not return a safe empty brief for an unknown node")
+
+	# An apex brief must carry the boss flag, the taunt and its rival.
+	var apex_id := ""
+	for node_key in mgr.story_nodes.keys():
+		if bool((mgr.story_nodes[node_key] as Dictionary).get("is_boss_node", false)):
+			apex_id = str(node_key)
+			break
+	if apex_id.is_empty():
+		failures.append("no apex boss node was found for the brief test")
+	else:
+		var apex_brief: Dictionary = mgr.get_node_brief(apex_id)
+		if not bool(apex_brief.get("is_boss_node", false)):
+			failures.append("get_node_brief() does not surface the apex is_boss_node flag")
+		if str(apex_brief.get("rival_taunt", "")).strip_edges().is_empty():
+			failures.append("get_node_brief() does not surface an apex rival_taunt")
+		if str(apex_brief.get("rival_name", "")).is_empty():
+			failures.append("get_node_brief() does not surface an apex rival_name")
+
+	# list_undefeated_story_rivals(): normal rivals first, apex bosses last.
+	var undefeated_before: Array = mgr.list_undefeated_story_rivals()
+	if undefeated_before.is_empty():
+		failures.append("list_undefeated_story_rivals() is empty before any defeat")
+	var seen_boss := false
+	var ordering_ok := true
+	for entry in undefeated_before:
+		if typeof(entry) != TYPE_DICTIONARY:
+			failures.append("list_undefeated_story_rivals() returned a non-dictionary entry")
+			continue
+		var rival_entry: Dictionary = entry
+		for key in ["node_id", "rival_name", "region", "is_boss_node"]:
+			if not rival_entry.has(key):
+				failures.append("an undefeated rival entry is missing '%s'" % key)
+		if bool(rival_entry.get("is_boss_node", false)):
+			seen_boss = true
+		elif seen_boss:
+			ordering_ok = false
+	if not ordering_ok:
+		failures.append("list_undefeated_story_rivals() does not list normal rivals before apex bosses")
+	if not seen_boss:
+		failures.append("list_undefeated_story_rivals() never lists an apex boss")
+
+	var summary_before: Dictionary = mgr.get_story_progress_summary()
+	if int(summary_before.get("boss_nodes_total", -1)) != boss_total:
+		failures.append("boss_nodes_total = %d, expected %d" % [int(summary_before.get("boss_nodes_total", -1)), boss_total])
+	if int(summary_before.get("boss_nodes_defeated", -1)) != 0:
+		failures.append("a fresh profile reports an apex boss as already defeated")
+
+	# Recording one normal rival defeat shrinks the list and leaves bosses alone.
+	var normal_name := ""
+	if not undefeated_before.is_empty():
+		normal_name = str((undefeated_before[0] as Dictionary).get("rival_name", ""))
+	mgr.record_region_victory(0, "A", 21.0, "Profile_1", true, normal_name)
+	mgr.record_region_victory(0, "S", 18.0, "Profile_1", true, normal_name)
+	var undefeated_after: Array = mgr.list_undefeated_story_rivals()
+	if undefeated_after.size() != undefeated_before.size() - 1:
+		failures.append("list_undefeated_story_rivals() went from %d to %d entries after one defeat" % [undefeated_before.size(), undefeated_after.size()])
+	for entry in undefeated_after:
+		if str((entry as Dictionary).get("rival_name", "")) == normal_name:
+			failures.append("a defeated rival is still listed as undefeated")
+	if int(mgr.get_story_progress_summary().get("boss_nodes_defeated", -1)) != 0:
+		failures.append("a normal-rival defeat was counted as an apex boss clear")
+
+	# Recording an apex clear moves boss_nodes_defeated by exactly one.
+	var boss_name := str(mgr.get_node_brief(apex_id).get("rival_name", ""))
+	mgr.record_region_victory(0, "S", 30.0, "Profile_1", true, boss_name)
+	mgr.record_region_victory(0, "S", 22.0, "Profile_1", true, boss_name)
+	var summary_after: Dictionary = mgr.get_story_progress_summary()
+	if int(summary_after.get("boss_nodes_defeated", -1)) != 1:
+		failures.append("boss_nodes_defeated = %d after an apex clear, expected 1" % int(summary_after.get("boss_nodes_defeated", -1)))
+	if int(summary_after.get("boss_nodes_total", -1)) != boss_total:
+		failures.append("an apex clear changed boss_nodes_total")
+	for key in ["visited_count", "total_nodes", "rivals_defeated_count", "regions_cleared", "completion_pct", "current_region_name"]:
+		if not summary_after.has(key):
+			failures.append("get_story_progress_summary() dropped the existing '%s' key" % key)
+	_drop_manager(mgr)
+	_restore_profile(backup)
+
+func _bfs_reach(mgr, start_node: String) -> Dictionary:
+	var reached: Dictionary = {}
+	if start_node.is_empty() or not mgr.node_exists(start_node):
+		return reached
+	reached[start_node] = true
+	var frontier: Array[String] = [start_node]
+	while not frontier.is_empty():
+		var current_id: String = frontier.pop_front()
+		var authored: Dictionary = mgr.story_nodes.get(current_id, {})
+		var choices = authored.get("choices", [])
+		if typeof(choices) != TYPE_ARRAY:
+			continue
+		for choice in choices:
+			if typeof(choice) != TYPE_DICTIONARY:
+				continue
+			var next_id := str((choice as Dictionary).get("next", ""))
+			if next_id.is_empty() or reached.has(next_id) or not mgr.node_exists(next_id):
+				continue
+			reached[next_id] = true
+			frontier.append(next_id)
+	return reached
 
 # --- V8 Task 7: profile sandbox helpers --------------------------------------
 func _new_manager():
