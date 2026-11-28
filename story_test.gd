@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_check_region_teardown()
 	_check_arena_geometry()
 	_check_climax_arcs()
+	_check_arena_atmosphere()
 	_report_leaked_managers()
 	if failures.is_empty():
 		print("STORY_SCHEMA_PASS")
@@ -873,6 +874,161 @@ func _bfs_reach(mgr, start_node: String) -> Dictionary:
 			reached[next_id] = true
 			frontier.append(next_id)
 	return reached
+
+# --- V8 Task 11: atmosphere presets, apex lookup & choice previews -----------
+func _check_arena_atmosphere() -> void:
+	var backup := _backup_profile()
+	_write_profile(JSON.stringify({"tuning": {"enemy_damage": 63.0}}))
+	var mgr = _new_manager()
+	if mgr == null:
+		_restore_profile(backup)
+		return
+	var horizon_colors: Dictionary = {}
+	var accent_colors: Dictionary = {}
+	for region in range(3):
+		var atmosphere: Dictionary = mgr.get_region_atmosphere(region)
+		if int(atmosphere.get("region_idx", -1)) != region:
+			failures.append("get_region_atmosphere(%d).region_idx is wrong" % region)
+		if str(atmosphere.get("region_name", "")) != str(mgr.REGION_ORDER[region]):
+			failures.append("get_region_atmosphere(%d).region_name does not match REGION_ORDER" % region)
+		for key in ["sky_top", "sky_horizon", "sky_ground", "sun_color", "ambient_color", "fog_color", "hud_accent"]:
+			if typeof(atmosphere.get(key, null)) != TYPE_COLOR:
+				failures.append("get_region_atmosphere(%d).%s is not a Color" % [region, key])
+		for key in ["sun_energy", "ambient_energy", "fog_density"]:
+			if typeof(atmosphere.get(key, null)) != TYPE_FLOAT:
+				failures.append("get_region_atmosphere(%d).%s is not a float" % [region, key])
+		var sun_energy := float(atmosphere.get("sun_energy", -1.0))
+		if sun_energy < 0.65 or sun_energy > 1.55:
+			failures.append("get_region_atmosphere(%d).sun_energy %.3f is outside 0.65..1.55" % [region, sun_energy])
+		var ambient_energy := float(atmosphere.get("ambient_energy", -1.0))
+		if ambient_energy < 0.25 or ambient_energy > 0.65:
+			failures.append("get_region_atmosphere(%d).ambient_energy %.3f is outside 0.25..0.65" % [region, ambient_energy])
+		var fog_density := float(atmosphere.get("fog_density", -1.0))
+		if fog_density < 0.002 or fog_density > 0.020:
+			failures.append("get_region_atmosphere(%d).fog_density %.4f is outside 0.002..0.020" % [region, fog_density])
+		horizon_colors[str(atmosphere.get("sky_horizon", Color.BLACK))] = region
+		accent_colors[str(atmosphere.get("hud_accent", Color.BLACK))] = region
+	if horizon_colors.size() != 3:
+		failures.append("the 3 regions do not have distinct sky_horizon colours")
+	if accent_colors.size() != 3:
+		failures.append("the 3 regions do not have distinct hud_accent colours")
+
+	# Out-of-range requests must fall back to region 0, never to the last preset.
+	var fallback: Dictionary = mgr.get_region_atmosphere(99)
+	if int(fallback.get("region_idx", -1)) != 0:
+		failures.append("get_region_atmosphere(99) did not fall back to region 0")
+	if str(fallback.get("region_name", "")) != str(mgr.get_region_atmosphere(0).get("region_name", "")):
+		failures.append("get_region_atmosphere(99) does not match the region 0 preset")
+	if int(mgr.get_region_atmosphere(-5).get("region_idx", -1)) != 0:
+		failures.append("get_region_atmosphere(-5) did not fall back to region 0")
+
+	# Regional apex lookup: exactly the 3 authored climax bosses.
+	var expect_hp: Array[float] = [2450.0, 2750.0, 3100.0]
+	for region in range(3):
+		var apex: Dictionary = mgr.get_region_apex_node(region)
+		if apex.is_empty():
+			failures.append("get_region_apex_node(%d) returned {} for an authored region" % region)
+			continue
+		if not bool(apex.get("is_boss_node", false)):
+			failures.append("get_region_apex_node(%d) is not flagged is_boss_node" % region)
+		if str(apex.get("region", "")) != str(mgr.REGION_ORDER[region]):
+			failures.append("get_region_apex_node(%d) resolved a node from the wrong region" % region)
+		if str(apex.get("id", "")).is_empty() or not mgr.node_exists(str(apex.get("id", ""))):
+			failures.append("get_region_apex_node(%d) returned an unknown node id" % region)
+		var apex_hp := float(apex.get("rival_hp", 0.0))
+		if not is_equal_approx(apex_hp, expect_hp[region]):
+			failures.append("get_region_apex_node(%d) rival_hp %.1f, expected %.1f" % [region, apex_hp, expect_hp[region]])
+		if str(apex.get("rival_taunt", "")).strip_edges().is_empty():
+			failures.append("get_region_apex_node(%d) lost its rival_taunt" % region)
+	if not (mgr.get_region_apex_node(-1) as Dictionary).is_empty():
+		failures.append("get_region_apex_node(-1) must return {}")
+	if not (mgr.get_region_apex_node(3) as Dictionary).is_empty():
+		failures.append("get_region_apex_node(3) must return {}")
+
+	# Choice previews mirror the current node's outgoing choices.
+	mgr.select_origin("Profile_1")
+	var current_choices: Array = mgr.get_current_node().get("choices", [])
+	var preview: Array = mgr.get_current_choices_preview()
+	if preview.size() != current_choices.size():
+		failures.append("get_current_choices_preview() returned %d entries for %d choices" % [preview.size(), current_choices.size()])
+	var preview_by_target: Dictionary = {}
+	for entry in preview:
+		if typeof(entry) != TYPE_DICTIONARY:
+			failures.append("get_current_choices_preview() returned a non-dictionary entry")
+			continue
+		var preview_entry: Dictionary = entry
+		for key in ["choice_index", "label", "target_id", "region", "region_name", "rival_name", "rival_hp", "is_boss_node", "visited", "defeated", "badge"]:
+			if not preview_entry.has(key):
+				failures.append("a choice preview is missing '%s'" % key)
+		if typeof(preview_entry.get("choice_index", null)) != TYPE_INT:
+			failures.append("a choice preview choice_index is not an int")
+		if typeof(preview_entry.get("label", null)) != TYPE_STRING or str(preview_entry.get("label", "")).is_empty():
+			failures.append("a choice preview has no label")
+		if typeof(preview_entry.get("badge", null)) != TYPE_STRING:
+			failures.append("a choice preview badge is not a String")
+		if typeof(preview_entry.get("rival_hp", null)) != TYPE_FLOAT:
+			failures.append("a choice preview rival_hp is not a float")
+		if typeof(preview_entry.get("is_boss_node", null)) != TYPE_BOOL:
+			failures.append("a choice preview is_boss_node is not a bool")
+		var target_id := str(preview_entry.get("target_id", ""))
+		if not mgr.node_exists(target_id):
+			failures.append("a choice preview points at unknown node '%s'" % target_id)
+			continue
+		var target_brief: Dictionary = mgr.get_node_brief(target_id)
+		if str(preview_entry.get("rival_name", "")) != str(target_brief.get("rival_name", "")):
+			failures.append("a choice preview rival_name does not match its target brief")
+		if str(preview_entry.get("region_name", "")) != str(target_brief.get("region_name", "")):
+			failures.append("a choice preview region_name does not match its target brief")
+		if not is_equal_approx(float(preview_entry.get("rival_hp", 0.0)), float(target_brief.get("rival_hp", 0.0))):
+			failures.append("a choice preview rival_hp does not match its target brief")
+		preview_by_target[target_id] = preview_entry
+		var preview_index := int(preview_entry.get("choice_index", -1))
+		if preview_index < 0 or preview_index >= current_choices.size():
+			failures.append("a choice preview choice_index is out of range")
+		elif str((current_choices[preview_index] as Dictionary).get("next", "")) != target_id:
+			failures.append("a choice preview choice_index does not match the authored choice order")
+
+	# The badge must flip to CLEARED once that target's rival is recorded.
+	var cleared_target := ""
+	for target_key in preview_by_target.keys():
+		var candidate: Dictionary = preview_by_target[target_key]
+		if str(candidate.get("badge", "")) == "NEW":
+			cleared_target = str(target_key)
+			break
+	if cleared_target.is_empty():
+		failures.append("no NEW choice preview was available to test the CLEARED badge")
+	else:
+		var cleared_brief: Dictionary = mgr.get_node_brief(cleared_target)
+		mgr.record_region_victory(0, "A", 19.0, "Profile_1", true, str(cleared_brief.get("rival_name", "")))
+		var updated: Array = mgr.get_current_choices_preview()
+		var found_cleared := false
+		for entry in updated:
+			var updated_entry: Dictionary = entry
+			if str(updated_entry.get("target_id", "")) != cleared_target:
+				continue
+			found_cleared = true
+			if str(updated_entry.get("badge", "")) != "CLEARED":
+				failures.append("the choice preview badge did not flip to CLEARED after the defeat")
+			if not bool(updated_entry.get("defeated", false)):
+				failures.append("the choice preview defeated flag did not follow the recorded defeat")
+		if not found_cleared:
+			failures.append("the cleared choice preview disappeared from the list")
+
+	# An undefeated apex choice must be badged APEX, not NEW.
+	mgr.current_node_id = "node_cathedral_choir_nave"
+	var apex_preview: Array = mgr.get_current_choices_preview()
+	var apex_badges := 0
+	for entry in apex_preview:
+		var apex_entry: Dictionary = entry
+		if not bool(apex_entry.get("is_boss_node", false)):
+			continue
+		apex_badges += 1
+		if str(apex_entry.get("badge", "")) != "APEX":
+			failures.append("a choice preview pointing at an apex boss is not badged APEX")
+	if apex_badges < 1:
+		failures.append("the choir nave preview does not expose its apex choice")
+	_drop_manager(mgr)
+	_restore_profile(backup)
 
 # --- V8 Task 7: profile sandbox helpers --------------------------------------
 func _new_manager():
