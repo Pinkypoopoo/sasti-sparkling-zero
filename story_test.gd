@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_check_profile_corruption()
 	_check_progress_summary()
 	_check_region_teardown()
+	_check_arena_geometry()
 	_report_leaked_managers()
 	if failures.is_empty():
 		print("STORY_SCHEMA_PASS")
@@ -470,6 +471,117 @@ func _expect_summary(summary: Dictionary, label: String) -> void:
 	var pct := int(summary["completion_pct"])
 	if pct < 0 or pct > 100:
 		failures.append("%s: completion_pct %d is outside 0..100" % [label, pct])
+
+# --- V8 Task 8: 3-region geometry + teardown gate -----------------------------
+# Builds every authored arena in sequence (0 -> 1 -> 2 -> 0) and proves the
+# silhouette landmarks stay inside the mobile budget, never intrude on the
+# central duel ring, never add collision, and leave nothing behind on teardown.
+func _check_arena_geometry() -> void:
+	var backup := _backup_profile()
+	_write_profile(JSON.stringify({"tuning": {"enemy_damage": 47.0}}))
+	var mgr = _new_manager()
+	if mgr == null:
+		_restore_profile(backup)
+		return
+	var sequence: Array[int] = [0, 1, 2, 0]
+	var built_regions: Dictionary = {}
+	var last_mesh_count := 0
+	for region in sequence:
+		var stats: Dictionary = mgr.build_region_landmarks(region)
+		var landmark_node: Node3D = mgr.landmark_root
+		if landmark_node == null:
+			failures.append("region %d did not build a landmark root" % region)
+			continue
+		if mgr.get_child_count() != 1:
+			failures.append("region %d left %d manager child node(s), expected the single landmark root" % [region, mgr.get_child_count()])
+		var mesh_count := 0
+		var low_intruders := 0
+		var outside := 0
+		var min_radius := 1000.0
+		var max_radius := 0.0
+		var materials: Dictionary = {}
+		for child in landmark_node.get_children():
+			if not (child is MeshInstance3D):
+				failures.append("region %d spawned a non-MeshInstance3D landmark child" % region)
+				continue
+			var mesh_node: MeshInstance3D = child
+			mesh_count += 1
+			if mesh_node.mesh == null:
+				failures.append("region %d spawned a MeshInstance3D without a mesh" % region)
+				continue
+			if not (mesh_node.material_override is StandardMaterial3D):
+				failures.append("region %d uses a non-StandardMaterial3D material (custom shaders are banned)" % region)
+			else:
+				materials[mesh_node.material_override] = true
+			var flat_radius := Vector2(mesh_node.position.x, mesh_node.position.z).length()
+			min_radius = minf(min_radius, flat_radius)
+			max_radius = maxf(max_radius, flat_radius)
+			if flat_radius > 46.0:
+				outside += 1
+			var prop_aabb: AABB = mesh_node.mesh.get_aabb()
+			var footprint := Vector2(prop_aabb.size.x * absf(mesh_node.scale.x), prop_aabb.size.z * absf(mesh_node.scale.z)) * 0.5
+			var prop_min_y := mesh_node.position.y + prop_aabb.position.y * mesh_node.scale.y
+			if prop_min_y < 6.0 and maxf(0.0, flat_radius - footprint.length()) < 12.0:
+				low_intruders += 1
+		last_mesh_count = mesh_count
+		if mesh_count <= 0:
+			failures.append("region %d spawned no landmark meshes" % region)
+		if mesh_count > 48:
+			failures.append("region %d spawned %d MeshInstance3D nodes (mobile budget is 48)" % [region, mesh_count])
+		if low_intruders != 0:
+			failures.append("region %d has %d low landmark(s) inside the 12.0 m duel ring" % [region, low_intruders])
+		if outside != 0:
+			failures.append("region %d has %d landmark origin(s) past the 46.0 m boundary" % [region, outside])
+		if min_radius < 14.0:
+			failures.append("region %d places a landmark origin at %.2f m, inside the 14.0 m outer band" % [region, min_radius])
+		if max_radius > 45.0:
+			failures.append("region %d places a landmark origin at %.2f m, past ARENA_MAX_RADIUS" % [region, max_radius])
+		if materials.size() > 6:
+			failures.append("region %d uses %d distinct materials, expected the shared palette set" % [region, materials.size()])
+		if int(stats.get("mesh_count", -1)) != mesh_count:
+			failures.append("region %d build stats disagree with the spawned mesh count" % region)
+		if float(stats.get("max_radius", -1.0)) > 45.0:
+			failures.append("region %d build stats report a radius past ARENA_MAX_RADIUS" % region)
+		built_regions[str(stats.get("region_name", ""))] = true
+		if _count_physics_bodies(mgr) != 0:
+			failures.append("region %d added PhysicsBody3D collision traps" % region)
+		if _count_canvas_layers(mgr) != 0:
+			failures.append("region %d added a CanvasLayer" % region)
+	if not (built_regions.has("INK_CATHEDRAL") and built_regions.has("BLAME_MEGASTRUC") and built_regions.has("GOTHIC_ECLIPSE")):
+		failures.append("the 3-region geometry gate did not build all three authored regions")
+
+	# Teardown must drop the whole silhouette in one call.
+	var removed: int = mgr.teardown_region_children()
+	if removed < last_mesh_count:
+		failures.append("teardown_region_children() freed %d node(s), fewer than the %d spawned meshes" % [removed, last_mesh_count])
+	if mgr.landmark_root != null:
+		failures.append("teardown_region_children() left the landmark root attached")
+	if mgr.landmark_region != -1:
+		failures.append("teardown_region_children() did not reset the landmark region")
+	if mgr.get_child_count() != 0:
+		failures.append("teardown_region_children() left %d stale child node(s)" % mgr.get_child_count())
+	if _count_physics_bodies(mgr) != 0 or _count_canvas_layers(mgr) != 0:
+		failures.append("teardown left collision or canvas nodes behind")
+	_drop_manager(mgr)
+	if is_instance_valid(mgr):
+		failures.append("the world_story node survived the geometry gate's free()")
+	_restore_profile(backup)
+
+func _count_physics_bodies(node: Node) -> int:
+	var total := 0
+	for child in node.get_children():
+		if child is PhysicsBody3D:
+			total += 1
+		total += _count_physics_bodies(child)
+	return total
+
+func _count_canvas_layers(node: Node) -> int:
+	var total := 0
+	for child in node.get_children():
+		if child is CanvasLayer:
+			total += 1
+		total += _count_canvas_layers(child)
+	return total
 
 # --- V8 Task 7: profile sandbox helpers --------------------------------------
 func _new_manager():

@@ -104,6 +104,14 @@ const REGION_CLEAR_NOTES: Array[String] = [
 	"ECLIPSE SANCTUM MASTERED",
 ]
 const RANK_VALUE: Dictionary = {"S": 4, "A": 3, "B": 2, "C": 1}
+# V8 Task 8: arena landmark contract. Region order matches dev_studio's
+# REGION_NAMES, so a story node's authored region resolves to the same arena.
+const REGION_ORDER: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
+const ARENA_MAX_RADIUS: float = 45.0
+const ARENA_DUEL_RING_RADIUS: float = 12.5
+const LANDMARK_INNER_RADIUS: float = 14.0
+const REGION_MESH_BUDGET: int = 48
+const LANDMARK_ROOT_NAME: String = "RegionLandmarks"
 
 # Per-region bests, persisted inside "story_state" next to the flags.
 var region_mastery: Dictionary = {}
@@ -113,6 +121,14 @@ var story_rivals_defeated: Array[String] = []
 # document as the region mastery, so one merged write persists both and the
 # tuning block can never be dropped by a gauntlet clear.
 var boss_rush_mastery: Dictionary = {}
+# V8 Task 8: the current region's procedural silhouette. landmark_root holds one
+# MeshInstance3D per landmark; landmarks_owned records whether a caller asked
+# this manager to own the arena, so select_origin() only rebuilds when it should.
+var landmark_root: Node3D = null
+var landmark_region: int = -1
+var landmarks_owned: bool = false
+var _shared_materials: Dictionary = {}
+var _shared_meshes: Dictionary = {}
 
 # Region order matches REGION_NAMES / CURATED_REGION_LAYOUTS: 0 hub, 1 megastruc,
 # 2 sanctum. Region 2 owns no outgoing shortcut, so its clear flag is the V6
@@ -273,12 +289,17 @@ func unlock_shortcut(flag: String) -> bool:
 
 func select_origin(profile_key: String) -> Dictionary:
 	if typeof(origins.get(profile_key, null)) == TYPE_DICTIONARY:
-		# V8 Task 7: a region switch drops the previous region's children before
+		# V8 Task 7/8: a region switch drops the previous region's children before
 		# the new start node is adopted, so no stale arena can survive the swap.
+		# The landmark rebuild only happens once a caller opted into it, so the
+		# Tab 6 builder in dev_studio.gd stays the single arena owner until then.
+		var owns_landmarks := landmarks_owned
 		teardown_region_children()
 		active_origin_id = profile_key
 		current_node_id = _recover_node_id(profile_key, current_node_id)
 		_note_visited(current_node_id)
+		if owns_landmarks:
+			build_region_landmarks(region_index_for_current_node())
 		save_state()
 	return get_current_node()
 
@@ -403,13 +424,18 @@ func get_story_progress_summary() -> Dictionary:
 	}
 
 # --- V8 Task 7: region teardown hygiene --------------------------------------
-# This manager is a pure loader and owns no arena geometry: the Tab 6 builder in
-# dev_studio.gd parents every mesh, so the central 12 m duel ring and the 46 m
-# arena perimeter are never touched from here and no shader or PhysicsBody3D is
-# created. The sweep below still frees anything a future builder attaches to this
-# manager, so 0 -> 1 -> 2 -> 0 switching cannot strand an orphan node or a RID.
+# Every node this manager spawns (Tab 6 helpers or the V8 Task 8 landmark root)
+# is freed here, so 0 -> 1 -> 2 -> 0 switching cannot strand an orphan node, a
+# stale RID or a leftover collision body. Landmark roots are freed immediately
+# (they are leaf visuals nobody else holds), foreign children are queued when
+# they are inside the tree so a mid-frame switch stays safe.
 func teardown_region_children() -> int:
 	var freed := 0
+	if landmark_root != null and is_instance_valid(landmark_root):
+		freed += _free_landmark_root(landmark_root)
+		landmark_root = null
+		landmark_region = -1
+	landmarks_owned = false
 	for child in get_children():
 		if not is_instance_valid(child):
 			continue
@@ -419,6 +445,185 @@ func teardown_region_children() -> int:
 			child.free()
 		freed += 1
 	return freed
+
+# --- V8 Task 8: Dark Seinen 3-arena silhouette landmarks ---------------------
+# Each region gets an unmistakable outer-ring silhouette (14 m .. 42 m) built
+# from five shared StandardMaterial3D palettes and one shared unit BoxMesh: no
+# custom shaders, no CanvasLayer, no PhysicsBody3D, so the mobile draw budget and
+# the Tab 6 physics contract are untouched. Nothing is spawned at boot: the
+# Tab 6 builder in dev_studio.gd stays the single arena owner until a caller opts
+# in through build_region_landmarks().
+func build_region_landmarks(region_idx: int) -> Dictionary:
+	clear_region_landmarks()
+	var idx: int = clampi(region_idx, 0, REGION_ORDER.size() - 1)
+	var root := Node3D.new()
+	root.name = LANDMARK_ROOT_NAME
+	match idx:
+		0: _build_ink_cathedral_landmarks(root)
+		1: _build_blame_megastructure_landmarks(root)
+		_: _build_gothic_eclipse_landmarks(root)
+	add_child(root)
+	landmark_root = root
+	landmark_region = idx
+	landmarks_owned = true
+	return {
+		"region_index": idx,
+		"region_name": REGION_ORDER[idx],
+		"mesh_count": root.get_child_count(),
+		"max_radius": _landmark_max_radius(root),
+	}
+
+# Drops the current silhouette only. Ownership is kept so the next
+# select_origin() rebuilds the new region's landmarks.
+func clear_region_landmarks() -> int:
+	var freed := 0
+	if landmark_root != null and is_instance_valid(landmark_root):
+		freed = _free_landmark_root(landmark_root)
+	landmark_root = null
+	landmark_region = -1
+	return freed
+
+func _free_landmark_root(root: Node3D) -> int:
+	var freed := 0
+	for child in root.get_children():
+		if not is_instance_valid(child):
+			continue
+		child.free()
+		freed += 1
+	if is_instance_valid(root):
+		root.free()
+		freed += 1
+	return freed
+
+func _landmark_max_radius(root: Node3D) -> float:
+	var best := 0.0
+	for child in root.get_children():
+		if child is Node3D:
+			var flat := Vector2((child as Node3D).position.x, (child as Node3D).position.z)
+			best = maxf(best, flat.length())
+	return best
+
+func _add_landmark(root: Node3D, palette: String, extent: Vector3, origin: Vector3, tilt_deg: Vector3 = Vector3.ZERO) -> void:
+	if root.get_child_count() >= REGION_MESH_BUDGET:
+		return
+	# Hard contract, enforced at spawn time as well as in story_test.gd: a prop
+	# that can reach a fighter may never intrude on the duel ring, and no landmark
+	# origin may sit outside the arena boundary or inside the inner band.
+	var flat := Vector2(origin.x, origin.z)
+	var half_footprint := Vector2(extent.x, extent.z).length() * 0.5
+	var bottom := origin.y - extent.y * 0.5
+	if bottom < 6.0 and flat.length() - half_footprint < ARENA_DUEL_RING_RADIUS:
+		return
+	if flat.length() > ARENA_MAX_RADIUS:
+		return
+	if bottom < 6.0 and flat.length() < LANDMARK_INNER_RADIUS:
+		return
+	var mesh_node := MeshInstance3D.new()
+	mesh_node.mesh = _shared_box_mesh()
+	mesh_node.material_override = _shared_material(palette)
+	mesh_node.scale = extent
+	mesh_node.position = origin
+	mesh_node.rotation_degrees = tilt_deg
+	root.add_child(mesh_node)
+
+func _shared_box_mesh() -> BoxMesh:
+	if _shared_meshes.has("box"):
+		return _shared_meshes["box"]
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	_shared_meshes["box"] = unit
+	return unit
+
+func _shared_material(palette: String) -> StandardMaterial3D:
+	if _shared_materials.has(palette):
+		return _shared_materials[palette]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.71, 0.68, 0.63)
+	mat.metallic = 0.0
+	mat.roughness = 0.94
+	match palette:
+		"concrete":
+			mat.albedo_color = Color(0.33, 0.36, 0.38)
+			mat.metallic = 0.08
+			mat.roughness = 0.38
+		"obsidian":
+			mat.albedo_color = Color(0.055, 0.06, 0.075)
+			mat.metallic = 0.42
+			mat.roughness = 0.2
+		"brass":
+			mat.albedo_color = Color(0.42, 0.31, 0.13)
+			mat.metallic = 0.72
+			mat.roughness = 0.45
+		"crimson":
+			mat.albedo_color = Color(0.34, 0.05, 0.07)
+			mat.metallic = 0.1
+			mat.roughness = 0.6
+	_shared_materials[palette] = mat
+	return mat
+
+# Region 0: broken gothic nave ribs, tilted ash plinths and a ruined high altar
+# framing the north horizon.
+func _build_ink_cathedral_landmarks(root: Node3D) -> void:
+	for i in range(6):
+		var ang := TAU * float(i) / 6.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_landmark(root, "bone", Vector3(1.7, 15.0, 1.7), dir * 20.0 + Vector3(0.0, 7.5, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0))
+		_add_landmark(root, "bone", Vector3(4.6, 1.0, 1.5), dir * 17.8 + Vector3(0.0, 14.6, 0.0), Vector3(0.0, rad_to_deg(-ang), 14.0))
+	for i in range(8):
+		var ang := TAU * (float(i) + 0.5) / 8.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_landmark(root, "bone", Vector3(4.4, 2.6, 4.4), dir * 26.0 + Vector3(0.0, 1.3, 0.0), Vector3(0.0, rad_to_deg(-ang), 6.0))
+	_add_landmark(root, "bone", Vector3(14.0, 1.2, 7.0), Vector3(0.0, 0.6, -34.0))
+	_add_landmark(root, "bone", Vector3(8.0, 4.2, 3.0), Vector3(0.0, 3.0, -35.0))
+	_add_landmark(root, "brass", Vector3(1.2, 9.0, 1.2), Vector3(-4.6, 7.5, -35.6), Vector3(0.0, 0.0, 8.0))
+	_add_landmark(root, "brass", Vector3(1.2, 7.0, 1.2), Vector3(4.6, 6.5, -35.6), Vector3(0.0, 0.0, -11.0))
+	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(-17.0, 3.0, 9.0))
+	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(17.0, 3.0, 9.0))
+
+# Region 1: towering brutalist pylons, cantilevered walkways wired above the
+# y = 8 m sightline and stark conduit shafts.
+func _build_blame_megastructure_landmarks(root: Node3D) -> void:
+	for i in range(8):
+		var ang := TAU * float(i) / 8.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_landmark(root, "concrete", Vector3(5.0, 26.0, 5.0), dir * 30.0 + Vector3(0.0, 13.0, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0))
+	for i in range(4):
+		var ang := TAU * (float(i) + 0.5) / 4.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_landmark(root, "concrete", Vector3(24.0, 1.1, 3.0), dir * 24.0 + Vector3(0.0, 10.0, 0.0), Vector3(0.0, rad_to_deg(-ang) + 90.0, 0.0))
+		_add_landmark(root, "brass", Vector3(0.6, 1.6, 12.0), dir * 31.0 + Vector3(0.0, 8.8, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0))
+	for i in range(6):
+		var ang := TAU * float(i) / 6.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		_add_landmark(root, "brass", Vector3(1.4, 18.0, 1.4), dir * 22.0 + Vector3(0.0, 9.0, 0.0))
+	_add_landmark(root, "crimson", Vector3(1.0, 11.0, 1.0), Vector3(-38.0, 5.5, -14.0), Vector3(0.0, 0.0, 3.0))
+	_add_landmark(root, "crimson", Vector3(1.0, 11.0, 1.0), Vector3(38.0, 5.5, -14.0), Vector3(0.0, 0.0, -3.0))
+
+# Region 2: a jagged obsidian monolith ring leaning inward over the shallows plus
+# a monumental broken eclipse arch on the far perimeter. No floor is added, so
+# the y = 0.14 water plane stays unobstructed.
+func _build_gothic_eclipse_landmarks(root: Node3D) -> void:
+	for i in range(10):
+		var ang := TAU * float(i) / 10.0
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var tall := 18.0 + float(i % 3) * 2.4
+		_add_landmark(root, "obsidian", Vector3(2.6, tall, 2.6), dir * 28.0 + Vector3(0.0, tall * 0.5, 0.0), Vector3(rad_to_deg(dir.z) * 0.12, rad_to_deg(-ang), rad_to_deg(-dir.x) * 0.12))
+	_add_landmark(root, "obsidian", Vector3(3.0, 22.0, 3.0), Vector3(-7.0, 11.0, -40.0), Vector3(0.0, 0.0, 4.0))
+	_add_landmark(root, "obsidian", Vector3(3.0, 17.0, 3.0), Vector3(7.0, 8.5, -40.0), Vector3(0.0, 0.0, -5.0))
+	_add_landmark(root, "obsidian", Vector3(7.0, 2.0, 2.4), Vector3(-4.0, 22.0, -40.0), Vector3(0.0, 0.0, 10.0))
+	_add_landmark(root, "obsidian", Vector3(5.0, 2.0, 2.4), Vector3(1.0, 23.6, -40.0), Vector3(0.0, 0.0, -14.0))
+	_add_landmark(root, "brass", Vector3(0.8, 6.0, 0.8), Vector3(0.0, 19.0, -40.0), Vector3(0.0, 0.0, 6.0))
+	_add_landmark(root, "crimson", Vector3(1.4, 3.4, 1.4), Vector3(-24.0, 1.7, 16.0), Vector3(0.0, 0.0, -9.0))
+	_add_landmark(root, "crimson", Vector3(1.4, 3.0, 1.4), Vector3(24.0, 1.5, 16.0), Vector3(0.0, 0.0, 8.0))
+	_add_landmark(root, "brass", Vector3(1.0, 2.6, 1.0), Vector3(-18.0, 1.3, -20.0), Vector3(0.0, 0.0, 12.0))
+	_add_landmark(root, "brass", Vector3(1.0, 2.2, 1.0), Vector3(18.0, 1.1, -20.0), Vector3(0.0, 0.0, -12.0))
+
+# The authored region of the node the player currently stands on. Unknown
+# regions fall back to region 0, matching the hub's palette.
+func region_index_for_current_node() -> int:
+	var region_name := str(get_current_node().get("region", ""))
+	var idx := REGION_ORDER.find(region_name)
+	return idx if idx >= 0 else 0
 
 # --- Persistence (shares user://dev_profile.json with CombatData) -------------
 func save_state() -> void:
