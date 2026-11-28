@@ -1623,6 +1623,109 @@ func _run() -> void:
 	player.shortcut_status = ""
 	player.hp = player.max_hp
 
+	# --- 33. V8 Task 3: Perfect Dodge (SHADOW STEP), dash-cancel, arena bounds ---
+	# 33a. The perfect_dodge_enabled knob lives in the auto-generated Tab 8 tables.
+	check(CombatData.TUNING_BOOLS.has("perfect_dodge_enabled") and CombatData.TUNING_DEFAULTS.has("perfect_dodge_enabled"), "perfect_dodge_enabled is an auto-generated Tab 8 checkbox")
+	check(bool(CombatData.TUNING_DEFAULTS["perfect_dodge_enabled"]), "... defaulting to ON so SHADOW STEP is live out of the box")
+
+	# 33b. A dash through a PARRIABLE strike fires SHADOW STEP.
+	combat.reset_duel()
+	player.mana = 50.0
+	var t18_mana_before: float = float(player.mana)
+	player.state = PlayerController.MoveState.DASH
+	combat._resolve_enemy_strike_on_player(combat.primary_rival(), combat.target_stats[combat.primary_rival()])
+	check(str(combat.last_combat_action) == "SHADOW STEP!!", "dashing through a PARRIABLE strike reads SHADOW STEP!!")
+	check(int(combat.duel_perfect_dodges) == 1, "... and increments duel_perfect_dodges to 1")
+	check(float(combat.perfect_dodge_banner_timer) > 0.0, "... and arms the SHADOW STEP banner timer")
+	check(is_equal_approx(float(player.mana), t18_mana_before + 18.0), "... and restores +18 mana (clamped to max)")
+	var t18_snap: Dictionary = studio.get_hud_snapshot()
+	check(int(t18_snap["player"]["perfect_dodges"]) == 1, "get_hud_snapshot player exposes perfect_dodges")
+	check(str(t18_snap["player"]["evade_callout"]) == "SHADOW STEP!!", "... and exposes evade_callout as SHADOW STEP!!")
+
+	# 33c. A dash through an UNBLOCKABLE slam fires SHADOW STEP — SLAM EVADED!
+	combat.reset_duel()
+	player.sway_timer = 0.0
+	player.mana = 50.0
+	player.state = PlayerController.MoveState.DASH
+	combat.target_stats[combat.primary_rival()]["telegraph_kind"] = "UNBLOCKABLE"
+	combat._resolve_enemy_strike_on_player(combat.primary_rival(), combat.target_stats[combat.primary_rival()])
+	check(str(combat.last_combat_action) == "SHADOW STEP — SLAM EVADED!", "dashing through an UNBLOCKABLE slam reads SHADOW STEP — SLAM EVADED!")
+	check(int(combat.duel_perfect_dodges) == 1, "... and increments duel_perfect_dodges (reset_duel clears it first)")
+	combat.target_stats[combat.primary_rival()]["telegraph_kind"] = "NONE"
+
+	# 33d. compute_duel_rank() is additive: each perfect dodge adds +60 score.
+	combat.reset_duel()
+	combat.duel_elapsed = 0.0
+	combat.duel_damage_taken = 0.0
+	combat.duel_parries_landed = 0
+	combat.duel_stagger_finishers = 0
+	combat.duel_perfect_dodges = 2
+	var t18_rank_zero: Dictionary = combat.compute_duel_rank()
+	check(int(t18_rank_zero["score"]) == 1120 and int(t18_rank_zero["perfect_dodges"]) == 2, "with 0 elapsed/damage/parries/finishers, 2 perfect dodges score 1000 + 2*60")
+	check(str(t18_rank_zero["rank"]) == "S", "... and still land S (1120 >= 900)")
+	combat.duel_perfect_dodges = 0
+	var t18_rank_base: Dictionary = combat.compute_duel_rank()
+	check(int(t18_rank_base["score"]) == 1000, "with 0 perfect dodges the score is 1000 — identical to the pre-task formula")
+
+	# 33e. The SHADOW STEP path is suppressed when perfect_dodge_enabled == false.
+	player.data_store.tuning["perfect_dodge_enabled"] = false
+	combat.reset_duel()
+	player.mana = 50.0
+	player.state = PlayerController.MoveState.DASH
+	combat._resolve_enemy_strike_on_player(combat.primary_rival(), combat.target_stats[combat.primary_rival()])
+	check(str(combat.last_combat_action) == "DASH EVADE!", "with perfect_dodge_enabled off, a PARRIABLE dodge reads plain DASH EVADE!")
+	check(int(combat.duel_perfect_dodges) == 0, "... and does NOT increment duel_perfect_dodges")
+	check(float(player.mana) == 50.0, "... and grants zero bonus mana")
+	player.data_store.tuning["perfect_dodge_enabled"] = true
+
+	# 33f. clamp_arena_bounds() keeps the player inside ARENA_MAX_RADIUS and rescues fall-throughs.
+	var t18_pos: Vector3 = player.global_position
+	player.global_position = Vector3(50.0, 1.6, 0.0)
+	player.velocity = Vector3(5.0, 0.0, 0.0)
+	var t18_clamped: bool = player.clamp_arena_bounds()
+	check(t18_clamped, "clamp_arena_bounds() returns true when it clamps an out-of-bounds player")
+	check(is_equal_approx(float(Vector2(player.global_position.x, player.global_position.z).length()), 46.0), "... and clamps XZ back onto the 46.0 m perimeter")
+	check(is_equal_approx(float(Vector2(player.velocity.x, player.velocity.z).length()), 0.0), "... and strips outward radial velocity")
+
+	# A fall-through is rescued cleanly back to arena height.
+	player.global_position = Vector3(0.0, -10.0, 0.0)
+	player.velocity = Vector3(3.0, -5.0, 2.0)
+	var t18_rescued: bool = player.clamp_arena_bounds()
+	check(t18_rescued, "clamp_arena_bounds() returns true when it rescues a fall-through")
+	check(is_equal_approx(float(player.global_position.y), 1.6), "... and drops the player back to arena height (1.6 m)")
+	check(is_equal_approx(float(player.global_position.x), 0.0) and is_equal_approx(float(player.global_position.z), 0.0), "... with XZ kept in the safe band")
+	check(player.velocity == Vector3.ZERO, "... and zeroes velocity so knockbacks never soft-lock a duel")
+
+	# 33g. clamp_rival_bounds() keeps every active rival inside the arena.
+	var t18_rival: Node3D = combat.primary_rival()
+	t18_rival.global_position = Vector3(50.0, 1.0, 0.0)
+	combat.target_stats[t18_rival]["vel"] = Vector3(4.0, 0.0, 0.0)
+	var t18_rival_clamped: bool = combat.clamp_rival_bounds(t18_rival, combat.target_stats[t18_rival])
+	check(t18_rival_clamped, "clamp_rival_bounds() returns true when it clamps an out-of-bounds rival")
+	check(is_equal_approx(float(Vector2(t18_rival.global_position.x, t18_rival.global_position.z).length()), 46.0), "... and clamps the rival back onto the 46.0 m perimeter")
+
+	# A rival fall-through is rescued.
+	t18_rival.global_position = Vector3(0.0, -10.0, 0.0)
+	combat.target_stats[t18_rival]["vel"] = Vector3.ZERO
+	var t18_rival_rescued: bool = combat.clamp_rival_bounds(t18_rival, combat.target_stats[t18_rival])
+	check(t18_rival_rescued, "clamp_rival_bounds() returns true when it rescues a rival fall-through")
+	check(float(t18_rival.global_position.y) == 1.0, "... and drops the rival back to arena height (1.0 m)")
+	check(combat.target_stats[t18_rival]["vel"] == Vector3.ZERO, "... and zeroes the rival velocity")
+
+	# 33h. trigger_dash() cancels active WINDUP cleanly.
+	player.state = PlayerController.MoveState.WINDUP
+	player.swing_anim_timer = 0.15
+	var t18_was_windup: bool = (player.state == PlayerController.MoveState.WINDUP)
+	player.trigger_dash(Vector3.FORWARD)
+	check(player.state == PlayerController.MoveState.DASH, "trigger_dash() cancels MoveState.WINDUP and enters DASH")
+	check(float(player.swing_anim_timer) == 0.0, "... and zeroes swing_anim_timer so the combo feels instant")
+
+	# reset_duel() resets duel_perfect_dodges to 0.
+	combat.reset_duel()
+	check(int(combat.duel_perfect_dodges) == 0, "reset_duel() resets duel_perfect_dodges to 0")
+	check(float(combat.perfect_dodge_banner_timer) == 0.0, "... and resets perfect_dodge_banner_timer to 0.0")
+
+	# Leave no V8 Task 3 state behind.
 	# --- 34. V8 Task 4: Z-Chase vanish pursuit + off-screen rival edge --------
 	# 34a. The knob is an auto-generated Tab 8 checkbox and a fresh profile is on.
 	check(CombatData.TUNING_BOOLS.has("vanish_pursuit_enabled") and CombatData.TUNING_DEFAULTS.has("vanish_pursuit_enabled"), "vanish_pursuit_enabled is an auto-generated Tab 8 checkbox")
@@ -1635,66 +1738,66 @@ func _run() -> void:
 	player.mana = player.max_mana
 	combat.reset_duel()
 	studio.travel_to_region(1)
-	var t18_rival: Node3D = combat.primary_rival()
-	var t18_stats: Dictionary = combat.target_stats[t18_rival]
+	var t19_rival: Node3D = combat.primary_rival()
+	var t19_stats: Dictionary = combat.target_stats[t19_rival]
 
 	# IDLE is not a pursuit: the dash keeps its normal behaviour, free of charge.
-	t18_stats["ai_state"] = GestureCombat.AIState.IDLE
+	t19_stats["ai_state"] = GestureCombat.AIState.IDLE
 	player.global_position = Vector3(0.0, 1.6, 0.0)
-	t18_rival.global_position = Vector3(0.0, 1.0, -12.0)
-	var t18_mana0: float = float(player.mana)
+	t19_rival.global_position = Vector3(0.0, 1.0, -12.0)
+	var t19_mana0: float = float(player.mana)
 	check(not combat.try_vanish_pursuit(), "an IDLE rival is never a vanish-pursuit target")
-	check(is_equal_approx(float(player.mana), t18_mana0) and int(combat.duel_vanish_pursuits) == 0, "... and it costs neither mana nor a pursuit")
+	check(is_equal_approx(float(player.mana), t19_mana0) and int(combat.duel_vanish_pursuits) == 0, "... and it costs neither mana nor a pursuit")
 
 	# LAUNCHED at 12 m: a 20-mana vanish onto its back.
-	t18_stats["ai_state"] = GestureCombat.AIState.LAUNCHED
-	t18_stats["state_timer"] = 0.75
-	t18_rival.global_position = Vector3(0.0, 3.0, -12.0)
+	t19_stats["ai_state"] = GestureCombat.AIState.LAUNCHED
+	t19_stats["state_timer"] = 0.75
+	t19_rival.global_position = Vector3(0.0, 3.0, -12.0)
 	check(combat.try_vanish_pursuit(), "a LAUNCHED rival at 12 m is a valid vanish-pursuit target")
-	check(is_equal_approx(float(player.mana), t18_mana0 - 20.0), "... spending exactly 20 mana")
+	check(is_equal_approx(float(player.mana), t19_mana0 - 20.0), "... spending exactly 20 mana")
 	check(int(combat.duel_vanish_pursuits) == 1, "... and counting the pursuit")
 	check(float(combat.pursuit_bonus_timer) > 1.0 and float(combat.pursuit_banner_timer) > 0.0, "... opening the 1.25 s damage window and the callout")
-	var t18_warp: float = player.global_position.distance_to(t18_rival.global_position)
-	check(t18_warp <= 3.5 and absf(player.global_position.x) <= 46.0 and absf(player.global_position.z) <= 46.0, "... warping within 3.5 m of the rival inside the 46 m arena bounds")
+	var t19_warp: float = player.global_position.distance_to(t19_rival.global_position)
+	check(t19_warp <= 3.5 and absf(player.global_position.x) <= 46.0 and absf(player.global_position.z) <= 46.0, "... warping within 3.5 m of the rival inside the 46 m arena bounds")
 	check(player.global_position.y >= 1.2, "... and never below the 1.2 m floor clearance")
 
 	# The window pays 1.35x on the follow-up strike, once, then it is spent.
-	var t18_strike := Vector2(0.0, 1.0)
-	t18_stats["ai_state"] = GestureCombat.AIState.IDLE
-	t18_stats["whiff_timer"] = 0.0
-	t18_stats["posture"] = 0.0
-	t18_stats["hp"] = 9000.0
-	t18_stats["max_hp"] = 9000.0
-	var t18_before_buff: float = float(t18_stats["hp"])
-	combat._commit_strike(t18_strike)
-	var t18_buffed: float = t18_before_buff - float(t18_stats["hp"])
-	check(t18_buffed > 0.0, "the pursuit follow-up strike connects")
+	var t19_strike := Vector2(0.0, 1.0)
+	t19_stats["ai_state"] = GestureCombat.AIState.IDLE
+	t19_stats["whiff_timer"] = 0.0
+	t19_stats["posture"] = 0.0
+	t19_stats["hp"] = 9000.0
+	t19_stats["max_hp"] = 9000.0
+	var t19_before_buff: float = float(t19_stats["hp"])
+	combat._commit_strike(t19_strike)
+	var t19_buffed: float = t19_before_buff - float(t19_stats["hp"])
+	check(t19_buffed > 0.0, "the pursuit follow-up strike connects")
 	check(is_equal_approx(float(combat.pursuit_bonus_timer), 0.0), "... and consumes the damage window")
-	var t18_after_buff: float = float(t18_stats["hp"])
-	t18_stats["ai_state"] = GestureCombat.AIState.IDLE
-	t18_stats["whiff_timer"] = 0.0
-	t18_stats["posture"] = 0.0
-	combat._commit_strike(t18_strike)
-	var t18_plain: float = t18_after_buff - float(t18_stats["hp"])
-	check(t18_plain > 0.0 and absf(t18_buffed - t18_plain * 1.35) < 0.5, "the window deals 1.35x while an unbuffed strike stays 1.0x")
+	var t19_after_buff: float = float(t19_stats["hp"])
+	t19_stats["ai_state"] = GestureCombat.AIState.IDLE
+	t19_stats["whiff_timer"] = 0.0
+	t19_stats["posture"] = 0.0
+	combat._commit_strike(t19_strike)
+	var t19_plain: float = t19_after_buff - float(t19_stats["hp"])
+	check(t19_plain > 0.0 and absf(t19_buffed - t19_plain * 1.35) < 0.5, "the window deals 1.35x while an unbuffed strike stays 1.0x")
 
 	# Grading: +50 per pursuit, and the count is reported and summarised.
 	combat.duel_vanish_pursuits = 1
-	var t18_score_on: int = int(combat.compute_duel_rank()["score"])
+	var t19_score_on: int = int(combat.compute_duel_rank()["score"])
 	check(int(combat.compute_duel_rank().get("vanish_pursuits", -1)) == 1, "compute_duel_rank() reports the pursuit count")
 	combat.duel_vanish_pursuits = 0
-	var t18_score_off: int = int(combat.compute_duel_rank()["score"])
-	check(t18_score_on - t18_score_off == 50, "each pursuit is worth +50 duel rank score")
+	var t19_score_off: int = int(combat.compute_duel_rank()["score"])
+	check(t19_score_on - t19_score_off == 50, "each pursuit is worth +50 duel rank score")
 	combat.duel_vanish_pursuits = 2
-	combat.apply_damage(t18_rival, 99999.0, 0.0, Vector3(0.0, 8.0, 12.0))
+	combat.apply_damage(t19_rival, 99999.0, 0.0, Vector3(0.0, 8.0, 12.0))
 	Engine.time_scale = 1.0
 	check(int(combat.last_victory_summary.get("vanish_pursuits", -1)) == 2, "the victory summary carries the pursuit count")
 	combat.result_state = ""
 	combat.reset_duel()
 
 	# Suppression: the checkbox and the mana floor are the only gates.
-	t18_stats["ai_state"] = GestureCombat.AIState.LAUNCHED
-	t18_rival.global_position = Vector3(0.0, 3.0, -12.0)
+	t19_stats["ai_state"] = GestureCombat.AIState.LAUNCHED
+	t19_rival.global_position = Vector3(0.0, 3.0, -12.0)
 	player.data_store.tuning["vanish_pursuit_enabled"] = false
 	check(not combat.try_vanish_pursuit(), "the Tab 8 checkbox suppresses the pursuit")
 	player.data_store.tuning["vanish_pursuit_enabled"] = true
@@ -1704,22 +1807,22 @@ func _run() -> void:
 
 	# 34b. The off-screen rival edge indicator, matching the HUD snapshot.
 	combat.reset_duel()
-	var t18_cam: Camera3D = player.camera
-	var t18_cam_pos: Vector3 = t18_cam.global_position
-	var t18_fwd: Vector3 = -t18_cam.global_transform.basis.z
-	var t18_right: Vector3 = t18_cam.global_transform.basis.x
-	t18_rival.global_position = t18_cam_pos + t18_fwd * 9.0 - t18_right * 30.0
+	var t19_cam: Camera3D = player.camera
+	var t19_cam_pos: Vector3 = t19_cam.global_position
+	var t19_fwd: Vector3 = -t19_cam.global_transform.basis.z
+	var t19_right: Vector3 = t19_cam.global_transform.basis.x
+	t19_rival.global_position = t19_cam_pos + t19_fwd * 9.0 - t19_right * 30.0
 	check(studio.compute_rival_offscreen_dir() == -1, "a rival far off the left edge reports -1")
-	t18_rival.global_position = t18_cam_pos + t18_fwd * 9.0 + t18_right * 30.0
+	t19_rival.global_position = t19_cam_pos + t19_fwd * 9.0 + t19_right * 30.0
 	check(studio.compute_rival_offscreen_dir() == 1, "a rival far off the right edge reports +1")
-	t18_rival.global_position = t18_cam_pos - t18_fwd * 6.0 - t18_right * 4.0
+	t19_rival.global_position = t19_cam_pos - t19_fwd * 6.0 - t19_right * 4.0
 	check(studio.compute_rival_offscreen_dir() == -1, "... behind-left also falls to the left chevron")
-	t18_rival.global_position = t18_cam_pos - t18_fwd * 6.0 + t18_right * 4.0
+	t19_rival.global_position = t19_cam_pos - t19_fwd * 6.0 + t19_right * 4.0
 	check(studio.compute_rival_offscreen_dir() == 1, "... and behind-right to the right one")
-	t18_rival.global_position = t18_cam_pos + t18_fwd * 9.0
+	t19_rival.global_position = t19_cam_pos + t19_fwd * 9.0
 	check(studio.compute_rival_offscreen_dir() == 0, "a rival straight ahead is on screen (0)")
 	check(int(studio.get_hud_snapshot()["boss"]["offscreen_dir"]) == 0, "get_hud_snapshot() exposes the same on-screen verdict")
-	t18_rival.global_position = t18_cam_pos + t18_fwd * 9.0 + t18_right * 30.0
+	t19_rival.global_position = t19_cam_pos + t19_fwd * 9.0 + t19_right * 30.0
 	check(int(studio.get_hud_snapshot()["boss"]["offscreen_dir"]) == 1, "... and the same right-edge verdict")
 
 	# 34c. Tab 7's 44 px one-tap story-duel launcher.
@@ -1728,26 +1831,26 @@ func _run() -> void:
 	if studio.dev_backdrop:
 		studio.dev_backdrop.visible = true
 	studio._set_paused(true)
-	var t18_scan: Array = [studio]
-	var t18_btn_h: float = 0.0
-	while not t18_scan.is_empty():
-		var t18_n: Node = t18_scan.pop_back() as Node
-		if t18_n is Button and str((t18_n as Button).text).contains("DUEL CURRENT STORY NODE"):
-			t18_btn_h = (t18_n as Button).custom_minimum_size.y
-		t18_scan.append_array(t18_n.get_children())
-	check(t18_btn_h >= 44.0, "Tab 7 carries a 44 px [ DUEL CURRENT STORY NODE ] button")
-	var t18_node: Dictionary = studio.story_mgr.get_current_node()
+	var t19_scan: Array = [studio]
+	var t19_btn_h: float = 0.0
+	while not t19_scan.is_empty():
+		var t19_n: Node = t19_scan.pop_back() as Node
+		if t19_n is Button and str((t19_n as Button).text).contains("DUEL CURRENT STORY NODE"):
+			t19_btn_h = (t19_n as Button).custom_minimum_size.y
+		t19_scan.append_array(t19_n.get_children())
+	check(t19_btn_h >= 44.0, "Tab 7 carries a 44 px [ DUEL CURRENT STORY NODE ] button")
+	var t19_node: Dictionary = studio.story_mgr.get_current_node()
 	check(studio.launch_current_story_node(), "the story-duel launcher starts the current authored node")
-	var t18_reg: int = studio.REGION_NAMES.find(str(t18_node.get("region", "")))
-	check(t18_reg == -1 or int(studio.region_idx) == t18_reg, "... travelling to the node's authored region")
+	var t19_reg: int = studio.REGION_NAMES.find(str(t19_node.get("region", "")))
+	check(t19_reg == -1 or int(studio.region_idx) == t19_reg, "... travelling to the node's authored region")
 	check(combat.is_story_rival_duel(), "... spawning that node's story rival")
 	check(not studio.dev_panel.visible and (studio.dev_backdrop == null or not studio.dev_backdrop.visible), "... and hiding the dev panel and its backdrop")
 	check(not studio.get_tree().paused, "... while resuming play")
-	var t18_rivals: int = 0
+	var t19_rivals: int = 0
 	for t in combat.target_stats.keys():
 		if is_instance_valid(t):
-			t18_rivals += 1
-	check(t18_rivals == 1, "... with exactly one active rival")
+			t19_rivals += 1
+	check(t19_rivals == 1, "... with exactly one active rival")
 
 	# Leave no V8 Task 4 state behind.
 	combat.result_state = ""

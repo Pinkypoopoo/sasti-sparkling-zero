@@ -1396,7 +1396,7 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		queue_redraw()
-	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0:
+	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0):
 		queue_redraw()
 
 func _refresh_telemetry() -> void:
@@ -1491,7 +1491,7 @@ func compute_rival_offscreen_dir() -> int:
 func get_hud_snapshot() -> Dictionary:
 	var snap: Dictionary = {
 		"visible": _seinen_hud_active(),
-		"player": {"hp_ratio": 0.0, "posture_ratio": 0.0, "combo": 0, "origin_id": "", "origin_title": "", "vanish_pursuits": 0, "pursuit_callout": ""},
+		"player": {"hp_ratio": 0.0, "posture_ratio": 0.0, "combo": 0, "origin_id": "", "origin_title": "", "vanish_pursuits": 0, "pursuit_callout": "", "perfect_dodges": 0, "evade_callout": ""},
 		"boss": {
 			"name": "", "phase": 1, "archetype": "", "hp_ratio": 0.0,
 			"posture_ratio": 0.0, "telegraph_kind": "NONE", "staggered": false, "present": false,
@@ -1541,6 +1541,9 @@ func get_hud_snapshot() -> Dictionary:
 			snap["pvp"] = pvp_dict
 	if not (player and combat):
 		return snap
+	var evade_callout: String = ""
+	if combat and float(combat.perfect_dodge_banner_timer) > 0.0:
+		evade_callout = "SHADOW STEP!!"
 	snap["player"] = {
 		"hp_ratio": clampf(player.hp / maxf(1.0, player.max_hp), 0.0, 1.0),
 		"posture_ratio": player.guard_ratio(),
@@ -1549,6 +1552,8 @@ func get_hud_snapshot() -> Dictionary:
 		"origin_title": str(story_mgr.call("active_origin_title")) if (story_mgr != null and story_mgr.has_method("active_origin_title")) else "",
 		"vanish_pursuits": int(combat.duel_vanish_pursuits),
 		"pursuit_callout": "Z-CHASE!!" if float(combat.pursuit_banner_timer) > 0.0 else "",
+		"perfect_dodges": int(combat.duel_perfect_dodges) if combat != null else 0,
+		"evade_callout": evade_callout,
 	}
 	snap["thermal_status"] = str(player.thermal_status) if float(player.thermal_status_timer) > 0.0 else ""
 	var rival: Node3D = combat.primary_rival()
@@ -1668,6 +1673,17 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(px, g_y), Vector2(g_w, 26.0), SEINEN_INK_CRIMSON)
 		draw_string(font, Vector2(px, g_y + 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_w, 14, SEINEN_INK_BONE)
 
+	# --- V8 Task 3: SHADOW STEP callout pill (bone-gold ink, near player cluster) --
+	var evade: String = str(pstat.get("evade_callout", ""))
+	if not evade.is_empty():
+		var es_y: float = py + 40.0
+		if combo > 1:
+			es_y = py + 70.0
+		if not origin_title.is_empty():
+			es_y += 22.0
+		var es_w: float = 144.0
+		_draw_ink_panel(Vector2(px, es_y), Vector2(es_w, 22.0), SEINEN_INK_GOLD)
+		draw_string(font, Vector2(px, es_y + 15.0), "[ SHADOW STEP ]", HORIZONTAL_ALIGNMENT_CENTER, es_w, 11, SEINEN_INK_BONE)
 	# --- V8 Task 4: [ Z-CHASE ] ink pill, tucked under the player cluster ----
 	if not str(pstat.get("pursuit_callout", "")).is_empty():
 		var zc_y: float = py + 40.0
@@ -1677,6 +1693,8 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			zc_y += 22.0
 		if bool(br["active"]):
 			zc_y += 30.0
+		if not str(pstat.get("evade_callout", "")).is_empty():
+			zc_y += 26.0
 		var zc_w: float = minf(150.0, vp.x * 0.24)
 		_draw_ink_panel(Vector2(px, zc_y), Vector2(zc_w, 24.0), SEINEN_INK_CRIMSON)
 		draw_string(font, Vector2(px, zc_y + 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_w, 13, SEINEN_INK_GOLD)

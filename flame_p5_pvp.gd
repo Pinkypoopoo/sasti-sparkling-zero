@@ -49,6 +49,131 @@ const POSE_PRESETS: Array = [
 	[2.3, -0.58, 1.48, -8.0, 172.0, -9.0]
 ]
 
+# --- 2b. V8 Task 5: 20-row blade layout authority (draw + tap share ONE source) ---
+# A blade must never be painted where it cannot be tapped, so every rectangle
+# the P5 menu paints or hit-tests is derived here and nowhere else. The layout
+# auto-fits the live viewport: tall or wide screens keep one chunky column, but
+# a short landscape phone (640x360 / 800x360) drops to a 2-column blade spread
+# so all 20 rows, including 19 // BOSS RUSH and 20 // RESUME COMBAT, stay fully
+# on screen with no bottom clipping and a real touch target.
+const BLADE_MIN_TOUCH_H: float = 28.0
+const BLADE_GAP_RATIO: float = 0.16
+const BLADE_MAX_H: float = 52.0
+const BLADE_MIN_SPLIT_W: float = 520.0
+const BLADE_COL_GAP: float = 12.0
+const BLADE_PRIORITY_ROWS: Array[int] = [18, 19]
+
+var _blade_rects_cache: Array[Rect2] = []
+var _blade_cache_vp: Vector2 = Vector2.ZERO
+
+func _blade_margin(vp_size: Vector2) -> Vector2:
+	# Tighter frame on short viewports: every pixel saved is blade height.
+	return Vector2(clampf(vp_size.x * 0.035, 8.0, 30.0), clampf(vp_size.y * 0.025, 4.0, 40.0))
+
+func _blade_fit_columns(vp_size: Vector2) -> int:
+	var count: int = MENU_ITEMS.size()
+	if count <= 1 or vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return 1
+	var band: Vector2 = _blade_margin(vp_size)
+	var avail_h: float = maxf(vp_size.y - band.y * 2.0, 1.0)
+	var single_slot: float = avail_h / float(count)
+	if single_slot - clampf(single_slot * BLADE_GAP_RATIO, 2.0, 6.0) >= BLADE_MIN_TOUCH_H:
+		return 1
+	var dual_rows: float = maxf(ceil(float(count) / 2.0), 1.0)
+	var dual_slot: float = avail_h / dual_rows
+	if vp_size.x >= BLADE_MIN_SPLIT_W and dual_slot - clampf(dual_slot * BLADE_GAP_RATIO, 2.0, 6.0) >= BLADE_MIN_TOUCH_H:
+		return 2
+	return 1
+
+func _compute_blade_rects(vp_size: Vector2, force_count: int = -1) -> Array[Rect2]:
+	# Cached by viewport + row count, so a paused menu repaints with zero extra
+	# per-frame allocation. Treat the returned array as read-only.
+	var count: int = MENU_ITEMS.size() if force_count < 0 else force_count
+	if count != _blade_rects_cache.size() or not vp_size.is_equal_approx(_blade_cache_vp):
+		_blade_rects_cache.clear()
+		_blade_cache_vp = vp_size
+		if count > 0:
+			_build_blade_rects(vp_size, count)
+	return _blade_rects_cache
+
+func _build_blade_rects(vp_size: Vector2, count: int) -> void:
+	var cols: int = _blade_fit_columns(vp_size)
+	var rows: int = int(ceil(float(count) / float(cols)))
+	var band: Vector2 = _blade_margin(vp_size)
+	var avail_w: float = maxf(vp_size.x - band.x * 2.0, 1.0)
+	var avail_h: float = maxf(vp_size.y - band.y * 2.0, 1.0)
+	var slot: float = avail_h / float(rows)
+	var gap: float = clampf(slot * BLADE_GAP_RATIO, 2.0, 6.0)
+	var blade_h: float = minf(maxf(slot - gap, 1.0), BLADE_MAX_H)
+	var pitch: float = blade_h + gap
+	# Centre the block when BLADE_MAX_H caps pitch on very tall viewports.
+	var top_y: float = band.y + maxf((avail_h - pitch * float(rows)) * 0.5, 0.0)
+	var col_w: float = maxf((avail_w - BLADE_COL_GAP * float(cols - 1)) / float(cols), 1.0)
+	_blade_rects_cache.resize(count)
+	for i in range(count):
+		var col: int = int(float(i) / float(rows))
+		var cell_y: float = top_y + float(i - col * rows) * pitch
+		var cell_x: float = band.x + float(col) * (col_w + BLADE_COL_GAP)
+		_blade_rects_cache[i] = Rect2(cell_x, cell_y, col_w, blade_h)
+
+func blade_columns(vp_size: Vector2) -> int:
+	return _blade_fit_columns(vp_size)
+
+func blade_rect_at(vp_size: Vector2, idx: int) -> Rect2:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if idx < 0 or idx >= rects.size():
+		return Rect2()
+	return rects[idx]
+
+func blade_hit_index(tap_pos: Vector2, vp_size: Vector2) -> int:
+	# Exact inverse of the paint pass: no offset slop, no dead zone between what
+	# is drawn and what is tappable.
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	for i in range(rects.size()):
+		if rects[i].has_point(tap_pos):
+			return i
+	return -1
+
+func is_priority_blade(idx: int) -> bool:
+	return BLADE_PRIORITY_ROWS.has(idx)
+
+func blade_priority_band(vp_size: Vector2) -> Rect2:
+	# One glow band behind 19 // BOSS RUSH and 20 // RESUME COMBAT so the two
+	# high-priority action blades read as a single highlighted cluster.
+	var head: Rect2 = blade_rect_at(vp_size, BLADE_PRIORITY_ROWS[0])
+	var tail: Rect2 = blade_rect_at(vp_size, BLADE_PRIORITY_ROWS[1])
+	if head.size == Vector2.ZERO:
+		return tail
+	if tail.size == Vector2.ZERO:
+		return head
+	return head.merge(tail)
+
+func blade_skew_px(vp_size: Vector2) -> float:
+	# The skewed quad's bounding box is exactly the rect above, so the P5 lean
+	# can never push a blade outside its own tap target.
+	return clampf(vp_size.y * 0.024, 3.0, 12.0)
+
+func blade_font_px(vp_size: Vector2) -> int:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if rects.is_empty():
+		return 12
+	return int(clampf(rects[0].size.y * 0.42, 9.0, 18.0))
+
+func blades_fit(vp_size: Vector2) -> bool:
+	# CI/desktop guard: all MENU_ITEMS rows inside the viewport, none below the
+	# touch floor, nothing clipped off the bottom edge.
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if rects.is_empty() or rects.size() != MENU_ITEMS.size():
+		return false
+	for cell in rects:
+		if cell.position.x < 0.0 or cell.position.y < 0.0:
+			return false
+		if cell.end.x > vp_size.x + 0.01 or cell.end.y > vp_size.y + 0.01:
+			return false
+		if cell.size.y < BLADE_MIN_TOUCH_H:
+			return false
+	return true
+
 # --- 3. Direct UDP Port 7778 Custom Room + Password Lock PvP ---
 var udp_beacon: PacketPeerUDP = null
 var is_p2p_connected: bool = false
