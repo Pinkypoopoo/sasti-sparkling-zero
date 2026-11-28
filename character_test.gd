@@ -27,6 +27,14 @@ const COLOR_SPREAD_MIN: float = 0.05
 # A is the SDF anime-face switch; masked/veiled characters must stay at 0.0.
 const COLOR_ALPHA_MAX: float = 0.01
 
+# V8 Art Pass 2 motion gate. A clip that imports with the right name but holds
+# one pose is the regression that makes a slash read as a frozen model, so every
+# clip must actually move, and every slash must drive the arm chain AND trail at
+# least one veil panel.
+const UPPER_BONES: Array[String] = ["Spine", "Chest", "Arm_R", "Elbow_R", "Hand_R", "Arm_L", "Elbow_L"]
+const VEIL_BONES: Array[String] = ["Veil_Back", "Veil_L", "Veil_R"]
+const MOTION_EPS: float = 1e-4
+
 var failures: Array[String] = []
 
 func check(cond: bool, label: String) -> void:
@@ -53,6 +61,65 @@ func _find_anim(n: Node) -> AnimationPlayer:
 		if r != null:
 			return r
 	return null
+
+func _track_bone(track_path: String) -> String:
+	var colon := track_path.rfind(":")
+	if colon < 0:
+		return track_path
+	return track_path.substr(colon + 1)
+
+func _value_delta(a: Variant, b: Variant) -> float:
+	var ta := typeof(a)
+	var tb := typeof(b)
+	if ta == TYPE_QUATERNION and tb == TYPE_QUATERNION:
+		return absf((a as Quaternion).angle_to(b as Quaternion))
+	if ta == TYPE_VECTOR3 and tb == TYPE_VECTOR3:
+		return (a as Vector3).distance_to(b as Vector3)
+	if (ta == TYPE_FLOAT or ta == TYPE_INT) and (tb == TYPE_FLOAT or tb == TYPE_INT):
+		return absf(float(a) - float(b))
+	return 0.0
+
+# Peak departure from a track's first key: proves the clip animates instead of
+# repeating a single pose across its whole length.
+func _track_peak_delta(anim: Animation, track: int) -> float:
+	var keys := anim.track_get_key_count(track)
+	if keys < 2:
+		return 0.0
+	var first: Variant = anim.track_get_key_value(track, 0)
+	var peak := 0.0
+	for k in range(1, keys):
+		peak = maxf(peak, _value_delta(first, anim.track_get_key_value(track, k)))
+	return peak
+
+func _check_clip_motion(path: String, ap: AnimationPlayer, clip: String) -> void:
+	if not ap.has_animation(clip):
+		return
+	var anim: Animation = ap.get_animation(clip)
+	var tracks := anim.get_track_count()
+	check(anim.length > 0.0, path + " clip '" + clip + "' length > 0 (%.2fs)" % anim.length)
+	check(tracks > 0, path + " clip '" + clip + "' animates %d tracks" % tracks)
+	var peak := 0.0
+	for ti in range(tracks):
+		peak = maxf(peak, _track_peak_delta(anim, ti))
+	check(peak > MOTION_EPS, path + " clip '" + clip + "' really moves (peak %.4f)" % peak)
+	if not clip.begins_with("slash"):
+		return
+	var upper := 0
+	var veil := 0
+	var veil_peak := 0.0
+	var bones: Dictionary = {}
+	for ti in range(tracks):
+		var bone := _track_bone(str(anim.track_get_path(ti)))
+		bones[bone] = true
+		if VEIL_BONES.has(bone):
+			veil += 1
+			veil_peak = maxf(veil_peak, _track_peak_delta(anim, ti))
+	for b in UPPER_BONES:
+		if bones.has(b):
+			upper += 1
+	check(upper >= 3, path + " clip '" + clip + "' drives the upper body/arms (%d bones)" % upper)
+	check(veil >= 1, path + " clip '" + clip + "' drives veil bones (%d)" % veil)
+	check(veil_peak > MOTION_EPS, path + " clip '" + clip + "' whips the veil (%.4f)" % veil_peak)
 
 func _collect_names(n: Node, out: Dictionary) -> void:
 	out[str(n.name)] = true
@@ -138,6 +205,9 @@ func _check_mesh_contract(path: String, scene: Node) -> void:
 	check(tri_total > 0 and tri_total <= TRI_BUDGET, path + " triangles %d <= %d" % [tri_total, TRI_BUDGET])
 
 func _initialize() -> void:
+	# Baseline first: the headless SceneTree itself owns nodes, so the gate is a
+	# delta of zero growth, not an absolute count.
+	var orphan_baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for path in MODELS:
 		var res = load(path)
 		check(res is PackedScene, path + " imports as a PackedScene")
@@ -157,6 +227,8 @@ func _initialize() -> void:
 		if ap != null:
 			for clip in CLIPS:
 				check(ap.has_animation(clip), path + " clip '" + clip + "'")
+			for clip in CLIPS:
+				_check_clip_motion(path, ap, clip)
 
 		var names: Dictionary = {}
 		_collect_names(scene, names)
@@ -167,6 +239,9 @@ func _initialize() -> void:
 
 		root.remove_child(scene)
 		scene.free()
+
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	check(orphans <= orphan_baseline, "no orphan nodes leaked by model teardown (%d -> %d)" % [orphan_baseline, orphans])
 
 func _process(_delta: float) -> bool:
 	if failures.is_empty():

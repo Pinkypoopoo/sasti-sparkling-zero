@@ -11,18 +11,31 @@ var echo_color_idx: int = 0
 var dash_fx_mesh: MeshInstance3D = null
 var dash_fx_mat: StandardMaterial3D = null
 var dash_fx_timer: float = 0.0
+var dash_fx_life: float = 0.25
+var dash_fx_alpha: float = 0.9
 
 # One hollow torus, flattened on Y: a solid alpha-hashed disc z-fights and
 # stipples against the floor and the raised water plane as it expands.
 const SIGIL_FLATTEN: float = 0.08
 const SIGIL_FLOOR_CLEARANCE: float = 0.18
+# V8 Task 6: the pool IS the hard mobile cap. Ten rings is the most a Z-Chase /
+# SHADOW STEP chain can leave alive at once; the eleventh recycles the oldest
+# instead of growing the transparent draw-call count on an Adreno 618.
+const SIGIL_POOL_SIZE: int = 10
+const SIGIL_LIFE: float = 0.42
+const SIGIL_GROWTH: float = 1.9
 var sigil_rings: Array[MeshInstance3D] = []
 var sigil_mats: Array[StandardMaterial3D] = []
-var sigil_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var sigil_timers: Array[float] = []
+var sigil_bases: Array[float] = []
+var sigil_base_cols: Array[Color] = []
 var sigil_idx: int = 0
 
+const SLASH_ARC_POOL_SIZE: int = 4
+const SLASH_ARC_LIFE: float = 0.18
 var slash_arcs: Array[Node3D] = []
 var slash_core_mats: Array[StandardMaterial3D] = []
+var slash_core_cols: Array[Color] = []
 var slash_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var slash_idx: int = 0
 
@@ -60,8 +73,30 @@ var slash_intensity: float = 1.0
 var smoke_enabled: bool = true
 var smoke_density: float = 1.0
 var low_tier: bool = false
+
+# --- V8 Task 6: mobile transient caps, tier budget, Dark Seinen impact ------
+# Every transient is preallocated, so a ceiling costs nothing to enforce. What
+# used to cost frames was the opposite: a full pool silently DROPPED the newest
+# burst while stale instances kept drawing, so a fast chain read as nothing
+# happening. Caps: 14 smoke puffs, 10 step sigils, 16 impact bursts.
+const QUALITY_LOW: int = 0
+const QUALITY_MID: int = 1
+const QUALITY_HIGH: int = 2
+const QUALITY_ULTRA: int = 3
+# 14 puffs is the hard mobile ceiling (and the pool the gate asserts); a chain
+# beyond it recycles the oldest puff instead of growing the pool.
+const CEL_SMOKE_POOL_SIZE: int = 14
+const MAX_ACTIVE_SMOKE: int = 14
+const MAX_ACTIVE_SIGILS: int = 10
+const MAX_ACTIVE_BURSTS: int = 16
+# Bone-white leading edge + ink-crimson under-stroke: the two accents that keep a
+# hit legible on the pale nave, the black monoliths and the flooded eclipse floor.
+const IMPACT_BONE: Color = Color(0.96, 0.94, 0.88)
+const IMPACT_INK: Color = Color(0.40, 0.03, 0.06)
+const IMPACT_CRIMSON: Color = Color(0.88, 0.11, 0.15)
+var quality_tier: int = QUALITY_HIGH
 # Cap on simultaneous cel-smoke puffs; set from the active 4-tier profile.
-var fx_cap: int = 14
+var fx_cap: int = MAX_ACTIVE_SMOKE
 
 class ScreenSlash extends Control:
 	var timer: float = 0.0
@@ -71,6 +106,11 @@ class ScreenSlash extends Control:
 	var centre: Vector2 = Vector2.ZERO
 	var reduced: bool = false
 	var enabled: bool = true
+	# Dark Seinen accents, pushed in from the host so the 2D slash and the 3D
+	# impact materials can never drift apart.
+	var bone: Color = Color(0.96, 0.94, 0.88)
+	var ink: Color = Color(0.40, 0.03, 0.06)
+	var crimson: Color = Color(0.88, 0.11, 0.15)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -100,27 +140,29 @@ class ScreenSlash extends Control:
 			return
 		var vp: Vector2 = get_viewport_rect().size
 		var age: float = clampf(1.0 - timer / maxf(0.01, total), 0.0, 1.0)
-		var fade: float = 1.0 - age
+		# Ease-out alpha: the flash holds for the first frames, then snaps away, so
+		# a parry reads as a hard cut instead of a soft lavender wash.
+		var fade: float = pow(1.0 - age, 1.45)
 		var dir := Vector2(cos(angle), sin(angle))
 		var reach: float = vp.length() * 1.2
 		var a := centre - dir * reach
 		var b := centre + dir * reach
-		# Sharp diagonal ink slash: two soft under-strokes and a hard core line.
+		# Ink-crimson under-strokes with a bone-white core: the dark-seinen slash.
 		if age < 0.35:
-			draw_line(a, b, Color(0.70, 0.62, 1.0, 0.45 * fade * strength), 22.0 * strength)
-			draw_line(a, b, Color(0.92, 0.90, 1.0, 0.65 * fade * strength), 9.0 * strength)
-		draw_line(a, b, Color(1, 1, 1, fade * strength), 3.0 * strength)
+			draw_line(a, b, Color(ink.r, ink.g, ink.b, 0.58 * fade * strength), 22.0 * strength)
+			draw_line(a, b, Color(crimson.r, crimson.g, crimson.b, 0.42 * fade * strength), 9.0 * strength)
+		draw_line(a, b, Color(bone.r, bone.g, bone.b, fade * strength), 3.0 * strength)
 		if not reduced:
 			# Expanding singularity ring, double-walled.
 			var ring_r: float = lerpf(10.0, 200.0, minf(1.0, age * 1.15))
-			draw_arc(centre, ring_r, 0.0, TAU, 48, Color(1, 1, 1, fade * 0.85), 2.5 * strength)
-			draw_arc(centre, ring_r * 0.74, 0.0, TAU, 40, Color(0.72, 0.60, 1.0, fade * 0.6), 1.5 * strength)
+			draw_arc(centre, ring_r, 0.0, TAU, 48, Color(bone.r, bone.g, bone.b, fade * 0.85), 2.5 * strength)
+			draw_arc(centre, ring_r * 0.74, 0.0, TAU, 40, Color(ink.r, ink.g, ink.b, fade * 0.78), 1.5 * strength)
 			# 4-point star flare on the hit point.
 			var perp := Vector2(-dir.y, dir.x)
 			var flare: float = lerpf(110.0, 14.0, age) * strength
 			for d in [dir, -dir, perp, -perp]:
-				draw_line(centre - d * flare, centre + d * flare, Color(1, 1, 1, fade * 0.9), 2.0)
-		draw_circle(centre, maxf(2.0, 9.0 * fade * strength), Color(1, 1, 1, fade))
+				draw_line(centre - d * flare, centre + d * flare, Color(bone.r, bone.g, bone.b, fade * 0.9), 2.0)
+		draw_circle(centre, maxf(2.0, 9.0 * fade * strength), Color(bone.r, bone.g, bone.b, fade))
 
 # --- Minecraft-Style Custom Arena Blocks & MultiMesh Flora ---
 var custom_block_nodes: Array[Dictionary] = []
@@ -269,6 +311,76 @@ func _ready() -> void:
 	_setup_screen_slash()
 	_setup_water_floor()
 	_setup_destructible_arena()
+
+# V8 Task 6: one deterministic teardown pass. Every pooled transient is detached
+# and free()d here rather than queue_free()d: a deferred free is still alive when
+# the tree finishes collapsing, which is exactly what the gate reads as a leaked
+# node / RID. Nothing is allocated in here — a Node.new() during _exit_tree is the
+# orphan the sweep is looking for.
+func _exit_tree() -> void:
+	set_process(false)
+	set_physics_process(false)
+	teardown_transients()
+
+func teardown_transients() -> void:
+	for i in range(sigil_timers.size()):
+		sigil_timers[i] = 0.0
+	for i in range(slash_timers.size()):
+		slash_timers[i] = 0.0
+	for i in range(afterimage_alphas.size()):
+		afterimage_alphas[i] = 0.0
+	dash_fx_timer = 0.0
+	for p in cel_smoke_pool:
+		p["timer"] = 0.0
+	for d in debris_pool:
+		d["timer"] = 0.0
+	for mi in sigil_rings:
+		_free_transient(mi)
+	for arc in slash_arcs:
+		_free_transient(arc)
+	for mi in afterimages:
+		_free_transient(mi)
+	for p in cel_smoke_pool:
+		_free_transient(p.get("mi", null))
+	for d in debris_pool:
+		_free_transient(d.get("mesh", null))
+	for c in crater_pool:
+		_free_transient(c)
+	_free_transient(dash_fx_mesh)
+	_free_transient(screen_slash)
+	_free_transient(slash_layer)
+	if sfx_player != null and is_instance_valid(sfx_player):
+		sfx_player.stop()
+	sfx_playback = null
+	sfx_active_frames = PackedVector2Array()
+	sigil_rings.clear()
+	sigil_mats.clear()
+	sigil_timers.clear()
+	sigil_bases.clear()
+	sigil_base_cols.clear()
+	slash_arcs.clear()
+	slash_core_mats.clear()
+	slash_core_cols.clear()
+	slash_timers.clear()
+	afterimages.clear()
+	afterimage_mats.clear()
+	afterimage_alphas.clear()
+	cel_smoke_pool.clear()
+	debris_pool.clear()
+	crater_pool.clear()
+	dash_fx_mesh = null
+	dash_fx_mat = null
+	screen_slash = null
+	slash_layer = null
+
+# Safe on null, and on a node the engine already took away.
+func _free_transient(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if node.get_parent() == self:
+		remove_child(node)
+	if not node.is_queued_for_deletion():
+		node.free()
 
 func _setup_synth_audio() -> void:
 	if DisplayServer.get_name() == "headless": return
@@ -441,7 +553,10 @@ func _setup_afterimage_pool() -> void:
 	ring_mesh.outer_radius = 1.38
 	ring_mesh.rings = 24
 	ring_mesh.ring_segments = 8
-	for i in range(4):
+	sigil_timers.resize(SIGIL_POOL_SIZE)
+	sigil_bases.resize(SIGIL_POOL_SIZE)
+	sigil_base_cols.resize(SIGIL_POOL_SIZE)
+	for i in range(SIGIL_POOL_SIZE):
 		var sm := MeshInstance3D.new()
 		sm.mesh = ring_mesh
 		sm.top_level = true
@@ -474,7 +589,8 @@ func _setup_slash_arc_pool() -> void:
 	black_ink_mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
 	black_ink_mat.albedo_color = Color(0.01, 0.01, 0.02, 1.0)
 
-	for i in range(4):
+	slash_core_cols.resize(SLASH_ARC_POOL_SIZE)
+	for i in range(SLASH_ARC_POOL_SIZE):
 		var root_arc := Node3D.new()
 		root_arc.top_level = true
 		root_arc.visible = false
@@ -500,6 +616,10 @@ func _setup_slash_arc_pool() -> void:
 
 func spawn_slash_arc(origin: Vector3, forward_dir: Vector3, roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92)) -> void:
 	play_sfx("slash")
+	if slash_arcs.is_empty():
+		return
+	if active_burst_count() >= MAX_ACTIVE_BURSTS:
+		_evict_oldest_burst()
 	var arc := slash_arcs[slash_idx]
 	var cmat := slash_core_mats[slash_idx]
 	arc.global_position = origin
@@ -509,10 +629,13 @@ func spawn_slash_arc(origin: Vector3, forward_dir: Vector3, roll_deg: float, cor
 	arc.look_at(origin + f, up_v)
 	arc.rotate_object_local(Vector3.FORWARD, deg_to_rad(roll_deg))
 	arc.scale = Vector3(0.75, 0.75, 0.75)
-	cmat.albedo_color = core_col
+	# Dark Seinen impact: the core lands bone-white and settles into the caller's
+	# tone, so a heavy hit pops as hard on the pale nave as on a black monolith.
+	slash_core_cols[slash_idx] = core_col
+	cmat.albedo_color = IMPACT_BONE
 	arc.visible = true
-	slash_timers[slash_idx] = 0.18
-	slash_idx = (slash_idx + 1) % 4
+	slash_timers[slash_idx] = SLASH_ARC_LIFE
+	slash_idx = (slash_idx + 1) % slash_arcs.size()
 
 func _setup_destructible_arena() -> void:
 	stone_mat = StandardMaterial3D.new()
@@ -708,7 +831,7 @@ void fragment() {
 func _setup_cel_smoke_pool() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.6, 1.6)
-	for i in range(14):
+	for i in range(CEL_SMOKE_POOL_SIZE):
 		var mi := MeshInstance3D.new()
 		mi.mesh = quad
 		mi.top_level = true
@@ -730,6 +853,9 @@ func _setup_screen_slash() -> void:
 	screen_slash.name = "ScreenSlash"
 	screen_slash.total = SCREEN_SLASH_TIME
 	screen_slash.enabled = slash_enabled
+	screen_slash.bone = IMPACT_BONE
+	screen_slash.ink = IMPACT_INK
+	screen_slash.crimson = IMPACT_CRIMSON
 	slash_layer.add_child(screen_slash)
 
 # Project the 3D hit point to the screen and fire the CanvasLayer effect. With no
@@ -748,8 +874,14 @@ func trigger_screen_slash(world_pos: Vector3, angle_deg: float = -35.0, power: f
 
 # Everything the 4-tier profile + tab 8 own about VFX, in one setter.
 func set_fx_budget(cap: int, low: bool, slash_on: bool, slash_power: float, smoke_on: bool, density: float) -> void:
-	fx_cap = clampi(cap, 0, maxi(1, cel_smoke_pool.size()))
+	var pool_ceiling: int = maxi(1, cel_smoke_pool.size())
+	fx_cap = clampi(cap, 0, mini(pool_ceiling, MAX_ACTIVE_SMOKE))
 	low_tier = low
+	# Keep the tier mirror honest without stomping an explicit HIGH/ULTRA call.
+	if low:
+		quality_tier = QUALITY_LOW
+	elif quality_tier == QUALITY_LOW:
+		quality_tier = QUALITY_HIGH
 	slash_enabled = slash_on
 	slash_intensity = clampf(slash_power, 0.0, 2.0)
 	smoke_enabled = smoke_on
@@ -758,23 +890,111 @@ func set_fx_budget(cap: int, low: bool, slash_on: bool, slash_power: float, smok
 		screen_slash.enabled = slash_on
 		screen_slash.reduced = low
 
+# --- V8 Task 6: transient caps, tier budget & eviction ---------------------
+func set_quality_tier(tier: int) -> void:
+	quality_tier = clampi(tier, QUALITY_LOW, QUALITY_ULTRA)
+	low_tier = quality_tier == QUALITY_LOW
+	if screen_slash:
+		screen_slash.reduced = low_tier
+
+# Tier 0 LOW only trims how MANY puffs a burst emits (never below one). The
+# readability cues — parry flash, vanish burst, telegraph ring — are alpha and
+# scale driven, so they stay legible at 0.65 render scale.
+func tier_burst_scale() -> float:
+	if quality_tier <= QUALITY_LOW:
+		return 0.6
+	if quality_tier == QUALITY_MID:
+		return 0.85
+	return 1.0
+
+func active_smoke_count() -> int:
+	var n := 0
+	for p in cel_smoke_pool:
+		if float(p["timer"]) > 0.0:
+			n += 1
+	return n
+
+func active_sigil_count() -> int:
+	var n := 0
+	for t in sigil_timers:
+		if t > 0.0:
+			n += 1
+	return n
+
+func active_burst_count() -> int:
+	var n := 0
+	for t in slash_timers:
+		if t > 0.0:
+			n += 1
+	if dash_fx_timer > 0.0:
+		n += 1
+	return n
+
+# Oldest-first eviction. At the cap the longest-running instance is recycled:
+# bailing out instead used to drop the freshest impact while stale smoke kept
+# drawing, which is why a rapid Z-Chase chain read as if nothing had happened.
+func _oldest_smoke_index() -> int:
+	var best := -1
+	var best_elapsed := -1.0
+	for i in range(cel_smoke_pool.size()):
+		var p: Dictionary = cel_smoke_pool[i]
+		if float(p["timer"]) <= 0.0:
+			return i
+		var elapsed: float = 1.0 - float(p["timer"]) / maxf(0.01, float(p["life"]))
+		if elapsed > best_elapsed:
+			best_elapsed = elapsed
+			best = i
+	return best
+
+func _next_sigil_slot() -> int:
+	var count: int = sigil_rings.size()
+	var idx: int = sigil_idx
+	if active_sigil_count() >= mini(MAX_ACTIVE_SIGILS, count):
+		var oldest := -1
+		var oldest_left := 1.0e9
+		for i in range(sigil_timers.size()):
+			if sigil_timers[i] > 0.0 and sigil_timers[i] < oldest_left:
+				oldest_left = sigil_timers[i]
+				oldest = i
+		if oldest >= 0:
+			idx = oldest
+	sigil_idx = (idx + 1) % count
+	return idx
+
+func _evict_oldest_burst() -> void:
+	var oldest := -1
+	var oldest_left := 1.0e9
+	for i in range(slash_timers.size()):
+		if slash_timers[i] > 0.0 and slash_timers[i] < oldest_left:
+			oldest_left = slash_timers[i]
+			oldest = i
+	if oldest < 0:
+		return
+	slash_timers[oldest] = 0.0
+	if oldest < slash_arcs.size():
+		slash_arcs[oldest].visible = false
+
 func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, scale_mult: float = 1.0) -> void:
 	if not smoke_enabled or cel_smoke_pool.is_empty() or fx_cap <= 0:
 		return
-	var active := 0
-	for p in cel_smoke_pool:
-		if float(p["timer"]) > 0.0:
-			active += 1
-	var room: int = clampi(fx_cap - active, 0, cel_smoke_pool.size())
-	if room <= 0:
+	var ceiling: int = mini(fx_cap, mini(cel_smoke_pool.size(), MAX_ACTIVE_SMOKE))
+	if ceiling <= 0:
 		return
-	var want: int = clampi(int(round(float(count) * smoke_density)), 1, room)
+	var active: int = active_smoke_count()
+	var want: int = clampi(int(round(float(count) * smoke_density * tier_burst_scale())), 1, ceiling)
 	var base_dir := dir.normalized() if dir.length_squared() > 0.01 else Vector3.UP
 	for i in range(want):
-		if cel_smoke_pool.is_empty():
-			return
-		var p: Dictionary = cel_smoke_pool[cel_smoke_idx]
-		cel_smoke_idx = (cel_smoke_idx + 1) % cel_smoke_pool.size()
+		var idx := -1
+		if active >= ceiling:
+			idx = _oldest_smoke_index()
+			if idx < 0:
+				return
+		else:
+			idx = cel_smoke_idx
+			cel_smoke_idx = (cel_smoke_idx + 1) % cel_smoke_pool.size()
+			if float(cel_smoke_pool[idx]["timer"]) <= 0.0:
+				active += 1
+		var p: Dictionary = cel_smoke_pool[idx]
 		var mi: MeshInstance3D = p["mi"]
 		var mat: ShaderMaterial = p["mat"]
 		var puff := base_dir * 4.0 + Vector3(randf_range(-1.0, 1.0), randf_range(0.1, 0.9), randf_range(-1.0, 1.0)) * 2.4
@@ -1106,11 +1326,13 @@ func reset_destructibles() -> void:
 		c.visible = false
 
 func clear_afterimages() -> void:
-	for i in range(3):
+	for i in range(afterimages.size()):
 		afterimage_alphas[i] = 0.0
 		afterimages[i].visible = false
 
 func spawn_afterimage(target_xform: Transform3D, col: Color, alpha_val: float = 0.75) -> void:
+	if afterimages.is_empty():
+		return
 	var mi := afterimages[afterimage_idx]
 	var mat := afterimage_mats[afterimage_idx]
 	mi.global_transform = target_xform
@@ -1120,16 +1342,20 @@ func spawn_afterimage(target_xform: Transform3D, col: Color, alpha_val: float = 
 	afterimage_idx = (afterimage_idx + 1) % 3
 
 func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void:
-	var sm := sigil_rings[sigil_idx]
-	var rmat := sigil_mats[sigil_idx]
+	if sigil_rings.is_empty():
+		return
+	var idx: int = _next_sigil_slot()
+	var sm := sigil_rings[idx]
+	var rmat := sigil_mats[idx]
 	# Never on the floor plane: 0.18 m clears both the arena floor and the raised
 	# water sheet, so the two alpha surfaces cannot z-fight while the ring expands.
 	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
 	sm.scale = Vector3(scale_mult, SIGIL_FLATTEN, scale_mult)
 	sm.visible = true
 	rmat.albedo_color = Color(col.r, col.g, col.b, 0.88)
-	sigil_timers[sigil_idx] = 0.42
-	sigil_idx = (sigil_idx + 1) % 4
+	sigil_bases[idx] = maxf(0.2, scale_mult)
+	sigil_base_cols[idx] = col
+	sigil_timers[idx] = SIGIL_LIFE
 
 func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_root: Node3D, allow_afterimage: bool) -> void:
 	play_sfx("vanish")
@@ -1156,6 +1382,8 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 			dash_fx_mesh.scale = Vector3(3.2, 0.06, 3.2)
 			dash_fx_mat.albedo_color = Color(0.95, 0.95, 1.0, 0.85)
 			dash_fx_mesh.visible = true
+			dash_fx_life = 0.22
+			dash_fx_alpha = 0.85
 			dash_fx_timer = 0.22
 		4:
 			if visual_root:
@@ -1166,6 +1394,8 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 			dash_fx_mesh.scale = Vector3(0.55, 2.2, 0.55)
 			dash_fx_mat.albedo_color = Color(0.95, 0.12, 0.18, 0.9)
 			dash_fx_mesh.visible = true
+			dash_fx_life = 0.25
+			dash_fx_alpha = 0.9
 			dash_fx_timer = 0.25
 
 func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D, allow_afterimage: bool, cam_pos: Vector3 = Vector3.ZERO, player_pos: Vector3 = Vector3.ZERO, boss_pos: Vector3 = Vector3.ZERO) -> void:
@@ -1185,25 +1415,47 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 
 	if dash_fx_timer > 0.0:
 		dash_fx_timer -= delta
-		if dash_fx_timer <= 0.0:
-			dash_fx_mesh.visible = false
+		if dash_fx_mesh == null or dash_fx_mat == null:
+			dash_fx_timer = 0.0
+		else:
+			# Crisp ease-out alpha: the cylinder holds its silhouette for the first
+			# frames then snaps off, instead of vanishing at full opacity.
+			var dk: float = maxf(0.0, dash_fx_timer) / maxf(0.01, dash_fx_life)
+			var dcol: Color = dash_fx_mat.albedo_color
+			dcol.a = dash_fx_alpha * pow(dk, 1.4)
+			dash_fx_mat.albedo_color = dcol
+			if dash_fx_timer <= 0.0:
+				dash_fx_timer = 0.0
+				dash_fx_mesh.visible = false
 
-	for i in range(4):
-		if sigil_timers[i] > 0.0:
-			sigil_timers[i] = maxf(0.0, sigil_timers[i] - delta)
-			sigil_rings[i].scale += Vector3(delta * 4.5, 0.0, delta * 4.5)
-			var sc := sigil_mats[i].albedo_color
-			sc.a = (sigil_timers[i] / 0.42) * 0.85
-			sigil_mats[i].albedo_color = sc
-			if sigil_timers[i] <= 0.0:
-				sigil_rings[i].visible = false
+	# Sigils: bounded by MAX_ACTIVE_SIGILS, ease-out expansion and a bone-white
+	# leading flash. All of it is scalar math on preallocated nodes — no new
+	# material, no new draw call, no per-frame allocation.
+	for i in range(sigil_rings.size()):
+		if sigil_timers[i] <= 0.0:
+			continue
+		sigil_timers[i] = maxf(0.0, sigil_timers[i] - delta)
+		var sk: float = sigil_timers[i] / SIGIL_LIFE
+		var sring: float = sigil_bases[i] + SIGIL_GROWTH * (1.0 - pow(sk, 2.6))
+		sigil_rings[i].scale = Vector3(sring, SIGIL_FLATTEN, sring)
+		var sflash: float = clampf((sk - 0.72) / 0.28, 0.0, 1.0) * 0.85
+		var scol: Color = sigil_base_cols[i].lerp(IMPACT_BONE, sflash)
+		scol.a = 0.88 * pow(sk, 1.35)
+		sigil_mats[i].albedo_color = scol
+		if sigil_timers[i] <= 0.0:
+			sigil_rings[i].visible = false
 
-		if slash_timers[i] > 0.0:
-			slash_timers[i] = maxf(0.0, slash_timers[i] - delta)
-			slash_arcs[i].scale += Vector3(delta * 5.2, delta * 5.2, delta * 5.2)
-			slash_arcs[i].rotate_object_local(Vector3.UP, delta * 14.0)
-			if slash_timers[i] <= 0.0:
-				slash_arcs[i].visible = false
+	for i in range(slash_arcs.size()):
+		if slash_timers[i] <= 0.0:
+			continue
+		slash_timers[i] = maxf(0.0, slash_timers[i] - delta)
+		var ak: float = slash_timers[i] / SLASH_ARC_LIFE
+		var asize: float = 0.75 + 1.05 * (1.0 - pow(ak, 2.4))
+		slash_arcs[i].scale = Vector3(asize, asize, asize)
+		slash_arcs[i].rotate_object_local(Vector3.UP, delta * 14.0)
+		slash_core_mats[i].albedo_color = IMPACT_BONE.lerp(slash_core_cols[i], 1.0 - ak)
+		if slash_timers[i] <= 0.0:
+			slash_arcs[i].visible = false
 
 	for d in debris_pool:
 		if d["timer"] > 0.0:
@@ -1235,7 +1487,7 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 			else:
 				spawn_afterimage(visual_root.global_transform, Color(0.95, 0.12, 0.18), 0.65)
 
-	for i in range(3):
+	for i in range(afterimages.size()):
 		if afterimage_alphas[i] > 0.0:
 			afterimage_alphas[i] = maxf(0.0, afterimage_alphas[i] - delta * 4.0)
 			var c := afterimage_mats[i].albedo_color
