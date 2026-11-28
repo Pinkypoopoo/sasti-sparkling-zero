@@ -825,6 +825,133 @@ func _reachable_node_ids(start_node_id: String) -> Dictionary:
 			frontier.append(next_id)
 	return reached
 
+# --- V8 Task 11: Dark Seinen arena atmosphere presets -----------------------
+# Single source of truth for each arena's sky, sun, ambient, fog and HUD accent.
+# Plain authored values only, so travel_to_region() can copy them onto its
+# Environment without a shader, a material or any per-frame allocation. Values
+# are already inside the documented clamps; get_region_atmosphere() re-clamps so
+# a hand edit can never push the renderer out of its tuned band.
+const REGION_ATMOSPHERE: Array = [
+	{
+		"sky_top": Color(0.06, 0.055, 0.07),
+		"sky_horizon": Color(0.52, 0.45, 0.35),
+		"sky_ground": Color(0.10, 0.095, 0.09),
+		"sun_color": Color(1.0, 0.89, 0.70),
+		"sun_energy": 1.02,
+		"ambient_color": Color(0.60, 0.55, 0.47),
+		"ambient_energy": 0.40,
+		"fog_color": Color(0.56, 0.51, 0.43),
+		"fog_density": 0.0085,
+		"hud_accent": Color(0.88, 0.77, 0.50),
+	},
+	{
+		"sky_top": Color(0.09, 0.12, 0.14),
+		"sky_horizon": Color(0.42, 0.50, 0.54),
+		"sky_ground": Color(0.08, 0.10, 0.11),
+		"sun_color": Color(0.93, 0.94, 0.80),
+		"sun_energy": 0.86,
+		"ambient_color": Color(0.44, 0.52, 0.56),
+		"ambient_energy": 0.34,
+		"fog_color": Color(0.48, 0.55, 0.58),
+		"fog_density": 0.0140,
+		"hud_accent": Color(0.72, 0.82, 0.84),
+	},
+	{
+		"sky_top": Color(0.03, 0.025, 0.045),
+		"sky_horizon": Color(0.30, 0.11, 0.14),
+		"sky_ground": Color(0.05, 0.045, 0.06),
+		"sun_color": Color(1.0, 0.55, 0.42),
+		"sun_energy": 0.78,
+		"ambient_color": Color(0.36, 0.30, 0.38),
+		"ambient_energy": 0.30,
+		"fog_color": Color(0.22, 0.15, 0.19),
+		"fog_density": 0.0175,
+		"hud_accent": Color(0.86, 0.26, 0.30),
+	},
+]
+
+# Out-of-range requests fall back to region 0 (the Ink Cathedral hub) instead of
+# silently landing on the last preset.
+func get_region_atmosphere(region_idx: int) -> Dictionary:
+	var idx := region_idx
+	if idx < 0 or idx >= REGION_ATMOSPHERE.size():
+		idx = 0
+	var preset: Dictionary = REGION_ATMOSPHERE[idx]
+	var sky_top: Color = preset["sky_top"]
+	var sky_horizon: Color = preset["sky_horizon"]
+	var sky_ground: Color = preset["sky_ground"]
+	var sun_color: Color = preset["sun_color"]
+	var ambient_color: Color = preset["ambient_color"]
+	var fog_color: Color = preset["fog_color"]
+	var hud_accent: Color = preset["hud_accent"]
+	return {
+		"region_idx": idx,
+		"region_name": REGION_ORDER[idx],
+		"sky_top": sky_top,
+		"sky_horizon": sky_horizon,
+		"sky_ground": sky_ground,
+		"sun_color": sun_color,
+		"sun_energy": clampf(float(preset["sun_energy"]), 0.65, 1.55),
+		"ambient_color": ambient_color,
+		"ambient_energy": clampf(float(preset["ambient_energy"]), 0.25, 0.65),
+		"fog_color": fog_color,
+		"fog_density": clampf(float(preset["fog_density"]), 0.002, 0.020),
+		"hud_accent": hud_accent,
+	}
+
+# The authored apex climax of one arena, as a full campaign brief. Out-of-range
+# regions return {} instead of guessing at a neighbour's boss.
+func get_region_apex_node(region_idx: int) -> Dictionary:
+	if region_idx < 0 or region_idx >= REGION_ORDER.size():
+		return {}
+	var wanted_region := REGION_ORDER[region_idx]
+	for node_key in story_nodes.keys():
+		var node = story_nodes[node_key]
+		if typeof(node) != TYPE_DICTIONARY:
+			continue
+		var authored: Dictionary = node
+		if not bool(authored.get("is_boss_node", false)):
+			continue
+		if _as_string(authored.get("region", "")) == wanted_region:
+			return get_node_brief(str(node_key))
+	return {}
+
+# Tab 7 preview of the current node's outgoing choices. Badges are ranked so the
+# UI never claims "new" for a rival the player already put down.
+func get_current_choices_preview() -> Array:
+	var preview: Array = []
+	var raw_choices = get_current_node().get("choices", [])
+	if typeof(raw_choices) != TYPE_ARRAY:
+		return preview
+	var choices: Array = raw_choices
+	for i in range(choices.size()):
+		if typeof(choices[i]) != TYPE_DICTIONARY:
+			continue
+		var choice: Dictionary = choices[i]
+		var target_id := _as_string(choice.get("next", ""))
+		var brief := get_node_brief(target_id)
+		var badge := ""
+		if bool(brief.get("defeated", false)):
+			badge = "CLEARED"
+		elif bool(brief.get("is_boss_node", false)):
+			badge = "APEX"
+		elif not bool(brief.get("visited", false)):
+			badge = "NEW"
+		preview.append({
+			"choice_index": i,
+			"label": _as_string(choice.get("text", "")),
+			"target_id": target_id,
+			"region": _as_string(brief.get("region", "")),
+			"region_name": _as_string(brief.get("region_name", "")),
+			"rival_name": _as_string(brief.get("rival_name", "")),
+			"rival_hp": _as_float(brief.get("rival_hp", 0.0)),
+			"is_boss_node": bool(brief.get("is_boss_node", false)),
+			"visited": bool(brief.get("visited", false)),
+			"defeated": bool(brief.get("defeated", false)),
+			"badge": badge,
+		})
+	return preview
+
 # --- Persistence (shares user://dev_profile.json with CombatData) -------------
 func save_state() -> void:
 	if not schema_ok:
