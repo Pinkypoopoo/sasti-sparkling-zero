@@ -1156,3 +1156,85 @@ away; `disconnect_p2p()` clears the snapshot.
 
 Unverified: the PvP Duel Bar and rematch button pixels (headless never runs `_draw()`), and real
 two-device UDP traffic (no network in the gate) - the receive path is driven in-process instead.
+
+
+---
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 1B: Dark Seinen SFX retune, one rival, 2-tap BOSS RUSH
+
+Branch `Pinkypoopoo-patch-1`, based on `07ae381` (the V7 Task 3 tip). There is **no V8 Task 1A
+commit on this branch**, so 1B is built directly on that tip. `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, 302 combat asserts (+27 in §30), zero GDScript
+warnings (`--check-only` on `dash_vfx.gd` / `gesture_combat.gd` / `dev_studio.gd` /
+`flame_p5_pvp.gd` / `combat_test.gd` silent), zero RID/orphan leaks.
+`data/story_nodes.json` and `story_test.gd` untouched.
+
+Audit first: `SYNTH_CUES` / `_bake_synth_cue()` / the single `AudioStreamGenerator` were already the
+only SFX path (V6 Task 5), so this task retunes the table and adds no second pipeline. The duplicate
+rival was **not** a spawn bug: `main.tscn` ships TWO `lock_on_targets` dummies, `_init_targets()`
+registered both, and `apply_region_boss_profile()` stamped the same regional name on each — that is
+why Region 1 showed two `MONOLITH STALKER`s. There was also no Boss Rush anywhere in the repo (the
+V7 Task 3 commit deleted 290 lines of `combat_data.gd` and nothing else; `07ae381` restored them), so
+1B had to provide the state its new row exposes.
+
+`dash_vfx.gd` — same one player, one baker, zero new RIDs:
+- All 14 cues retuned to steel / stone / sub-bass. `slash`, `hit`, `clash`, `parry`, `vanish`,
+  `shatter` and `build` lost their sine sweeps: transients now use a 0.35-0.65 noise mix over the
+  inharmonic partials 2.76 / 3.41 and decay in 0.06-0.16 s.
+- New `SFX_PARRY` ("parry") cue, fired from `_trigger_super_parry()` — the one place a parry lands.
+- `boss_awaken` 42 Hz, `stagger_finisher` 62 Hz and `gate_sealed` 55 Hz fundamentals under a dark
+  metallic shimmer; `unblockable_warn` is a 196 / 233 / 392 Hz low-mid ring with no upward sweep;
+  `gate_travel` is a 0.60 s 110 -> 132 Hz chime swell.
+
+`gesture_combat.gd` — the single-active-rival invariant:
+- `parked_rivals` + `enforce_single_active_rival()` (primary = lock target, else the first
+  registered), `_park_rival()` (hidden, out of `target_stats`, out of `lock_on_targets`, collision
+  0) and `set_multi_enemy_sandbox(enabled)`, the only path back, returning the live count.
+- `_init_targets()` ends with the invariant and `apply_region_boss_profile()` applies it before it
+  stamps a name, so boot, every region tram and every Boss Rush stage host exactly one rival.
+- `clear_story_override()`: a gauntlet stage is the regional guardian, so Boss Rush drops the
+  authored story name/scale lock that `_apply_region()` deliberately preserves.
+
+`dev_studio.gd` — 2-tap BOSS RUSH:
+- `BOSS_RUSH_STAGES = 3`, `boss_rush_active` / `boss_rush_stage` / `boss_rush_clears`,
+  `boss_rush_value_text()` = `START 3-STAGE` or `ACTIVE X/3`, `start/abort/toggle_boss_rush()`, and
+  `_tick_boss_rush()` on the existing 10 Hz telemetry tick: the graded KO ends a stage, stage N is
+  region N, the third clear ends the run, a DEFEAT or a paused tree aborts it.
+- `_p5_menu_action(18)` closes the menu and toggles the rush in the same tap; index 19 is now
+  RESUME COMBAT. `_p5_value_text(18)` returns the value above.
+- `_handle_p5_blade_tap()` now returns bool so a test can prove the consume-first path ran;
+  `set_input_as_handled()` is still its first statement.
+- Tab 5 gains the `Multi-Enemy Sandbox` checkbox — the explicit multi-enemy exception — wired to
+  `set_multi_enemy_sandbox()`.
+
+`flame_p5_pvp.gd` — `MENU_ITEMS` is 20 rows (`19 // BOSS RUSH`, `20 // RESUME COMBAT` last), still
+with zero `PlayerController` text (Gate 2b greps 0).
+
+Test coverage is §30 (27 asserts): every `SYNTH_CUES` entry bakes >= 256 frames with peak > 0.01 and
+the parry cue bakes; `clash` is <= 0.16 s with every layer inside the 0.35-0.65 noise band and a
+2.76/3.41 partial; `unblockable_warn` sweeps <= 25% of its start frequency; the three impact cues
+start at <= 45/90/100 Hz and `gate_travel` at <= 132 Hz; the blade list has 20 rows with BOSS RUSH
+above RESUME COMBAT and the last row still fits the viewport; one tap is consumed, closes the menu,
+starts stage 1 in region 0 with one rival and reads `ACTIVE 1/3`; the graded KO rolls stage 1 into
+region 1 as exactly one `MONOLITH STALKER`; stage 2 reaches region 2; the third clear ends the rush;
+a second tap aborts and the row reads `START 3-STAGE`; regions 0 -> 1 -> 2 -> 0 keep one rival each,
+the second dummy stays parked, and the sandbox toggle is the only way to 2 and back to 1.
+
+Unverified: no audio was heard (headless runs `--audio-driver Dummy` and `_setup_synth_audio()` still
+skips device setup), so the new timbres, the mix against the old cues and phone-speaker readability
+are unjudged; the BOSS RUSH row and its value text were never drawn (headless `_draw()` never runs);
+and no real two-device playtest of the duplicate-rival fix happened — the invariant is asserted
+through `target_stats` / `parked_rivals` instead.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 1B on 07ae381)
+DONE: retuned the whole procedural synth bank to gritty steel/stone/sub-bass plus a new parry
+transient; single-active-rival invariant (park/restore) across boot, region travel and Boss Rush;
+3-stage BOSS RUSH with a 2-tap `19 // BOSS RUSH` blade row (`ACTIVE X/3` / `START 3-STAGE`) and a
+Tab 5 multi-enemy sandbox escape hatch; 20-row menu; 27 new asserts.
+OPEN: no listening pass on the retuned cues; no on-phone look at the 20-row menu; V8 Task 1A is not
+on this branch (V7 Task 3 shipped no Boss Rush).
+NEXT: listen on a phone and rebalance `sfx_volume`, then check the 20-row blade list on a narrow
+phone.
+=== END AI HANDOFF PACKET ===

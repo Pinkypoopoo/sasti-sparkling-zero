@@ -9,6 +9,7 @@ var fp_mod: Node = null
 @onready var combat: GestureCombat = get_node_or_null("../CombatManager") as GestureCombat
 @onready var world_env: WorldEnvironment = get_node_or_null("../WorldEnvironment") as WorldEnvironment
 @onready var floor_mesh: MeshInstance3D = get_node_or_null("../Floor/MeshInstance3D") as MeshInstance3D
+@onready var sun_light: DirectionalLight3D = get_node_or_null("../DirectionalLight3D") as DirectionalLight3D
 
 var telemetry: Label
 var btn_menu: Button
@@ -17,13 +18,16 @@ var tab_container: TabContainer
 var fps_mode_idx: int = 0
 var region_idx: int = 0
 const FPS_CAPS: Array[int] = [0, 60, 120, 165]   # 0 = match the display's refresh rate
-const P5_ROW_TOP: float = 92.0
-const P5_ROW_MAX_H: float = 36.0
-const P5_ROW_MIN_H: float = 22.0
 var story_mgr: Node = null
 var story_node_title: Label = null
 var story_node_desc: Label = null
+var story_progress_lbl: Label = null
+var story_apex_lbl: Label = null
 var story_choices_box: VBoxContainer = null
+# V8 Task 8/11: the region's Seinen HUD accent, cached once per region switch.
+var region_hud_accent: Color = Color(0.86, 0.26, 0.30)
+# V8 Task 6: last tier forwarded to dash_vfx, so the 10 Hz sync is an int compare.
+var _dash_quality_applied: int = -1
 
 const REGION_NAMES: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
 
@@ -95,6 +99,9 @@ func _ready() -> void:
 	fp_mod.call("setup_module", player, combat, self)
 	_attach_pvp_rematch_button()
 	_sync_seinen_visibility()
+	# V8 Task 8/11: the initial arena boot runs the same region path as travel, so
+	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
+	call_deferred("_apply_region", region_idx)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and fp_mod and bool(fp_mod.get("p5_pause_active")):
@@ -482,6 +489,11 @@ func _cycle_quality_tier() -> void:
 	ds.tuning["quality_tier"] = tier
 	ds.tuning["render_scale"] = float(ds.tier_profile(tier)["scale"])
 	ds.tuning["auto_quality"] = false
+	# V8 Task 6: dash_vfx owns its own LOW readability switch, so the blade is a
+	# live preview of the tier instead of a next-tick surprise.
+	if player.dash_vfx:
+		player.dash_vfx.set_quality_tier(tier)
+		_dash_quality_applied = tier
 	_rebuild_combat_feel()
 
 func _step_render_scale() -> void:
@@ -491,6 +503,7 @@ func _step_render_scale() -> void:
 	if s > 0.995: s = 0.5
 	ds.tuning["render_scale"] = clampf(s, 0.5, 1.0)
 	ds.tuning["auto_quality"] = false
+	_sync_dash_quality()
 	_rebuild_combat_feel()
 
 func _cycle_region() -> void:
@@ -517,6 +530,12 @@ func launch_current_story_node() -> bool:
 	if reg_i != -1:
 		travel_to_region(reg_i)
 	combat.spawn_story_rival(nd)
+	# V8 Task 9/9B: speak the authored pre-duel taunt in the combat readout. It is
+	# set after the spawn so no boss-awaken banner can overwrite it.
+	var brief: Dictionary = story_mgr.get_node_brief()
+	var taunt: String = str(brief.get("rival_taunt", "")).strip_edges()
+	if not taunt.is_empty():
+		combat.last_combat_action = taunt
 	dev_panel.visible = false
 	if dev_backdrop:
 		dev_backdrop.visible = false
@@ -734,6 +753,68 @@ func _apply_region(idx: int) -> void:
 		player._push_water()
 	if floor_mesh:
 		floor_mesh.material_override = fmat
+	# V8 Task 8/11: one switch also rebuilds the arena silhouette and pushes this
+	# region's atmosphere. Both read the preset ONCE, never from _process/_draw.
+	_refresh_region_landmarks()
+	_apply_region_atmosphere()
+	_sync_dash_quality()
+
+# V8 Task 8: the landmark root is rebuilt, never accumulated. build_region_landmarks()
+# frees the previous silhouette first, so a 0 -> 1 -> 2 -> 0 tour owns exactly one
+# root with > 0 meshes at every stop and no stale child.
+func _refresh_region_landmarks() -> void:
+	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
+		return
+	story_mgr.call("build_region_landmarks", region_idx)
+
+# V8 Task 8/11: Dark Seinen atmosphere. The preset is read once per switch and
+# pushed onto the live Environment + DirectionalLight3D: sky gradient, sun colour
+# and energy, ambient fill, fog colour at a safely clamped density, plus the HUD
+# accent cached for the Tab 7 Seinen labels.
+func _apply_region_atmosphere() -> void:
+	if story_mgr == null or not story_mgr.has_method("get_region_atmosphere"):
+		return
+	var raw = story_mgr.call("get_region_atmosphere", region_idx)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return
+	var atmo: Dictionary = raw
+	var env: Environment = world_env.environment if world_env else null
+	if env != null:
+		if env.sky != null:
+			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+			if sky_mat != null:
+				if atmo.has("sky_top"):
+					sky_mat.sky_top_color = atmo["sky_top"]
+				if atmo.has("sky_horizon"):
+					sky_mat.sky_horizon_color = atmo["sky_horizon"]
+				# Godot 4 names the ground band ground_bottom_color; the preset's
+				# sky_ground is that band, so it still paints the lower hemisphere.
+				if atmo.has("sky_ground"):
+					sky_mat.ground_bottom_color = atmo["sky_ground"]
+		if atmo.has("ambient_color"):
+			env.ambient_light_color = atmo["ambient_color"]
+		env.ambient_light_energy = clampf(float(atmo.get("ambient_energy", env.ambient_light_energy)), 0.25, 0.65)
+		if atmo.has("fog_color"):
+			env.fog_light_color = atmo["fog_color"]
+		env.fog_density = clampf(float(atmo.get("fog_density", env.fog_density)), 0.002, 0.020)
+	if sun_light != null:
+		if atmo.has("sun_color"):
+			sun_light.light_color = atmo["sun_color"]
+		sun_light.light_energy = clampf(float(atmo.get("sun_energy", sun_light.light_energy)), 0.65, 1.55)
+	if atmo.has("hud_accent"):
+		region_hud_accent = atmo["hud_accent"]
+
+# V8 Task 6: one forwarder for every path here that can move the tier - the P5
+# blade, the render-scale step, a region quality sync and the player's own
+# thermal step-down. Cached, so the 10 Hz telemetry tick costs one int compare.
+func _sync_dash_quality() -> void:
+	if player == null or player.data_store == null or player.dash_vfx == null:
+		return
+	var tier: int = clampi(int(round(player.data_store.tuning_get("quality_tier", 2.0))), 0, CombatData.QUALITY_TIERS.size() - 1)
+	if tier == _dash_quality_applied:
+		return
+	player.dash_vfx.set_quality_tier(tier)
+	_dash_quality_applied = tier
 
 func _screen_max_hz() -> int:
 	var hz: float = DisplayServer.screen_get_refresh_rate()
@@ -1395,6 +1476,7 @@ func _process(delta: float) -> void:
 		telemetry_accum = 0.0
 		_refresh_telemetry()
 		_sync_seinen_visibility()
+		_sync_dash_quality()
 		queue_redraw()
 	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0):
 		queue_redraw()
@@ -2049,6 +2131,17 @@ func _build_tab_world_map() -> void:
 	story_node_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(story_node_desc)
 
+	# V8 Task 7/9/9B: live campaign telemetry + the regional apex target. Two plain
+	# Labels refreshed by _refresh_story_ui(), never rebuilt per frame.
+	story_progress_lbl = Label.new()
+	story_progress_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(story_progress_lbl)
+
+	story_apex_lbl = Label.new()
+	story_apex_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_apex_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	vb.add_child(story_apex_lbl)
+
 	var spawn_btn := Button.new()
 	spawn_btn.text = " [ Summon This Node's Rival Boss Into Arena Now ] "
 	spawn_btn.pressed.connect(func():
@@ -2066,23 +2159,47 @@ func _build_tab_world_map() -> void:
 func _refresh_story_ui() -> void:
 	if not story_mgr or not story_choices_box: return
 	for c in story_choices_box.get_children():
+		story_choices_box.remove_child(c)
 		c.queue_free()
 	var nd: Dictionary = story_mgr.get_current_node()
 	story_node_title.text = "%s  |  RIVAL: %s" % [str(nd.get("title", "")), str(nd.get("rival_name", ""))]
 	story_node_desc.text = str(nd.get("desc", ""))
 
-	var target_reg: String = str(nd.get("region", ""))
-	var reg_i := REGION_NAMES.find(target_reg)
-	if reg_i != -1 and region_idx != reg_i:
-		region_idx = (reg_i + 2) % 3
-		_cycle_region()
+	# V8 Task 7/9/9B/11: live campaign telemetry. A UI rebuild NEVER travels - the
+	# region only moves through travel_to_region() / launch_current_story_node().
+	var prog: Dictionary = story_mgr.get_story_progress_summary()
+	if story_progress_lbl:
+		story_progress_lbl.text = "PROGRESS %d%%  •  NODES %d/%d  •  RIVALS %d  •  REGIONS %d/%d  •  APEX %d/%d" % [
+			int(prog.get("completion_pct", 0)),
+			int(prog.get("visited_count", 0)), int(prog.get("total_nodes", 0)),
+			int(prog.get("rivals_defeated_count", 0)),
+			int(prog.get("regions_cleared", 0)), REGION_NAMES.size(),
+			int(prog.get("boss_nodes_defeated", 0)), int(prog.get("boss_nodes_total", 0)),
+		]
+		story_progress_lbl.add_theme_color_override("font_color", region_hud_accent)
 
-	var choices: Array = nd.get("choices", [])
-	for i in range(choices.size()):
-		var ch: Dictionary = choices[i]
+	var apex: Dictionary = story_mgr.get_region_apex_node(region_idx)
+	if story_apex_lbl:
+		if apex.is_empty():
+			story_apex_lbl.text = "APEX TARGET [%s]: no authored climax" % REGION_NAMES[region_idx]
+		else:
+			var apex_tag: String = "  CLEARED" if bool(apex.get("defeated", false)) else ""
+			story_apex_lbl.text = "APEX TARGET [%s]: %s  (HP %.0f)%s" % [
+				str(apex.get("region_name", REGION_NAMES[region_idx])),
+				str(apex.get("rival_name", "")),
+				float(apex.get("rival_hp", 0.0)), apex_tag,
+			]
+		story_apex_lbl.add_theme_color_override("font_color", region_hud_accent)
+
+	# The preview already ranks each badge (CLEARED > APEX > NEW) and carries the
+	# original choice_index, so a badge can never break make_choice().
+	var preview: Array = story_mgr.get_current_choices_preview()
+	for i in range(preview.size()):
+		var ch: Dictionary = preview[i]
+		var badge: String = str(ch.get("badge", ""))
 		var b := Button.new()
-		b.text = ">> " + str(ch.get("text", ""))
-		var choice_idx := i
+		b.text = ">> " + str(ch.get("label", "")) + (("  [ %s ]" % badge) if not badge.is_empty() else "")
+		var choice_idx: int = int(ch.get("choice_index", i))
 		b.pressed.connect(func():
 			var next_nd: Dictionary = story_mgr.make_choice(choice_idx)
 			if combat:
@@ -2095,17 +2212,15 @@ func _p5_row_count() -> int:
 	if not fp_mod: return 0
 	return (fp_mod.get("MENU_ITEMS") as Array).size()
 
-# Rows shrink to fit the viewport, so the list can never clip on a wide phone.
-func _p5_row_h() -> float:
-	var avail: float = get_viewport_rect().size.y - P5_ROW_TOP - 34.0
-	return clampf(avail / float(maxi(1, _p5_row_count())), P5_ROW_MIN_H, P5_ROW_MAX_H)
-
+# V8 Task 5A: the flame module owns the one auto-fit layout cache (1 column on a
+# tall screen, 2 columns on a short landscape phone). This panel only reads it, so
+# a paused menu repaints and hit-tests with ZERO layout allocations and a painted
+# blade can never disagree with its tap target.
 func _p5_row_rect(idx: int) -> Rect2:
-	var vp: Vector2 = get_viewport_rect().size
-	var bx: float = vp.x * 0.54
-	var w: float = maxf(300.0, vp.x - bx - 24.0)
-	var h: float = _p5_row_h()
-	return Rect2(Vector2(bx - 6.0, P5_ROW_TOP + float(idx) * h), Vector2(w, h - 3.0))
+	if fp_mod == null:
+		return Rect2()
+	var rect: Rect2 = fp_mod.call("blade_rect_at", get_viewport_rect().size, idx)
+	return rect
 
 # Returns true when the tap was consumed by the blade list. The consume happens
 # first (set_input_as_handled) so the same physical tap never reaches btn_menu;
@@ -2114,15 +2229,17 @@ func _handle_p5_blade_tap(pos: Vector2) -> bool:
 	if not fp_mod: return false
 	if not bool(fp_mod.get("p5_pause_active")): return false
 	get_viewport().set_input_as_handled()
-	if pos.y < 54.0: return true
-	for i in range(_p5_row_count()):
-		if _p5_row_rect(i).has_point(pos):
-			fp_mod.set("p5_selected_idx", i)
-			_p5_menu_action(i)
-			return true
+	# Exact inverse of the paint pass: the shared hit-test owns row mapping, so no
+	# replayed tap can land on a row the player did not see.
+	var vp: Vector2 = get_viewport_rect().size
+	var hit: int = int(fp_mod.call("blade_hit_index", pos, vp))
+	if hit >= 0:
+		fp_mod.set("p5_selected_idx", hit)
+		_p5_menu_action(hit)
+		return true
 	# Only the character-preview side rolls a new pose. Tapping the empty gutter on
 	# the right no longer silently changes the camera.
-	if pos.x < get_viewport_rect().size.x * 0.5:
+	if pos.x < vp.x * 0.5:
 		fp_mod.call("roll_next_pose")
 	return true
 
@@ -2209,31 +2326,53 @@ func _p5_value_text(idx: int) -> String:
 	return ""
 
 func _draw_p5_menu() -> void:
+	if fp_mod == null:
+		return
 	var vp: Vector2 = get_viewport_rect().size
 	var pi: int = int(fp_mod.get("p5_pose_idx"))
 	var si: int = int(fp_mod.get("p5_selected_idx"))
-	var bg: PackedVector2Array = PackedVector2Array([Vector2(vp.x * 0.48, 0), Vector2(vp.x, 0), Vector2(vp.x, vp.y), Vector2(vp.x * 0.36, vp.y)])
-	draw_colored_polygon(bg, Color(0.02, 0.01, 0.03, 0.90))
-	var rw: PackedVector2Array = PackedVector2Array([Vector2(vp.x * 0.45, 0), Vector2(vp.x * 0.51, 0), Vector2(vp.x * 0.40, vp.y), Vector2(vp.x * 0.33, vp.y)])
-	draw_colored_polygon(rw, Color(0.92, 0.08, 0.14, 0.95))
-	var bx: float = vp.x * 0.54
-	var pnames: Array = fp_mod.get("POSE_NAMES")
-	draw_string(ThemeDB.fallback_font, Vector2(bx, 78), "MIND_EYE // " + str(pnames[pi]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	var font: Font = ThemeDB.fallback_font
+	var skew: float = float(fp_mod.call("blade_skew_px", vp))
+	var f_size: int = int(fp_mod.call("blade_font_px", vp))
+	# Full-bleed ink wash: after V8 Task 5A the blade authority owns the whole
+	# viewport (2 columns on a short landscape phone), so the wash must too.
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.01, 0.03, 0.94))
+	# One crimson P5 ribbon down the left edge, behind the blade stack.
+	var ribbon_w: float = maxf(6.0, vp.x * 0.008)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(ribbon_w + skew, 0.0),
+		Vector2(ribbon_w, vp.y), Vector2(0.0, vp.y)
+	]), Color(0.92, 0.08, 0.14, 0.95))
+	# 19 // BOSS RUSH + 20 // RESUME COMBAT read as one highlighted cluster.
+	var band: Rect2 = fp_mod.call("blade_priority_band", vp)
+	if band.size != Vector2.ZERO:
+		draw_rect(band.grow(skew * 0.6), Color(1.0, 0.78, 0.22, 0.12))
 	var items: Array = fp_mod.get("MENU_ITEMS")
 	for i in range(items.size()):
 		var r: Rect2 = _p5_row_rect(i)
+		if r.size == Vector2.ZERO:
+			continue
 		var sel: bool = (i == si)
+		var prio: bool = bool(fp_mod.call("is_priority_blade", i))
+		# The lean stays inside the rect, so paint and tap target never diverge.
 		var bp: PackedVector2Array = PackedVector2Array([
-			Vector2(r.position.x, r.position.y),
-			Vector2(r.end.x + 10.0, r.position.y - 3.0),
-			Vector2(r.end.x, r.end.y),
-			Vector2(r.position.x - 6.0, r.end.y + 3.0)
+			Vector2(r.position.x + skew, r.position.y),
+			Vector2(r.end.x, r.position.y),
+			Vector2(r.end.x - skew, r.end.y),
+			Vector2(r.position.x, r.end.y)
 		])
-		draw_colored_polygon(bp, Color(0.95, 0.12, 0.16, 1.0) if sel else Color(0.08, 0.08, 0.12, 0.96))
-		var ty: float = r.position.y + r.size.y * 0.68
-		var f_size: int = mini(12, maxi(9, int(_p5_row_h() * 0.40)))
-		draw_string(ThemeDB.fallback_font, Vector2(r.position.x + 14.0, ty), str(items[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, Color.WHITE)
+		var fill: Color = Color(0.95, 0.12, 0.16, 1.0) if sel else (Color(0.13, 0.10, 0.05, 0.97) if prio else Color(0.08, 0.08, 0.12, 0.96))
+		draw_colored_polygon(bp, fill)
+		if prio and not sel:
+			draw_polyline(PackedVector2Array([bp[0], bp[1], bp[2], bp[3], bp[0]]), Color(1.0, 0.82, 0.30, 0.85), 1.0)
+		var ty: float = r.position.y + r.size.y * 0.5 + float(f_size) * 0.36
+		draw_string(font, Vector2(r.position.x + 12.0 + skew, ty), str(items[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, Color.WHITE)
 		var vt: String = _p5_value_text(i)
 		if not vt.is_empty():
-			draw_string(ThemeDB.fallback_font, Vector2(r.position.x, ty), vt, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0, f_size, Color(1.0, 0.88, 0.45))
-	draw_string(ThemeDB.fallback_font, Vector2(bx, vp.y - 24.0), "Tap any blade once to open • Tap character on left for new pose", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.85, 0.3))
+			draw_string(font, Vector2(r.position.x, ty), vt, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0, f_size, Color(1.0, 0.88, 0.45))
+	# The footer only paints when the auto-fit left room for it; a blade never
+	# loses a pixel of its own touch target to chrome.
+	var last_r: Rect2 = _p5_row_rect(items.size() - 1)
+	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 12.0:
+		var pnames: Array = fp_mod.get("POSE_NAMES")
+		draw_string(font, Vector2(12.0, vp.y - 3.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.85, 0.3, 0.9))

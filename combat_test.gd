@@ -1862,6 +1862,142 @@ func _run() -> void:
 	player.hitstun_timer = 0.0
 	player.state = PlayerController.MoveState.GROUND
 
+	# --- 35. V8 Grand Integration: P5 auto-fit, landmarks, atmosphere, story -----
+	# 35a. V8 Task 5A: the flame module is the ONE layout authority for 20 blades.
+	var fp35 = studio.fp_mod
+	var t35_vp := Vector2(640.0, 360.0)
+	var t35_rects: Array = fp35.call("_compute_blade_rects", t35_vp)
+	check(t35_rects.size() == 20, "P5 blade authority lays out all 20 rows")
+	var t35_clip := 0
+	var t35_thin := 0
+	for raw_r in t35_rects:
+		var r: Rect2 = raw_r
+		if r.position.x < -0.01 or r.position.y < -0.01 or r.end.x > t35_vp.x + 0.01 or r.end.y > t35_vp.y + 0.01:
+			t35_clip += 1
+		if r.size.y < 28.0:
+			t35_thin += 1
+	check(t35_clip == 0, "all 20 blades stay fully inside 640x360 (zero bottom clipping)")
+	check(t35_thin == 0, "every 640x360 blade clears the 28 px touch floor")
+	check(int(fp35.call("blade_columns", t35_vp)) == 2, "a short landscape phone gets the 2-column blade spread")
+	var t35_map_ok := true
+	for i in range(t35_rects.size()):
+		var hit_rect: Rect2 = t35_rects[i]
+		if int(fp35.call("blade_hit_index", hit_rect.get_center(), t35_vp)) != i:
+			t35_map_ok = false
+	check(t35_map_ok, "blade_hit_index() maps every blade centre back to its own row")
+	check(int(fp35.call("blade_hit_index", Vector2(1.0, 1.0), t35_vp)) == -1, "a tap outside the blade block maps to -1")
+
+	var t35_live_vp: Vector2 = studio.get_viewport_rect().size
+	var t35_live_rect: Rect2 = fp35.call("blade_rect_at", t35_live_vp, 19)
+	check(studio._p5_row_rect(19) == t35_live_rect, "studio rows read the flame module's cached authority")
+	check(studio._p5_row_rect(19).end.y <= t35_live_vp.y + 0.01, "the 20th studio blade never clips the live viewport")
+
+	fp35.set("p5_pause_active", true)
+	studio.fps_mode_idx = 0
+	var t35_tap_rect: Rect2 = studio._p5_row_rect(8)
+	studio._handle_p5_blade_tap(t35_tap_rect.get_center())
+	check(studio.fps_mode_idx == 1 and int(fp35.get("p5_selected_idx")) == 8, "a blade tap maps to its own row through the shared hit-test")
+	fp35.set("p5_pause_active", false)
+	studio.fps_mode_idx = 0
+
+	# 35b. V8 Tasks 8 & 11: 3-arena landmarks + atmosphere on the one switch path.
+	combat.reset_duel()
+	player.hp = player.max_hp
+	var t35_landmarks_ok := true
+	var t35_atmo_ok := true
+	var t35_sky_count := 0
+	var t35_accents: Array[Color] = []
+	var t35_env: Environment = studio.world_env.environment
+	for want in [0, 1, 2, 0]:
+		studio.travel_to_region(int(want))
+		var lm: Node3D = studio.story_mgr.landmark_root
+		if lm == null or not is_instance_valid(lm) or int(studio.story_mgr.landmark_region) != int(want):
+			t35_landmarks_ok = false
+			t35_accents.append(studio.region_hud_accent)
+			continue
+		if lm.get_child_count() <= 0 or studio.story_mgr.get_child_count() != 1:
+			t35_landmarks_ok = false
+		var atmo: Dictionary = studio.story_mgr.get_region_atmosphere(int(want))
+		var want_sun: Color = atmo["sun_color"]
+		var sun := studio.get_node_or_null("../DirectionalLight3D") as DirectionalLight3D
+		if sun == null or not sun.light_color.is_equal_approx(want_sun):
+			t35_atmo_ok = false
+		if not is_equal_approx(t35_env.fog_density, float(atmo["fog_density"])):
+			t35_atmo_ok = false
+		if t35_env.sky != null:
+			var sky_mat := t35_env.sky.sky_material as ProceduralSkyMaterial
+			if sky_mat != null:
+				t35_sky_count += 1
+				var want_top: Color = atmo["sky_top"]
+				if not sky_mat.sky_top_color.is_equal_approx(want_top):
+					t35_atmo_ok = false
+		t35_accents.append(studio.region_hud_accent)
+	check(t35_landmarks_ok, "travel 0 -> 1 -> 2 -> 0 rebuilds exactly one landmark root with meshes per region")
+	check(t35_atmo_ok, "every region switch applies sky / sun / fog from get_region_atmosphere()")
+	check(t35_sky_count >= 3, "the arena's ProceduralSkyMaterial receives the region gradient")
+	check(t35_accents.size() == 4 and t35_accents[0].is_equal_approx(t35_accents[3]) and not t35_accents[0].is_equal_approx(t35_accents[1]), "the cached Seinen HUD accent follows the region and returns on the loop back")
+
+	# 35c. V8 Tasks 7 & 9: Tab 7 telemetry, apex target, choice badges, taunt.
+	studio._refresh_story_ui()
+	var t35_prog: Dictionary = studio.story_mgr.get_story_progress_summary()
+	check(studio.story_progress_lbl != null and studio.story_progress_lbl.text.contains("%d%%" % int(t35_prog["completion_pct"])), "Tab 7 shows the live completion percentage")
+	check(studio.story_progress_lbl.text.contains("APEX") and studio.story_progress_lbl.text.contains("RIVALS"), "Tab 7 telemetry carries the rival + apex tallies")
+	var t35_apex: Dictionary = studio.story_mgr.get_region_apex_node(int(studio.region_idx))
+	check(studio.story_apex_lbl != null, "Tab 7 owns an apex target label")
+	if t35_apex.is_empty():
+		check(studio.story_apex_lbl.text.contains("no authored climax"), "an empty region reads as no authored climax")
+	else:
+		check(studio.story_apex_lbl.text.contains(str(t35_apex.get("rival_name", ""))), "Tab 7 names the regional apex rival")
+
+	var t35_preview: Array = studio.story_mgr.get_current_choices_preview()
+	var t35_badge_ok := true
+	for raw_ch in t35_preview:
+		var ch_dict: Dictionary = raw_ch
+		var badge := str(ch_dict.get("badge", ""))
+		if not (badge == "" or badge == "CLEARED" or badge == "APEX" or badge == "NEW"):
+			t35_badge_ok = false
+	check(t35_badge_ok, "every Tab 7 choice badge is CLEARED / APEX / NEW")
+	var t35_choice_btns := 0
+	for c in studio.story_choices_box.get_children():
+		if c is Button:
+			t35_choice_btns += 1
+	check(t35_choice_btns == t35_preview.size(), "Tab 7 rebuilds one choice button per preview entry")
+
+	combat.reset_duel()
+	var t35_brief: Dictionary = studio.story_mgr.get_node_brief()
+	var t35_taunt: String = str(t35_brief.get("rival_taunt", "")).strip_edges()
+	check(not t35_taunt.is_empty(), "the current authored node carries a rival_taunt")
+	check(studio.launch_current_story_node(), "the story launcher starts the authored node")
+	check(str(combat.last_combat_action) == t35_taunt, "launch_current_story_node() surfaces the pre-duel rival_taunt")
+
+	# 35d. V8 Task 6: the quality tier reaches dash_vfx through every dev path.
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+	player.data_store.tuning["quality_tier"] = 1
+	studio._cycle_quality_tier()
+	check(int(player.data_store.tuning_get("quality_tier", -1)) == 2, "the P5 blade cycles the quality tier")
+	check(int(player.dash_vfx.quality_tier) == 2, "the blade forwards the tier to dash_vfx.set_quality_tier()")
+	player.data_store.tuning["quality_tier"] = 0
+	player.data_store.tuning["render_scale"] = 0.65
+	studio._step_render_scale()
+	check(int(player.dash_vfx.quality_tier) == 0, "a render-scale step re-forwards the live tier")
+	studio.travel_to_region(0)
+	check(int(player.dash_vfx.quality_tier) == 0, "a region switch keeps dash_vfx on the live tier")
+	player.data_store.tuning["quality_tier"] = 3
+	player.apply_quality_tier()
+	player.data_store.tuning["quality_tier"] = 2
+	studio._sync_dash_quality()
+	check(int(player.dash_vfx.quality_tier) == 2, "the thermal/region sync helper propagates a tier change")
+
+	# Leave no V8 Grand Integration state behind.
+	combat.result_state = ""
+	combat.reset_duel()
+	studio.travel_to_region(0)
+	player.hp = player.max_hp
+	player.mana = player.max_mana
+	player.hitstun_timer = 0.0
+	player.state = PlayerController.MoveState.GROUND
+
 	# Leave no test tuning behind for the next run.
 	player.data_store.reset_tuning()
 	player.data_store.refresh_auto_quality()

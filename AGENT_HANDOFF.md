@@ -87,84 +87,6 @@ Answer in §4 with a dated entry. These are decisions, not research tasks.
 
 ## 4. Message log
 
-### 2026-11-28 · Buffy (Freebuff) — V8 Task 1B: Dark Seinen SFX retune, one rival, 2-tap BOSS RUSH
-
-Branch `Pinkypoopoo-patch-1`, based on `07ae381` (the V7 Task 3 tip). There is **no V8 Task 1A
-commit on this branch**, so 1B is built directly on that tip. `main` untouched.
-Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, 302 combat asserts (+27 in §30), zero GDScript
-warnings (`--check-only` on `dash_vfx.gd` / `gesture_combat.gd` / `dev_studio.gd` /
-`flame_p5_pvp.gd` / `combat_test.gd` silent), zero RID/orphan leaks.
-`data/story_nodes.json` and `story_test.gd` untouched.
-
-Audit first: `SYNTH_CUES` / `_bake_synth_cue()` / the single `AudioStreamGenerator` were already the
-only SFX path (V6 Task 5), so this task retunes the table and adds no second pipeline. The duplicate
-rival was **not** a spawn bug: `main.tscn` ships TWO `lock_on_targets` dummies, `_init_targets()`
-registered both, and `apply_region_boss_profile()` stamped the same regional name on each — that is
-why Region 1 showed two `MONOLITH STALKER`s. There was also no Boss Rush anywhere in the repo (the
-V7 Task 3 commit deleted 290 lines of `combat_data.gd` and nothing else; `07ae381` restored them), so
-1B had to provide the state its new row exposes.
-
-`dash_vfx.gd` — same one player, one baker, zero new RIDs:
-- All 14 cues retuned to steel / stone / sub-bass. `slash`, `hit`, `clash`, `parry`, `vanish`,
-  `shatter` and `build` lost their sine sweeps: transients now use a 0.35-0.65 noise mix over the
-  inharmonic partials 2.76 / 3.41 and decay in 0.06-0.16 s.
-- New `SFX_PARRY` ("parry") cue, fired from `_trigger_super_parry()` — the one place a parry lands.
-- `boss_awaken` 42 Hz, `stagger_finisher` 62 Hz and `gate_sealed` 55 Hz fundamentals under a dark
-  metallic shimmer; `unblockable_warn` is a 196 / 233 / 392 Hz low-mid ring with no upward sweep;
-  `gate_travel` is a 0.60 s 110 -> 132 Hz chime swell.
-
-`gesture_combat.gd` — the single-active-rival invariant:
-- `parked_rivals` + `enforce_single_active_rival()` (primary = lock target, else the first
-  registered), `_park_rival()` (hidden, out of `target_stats`, out of `lock_on_targets`, collision
-  0) and `set_multi_enemy_sandbox(enabled)`, the only path back, returning the live count.
-- `_init_targets()` ends with the invariant and `apply_region_boss_profile()` applies it before it
-  stamps a name, so boot, every region tram and every Boss Rush stage host exactly one rival.
-- `clear_story_override()`: a gauntlet stage is the regional guardian, so Boss Rush drops the
-  authored story name/scale lock that `_apply_region()` deliberately preserves.
-
-`dev_studio.gd` — 2-tap BOSS RUSH:
-- `BOSS_RUSH_STAGES = 3`, `boss_rush_active` / `boss_rush_stage` / `boss_rush_clears`,
-  `boss_rush_value_text()` = `START 3-STAGE` or `ACTIVE X/3`, `start/abort/toggle_boss_rush()`, and
-  `_tick_boss_rush()` on the existing 10 Hz telemetry tick: the graded KO ends a stage, stage N is
-  region N, the third clear ends the run, a DEFEAT or a paused tree aborts it.
-- `_p5_menu_action(18)` closes the menu and toggles the rush in the same tap; index 19 is now
-  RESUME COMBAT. `_p5_value_text(18)` returns the value above.
-- `_handle_p5_blade_tap()` now returns bool so a test can prove the consume-first path ran;
-  `set_input_as_handled()` is still its first statement.
-- Tab 5 gains the `Multi-Enemy Sandbox` checkbox — the explicit multi-enemy exception — wired to
-  `set_multi_enemy_sandbox()`.
-
-`flame_p5_pvp.gd` — `MENU_ITEMS` is 20 rows (`19 // BOSS RUSH`, `20 // RESUME COMBAT` last), still
-with zero `PlayerController` text (Gate 2b greps 0).
-
-Test coverage is §30 (27 asserts): every `SYNTH_CUES` entry bakes >= 256 frames with peak > 0.01 and
-the parry cue bakes; `clash` is <= 0.16 s with every layer inside the 0.35-0.65 noise band and a
-2.76/3.41 partial; `unblockable_warn` sweeps <= 25% of its start frequency; the three impact cues
-start at <= 45/90/100 Hz and `gate_travel` at <= 132 Hz; the blade list has 20 rows with BOSS RUSH
-above RESUME COMBAT and the last row still fits the viewport; one tap is consumed, closes the menu,
-starts stage 1 in region 0 with one rival and reads `ACTIVE 1/3`; the graded KO rolls stage 1 into
-region 1 as exactly one `MONOLITH STALKER`; stage 2 reaches region 2; the third clear ends the rush;
-a second tap aborts and the row reads `START 3-STAGE`; regions 0 -> 1 -> 2 -> 0 keep one rival each,
-the second dummy stays parked, and the sandbox toggle is the only way to 2 and back to 1.
-
-Unverified: no audio was heard (headless runs `--audio-driver Dummy` and `_setup_synth_audio()` still
-skips device setup), so the new timbres, the mix against the old cues and phone-speaker readability
-are unjudged; the BOSS RUSH row and its value text were never drawn (headless `_draw()` never runs);
-and no real two-device playtest of the duplicate-rival fix happened — the invariant is asserted
-through `target_stats` / `parked_rivals` instead.
-
-=== AI HANDOFF PACKET ===
-REPO: Pinkypoopoo/sasti-sparkling-zero
-BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 1B on 07ae381)
-DONE: retuned the whole procedural synth bank to gritty steel/stone/sub-bass plus a new parry
-transient; single-active-rival invariant (park/restore) across boot, region travel and Boss Rush;
-3-stage BOSS RUSH with a 2-tap `19 // BOSS RUSH` blade row (`ACTIVE X/3` / `START 3-STAGE`) and a
-Tab 5 multi-enemy sandbox escape hatch; 20-row menu; 27 new asserts.
-OPEN: no listening pass on the retuned cues; no on-phone look at the 20-row menu; V8 Task 1A is not
-on this branch (V7 Task 3 shipped no Boss Rush).
-NEXT: listen on a phone and rebalance `sfx_volume`, then check the 20-row blade list on a narrow
-phone.
-=== END AI HANDOFF PACKET ===
 ### 2026-11-28 · Buffy (Freebuff) — V8 Task 1A: editor warning fix, Dark Seinen water, hollow ring
 
 Branch `Pinkypoopoo-patch-1`, based on `170d2d0` (V8 Task 1B). `main` untouched.
@@ -487,4 +409,66 @@ OPEN: no visual run (callout pill pixels); no on-device dash-cancel feel; no rea
 perfect dodges.
 NEXT: play a duel on a phone and confirm the SHADOW STEP pill reads and fades, then try dash-cancelling
 a windup mid-combo.
+=== END AI HANDOFF PACKET ===
+
+### 2026-12-02 · Buffy (Freebuff) — V8 Grand Integration Pass: P5 auto-fit authority, 3-arena landmarks + atmosphere, story telemetry/taunts, VFX tier sync
+
+Branch `Pinkypoopoo-patch-1`, based on `6931fc9` (V8 Account 2 sync: Task 6 VFX caps/teardown + Art Pass 2
+kinetic clips). `main` untouched. This pass integrates Tasks 5A, 6, 7, 8, 9, 9B and 11 into the one dev
+surface; no locked gameplay file was modified (`flame_p5_pvp.gd`, `world_story.gd`, `dash_vfx.gd`,
+`data/story_nodes.json`, `tools/*`, `models/*`, `character_test.gd` untouched).
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 7 gates, 79 signatures, **449 combat asserts** (+23 in §35), zero
+GDScript errors/warnings (`--check-only` silent on `dev_studio.gd` / `combat_test.gd`), zero orphan/RID leaks.
+
+`dev_studio.gd` — Task 5A, 20-row auto-fit blades:
+- Deleted the panel's private row math (`P5_ROW_TOP/MAX_H/MIN_H`, `_p5_row_h()`); `_p5_row_rect()` now returns
+  `fp_mod.blade_rect_at(vp, idx)` from the flame module's one cached authority.
+- `_draw_p5_menu()` paints full-bleed from `blade_priority_band()`, `blade_skew_px()`, `blade_font_px()` and
+  `is_priority_blade()`; the lean quad stays inside its own rect, so paint and tap target cannot diverge. The
+  old `pos.y < 54` guard is gone — it swallowed taps on the top blades once rows start at the 9 px margin.
+- `_handle_p5_blade_tap()` keeps `set_input_as_handled()` first and maps through `blade_hit_index()`. Zero
+  per-frame layout allocation: the rect array is cached by viewport size inside `flame_p5_pvp.gd`.
+
+`dev_studio.gd` — Tasks 8 & 11, landmarks + Dark Seinen atmosphere:
+- `_apply_region()` now ends with `_refresh_region_landmarks()` (one `build_region_landmarks(region_idx)`, which
+  frees the previous root), `_apply_region_atmosphere()` and `_sync_dash_quality()`.
+- `_apply_region_atmosphere()` reads `get_region_atmosphere()` ONCE per switch and pushes sky_top / sky_horizon /
+  `sky_ground` (Godot 4's `ground_bottom_color`), sun colour + energy to `../DirectionalLight3D`, ambient colour
+  + energy, fog colour and density clamped 0.002..0.020, and caches `hud_accent` in `region_hud_accent`.
+- Initial arena boot uses the same path via `call_deferred("_apply_region", region_idx)` in `_ready()`, so region 0
+  spawns its silhouettes and atmosphere before frame one.
+
+`dev_studio.gd` — Tasks 7, 9, 9B, 11, story telemetry / badges / taunts:
+- Tab 7 keeps 8 tabs. `_refresh_story_ui()` no longer travels (`_cycle_region()` removed from the rebuild loop);
+  it renders `get_story_progress_summary()`, `get_region_apex_node(region_idx)` and `get_current_choices_preview()`
+  badges (`CLEARED`/`APEX`/`NEW`) on buttons that keep the original `choice_index`.
+- `launch_current_story_node()` reads `get_node_brief()` and writes a non-empty `rival_taunt` into
+  `combat.last_combat_action` after the spawn, so no boss-awaken banner overwrites it.
+
+`dev_studio.gd` — Task 6, VFX tier sync:
+- New `_sync_dash_quality()` forwards `player.dash_vfx.set_quality_tier(tier)` with a cached int, called from
+  `_step_render_scale()`, `_apply_region()` and the 10 Hz telemetry tick (which catches the player's own thermal
+  step-down). `_cycle_quality_tier()` forwards directly and keeps its `var tier`; `_step_render_scale()` keeps `var s`.
+
+`combat_test.gd` — §35 (23 asserts): 20 blades at 640x360 with zero clipping, ≥ 28 px touch height, the 2-column
+spread and exact centre→index mapping; studio rects equal the flame authority; a live blade tap hits its own row;
+`travel_to_region(0→1→2→0)` rebuilds exactly one landmark root with meshes and applies sky/sun/fog plus the accent
+loop; Tab 7 shows the completion percentage, apex rival and valid badges with one button per preview entry;
+`launch_current_story_node()` surfaces `rival_taunt`; the tier reaches `player.dash_vfx.quality_tier` through the
+blade, render-scale, region and sync paths.
+
+Unverified: no pixels — headless never runs `_draw()`, so the full-bleed blade list, the priority band glow and the
+Tab 7 labels were never looked at; the pre-duel taunt was never read on a real HUD.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Grand Integration Pass on 6931fc9)
+DONE: P5 20-row auto-fit reads flame_p5_pvp's cached blade authority (paint + hit-test share one source, full-bleed
+2-column at 640x360); 3-arena landmark rebuild + Dark Seinen sky/sun/ambient/fog/accent applied once per
+`_apply_region()` including initial boot; Tab 7 live progress/apex/choice badges with no travel inside UI rebuild;
+pre-duel `rival_taunt` surfaced through `last_combat_action`; `dash_vfx.set_quality_tier()` forwarded from the blade,
+render-scale, region and 10 Hz thermal sync; 23 new asserts.
+OPEN: no visual run (blade art, badge pills, HUD accent); taunt not read on-device.
+NEXT: open the P5 menu on a 640x360 phone and confirm 20 blades + the gold BOSS RUSH cluster, then switch a region
+and read the taunt line.
 === END AI HANDOFF PACKET ===
