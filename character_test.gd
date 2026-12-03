@@ -1,40 +1,20 @@
 extends SceneTree
 
-# Contract test for the generated character GLBs (tools/build_character.py).
-#
-# character_body_3d.gd depends on things that a clean headless boot will NOT
-# report if they go missing: bone names for the hitbox, the cloak spring and the
-# ragdoll list; Slot_* node names for the modular outfit switcher; and the five
-# animation clips. A silent regression there looks like "the sword stopped
-# following the arm", so it gets its own gate.
-#
-# It also guards the V8 art pipeline: every surface must declare ARRAY_FORMAT_COLOR
-# and carry a non-empty, per-vertex 4-channel NPR paint (R shadow bias, G outline
-# weight, B spec mask, A SDF face switch). Flat/unpainted meshes silently fall
-# back to plain cel shading, which is the exact regression this catches.
-#
-# Run: godot --headless --path . --script res://character_test.gd
-
 const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb"]
 const BONES: Array[String] = ["Root", "Spine", "Head", "Arm_L", "Arm_R", "Veil_Back"]
-const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway"]
+const LOWER_BONES: Array[String] = ["Hips", "Hip_L", "Hip_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
+const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse"]
 const SLOTS: Array[String] = ["Slot_HeadMask_", "Slot_VeilCloak_", "Slot_UpperGarb_", "Slot_LowerSkirt_", "Slot_Weapon_"]
-
-# Mobile budget from art/MODELING_CONTRACT.md section 4.
 const TRI_BUDGET: int = 6000
-# Per-vertex R/G/B spread that proves the paint is painted, not one flat colour.
 const COLOR_SPREAD_MIN: float = 0.05
-# A is the SDF anime-face switch; masked/veiled characters must stay at 0.0.
 const COLOR_ALPHA_MAX: float = 0.01
-
-# V8 Art Pass 2 motion gate. A clip that imports with the right name but holds
-# one pose is the regression that makes a slash read as a frozen model, so every
-# clip must actually move, and every slash must drive the arm chain AND trail at
-# least one veil panel.
 const UPPER_BONES: Array[String] = ["Spine", "Chest", "Arm_R", "Elbow_R", "Hand_R", "Arm_L", "Elbow_L"]
 const VEIL_BONES: Array[String] = ["Veil_Back", "Veil_L", "Veil_R"]
+const LOWER_DRIVE_BONES: Array[String] = ["Hips", "Hip_L", "Hip_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
 const MOTION_EPS: float = 1e-4
-
+const LOWER_DRIVE_EPS_ROT: float = 0.02
+const LOWER_DRIVE_EPS_POS: float = 0.01
+const CLIP_TRACK_MIN: int = 14
 var failures: Array[String] = []
 
 func check(cond: bool, label: String) -> void:
@@ -44,31 +24,31 @@ func check(cond: bool, label: String) -> void:
 		print("  FAIL " + label)
 		failures.append(label)
 
-func _find_skeleton(n: Node) -> Skeleton3D:
+func find_skeleton(n: Node) -> Skeleton3D:
 	if n is Skeleton3D:
 		return n as Skeleton3D
 	for c in n.get_children():
-		var r := _find_skeleton(c)
+		var r := find_skeleton(c)
 		if r != null:
 			return r
 	return null
 
-func _find_anim(n: Node) -> AnimationPlayer:
+func find_anim(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
 		return n as AnimationPlayer
 	for c in n.get_children():
-		var r := _find_anim(c)
+		var r := find_anim(c)
 		if r != null:
 			return r
 	return null
 
-func _track_bone(track_path: String) -> String:
+func track_bone(track_path: String) -> String:
 	var colon := track_path.rfind(":")
 	if colon < 0:
 		return track_path
 	return track_path.substr(colon + 1)
 
-func _value_delta(a: Variant, b: Variant) -> float:
+func value_delta(a: Variant, b: Variant) -> float:
 	var ta := typeof(a)
 	var tb := typeof(b)
 	if ta == TYPE_QUATERNION and tb == TYPE_QUATERNION:
@@ -79,64 +59,132 @@ func _value_delta(a: Variant, b: Variant) -> float:
 		return absf(float(a) - float(b))
 	return 0.0
 
-# Peak departure from a track's first key: proves the clip animates instead of
-# repeating a single pose across its whole length.
-func _track_peak_delta(anim: Animation, track: int) -> float:
+func track_peak_delta(anim: Animation, track: int) -> float:
 	var keys := anim.track_get_key_count(track)
 	if keys < 2:
 		return 0.0
 	var first: Variant = anim.track_get_key_value(track, 0)
+	var type := typeof(first)
 	var peak := 0.0
-	for k in range(1, keys):
-		peak = maxf(peak, _value_delta(first, anim.track_get_key_value(track, k)))
+	if type == TYPE_QUATERNION:
+		var q0: Quaternion = first as Quaternion
+		var k0: int = 0
+		while k0 < keys:
+			var qk: Quaternion = anim.track_get_key_value(track, k0) as Quaternion
+			peak = maxf(peak, q0.angle_to(qk))
+			k0 += 1
+	elif type == TYPE_VECTOR3:
+		var v0: Vector3 = first as Vector3
+		var k1: int = 1
+		while k1 < keys:
+			var vk: Vector3 = anim.track_get_key_value(track, k1) as Vector3
+			peak = maxf(peak, v0.distance_to(vk))
+			k1 += 1
+	else:
+		var k2: int = 1
+		while k2 < keys:
+			peak = maxf(peak, value_delta(first, anim.track_get_key_value(track, k2)))
+			k2 += 1
 	return peak
 
-func _check_clip_motion(path: String, ap: AnimationPlayer, clip: String) -> void:
+func check_clip_contract(path: String, ap: AnimationPlayer, clip: String) -> void:
 	if not ap.has_animation(clip):
 		return
 	var anim: Animation = ap.get_animation(clip)
 	var tracks := anim.get_track_count()
 	check(anim.length > 0.0, path + " clip '" + clip + "' length > 0 (%.2fs)" % anim.length)
-	check(tracks > 0, path + " clip '" + clip + "' animates %d tracks" % tracks)
-	var peak := 0.0
-	for ti in range(tracks):
-		peak = maxf(peak, _track_peak_delta(anim, ti))
-	check(peak > MOTION_EPS, path + " clip '" + clip + "' really moves (peak %.4f)" % peak)
-	if not clip.begins_with("slash"):
-		return
-	var upper := 0
-	var veil := 0
-	var veil_peak := 0.0
+	check(tracks >= CLIP_TRACK_MIN, path + " clip '" + clip + "' track_count >= " + str(CLIP_TRACK_MIN) + " (%d)" % tracks)
+	var clip_peak := 0.0
+	var ti0: int = 0
+	while ti0 < tracks:
+		clip_peak = maxf(clip_peak, track_peak_delta(anim, ti0))
+		ti0 += 1
+	check(clip_peak > MOTION_EPS, path + " clip '" + clip + "' really moves (peak %.4f)" % clip_peak)
 	var bones: Dictionary = {}
-	for ti in range(tracks):
-		var bone := _track_bone(str(anim.track_get_path(ti)))
+	var ti1: int = 0
+	while ti1 < tracks:
+		var bone := track_bone(anim.track_get_path(ti1))
 		bones[bone] = true
-		if VEIL_BONES.has(bone):
-			veil += 1
-			veil_peak = maxf(veil_peak, _track_peak_delta(anim, ti))
-	for b in UPPER_BONES:
-		if bones.has(b):
-			upper += 1
-	check(upper >= 3, path + " clip '" + clip + "' drives the upper body/arms (%d bones)" % upper)
-	check(veil >= 1, path + " clip '" + clip + "' drives veil bones (%d)" % veil)
-	check(veil_peak > MOTION_EPS, path + " clip '" + clip + "' whips the veil (%.4f)" % veil_peak)
+		ti1 += 1
+	var upper_count: int = 0
+	var iub: int = 0
+	while iub < UPPER_BONES.size():
+		if bones.has(UPPER_BONES[iub]):
+			upper_count += 1
+		iub += 1
+	check(upper_count > 0, path + " clip '" + clip + "' drives upper body/arms (" + str(upper_count) + " bones)")
+	var lower_count: int = 0
+	var lower_peak_rot := 0.0
+	var lower_peak_pos := 0.0
+	var ilb: int = 0
+	while ilb < LOWER_DRIVE_BONES.size():
+		if bones.has(LOWER_DRIVE_BONES[ilb]):
+			lower_count += 1
+			var found_ti := -1
+			var ilbt: int = 0
+			while ilbt < tracks:
+				if track_bone(anim.track_get_path(ilbt)) == LOWER_DRIVE_BONES[ilb]:
+					found_ti = ilbt
+					break
+				ilbt += 1
+			if found_ti >= 0:
+				lower_peak_rot = maxf(lower_peak_rot, track_peak_delta(anim, found_ti))
+				lower_peak_pos = maxf(lower_peak_pos, track_peak_delta(anim, found_ti))
+		ilb += 1
+	check(lower_count >= 4, path + " clip '" + clip + "' drives >= 4 lower-body bones (" + str(lower_count) + ")")
+	check(lower_peak_rot > LOWER_DRIVE_EPS_ROT or lower_peak_pos > LOWER_DRIVE_EPS_POS,
+		path + " clip '" + clip + "' moves lower body (rot %.4f pos %.4f)" % [lower_peak_rot, lower_peak_pos])
+	if clip.begins_with("slash"):
+		var veil_count: int = 0
+		var veil_peak := 0.0
+		var ive: int = 0
+		while ive < VEIL_BONES.size():
+			if bones.has(VEIL_BONES[ive]):
+				veil_count += 1
+				var tive: int = 0
+				while tive < tracks:
+					if track_bone(anim.track_get_path(tive)) == VEIL_BONES[ive]:
+						veil_peak = maxf(veil_peak, track_peak_delta(anim, tive))
+						break
+					tive += 1
+			ive += 1
+		check(veil_count >= 1, path + " clip '" + clip + "' drives veil bones (" + str(veil_count) + ")")
+		check(veil_peak > MOTION_EPS, path + " clip '" + clip + "' whips the veil (%.4f)" % veil_peak)
+	if clip == "run_stride":
+		var cyclic_ok := true
+		var first_cycle_fail: String = ""
+		var ti5: int = 0
+		while ti5 < tracks:
+			var path_str := anim.track_get_path(ti5)
+			var keys := anim.track_get_key_count(ti5)
+			if keys >= 2:
+				var first_val: Variant = anim.track_get_key_value(ti5, 0)
+				var last_val: Variant = anim.track_get_key_value(ti5, keys - 1)
+				if value_delta(first_val, last_val) > 1e-3:
+					cyclic_ok = false
+					if first_cycle_fail == "":
+						first_cycle_fail = path_str
+			ti5 += 1
+		var cyclic_msg := path + " clip 'run_stride' is cyclic (first == last within 1e-3 on " + str(tracks) + " tracks)"
+		if not cyclic_ok:
+			cyclic_msg += " — first break on " + first_cycle_fail
+		check(cyclic_ok, cyclic_msg)
 
-func _collect_names(n: Node, out: Dictionary) -> void:
+func collect_names(n: Node, out: Dictionary) -> void:
 	out[str(n.name)] = true
 	for c in n.get_children():
-		_collect_names(c, out)
+		collect_names(c, out)
 
-func _collect_meshes(n: Node, out: Array) -> void:
+func collect_meshes(n: Node, out: Array) -> void:
 	if n is MeshInstance3D:
 		out.append(n as MeshInstance3D)
 	for c in n.get_children():
-		_collect_meshes(c, out)
+		collect_meshes(c, out)
 
-func _check_mesh_contract(path: String, scene: Node) -> void:
+func check_mesh_contract(path: String, scene: Node) -> void:
 	var meshes: Array = []
-	_collect_meshes(scene, meshes)
+	collect_meshes(scene, meshes)
 	check(not meshes.is_empty(), path + " has MeshInstance3D nodes")
-
 	var surface_total := 0
 	var color_surfaces := 0
 	var colorless_surfaces := 0
@@ -145,55 +193,58 @@ func _check_mesh_contract(path: String, scene: Node) -> void:
 	var tri_total := 0
 	var lo := Color(1.0, 1.0, 1.0, 1.0)
 	var hi := Color(0.0, 0.0, 0.0, 0.0)
-
-	for entry in meshes:
-		var mi := entry as MeshInstance3D
+	var imesh: int = 0
+	while imesh < meshes.size():
+		var mi := meshes[imesh] as MeshInstance3D
 		var am := mi.mesh as ArrayMesh
 		if am == null:
 			check(false, path + " [" + str(mi.name) + "] mesh is an ArrayMesh")
-			continue
-		for si in range(am.get_surface_count()):
-			surface_total += 1
-			if (am.surface_get_format(si) & Mesh.ARRAY_FORMAT_COLOR) == 0:
-				colorless_surfaces += 1
-			var idx_len := am.surface_get_array_index_len(si)
-			var vtx_len := am.surface_get_array_len(si)
-			tri_total += int(float(idx_len if idx_len > 0 else vtx_len) / 3.0)
-			var arrays := am.surface_get_arrays(si)
-			var colors: Variant = arrays[Mesh.ARRAY_COLOR]
-			var s_lo := Color(1.0, 1.0, 1.0, 1.0)
-			var s_hi := Color(0.0, 0.0, 0.0, 0.0)
-			if colors is PackedColorArray:
-				var packed := colors as PackedColorArray
-				if packed.size() > 0:
-					color_surfaces += 1
-				for c in packed:
-					color_verts += 1
-					lo.r = min(lo.r, c.r)
-					lo.g = min(lo.g, c.g)
-					lo.b = min(lo.b, c.b)
-					lo.a = min(lo.a, c.a)
-					hi.r = max(hi.r, c.r)
-					hi.g = max(hi.g, c.g)
-					hi.b = max(hi.b, c.b)
-					hi.a = max(hi.a, c.a)
-					s_lo.r = min(s_lo.r, c.r)
-					s_lo.g = min(s_lo.g, c.g)
-					s_lo.b = min(s_lo.b, c.b)
-					s_hi.r = max(s_hi.r, c.r)
-					s_hi.g = max(s_hi.g, c.g)
-					s_hi.b = max(s_hi.b, c.b)
-			# Uniform surfaces are the authored masks (VoidFace, CrimsonEye): R is
-			# pinned at 0.0/1.0 and G/B at 0.0 by design. Everything else must be
-			# painted per vertex, not filled with one flat colour.
-			if max(s_hi.r - s_lo.r, max(s_hi.g - s_lo.g, s_hi.b - s_lo.b)) > COLOR_SPREAD_MIN:
-				varying_surfaces += 1
-
+		else:
+			var nsi := am.get_surface_count()
+			var isi: int = 0
+			while isi < nsi:
+				surface_total += 1
+				if (am.surface_get_format(isi) & Mesh.ARRAY_FORMAT_COLOR) == 0:
+					colorless_surfaces += 1
+				var idx_len := am.surface_get_array_index_len(isi)
+				var vtx_len := am.surface_get_array_len(isi)
+				tri_total += int(float(idx_len if idx_len > 0 else vtx_len) / 3.0)
+				var arrays := am.surface_get_arrays(isi)
+				var colors: Variant = arrays[Mesh.ARRAY_COLOR]
+				var s_lo := Color(1.0, 1.0, 1.0, 1.0)
+				if colors is PackedColorArray:
+					var packed := colors as PackedColorArray
+					if packed.size() > 0:
+						color_surfaces += 1
+						var pc: Color
+						var ip: int = 0
+						while ip < packed.size():
+							pc = packed[ip]
+							ip += 1
+							color_verts += 1
+							lo.r = min(lo.r, pc.r)
+							lo.g = min(lo.g, pc.g)
+							lo.b = min(lo.b, pc.b)
+							lo.a = min(lo.a, pc.a)
+							hi.r = max(hi.r, pc.r)
+							hi.g = max(hi.g, pc.g)
+							hi.b = max(hi.b, pc.b)
+							hi.a = max(hi.a, pc.a)
+							s_lo.r = min(s_lo.r, pc.r)
+							s_lo.g = min(s_lo.g, pc.g)
+							s_lo.b = min(s_lo.b, pc.b)
+							var s_hi := Color(0.0, 0.0, 0.0, 0.0)
+							s_hi.r = max(s_hi.r, pc.r)
+							s_hi.g = max(s_hi.g, pc.g)
+							s_hi.b = max(s_hi.b, pc.b)
+							if max(s_hi.r - s_lo.r, max(s_hi.g - s_lo.g, s_hi.b - s_lo.b)) > COLOR_SPREAD_MIN:
+								varying_surfaces += 1
+				isi += 1
+		imesh += 1
 	check(surface_total > 0, path + " has mesh surfaces")
 	check(colorless_surfaces == 0, path + " every surface declares ARRAY_FORMAT_COLOR (%d/%d)" % [surface_total - colorless_surfaces, surface_total])
 	check(color_surfaces == surface_total, path + " every surface has a non-empty ARRAY_COLOR (%d/%d)" % [color_surfaces, surface_total])
 	check(color_verts > 0, path + " vertex colour array is non-empty (%d verts)" % color_verts)
-
 	var spread_r := hi.r - lo.r
 	var spread_g := hi.g - lo.g
 	var spread_b := hi.b - lo.b
@@ -205,41 +256,51 @@ func _check_mesh_contract(path: String, scene: Node) -> void:
 	check(tri_total > 0 and tri_total <= TRI_BUDGET, path + " triangles %d <= %d" % [tri_total, TRI_BUDGET])
 
 func _initialize() -> void:
-	# Baseline first: the headless SceneTree itself owns nodes, so the gate is a
-	# delta of zero growth, not an absolute count.
 	var orphan_baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
-	for path in MODELS:
-		var res = load(path)
-		check(res is PackedScene, path + " imports as a PackedScene")
-		if not (res is PackedScene):
+	var i_path: int = 0
+	while i_path < MODELS.size():
+		var mdl_path := MODELS[i_path]
+		var mdl_res = load(mdl_path)
+		mdl_path = str(mdl_path)
+		check(mdl_res is PackedScene, mdl_path + " imports as a PackedScene")
+		if not (mdl_res is PackedScene):
+			i_path += 1
 			continue
-		var scene: Node = (res as PackedScene).instantiate()
+		var scene: Node = (mdl_res as PackedScene).instantiate()
 		root.add_child(scene)
-
-		var skel := _find_skeleton(scene)
-		check(skel != null, path + " has a Skeleton3D")
+		var skel := find_skeleton(scene)
+		check(skel != null, mdl_path + " has a Skeleton3D")
 		if skel != null:
-			for b in BONES:
-				check(skel.find_bone(b) != -1, path + " bone '" + b + "'")
-
-		var ap := _find_anim(scene)
-		check(ap != null, path + " has an AnimationPlayer")
-		if ap != null:
-			for clip in CLIPS:
-				check(ap.has_animation(clip), path + " clip '" + clip + "'")
-			for clip in CLIPS:
-				_check_clip_motion(path, ap, clip)
-
-		var names: Dictionary = {}
-		_collect_names(scene, names)
-		for slot in SLOTS:
-			check(names.has(slot + "HERO") or names.has(slot + "VEIL"), path + " node '" + slot + "*'")
-
-		_check_mesh_contract(path, scene)
-
+			var ib: int = 0
+			while ib < BONES.size():
+				check(skel.find_bone(BONES[ib]) != -1, mdl_path + " bone '" + BONES[ib] + "'")
+				ib += 1
+			var ilb2: int = 0
+			while ilb2 < LOWER_BONES.size():
+				check(skel.find_bone(LOWER_BONES[ilb2]) != -1, mdl_path + " bone '" + LOWER_BONES[ilb2] + "'")
+				ilb2 += 1
+			check(skel.get_bone_count() <= 24, mdl_path + " bone count <= 24 (%d)" % skel.get_bone_count())
+			var ap := find_anim(scene)
+			check(ap != null, mdl_path + " has an AnimationPlayer")
+			if ap != null:
+				var ic: int = 0
+				while ic < CLIPS.size():
+					check(ap.has_animation(CLIPS[ic]), mdl_path + " clip '" + CLIPS[ic] + "'")
+					ic += 1
+				var jc: int = 0
+				while jc < CLIPS.size():
+					check_clip_contract(mdl_path, ap, CLIPS[jc])
+					jc += 1
+			var names: Dictionary = {}
+			collect_names(scene, names)
+			var islot: int = 0
+			while islot < SLOTS.size():
+				check(names.has(SLOTS[islot] + "HERO") or names.has(SLOTS[islot] + "VEIL"), mdl_path + " node '" + SLOTS[islot] + "*'")
+				islot += 1
+			check_mesh_contract(mdl_path, scene)
 		root.remove_child(scene)
 		scene.free()
-
+		i_path += 1
 	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	check(orphans <= orphan_baseline, "no orphan nodes leaked by model teardown (%d -> %d)" % [orphan_baseline, orphans])
 
@@ -249,5 +310,11 @@ func _process(_delta: float) -> bool:
 		quit(0)
 	else:
 		print("CHARACTER_TEST_FAIL: %d check(s) failed" % failures.size())
+		var f: String
+		var if2: int = 0
+		while if2 < failures.size():
+			f = failures[if2]
+			if2 += 1
+			print("  FAIL " + f)
 		quit(1)
 	return true

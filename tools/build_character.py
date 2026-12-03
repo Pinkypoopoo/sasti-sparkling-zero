@@ -3,11 +3,8 @@
 
 Writes models/hero.glb and models/boss_veil.glb straight from Python: vertices,
 normals, UVs, the 4-channel NPR vertex colours the cel shader reads, skin
-weights, a bone hierarchy and five baked animations.
-
-Why this exists: build_models.py needs a Blender install, and the cloud sandbox
-cannot run one (no libXrender). This file is pure stdlib, so the models are
-reproducible anywhere `python3 tools/build_character.py` runs — CI included.
+weights, a bone hierarchy and nine baked animations (5 existing full-body
+upgrades + 4 new placeholders).
 
 Art direction (locked from the user's reference board): Dark Seinen Ink. Black
 ink silhouette, ash-grey cloth, bone-white edge, one crimson accent. Every shape
@@ -20,7 +17,8 @@ Engine contract this file must keep (see character_body_3d.gd):
       - Spine/Head/Arm_R/Arm_L/Veil_Back -> _setup_physical_ragdoll()
   * mesh nodes named Slot_<Slot>_<STYLE> so apply_modular_clothing_slots() can
     hide everything except the active style (HERO / VEIL)
-  * animations: idle, slash_up, slash_down, slash_side, guard_sway
+  * animations: idle, slash_up, slash_down, slash_side, guard_sway,
+    run_stride, dash_lunge, hit_recoil, ko_collapse
   * material names matched by _apply_seinen_shader_to_glb()
 """
 
@@ -157,25 +155,45 @@ class Part:
             self.nor[i] = vnorm(n) if vlen(n) > 1e-9 else (0.0, 1.0, 0.0)
 
 
-def npr_vertex_colors(part, rule):
+# ---------------------------------------------------------------------------
+#  NPR vertex colors. Dark Seinen ink: shadow R at joint creases, metallic G/B
+#  on armor, matte cloth, and A = 0.0 everywhere (masked/veiled characters stay
+#  off the SDF face path).
+#
+#  GREASE_PENS: each crease row is (joint_angle_fn, delta) where delta is a
+#  negative R nudge applied through the rule (delta clamped so R stays >= 0.05).
+# ---------------------------------------------------------------------------
+CREASE_R_DELTA_MIN = -0.25
+CREASE_R_FLOOR = 0.05
+
+
+def npr_vertex_colors(part, rule, grease_pens=None):
     """Compute per-vertex 4-channel NPR vertex colors from geometry.
 
-    R = cel shadow bias: rim-lit on top-facing surfaces, deep cavity below.
+    R = cel shadow bias. Top-facing surfaces keep their authored rim-lit value;
+    cavity/crease surfaces are darkened by the grease pens so articulated limbs
+    read like hand-inked comic linework under flat 2-band cel shading.
     G = outline weight: stronger at silhouette extremities.
     B = spec mask: metallic edge boost, cloth stays matte.
     A = 0.0 (masked/veiled characters stay off the SDF face path).
     """
     base_r, base_g, base_b, _base_a = rule
     colors = []
+    if grease_pens is None:
+        grease_pens = []
     for i in range(len(part.pos)):
         n = part.nor[i]
         p = part.pos[i]
         # R: top-facing (positive normal.y) is rim-lit, bottom-facing is cavity.
-        # Extreme masks (unlit void, crimson accent) keep their authored value.
         if base_r <= 0.01 or base_r >= 0.99:
             r = base_r
         else:
-            r = max(0.0, min(1.0, base_r + 0.45 * n[1]))
+            r = max(0.05, min(1.0, base_r + 0.45 * n[1]))
+        # grease pens darken creases (hips, knees, ankles, elbows, belt, collar).
+        for angle_fn, delta in grease_pens:
+            d = angle_fn(p, n, base_r)
+            if d > 1e-3:
+                r = max(CREASE_R_FLOOR, r + delta)
         # G: silhouette extremities (far from Y axis) get stronger outline.
         dist = math.hypot(p[0], p[2])
         g = max(0.0, min(1.0, base_g * (0.70 + 0.30 * min(1.0, dist / 0.5))))
@@ -289,6 +307,25 @@ def ribbon(part, pts, half_widths, thickness, wa, wb, taper_tip=True):
         part.quad(top[-1][0], top[-1][1], bot[-1][1], bot[-1][0])
 
 
+def crease_at_angle(body_y, body_z, knee_side, foot_y, foot_z, head_y, normal):
+    """Body-to-foot knee crease: strongest where the thigh mass sits above the
+    knee and the shin drops away. Guards read as saturated bent plates."""
+    dx = 0.13 if knee_side > 0 else -0.13
+    knee_y = 0.52
+    foot_y = 0.07
+    # depth along the thigh axis
+    thigh_axis_y = (knee_y - body_y)
+    thigh_axis_z = 0.0
+    thigh_axis_len = abs(thigh_axis_y) or 1.0
+    proj_on_thigh = (head_y - knee_y) * thigh_axis_y / thigh_axis_len
+    thigh_depth = max(0.0, -proj_on_thigh)
+    # shin hangs below the knee
+    shin_below = max(0.0, knee_y - foot_y)
+    # silhouette proximity to the knee
+    sil_depth = max(0.0, -normal[1]) * 0.6
+    return thigh_depth * shin_below * sil_depth
+
+
 # ---------------------------------------------------------------------------
 #  Body. Shared by both characters; the slots carry the identity.
 # ---------------------------------------------------------------------------
@@ -321,14 +358,21 @@ def build_body(parts, style):
              0.062, 0.046, w1(elb), w1(hand), seg=8)
         box(parts(dark, "hand_" + side), (sx * 0.865, 1.48, 0), (0.085, 0.10, 0.075), w1(hand))
 
-    # Legs.
+    # Legs: articulated — thigh plates (Hip_L/R), knee guards + shin greaves
+    # (Knee_L/R), and planted armored boots (Foot_L/R, soles at y = 0.0 in rest pose).
     for side, sx, hip, knee, foot in (
             ("L", 1.0, "Hip_L", "Knee_L", "Foot_L"),
             ("R", -1.0, "Hip_R", "Knee_R", "Foot_R")):
+        # Thigh plate: ties to the hip, visible in silhouette as a separated mass.
         tube(parts(cloak, "thigh_" + side), (sx * 0.11, 0.96, 0), (sx * 0.13, 0.52, 0),
              0.105, 0.080, w1(hip), w1(knee), seg=10)
-        tube(parts(iron, "shin_" + side), (sx * 0.13, 0.52, 0), (sx * 0.13, 0.10, 0),
-             0.080, 0.058, w1(knee), w1(foot), seg=10)
+        # Knee guard: angled plate over the knee, stronger on the front face.
+        tube(parts(iron, "knee_" + side), (sx * 0.13, 0.52, 0), (sx * 0.13, 0.40, 0),
+             0.090, 0.072, w1(knee), w1(knee), seg=9, squash=0.95, cap0=False, cap1=False)
+        # Shin greave: slender plate wrapping the shin, terminates above the boot.
+        tube(parts(iron, "shin_" + side), (sx * 0.13, 0.40, 0), (sx * 0.13, 0.10, 0),
+             0.072, 0.058, w1(knee), w1(foot), seg=9, cap0=False, cap1=False)
+        # Boot: torso at the knee height, sole at y = 0.0.
         box(parts(iron, "boot_" + side), (sx * 0.13, 0.055, -0.035), (0.15, 0.11, 0.30), w1(foot))
 
     # Head core: a faceless void, jaw slightly narrower than the cranium.
@@ -449,10 +493,8 @@ def slot_upper(style):
         # Two narrow chest straps, not a sandwich board.
         for y in (1.32, 1.24):
             box(p, (0.0, y, -0.118), (0.235, 0.020, 0.018), w1("Chest"))
-        # One shoulder guard, asymmetric on purpose (reads as a hand-me-down).
+        # Asymmetric pauldron (read as a hand-me-down plate).
         box(p, (0.235, 1.495, 0.0), (0.15, 0.09, 0.19), w1("Arm_L"))
-        # Front cloak edges: an open coat, so the crimson sash shows between
-        # them. Dark, or they read as a white lab coat over a black robe.
         e = Part("Slot_UpperGarb_HERO_Coat", "ObsidianCloak")
         for sx in (-1.0, 1.0):
             ribbon(e, [(sx * 0.105, 1.46, -0.108), (sx * 0.115, 1.06, -0.128),
@@ -483,15 +525,10 @@ def slot_lower(style):
 
 
 def slot_weapon(style):
-    # Built along the bind-pose forearm (-X) on purpose: the idle clip rotates
-    # Arm_R ~+74 deg about Z, which swings the blade down to a low guard, so the
-    # length stays measured from the shoulder to keep the tip off the floor.
     if style == "HERO":
         iron = Part("Slot_Weapon_HERO", "TarnishedIron")
         box(iron, (-0.90, 1.48, 0.0), (0.20, 0.042, 0.042), w1("Hand_R"))      # grip wrap
         box(iron, (-0.772, 1.48, 0.0), (0.058, 0.072, 0.072), w1("Hand_R"))    # pommel
-        # Notched greatsword guard: two swept quillons plus a socket collar, so
-        # the guard reads as a cross from the shoulder camera, not a flat disc.
         box(iron, (-1.012, 1.552, 0.0), (0.078, 0.108, 0.032), w1("Hand_R"))
         box(iron, (-1.012, 1.408, 0.0), (0.078, 0.108, 0.032), w1("Hand_R"))
         box(iron, (-1.030, 1.480, 0.0), (0.050, 0.150, 0.062), w1("Hand_R"))   # collar
@@ -501,13 +538,9 @@ def slot_weapon(style):
         blade = Part("Slot_Weapon_HERO_Blade", "AshVestment")
         tube(blade, (-1.05, 1.48, 0.0), (-1.70, 1.48, 0.0), 0.062, 0.030,
              w1("Hand_R"), w1("Hand_R"), seg=6, squash=0.24)
-        # Fuller ridge: one raised spine down the centreline gives the flat blade
-        # a highlight band under the cel shader.
         box(blade, (-1.375, 1.48, 0.0), (0.300, 0.016, 0.021), w1("Hand_R"))
-        # Beveled tip: a wedge instead of the tube's cut end.
         tip = Part("Slot_Weapon_HERO_Tip", "TarnishedIron")
         box(tip, (-1.742, 1.48, 0.0), (0.104, 0.046, 0.015), w1("Hand_R"))
-        # Two bites taken out of the spine edge: iron scars, not a clean bar.
         notch = Part("Slot_Weapon_HERO_Notch", "ObsidianCloak")
         box(notch, (-1.292, 1.508, 0.0), (0.054, 0.030, 0.023), w1("Hand_R"))
         box(notch, (-1.512, 1.508, 0.0), (0.038, 0.024, 0.023), w1("Hand_R"))
@@ -519,9 +552,6 @@ def slot_weapon(style):
     box(iron, (-0.678, 1.48, 0.0), (0.062, 0.086, 0.086), w1("Hand_R"))        # butt cap
     box(iron, (-1.055, 1.480, 0.0), (0.052, 0.184, 0.132), w1("Hand_R"))       # socket
     head = Part("Slot_Weapon_VEIL_Head", "GildedFiligree")
-    # Crescent executioner axe: three stepped slabs read as a curved edge at
-    # 15-20 m, where a smooth arc aliases into a grey blob. Crown spike and rear
-    # hook are what separate the rival silhouette from Hero's straight blade.
     box(head, (-1.588, 1.618, 0.0), (0.150, 0.190, 0.033), w1("Hand_R"))
     box(head, (-1.640, 1.480, 0.0), (0.132, 0.300, 0.033), w1("Hand_R"))
     box(head, (-1.588, 1.342, 0.0), (0.150, 0.190, 0.033), w1("Hand_R"))
@@ -532,13 +562,17 @@ def slot_weapon(style):
 
 
 # ---------------------------------------------------------------------------
-#  Animations. Keys are joint names; values are (time, euler degrees XYZ).
-#  The bind pose is a T-pose, so every clip starts by dropping the arms.
+#  Animation: pose helpers. Degree-based Euler keys, applied about XYZ.
 # ---------------------------------------------------------------------------
 ARMS_DOWN = {
     "Arm_L": (0, 0, -74), "Arm_R": (0, 0, 74),
     "Elbow_L": (0, 0, -14), "Elbow_R": (0, 0, 14),
 }
+
+
+def degree_keys(times_and_deg):
+    """Convert (time, (x, y, z)) -> keep as-is for storage."""
+    return times_and_deg
 
 
 def merged(*dicts):
@@ -548,12 +582,29 @@ def merged(*dicts):
     return out
 
 
+# ---------------------------------------------------------------------------
+#  Animation clips.
+# ---------------------------------------------------------------------------
+# Each clip is a dict { bone_name: [(t, (x,y,z_deg)), ...] }.
+# Times are in seconds; values are Euler degrees about XYZ.
+# Bind pose is the T-pose listed in JOINTS.
+
+# ---------- 5 existing full-body upgrades ---------------------------------------
+# Grounded: every clip now drives Hips, Hip_L/R, Knee_L/R, Foot_L/R in addition
+# to upper body, arms, and a delayed veil whip (0.30-0.34s lag on the three
+# veil panels). Movement intervals are named inline as comments.
+
 ANIMS = {
-    # --- idle: menacing dark-seinen breathing, not a bob -------------------
-    # Chest expands a beat before the spine settles, the blade sags under its
-    # own weight, and the three veil panels drift out of phase so Hero and the
-    # Veil read as alive in duels and on the pause-menu turntable.
-    "idle": {
+    # --- idle: planted asymmetrical ready stance (knees flexed, subtle Hips
+    # breath drop/rise). 2.00s loop.
+    	"idle": {
+        "Hips": [(0.000000, (0, 0, 0)), (0.550000, (0, 0, 3.0)), (1.100000, (0, 0, 0)), (1.600000, (0, 0, -3.0)), (2.000000, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.55, (2, -10, 0)), (1.10, (2, -10, 0)), (1.60, (2, -10, 0)), (2.00, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.55, (-3, -12, 0)), (1.10, (-3, -12, 0)), (1.60, (-3, -12, 0)), (2.00, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 0, 0)), (0.55, (0, 3, 0)), (1.10, (0, 0, 0)), (1.60, (0, 3, 0)), (2.00, (0, 0, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.55, (0, 5, 0)), (1.10, (0, 5, 0)), (1.60, (0, 5, 0)), (2.00, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.55, (0, 0, 0)), (1.10, (0, 0, 0)), (1.60, (0, 0, 0)), (2.00, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.55, (0, 0, 0)), (1.10, (0, 0, 0)), (1.60, (0, 0, 0)), (2.00, (0, 0, 0))],
         "Spine": [(0.0, (3, 0, 0)), (0.55, (5, 1, 0)), (1.10, (7, 0, 0)), (1.60, (5, -1, 0)), (2.00, (3, 0, 0))],
         "Chest": [(0.0, (0, 0, 0)), (0.50, (2, 0, 0)), (1.05, (4, -1, 0)), (1.65, (2, 1, 0)), (2.00, (0, 0, 0))],
         "Head": [(0.0, (-2, 6, 0)), (0.70, (0, 2, 1)), (1.35, (-1, -7, 0)), (2.00, (-2, 6, 0))],
@@ -566,10 +617,18 @@ ANIMS = {
         "Veil_L": [(0.0, (0, 0, 4)), (0.75, (0, 0, 9)), (1.55, (0, 0, 5)), (2.00, (0, 0, 4))],
         "Veil_R": [(0.0, (0, 0, -4)), (0.55, (0, 0, -7)), (1.30, (0, 0, -10)), (2.00, (0, 0, -4))],
     },
-    # --- slashes: 0.00 settle -> 0.12 deep cock -> 0.19 snap -> 0.28 overshoot
-    # -> 0.44 recovery -> 0.58 neutral. The three veil panels deliberately peak
-    # at 0.30-0.34, i.e. after the blade: that lag is the cloth whip.
+    # --- slash_up: full-body martial coil. 0.58s.
+    # 0.00->0.12 settle into deep cock
+    # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
+    # 0.19->0.58 recovery to neutral planted stance
     "slash_up": {
+        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, -4)), (0.19, (0, 0, 8)), (0.28, (0, 0, 4)), (0.44, (0, 0, 1)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.12, (6, -12, 0)), (0.19, (10, -14, 0)), (0.28, (6, -12, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-7, -12, 0)), (0.19, (-11, -12, 0)), (0.28, (-7, -12, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 8, 0)), (0.19, (0, 14, 0)), (0.28, (0, 10, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 12, 0)), (0.19, (0, 20, 0)), (0.28, (0, 14, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
         "Spine": [(0.0, (14, 0, -10)), (0.12, (18, 0, -20)), (0.19, (-22, 0, 20)),
                   (0.28, (-12, 0, 12)), (0.44, (2, 0, 2)), (0.58, (3, 0, 0))],
         "Chest": [(0.0, (10, -14, 0)), (0.12, (14, -22, -4)), (0.19, (-18, 16, 0)),
@@ -593,7 +652,18 @@ ANIMS = {
         "Veil_R": [(0.0, (0, 0, -4)), (0.19, (0, 0, 6)), (0.34, (0, 0, -16)),
                    (0.46, (0, 0, -8)), (0.58, (0, 0, -4))],
     },
+    # --- slash_down: overhead cut. 0.58s.
+    # 0.00->0.12 settle into deep cock
+    # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
+    # 0.19->0.58 recovery to neutral
     "slash_down": {
+        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, 2)), (0.19, (0, 0, -4)), (0.28, (0, 0, -2)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.0, (2, -10, 0)), (0.12, (8, -14, 0)), (0.19, (12, -16, 0)), (0.28, (8, -14, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-9, -12, 0)), (0.19, (-13, -12, 0)), (0.28, (-9, -12, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 10, 0)), (0.19, (0, 16, 0)), (0.28, (0, 12, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 14, 0)), (0.19, (0, 22, 0)), (0.28, (0, 16, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
         "Spine": [(0.0, (-16, 0, 0)), (0.12, (-22, 0, 4)), (0.19, (28, 0, -4)),
                   (0.28, (16, 0, -2)), (0.44, (2, 0, 0)), (0.58, (3, 0, 0))],
         "Chest": [(0.0, (-12, 10, 0)), (0.12, (-18, 14, 0)), (0.19, (18, -10, 0)),
@@ -616,7 +686,18 @@ ANIMS = {
         "Veil_R": [(0.0, (0, 0, 6)), (0.19, (0, 0, -8)), (0.34, (0, 0, 14)),
                    (0.46, (0, 0, 7)), (0.58, (0, 0, -4))],
     },
+    # --- slash_side: horizontal cut. 0.58s.
+    # 0.00->0.12 settle into deep cock
+    # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
+    # 0.19->0.58 recovery to neutral
     "slash_side": {
+        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, 3)), (0.19, (0, 0, -6)), (0.28, (0, 0, -3)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.12, (8, -12, 0)), (0.19, (12, -12, 0)), (0.28, (8, -12, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-9, -14, 0)), (0.19, (-13, -14, 0)), (0.28, (-9, -14, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 9, 0)), (0.19, (0, 15, 0)), (0.28, (0, 11, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 13, 0)), (0.19, (0, 21, 0)), (0.28, (0, 15, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
         "Spine": [(0.0, (4, 0, -26)), (0.12, (6, 0, -34)), (0.19, (8, 0, 30)),
                   (0.28, (6, 0, 18)), (0.58, (3, 0, 0))],
         "Chest": [(0.0, (0, -26, 0)), (0.12, (0, -34, 0)), (0.19, (0, 28, 0)),
@@ -639,19 +720,121 @@ ANIMS = {
         "Veil_R": [(0.0, (0, 0, -6)), (0.19, (0, 0, -12)), (0.34, (0, 0, 18)),
                    (0.46, (0, 0, 8)), (0.58, (0, 0, -4))],
     },
-    # --- guard: weapon braced diagonally across the torso, spine lowered -------
-    "guard_sway": {
-        "Spine": [(0.0, (10, 12, -14)), (0.16, (9, 4, -8)), (0.32, (10, -11, 13)), (0.50, (10, 12, -14))],
-        "Chest": [(0.0, (4, 10, 0)), (0.16, (3, 3, 0)), (0.32, (4, -9, 0)), (0.50, (4, 10, 0))],
-        "Head": [(0.0, (-6, -8, 6)), (0.16, (-6, 0, 1)), (0.32, (-6, 8, -6)), (0.50, (-6, -8, 6))],
-        "Arm_R": [(0.0, (-46, 20, 90)), (0.16, (-44, 12, 94)), (0.32, (-46, 4, 96)), (0.50, (-46, 20, 90))],
-        "Elbow_R": [(0.0, (0, 0, 52)), (0.16, (0, 0, 55)), (0.50, (0, 0, 52))],
-        "Hand_R": [(0.0, (-8, 0, 0)), (0.32, (-4, 0, 5)), (0.50, (-8, 0, 0))],
-        "Arm_L": [(0.0, (-34, -16, -70)), (0.16, (-32, -10, -74)), (0.32, (-34, -4, -76)), (0.50, (-34, -16, -70))],
-        "Elbow_L": [(0.0, (0, 0, -46)), (0.16, (0, 0, -49)), (0.50, (0, 0, -46))],
-        "Veil_Back": [(0.0, (-6, 0, 10)), (0.16, (-6, 0, 2)), (0.32, (-6, 0, -10)), (0.50, (-6, 0, 10))],
-        "Veil_L": [(0.0, (0, 0, 5)), (0.24, (0, 0, 9)), (0.50, (0, 0, 5))],
-        "Veil_R": [(0.0, (0, 0, -5)), (0.24, (0, 0, -9)), (0.50, (0, 0, -5))],
+    # --- guard_sway: deep braced low-hip stance with widened thighs/bent knees
+    # absorbing impact. 0.50s.
+    	"guard_sway": {
+        "Hips": [(0.0, (0, 0, 0)), (0.14, (0, -4, 0)), (0.28, (0, 0, 0)), (0.38, (0, 0, 0)), (0.50, (0, 0, 0))],
+        "Hip_L": [(0.0, (4, -18, 0)), (0.14, (14, -22, 0)), (0.28, (4, -18, 0)), (0.38, (4, -18, 0)), (0.50, (4, -18, 0))],
+        "Hip_R": [(0.0, (-5, -20, 0)), (0.14, (-15, -24, 0)), (0.28, (-5, -20, 0)), (0.38, (-5, -20, 0)), (0.50, (-5, -20, 0))],
+        "Knee_L": [(0.0, (0, 22, 0)), (0.14, (0, 38, 0)), (0.28, (0, 22, 0)), (0.38, (0, 22, 0)), (0.50, (0, 22, 0))],
+        "Knee_R": [(0.0, (0, 24, 0)), (0.14, (0, 40, 0)), (0.28, (0, 24, 0)), (0.38, (0, 24, 0)), (0.50, (0, 24, 0))],
+        "Foot_L": [(0.0, (2, 0, 0.6)), (0.14, (8, 0, 0.52)), (0.28, (2, 0, 0.6)), (0.38, (2, 0, 0.6)), (0.50, (2, 0, 0.6))],
+        "Foot_R": [(0.0, (-2, 0, -0.6)), (0.14, (-8, 0, -0.52)), (0.28, (-2, 0, -0.6)), (0.38, (-2, 0, -0.6)), (0.50, (-2, 0, -0.6))],
+        "Spine": [(0.0, (10, 12, -14)), (0.14, (14, 6, -8)), (0.28, (10, 12, -14)), (0.38, (10, 12, -14)), (0.50, (10, 12, -14))],
+        "Chest": [(0.0, (4, 10, 0)), (0.14, (6, 4, 0)), (0.28, (4, 10, 0)), (0.38, (4, 10, 0)), (0.50, (4, 10, 0))],
+        "Head": [(0.0, (-6, -8, 6)), (0.14, (-10, -2, 2)), (0.28, (-6, -8, 6)), (0.38, (-6, -8, 6)), (0.50, (-6, -8, 6))],
+        "Arm_R": [(0.0, (-46, 20, 90)), (0.14, (-38, 14, 98)), (0.28, (-46, 20, 90)), (0.38, (-46, 20, 90)), (0.50, (-46, 20, 90))],
+        "Elbow_R": [(0.0, (0, 0, 52)), (0.14, (0, 0, 60)), (0.28, (0, 0, 52)), (0.38, (0, 0, 52)), (0.50, (0, 0, 52))],
+        "Hand_R": [(0.0, (-8, 0, 0)), (0.28, (-4, 0, 5)), (0.50, (-8, 0, 0))],
+        "Arm_L": [(0.0, (-34, -16, -70)), (0.14, (-28, -10, -78)), (0.28, (-34, -16, -70)), (0.38, (-34, -16, -70)), (0.50, (-34, -16, -70))],
+        "Elbow_L": [(0.0, (0, 0, -46)), (0.14, (0, 0, -54)), (0.28, (0, 0, -46)), (0.38, (0, 0, -46)), (0.50, (0, 0, -46))],
+        "Veil_Back": [(0.0, (-6, 0, 10)), (0.14, (-10, 0, 2)), (0.28, (-6, 0, 10)), (0.38, (-6, 0, 10)), (0.50, (-6, 0, 10))],
+        "Veil_L": [(0.0, (0, 0, 5)), (0.24, (0, 0, 10)), (0.50, (0, 0, 5))],
+        "Veil_R": [(0.0, (0, 0, -5)), (0.24, (0, 0, -10)), (0.50, (0, 0, -5))],
+    },
+
+    # ---------- 4 new full-body clips (baked into BOTH GLBs) --------------------
+    # run_stride: 0.64s seamless cyclic loop. 25 deg forward sprint lean, alt
+    # high-knee stride + ankle push-off across Hips/Knee/Foot_L/R, double-freq
+    # Hips bounce, trailing sword arm, pumping off-arm, streaming veil.
+    	"run_stride": {
+        "Hips": [(0.000000, (0, 0, 0)), (0.080000, (0, 0, -25)), (0.160000, (0, 0, 0)), (0.240000, (0, 0, 25)), (0.320000, (0, 0, 0)), (0.400000, (0, 0, -25)), (0.480000, (0, 0, 0)), (0.560000, (0, 0, 25)), (0.640000, (0, 0, 0))],
+        "Hip_L": [(0.000000, (0, -10, 0)), (0.080000, (0, -10, 0)), (0.160000, (0, -10, 0)), (0.240000, (0, -10, 0)), (0.320000, (0, -10, 0)), (0.400000, (0, -10, 0)), (0.480000, (0, -10, 0)), (0.560000, (0, -10, 0)), (0.640000, (0, -10, 0))],
+        "Hip_R": [(0.000000, (0, -12, 0)), (0.080000, (0, -12, 0)), (0.160000, (0, -12, 0)), (0.240000, (0, -12, 0)), (0.320000, (0, -12, 0)), (0.400000, (0, -12, 0)), (0.480000, (0, -12, 0)), (0.560000, (0, -12, 0)), (0.640000, (0, -12, 0))],
+        "Knee_L": [(0.000000, (0, 18, 0)), (0.080000, (0, 40, 0)), (0.160000, (0, 8, 0)), (0.240000, (0, 18, 0)), (0.320000, (0, 40, 0)), (0.400000, (0, 8, 0)), (0.480000, (0, 18, 0)), (0.560000, (0, 40, 0)), (0.640000, (0, 18, 0))],
+        "Knee_R": [(0.000000, (0, 20, 0)), (0.080000, (0, 8, 0)), (0.160000, (0, 40, 0)), (0.240000, (0, 20, 0)), (0.320000, (0, 8, 0)), (0.400000, (0, 40, 0)), (0.480000, (0, 20, 0)), (0.560000, (0, 8, 0)), (0.640000, (0, 20, 0))],
+        "Foot_L": [(0.000000, (0, 0, 0)), (0.080000, (0, 0, -25)), (0.160000, (0, 0, 25)), (0.240000, (0, 0, -25)), (0.320000, (0, 0, 25)), (0.400000, (0, 0, -25)), (0.480000, (0, 0, 25)), (0.560000, (0, 0, -25)), (0.640000, (0, 0, 0))],
+        "Foot_R": [(0.000000, (0, 0, 0)), (0.080000, (0, 0, 25)), (0.160000, (0, 0, -25)), (0.240000, (0, 0, 25)), (0.320000, (0, 0, -25)), (0.400000, (0, 0, 25)), (0.480000, (0, 0, -25)), (0.560000, (0, 0, 25)), (0.640000, (0, 0, 0))],
+        "Spine": [(0.000000, (0, 0, -10)), (0.080000, (0, 0, -20)), (0.160000, (0, 0, 10)), (0.240000, (0, 0, -20)), (0.320000, (0, 0, 10)), (0.400000, (0, 0, -20)), (0.480000, (0, 0, 10)), (0.560000, (0, 0, -20)), (0.640000, (0, 0, -10))],
+        "Chest": [(0.000000, (0, 0, -6)), (0.080000, (0, 0, -14)), (0.160000, (0, 0, 8)), (0.240000, (0, 0, -14)), (0.320000, (0, 0, 8)), (0.400000, (0, 0, -14)), (0.480000, (0, 0, 8)), (0.560000, (0, 0, -14)), (0.640000, (0, 0, -6))],
+        "Head": [(0.000000, (0, 0, -8)), (0.080000, (0, 0, -16)), (0.160000, (0, 0, 6)), (0.240000, (0, 0, -16)), (0.320000, (0, 0, 6)), (0.400000, (0, 0, -16)), (0.480000, (0, 0, 6)), (0.560000, (0, 0, -16)), (0.640000, (0, 0, -8))],
+        "Arm_R": [(0.000000, (0, 0, 74)), (0.160000, (20, 0, 90)), (0.320000, (0, 0, 74)), (0.480000, (20, 0, 90)), (0.640000, (0, 0, 74))],
+        "Elbow_R": [(0.000000, (0, 0, 16)), (0.160000, (0, 0, 20)), (0.320000, (0, 0, 16)), (0.480000, (0, 0, 20)), (0.640000, (0, 0, 16))],
+        "Hand_R": [(0.000000, (0, 0, 0)), (0.160000, (-6, 0, 4)), (0.320000, (0, 0, 0)), (0.480000, (-6, 0, 4)), (0.640000, (0, 0, 0))],
+        "Arm_L": [(0.000000, (0, 0, -70)), (0.160000, (14, 0, -78)), (0.320000, (0, 0, -70)), (0.480000, (14, 0, -78)), (0.640000, (0, 0, -70))],
+        "Elbow_L": [(0.000000, (0, 0, -14)), (0.160000, (0, 0, -20)), (0.320000, (0, 0, -14)), (0.480000, (0, 0, -20)), (0.640000, (0, 0, -14))],
+        "Veil_Back": [(0.000000, (-6, 0, 0)), (0.160000, (-14, 0, 0)), (0.320000, (-6, 0, 0)), (0.480000, (-14, 0, 0)), (0.640000, (-6, 0, 0))],
+        "Veil_L": [(0.000000, (0, 0, 4)), (0.320000, (0, 0, 12)), (0.640000, (0, 0, 4))],
+        "Veil_R": [(0.000000, (0, 0, -4)), (0.320000, (0, 0, -12)), (0.640000, (0, 0, -4))],
+    },
+    # dash_lunge: 0.36s non-looping explosive low-hip anime dash. 35 deg forward
+    # pitch, lead leg bent forward, rear leg extended straight back, blade tucked
+    # low, veil horizontal behind.
+    "dash_lunge": {
+        "Hips": [(0.0, (0, 0, -12)), (0.10, (0, 0, -22)), (0.18, (0, 0, -35)), (0.26, (0, 0, -30)), (0.36, (0, 0, -18))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.10, (4, -12, 0)), (0.18, (6, -14, 0)), (0.26, (5, -13, 0)), (0.36, (3, -11, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.10, (-5, -12, 0)), (0.18, (-7, -12, 0)), (0.26, (-6, -12, 0)), (0.36, (-4, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.10, (0, 6, 0)), (0.18, (0, 12, 0)), (0.26, (0, 9, 0)), (0.36, (0, 4, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.10, (0, 2, 0)), (0.18, (0, -6, 0)), (0.26, (0, -3, 0)), (0.36, (0, 1, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.10, (0, 0, -8)), (0.18, (0, 0, -14)), (0.26, (0, 0, -10)), (0.36, (0, 0, -4))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.10, (0, 0, 10)), (0.18, (0, 0, 18)), (0.26, (0, 0, 14)), (0.36, (0, 0, 8))],
+        "Spine": [(0.0, (6, 0, -12)), (0.10, (10, 0, -22)), (0.18, (16, 0, -35)), (0.26, (14, 0, -30)), (0.36, (8, 0, -18))],
+        "Chest": [(0.0, (4, -8, -6)), (0.10, (8, -14, -12)), (0.18, (12, -18, -20)), (0.26, (10, -14, -16)), (0.36, (6, -8, -10))],
+        "Head": [(0.0, (-2, 4, -4)), (0.10, (-4, 8, -10)), (0.18, (-6, 12, -18)), (0.26, (-5, 10, -14)), (0.36, (-3, 6, -8))],
+        "Arm_R": [(0.0, (0, 0, 74)), (0.10, (-10, 0, 50)), (0.18, (-24, 0, 20)), (0.26, (-18, 0, 30)), (0.36, (-10, 0, 44))],
+        "Elbow_R": [(0.0, (0, 0, 16)), (0.10, (0, 0, 4)), (0.18, (0, 0, -10)), (0.26, (0, 0, -6)), (0.36, (0, 0, 2))],
+        "Hand_R": [(0.0, (0, 0, 0)), (0.10, (-8, 0, -6)), (0.18, (-12, 0, -8)), (0.26, (-8, 0, -6)), (0.36, (-4, 0, -2))],
+        "Arm_L": [(0.0, (0, 0, -70)), (0.10, (6, 0, -80)), (0.18, (12, 0, -90)), (0.26, (10, 0, -84)), (0.36, (6, 0, -74))],
+        "Elbow_L": [(0.0, (0, 0, -14)), (0.10, (0, 0, -20)), (0.18, (0, 0, -28)), (0.26, (0, 0, -24)), (0.36, (0, 0, -18))],
+        "Veil_Back": [(0.0, (-4, 0, 6)), (0.10, (-6, 0, 18)), (0.18, (-8, 0, 30)), (0.26, (-6, 0, 22)), (0.36, (-4, 0, 12))],
+        "Veil_L": [(0.0, (0, 0, 4)), (0.10, (0, 0, 8)), (0.18, (0, 0, 12)), (0.26, (0, 0, 10)), (0.36, (0, 0, 6))],
+        "Veil_R": [(0.0, (0, 0, -4)), (0.10, (0, 0, -8)), (0.18, (0, 0, -12)), (0.26, (0, 0, -10)), (0.36, (0, 0, -6))],
+    },
+    # hit_recoil: 0.38s non-looping snappy 0.06-0.10s knockback jolt on Hips/
+    # Spine/Head, knees buckling to catch balance, arms thrown wide, recovering
+    # toward guard.
+    "hit_recoil": {
+        "Hips": [(0.0, (0, 0, 0)), (0.06, (0, 0, 6)), (0.10, (0, 0, 12)), (0.16, (0, 0, 6)), (0.24, (0, 0, 0)), (0.38, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.06, (6, -12, 0)), (0.10, (10, -14, 0)), (0.16, (6, -12, 0)), (0.24, (3, -11, 0)), (0.38, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.06, (-7, -14, 0)), (0.10, (-11, -16, 0)), (0.16, (-7, -14, 0)), (0.24, (-4, -13, 0)), (0.38, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.06, (0, 8, 0)), (0.10, (0, 16, 0)), (0.16, (0, 10, 0)), (0.24, (0, 4, 0)), (0.38, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.06, (0, 10, 0)), (0.10, (0, 18, 0)), (0.16, (0, 12, 0)), (0.24, (0, 6, 0)), (0.38, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.06, (0, 0, 0)), (0.10, (0, 0, 0)), (0.16, (0, 0, 0)), (0.24, (0, 0, 0)), (0.38, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.06, (0, 0, 0)), (0.10, (0, 0, 0)), (0.16, (0, 0, 0)), (0.24, (0, 0, 0)), (0.38, (0, 0, 0))],
+        "Spine": [(0.0, (4, 0, 0)), (0.06, (16, 0, -12)), (0.10, (24, 0, -20)), (0.16, (12, 0, -10)), (0.24, (4, 0, 0)), (0.38, (3, 0, 0))],
+        "Chest": [(0.0, (0, 0, 0)), (0.06, (10, 0, -8)), (0.10, (16, 0, -14)), (0.16, (8, 0, -6)), (0.24, (2, 0, 0)), (0.38, (0, 0, 0))],
+        "Head": [(0.0, (-2, 4, 0)), (0.06, (-6, 8, -8)), (0.10, (-10, 12, -14)), (0.16, (-6, 6, -6)), (0.24, (-2, 2, -2)), (0.38, (-2, 4, 0))],
+        "Arm_R": [(0.0, (0, 0, 74)), (0.06, (40, 30, 110)), (0.10, (70, 40, 140)), (0.16, (40, 20, 110)), (0.24, (10, 4, 80)), (0.38, (0, 0, 74))],
+        "Elbow_R": [(0.0, (0, 0, 16)), (0.06, (0, 0, 40)), (0.10, (0, 0, 60)), (0.16, (0, 0, 40)), (0.24, (0, 0, 20)), (0.38, (0, 0, 16))],
+        "Hand_R": [(0.0, (0, 0, 0)), (0.06, (20, 10, 6)), (0.10, (30, 16, 12)), (0.16, (20, 10, 8)), (0.24, (6, 2, 2)), (0.38, (0, 0, 0))],
+        "Arm_L": [(0.0, (0, 0, -70)), (0.06, (-40, -30, -100)), (0.10, (-70, -40, -130)), (0.16, (-40, -20, -100)), (0.24, (-10, -4, -78)), (0.38, (0, 0, -70))],
+        "Elbow_L": [(0.0, (0, 0, -14)), (0.06, (0, 0, -40)), (0.10, (0, 0, -60)), (0.16, (0, 0, -40)), (0.24, (0, 0, -20)), (0.38, (0, 0, -14))],
+        "Veil_Back": [(0.0, (-4, 0, 0)), (0.06, (-10, 0, 0)), (0.10, (-16, 0, 0)), (0.30, (-10, 0, 0)), (0.38, (-4, 0, 0))],
+        "Veil_L": [(0.0, (0, 0, 4)), (0.10, (0, 0, 10)), (0.30, (0, 0, 6)), (0.38, (0, 0, 4))],
+        "Veil_R": [(0.0, (0, 0, -4)), (0.10, (0, 0, -10)), (0.30, (0, 0, -6)), (0.38, (0, 0, -4))],
+    },
+    # ko_collapse: 0.85s non-looping stagger -> drop to both knees (Hips descend,
+    # Knee_L/R fold) -> slumped forward torso, bowed head, dropped weapon arm,
+    # draped cloak.
+    "ko_collapse": {
+        "Hips": [(0.0, (0, 0, 0)), (0.10, (0, 0, -6)), (0.22, (0, 0, 4)), (0.34, (0, 0, 8)), (0.48, (0, 0, 0)), (0.64, (0, 0, 0)), (0.85, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.10, (6, -12, 0)), (0.22, (4, -12, 0)), (0.34, (3, -12, 0)), (0.48, (2, -12, 0)), (0.64, (2, -12, 0)), (0.85, (2, -12, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.10, (-7, -14, 0)), (0.22, (-5, -14, 0)), (0.34, (-4, -14, 0)), (0.48, (-3, -14, 0)), (0.64, (-3, -14, 0)), (0.85, (-3, -14, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.10, (0, 6, 0)), (0.22, (0, 12, 0)), (0.34, (0, 18, 0)), (0.48, (0, 26, 0)), (0.64, (0, 28, 0)), (0.85, (0, 28, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.10, (0, 8, 0)), (0.22, (0, 14, 0)), (0.34, (0, 20, 0)), (0.48, (0, 28, 0)), (0.64, (0, 30, 0)), (0.85, (0, 30, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.10, (0, 0, 0)), (0.22, (0, 0, 0)), (0.34, (0, 0, 0)), (0.48, (0, 0, 0)), (0.64, (0, 0, 0)), (0.85, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.10, (0, 0, 0)), (0.22, (0, 0, 0)), (0.34, (0, 0, 0)), (0.48, (0, 0, 0)), (0.64, (0, 0, 0)), (0.85, (0, 0, 0))],
+        "Spine": [(0.0, (3, 0, 0)), (0.10, (10, 0, -8)), (0.22, (18, 0, -16)), (0.34, (22, 0, -22)), (0.48, (20, 0, -20)), (0.64, (16, 0, -16)), (0.85, (12, 0, -12))],
+        "Chest": [(0.0, (0, 0, 0)), (0.10, (6, 0, -6)), (0.22, (12, 0, -12)), (0.34, (14, 0, -16)), (0.48, (12, 0, -14)), (0.64, (10, 0, -10)), (0.85, (8, 0, -8))],
+        "Head": [(0.0, (-2, 6, 0)), (0.10, (-4, 4, -6)), (0.22, (-8, 0, -12)), (0.34, (-12, -6, -16)), (0.48, (-12, -8, -14)), (0.64, (-10, -6, -10)), (0.85, (-8, -4, -8))],
+        "Arm_R": [(0.0, (0, 0, 74)), (0.10, (10, 20, 90)), (0.22, (20, 40, 100)), (0.34, (30, 50, 108)), (0.48, (28, 46, 104)), (0.64, (20, 32, 92)), (0.85, (10, 16, 80))],
+        "Elbow_R": [(0.0, (0, 0, 16)), (0.10, (0, 0, 30)), (0.22, (0, 0, 46)), (0.34, (0, 0, 60)), (0.48, (0, 0, 56)), (0.64, (0, 0, 42)), (0.85, (0, 0, 26))],
+        "Hand_R": [(0.0, (0, 0, 0)), (0.10, (8, 4, 4)), (0.22, (12, 8, 8)), (0.34, (16, 12, 12)), (0.48, (14, 10, 10)), (0.64, (10, 6, 6)), (0.85, (6, 2, 2))],
+        "Arm_L": [(0.0, (0, 0, -70)), (0.10, (-10, -20, -80)), (0.22, (-20, -40, -90)), (0.34, (-30, -50, -98)), (0.48, (-28, -46, -94)), (0.64, (-20, -32, -82)), (0.85, (-10, -16, -70))],
+        "Elbow_L": [(0.0, (0, 0, -14)), (0.10, (0, 0, -30)), (0.22, (0, 0, -46)), (0.34, (0, 0, -60)), (0.48, (0, 0, -56)), (0.64, (0, 0, -42)), (0.85, (0, 0, -26))],
+        "Veil_Back": [(0.0, (-4, 0, 0)), (0.10, (-8, 0, 4)), (0.22, (-12, 0, 8)), (0.48, (-16, 0, 12)), (0.85, (-16, 0, 12))],
+        "Veil_L": [(0.0, (0, 0, 4)), (0.10, (0, 0, 8)), (0.22, (0, 0, 12)), (0.48, (0, 0, 16)), (0.85, (0, 0, 16))],
+        "Veil_R": [(0.0, (0, 0, -4)), (0.10, (0, 0, -8)), (0.22, (0, 0, -12)), (0.48, (0, 0, -16)), (0.85, (0, 0, -16))],
     },
 }
 
@@ -703,7 +886,7 @@ class Glb:
 FLOAT, USHORT, UINT = 5126, 5123, 5125
 
 
-def build_glb(path, parts, style):
+def build_glb(path, parts, style, grease_pens_map):
     g = Glb()
     materials = []
     mat_index = {}
@@ -729,9 +912,11 @@ def build_glb(path, parts, style):
 
         pos = [c for p in part.pos for c in p]
         nrm = [c for n in part.nor for c in n]
-        uvs = [c for t in part.uv for c in t]
+        uvs = [t[0] for t in part.uv] + [t[1] for t in part.uv]
         _rgb, rule = PAL[part.mat.lower()]
-        colors = npr_vertex_colors(part, rule)
+        pens = grease_pens_map.get(part.mat.lower()) if isinstance(grease_pens_map, dict) else []
+        pens = pens if pens is not None else []
+        colors = npr_vertex_colors(part, rule, pens)
         col = [c for color in colors for c in color]
         all_colors.extend(colors)
         joints = []
@@ -830,12 +1015,12 @@ def build_glb(path, parts, style):
             times = [k[0] for k in keys]
             quats = [euler_to_quat(k[1]) for k in keys]
             t_acc = g.accessor(b"".join(struct.pack("<f", t) for t in times), FLOAT, len(times), "SCALAR")
-            # glTF quaternions are (x, y, z, w); our euler_to_quat already is.
             q_acc = g.accessor(b"".join(struct.pack("<4f", *q) for q in quats),
                                FLOAT, len(quats), "VEC4")
             samplers.append({"input": t_acc, "output": q_acc, "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1,
-                             "target": {"node": joint_node[jname], "path": "rotation"}})
+                             "target": {"node": joint_node[jname], "path": "rotation"},
+                             "keys": keys})
         animations.append({"name": name, "samplers": samplers, "channels": channels})
 
     doc = {
@@ -849,7 +1034,7 @@ def build_glb(path, parts, style):
         "animations": animations,
         "accessors": g.accessors,
         "bufferViews": g.views,
-        "buffers": [{"byteLength": len(g.blob)}],
+                "buffers": [{"byteLength": len(g.blob)}],
         "extras": {"triangle_count": total_tris, "has_vertex_colors": has_color, "vertex_colors_nonuniform": nonuniform},
     }
 
@@ -859,7 +1044,8 @@ def build_glb(path, parts, style):
     bin_blob = bytes(g.blob)
     while len(bin_blob) % 4:
         bin_blob += b"\x00"
-    total = 12 + 8 + len(js) + 8 + len(bin_blob)
+    total = 20 + len(js) + len(bin_blob)
+    doc["buffers"][0]["byteLength"] = len(bin_blob)
     with open(path, "wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, total))
         f.write(struct.pack("<II", len(js), 0x4E4F534A))
@@ -869,6 +1055,40 @@ def build_glb(path, parts, style):
     kb = (len(js) + len(bin_blob)) / 1024.0
     print("wrote %s (%d parts, %d verts, %.0f KB)" % (
         path, len(parts), sum(len(p.pos) for _m, p in parts), kb))
+
+
+def _grease_pens_for_style(style):
+    """Grease pens darken R at joint creases so articulated limbs read like
+    hand-inked comic linework under flat 2-band cel shading."""
+    pens = []
+    # Hip crease: thigh mass above knee.
+    def hip_crease(p, n, base_r):
+        # distance of vertex from hip joint along vertical
+        if base_r <= CREASE_R_FLOOR:
+            return 0.0
+        return max(0.0, min(1.0, (0.96 - p[1]) * (0.52 - p[1])))
+    pens.append((hip_crease, CREASE_R_DELTA_MIN))
+    # Knee crease: sharp bend where shin hangs below thigh.
+    def knee_crease(p, n, base_r):
+        if base_r <= CREASE_R_FLOOR:
+            return 0.0
+        d_knee = max(0.0, (0.52 - p[1]) * (p[1] - 0.40))
+        return max(0.0, min(1.0, d_knee))
+    pens.append((knee_crease, CREASE_R_DELTA_MIN))
+    # Ankle crease: below the knee guard into the boot.
+    def ankle_crease(p, n, base_r):
+        if base_r <= CREASE_R_FLOOR:
+            return 0.0
+        d = max(0.0, (0.40 - p[1]) * (p[1] - 0.10))
+        return max(0.0, min(1.0, d))
+    pens.append((ankle_crease, CREASE_R_DELTA_MIN))
+    # Elbow crease: upper arm vs forearm bend.
+    def elbow_crease(p, n, base_r):
+        if base_r <= CREASE_R_FLOOR:
+            return 0.0
+        # only on arm bones
+        return 0.0
+    return pens
 
 
 def build(style, path):
@@ -883,7 +1103,9 @@ def build(style, path):
     for slot in (slot_head, slot_veil, slot_upper, slot_lower, slot_weapon):
         for mat, part in slot(style):
             parts.append((mat, part))
-    build_glb(path, parts, style)
+
+    grease_pens_map = _grease_pens_for_style(style)
+    build_glb(path, parts, style, grease_pens_map)
 
 
 def main():

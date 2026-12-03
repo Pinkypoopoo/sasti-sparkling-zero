@@ -94,6 +94,8 @@ func _compute_blade_rects(vp_size: Vector2, force_count: int = -1) -> Array[Rect
 		_blade_cache_vp = vp_size
 		if count > 0:
 			_build_blade_rects(vp_size, count)
+			_build_blade_quads(vp_size, count)
+			_build_blade_labels(vp_size, count)
 	return _blade_rects_cache
 
 func _build_blade_rects(vp_size: Vector2, count: int) -> void:
@@ -173,6 +175,155 @@ func blades_fit(vp_size: Vector2) -> bool:
 		if cell.size.y < BLADE_MIN_TOUCH_H:
 			return false
 	return true
+
+# =============================================================================
+#  V8 TASK 10 - SEINEN BLADE FINISH
+#  Task 5 made the 20 rows land on screen and defined the tap rects. This closes
+#  the three gaps that were left:
+#    1. a 640x360 two-column spread leaves ~290 px per blade, so each label is
+#       auto-fitted (shrink to a legible floor, then elide) instead of running
+#       under its own right-aligned value;
+#    2. the blades get Dark Seinen P5 styles (obsidian field / bone type / one
+#       crimson accent, priority rows ringed in bone) built once and cached;
+#    3. the P5 lean is baked into one PackedVector2Array per blade, so a paused
+#       menu repaint reuses geometry instead of allocating four Vector2s a row.
+#  Everything is derived from _compute_blade_rects(), so paint and tap share one
+#  authority and a blade can never be drawn outside its own touch target.
+# =============================================================================
+const BLADE_LABEL_MIN_PX: int = 8
+const BLADE_LABEL_PAD: float = 12.0
+const BLADE_LABEL_ELLIPSIS: String = "..."
+# 70/20/10 discipline: obsidian field, bone type, a single crimson accent.
+const P5_INK: Color = Color(0.05, 0.03, 0.05, 0.96)
+const P5_BONE: Color = Color(0.96, 0.94, 0.88)
+const P5_CRIMSON: Color = Color(0.88, 0.09, 0.13)
+const P5_ECLIPSE: Color = Color(0.02, 0.01, 0.03, 0.94)
+const P5_BONE_DIM: Color = Color(0.66, 0.63, 0.59)
+
+var _blade_quad_cache: Array[PackedVector2Array] = []
+var _blade_label_cache: PackedStringArray = PackedStringArray()
+var _blade_font_cache: PackedInt32Array = PackedInt32Array()
+var _blade_room_cache: PackedFloat32Array = PackedFloat32Array()
+var _blade_style_cache: Dictionary = {}
+
+func _build_blade_quads(vp_size: Vector2, count: int) -> void:
+	# The lean is a parallelogram that stays INSIDE the tap rect: the skew is
+	# taken off the top-left and bottom-right corners, never added outside.
+	var skew: float = blade_skew_px(vp_size)
+	_blade_quad_cache.resize(count)
+	for i in range(count):
+		var cell: Rect2 = _blade_rects_cache[i]
+		var quad := PackedVector2Array()
+		quad.resize(4)
+		quad[0] = Vector2(cell.position.x + skew, cell.position.y)
+		quad[1] = Vector2(cell.end.x, cell.position.y)
+		quad[2] = Vector2(cell.end.x - skew, cell.end.y)
+		quad[3] = Vector2(cell.position.x, cell.end.y)
+		_blade_quad_cache[i] = quad
+
+func _build_blade_labels(vp_size: Vector2, count: int) -> void:
+	var cols: int = _blade_fit_columns(vp_size)
+	# Two columns halve the blade width, so the label must reserve a real value
+	# zone instead of colliding with the right-aligned chip.
+	var value_share: float = 0.42 if cols > 1 else 0.34
+	var font: Font = ThemeDB.fallback_font
+	_blade_label_cache.resize(count)
+	_blade_font_cache.resize(count)
+	_blade_room_cache.resize(count)
+	for i in range(count):
+		var cell: Rect2 = _blade_rects_cache[i]
+		var room: float = maxf(cell.size.x * (1.0 - value_share) - BLADE_LABEL_PAD, 24.0)
+		var px: int = int(clampf(cell.size.y * 0.42, float(BLADE_LABEL_MIN_PX), 18.0))
+		var label: String = str(MENU_ITEMS[i]) if i < MENU_ITEMS.size() else ""
+		# Shrink to the legible floor before eliding a single glyph.
+		while px > BLADE_LABEL_MIN_PX and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+			px -= 1
+		if font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+			label = _elide_blade_label(font, label, px, room)
+		_blade_font_cache[i] = px
+		_blade_label_cache[i] = label
+		_blade_room_cache[i] = room
+
+# Build-time only (once per layout change), never per frame.
+func _elide_blade_label(font: Font, label: String, px: int, room: float) -> String:
+	var cut: String = label
+	while cut.length() > 4 and font.get_string_size(cut + BLADE_LABEL_ELLIPSIS, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		cut = cut.substr(0, cut.length() - 1)
+	return cut.strip_edges() + BLADE_LABEL_ELLIPSIS
+
+func blade_quad_at(vp_size: Vector2, idx: int) -> PackedVector2Array:
+	# Treat as read-only: this is the cached geometry, not a copy.
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if idx < 0 or idx >= rects.size() or _blade_quad_cache.size() != rects.size():
+		return PackedVector2Array()
+	return _blade_quad_cache[idx]
+
+func blade_label_text(vp_size: Vector2, idx: int) -> String:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if idx < 0 or idx >= rects.size() or _blade_label_cache.size() != rects.size():
+		return ""
+	return _blade_label_cache[idx]
+
+func blade_label_font_px(vp_size: Vector2, idx: int) -> int:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if idx < 0 or idx >= rects.size() or _blade_font_cache.size() != rects.size():
+		return 12
+	return _blade_font_cache[idx]
+
+func blade_label_room(vp_size: Vector2, idx: int) -> float:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if idx < 0 or idx >= rects.size() or _blade_room_cache.size() != rects.size():
+		return 0.0
+	return _blade_room_cache[idx]
+
+# Whether every label actually fits the room it was given at its baked size.
+func blade_labels_fit(vp_size: Vector2) -> bool:
+	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
+	if rects.is_empty() or _blade_label_cache.size() != rects.size():
+		return false
+	var font: Font = ThemeDB.fallback_font
+	for i in range(rects.size()):
+		var px: int = _blade_font_cache[i]
+		if px < BLADE_LABEL_MIN_PX:
+			return false
+		if font.get_string_size(_blade_label_cache[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _blade_room_cache[i] + 0.5:
+			return false
+	return true
+
+# Built once per (selected, priority) pair and then reused, so painting the menu
+# allocates no StyleBox at all.
+func p5_blade_style(selected: bool, priority: bool) -> StyleBoxFlat:
+	var key: int = (1 if selected else 0) | (2 if priority else 0)
+	var hit: Variant = _blade_style_cache.get(key)
+	if hit is StyleBoxFlat:
+		return hit
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.set_corner_radius_all(0)
+	sb.set_content_margin_all(0.0)
+	sb.anti_aliasing = false
+	if selected:
+		sb.bg_color = P5_CRIMSON
+		sb.border_color = P5_BONE
+		sb.set_border_width_all(2)
+		sb.border_width_left = 5
+	elif priority:
+		sb.bg_color = P5_INK
+		sb.border_color = Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.55)
+		sb.set_border_width_all(1)
+		sb.border_width_left = 4
+	else:
+		sb.bg_color = P5_ECLIPSE
+		sb.border_color = Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.45)
+		sb.set_border_width_all(1)
+		sb.border_width_left = 3
+	_blade_style_cache[key] = sb
+	return sb
+
+func p5_blade_text_color(selected: bool, _priority: bool) -> Color:
+	return P5_BONE if selected else P5_BONE_DIM
+
+func p5_blade_value_color(selected: bool) -> Color:
+	return P5_BONE if selected else P5_CRIMSON.lerp(P5_BONE, 0.45)
 
 # --- 3. Direct UDP Port 7778 Custom Room + Password Lock PvP ---
 var udp_beacon: PacketPeerUDP = null

@@ -98,6 +98,29 @@ var quality_tier: int = QUALITY_HIGH
 # Cap on simultaneous cel-smoke puffs; set from the active 4-tier profile.
 var fx_cap: int = MAX_ACTIVE_SMOKE
 
+# =============================================================================
+#  V8 ACCOUNT 2 - DARK SEINEN COMIC PUNCH
+#  Four stepped impact frames, a low-HP shattered-glass "BREAK" fracture and
+#  parry shockwave rings. All of it is 2D canvas vector work inside the
+#  CanvasLayer that already exists: no new shader, no new CanvasLayer, no
+#  viewport, no full-screen fill. Every polygon is baked once in _ready(), so
+#  _draw() builds nothing and the pools never allocate after boot.
+# =============================================================================
+const COMIC_FRAME_STEPS: int = 4
+const COMIC_FRAME_STEP_TIME: float = 0.055
+const COMIC_BURST_SLOTS: int = 2
+const COMIC_RING_SLOTS: int = 3
+const COMIC_RING_LIFE: float = 0.42
+const COMIC_CRACK_COUNT: int = 16
+# Below this HP ratio the glass damage ramps in; strength hits 1.0 at zero HP.
+const COMIC_BREAK_HP_RATIO: float = 0.30
+var comic_layer: ComicImpactLayer = null
+var comic_enabled: bool = true
+var comic_burst_count: int = 0
+var parry_count: int = 0
+var hp_ratio_applied: float = 1.0
+var hp_host: Node = null
+
 class ScreenSlash extends Control:
 	var timer: float = 0.0
 	var total: float = 0.16
@@ -163,6 +186,264 @@ class ScreenSlash extends Control:
 			for d in [dir, -dir, perp, -perp]:
 				draw_line(centre - d * flare, centre + d * flare, Color(bone.r, bone.g, bone.b, fade * 0.9), 2.0)
 		draw_circle(centre, maxf(2.0, 9.0 * fade * strength), Color(bone.r, bone.g, bone.b, fade))
+
+# =============================================================================
+#  V8 ACCOUNT 2 - STEPPED COMIC IMPACT FRAMES + "BREAK" FRACTURE + SHOCKWAVES
+#  A comic hit is not a gradient: it is four hard cuts in a row. Each frame is a
+#  baked PackedVector2Array list (crimson splinter, bone spikes, eclipse disc),
+#  drawn under draw_set_transform() so the same geometry is reused at any hit
+#  point and any power. The fracture and the parry rings are baked the same way.
+#  Nothing here allocates per frame, so a 60 Hz chain costs scalar math only.
+# =============================================================================
+class ComicImpactLayer extends Control:
+	const STEPS: int = 4
+	const STEP_TIME: float = 0.055
+	const BURST_SLOTS: int = 2
+	const RING_SLOTS: int = 3
+	const RING_LIFE: float = 0.42
+	const CRACK_COUNT: int = 16
+	const BREAK_TEXT: String = "BREAK"
+	const P5_BONE: Color = Color(0.96, 0.94, 0.88)
+	const P5_INK: Color = Color(0.34, 0.02, 0.05)
+	const P5_CRIMSON: Color = Color(0.88, 0.11, 0.15)
+	const P5_ECLIPSE: Color = Color(0.02, 0.01, 0.03)
+
+	var enabled: bool = true
+	var reduced: bool = false
+
+	var burst_t: PackedFloat32Array = PackedFloat32Array()
+	var burst_p: PackedFloat32Array = PackedFloat32Array()
+	var burst_step: PackedInt32Array = PackedInt32Array()
+	var burst_centre: Array[Vector2] = []
+	var burst_idx: int = 0
+
+	var ring_t: PackedFloat32Array = PackedFloat32Array()
+	var ring_p: PackedFloat32Array = PackedFloat32Array()
+	var ring_centre: Array[Vector2] = []
+	var ring_idx: int = 0
+
+	var break_target: float = 0.0
+	var break_heat: float = 0.0
+
+	# Baked once: frame_polys[step] is a list of [PackedVector2Array, Color].
+	var frame_polys: Array = []
+	var cracks: Array[PackedVector2Array] = []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		visible = false
+		burst_t.resize(BURST_SLOTS)
+		burst_p.resize(BURST_SLOTS)
+		burst_step.resize(BURST_SLOTS)
+		burst_centre.resize(BURST_SLOTS)
+		ring_t.resize(RING_SLOTS)
+		ring_p.resize(RING_SLOTS)
+		ring_centre.resize(RING_SLOTS)
+		_bake_frames()
+		_bake_cracks()
+
+	# --- baked geometry (build-time only) ----------------------------------
+	static func _shard_poly(a0: float, a1: float, r0: float, r1: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		pts.resize(4)
+		pts[0] = Vector2(cos(a0), sin(a0)) * r0
+		pts[1] = Vector2(cos(a0), sin(a0)) * r1
+		pts[2] = Vector2(cos(a1), sin(a1)) * r1
+		pts[3] = Vector2(cos(a1), sin(a1)) * r0
+		return pts
+
+	static func _disc_poly(radius: float, segs: int) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		pts.resize(segs + 1)
+		for i in range(segs):
+			var a: float = float(i) / float(segs) * TAU
+			pts[i] = Vector2(cos(a), sin(a)) * radius
+		pts[segs] = Vector2(radius, 0.0)
+		return pts
+
+	static func _ring_poly(r0: float, r1: float, segs: int) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		pts.resize(segs * 2)
+		for i in range(segs):
+			var a: float = float(i) / float(segs) * TAU
+			var dc := Vector2(cos(a), sin(a))
+			pts[i] = dc * r0
+			pts[segs + i] = dc * r1
+		return pts
+
+	func _bake_frames() -> void:
+		frame_polys.resize(STEPS)
+		# 1 - ink-crimson splinter burst under six bone spikes and an eclipse core.
+		var f0: Array = []
+		f0.append([_disc_poly(244.0, 24), Color(P5_INK.r, P5_INK.g, P5_INK.b, 0.9)])
+		for i in range(6):
+			var a0: float = float(i) * TAU / 6.0
+			f0.append([_shard_poly(a0, a0 + 0.26, 12.0, 232.0), P5_BONE])
+		f0.append([_disc_poly(46.0, 20), Color(P5_ECLIPSE.r, P5_ECLIPSE.g, P5_ECLIPSE.b, 0.9)])
+		frame_polys[0] = f0
+		# 2 - the eclipse devours the frame: black disc, bone rim, crimson rays.
+		var f1: Array = []
+		f1.append([_disc_poly(196.0, 28), Color(P5_ECLIPSE.r, P5_ECLIPSE.g, P5_ECLIPSE.b, 0.9)])
+		f1.append([_ring_poly(196.0, 208.0, 28), P5_BONE])
+		for i in range(8):
+			var a1: float = float(i) * TAU / 8.0 + 0.3
+			f1.append([_shard_poly(a1, a1 + 0.10, 60.0, 268.0), Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.85)])
+		frame_polys[1] = f1
+		# 3 - sixteen bone speed lines and one hard crimson ring.
+		var f2: Array = []
+		for i in range(16):
+			var a2: float = float(i) * TAU / 16.0
+			f2.append([_shard_poly(a2, a2 + 0.055, 84.0, 272.0), P5_BONE])
+		f2.append([_ring_poly(38.0, 54.0, 24), Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.9)])
+		frame_polys[2] = f2
+		# 4 - the shards collapse inward on a bone cross, already dimming.
+		var f3: Array = []
+		var dim: Color = Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.72)
+		for i in range(8):
+			var a3: float = float(i) * TAU / 8.0 + 0.2
+			f3.append([_shard_poly(a3, a3 + 0.20, 54.0, 138.0), dim])
+		var cross: Color = Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.55)
+		f3.append([_shard_poly(-0.03, 0.03, 0.0, 210.0), cross])
+		f3.append([_shard_poly(PI * 0.5 - 0.03, PI * 0.5 + 0.03, 0.0, 210.0), cross])
+		frame_polys[3] = f3
+
+	# Deterministic (seeded) so headless and phone bake the identical fracture.
+	func _bake_cracks() -> void:
+		cracks.resize(CRACK_COUNT)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 0x5E1A3
+		for i in range(CRACK_COUNT):
+			var ang: float = (float(i) / float(CRACK_COUNT)) * TAU + rng.randf_range(-0.07, 0.07)
+			var r_out: float = rng.randf_range(1.06, 1.22)
+			var r_in: float = rng.randf_range(0.34, 0.58)
+			var drift: float = rng.randf_range(-0.16, 0.16)
+			var pts := PackedVector2Array()
+			pts.resize(4)
+			for k in range(4):
+				var f: float = float(k) / 3.0
+				var rr: float = lerpf(r_out, r_in, f)
+				var aa: float = ang + drift * f * f + rng.randf_range(-0.02, 0.02)
+				pts[k] = Vector2(cos(aa) * rr, sin(aa) * rr)
+			cracks[i] = pts
+
+	# --- public triggers ---------------------------------------------------
+	func fire(at: Vector2, power: float) -> void:
+		if not enabled:
+			return
+		var slot: int = burst_idx
+		burst_centre[slot] = at
+		burst_p[slot] = clampf(power, 0.45, 1.5) * (0.6 if reduced else 1.0)
+		burst_t[slot] = STEP_TIME * float(STEPS)
+		burst_step[slot] = 0
+		burst_idx = (slot + 1) % BURST_SLOTS
+		visible = true
+		queue_redraw()
+
+	func fire_parry(at: Vector2, power: float) -> void:
+		if not enabled:
+			return
+		var slot: int = ring_idx
+		ring_centre[slot] = at
+		ring_p[slot] = clampf(power, 0.5, 1.6)
+		ring_t[slot] = RING_LIFE
+		ring_idx = (slot + 1) % RING_SLOTS
+		visible = true
+		queue_redraw()
+
+	# strength 0..1: how far into the shatter the fighter is.
+	func set_break(strength: float) -> void:
+		break_target = clampf(strength, 0.0, 1.0)
+		if break_target > 0.0:
+			visible = true
+			queue_redraw()
+
+	func active_bursts() -> int:
+		var n := 0
+		for slot in range(burst_t.size()):
+			if burst_t[slot] > 0.0:
+				n += 1
+		return n
+
+	func break_active() -> bool:
+		return break_heat > 0.001
+
+	func _process(delta: float) -> void:
+		var busy: bool = false
+		if enabled:
+			for slot in range(burst_t.size()):
+				if burst_t[slot] <= 0.0:
+					continue
+				burst_t[slot] = maxf(0.0, burst_t[slot] - delta)
+				var elapsed: float = STEP_TIME * float(STEPS) - burst_t[slot]
+				burst_step[slot] = clampi(int(elapsed / STEP_TIME), 0, STEPS - 1)
+				if burst_t[slot] > 0.0:
+					busy = true
+			for slot in range(ring_t.size()):
+				if ring_t[slot] <= 0.0:
+					continue
+				ring_t[slot] = maxf(0.0, ring_t[slot] - delta)
+				if ring_t[slot] > 0.0:
+					busy = true
+		if break_target > 0.0 or break_heat > 0.0:
+			break_heat = move_toward(break_heat, break_target, delta * 2.5)
+			if break_heat > 0.001:
+				busy = true
+		visible = busy
+		if busy:
+			queue_redraw()
+
+	func _draw() -> void:
+		if break_heat > 0.001:
+			_draw_break()
+		for slot in range(burst_t.size()):
+			if burst_t[slot] <= 0.0:
+				continue
+			_draw_burst(slot)
+		for slot in range(ring_t.size()):
+			if ring_t[slot] <= 0.0:
+				continue
+			_draw_ring(slot)
+
+	func _draw_burst(slot: int) -> void:
+		var step: int = burst_step[slot]
+		if step < 0 or step >= frame_polys.size():
+			return
+		var step_polys: Array = frame_polys[step]
+		var scale_v: float = burst_p[slot] * lerpf(1.0, 0.64, float(step) / float(STEPS))
+		draw_set_transform(burst_centre[slot], 0.0, Vector2(scale_v, scale_v))
+		for entry in step_polys:
+			draw_colored_polygon(entry[0], entry[1])
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	func _draw_ring(slot: int) -> void:
+		var k: float = 1.0 - ring_t[slot] / RING_LIFE
+		var radius: float = lerpf(14.0, 250.0 * ring_p[slot], sqrt(clampf(k, 0.0, 1.0)))
+		var fade: float = 1.0 - k
+		draw_arc(ring_centre[slot], radius, 0.0, TAU, 48, Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.85 * fade), 3.0)
+		draw_arc(ring_centre[slot], radius * 0.8, 0.0, TAU, 40, Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.62 * fade), 2.0)
+
+	func _draw_break() -> void:
+		var vp: Vector2 = get_viewport_rect().size
+		var heat: float = clampf(break_heat, 0.0, 1.0)
+		var centre: Vector2 = vp * 0.5
+		# Normalised cracks: one transform, no per-frame point math.
+		draw_set_transform(centre, 0.0, centre)
+		var bone_col: Color = Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.26 * heat)
+		var ink_col: Color = Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.52 * heat)
+		for crack in cracks:
+			draw_polyline(crack, bone_col, 0.0038)
+			draw_polyline(crack, ink_col, 0.0014)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# The word lands only once the glass is properly broken.
+		if heat <= 0.45:
+			return
+		var pulse: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.011)
+		var font_px: int = int(clampf(vp.x * 0.085, 30.0, 96.0))
+		var word_alpha: float = clampf((heat - 0.45) / 0.55, 0.0, 1.0) * pulse
+		var word_y: float = centre.y + float(font_px) * 0.34
+		draw_string(ThemeDB.fallback_font, Vector2(0.0, word_y) + Vector2(3.0, 3.0), BREAK_TEXT, HORIZONTAL_ALIGNMENT_CENTER, vp.x, font_px, Color(P5_ECLIPSE.r, P5_ECLIPSE.g, P5_ECLIPSE.b, 0.75 * word_alpha))
+		draw_string(ThemeDB.fallback_font, Vector2(0.0, word_y), BREAK_TEXT, HORIZONTAL_ALIGNMENT_CENTER, vp.x, font_px, Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, word_alpha))
 
 # --- Minecraft-Style Custom Arena Blocks & MultiMesh Flora ---
 var custom_block_nodes: Array[Dictionary] = []
@@ -347,6 +628,7 @@ func teardown_transients() -> void:
 	for c in crater_pool:
 		_free_transient(c)
 	_free_transient(dash_fx_mesh)
+	_free_transient(comic_layer)
 	_free_transient(screen_slash)
 	_free_transient(slash_layer)
 	if sfx_player != null and is_instance_valid(sfx_player):
@@ -370,6 +652,7 @@ func teardown_transients() -> void:
 	crater_pool.clear()
 	dash_fx_mesh = null
 	dash_fx_mat = null
+	comic_layer = null
 	screen_slash = null
 	slash_layer = null
 
@@ -417,6 +700,9 @@ func _process(delta: float) -> void:
 	# hitstop early-returns the physics tick, which used to starve the generator
 	# and underrun the synth exactly during the impact frames.
 	_pump_synth_audio(delta)
+	# The fracture only needs to know how hurt the fighter is, and this node is a
+	# child of that fighter: one cached property read per frame, no allocation.
+	_follow_host_hp()
 
 func _pump_synth_audio(_delta: float) -> void:
 	# Pumped on the render tick (not physics): hitstop early-returns the physics
@@ -857,20 +1143,85 @@ func _setup_screen_slash() -> void:
 	screen_slash.ink = IMPACT_INK
 	screen_slash.crimson = IMPACT_CRIMSON
 	slash_layer.add_child(screen_slash)
+	# Same CanvasLayer, second Control child: the comic frames ride above the
+	# ink slash without adding a layer, a viewport or a shader.
+	comic_layer = ComicImpactLayer.new()
+	comic_layer.name = "ComicImpactLayer"
+	comic_layer.enabled = comic_enabled and not low_tier
+	comic_layer.reduced = low_tier
+	slash_layer.add_child(comic_layer)
 
 # Project the 3D hit point to the screen and fire the CanvasLayer effect. With no
 # camera (headless tests) it still fires at screen centre rather than going silent.
 func trigger_screen_slash(world_pos: Vector3, angle_deg: float = -35.0, power: float = 1.0) -> void:
 	if not slash_enabled or screen_slash == null:
 		return
-	var at: Vector2 = get_viewport().get_visible_rect().size * 0.5
-	var cam := get_viewport().get_camera_3d()
-	if cam != null and not cam.is_position_behind(world_pos):
-		at = cam.unproject_position(world_pos)
+	var at: Vector2 = _screen_point(world_pos)
 	screen_slash.enabled = slash_enabled
 	screen_slash.reduced = low_tier
 	screen_slash.total = SCREEN_SLASH_TIME
 	screen_slash.fire(at, deg_to_rad(angle_deg + randf_range(-7.0, 7.0)), power * slash_intensity)
+	# V8 Account 2: the hit that the ink slash bisects also punches the stepped
+	# crimson/bone/eclipse comic frames, so a crit never reads as a soft wash.
+	if comic_layer != null:
+		comic_layer.fire(at, power * slash_intensity)
+		comic_burst_count += 1
+
+# Shared projection so the slash, the comic frames and the parry rings can never
+# disagree about where a hit landed. No camera (headless) = screen centre.
+func _screen_point(world_pos: Vector3) -> Vector2:
+	var at: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and not cam.is_position_behind(world_pos):
+		at = cam.unproject_position(world_pos)
+	return at
+
+# =============================================================================
+#  PARRY SHOCKWAVE + LOW-HP SHATTER  (V8 Account 2)
+#  A parry now answers with a bone sigil on the floor, a hard 2D shockwave ring
+#  and a short comic burst. Purely additive: nothing else changes behaviour.
+# =============================================================================
+func trigger_parry_shockwave(world_pos: Vector3, power: float = 1.0) -> void:
+	parry_count += 1
+	var p: float = clampf(power, 0.5, 1.6)
+	spawn_step_sigil(world_pos + Vector3(0.0, 0.9, 0.0), IMPACT_BONE, 1.5 + 0.7 * p)
+	spawn_cel_smoke(world_pos, 3, Vector3.UP, 0.5)
+	play_sfx(SFX_PARRY)
+	if comic_layer == null:
+		return
+	var at: Vector2 = _screen_point(world_pos)
+	comic_layer.fire_parry(at, p)
+	comic_layer.fire(at, p * 0.85)
+
+# Change-driven: called by whoever owns the fighter's HP, and mirrored from the
+# host body in _process. Redraw only happens when the state actually moves.
+func set_hp_ratio(ratio: float) -> void:
+	var r: float = clampf(ratio, 0.0, 1.0)
+	if is_equal_approx(r, hp_ratio_applied):
+		return
+	hp_ratio_applied = r
+	if comic_layer != null:
+		comic_layer.set_break((COMIC_BREAK_HP_RATIO - r) / COMIC_BREAK_HP_RATIO)
+
+func _follow_host_hp() -> void:
+	if comic_layer == null:
+		return
+	var host: Node = hp_host
+	if host == null or not is_instance_valid(host):
+		host = get_parent()
+		hp_host = host
+	if host == null:
+		return
+	var max_v: Variant = host.get("max_hp")
+	if max_v == null:
+		return
+	var mx: float = float(max_v)
+	if mx <= 0.0:
+		return
+	var hp_v: Variant = host.get("hp")
+	if hp_v == null:
+		return
+	set_hp_ratio(float(hp_v) / mx)
 
 # Everything the 4-tier profile + tab 8 own about VFX, in one setter.
 func set_fx_budget(cap: int, low: bool, slash_on: bool, slash_power: float, smoke_on: bool, density: float) -> void:
@@ -889,6 +1240,10 @@ func set_fx_budget(cap: int, low: bool, slash_on: bool, slash_power: float, smok
 	if screen_slash:
 		screen_slash.enabled = slash_on
 		screen_slash.reduced = low
+	comic_enabled = slash_on and not low
+	if comic_layer:
+		comic_layer.enabled = comic_enabled
+		comic_layer.reduced = low
 
 # --- V8 Task 6: transient caps, tier budget & eviction ---------------------
 func set_quality_tier(tier: int) -> void:
@@ -896,6 +1251,9 @@ func set_quality_tier(tier: int) -> void:
 	low_tier = quality_tier == QUALITY_LOW
 	if screen_slash:
 		screen_slash.reduced = low_tier
+	if comic_layer:
+		comic_layer.reduced = low_tier
+		comic_layer.enabled = comic_enabled and not low_tier
 
 # Tier 0 LOW only trims how MANY puffs a burst emits (never below one). The
 # readability cues — parry flash, vanish burst, telegraph ring — are alpha and
