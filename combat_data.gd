@@ -64,6 +64,28 @@ const TUNING_BOOLS: Dictionary = {
 	# V8 Task 4: Z-Chase vanish pursuit on a launched rival
 	"vanish_pursuit_enabled": "Z-Chase Vanish Pursuit (dash onto a launched rival)",
 	"perfect_dodge_enabled": "Perfect Dodge (SHADOW STEP) on DASH evade",
+	# V9 Wave 1: quality authority + A/B platform switches
+	"quality_user_locked": "Lock My Quality Tier (ignore auto + thermal)",
+	"default_quality_high": "Default Fresh Boot To HIGH",
+	"ab_hud_lock_clustered": "A/B: Cluster HUD Above Lock-On",
+	"ab_jump_air_step": "A/B: Air-Step Double Jump",
+	"ab_superdash_dedicated_btn": "A/B: Dedicated Superdash Button",
+	"ab_art_split_buttons": "A/B: Split Art Buttons",
+	# V9 Wave 1: gameplay / HUD switches
+	"free_roam_enabled": "Free Roam (unlock camera + 96 m arena)",
+	"hud_minimap_enabled": "HUD Minimap",
+	"ai_anti_spam_enabled": "Rival Anti-Spam Attack Gate",
+	"tap_auto_combo_enabled": "Tap Auto-Combo Assist",
+	# V9 Wave 1: 9 independent VFX switches
+	"vfx_comic_impact": "VFX: Comic Impact Burst",
+	"vfx_low_hp_break": "VFX: Low-HP BREAK Lines",
+	"vfx_slash_arcs": "VFX: Slash Arcs",
+	"vfx_cel_smoke": "VFX: 2-Tone Cel Smoke",
+	"vfx_afterimages": "VFX: Dash Afterimages",
+	"vfx_sigil_rings": "VFX: Step Sigil Rings",
+	"vfx_water_floor": "VFX: Anime Water Floor",
+	"vfx_pillar_debris": "VFX: Pillar Debris",
+	"vfx_hitstop_shake": "VFX: Hitstop Camera Shake",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -72,7 +94,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"parry_window": 0.24, "super_parry_window": 0.09, "combo_grace": 1.4,
 	"ko_slowmo_scale": 0.28, "ko_slowmo_time": 0.55, "hurt_vignette": 0.55,
 	"dmg_number_size": 1.0,
-	"quality_tier": 2, "render_scale": 0.92,
+	"quality_tier": 1, "render_scale": 0.85,
 	"sdf_face_softness": 0.06, "vertex_shadow_bias": 0.0, "outline_dist_scale": 0.0,
 	"wall_run_speed": 26.0, "wall_run_gravity_scale": 0.15, "wall_kick_force": 18.0,
 	"water_wave_height": 0.12,
@@ -83,9 +105,21 @@ const TUNING_DEFAULTS: Dictionary = {
 	"boss_phase2_enabled": true, "boss_phase2_speed_mult": 1.22,
 	"seinen_hud_enabled": true,
 	"sfx_enabled": true, "sfx_volume": 0.75,
-	"thermal_guard_enabled": true, "thermal_fps_floor": 75.0,
+	# V9 Wave 1: the guard is OFF by default so a fresh boot is never dragged to LOW.
+	"thermal_guard_enabled": false, "thermal_fps_floor": 75.0,
+	"quality_user_locked": false, "default_quality_high": false,
 	"vanish_pursuit_enabled": true,
 	"perfect_dodge_enabled": true,
+	# A/B platform switches (all A = off)
+	"ab_hud_lock_clustered": false, "ab_jump_air_step": false,
+	"ab_superdash_dedicated_btn": false, "ab_art_split_buttons": false,
+	# Gameplay / HUD
+	"free_roam_enabled": false, "hud_minimap_enabled": true,
+	"ai_anti_spam_enabled": true, "tap_auto_combo_enabled": true,
+	# 9 independent VFX switches (all on by default)
+	"vfx_comic_impact": true, "vfx_low_hp_break": true, "vfx_slash_arcs": true,
+	"vfx_cel_smoke": true, "vfx_afterimages": true, "vfx_sigil_rings": true,
+	"vfx_water_floor": true, "vfx_pillar_debris": true, "vfx_hitstop_shake": true,
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
@@ -150,13 +184,34 @@ func quality_tier_index() -> int:
 		return clampi(int(round(float(v))), 0, QUALITY_TIERS.size() - 1)
 	return 2
 
+# True once this profile has chosen a tier (auto-detect, user lock or the once-only
+# manual fallback). A fresh profile still needs a sane starting rung.
+var _quality_stamped: bool = false
+
+# A/B fresh-boot fallback: MID unless the HIGH-on-boot switch is on.
+func auto_quality_fallback_tier() -> int:
+	return 2 if tuning_bool("default_quality_high", false) else 1
+
 # Auto mode stamps the detected tier at boot. Turning the box off keeps whatever
-# the user picked, which is the whole point of having the box.
+# the user picked, which is the whole point of having the box. A user-locked tier
+# is never overwritten by anything: not boot detection, not a save/load round-trip.
 func refresh_auto_quality(stamp_scale: bool = true) -> void:
 	ensure_tuning()
+	if tuning_bool("quality_user_locked", false):
+		_quality_stamped = true
+		return
 	if not tuning_bool("auto_quality", true):
+		# Manual mode on a fresh profile: stamp the A/B fallback exactly once,
+		# then leave every later user choice alone.
+		if not _quality_stamped:
+			var fallback: int = auto_quality_fallback_tier()
+			tuning["quality_tier"] = fallback
+			if stamp_scale:
+				tuning["render_scale"] = float(tier_profile(fallback)["scale"])
+			_quality_stamped = true
 		return
 	tuning["quality_tier"] = detect_quality_tier()
+	_quality_stamped = true
 	if stamp_scale:
 		tuning["render_scale"] = float(tier_profile(quality_tier_index())["scale"])
 

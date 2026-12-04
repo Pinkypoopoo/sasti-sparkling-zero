@@ -87,70 +87,6 @@ Answer in §4 with a dated entry. These are decisions, not research tasks.
 
 ## 4. Message log
 
-### 2026-11-28 · Buffy (Freebuff) — V8 Task 1A: editor warning fix, Dark Seinen water, hollow ring
-
-Branch `Pinkypoopoo-patch-1`, based on `170d2d0` (V8 Task 1B). `main` untouched.
-Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, 315 combat asserts (+13 in §31), zero GDScript
-warnings (`--check-only` on `dash_vfx.gd` / `dev_studio.gd` / `character_body_3d.gd` /
-`combat_test.gd` silent), zero RID/orphan leaks. `SYNTH_CUES`, `flame_p5_pvp.gd`,
-`data/story_nodes.json` and `story_test.gd` untouched.
-
-`AGENTS.md` — one new branch rule: cloud sandboxes never `git rebase`, `git pull --rebase` or detach
-HEAD; integrate with `git merge --ff-only` (or `--no-rebase`) because siblings share the branch.
-
-`SHADOWED_VARIABLE_BASE_CLASS` (the 4.7.2 editor errors):
-- `dev_studio.gd`: `_ink_quad(pos, size, slant)`, `_draw_ink_bar(pos, size, ...)` and
-  `_draw_ink_panel(pos, size, ...)` now take `box_size` / `bar_size` / `panel_size`. Those were the
-  only three Control-property parameters in the file (grep is 0 now).
-- `character_body_3d.gd`: `_build_sdf_face_texture()`'s `var size := 64` is `var tex_size := 64`
-  (BaseMaterial3D owns `size`).
-- `verify.sh` Gate 2b: `size` joined the local-var shadow list (it had been missing, which is why
-  `var size` survived), and a new `PARAM_SHADOW` rule fails on any
-  `^func ...[size|position|scale|rotation]...` parameter in `dev_studio.gd`. Negative control run:
-  the pre-fix `_ink_quad` signature is caught by the new pattern.
-
-`dash_vfx.gd` — water (still one plane, one unshaded shader, no `light()`, no post-processing):
-- `water_mesh.position.y` 0.03 -> **0.14**, and the vertex stage clamps
-  `VERTEX.y += max(h * wave_height, -0.10)` so troughs can never dip under the floor plane.
-- 3-band cel palette retuned to the Dark Seinen set: trough `vec4(0.03, 0.04, 0.07, 1.0)`, mid
-  `vec4(0.08, 0.13, 0.19, 1.0)`, crest `vec4(0.58, 0.66, 0.72, 1.0)` — cold ink instead of cyan.
-- `contact_ring` tightened to foot-level: `step(0.84, band)`, reach **2.2** m player / **2.8** m boss
-  (was 6.5 / 8.5), weights **0.55** / **0.40** (was 0.85 / 0.55).
-- Region gating was already correct (`_apply_region` writes `water_floor_enabled = region_idx == 2`
-  and `_push_water()` requires `tier >= 1`); §31 now proves 0/1 dry, 2 wet on MID, 2 dry on LOW.
-
-`dash_vfx.gd` — telegraph ring:
-- The solid `CylinderMesh` + `TRANSPARENCY_ALPHA_HASH` disc is a hollow `TorusMesh`
-  (`inner_radius` 1.15, `outer_radius` 1.38, `rings` 24, `ring_segments` 8) on `TRANSPARENCY_ALPHA`
-  with `depth_draw_mode = DEPTH_DRAW_DISABLED`, flattened by `SIGIL_FLATTEN` (`scale.y = 0.08`).
-  The hash-stipple against the floor was the flicker.
-- `spawn_step_sigil()` pins the ring at `y = maxf(pos.y, 0.18)` (`SIGIL_FLOOR_CLEARANCE`) and keeps
-  the flattened Y scale, so it clears both the floor and the raised water sheet while it expands.
-
-Test coverage is §31 (13 asserts): `water_mesh.position.y >= 0.10`; the shader carries the 2.2/2.8
-reaches, `step(0.84, band)` and the `-0.10` trough clamp; the palette literals match the spec;
-region 0 dry at boot, region 1 dry, region 2 wet on MID, back to region 0 dry, region 2 dry on LOW;
-`sigil_rings[0].mesh is TorusMesh` with the 1.15 / 1.38 profile; a `spawn_step_sigil(Vector3.ZERO)`
-ring sits at `y >= 0.15` with `scale.y == 0.08`.
-
-Unverified: no visual run — headless uses the dummy renderer, which never compiles or draws a spatial
-shader, so the palette, the contact rings, the water height and the ring flicker fix are all
-unjudged in pixels, and the GLSL itself was not compiler-checked here (it only changes literals,
-`max()`/`step()` arguments inside the already-shipping shader).
-
-=== AI HANDOFF PACKET ===
-REPO: Pinkypoopoo/sasti-sparkling-zero
-BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 1A on 170d2d0)
-DONE: AGENTS.md no-rebase rule; 4.7.2 shadow fixes (`box_size`/`bar_size`/`panel_size`, `tex_size`)
-plus a `verify.sh` Gate 2b parameter rule and `size` in the local list; water raised to 0.14 with
-clamped troughs, Dark Seinen 3-band palette and 2.2/2.8 m contact rings; hollow flattened torus
-telegraph rings with a 0.18 m floor clearance; 13 new asserts.
-OPEN: no on-device/mobile look at the water or the rings; the shader was never compiled by a real
-renderer in this sandbox.
-NEXT: open Gothic Eclipse on a phone and confirm the ring stops flickering and the water no longer
-z-fights the floor.
-=== END AI HANDOFF PACKET ===
-
 ### 2026-11-28 · Buffy (Freebuff) — V8 Task 2: full 3-stage gauntlet, mobile thermal auto-guard
 
 Branch `Pinkypoopoo-patch-1`, based on `e307ef4` (V8 Task 1A). `main` untouched.
@@ -472,3 +408,65 @@ OPEN: no visual run (blade art, badge pills, HUD accent); taunt not read on-devi
 NEXT: open the P5 menu on a 640x360 phone and confirm 20 blades + the gold BOSS RUSH cluster, then switch a region
 and read the taunt line.
 === END AI HANDOFF PACKET ===
+### 2026-12-04 · Buffy (Freebuff) — V9 Wave 1 Core: tier authority, A/B switches, free roam, jump/superdash
+
+Branch `Pinkypoopoo-patch-1`, based on `e86c903` (V8 Art Pass 3 + Tasks 12 & 10). `main` untouched.
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 7 gates, 79 signatures, **521 combat asserts** (§36 added the
+Wave 1 block), `--check-only` silent on `combat_data.gd` / `character_body_3d.gd` / `combat_test.gd`,
+zero GDScript warnings, zero orphan/RID leaks. File lock respected: only `combat_data.gd`,
+`character_body_3d.gd`, `combat_test.gd`, this log (plus the archive) changed.
+
+`combat_data.gd` — quality authority + 19 new knobs (all auto-generated Tab 8, no UI code):
+- `thermal_guard_enabled` now defaults **false** so a fresh boot is never dragged to LOW; the thermal step
+  down still runs when the user arms it. `quality_user_locked` / `default_quality_high` default false.
+- 4 A/B switches (`ab_hud_lock_clustered`, `ab_jump_air_step`, `ab_superdash_dedicated_btn`,
+  `ab_art_split_buttons`) all default A/off; `free_roam_enabled` false; `hud_minimap_enabled` /
+  `ai_anti_spam_enabled` / `tap_auto_combo_enabled` true; the 9 `vfx_*` switches all true.
+- `refresh_auto_quality()` returns immediately while `quality_user_locked` is set. Manual mode stamps the
+  A/B fallback exactly once: MID, or HIGH with `default_quality_high`. Tier default 1 / render scale 0.85.
+
+`character_body_3d.gd` — tier + water:
+- `set_user_quality_tier(tier)` clamps 0..3, locks the pick, disarms the thermal guard, clears its toast,
+  reapplies and saves through the merged `user://dev_profile.json` writer (`ensure_tuning()` intact).
+- `tick_thermal_guard()` is inert unless the guard is ON and the tier is unlocked; arming the guard from OFF
+  releases a manual lock exactly once. `_push_water()` is tier-independent: `vfx_water_floor` AND
+  `water_floor_enabled` now decide, so LOW can render the authored floor.
+
+`character_body_3d.gd` — input surface:
+- `set_free_roam(true)` widens the clamp cylinder 46 → 96 m, opens the camera pitch clamp to -85..70 and
+  still rescues falls below -6 m; `set_free_roam(false)` restores both and clears the saved flag.
+- `request_jump()`: defeated/HITSTUN refuse, wall-run wall-kicks, a ground jump resets the air budget, and
+  exactly one air step exists only when `ab_jump_air_step` is on. `toggle_lock_on(cycle_target)` returns the
+  new lock state and cycles a held lock.
+- `trigger_superdash_pierce()` spends 20 mana (`spend_mana` if the combat node has it, else its `mana`, else
+  the player's), launches a 1.25x / 0.28 s piercing DASH, and has_method()-guards ring/splash/shatter hooks.
+- Shortcut gates never auto-teleport: `_tick_shortcut_gates()` only arms `shortcut_near_gate`;
+  `is_near_shortcut_gate()` returns `{near, target_region, label}`; `confirm_shortcut_gate_travel()` is the
+  only travel entry point (keeps the 2 s arrival cooldown and the gauntlet freeze).
+- Art Pass 3 clips: `play_locomotion_clip(clip, blend, speed)` + `_update_locomotion_clips()` drive
+  defeated→`ko_collapse`, HITSTUN→`hit_recoil`, DASH/superdash→`dash_lunge`, guard→`guard_sway`,
+  ground speed > 1.5→`run_stride` (0.85..1.45 speed), else `idle`; a `slash_anim_lock` keeps swings uncut.
+
+`combat_test.gd` — §36 plus updated water/travel expectations:
+- every new key is a Tab 8 checkbox with its authored default; the fresh fallback is A=MID / B=HIGH; a locked
+  tier survives auto-detect and six low-FPS guard ticks; arming the guard releases the lock once.
+- free roam: 60 m unclamped, 120 → 96 m, a -7 m fall rescued, then the 46 m ring returns; jump A refuses and
+  B grants exactly one air step; superdash spends exactly 20 and is refused at 10; lock-on toggles/releases/
+  cycles; a gate held for 4 s never travels while `confirm_shortcut_gate_travel()` does, and the cooldown
+  refuses the second; all four baked clips resolve on `hero.glb`.
+- §16/§20/§31 now expect LOW to render the water when `vfx_water_floor` is on and to dry when it is off;
+  §21/§22/§24 travel asserts go through the explicit confirm.
+
+Unverified: headless only — no pixels for the new clips or LOW water, no on-device feel for the air step,
+superdash or free-roam camera. Wiring the new toggles to menu rows is Wave 2, outside this file lock.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V9 Wave 1 Core on e86c903)
+DONE: a user-locked quality tier that auto-detect and the thermal guard can never overwrite; thermal guard off
+by default; 19 new auto-generated Tab 8 knobs (4 A/B, free roam / minimap / anti-spam / tap auto-combo, 9 VFX);
+96 m free-roam arena with an open camera; explicit-confirm shortcut gates; request_jump A/B air step;
+toggle_lock_on(bool); 20-mana superdash; Art Pass 3 locomotion clips behind a slash guard; §36 coverage.
+OPEN: no visual/on-device run; Wave 2 UI for the new switches is not implemented (file lock).
+NEXT: wire the P5/menu rows to `set_user_quality_tier`, `set_free_roam`, `request_jump`, `toggle_lock_on`,
+`trigger_superdash_pierce` and `confirm_shortcut_gate_travel`, then play a duel on a phone.
