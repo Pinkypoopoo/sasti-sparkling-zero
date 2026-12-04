@@ -1238,3 +1238,68 @@ on this branch (V7 Task 3 shipped no Boss Rush).
 NEXT: listen on a phone and rebalance `sfx_volume`, then check the 20-row blade list on a narrow
 phone.
 === END AI HANDOFF PACKET ===
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 1A: editor warning fix, Dark Seinen water, hollow ring
+
+Branch `Pinkypoopoo-patch-1`, based on `170d2d0` (V8 Task 1B). `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, 315 combat asserts (+13 in §31), zero GDScript
+warnings (`--check-only` on `dash_vfx.gd` / `dev_studio.gd` / `character_body_3d.gd` /
+`combat_test.gd` silent), zero RID/orphan leaks. `SYNTH_CUES`, `flame_p5_pvp.gd`,
+`data/story_nodes.json` and `story_test.gd` untouched.
+
+`AGENTS.md` — one new branch rule: cloud sandboxes never `git rebase`, `git pull --rebase` or detach
+HEAD; integrate with `git merge --ff-only` (or `--no-rebase`) because siblings share the branch.
+
+`SHADOWED_VARIABLE_BASE_CLASS` (the 4.7.2 editor errors):
+- `dev_studio.gd`: `_ink_quad(pos, size, slant)`, `_draw_ink_bar(pos, size, ...)` and
+  `_draw_ink_panel(pos, size, ...)` now take `box_size` / `bar_size` / `panel_size`. Those were the
+  only three Control-property parameters in the file (grep is 0 now).
+- `character_body_3d.gd`: `_build_sdf_face_texture()`'s `var size := 64` is `var tex_size := 64`
+  (BaseMaterial3D owns `size`).
+- `verify.sh` Gate 2b: `size` joined the local-var shadow list (it had been missing, which is why
+  `var size` survived), and a new `PARAM_SHADOW` rule fails on any
+  `^func ...[size|position|scale|rotation]...` parameter in `dev_studio.gd`. Negative control run:
+  the pre-fix `_ink_quad` signature is caught by the new pattern.
+
+`dash_vfx.gd` — water (still one plane, one unshaded shader, no `light()`, no post-processing):
+- `water_mesh.position.y` 0.03 -> **0.14**, and the vertex stage clamps
+  `VERTEX.y += max(h * wave_height, -0.10)` so troughs can never dip under the floor plane.
+- 3-band cel palette retuned to the Dark Seinen set: trough `vec4(0.03, 0.04, 0.07, 1.0)`, mid
+  `vec4(0.08, 0.13, 0.19, 1.0)`, crest `vec4(0.58, 0.66, 0.72, 1.0)` — cold ink instead of cyan.
+- `contact_ring` tightened to foot-level: `step(0.84, band)`, reach **2.2** m player / **2.8** m boss
+  (was 6.5 / 8.5), weights **0.55** / **0.40** (was 0.85 / 0.55).
+- Region gating was already correct (`_apply_region` writes `water_floor_enabled = region_idx == 2`
+  and `_push_water()` requires `tier >= 1`); §31 now proves 0/1 dry, 2 wet on MID, 2 dry on LOW.
+
+`dash_vfx.gd` — telegraph ring:
+- The solid `CylinderMesh` + `TRANSPARENCY_ALPHA_HASH` disc is a hollow `TorusMesh`
+  (`inner_radius` 1.15, `outer_radius` 1.38, `rings` 24, `ring_segments` 8) on `TRANSPARENCY_ALPHA`
+  with `depth_draw_mode = DEPTH_DRAW_DISABLED`, flattened by `SIGIL_FLATTEN` (`scale.y = 0.08`).
+  The hash-stipple against the floor was the flicker.
+- `spawn_step_sigil()` pins the ring at `y = maxf(pos.y, 0.18)` (`SIGIL_FLOOR_CLEARANCE`) and keeps
+  the flattened Y scale, so it clears both the floor and the raised water sheet while it expands.
+
+Test coverage is §31 (13 asserts): `water_mesh.position.y >= 0.10`; the shader carries the 2.2/2.8
+reaches, `step(0.84, band)` and the `-0.10` trough clamp; the palette literals match the spec;
+region 0 dry at boot, region 1 dry, region 2 wet on MID, back to region 0 dry, region 2 dry on LOW;
+`sigil_rings[0].mesh is TorusMesh` with the 1.15 / 1.38 profile; a `spawn_step_sigil(Vector3.ZERO)`
+ring sits at `y >= 0.15` with `scale.y == 0.08`.
+
+Unverified: no visual run — headless uses the dummy renderer, which never compiles or draws a spatial
+shader, so the palette, the contact rings, the water height and the ring flicker fix are all
+unjudged in pixels, and the GLSL itself was not compiler-checked here (it only changes literals,
+`max()`/`step()` arguments inside the already-shipping shader).
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 1A on 170d2d0)
+DONE: AGENTS.md no-rebase rule; 4.7.2 shadow fixes (`box_size`/`bar_size`/`panel_size`, `tex_size`)
+plus a `verify.sh` Gate 2b parameter rule and `size` in the local list; water raised to 0.14 with
+clamped troughs, Dark Seinen 3-band palette and 2.2/2.8 m contact rings; hollow flattened torus
+telegraph rings with a 0.18 m floor clearance; 13 new asserts.
+OPEN: no on-device/mobile look at the water or the rings; the shader was never compiled by a real
+renderer in this sandbox.
+NEXT: open Gothic Eclipse on a phone and confirm the ring stops flickering and the water no longer
+z-fights the floor.
+=== END AI HANDOFF PACKET ===
+

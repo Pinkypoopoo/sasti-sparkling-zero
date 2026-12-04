@@ -125,8 +125,13 @@ var camera_roll_target: float = 0.0
 
 var jump_count: int = 0
 var max_jumps: int = 2
+var air_jumps_used: int = 0
 var is_locked_on: bool = false
 var lock_target: Node3D = null
+# Art Pass 3 locomotion clips: the clip actually playing, plus a short lock that
+# keeps a baked swing (slash_*) from being cut by the locomotion picker.
+var current_anim_clip: String = ""
+var slash_anim_lock: float = 0.0
 
 var anim_step_accum: float = 0.0
 var stepped_time: float = 0.0
@@ -186,6 +191,8 @@ var shortcut_status: String = ""
 var shortcut_banner: String = ""
 var shortcut_banner_timer: float = 0.0
 var shortcut_sealed_sfx_cd: float = 0.0
+# Nearest open gate this tick. Proximity only arms it; travel is always explicit.
+var shortcut_near_gate: Dictionary = {}
 
 # --- V8 Task 2: step-down-only mobile thermal auto-guard ---------------------
 # 4 s under the tier's FPS floor buys exactly ONE tier, then a 10 s lockout. It
@@ -200,6 +207,7 @@ var thermal_step_cooldown: float = 0.0
 var thermal_status: String = ""
 var thermal_status_timer: float = 0.0
 var thermal_steps_taken: int = 0
+var _thermal_guard_was_on: bool = false
 
 # --- V8 Task 3: Arena Bounds / Fall-Through Guard ---------------------------
 # Keeps both fighters inside a 46 m cylinder and rescues fall-throughs cleanly.
@@ -207,6 +215,19 @@ const ARENA_MAX_RADIUS: float = 46.0
 const ARENA_FALL_RESCUE_Y: float = 1.6
 const ARENA_FALL_RESCUE_XZ: float = 20.0
 const ARENA_FALL_THRESHOLD: float = -4.0
+
+# --- V9 Wave 1: free roam + superdash ---------------------------------------
+# Free roam keeps the fall rescue but opens the duel cylinder to 96 m and gives
+# the camera its full orbit. The superdash is a 20-mana, 1.25x piercing lunge.
+const ARENA_FREE_ROAM_RADIUS: float = 96.0
+const ARENA_FREE_ROAM_FALL: float = -6.0
+const SUPERDASH_MANA_COST: float = 20.0
+const SUPERDASH_PIERCE_TIME: float = 0.28
+const SUPERDASH_SPEED_MULT: float = 1.25
+var free_roam_active: bool = false
+var superdash_pierce_timer: float = 0.0
+var camera_pitch_min: float = -70.0
+var camera_pitch_max: float = 45.0
 
 func _ready() -> void:
 	# Never tilt the capsule. Wall-running rolls VisualRoot and the camera only;
@@ -238,6 +259,9 @@ func _ready() -> void:
 	update_eye_shader()
 	_build_sdf_face_texture()
 	apply_quality_tier()
+	# A saved free-roam session comes back with its 96 m arena and open camera.
+	if data_store.tuning_bool("free_roam_enabled", false):
+		set_free_roam(true)
 
 	# The camera rig is driven every RENDER frame in _process() (spring follow, FOV
 	# kick, wall-run roll). With physics interpolation enabled, writing an
@@ -498,6 +522,24 @@ func apply_quality_tier() -> void:
 	_applied_tier = tier
 	print("QUALITY_TIER_APPLIED: %s scale=%.2f debris=%d" % [str(prof["label"]), render_scale_applied, int(prof["debris"])])
 
+# V9 Wave 1: the user picks a tier and OWNS it. Locking the choice disarms the
+# thermal guard (otherwise the next 4 s dip would silently undo the pick) and
+# persists through the merged user://dev_profile.json writer.
+func set_user_quality_tier(tier: int) -> void:
+	if data_store == null:
+		return
+	var locked_tier: int = clampi(tier, 0, CombatData.QUALITY_TIERS.size() - 1)
+	data_store.tuning["quality_tier"] = locked_tier
+	data_store.tuning["quality_user_locked"] = true
+	data_store.tuning["thermal_guard_enabled"] = false
+	thermal_low_accum = 0.0
+	thermal_step_cooldown = 0.0
+	thermal_status = ""
+	thermal_status_timer = 0.0
+	_thermal_guard_was_on = false
+	apply_quality_tier()
+	data_store.save_to_disk(self, combat)
+
 # --- V8 Task 2: Step-Down-Only Mobile Thermal Auto-Guard ---------------------
 # Fed the measured frame rate from the live physics tick. Sustained low FPS steps
 # ONE tier down and arms a 10 s cooldown; the accumulator only resets once the
@@ -508,9 +550,18 @@ func tick_thermal_guard(dt: float, measured_fps: float) -> bool:
 		thermal_status_timer = maxf(0.0, thermal_status_timer - dt)
 	if data_store == null:
 		return false
-	if not data_store.tuning_bool("thermal_guard_enabled", true):
+	var guard_on: bool = data_store.tuning_bool("thermal_guard_enabled", false)
+	# Turning the guard ON is the explicit hand-off of tier control, so it releases
+	# a manual lock exactly once. While the lock is held the guard stays inert.
+	if guard_on and not _thermal_guard_was_on:
+		data_store.tuning["quality_user_locked"] = false
+	_thermal_guard_was_on = guard_on
+	if not guard_on:
 		thermal_low_accum = 0.0
 		thermal_status = ""
+		return false
+	if data_store.tuning_bool("quality_user_locked", false):
+		thermal_low_accum = 0.0
 		return false
 	var tree := get_tree()
 	if tree != null and tree.paused:
@@ -559,12 +610,14 @@ func tick_thermal_guard(dt: float, measured_fps: float) -> bool:
 # Returns true when a correction fired (so callers can log/assert it).
 func clamp_arena_bounds() -> bool:
 	var corrected: bool = false
+	var max_radius: float = ARENA_FREE_ROAM_RADIUS if free_roam_active else ARENA_MAX_RADIUS
+	var fall_threshold: float = ARENA_FREE_ROAM_FALL if free_roam_active else ARENA_FALL_THRESHOLD
 	var hpos: Vector2 = Vector2(global_position.x, global_position.z)
 	var hdist: float = hpos.length()
-	if hdist > ARENA_MAX_RADIUS:
+	if hdist > max_radius:
 		# Snap back onto the perimeter and kill the outward component.
 		var dir: Vector2 = hpos.normalized()
-		var rim: Vector3 = Vector3(dir.x, 0.0, dir.y) * ARENA_MAX_RADIUS
+		var rim: Vector3 = Vector3(dir.x, 0.0, dir.y) * max_radius
 		global_position = Vector3(rim.x, global_position.y, rim.y)
 		var hvel: Vector2 = Vector2(velocity.x, velocity.z)
 		var radial: float = hvel.dot(dir)
@@ -573,7 +626,7 @@ func clamp_arena_bounds() -> bool:
 		velocity.x = hvel.x
 		velocity.z = hvel.y
 		corrected = true
-	if global_position.y < ARENA_FALL_THRESHOLD:
+	if global_position.y < fall_threshold:
 		# Clean rescue: keep XZ in a safe band, drop onto arena height, kill velocity.
 		global_position = Vector3(
 			clampf(global_position.x, -ARENA_FALL_RESCUE_XZ, ARENA_FALL_RESCUE_XZ),
@@ -587,12 +640,26 @@ func clamp_arena_bounds() -> bool:
 func _push_water() -> void:
 	if not (data_store and dash_vfx):
 		return
-	var tier: int = clampi(int(round(data_store.tuning_get("quality_tier", 2.0))), 0, CombatData.QUALITY_TIERS.size() - 1)
-	var want: bool = data_store.tuning_bool("water_floor_enabled", false) and tier >= 1
+	# Quality no longer gates the water: the 9 VFX switches own it, so a LOW
+	# device that asks for the authored floor still gets it. Region mood still
+	# comes from water_floor_enabled (region 2 only).
+	var want: bool = data_store.tuning_bool("vfx_water_floor", true) and data_store.tuning_bool("water_floor_enabled", false)
 	dash_vfx.set_water_enabled(
 		want,
 		data_store.tuning_get("water_wave_height", 0.12),
 		data_store.tuning_get("water_ripple_strength", 1.0))
+
+# V9 Wave 1: free roam syncs the checkbox, opens the camera orbit and widens the
+# arena cylinder. The fall rescue stays armed, one notch lower at -6 m.
+func set_free_roam(enabled: bool) -> void:
+	free_roam_active = enabled
+	if data_store:
+		data_store.tuning["free_roam_enabled"] = enabled
+	camera_pitch_min = -85.0 if enabled else -70.0
+	camera_pitch_max = 70.0 if enabled else 45.0
+	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
+	if combat != null and combat.has_method("set_free_roam_passive"):
+		combat.call("set_free_roam_passive", enabled)
 
 func _push_fx_budget() -> void:
 	if not (data_store and dash_vfx):
@@ -1230,9 +1297,55 @@ func play_character_anim(anim_name: String) -> void:
 	if not active_anim_player: return
 	for candidate in [anim_name, anim_name.to_lower()]:
 		if active_anim_player.has_animation(candidate):
+			if candidate.begins_with("slash_"):
+				# 0.85 of the authored length still reads as a full swing but lets
+				# the next locomotion tick recover without a hard cut.
+				var anim: Animation = active_anim_player.get_animation(candidate)
+				slash_anim_lock = maxf(0.12, (anim.length if anim != null else 0.24) * 0.85)
+			active_anim_player.speed_scale = 1.0
 			active_anim_player.play(candidate)
 			active_anim_player.seek(0.0, true)
+			current_anim_clip = candidate
 			return
+
+# V9 Wave 1: Art Pass 3 baked run_stride / dash_lunge / hit_recoil / ko_collapse
+# (plus guard_sway) into hero.glb. One guarded entry point so the locomotion
+# picker can never cut an active slash_* swing, and a missing clip is harmless.
+func play_locomotion_clip(clip_name: String, blend: float = 0.12, speed: float = 1.0) -> bool:
+	if active_anim_player == null:
+		return false
+	if slash_anim_lock > 0.0 and clip_name != current_anim_clip:
+		return false
+	if not active_anim_player.has_animation(clip_name):
+		return false
+	if current_anim_clip == clip_name:
+		active_anim_player.speed_scale = speed
+		return true
+	active_anim_player.play(clip_name, blend, speed)
+	current_anim_clip = clip_name
+	return true
+
+# One decision per physics tick: defeated > hitstun > dash > guard > run > idle.
+func _update_locomotion_clips() -> void:
+	if active_anim_player == null:
+		return
+	if is_defeated:
+		play_locomotion_clip("ko_collapse", 0.08)
+		return
+	if state == MoveState.HITSTUN:
+		play_locomotion_clip("hit_recoil", 0.05)
+		return
+	if state == MoveState.DASH or superdash_pierce_timer > 0.0:
+		play_locomotion_clip("dash_lunge", 0.04)
+		return
+	if state == MoveState.GUARD:
+		play_locomotion_clip("guard_sway", 0.12)
+		return
+	var h_speed: float = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and h_speed > 1.5:
+		play_locomotion_clip("run_stride", 0.14, clampf(h_speed / maxf(1.0, run_speed), 0.85, 1.45))
+		return
+	play_locomotion_clip("idle", 0.18)
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer: return n as AnimationPlayer
@@ -1260,12 +1373,18 @@ func _register_input_actions() -> void:
 			ev.physical_keycode = acts[a] as Key
 			InputMap.action_add_event(a, ev)
 
-func toggle_lock_on() -> void:
+# Returns the new is_locked_on state. `cycle_target` keeps the lock and steps to
+# the next live rival (the dedicated lock button's tap-vs-hold gesture).
+func toggle_lock_on(cycle_target: bool = false) -> bool:
+	if is_locked_on and cycle_target:
+		cycle_lock_target()
+		return is_locked_on
 	if is_locked_on:
 		is_locked_on = false
 		lock_target = null
-		return
+		return false
 	cycle_lock_target()
+	return is_locked_on
 
 func cycle_lock_target() -> void:
 	var targets := get_tree().get_nodes_in_group("lock_on_targets")
@@ -1290,7 +1409,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		cam_rot_y -= event.relative.x * 0.18
-		cam_rot_x = clampf(cam_rot_x - event.relative.y * 0.18, -70.0, 45.0)
+		cam_rot_x = clampf(cam_rot_x - event.relative.y * 0.18, camera_pitch_min, camera_pitch_max)
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -1324,7 +1443,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				is_left_dragging = true
 		elif event.index == right_look_touch_id:
 			cam_rot_y -= event.relative.x * camera_sensitivity
-			cam_rot_x = clampf(cam_rot_x - event.relative.y * camera_sensitivity, -70.0, 45.0)
+			cam_rot_x = clampf(cam_rot_x - event.relative.y * camera_sensitivity, camera_pitch_min, camera_pitch_max)
 
 	if event.is_action_pressed("lock_on"):
 		toggle_lock_on()
@@ -1379,6 +1498,28 @@ func _trigger_jump() -> void:
 		if dash_vfx:
 			dash_vfx.spawn_step_sigil(global_position, Color(0.95, 0.95, 1.0), 1.1)
 
+# V9 Wave 1: one jump entry point for every button. A ground jump always resets
+# the air budget, so a landing can never bank a free second hop. The A/B switch
+# decides whether an AIR step exists at all.
+func request_jump() -> bool:
+	if is_defeated or state == MoveState.HITSTUN:
+		return false
+	if is_wall_running:
+		_trigger_jump()
+		return true
+	if is_on_floor():
+		air_jumps_used = 0
+		jump_count = 0
+		_trigger_jump()
+		return true
+	var air_step: bool = data_store != null and data_store.tuning_bool("ab_jump_air_step", false)
+	if air_step and air_jumps_used < 1 and jump_count < max_jumps:
+		air_jumps_used += 1
+		jump_count = maxi(jump_count, 1)
+		_trigger_jump()
+		return true
+	return false
+
 func trigger_dash(dir: Vector3) -> void:
 	if state == MoveState.HITSTUN:
 		if combat: combat.queue_buffered_action("DASH", Vector2(dir.x, dir.z))
@@ -1423,6 +1564,53 @@ func trigger_dash(dir: Vector3) -> void:
 	if dash_vfx:
 		dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
 		dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
+
+# V9 Wave 1: B-variant superdash. 20 mana buys a 1.25x piercing 0.28 s lunge that
+# shatters pillars on the way out. Every optional VFX hook is has_method()-guarded
+# so an older dash_vfx still plays the dash without erroring.
+func trigger_superdash_pierce() -> bool:
+	if is_defeated or state == MoveState.HITSTUN:
+		return false
+	if data_store == null:
+		return false
+	var paid: bool = false
+	if combat != null and combat.has_method("spend_mana"):
+		paid = bool(combat.call("spend_mana", SUPERDASH_MANA_COST))
+	elif combat != null and combat.get("mana") != null:
+		if float(combat.get("mana")) < SUPERDASH_MANA_COST:
+			return false
+		combat.set("mana", float(combat.get("mana")) - SUPERDASH_MANA_COST)
+		paid = true
+	else:
+		if mana < SUPERDASH_MANA_COST:
+			return false
+		mana = maxf(0.0, mana - SUPERDASH_MANA_COST)
+		paid = true
+	if not paid:
+		return false
+	_reset_dash_visuals()
+	var fwd: Vector3 = -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z
+	fwd.y = 0.0
+	dash_dir = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+	state = MoveState.DASH
+	dash_start_pos = global_position
+	dash_timer = maxf(dash_duration, SUPERDASH_PIERCE_TIME)
+	dash_cd_timer = dash_cooldown
+	superdash_pierce_timer = SUPERDASH_PIERCE_TIME
+	whip_lag_timer = camera_whip_lag
+	velocity = dash_dir * dash_speed * step_mult * SUPERDASH_SPEED_MULT
+	play_locomotion_clip("dash_lunge", 0.04)
+	if dash_vfx:
+		if dash_vfx.has_method("spawn_superdash_ring"):
+			dash_vfx.call("spawn_superdash_ring", global_position, dash_dir)
+		if has_method("shatter_pillars_in_radius"):
+			call("shatter_pillars_in_radius", global_position, 4.2)
+		elif dash_vfx.has_method("shatter_pillars_in_radius"):
+			dash_vfx.call("shatter_pillars_in_radius", global_position, 4.2)
+		if dash_vfx.has_method("spawn_water_skim_splash"):
+			dash_vfx.call("spawn_water_skim_splash", global_position + Vector3(0.0, 0.08, 0.0), dash_dir)
+		dash_vfx.play_sfx(DashVFX.SFX_WALL_KICK)
+	return true
 
 
 # --- V6 Task 2B: shortcut gate API -------------------------------------------
@@ -1511,12 +1699,14 @@ func _tick_shortcut_gates(delta: float) -> void:
 	if boss_rush_live():
 		shortcut_dwell = 0.0
 		shortcut_status = ""
+		shortcut_near_gate = {}
 		return
 	if not dash_vfx:
 		return
 	if _shortcut_busy() or shortcut_arrival_cd > 0.0:
 		shortcut_dwell = 0.0
 		shortcut_status = ""
+		shortcut_near_gate = {}
 		return
 	var best := -1
 	var best_d: float = SHORTCUT_GATE_RADIUS
@@ -1532,6 +1722,7 @@ func _tick_shortcut_gates(delta: float) -> void:
 	if best == -1:
 		shortcut_dwell = 0.0
 		shortcut_status = ""
+		shortcut_near_gate = {}
 		return
 	var gate: Dictionary = dash_vfx.shortcut_gates[best]
 	if bool(gate.get("locked", true)):
@@ -1546,9 +1737,57 @@ func _tick_shortcut_gates(delta: float) -> void:
 			shortcut_sealed_sfx_cd = SHORTCUT_SEALED_SFX_CD
 		return
 	shortcut_dwell = minf(SHORTCUT_GATE_HOLD, shortcut_dwell + delta)
-	shortcut_status = "SHORTCUT OPEN — hold to travel"
-	if shortcut_dwell >= SHORTCUT_GATE_HOLD:
-		_travel_through_shortcut(gate)
+	shortcut_status = "SHORTCUT OPEN — confirm to travel"
+	# Proximity only arms the prompt. Travel is an explicit confirm (P5 row /
+	# interact button), so a duel can never be yanked into another region by
+	# standing still on a gate.
+	shortcut_near_gate = is_near_shortcut_gate()
+
+# Nearest OPEN gate inside the gate radius, or {} when none is in reach. A pure
+# scan, so the HUD, the P5 row and the tests all read the same answer without
+# depending on tick order.
+func _nearest_shortcut_gate() -> Dictionary:
+	if dash_vfx == null:
+		return {}
+	var best: Dictionary = {}
+	var best_d: float = SHORTCUT_GATE_RADIUS
+	for g in dash_vfx.shortcut_gates:
+		if typeof(g) != TYPE_DICTIONARY:
+			continue
+		if bool((g as Dictionary).get("locked", true)):
+			continue
+		var gp: Vector3 = (g as Dictionary).get("position", Vector3.ZERO)
+		if absf(gp.y - global_position.y) > 4.0:
+			continue
+		var d: float = Vector2(gp.x - global_position.x, gp.z - global_position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = g
+	return best
+
+# Read-only probe for the HUD prompt. near/target_region/label only.
+func is_near_shortcut_gate() -> Dictionary:
+	var miss: Dictionary = {"near": false, "target_region": -1, "label": ""}
+	if dash_vfx == null or _shortcut_busy() or shortcut_arrival_cd > 0.0 or boss_rush_live():
+		return miss
+	var gate := _nearest_shortcut_gate()
+	if gate.is_empty():
+		return miss
+	var target: int = int(gate.get("target_region", -1))
+	var gate_label: String = ""
+	if target >= 0 and target < SHORTCUT_REGION_BANNERS.size():
+		gate_label = SHORTCUT_REGION_BANNERS[target]
+	return {"near": true, "target_region": target, "label": gate_label}
+
+# The only travel entry point a button may call. Returns true when the tram fired.
+func confirm_shortcut_gate_travel() -> bool:
+	if not bool(is_near_shortcut_gate().get("near", false)):
+		return false
+	var gate := _nearest_shortcut_gate()
+	if gate.is_empty():
+		return false
+	_travel_through_shortcut(gate)
+	return true
 
 func _travel_through_shortcut(gate: Dictionary) -> void:
 	var target: int = int(gate.get("target_region", 0))
@@ -1596,6 +1835,9 @@ func _physics_process(delta: float) -> void:
 	if dash_cd_timer > 0.0: dash_cd_timer -= delta
 	if whip_lag_timer > 0.0: whip_lag_timer -= delta
 	if air_hang_timer > 0.0: air_hang_timer -= delta
+	if superdash_pierce_timer > 0.0: superdash_pierce_timer = maxf(0.0, superdash_pierce_timer - delta)
+	if slash_anim_lock > 0.0: slash_anim_lock = maxf(0.0, slash_anim_lock - delta)
+	_update_locomotion_clips()
 	if sway_timer > 0.0: sway_timer -= delta
 	if swing_anim_timer > 0.0: swing_anim_timer -= delta
 
@@ -1647,6 +1889,8 @@ func _physics_process(delta: float) -> void:
 		MoveState.DASH:
 			dash_timer -= delta
 			var spd_mult := 1.35 if dash_style == DashStyle.BLEACH_SONIDO else 1.0
+			if superdash_pierce_timer > 0.0:
+				spd_mult *= SUPERDASH_SPEED_MULT
 			if velocity.length_squared() > 1.0:
 				velocity = dash_dir * dash_speed * step_mult * spd_mult
 			if dash_vfx:
@@ -1692,6 +1936,7 @@ func _physics_process(delta: float) -> void:
 	_after_wall_move(delta)
 	if is_on_floor():
 		jump_count = 0
+		air_jumps_used = 0
 		if state == MoveState.AIR:
 			state = MoveState.GROUND
 
