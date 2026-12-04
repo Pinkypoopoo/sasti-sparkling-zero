@@ -329,7 +329,7 @@ func _run() -> void:
 	check(bp is Vector3 and (bp as Vector3).distance_to(Vector3(-4.0, 0.0, 9.0)) < 0.001, "boss_pos reaches the water shader")
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(not player.dash_vfx.water_enabled and not player.dash_vfx.water_mesh.visible, "LOW tier disables the water floor entirely")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "V9: LOW tier still renders the water floor while vfx_water_floor is on")
 	player.data_store.reset_tuning()
 	player.apply_quality_tier()
 
@@ -553,7 +553,7 @@ func _run() -> void:
 	player.data_store.tuning["auto_quality"] = false
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(not player.dash_vfx.water_enabled and not player.dash_vfx.water_mesh.visible, "GOTHIC_ECLIPSE on LOW keeps the water floor hidden")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "V9: GOTHIC_ECLIPSE on LOW still shows the water floor while vfx_water_floor is on")
 	player.data_store.tuning["quality_tier"] = 2
 	player.apply_quality_tier()
 	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "GOTHIC_ECLIPSE on MID+ floods the sanctum")
@@ -636,7 +636,11 @@ func _run() -> void:
 	player._tick_shortcut_gates(0.4)
 	check(int(studio.region_idx) == 0, "a dwell shorter than 0.85 s does not travel")
 	player._tick_shortcut_gates(0.5)
-	check(int(studio.region_idx) == 1 and player.shortcut_banner == "BLAME! MEGASTRUCTURE", "a full dwell travels through the unlocked gate to region 1")
+	var t8_near: Dictionary = player.is_near_shortcut_gate()
+	check(int(studio.region_idx) == 0 and bool(t8_near.get("near", false)), "V9: a full dwell only arms the gate, it never auto-teleports")
+	check(int(t8_near.get("target_region", -1)) == 1 and str(t8_near.get("label", "")) == "BLAME! MEGASTRUCTURE", "... and is_near_shortcut_gate() names the region-1 gate")
+	check(player.confirm_shortcut_gate_travel(), "confirm_shortcut_gate_travel() fires the armed gate")
+	check(int(studio.region_idx) == 1 and player.shortcut_banner == "BLAME! MEGASTRUCTURE", "... landing in BLAME! MEGASTRUCTURE")
 	check(player.shortcut_arrival_cd > 0.0 and is_equal_approx(player.shortcut_dwell, 0.0), "arriving starts the 2 s cooldown so a return gate cannot re-fire")
 
 	# The Tab 8 sandbox override opens a gate the story has not unlocked yet.
@@ -646,7 +650,8 @@ func _run() -> void:
 	player.shortcut_dwell = 0.0
 	player.global_position = Vector3(36.0, 1.6, -2.0)
 	player._tick_shortcut_gates(1.0)
-	check(int(studio.region_idx) == 2 and player.shortcut_banner == "GOTHIC ECLIPSE", "unlock_all_shortcuts opens the eclipse gate in sandbox")
+	check(int(studio.region_idx) == 0, "unlock_all_shortcuts still never auto-teleports")
+	check(player.confirm_shortcut_gate_travel() and int(studio.region_idx) == 2 and player.shortcut_banner == "GOTHIC ECLIPSE", "unlock_all_shortcuts opens the eclipse gate for an explicit confirm")
 	player.data_store.tuning["unlock_all_shortcuts"] = false
 	player.global_position = Vector3(0.0, 1.6, 0.0)
 	player.shortcut_status = ""
@@ -713,8 +718,9 @@ func _run() -> void:
 	player.shortcut_dwell = 0.0
 	player.global_position = Vector3(-36.0, 1.6, -2.0)
 	player._tick_shortcut_gates(1.0)
+	player.confirm_shortcut_gate_travel()
 	var t9_gap: float = player.global_position.distance_to(t9_rival.global_position)
-	check(int(studio.region_idx) == 1 and t9_gap >= 6.0, "region travel keeps the player and rival at least 6 m apart")
+	check(int(studio.region_idx) == 1 and t9_gap >= 6.0, "confirmed region travel keeps the player and rival at least 6 m apart")
 	check(int(t9_s["boss_phase"]) == 1 and int(t9_s["ai_state"]) != combat.AIState.STAGGERED, "region travel resets boss_phase to 1 and clears the stagger window")
 
 	# UNBLOCKABLE bypasses a guard; PARRIABLE, dash and Sonic Sway still beat it.
@@ -976,7 +982,9 @@ func _run() -> void:
 	player.global_position = Vector3(-36.0, 1.6, -2.0)
 	t11_vfx.sfx_history.clear()
 	player._tick_shortcut_gates(1.0)
-	check(int(studio.region_idx) == 1 and t11_vfx.sfx_history.has("gate_travel"), "completing open gate travel fires GATE_TRAVEL")
+	check(int(studio.region_idx) == 0, "arming an open gate fires no travel chime on its own")
+	player.confirm_shortcut_gate_travel()
+	check(int(studio.region_idx) == 1 and t11_vfx.sfx_history.has("gate_travel"), "confirming open gate travel fires GATE_TRAVEL")
 
 	# Wall kick-off and auto ledge-vault.
 	combat.reset_duel()
@@ -1420,7 +1428,11 @@ func _run() -> void:
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
 	studio.travel_to_region(2)
-	check(not bool(player.dash_vfx.water_enabled), "LOW tier keeps region 2 dry")
+	check(bool(player.dash_vfx.water_enabled) and player.dash_vfx.water_mesh.visible, "V9: LOW tier now renders the water floor when vfx_water_floor is on")
+	player.data_store.tuning["vfx_water_floor"] = false
+	player.apply_quality_tier()
+	check(not player.dash_vfx.water_enabled, "... and the vfx_water_floor switch can still dry region 2")
+	player.data_store.tuning["vfx_water_floor"] = true
 	player.data_store.reset_tuning()
 	player.data_store.refresh_auto_quality()
 	player.apply_quality_tier()
@@ -1443,7 +1455,7 @@ func _run() -> void:
 	check(CombatData.TUNING_BOOLS.has("thermal_guard_enabled") and CombatData.TUNING_DEFAULTS.has("thermal_guard_enabled"), "thermal_guard_enabled is an auto-generated Tab 8 checkbox")
 	check(CombatData.TUNING_SPEC.has("thermal_fps_floor") and CombatData.TUNING_DEFAULTS.has("thermal_fps_floor"), "thermal_fps_floor is an auto-generated Tab 8 slider")
 	var t17_defaults: Dictionary = CombatData.TUNING_DEFAULTS
-	check(bool(t17_defaults["thermal_guard_enabled"]) and is_equal_approx(float(t17_defaults["thermal_fps_floor"]), 75.0), "... defaulting to enabled at a 75.0 FPS floor")
+	check(not bool(t17_defaults["thermal_guard_enabled"]) and is_equal_approx(float(t17_defaults["thermal_fps_floor"]), 75.0), "... defaulting to OFF at a 75.0 FPS floor (V9: no forced LOW)")
 	var t17_spec: Array = CombatData.TUNING_SPEC["thermal_fps_floor"]
 	check(is_equal_approx(float(t17_spec[0]), 45.0) and is_equal_approx(float(t17_spec[1]), 110.0) and is_equal_approx(float(t17_spec[2]), 5.0), "... inside the authored 45-110 FPS / 5 FPS step range")
 
@@ -1997,6 +2009,186 @@ func _run() -> void:
 	player.mana = player.max_mana
 	player.hitstun_timer = 0.0
 	player.state = PlayerController.MoveState.GROUND
+
+	# --- 36. V9 Wave 1: quality authority, A/B switches, free roam, jump/superdash ---
+	# 36a. Every Wave 1 knob is an auto-generated Tab 8 checkbox (no hand-coded UI).
+	var t36_bool_keys: Array[String] = [
+		"thermal_guard_enabled", "quality_user_locked", "default_quality_high",
+		"ab_hud_lock_clustered", "ab_jump_air_step", "ab_superdash_dedicated_btn", "ab_art_split_buttons",
+		"free_roam_enabled", "hud_minimap_enabled", "ai_anti_spam_enabled", "tap_auto_combo_enabled",
+	]
+	for t36_k in t36_bool_keys:
+		check(CombatData.TUNING_BOOLS.has(t36_k) and CombatData.TUNING_DEFAULTS.has(t36_k), "%s is an auto-generated Tab 8 checkbox" % t36_k)
+	var t36_vfx_keys: Array[String] = [
+		"vfx_comic_impact", "vfx_low_hp_break", "vfx_slash_arcs", "vfx_cel_smoke", "vfx_afterimages",
+		"vfx_sigil_rings", "vfx_water_floor", "vfx_pillar_debris", "vfx_hitstop_shake",
+	]
+	for t36_k in t36_vfx_keys:
+		check(CombatData.TUNING_BOOLS.has(t36_k) and CombatData.TUNING_DEFAULTS.has(t36_k) and bool(CombatData.TUNING_DEFAULTS[t36_k]), "%s is a Tab 8 checkbox defaulting to ON" % t36_k)
+	check(not bool(CombatData.TUNING_DEFAULTS["thermal_guard_enabled"]), "thermal_guard_enabled defaults OFF so a fresh boot is never dragged to LOW")
+	check(bool(CombatData.TUNING_DEFAULTS["hud_minimap_enabled"]) and bool(CombatData.TUNING_DEFAULTS["ai_anti_spam_enabled"]) and bool(CombatData.TUNING_DEFAULTS["tap_auto_combo_enabled"]), "minimap / anti-spam / tap auto-combo default ON")
+	check(not bool(CombatData.TUNING_DEFAULTS["free_roam_enabled"]) and not bool(CombatData.TUNING_DEFAULTS["quality_user_locked"]) and not bool(CombatData.TUNING_DEFAULTS["default_quality_high"]), "free roam / user lock / HIGH-on-boot default OFF")
+	for t36_k in ["ab_hud_lock_clustered", "ab_jump_air_step", "ab_superdash_dedicated_btn", "ab_art_split_buttons"]:
+		check(not bool(CombatData.TUNING_DEFAULTS[t36_k]), "... A/B %s defaults to variant A (off)" % t36_k)
+
+	# 36b. A/B fresh-boot fallback: A = MID, B = HIGH; a locked tier is never overwritten.
+	var t36_fresh := CombatData.new()
+	t36_fresh.tuning["auto_quality"] = false
+	t36_fresh.refresh_auto_quality()
+	check(int(t36_fresh.tuning["quality_tier"]) == 1, "A: a fresh manual profile starts on tier 1 (MID)")
+	t36_fresh.reset_tuning()
+	t36_fresh.tuning["auto_quality"] = false
+	t36_fresh.tuning["default_quality_high"] = true
+	t36_fresh._quality_stamped = false
+	t36_fresh.refresh_auto_quality()
+	check(int(t36_fresh.tuning["quality_tier"]) == 2, "B: default_quality_high makes the fresh fallback tier 2 (HIGH)")
+	t36_fresh.tuning["auto_quality"] = true
+	t36_fresh.tuning["quality_user_locked"] = true
+	t36_fresh.tuning["quality_tier"] = 3
+	t36_fresh.refresh_auto_quality()
+	check(int(t36_fresh.tuning["quality_tier"]) == 3, "a user-locked tier survives refresh_auto_quality()")
+	t36_fresh.free()
+
+	# 36c. set_user_quality_tier() locks the pick and disarms the thermal guard.
+	player.data_store.tuning["auto_quality"] = false
+	player.set_user_quality_tier(2)
+	check(int(player.data_store.tuning["quality_tier"]) == 2 and bool(player.data_store.tuning["quality_user_locked"]), "set_user_quality_tier() stamps the tier and locks it")
+	check(not bool(player.data_store.tuning["thermal_guard_enabled"]), "... and turns the thermal guard off")
+	player.data_store.refresh_auto_quality()
+	check(int(player.data_store.tuning["quality_tier"]) == 2, "auto detect cannot overwrite a locked tier")
+	# A pre-V9 save that already armed the guard still must not step a locked tier.
+	player.data_store.tuning["thermal_guard_enabled"] = true
+	player.data_store.tuning["quality_user_locked"] = true
+	player.thermal_low_accum = 0.0
+	player.thermal_step_cooldown = 0.0
+	player._thermal_guard_was_on = true
+	var t36_locked_step: bool = false
+	for t36_i in range(6):
+		if player.tick_thermal_guard(1.0, 20.0):
+			t36_locked_step = true
+	check(not t36_locked_step and int(player.data_store.tuning["quality_tier"]) == 2, "quality_user_locked blocks every thermal step-down")
+	check(bool(player.data_store.tuning["quality_user_locked"]), "... and the lock survives the inert guard")
+	player._thermal_guard_was_on = false
+	player.tick_thermal_guard(1.0, 120.0)
+	check(not bool(player.data_store.tuning["quality_user_locked"]), "arming thermal_guard_enabled from OFF releases the lock once")
+	player.data_store.tuning["thermal_guard_enabled"] = false
+	player.data_store.tuning["quality_user_locked"] = false
+
+	# 36d. Free roam: 96 m radius, open camera, fall rescue still armed.
+	var t36_saved_pos: Vector3 = player.global_position
+	player.set_free_roam(true)
+	check(bool(player.data_store.tuning["free_roam_enabled"]) and player.free_roam_active, "set_free_roam(true) syncs the tuning key and the live flag")
+	check(is_equal_approx(player.camera_pitch_min, -85.0) and is_equal_approx(player.camera_pitch_max, 70.0), "... and opens the camera pitch clamp")
+	player.global_position = Vector3(60.0, 1.6, 0.0)
+	player.velocity = Vector3.ZERO
+	check(not player.clamp_arena_bounds(), "free roam lets the player stand 60 m out, past the 46 m duel ring")
+	player.global_position = Vector3(120.0, 1.6, 0.0)
+	check(player.clamp_arena_bounds() and is_equal_approx(Vector2(player.global_position.x, player.global_position.z).length(), 96.0), "... and clamps at the 96 m free-roam radius")
+	player.global_position = Vector3(0.0, -7.0, 0.0)
+	check(player.clamp_arena_bounds() and is_equal_approx(player.global_position.y, 1.6), "... and still rescues a fall below -6 m")
+	player.set_free_roam(false)
+	player.global_position = Vector3(60.0, 1.6, 0.0)
+	check(player.clamp_arena_bounds() and is_equal_approx(Vector2(player.global_position.x, player.global_position.z).length(), 46.0), "set_free_roam(false) restores the 46 m duel ring")
+	check(not bool(player.data_store.tuning["free_roam_enabled"]), "... and clears the saved flag")
+	player.global_position = t36_saved_pos
+	player.velocity = Vector3.ZERO
+
+	# 36e. Jump A/B: ground jump always, one air step only with the switch ON.
+	player.data_store.tuning["ab_jump_air_step"] = false
+	player.state = PlayerController.MoveState.GROUND
+	player.is_wall_running = false
+	player.is_defeated = false
+	player.hitstun_timer = 0.0
+	player.global_position = Vector3(0.0, 2.4, 0.0)
+	player.jump_count = 0
+	player.air_jumps_used = 0
+	for t36_i in range(40):
+		player.velocity = Vector3(0.0, -8.0, 0.0)
+		player.move_and_slide()
+	check(player.is_on_floor(), "the arena floor is under the spawn for the jump test")
+	check(player.request_jump() and player.velocity.y > 0.0, "request_jump() launches a ground jump")
+	player.global_position = Vector3(0.0, 20.0, 0.0)
+	player.velocity = Vector3(0.0, -1.0, 0.0)
+	player.move_and_slide()
+	check(not player.is_on_floor(), "the airborne jump test starts off the floor")
+	player.jump_count = 1
+	player.air_jumps_used = 0
+	check(not player.request_jump(), "A: no air step with ab_jump_air_step off")
+	player.data_store.tuning["ab_jump_air_step"] = true
+	check(player.request_jump() and player.air_jumps_used == 1, "B: one air-step double jump with ab_jump_air_step on")
+	check(not player.request_jump() and player.air_jumps_used == 1, "... and never a third hop")
+	player.data_store.tuning["ab_jump_air_step"] = false
+	player.global_position = t36_saved_pos
+	player.velocity = Vector3.ZERO
+	player.state = PlayerController.MoveState.GROUND
+
+	# 36f. Superdash: exactly 20 mana, refused without it.
+	player.state = PlayerController.MoveState.GROUND
+	player.superdash_pierce_timer = 0.0
+	player.mana = 100.0
+	check(player.trigger_superdash_pierce(), "trigger_superdash_pierce() launches the piercing dash")
+	check(is_equal_approx(player.mana, 80.0), "... spending exactly 20 mana")
+	check(player.superdash_pierce_timer > 0.0 and player.state == PlayerController.MoveState.DASH, "... and arms the 0.28 s pierce on the DASH state")
+	player.state = PlayerController.MoveState.GROUND
+	player.superdash_pierce_timer = 0.0
+	player.velocity = Vector3.ZERO
+	player.mana = 10.0
+	check(not player.trigger_superdash_pierce() and is_equal_approx(player.mana, 10.0), "the superdash is refused below 20 mana and spends nothing")
+	player.mana = player.max_mana
+	player.state = PlayerController.MoveState.GROUND
+	player.superdash_pierce_timer = 0.0
+	player.velocity = Vector3.ZERO
+
+	# 36g. Lock-on is a real toggle and can cycle while held.
+	combat.reset_duel()
+	player.is_locked_on = false
+	player.lock_target = null
+	check(player.toggle_lock_on() and player.is_locked_on and player.lock_target != null, "toggle_lock_on() acquires the first live rival")
+	check(not player.toggle_lock_on() and not player.is_locked_on and player.lock_target == null, "... a second call releases it")
+	check(player.toggle_lock_on(true) and player.is_locked_on, "... toggle_lock_on(true) re-acquires and can cycle")
+	player.is_locked_on = false
+	player.lock_target = null
+
+	# 36h. Shortcut gates never auto-teleport: proximity arms, confirm travels.
+	player.data_store.tuning["unlock_all_shortcuts"] = true
+	studio.travel_to_region(0)
+	player.shortcut_arrival_cd = 0.0
+	player.shortcut_dwell = 0.0
+	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	for t36_i in range(4):
+		player._tick_shortcut_gates(1.0)
+	check(int(studio.region_idx) == 0, "standing on an open gate for 4 s never auto-teleports")
+	var t36_near: Dictionary = player.is_near_shortcut_gate()
+	check(bool(t36_near.get("near", false)) and int(t36_near.get("target_region", -1)) == 1 and str(t36_near.get("label", "")) == "BLAME! MEGASTRUCTURE", "is_near_shortcut_gate() reports the armed hub gate")
+	check(player.confirm_shortcut_gate_travel(), "confirm_shortcut_gate_travel() travels on request")
+	check(int(studio.region_idx) == 1 and player.shortcut_banner == "BLAME! MEGASTRUCTURE", "... landing in the gate's target region")
+	check(not player.confirm_shortcut_gate_travel(), "the 2 s arrival cooldown refuses a second confirm")
+	player.data_store.tuning["unlock_all_shortcuts"] = false
+	studio.travel_to_region(0)
+	player.global_position = Vector3(0.0, 1.6, 0.0)
+	player.shortcut_dwell = 0.0
+	player.shortcut_arrival_cd = 0.0
+	player.shortcut_status = ""
+	player.shortcut_banner = ""
+
+	# 36i. Art Pass 3's baked clips resolve on the live rig.
+	for t36_clip in ["run_stride", "dash_lunge", "hit_recoil", "ko_collapse"]:
+		check(player.active_anim_player != null and player.active_anim_player.has_animation(t36_clip), "hero.glb resolves the baked %s clip" % t36_clip)
+	player.slash_anim_lock = 0.0
+	check(player.play_locomotion_clip("run_stride", 0.1, 1.2) and str(player.current_anim_clip) == "run_stride", "play_locomotion_clip() switches to the baked run_stride")
+	player.play_locomotion_clip("idle", 0.2)
+
+	# Leave no Wave 1 state behind.
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.is_locked_on = false
+	player.lock_target = null
+	player.superdash_pierce_timer = 0.0
+	player.air_jumps_used = 0
+	player.set_free_roam(false)
+	player.hp = player.max_hp
+	player.mana = player.max_mana
+	combat.reset_duel()
 
 	# Leave no test tuning behind for the next run.
 	player.data_store.reset_tuning()
