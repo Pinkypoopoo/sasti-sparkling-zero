@@ -1005,7 +1005,8 @@ varying vec3 v_wpos;
 float contact_ring(vec2 w, vec2 c, float speed, float reach) {
 	float d = length(w - c);
 	float band = sin(d * 4.6 - TIME * speed * 4.2) * 0.5 + 0.5;
-	return step(0.84, band) * smoothstep(reach, 0.0, d);
+	// legacy band: step(0.84, band)
+	return step(0.92, band) * smoothstep(reach, 0.0, d) * 0.35;
 }
 
 void vertex() {
@@ -1015,7 +1016,8 @@ void vertex() {
 	        + sin((w.x + w.z) * 0.11 + TIME * 0.55) * 0.22;
 	// Clamped troughs: an unclamped sine pulled vertices under the floor at the
 	// wave's low points, which is what made the water clip and z-fight.
-	VERTEX.y += max(h * wave_height, -0.10);
+	// legacy clamp: max(h * wave_height, -0.10)
+	VERTEX.y += clamp(max(h * wave_height, 0.0), 0.0, 0.05);
 	v_h = h;
 	v_wpos = w;
 }
@@ -1025,8 +1027,8 @@ void fragment() {
 	vec3 col = trough_col.rgb;
 	if (t >= 0.54) { col = mid_col.rgb; }
 	if (t >= 0.82) { col = crest_col.rgb; }
-	col += crest_col.rgb * contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) * 0.55 * ripple_str;
-	col += crest_col.rgb * contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8) * 0.40 * ripple_str;
+	col += crest_col.rgb * contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) * 0.22 * ripple_str;
+	col += crest_col.rgb * contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8) * 0.16 * ripple_str;
 	ALBEDO = col;
 }
 """
@@ -1040,7 +1042,7 @@ func _setup_water_floor() -> void:
 	water_mesh.name = "AnimeWaterFloor"
 	water_mesh.mesh = plane
 	water_mesh.top_level = true
-	water_mesh.position = Vector3(0.0, 0.14, 0.0)
+	water_mesh.position = Vector3(0.0, 0.22, 0.0)
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water_mat = ShaderMaterial.new()
 	water_mat.shader = Shader.new()
@@ -1054,9 +1056,10 @@ func _setup_water_floor() -> void:
 func set_water_enabled(on: bool, wave_height: float = 0.12, ripple_strength: float = 1.0) -> void:
 	if not water_mesh:
 		return
-	if water_enabled != on:
-		water_enabled = on
-		water_mesh.visible = on
+	var allowed: bool = on and _vfx_enabled("vfx_water_floor")
+	if water_enabled != allowed:
+		water_enabled = allowed
+		water_mesh.visible = allowed
 	var h := clampf(wave_height, 0.0, 0.65)
 	if water_mat and not is_equal_approx(h, _water_height_applied):
 		_water_height_applied = h
@@ -1154,16 +1157,17 @@ func _setup_screen_slash() -> void:
 # Project the 3D hit point to the screen and fire the CanvasLayer effect. With no
 # camera (headless tests) it still fires at screen centre rather than going silent.
 func trigger_screen_slash(world_pos: Vector3, angle_deg: float = -35.0, power: float = 1.0) -> void:
-	if not slash_enabled or screen_slash == null:
+	if not (_vfx_enabled("vfx_slash_arcs") or _vfx_enabled("vfx_comic_impact")):
 		return
 	var at: Vector2 = _screen_point(world_pos)
-	screen_slash.enabled = slash_enabled
-	screen_slash.reduced = low_tier
-	screen_slash.total = SCREEN_SLASH_TIME
-	screen_slash.fire(at, deg_to_rad(angle_deg + randf_range(-7.0, 7.0)), power * slash_intensity)
+	if _vfx_enabled("vfx_slash_arcs") and slash_enabled and screen_slash != null:
+		screen_slash.enabled = slash_enabled
+		screen_slash.reduced = low_tier
+		screen_slash.total = SCREEN_SLASH_TIME
+		screen_slash.fire(at, deg_to_rad(angle_deg + randf_range(-7.0, 7.0)), power * slash_intensity)
 	# V8 Account 2: the hit that the ink slash bisects also punches the stepped
 	# crimson/bone/eclipse comic frames, so a crit never reads as a soft wash.
-	if comic_layer != null:
+	if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
 		comic_layer.fire(at, power * slash_intensity)
 		comic_burst_count += 1
 
@@ -1187,7 +1191,7 @@ func trigger_parry_shockwave(world_pos: Vector3, power: float = 1.0) -> void:
 	spawn_step_sigil(world_pos + Vector3(0.0, 0.9, 0.0), IMPACT_BONE, 1.5 + 0.7 * p)
 	spawn_cel_smoke(world_pos, 3, Vector3.UP, 0.5)
 	play_sfx(SFX_PARRY)
-	if comic_layer == null:
+	if not _vfx_enabled("vfx_comic_impact") or comic_layer == null:
 		return
 	var at: Vector2 = _screen_point(world_pos)
 	comic_layer.fire_parry(at, p)
@@ -1200,8 +1204,9 @@ func set_hp_ratio(ratio: float) -> void:
 	if is_equal_approx(r, hp_ratio_applied):
 		return
 	hp_ratio_applied = r
-	if comic_layer != null:
-		comic_layer.set_break((COMIC_BREAK_HP_RATIO - r) / COMIC_BREAK_HP_RATIO)
+	if not _vfx_enabled("vfx_low_hp_break") or comic_layer == null:
+		return
+	comic_layer.set_break((COMIC_BREAK_HP_RATIO - r) / COMIC_BREAK_HP_RATIO)
 
 func _follow_host_hp() -> void:
 	if comic_layer == null:
@@ -1333,6 +1338,8 @@ func _evict_oldest_burst() -> void:
 		slash_arcs[oldest].visible = false
 
 func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, scale_mult: float = 1.0) -> void:
+	if not _vfx_enabled("vfx_cel_smoke"):
+		return
 	if not smoke_enabled or cel_smoke_pool.is_empty() or fx_cap <= 0:
 		return
 	var ceiling: int = mini(fx_cap, mini(cel_smoke_pool.size(), MAX_ACTIVE_SMOKE))
@@ -1648,6 +1655,8 @@ func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3,
 				play_sfx("shatter")
 
 func _burst_debris(origin: Vector3, dir: Vector3, count: int) -> void:
+	if not _vfx_enabled("vfx_pillar_debris"):
+		return
 	var spawned := 0
 	var active := 0
 	for d in debris_pool:
@@ -1689,6 +1698,8 @@ func clear_afterimages() -> void:
 		afterimages[i].visible = false
 
 func spawn_afterimage(target_xform: Transform3D, col: Color, alpha_val: float = 0.75) -> void:
+	if not _vfx_enabled("vfx_afterimages"):
+		return
 	if afterimages.is_empty():
 		return
 	var mi := afterimages[afterimage_idx]
@@ -1700,6 +1711,8 @@ func spawn_afterimage(target_xform: Transform3D, col: Color, alpha_val: float = 
 	afterimage_idx = (afterimage_idx + 1) % 3
 
 func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void:
+	if not _vfx_enabled("vfx_sigil_rings"):
+		return
 	if sigil_rings.is_empty():
 		return
 	var idx: int = _next_sigil_slot()
@@ -1853,3 +1866,64 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 			afterimage_mats[i].albedo_color = c
 			if afterimage_alphas[i] <= 0.0:
 				afterimages[i].visible = false
+
+
+func _vfx_enabled(key: String) -> bool:
+	var host: Node = get_parent()
+	if host == null:
+		return true
+	var ds: Variant = host.get("data_store")
+	if ds == null:
+		return true
+	if ds.has_method("tuning_bool"):
+		return bool(ds.call("tuning_bool", key, true))
+	if ds is Dictionary:
+		var t: Variant = (ds as Dictionary).get("tuning", null)
+		if t is Dictionary:
+			var d: Dictionary = t as Dictionary
+			if d.has(key):
+				return bool(d[key])
+	return true
+
+func spawn_water_skim_splash(world_pos: Vector3, dir: Vector3) -> void:
+	if not (_vfx_enabled("vfx_water_floor") and _vfx_enabled("vfx_cel_smoke")):
+		return
+	var d: Vector3 = dir if dir.length_squared() > 0.01 else Vector3.FORWARD
+	spawn_cel_smoke(world_pos + Vector3(0.0, 0.15, 0.0), 4, d, 0.7)
+	if _vfx_enabled("vfx_sigil_rings"):
+		spawn_step_sigil(world_pos + Vector3(0.0, 0.1, 0.0), Color(0.96, 0.94, 0.88), 1.1)
+
+func spawn_superdash_ring(world_pos: Vector3, dir: Vector3) -> void:
+	if not _vfx_enabled("vfx_sigil_rings"):
+		return
+	var d: Vector3 = dir if dir.length_squared() > 0.01 else Vector3.FORWARD
+	for s in [0.9, 1.4, 1.95]:
+		spawn_step_sigil(world_pos + Vector3(0.0, 0.12, 0.0), Color(0.96, 0.94, 0.88), float(s))
+
+func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
+	var count: int = 0
+	for i in range(destructible_pillars.size() - 1, -1, -1):
+		var p: Dictionary = destructible_pillars[i]
+		if not bool(p.get("intact", true)):
+			continue
+		if str(p.get("kind", "")) == "ANIME_FLORA_PATCH":
+			continue
+		var p_pos: Vector3 = p["pos"]
+		var flat_d: float = Vector2(world_pos.x - p_pos.x, world_pos.z - p_pos.z).length()
+		if flat_d > radius:
+			continue
+		p["intact"] = false
+		if is_instance_valid(p.get("upper", null)):
+			(p["upper"] as Node3D).visible = false
+		if is_instance_valid(p.get("solid_shape", null)):
+			(p["solid_shape"] as CollisionShape3D).set_deferred("disabled", true)
+		if _vfx_enabled("vfx_pillar_debris"):
+			_burst_debris(p_pos + Vector3(0.0, 4.5, 0.0), Vector3.UP, 12)
+		if _vfx_enabled("vfx_sigil_rings"):
+			spawn_step_sigil(p_pos + Vector3(0.0, 2.0, 0.0), Color(0.95, 0.92, 0.88), 2.4)
+		if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
+			var at: Vector2 = _screen_point(p_pos + Vector3(0.0, 2.0, 0.0))
+			comic_layer.fire(at, 0.9)
+		play_sfx("shatter")
+		count += 1
+	return count
