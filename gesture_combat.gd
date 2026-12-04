@@ -127,6 +127,56 @@ const VANISH_PURSUIT_OFFSET: float = 2.4
 const VANISH_PURSUIT_ARENA_RADIUS: float = 46.0
 var ai_attack_cooldown: float = 1.25
 var ai_adaptation_rate: float = 0.30
+
+# --- V9 Wave 1: rhythm read, 3-layer touch combat, ink-resonance mana --------
+# The rival reads a player who mashes the same strike button without ever
+# feinting: three blind strikes inside 0.65 s open a 0.28 s counter-glint that
+# answers with a rotating punish. The player's attack button is never locked
+# out — the read punishes one hit, it does not disable input.
+var ai_spam_read: float = 0.0
+var ai_counter_glint_timer: float = 0.0
+var ai_pending_punish: String = ""
+var ai_punish_idx: int = 0
+var ai_last_mash_ms: int = -10000
+var free_roam_passive: bool = false
+var tap_combo_step: int = 0
+var tap_combo_last_ms: int = -10000
+var flow_chain_timer: float = 0.0
+var feint_bonus_pending: bool = false
+var duel_feint_breaks: int = 0
+var mana_dry_timer: float = 0.0
+var eclipse_awakening_timer: float = 0.0
+const AI_SPAM_READ_GAIN: float = 0.36
+const AI_SPAM_READ_DECAY: float = 0.22
+const AI_SPAM_WINDOW: float = 0.65
+const AI_COUNTER_GLINT_TIME: float = 0.28
+const AI_PUNISH_KINDS: Array[String] = ["DEFLECT_RIPOSTE", "HYPER_ARMOR_SWING", "SHADOW_STEP_COUNTER"]
+const AI_RIPOSTE_DAMAGE: float = 140.0
+const AI_HYPER_ARMOR_DAMAGE_MULT: float = 0.35
+const AI_HYPER_ARMOR_KNOCKBACK: float = 13.0
+const AI_SHADOW_STEP_OFFSET: float = 2.2
+const TAP_COMBO_IDLE: float = 0.85
+const MANA_TAP_GAIN: float = 4.0
+const MANA_SWIPE_GAIN: float = 8.0
+const MANA_FLOW_CHAIN_GAIN: float = 8.0
+const MANA_FEINT_GAIN: float = 15.0
+const MANA_SEGMENT_3: float = 99.5
+const MANA_SEGMENT_2: float = 50.0
+const MANA_SEGMENT_1: float = 20.0
+const FLOW_CHAIN_MIN_SPEED: float = 900.0
+const FLOW_CHAIN_POSTURE_MULT: float = 1.2
+const FLOW_CHAIN_RECOVERY_MULT: float = 0.85
+const FLOW_CHAIN_TIME: float = 0.9
+const RESONANCE_CLEAVE_COST: float = 50.0
+const RESONANCE_CLEAVE_DAMAGE: float = 150.0
+const RESONANCE_CLEAVE_POSTURE: float = 45.0
+const ECLIPSE_AWAKENING_COST: float = 99.5
+const ECLIPSE_AWAKENING_TIME: float = 8.0
+const ECLIPSE_CADENCE_MULT: float = 1.22
+const ECLIPSE_CHEAP_COST: float = 25.0
+const MANA_DRY_TIME: float = 0.45
+const FEINT_BEND_DOT: float = -0.17
+const FEINT_POSTURE_MULT: float = 1.3
 var parry_window_timer: float = 0.0
 var sonic_sway_holding: bool = false
 var impact_flash_timer: float = 0.0
@@ -158,6 +208,11 @@ func _ready() -> void:
 	_setup_damage_numbers()
 	_init_targets()
 	_setup_projectile_pool()
+	# V9 Wave 1: live play boots with a real ADAPTIVE_RIVAL opponent. Headless
+	# harnesses (combat_test.gd) keep the scene's declaration untouched so the
+	# 449 asserts stay deterministic.
+	if DisplayServer.get_name() != "headless":
+		ai_mode = AIMode.ADAPTIVE_RIVAL
 
 # =============================================================================
 #  Tuning access + feel helpers
@@ -171,6 +226,252 @@ func tune_bool(key: String, fallback: bool = false) -> bool:
 	if player and player.data_store:
 		return player.data_store.tuning_bool(key, fallback)
 	return fallback
+
+# =============================================================================
+#  V9 Wave 1: adaptive rival reads, 3-layer touch combat, ink-resonance mana
+#  Every gate is tune_bool()/tune() with a default, so these systems work before
+#  combat_data.gd grows the matching Tab 8 entries. Nothing here is a hard lock:
+#  the player's attack button keeps working every single frame.
+# =============================================================================
+func get_ai_read_ratio() -> float:
+	return clampf(ai_spam_read, 0.0, 1.0)
+
+func is_ai_counter_glinting() -> bool:
+	return ai_counter_glint_timer > 0.0
+
+func get_mana_segments() -> int:
+	if player == null: return 0
+	if player.mana >= MANA_SEGMENT_3: return 3
+	if player.mana >= MANA_SEGMENT_2: return 2
+	if player.mana >= MANA_SEGMENT_1: return 1
+	return 0
+
+# Free Roam pause: rivals stop pursuing and the read/glint state is dropped, so
+# a player walking the arena is never punished for it.
+func set_free_roam_passive(passive: bool) -> void:
+	free_roam_passive = passive
+	if not passive:
+		return
+	ai_spam_read = 0.0
+	ai_counter_glint_timer = 0.0
+	ai_pending_punish = ""
+	ai_last_mash_ms = -10000
+
+func _grant_mana(amount: float) -> void:
+	if player == null or amount <= 0.0: return
+	player.mana = minf(player.max_mana, player.mana + amount)
+
+# 3-segment ink bar: a move costs full ink, or half inside the Eclipse window
+# while the move is small (<= 25). A dry bar opens a short MANA DRY beat instead
+# of silently swallowing the input.
+func spend_mana(amount: float) -> bool:
+	if player == null or amount <= 0.0:
+		return false
+	var cost: float = amount
+	if eclipse_awakening_timer > 0.0 and amount <= ECLIPSE_CHEAP_COST:
+		cost = amount * 0.5
+	if player.mana < cost:
+		mana_dry_timer = MANA_DRY_TIME
+		last_combat_action = "MANA DRY!"
+		return false
+	player.mana = maxf(0.0, player.mana - cost)
+	return true
+
+func _note_mashed_strike(now_ms: int) -> void:
+	if player == null or player.is_defeated: return
+	if ai_mode != AIMode.ADAPTIVE_RIVAL: return
+	if not tune_bool("ai_anti_spam_enabled", true): return
+	if free_roam_passive or is_ai_counter_glinting(): return
+	var td: Node3D = primary_rival()
+	if td == null or not target_stats.has(td): return
+	var st: int = int((target_stats[td] as Dictionary).get("ai_state", AIState.IDLE))
+	if st == AIState.STAGGERED or st == AIState.DEAD or st == AIState.RAGDOLL_KO:
+		return
+	var gap_ms: int = now_ms - ai_last_mash_ms
+	ai_last_mash_ms = now_ms
+	if gap_ms < 0 or gap_ms > int(AI_SPAM_WINDOW * 1000.0):
+		# A fresh chain starts at one read: the 3rd mash inside 0.65 s is what
+		# reaches 1.0 and opens the glint. Only a rival that can still read may
+		# start one; a chain already in flight keeps counting its own launcher.
+		if st == AIState.LAUNCHED:
+			ai_spam_read = 0.0
+			return
+		ai_spam_read = AI_SPAM_READ_GAIN
+	else:
+		ai_spam_read = clampf(ai_spam_read + AI_SPAM_READ_GAIN, 0.0, 2.0)
+	if ai_spam_read >= 1.0:
+		_open_counter_glint()
+
+func _open_counter_glint() -> void:
+	ai_spam_read = 0.0
+	ai_counter_glint_timer = AI_COUNTER_GLINT_TIME
+	var idx: int = clampi(ai_punish_idx, 0, AI_PUNISH_KINDS.size() - 1)
+	ai_pending_punish = AI_PUNISH_KINDS[idx]
+	ai_punish_idx = (ai_punish_idx + 1) % AI_PUNISH_KINDS.size()
+	last_combat_action = "RIVAL READ!!"
+	if player == null or player.dash_vfx == null:
+		return
+	player.dash_vfx.play_sfx(DashVFX.SFX_UNBLOCKABLE_WARN)
+	player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), BOSS_TELEGRAPH_UNBLOCKABLE_COL, 1.5)
+
+# The read pays back when its 0.28 s glint ends: a riposte counter-slash, a
+# hyper-armor swing, or a shadow-step onto the player's back.
+func _resolve_counter_glint() -> void:
+	ai_counter_glint_timer = 0.0
+	var kind: String = ai_pending_punish
+	ai_pending_punish = ""
+	if kind.is_empty(): return
+	var td: Node3D = primary_rival()
+	if td == null or not is_instance_valid(td) or not target_stats.has(td): return
+	var s: Dictionary = target_stats[td]
+	if int(s.get("ai_state", AIState.IDLE)) == AIState.DEAD: return
+	match kind:
+		"DEFLECT_RIPOSTE":
+			apply_damage(td, AI_RIPOSTE_DAMAGE, 30.0, Vector3.ZERO)
+			if result_state.is_empty():
+				last_combat_action = "RIPOSTE COUNTER!!"
+		"HYPER_ARMOR_SWING":
+			apply_damage(td, AI_RIPOSTE_DAMAGE * AI_HYPER_ARMOR_DAMAGE_MULT, 20.0, Vector3.ZERO)
+			if player and result_state.is_empty():
+				var away: Vector3 = (player.global_position - td.global_position).normalized()
+				player.apply_hitstun(0.32, away * AI_HYPER_ARMOR_KNOCKBACK + Vector3(0.0, 2.2, 0.0))
+				player.trigger_hitstop(0.05, 0.6)
+				last_combat_action = "HYPER-ARMOR SWING!!"
+		"SHADOW_STEP_COUNTER":
+			if player == null: return
+			var behind: Vector3 = player.global_transform.basis.z
+			behind.y = 0.0
+			if behind.length_squared() < 0.01:
+				behind = Vector3.BACK
+			var dest: Vector3 = player.global_position + behind.normalized() * AI_SHADOW_STEP_OFFSET
+			td.global_position = Vector3(
+				clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
+				td.global_position.y,
+				clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+			)
+			if player.dash_vfx:
+				player.dash_vfx.play_sfx("vanish")
+				player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 4, Vector3.UP, 0.9)
+			var prev_kind: String = str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE))
+			s["telegraph_kind"] = BOSS_TELEGRAPH_UNBLOCKABLE
+			_resolve_enemy_strike_on_player(td, s)
+			s["telegraph_kind"] = prev_kind
+			if result_state.is_empty():
+				last_combat_action = "SHADOW STEP COUNTER!!"
+		_:
+			last_combat_action = "RIVAL READ!!"
+
+# Layer 1: a quick tap chains SIDE -> UP -> DOWN, +4 ink per hit.
+func trigger_tap_attack() -> bool:
+	if player == null or player.is_defeated: return false
+	if not tune_bool("tap_auto_combo_enabled", true): return false
+	if player.state == PlayerController.MoveState.HITSTUN: return false
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - tap_combo_last_ms > int(TAP_COMBO_IDLE * 1000.0):
+		tap_combo_step = 0
+	tap_combo_last_ms = now_ms
+	var dirs: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0)]
+	var dir: Vector2 = dirs[clampi(tap_combo_step, 0, 2)]
+	tap_combo_step = (tap_combo_step + 1) % dirs.size()
+	_grant_mana(MANA_TAP_GAIN)
+	_commit_strike(dir)
+	# Counted after the swing: the read is the rival's answer to this mash, so
+	# the NEXT mashed hit is the one that gets deflected.
+	_note_mashed_strike(now_ms)
+	return true
+
+# Layer 2: a fast swipe is UP (launcher), DOWN (overhead guard-crusher) or
+# LEFT/RIGHT (a wide cut). At >= 900 px/s during a live combo it pays a FLOW
+# CHAIN: faster recovery, +20% posture damage and +8 ink.
+func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
+	if player == null or player.is_defeated: return false
+	if not tune_bool("fast_swipe_enabled", true): return false
+	if player.state == PlayerController.MoveState.HITSTUN: return false
+	var dir: Vector2 = dir_vec.normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2(0.0, -1.0)
+	_grant_mana(MANA_SWIPE_GAIN)
+	var flow_chain: bool = swipe_speed_px_s >= FLOW_CHAIN_MIN_SPEED and combo_hits >= 1
+	if flow_chain:
+		flow_chain_timer = FLOW_CHAIN_TIME
+	_commit_strike(dir)
+	_note_mashed_strike(Time.get_ticks_msec())
+	if flow_chain:
+		_grant_mana(MANA_FLOW_CHAIN_GAIN)
+		player.swing_anim_timer = maxf(0.0, player.swing_anim_timer * FLOW_CHAIN_RECOVERY_MULT)
+		if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
+			last_combat_action = "FLOW CHAIN!"
+	return true
+
+# Layer 3: a sharp bend (>= ~100 degrees) aborts the wind-up, wipes the rival's
+# read, baits it out of a DEFLECT_RIPOSTE and lands a +30% posture strike.
+func trigger_feint_break(from_dir: Vector2, to_dir: Vector2) -> bool:
+	if player == null or player.is_defeated: return false
+	if not tune_bool("feint_break_enabled", true): return false
+	if from_dir.length_squared() < 0.01 or to_dir.length_squared() < 0.01: return false
+	var a: Vector2 = from_dir.normalized()
+	var b: Vector2 = to_dir.normalized()
+	if a.dot(b) > FEINT_BEND_DOT: return false
+	if player.state == PlayerController.MoveState.HITSTUN: return false
+	if player.state == PlayerController.MoveState.WINDUP:
+		player.state = PlayerController.MoveState.GROUND
+	player.swing_anim_timer = 0.0
+	ai_spam_read = 0.0
+	ai_last_mash_ms = -10000
+	if ai_pending_punish == "DEFLECT_RIPOSTE":
+		ai_pending_punish = ""
+		ai_counter_glint_timer = 0.0
+	feint_bonus_pending = true
+	duel_feint_breaks += 1
+	_grant_mana(MANA_FEINT_GAIN)
+	_commit_strike(b)
+	feint_bonus_pending = false
+	if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
+		last_combat_action = "FEINT BREAK!!"
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx("clash")
+		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.85, 0.25), 1.9)
+	return true
+
+func trigger_resonance_cleave() -> bool:
+	if player == null or player.is_defeated: return false
+	var td: Node3D = primary_rival()
+	if td == null or not target_stats.has(td): return false
+	if not spend_mana(RESONANCE_CLEAVE_COST): return false
+	var s: Dictionary = target_stats[td]
+	s["ai_state"] = AIState.STAGGERED
+	s["state_timer"] = 1.2
+	s["combo_left"] = 0
+	var shove: Vector3 = (td.global_position - player.global_position).normalized() * 8.0 + Vector3(0.0, 4.0, 0.0)
+	apply_damage(td, RESONANCE_CLEAVE_DAMAGE, RESONANCE_CLEAVE_POSTURE, shove, true)
+	if result_state.is_empty():
+		last_combat_action = "RESONANCE CLEAVE!!"
+	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4)
+	if player.dash_vfx and player.dash_vfx.has_method("trigger_parry_shockwave"):
+		player.dash_vfx.call("trigger_parry_shockwave", player.global_position + Vector3(0.0, 1.0, 0.0), 1.8)
+	return true
+
+func trigger_eclipse_awakening() -> bool:
+	if player == null or player.is_defeated: return false
+	if not tune_bool("eclipse_awakening_enabled", true): return false
+	if not spend_mana(ECLIPSE_AWAKENING_COST): return false
+	eclipse_awakening_timer = ECLIPSE_AWAKENING_TIME
+	if result_state.is_empty():
+		last_combat_action = "ECLIPSE AWAKENING!!"
+	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.4 + Vector3(0.0, 1.4, 0.0), -52.0, 1.6)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_BOSS_AWAKEN)
+		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 2.4)
+	return true
+
+func trigger_smart_art() -> bool:
+	if player == null or player.is_defeated: return false
+	if player.mana >= MANA_SEGMENT_3:
+		return trigger_eclipse_awakening()
+	if player.mana >= MANA_SEGMENT_2:
+		return trigger_resonance_cleave()
+	spend_mana(RESONANCE_CLEAVE_COST)
+	return false
 
 func _setup_damage_numbers() -> void:
 	dmg_numbers.clear()
@@ -462,6 +763,19 @@ func _reset_duel_metrics() -> void:
 	duel_damage_taken = 0.0
 	duel_parries_landed = 0
 	duel_stagger_finishers = 0
+	# V9 Wave 1: a fresh duel never inherits a read, a glint, a tap combo, an
+	# Eclipse window or feint-break debt.
+	ai_spam_read = 0.0
+	ai_counter_glint_timer = 0.0
+	ai_pending_punish = ""
+	ai_last_mash_ms = -10000
+	tap_combo_step = 0
+	tap_combo_last_ms = -10000
+	flow_chain_timer = 0.0
+	feint_bonus_pending = false
+	duel_feint_breaks = 0
+	mana_dry_timer = 0.0
+	eclipse_awakening_timer = 0.0
 	# V8 Task 4: a fresh duel never inherits pursuits or a live damage window.
 	duel_vanish_pursuits = 0
 	pursuit_bonus_timer = 0.0
@@ -504,7 +818,11 @@ func _phase_speed(s: Dictionary) -> float:
 # half of the cadence and turns the rival into an unreadable machine gun.
 func _boss_cadence(s: Dictionary) -> float:
 	var prof_speed: float = maxf(0.5, float(s.get("archetype_speed", 1.0)))
-	return maxf(0.35, _phase_speed(s) * prof_speed)
+	var cadence: float = _phase_speed(s) * prof_speed
+	# The Eclipse pays the player with a 1.22x rival cadence for its 8 s window.
+	if eclipse_awakening_timer > 0.0:
+		cadence *= ECLIPSE_CADENCE_MULT
+	return maxf(0.35, cadence)
 
 func _telegraph_duration(s: Dictionary) -> float:
 	var mult: float = maxf(0.5, float(s.get("archetype_telegraph", 1.0)))
@@ -957,6 +1275,20 @@ func _trigger_feint() -> void:
 
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
+	if is_ai_counter_glinting() and ai_pending_punish == "DEFLECT_RIPOSTE":
+		# The read deflects the mashed hit: zero damage to the rival, sparks and a
+		# parry shockwave, but the attack button is never taken away.
+		var stubborn: Node3D = primary_rival()
+		if stubborn != null:
+			if player.dash_vfx:
+				if player.dash_vfx.has_method("trigger_parry_shockwave"):
+					player.dash_vfx.call("trigger_parry_shockwave", player.global_position + Vector3(0.0, 1.0, 0.0), 1.2)
+				player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
+			player.trigger_hitstop(0.045, 0.4)
+			trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.6 + Vector3(0.0, 1.2, 0.0), 42.0, 0.9)
+			simulate_clash(true)
+			last_combat_action = "RIPOSTE DEFLECT!!"
+			return
 	var slot_key := "Slot_4_Right"
 	if dir.y < -0.65: slot_key = "Slot_1_Up"
 	elif dir.y > 0.65: slot_key = "Slot_2_Down"
@@ -1049,7 +1381,12 @@ func _commit_strike(dir: Vector2) -> void:
 			if pursuit_bonus_timer > 0.0:
 				dmg_out *= VANISH_PURSUIT_DAMAGE_MULT
 				pursuit_bonus_timer = 0.0
-			apply_damage(td, dmg_out, float(data.get("posture", 40.0)), fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0)
+			var posture_out: float = float(data.get("posture", 40.0))
+			if feint_bonus_pending:
+				posture_out *= FEINT_POSTURE_MULT
+			if flow_chain_timer > 0.0:
+				posture_out *= FLOW_CHAIN_POSTURE_MULT
+			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0)
 			if staggered and float(s["hp"]) > 0.0:
 				s["posture"] = 0.0
 
@@ -1285,7 +1622,7 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 		td.rotation.z = 0.0
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(35.0, 0.0, -20.0)
 
-	if ai_mode == AIMode.STATIC_BAG or not is_active_duelist:
+	if ai_mode == AIMode.STATIC_BAG or not is_active_duelist or free_roam_passive:
 		return
 
 	s["state_timer"] -= delta
@@ -1482,6 +1819,20 @@ func _physics_process(delta: float) -> void:
 	# _process made them 2.75x faster at a 165 Hz render rate than at 60 Hz.
 	if player and player.p5_camera_override: return
 	_tick_duel_metrics(delta)
+	# V9 Wave 1: the rhythm read, the counter-glint and the mana/Eclipse clocks
+	# all tick at 60 Hz, never on the render tick.
+	if ai_spam_read > 0.0:
+		ai_spam_read = maxf(0.0, ai_spam_read - AI_SPAM_READ_DECAY * delta)
+	if ai_counter_glint_timer > 0.0:
+		ai_counter_glint_timer -= delta
+		if ai_counter_glint_timer <= 0.0:
+			_resolve_counter_glint()
+	if flow_chain_timer > 0.0:
+		flow_chain_timer = maxf(0.0, flow_chain_timer - delta)
+	if mana_dry_timer > 0.0:
+		mana_dry_timer = maxf(0.0, mana_dry_timer - delta)
+	if eclipse_awakening_timer > 0.0:
+		eclipse_awakening_timer = maxf(0.0, eclipse_awakening_timer - delta)
 
 	for p in projectiles:
 		if p["timer"] > 0.0:
