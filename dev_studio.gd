@@ -107,6 +107,17 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and fp_mod and bool(fp_mod.get("p5_pause_active")):
 		_handle_p5_blade_tap((event as InputEventScreenTouch).position)
 		return
+	if event is InputEventScreenTouch:
+		var _te := event as InputEventScreenTouch
+		if _te.pressed:
+			_handle_mobile_touch_pressed(_te.position)
+		else:
+			_handle_mobile_touch_released(_te.position)
+		return
+	if event is InputEventScreenDrag:
+		var _de := event as InputEventScreenDrag
+		if _atk_touch_active:
+			_atk_touch_positions.append(_de.position)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_TAB:
 			_toggle_dev_panel()
@@ -494,6 +505,11 @@ func _cycle_quality_tier() -> void:
 	if player.dash_vfx:
 		player.dash_vfx.set_quality_tier(tier)
 		_dash_quality_applied = tier
+	if player.has_method("set_user_quality_tier"):
+		player.call("set_user_quality_tier", tier)
+	else:
+		ds.tuning["quality_user_locked"] = true
+		ds.tuning["thermal_guard_enabled"] = false
 	_rebuild_combat_feel()
 
 func _step_render_scale() -> void:
@@ -1462,6 +1478,7 @@ func _sync_boss_rush_button() -> void:
 	boss_rush_button.text = "[ ABORT RUSH ]" if boss_rush_active else "[ BOSS RUSH ]"
 
 func _process(delta: float) -> void:
+	_mana_dry_flash = maxf(0.0, _mana_dry_flash - delta)
 	if toast_timer > 0.0:
 		toast_timer = maxf(0.0, toast_timer - delta)
 		if toast_timer == 0.0:
@@ -1477,6 +1494,16 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		_sync_dash_quality()
+		if player and player.has_method("is_near_shortcut_gate"):
+			var near_var: Variant = player.call("is_near_shortcut_gate")
+			if near_var is Dictionary:
+				_gate_near = bool((near_var as Dictionary).get("near", false))
+				_gate_region = str((near_var as Dictionary).get("region", ""))
+			else:
+				_gate_near = bool(near_var)
+				_gate_region = str(player.get("current_region_name") if player.get("current_region_name") != null else "")
+		else:
+			_gate_near = false
 		queue_redraw()
 	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0):
 		queue_redraw()
@@ -1537,9 +1564,10 @@ func _seinen_hud_active() -> bool:
 
 func _sync_seinen_visibility() -> void:
 	# The debug telemetry line is the only thing that would sit under the player
-	# cluster, so it steps aside while the cinematic HUD is on.
+	# cluster, so it steps aside while the cinematic HUD is on. It must also hide
+	# while the P5 pause menu is open.
 	if telemetry:
-		telemetry.visible = not _seinen_hud_active()
+		telemetry.visible = (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 
 # V8 Task 4: which edge an off-screen rival sits behind. -1 = off-screen left /
 # behind-left, +1 = right / behind-right, 0 = on screen, no rival or no camera.
@@ -1938,6 +1966,9 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(toast_x, toast_y), Vector2(toast_w, 22.0), SEINEN_INK_BORDER)
 		draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
 
+	if _tune_bool("hud_minimap_enabled", true):
+		_draw_minimap(snap)
+
 func _draw() -> void:
 	if not player or not combat: return
 	var hud := get_hud_snapshot()
@@ -2044,6 +2075,8 @@ func _draw() -> void:
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
 		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
 
+	_draw_mobile_controls()
+	_draw_gate_prompt()
 	if fp_mod and bool(fp_mod.get("p5_pause_active")): _draw_p5_menu()
 	if combat.impact_flash_timer > 0.0:
 		draw_rect(get_viewport_rect(), Color(1, 1, 1, 0.92))
@@ -2153,6 +2186,20 @@ func _build_tab_world_map() -> void:
 
 	story_choices_box = VBoxContainer.new()
 	vb.add_child(story_choices_box)
+
+	var free_roam_btn := Button.new()
+	free_roam_btn.text = "[ FREE ROAM ]"
+	free_roam_btn.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+	free_roam_btn.focus_mode = Control.FOCUS_NONE
+	free_roam_btn.toggle_mode = true
+	free_roam_btn.button_pressed = _tune_bool("free_roam", false)
+	free_roam_btn.toggled.connect(func(on: bool):
+		if player and player.has_method("set_free_roam"):
+			player.call("set_free_roam", on)
+		if player and player.data_store:
+			player.data_store.tuning["free_roam"] = on
+	)
+	vb.add_child(free_roam_btn)
 
 	_refresh_story_ui()
 
@@ -2355,18 +2402,31 @@ func _draw_p5_menu() -> void:
 		var sel: bool = (i == si)
 		var prio: bool = bool(fp_mod.call("is_priority_blade", i))
 		# The lean stays inside the rect, so paint and tap target never diverge.
-		var bp: PackedVector2Array = PackedVector2Array([
-			Vector2(r.position.x + skew, r.position.y),
-			Vector2(r.end.x, r.position.y),
-			Vector2(r.end.x - skew, r.end.y),
-			Vector2(r.position.x, r.end.y)
-		])
+		var blade_quad: PackedVector2Array = PackedVector2Array()
+		if fp_mod.has_method("blade_quad_at"):
+			blade_quad = fp_mod.call("blade_quad_at", vp, i)
+		if blade_quad.is_empty():
+			blade_quad = PackedVector2Array([
+				Vector2(r.position.x + skew, r.position.y),
+				Vector2(r.end.x, r.position.y),
+				Vector2(r.end.x - skew, r.end.y),
+				Vector2(r.position.x, r.end.y)
+			])
 		var fill: Color = Color(0.95, 0.12, 0.16, 1.0) if sel else (Color(0.13, 0.10, 0.05, 0.97) if prio else Color(0.08, 0.08, 0.12, 0.96))
-		draw_colored_polygon(bp, fill)
+		if fp_mod.has_method("p5_blade_style"):
+			var st: Variant = fp_mod.call("p5_blade_style", sel, prio)
+			if st is StyleBoxFlat:
+				fill = (st as StyleBoxFlat).bg_color
+		draw_colored_polygon(blade_quad, fill)
 		if prio and not sel:
-			draw_polyline(PackedVector2Array([bp[0], bp[1], bp[2], bp[3], bp[0]]), Color(1.0, 0.82, 0.30, 0.85), 1.0)
+			draw_polyline(PackedVector2Array([blade_quad[0], blade_quad[1], blade_quad[2], blade_quad[3], blade_quad[0]]), Color(1.0, 0.82, 0.30, 0.85), 1.0)
 		var ty: float = r.position.y + r.size.y * 0.5 + float(f_size) * 0.36
-		draw_string(font, Vector2(r.position.x + 12.0 + skew, ty), str(items[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, Color.WHITE)
+		var blade_label: String = str(items[i])
+		if fp_mod.has_method("blade_label_text"):
+			var lt: String = str(fp_mod.call("blade_label_text", vp, i))
+			if not lt.is_empty():
+				blade_label = lt
+		draw_string(font, Vector2(r.position.x + 12.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, Color.WHITE)
 		var vt: String = _p5_value_text(i)
 		if not vt.is_empty():
 			draw_string(font, Vector2(r.position.x, ty), vt, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0, f_size, Color(1.0, 0.88, 0.45))
@@ -2376,3 +2436,292 @@ func _draw_p5_menu() -> void:
 	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 12.0:
 		var pnames: Array = fp_mod.get("POSE_NAMES")
 		draw_string(font, Vector2(12.0, vp.y - 3.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.85, 0.3, 0.9))
+
+
+func _tune_bool(key: String, default: bool = false) -> bool:
+	if player and player.data_store:
+		return player.data_store.tuning_bool(key, default)
+	return default
+
+
+var _gate_near: bool = false
+var _gate_region: String = ""
+var _mana_dry_flash: float = 0.0
+var _atk_touch_active: bool = false
+var _atk_touch_start: Vector2 = Vector2.ZERO
+var _atk_touch_start_ms: int = 0
+var _atk_touch_positions: Array[Vector2] = []
+var _dash_hold_start_ms: int = -1
+var _dash_tap_ms: int = 0
+var _lock_tap_ms: int = 0
+
+func _mobile_jump_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(vp.x - 92.0, vp.y - 176.0), Vector2(76.0, 46.0))
+
+func _mobile_atk_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(vp.x - 92.0, vp.y - 232.0), Vector2(76.0, 46.0))
+
+func _mobile_dash_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(vp.x - 92.0, vp.y - 120.0), Vector2(76.0, 46.0))
+
+func _mobile_pierce_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if not _tune_bool("ab_superdash_dedicated_btn", false):
+		return Rect2()
+	return Rect2(Vector2(vp.x - 92.0, vp.y - 70.0), Vector2(76.0, 44.0))
+
+func _mobile_lock_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if _tune_bool("ab_hud_lock_clustered", false):
+		return Rect2(Vector2(vp.x - 172.0, vp.y - 176.0), Vector2(76.0, 46.0))
+	return Rect2(Vector2(vp.x - 92.0, 10.0), Vector2(76.0, 44.0))
+
+func _mobile_art_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if _tune_bool("ab_art_split_buttons", false):
+		return Rect2()
+	return Rect2(Vector2(vp.x * 0.5 - 62.0, vp.y - 74.0), Vector2(124.0, 44.0))
+
+func _mobile_cleave_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if not _tune_bool("ab_art_split_buttons", false):
+		return Rect2()
+	return Rect2(Vector2(vp.x * 0.5 - 132.0, vp.y - 74.0), Vector2(124.0, 44.0))
+
+func _mobile_awaken_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	if not _tune_bool("ab_art_split_buttons", false):
+		return Rect2()
+	return Rect2(Vector2(vp.x * 0.5 + 8.0, vp.y - 74.0), Vector2(124.0, 44.0))
+
+func _mobile_mana_bar_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(vp.x * 0.5 - 104.0, vp.y - 118.0), Vector2(208.0, 16.0))
+
+func _mobile_gate_prompt_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(vp.x * 0.5 - 118.0, vp.y - 150.0), Vector2(236.0, 42.0))
+
+func _draw_mobile_button(r: Rect2, text: String, col: Color) -> void:
+	if r.size == Vector2.ZERO:
+		return
+	var font := ThemeDB.fallback_font
+	draw_rect(r, Color(0.05, 0.05, 0.08, 0.88))
+	draw_rect(r, col, false, 2.0)
+	draw_string(font, r.position + Vector2(8.0, r.size.y * 0.65), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, 12, col)
+
+func _draw_mobile_controls() -> void:
+	if not player:
+		return
+	var font := ThemeDB.fallback_font
+	var vp := get_viewport_rect().size
+	_draw_mobile_button(_mobile_jump_rect(), "JUMP", Color(0.96, 0.94, 0.88))
+	if _tune_bool("ab_jump_air_step", false):
+		var jr := _mobile_jump_rect()
+		draw_circle(jr.position + Vector2(jr.size.x - 10.0, 10.0), 4.0, Color(0.96, 0.94, 0.88))
+	_draw_mobile_button(_mobile_atk_rect(), "ATK", Color(0.9, 0.2, 0.25))
+	_draw_mobile_button(_mobile_dash_rect(), "DASH", Color(0.35, 0.7, 1.0))
+	var pr := _mobile_pierce_rect()
+	if pr.size != Vector2.ZERO:
+		_draw_mobile_button(pr, "PIERCE", Color(0.95, 0.35, 0.2))
+	var lr := _mobile_lock_rect()
+	var locked := false
+	if player.get("is_locked_on") != null:
+		locked = bool(player.get("is_locked_on"))
+	_draw_mobile_button(lr, "LOCK", (Color(0.9, 0.15, 0.2) if locked else Color(0.55, 0.55, 0.6)))
+	var bar := _mobile_mana_bar_rect()
+	draw_rect(bar, Color(0.05, 0.05, 0.08, 0.9))
+	var mana_ratio := 0.0
+	if player.max_mana > 0.0:
+		mana_ratio = clampf(player.mana / player.max_mana, 0.0, 1.0)
+	draw_rect(Rect2(bar.position + Vector2(2.0, 2.0), Vector2((bar.size.x - 4.0) * mana_ratio, bar.size.y - 4.0)), Color(0.9, 0.18, 0.25))
+	for thr in [0.2, 0.5, 1.0]:
+		var tx: float = bar.position.x + bar.size.x * thr
+		draw_line(Vector2(tx, bar.position.y), Vector2(tx, bar.end.y), Color(0.96, 0.94, 0.88, 0.7), 1.5)
+	if mana_ratio < 0.2 and _mana_dry_flash > 0.0:
+		draw_string(font, Vector2(bar.position.x, bar.position.y - 6.0), "MANA DRY", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1.0, 0.3, 0.3, _mana_dry_flash))
+	if _tune_bool("ab_art_split_buttons", false):
+		_draw_mobile_button(_mobile_cleave_rect(), "CLEAVE", Color(0.85, 0.18, 0.22))
+		_draw_mobile_button(_mobile_awaken_rect(), "AWAKEN", Color(0.95, 0.72, 0.2))
+	else:
+		var art_col := Color(0.4, 0.4, 0.45)
+		if mana_ratio >= 1.0:
+			art_col = Color(0.95, 0.72, 0.2)
+		elif mana_ratio >= 0.5:
+			art_col = Color(0.85, 0.18, 0.22)
+		_draw_mobile_button(_mobile_art_rect(), "ART", art_col)
+
+func _draw_gate_prompt() -> void:
+	if not _gate_near:
+		return
+	var r := _mobile_gate_prompt_rect()
+	var font := ThemeDB.fallback_font
+	draw_rect(r, Color(0.05, 0.05, 0.08, 0.92))
+	draw_rect(r, Color(1.0, 0.82, 0.24), false, 2.0)
+	var region := _gate_region
+	if region.is_empty():
+		region = "REGION"
+	draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
+
+func _draw_minimap(snap: Dictionary) -> void:
+	var vp := get_viewport_rect().size
+	var size_px := 88.0
+	var origin := Vector2(vp.x - size_px - 24.0, vp.y - size_px - 120.0)
+	var center := origin + Vector2(size_px * 0.5, size_px * 0.5)
+	var font := ThemeDB.fallback_font
+	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
+	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
+	var free_roam := false
+	if player and player.get("free_roam") != null:
+		free_roam = bool(player.get("free_roam"))
+	elif player and player.data_store:
+		free_roam = player.data_store.tuning_bool("free_roam", false)
+	var radius_m := 96.0 if free_roam else 46.0
+	var scale_px := (size_px * 0.5 - 6.0) / radius_m
+	draw_arc(center, size_px * 0.5 - 4.0, 0.0, TAU, 48, Color(0.96, 0.94, 0.88, 0.5), 1.5)
+	draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -8.0), center + Vector2(6.0, 6.0), center + Vector2(-6.0, 6.0)]), Color(0.96, 0.94, 0.88))
+	var glinting := false
+	if combat and combat.has_method("is_ai_counter_glinting"):
+		glinting = bool(combat.call("is_ai_counter_glinting"))
+	if combat:
+		for t in combat.target_stats.keys():
+			if t is Node3D:
+				var td := t as Node3D
+				var rel := td.global_position - player.global_position
+				var px := center.x + rel.x * scale_px
+				var py := center.y + rel.z * scale_px
+				if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
+					var col := Color(1.0, 0.82, 0.24) if glinting else Color(0.9, 0.15, 0.2)
+					draw_colored_polygon(PackedVector2Array([Vector2(px, py - 5.0), Vector2(px + 5.0, py), Vector2(px, py + 5.0), Vector2(px - 5.0, py)]), col)
+	if player and player.dash_vfx:
+		for pillar in player.dash_vfx.destructible_pillars:
+			if not bool(pillar.get("intact", true)):
+				continue
+			var ppos: Vector3 = pillar["pos"]
+			var rel := ppos - player.global_position
+			var px := center.x + rel.x * scale_px
+			var py := center.y + rel.z * scale_px
+			if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
+				draw_circle(Vector2(px, py), 2.0, Color(0.6, 0.6, 0.6, 0.8))
+		for gate in player.dash_vfx.shortcut_gates:
+			if gate is Dictionary:
+				var gpos: Vector3 = (gate as Dictionary).get("pos", Vector3.ZERO)
+				var rel := gpos - player.global_position
+				var px := center.x + rel.x * scale_px
+				var py := center.y + rel.z * scale_px
+				if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
+					draw_circle(Vector2(px, py), 2.5, Color(1.0, 0.82, 0.24))
+
+func _handle_mobile_touch_pressed(pos: Vector2) -> void:
+	if not player:
+		return
+	if _gate_near and _mobile_gate_prompt_rect().has_point(pos):
+		if player.has_method("confirm_shortcut_gate_travel"):
+			player.call("confirm_shortcut_gate_travel")
+		_gate_near = false
+		return
+	if _mobile_jump_rect().has_point(pos):
+		if player.has_method("request_jump"):
+			player.call("request_jump")
+		elif player.has_method("jump"):
+			player.call("jump")
+		else:
+			player.velocity.y = 8.0
+		return
+	var lr := _mobile_lock_rect()
+	if lr.has_point(pos):
+		var now := Time.get_ticks_msec()
+		if now - _lock_tap_ms < 280:
+			if player.has_method("toggle_lock_on"):
+				player.call("toggle_lock_on", true)
+		else:
+			if player.has_method("toggle_lock_on"):
+				player.call("toggle_lock_on", false)
+		_lock_tap_ms = now
+		return
+	var dr := _mobile_dash_rect()
+	if dr.has_point(pos):
+		_dash_hold_start_ms = Time.get_ticks_msec()
+		return
+	var pr := _mobile_pierce_rect()
+	if pr.size != Vector2.ZERO and pr.has_point(pos):
+		if player.has_method("trigger_superdash_pierce"):
+			player.call("trigger_superdash_pierce")
+		return
+	var cleave_r := _mobile_cleave_rect()
+	if cleave_r.size != Vector2.ZERO and cleave_r.has_point(pos):
+		if combat and combat.has_method("trigger_resonance_cleave"):
+			combat.call("trigger_resonance_cleave")
+		return
+	var awaken_r := _mobile_awaken_rect()
+	if awaken_r.size != Vector2.ZERO and awaken_r.has_point(pos):
+		if combat and combat.has_method("trigger_eclipse_awakening"):
+			combat.call("trigger_eclipse_awakening")
+		return
+	var art_r := _mobile_art_rect()
+	if art_r.size != Vector2.ZERO and art_r.has_point(pos):
+		var mana_ratio := 0.0
+		if player.max_mana > 0.0:
+			mana_ratio = player.mana / player.max_mana
+		if mana_ratio < 0.2:
+			_mana_dry_flash = 0.7
+		if combat and combat.has_method("trigger_smart_art"):
+			combat.call("trigger_smart_art")
+		return
+	var atk_r := _mobile_atk_rect()
+	if atk_r.has_point(pos):
+		_atk_touch_active = true
+		_atk_touch_start = pos
+		_atk_touch_start_ms = Time.get_ticks_msec()
+		_atk_touch_positions = [pos]
+		return
+
+func _handle_mobile_touch_released(pos: Vector2) -> void:
+	if _dash_hold_start_ms >= 0:
+		var now := Time.get_ticks_msec()
+		var held := now - _dash_hold_start_ms
+		var dedicated := _tune_bool("ab_superdash_dedicated_btn", false)
+		if not dedicated:
+			var double_tap := now - _dash_tap_ms < 260
+			if double_tap or held >= 180:
+				if player and player.has_method("trigger_superdash_pierce"):
+					player.call("trigger_superdash_pierce")
+		_dash_tap_ms = now
+		_dash_hold_start_ms = -1
+	if not _atk_touch_active:
+		return
+	_atk_touch_active = false
+	_atk_touch_positions.append(pos)
+	var duration := Time.get_ticks_msec() - _atk_touch_start_ms
+	var dist := _atk_touch_start.distance_to(pos)
+	if combat:
+		if dist < 24.0 and duration < 220:
+			if combat.has_method("trigger_tap_attack"):
+				combat.call("trigger_tap_attack")
+		else:
+			var bend := _max_bend_degrees(_atk_touch_positions)
+			if bend >= 100.0 and combat.has_method("trigger_feint_break"):
+				var seg1 := _atk_touch_positions[0]
+				var seg2 := _atk_touch_positions[_atk_touch_positions.size() - 1]
+				combat.call("trigger_feint_break", seg1, seg2)
+			elif combat.has_method("trigger_fast_swipe"):
+				var dir_vec := pos - _atk_touch_start
+				var speed := dist / maxf(0.001, float(duration) / 1000.0)
+				combat.call("trigger_fast_swipe", dir_vec, speed)
+	_atk_touch_positions.clear()
+
+func _max_bend_degrees(pts: Array[Vector2]) -> float:
+	var maxang := 0.0
+	if pts.size() < 3:
+		return maxang
+	for i in range(1, pts.size() - 1):
+		var v1 := pts[i] - pts[i - 1]
+		var v2 := pts[i + 1] - pts[i]
+		if v1.length() > 0.01 and v2.length() > 0.01:
+			var ang := rad_to_deg(v1.angle_to(v2))
+			if absf(ang) > maxang:
+				maxang = absf(ang)
+	return maxang
