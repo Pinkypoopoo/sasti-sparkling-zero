@@ -44,6 +44,10 @@ const TUNING_SPEC: Dictionary = {
 	"sfx_volume":          [0.0,  1.0,   0.05, "SFX Volume"],
 	# V7 Task 3: sustained low-FPS thermal guard floor
 	"thermal_fps_floor":   [45.0, 110.0, 5.0,  "Thermal FPS Floor"],
+	# V9 Wave 3: 12-FPS stepped pose quantization (character_body_3d animates
+	# this, not a shader) + rival habit learning (gesture_combat.gd brain).
+	"anim_stepped_12fps":         [0, 1, 1, "12-FPS Stepped Anime Pose"],
+	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -86,6 +90,8 @@ const TUNING_BOOLS: Dictionary = {
 	"vfx_water_floor": "VFX: Anime Water Floor",
 	"vfx_pillar_debris": "VFX: Pillar Debris",
 	"vfx_hitstop_shake": "VFX: Hitstop Camera Shake",
+	"anim_stepped_12fps":         "12-FPS Stepped Anime Pose (Tab 8)",
+	"ai_habit_adapt_enabled":     "Rival Habit Adaptation (Tab 8)",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -123,6 +129,8 @@ const TUNING_DEFAULTS: Dictionary = {
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
+	"anim_stepped_12fps": true,
+	"ai_habit_adapt_enabled": true,
 }
 
 # =============================================================================
