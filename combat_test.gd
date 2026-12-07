@@ -2348,6 +2348,126 @@ func _run() -> void:
 	combat.set_free_roam_passive(false)
 	player.data_store.tuning["enemy_damage"] = 55.0
 
+	# --- 38. V9 Wave 3: signature moveset, Void Finisher, Air Meteor Slam ----
+	# 38a. play_combat_clip() resolves Brave's clip or falls back cleanly.
+	combat.reset_duel()
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.free_roam_passive = false
+	var t38_rival: Node3D = combat.target_stats.keys()[0] as Node3D
+	var t38_s: Dictionary = combat.target_stats[t38_rival]
+	player.lock_target = t38_rival
+	player.is_locked_on = true
+	player.slash_anim_lock = 0.0
+	var t38_clip: String = str(player.play_combat_clip("feint_snap", "slash_side", 0.36))
+	check(t38_clip == "feint_snap" or t38_clip == "slash_side", "play_combat_clip() resolves the preferred clip or its fallback (%s)" % t38_clip)
+	check(player.slash_anim_lock >= 0.30, "... and holds its swing lock for the requested beat")
+	check(str(player.play_combat_clip("no_such_clip", "also_missing", 0.12)).is_empty(), "... returning empty when the rig owns neither clip")
+	player.slash_anim_lock = 0.0
+
+	# 38b. The dive refuses the floor and only commits from real height.
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	player.air_slam_active = false
+	player.global_position = Vector3(0.0, 2.4, 0.0)
+	for t38_i in range(40):
+		player.velocity = Vector3(0.0, -8.0, 0.0)
+		player.move_and_slide()
+	check(player.is_on_floor(), "the arena floor is under the air-slam test")
+	check(not combat.trigger_air_slam() and not bool(player.air_slam_active), "trigger_air_slam() refuses a grounded hero")
+	player.global_position = Vector3(0.0, 20.0, 0.0)
+	player.velocity = Vector3(0.0, -1.0, 0.0)
+	player.move_and_slide()
+	check(not player.is_on_floor(), "the dive starts 20 m above the arena")
+	check(combat.trigger_air_slam() and bool(player.air_slam_active), "trigger_air_slam() commits the dive from height")
+	check(player.velocity.y <= -27.0, "... driving the plunge at -28 m/s")
+	check(not combat.trigger_air_slam(), "... and never stacks a second slam onto a live dive")
+
+	# 38c. The landing clears the dive and pays the 5.5 m shockwave.
+	combat.reset_duel()
+	player.air_slam_active = true
+	player.state = PlayerController.MoveState.AIR
+	t38_rival.global_position = Vector3(3.0, 1.0, 0.0)
+	t38_s["ai_state"] = combat.AIState.IDLE
+	t38_s["state_timer"] = 1.0
+	t38_s["guard_timer"] = 1.5
+	t38_s["guard_shattered_timer"] = 0.0
+	t38_s["posture"] = 0.0
+	player.global_position = Vector3(0.0, 0.10, 0.0)
+	player.velocity = Vector3(0.0, -28.0, 0.0)
+	player.mana = 40.0
+	player.hitstop_timer = 0.0
+	var t38_hp0: float = float(t38_s["hp"])
+	var t38_slam_dmg: float = 130.0 * player.physical_strength * combat.tune("player_damage_mult", 1.0) * 1.55
+	var t38_slam_post: float = 55.0 * combat.tune("posture_damage_mult", 1.0)
+	combat._physics_process(1.0 / 60.0)
+	check(not bool(player.air_slam_active), "landing clears air_slam_active")
+	check(absf(t38_hp0 - float(t38_s["hp"]) - t38_slam_dmg) < 0.01, "the shockwave pays 1.55x the overhead's damage (%.1f)" % (t38_hp0 - float(t38_s["hp"])))
+	check(float(t38_s["posture"]) >= minf(float(t38_s["max_posture"]), t38_slam_post) - 0.01, "... plus its +55 posture bite")
+	check(float(t38_s["guard_timer"]) <= 0.0 and float(t38_s["guard_shattered_timer"]) > 0.0, "... and it shatters a live guard into the punish window")
+	check(is_equal_approx(player.mana, 52.0), "the slam refunds exactly +12 ink")
+	check(str(combat.last_combat_action) == "METEOR SLAM!!", "the landing reads METEOR SLAM!!")
+
+	# 38d. Void Odachi: the 3rd connected cut escalates into VOID FINISHER!!.
+	combat.reset_duel()
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.free_roam_passive = false
+	player.air_slam_active = false
+	player.global_position = t38_rival.global_position + Vector3(0.0, 0.0, -2.6)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	player.lock_target = t38_rival
+	player.is_locked_on = true
+	combat.player_habits.clear()
+	t38_s["ai_state"] = combat.AIState.IDLE
+	t38_s["state_timer"] = 1.0
+	t38_s["guard_timer"] = 0.0
+	t38_s["guard_shattered_timer"] = 0.0
+	t38_s["whiff_timer"] = 0.0
+	t38_s["posture"] = 0.0
+	combat.combo_hits = 1
+	combat.combo_timer = 1.4
+	combat._commit_strike(Vector2(1.0, 0.0))
+	check(str(combat.last_combat_action) != "VOID FINISHER!!", "the 2nd connected cut stays a normal cut")
+	var t38_fin_hp0: float = float(t38_s["hp"])
+	var t38_base: float = float((player.data_store.move_slots["Slot_4_Right"] as Dictionary).get("dmg", 85.0))
+	combat.combo_timer = 1.4
+	combat._commit_strike(Vector2(1.0, 0.0))
+	var t38_fin: float = t38_fin_hp0 - float(t38_s["hp"])
+	check(str(combat.last_combat_action) == "VOID FINISHER!!", "the 3rd connected cut fires VOID FINISHER!!")
+	check(t38_fin > t38_base * player.physical_strength * 1.2, "... scaling past 1.35x the base cut (%.1f > %.1f)" % [t38_fin, t38_base * player.physical_strength])
+
+	# 38e. Guard shatter opens a 1.25x punish window; the break is not doubled.
+	combat.reset_duel()
+	player.global_position = t38_rival.global_position + Vector3(0.0, 0.0, -2.6)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	t38_s["ai_state"] = combat.AIState.IDLE
+	t38_s["state_timer"] = 1.0
+	t38_s["guard_timer"] = 1.5
+	t38_s["guard_shattered_timer"] = 0.0
+	t38_s["posture"] = 0.0
+	var t38_g_hp0: float = float(t38_s["hp"])
+	combat.apply_damage(t38_rival, 100.0, 0.0, Vector3.ZERO, false, "FEINT")
+	check(float(t38_s["guard_timer"]) <= 0.0 and float(t38_s["guard_shattered_timer"]) > 0.0, "a Feint Break clears guard_timer and opens the shatter window")
+	check(is_equal_approx(t38_g_hp0 - float(t38_s["hp"]), 100.0), "... and the breaking cut itself is not double-dipped")
+	check(str(combat.last_combat_action) == "GUARD SHATTERED!!", "the break reads GUARD SHATTERED!!")
+	var t38_p_hp0: float = float(t38_s["hp"])
+	combat.apply_damage(t38_rival, 60.0, 0.0, Vector3.ZERO)
+	check(is_equal_approx(t38_p_hp0 - float(t38_s["hp"]), 75.0), "the next cut inside the window pays 1.25x")
+	combat.reset_duel()
+	player.air_slam_active = false
+	player.slash_anim_lock = 0.0
+	player.velocity = Vector3.ZERO
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	player.mana = player.max_mana
+
 	# Leave no Wave 1 state behind.
 	player.state = PlayerController.MoveState.GROUND
 	player.velocity = Vector3.ZERO
