@@ -143,6 +143,28 @@ var left_touch_current: Vector2 = Vector2.ZERO
 var left_touch_start_time: float = 0.0
 var is_left_dragging: bool = false
 
+# --- V10 integrated left-movement dash -------------------------------------
+# A quick directional flick on the left thumb (drag > 42 px released, or the
+# travel peaked within 0.20 s) fires a kinetic directional dash. Airborne the
+# same flick becomes an air-boost, so chaining across floating monoliths works
+# the way it does in OurSpace. A rapid double-flick (< 0.30 s between flicks)
+# spends 20 mana and fires the superdash pierce instead, smashing
+# destructible_pillars on contact. Both paths keep the existing tuning knobs and
+# never touch request_jump()/toggle_lock_on()/trigger_superdash_pierce() logic
+# itself (that stays the single entry point the combat tests drive).
+const LEFT_FLICK_MIN_PX: float = 42.0
+const LEFT_FLICK_MAX_PX: float = 200.0
+const LEFT_FLICK_PEAK_WINDOW: float = 0.20
+const LEFT_DOUBLE_FLICK_GAP: float = 0.30
+# A flick only fires when it is a real quick direction change, not a held drag.
+var left_flick_times: Array[float] = []
+var left_flick_peak_dist: float = 0.0
+var left_flick_peak_time: float = 0.0
+# Air-boost reuses the dash velocity so the aerial chain shares one code path;
+# the move state stays DASH so the invulnerable-style travel is consistent.
+var air_boost_active: bool = false
+var air_boost_timer: float = 0.0
+
 @onready var visual_root: Node3D = $VisualRoot
 @onready var body_mesh: MeshInstance3D = $VisualRoot/Body
 @onready var visor_mesh: MeshInstance3D = $VisualRoot/Visor
@@ -1288,9 +1310,22 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 					wmat.set_shader_parameter("rim_color", Color(1.0, 0.85, 0.45, 1.0))
 					mi.set_surface_override_material(s_idx, wmat)
 				else:
-					mi.set_surface_override_material(s_idx, _cel_material_for(mname))
-	for c in n.get_children():
-		_apply_seinen_shader_to_glb(c)
+					if "starlightcore" in mname.to_lower():
+						# Brave's new Cosmic Halo Hero face flare: an unshaded blazing
+						# warm-white-gold emissive with zero outline so the flare
+						# reads cleanly even in pitch-black shadows. Matched
+						# case-insensitively against the GLB surface name.
+						var shim := StandardMaterial3D.new()
+						shim.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
+						shim.albedo_color = Color(1.0, 0.94, 0.72)
+						shim.emission_enabled = true
+						shim.emission = Color(1.0, 0.94, 0.72)
+						shim.emission_energy_multiplier = 2.4
+						mi.set_surface_override_material(s_idx, shim)
+					else:
+						mi.set_surface_override_material(s_idx, _cel_material_for(mname))
+		for c in n.get_children():
+			_apply_seinen_shader_to_glb(c)
 	_sync_cel_materials()
 
 func play_character_anim(anim_name: String) -> void:
@@ -1441,6 +1476,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			left_touch_current = event.position
 			if left_touch_current.distance_to(left_touch_start) > 16.0:
 				is_left_dragging = true
+			left_flick_peak_dist = maxf(left_flick_peak_dist, left_touch_current.distance_to(left_touch_start))
+			if left_flick_peak_dist > 0.0 and left_flick_peak_time <= 0.0:
+				left_flick_peak_time = Time.get_ticks_msec() / 1000.0
 		elif event.index == right_look_touch_id:
 			cam_rot_y -= event.relative.x * camera_sensitivity
 			cam_rot_x = clampf(cam_rot_x - event.relative.y * camera_sensitivity, camera_pitch_min, camera_pitch_max)
@@ -1458,18 +1496,79 @@ func _unhandled_input(event: InputEvent) -> void:
 		trigger_dash(d)
 
 func _handle_left_release(pos: Vector2) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
 	var delta := pos - left_touch_start
 	var dist := delta.length()
 	var dir := delta.normalized()
-	var duration := (Time.get_ticks_msec() / 1000.0) - left_touch_start_time
+	var duration := now - left_touch_start_time
 
-	if duration <= 0.24 and dist >= 36.0:
-		var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-		var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
-		var w_dir := (cr * dir.x + cf * -dir.y).normalized()
-		trigger_dash(w_dir)
-	elif duration < 0.24 and dist < 28.0:
+	# A flick is a quick, short travel: clear the pixel floor, stay inside the
+	# quick window, and have peaked early so a held drag never fires.
+	var peaked_quick: bool = (left_flick_peak_time - left_touch_start_time) <= LEFT_FLICK_PEAK_WINDOW
+	if dist >= LEFT_FLICK_MIN_PX and duration <= 0.24 and peaked_quick and dist <= LEFT_FLICK_MAX_PX:
+		if _was_left_flick_recently(now):
+			_try_superdash_flick(now)
+		else:
+			_dash_from_flick(pos, dir)
+		return
+
+	# Preserve the original short-tap jump (under 28 px) and its sub-quarter-second
+	# window. The old 28-36 px dead zone resolved to a jump for <28 and a dash
+	# for >=36; keep a short <36 tap a jump so the flick floor above is the only
+	# place a real directional dash is produced.
+	if duration < 0.24 and dist < 36.0:
 		_trigger_jump()
+
+func _was_left_flick_recently(now: float) -> bool:
+	var recent: float = -1.0
+	for t in left_flick_times:
+		if float(t) > recent:
+			recent = float(t)
+	return recent > 0.0 and (now - recent) <= LEFT_DOUBLE_FLICK_GAP
+
+func _try_superdash_flick(now: float) -> void:
+	left_flick_times.clear()
+	if trigger_superdash_pierce():
+		return
+	# No mana / busy: the same flick still reads as a dash so the input never
+	# appears dead.
+	_dash_from_flick(Vector2.LEFT, Vector2.RIGHT)
+
+func _dash_from_flick(_pos: Vector2, dir: Vector2) -> void:
+	var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
+	var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+	var w_dir := (cr * dir.x + cf * -dir.y).normalized()
+	if w_dir.length_squared() < 0.01:
+		return
+	if not is_on_floor() and data_store and data_store.tuning_bool("ab_air_boost_enabled", true):
+		# Air-boost: airborne the flick boosts instead of walking, which is what
+		# lets the hero chain between floating monoliths. It reuses the dash
+		# velocity and state so the travel, FOV kick and VFX all behave alike.
+		if dash_cd_timer <= 0.0:
+			air_boost_active = true
+			air_boost_timer = dash_duration
+			state = MoveState.DASH
+			dash_timer = dash_duration
+			dash_cd_timer = dash_cooldown
+			dash_start_pos = global_position
+			dash_dir = w_dir
+			velocity = dash_dir * dash_speed * step_mult
+			whip_lag_timer = camera_whip_lag
+			if dash_vfx:
+				dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
+				dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
+		return
+	trigger_dash(w_dir)
+
+# Record the flick so a quick follow-up flick within the superdash window is
+# detected on the NEXT release. The first release is a plain dash.
+func _note_left_flick(now: float) -> void:
+	left_flick_times.append(now)
+	# Bound the list so it cannot grow without limit across a long session.
+	while left_flick_times.size() > 8:
+		left_flick_times.pop_front()
+	if left_flick_times.size() > 2 and (now - left_flick_times[0]) > 0.6:
+		left_flick_times.clear()
 
 func _trigger_jump() -> void:
 	if state == MoveState.HITSTUN: return

@@ -1338,9 +1338,25 @@ func _evict_oldest_burst() -> void:
 		slash_arcs[oldest].visible = false
 
 func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, scale_mult: float = 1.0) -> void:
+	if not _vfx_enabled("vfx_cel_smoke") or not smoke_enabled or fx_cap <= 0:
+		return
+	_spawn_smoke_slots(pos, count, dir, scale_mult, Color(0.949, 0.941, 1.0), Color(0.431, 0.353, 0.902))
+
+# V10: pooled Void Ink Aura wisps drifting off the hero's head/collar during
+# combat and Eclipse Awakening. Reuses the SAME cel-smoke pool (so there is no
+# extra node budget, no second CanvasLayer and no new shader), capped strictly
+# at CEL_SMOKE_POOL_SIZE and throttled by the shared fx_cap, with a dark obsidian
+# ink tint. The slot loop is shared with spawn_cel_smoke, so there are zero
+# per-frame allocations here too.
+func spawn_void_ink_wisps(pos: Vector3, count: int = 3) -> void:
 	if not _vfx_enabled("vfx_cel_smoke"):
 		return
-	if not smoke_enabled or cel_smoke_pool.is_empty() or fx_cap <= 0:
+	_spawn_smoke_slots(pos, count, Vector3.UP, 1.0, Color(0.09, 0.06, 0.16), Color(0.03, 0.02, 0.08))
+
+# Shared pooled slot acquisition: caps at min(fx_cap, pool size, MAX_ACTIVE_SMOKE),
+# reuses the ring of cel_smoke_pool entries, and never allocates per frame.
+func _spawn_smoke_slots(pos: Vector3, count: int, dir: Vector3, scale_mult: float, lit_col: Color, shadow_col: Color) -> void:
+	if cel_smoke_pool.is_empty() or fx_cap <= 0:
 		return
 	var ceiling: int = mini(fx_cap, mini(cel_smoke_pool.size(), MAX_ACTIVE_SMOKE))
 	if ceiling <= 0:
@@ -1362,6 +1378,8 @@ func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, sc
 		var p: Dictionary = cel_smoke_pool[idx]
 		var mi: MeshInstance3D = p["mi"]
 		var mat: ShaderMaterial = p["mat"]
+		mat.set_shader_parameter("lit_col", lit_col)
+		mat.set_shader_parameter("shadow_col", shadow_col)
 		var puff := base_dir * 4.0 + Vector3(randf_range(-1.0, 1.0), randf_range(0.1, 0.9), randf_range(-1.0, 1.0)) * 2.4
 		p["vel"] = puff.normalized() * randf_range(2.0, 5.2)
 		p["life"] = randf_range(0.55, 0.95)
@@ -1924,6 +1942,39 @@ func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
 		if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
 			var at: Vector2 = _screen_point(p_pos + Vector3(0.0, 2.0, 0.0))
 			comic_layer.fire(at, 0.9)
+		play_sfx("shatter")
+		count += 1
+	# Also shatter any floating monolith the world layer marks group
+	# "destructible_pillars" (the White Temple / OurSpace monoliths) that lives
+	# outside the curated dictionary: detect by XZ distance and clear it cleanly.
+	for node in get_tree().get_nodes_in_group("destructible_pillars"):
+		if count >= 48:
+			break
+		if not is_instance_valid(node):
+			continue
+		var n_pos: Vector3 = node.global_position
+		var n_flat_d: float = Vector2(world_pos.x - n_pos.x, world_pos.z - n_pos.z).length()
+		if n_flat_d > radius:
+			continue
+		var is_body: bool = node is StaticBody3D
+		var vis: Node3D = node
+		if node is MeshInstance3D:
+			vis = node
+		elif is_body:
+			var kids: Array = node.get_children()
+			if kids.size() > 0 and kids[0] is MeshInstance3D:
+				vis = kids[0]
+		if vis is Node3D:
+			vis.visible = false
+		if is_body:
+			node.set_deferred("disabled", true)
+		for cs in node.get_children():
+			if cs is CollisionShape3D:
+				cs.set_deferred("disabled", true)
+		if _vfx_enabled("vfx_pillar_debris"):
+			_burst_debris(n_pos + Vector3(0.0, 1.5, 0.0), Vector3.UP, 10)
+		if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
+			comic_layer.fire(_screen_point(n_pos + Vector3(0.0, 1.5, 0.0)), 0.9)
 		play_sfx("shatter")
 		count += 1
 	return count

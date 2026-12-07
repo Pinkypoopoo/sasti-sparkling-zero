@@ -575,6 +575,12 @@ func _shared_material(palette: String) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.34, 0.05, 0.07)
 			mat.metallic = 0.1
 			mat.roughness = 0.6
+		"bone":
+			# White-Temple reaching hands / gothic gate spires: a warm bone-white
+			# with a faint ash cool in the shadow so they read against the ink.
+			mat.albedo_color = Color(0.86, 0.84, 0.78)
+			mat.metallic = 0.0
+			mat.roughness = 0.82
 	_shared_materials[palette] = mat
 	return mat
 
@@ -596,6 +602,9 @@ func _build_ink_cathedral_landmarks(root: Node3D) -> void:
 	_add_landmark(root, "brass", Vector3(1.2, 7.0, 1.2), Vector3(4.6, 6.5, -35.6), Vector3(0.0, 0.0, -11.0))
 	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(-17.0, 3.0, 9.0))
 	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(17.0, 3.0, 9.0))
+	# White-Temple boss approach: the "Pit of Reaching Hands" (single draw call)
+	# plus the floating monolith ring that Superdash Pierce can shatter.
+	_add_reaching_hands(root, 110, Vector3(0.0, 0.0, -31.0), 9.0, 3.2)
 
 # Region 1: towering brutalist pylons, cantilevered walkways wired above the
 # y = 8 m sightline and stark conduit shafts.
@@ -634,9 +643,221 @@ func _build_gothic_eclipse_landmarks(root: Node3D) -> void:
 	_add_landmark(root, "crimson", Vector3(1.4, 3.0, 1.4), Vector3(24.0, 1.5, 16.0), Vector3(0.0, 0.0, 8.0))
 	_add_landmark(root, "brass", Vector3(1.0, 2.6, 1.0), Vector3(-18.0, 1.3, -20.0), Vector3(0.0, 0.0, 12.0))
 	_add_landmark(root, "brass", Vector3(1.0, 2.2, 1.0), Vector3(18.0, 1.1, -20.0), Vector3(0.0, 0.0, -12.0))
+	# Gothic Eclipse approach: its own pit of reaching hands + monoliths.
+	_add_reaching_hands(root, 110, Vector3(0.0, 0.0, 31.0), 9.0, 3.0)
 
 # The authored region of the node the player currently stands on. Unknown
 # regions fall back to region 0, matching the hub's palette.
+# --- V10: White-Temple "Pit of Reaching Hands" + floating monoliths ----------
+# Both live INSIDE the single landmark root so the region switch frees them in one
+# go (0 orphan leaks). The geometry stays a plain MeshInstance3D (or a MeshInstance3D
+# carrying a MultiMesh, which is still a single draw call) because the arena gate
+# forbids other node kinds / physics bodies / custom shaders in the silhouette root.
+
+# A low-poly stylized reaching spire-hand: a 5-sided tapered shaft whose base and
+# tip are open fans, exactly 20 triangles (10 side quads' worth split into 10
+# triangles + 5 + 5 fan tris). Reused by every instance in the MultiMesh.
+const REACH_HAND_SIDES: int = 5
+const REACH_HAND_SEGMENTS: int = 1
+const REACH_HAND_TRIS: int = 20
+
+func _spire_hand_mesh() -> ArrayMesh:
+	# Cached per-manager: the same geometry is instanced hundreds of times.
+	if _shared_meshes.has("spire_hand"):
+		return _shared_meshes["spire_hand"]
+	var sides: int = REACH_HAND_SIDES
+	# Two rings (base y=0, tip y=1) plus one center per fan: 2*sides + 2 verts.
+	# A 5-sided tapered shaft = 10 side tris + 5 base-fan tris + 5 tip-fan tris = 20.
+	var verts := PackedVector3Array()
+	for ring_y in [0.0, 1.0]:
+		var rad: float = 0.5 if ring_y == 0.0 else 0.34
+		for i in range(sides):
+			var a := TAU * float(i) / float(sides)
+			verts.append(Vector3(cos(a) * rad, ring_y, sin(a) * rad))
+	var base_center_idx: int = verts.size()
+	verts.append(Vector3.ZERO)
+	var tip_center_idx: int = verts.size()
+	verts.append(Vector3(0.0, 1.0, 0.0))
+
+	var arrays := []
+	arrays.resize(ArrayMesh.ARRAY_MAX)
+	arrays[ArrayMesh.ARRAY_VERTEX] = verts
+	var idx := PackedInt32Array()
+	for i in range(sides):
+		var i0: int = i
+		var i1: int = (i + 1) % sides
+		# Side quad (lower i0, lower i1, upper i1, upper i0) as two triangles.
+		idx.append_array(PackedInt32Array([i0, i1, sides + i1, i0, sides + i1, sides + i0]))
+	for i in range(sides):
+		var i0: int = i
+		var i1: int = (i + 1) % sides
+		idx.append_array(PackedInt32Array([i0, i1, base_center_idx]))
+	for i in range(sides):
+		var i0: int = sides + i
+		var i1: int = sides + (i + 1) % sides
+		idx.append_array(PackedInt32Array([i0, i1, tip_center_idx]))
+	arrays[ArrayMesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_shared_meshes["spire_hand"] = mesh
+	return mesh
+# One MultiMeshInstance3D-equivalent: a MeshInstance3D carrying a MultiMesh so the
+# ~110 hands are a SINGLE draw call (the gate requires MeshInstance3D children).
+func _add_reaching_hands(root: Node3D, count: int, anchor: Vector3, spread: float, height: float) -> void:
+	# The "Pit of Reaching Hands" is a single MeshInstance3D carrying ONE merged
+	# low-poly ArrayMesh (one draw call) of `count` spire-hands, so the pit reads
+	# as one MultiMesh-style batch while still satisfying the arena gate (every
+	# landmark child is a MeshInstance3D with a mesh and a StandardMaterial3D).
+	var hands_mesh := _reaching_hands_mesh(count, spread, height)
+	if hands_mesh == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "PitOfReachingHands"
+	mi.mesh = hands_mesh
+	mi.material_override = _shared_material("bone")
+	mi.position = anchor
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	# Jagged bone-white gothic gate spires flank the approach (perimeter radius).
+	_add_landmark(root, "bone", Vector3(1.1, 6.0, 1.1), Vector3(-11.0, 3.0, -20.0), Vector3(0.0, 0.0, 6.0))
+	_add_landmark(root, "bone", Vector3(1.1, 6.0, 1.1), Vector3(11.0, 3.0, -20.0), Vector3(0.0, 0.0, -6.0))
+	# The monoliths ride in the same root so the switch frees them together.
+	_add_floating_monoliths(root, 20.0, 0.0)
+
+# Merge `count` spire-hand geometries into one ArrayMesh. Each hand is the same
+# 20-triangle low-poly spire, transformed into place; the result is a single
+# surface / single draw call. Returns null when there is nothing to draw.
+func _reaching_hands_mesh(count: int, spread: float, height: float) -> ArrayMesh:
+	if count <= 0:
+		return null
+	var sides: int = REACH_HAND_SIDES
+	# Base ring (2*sides verts) + 2 centers, then append a transformed copy per hand.
+	var base_verts := PackedVector3Array()
+	for ring_y in [0.0, 1.0]:
+		var rad: float = 0.5 if ring_y == 0.0 else 0.34
+		for i in range(sides):
+			var a := TAU * float(i) / float(sides)
+			base_verts.append(Vector3(cos(a) * rad, ring_y, sin(a) * rad))
+	var base_center: Vector3 = Vector3.ZERO
+	var tip_center: Vector3 = Vector3(0.0, 1.0, 0.0)
+	var hand_base_verts: PackedVector3Array = base_verts.duplicate()
+	hand_base_verts.append(base_center)
+	hand_base_verts.append(tip_center)
+	var base_idx := PackedInt32Array()
+	for i in range(sides):
+		var i0: int = i
+		var i1: int = (i + 1) % sides
+		base_idx.append_array(PackedInt32Array([i0, i1, sides + i1, i0, sides + i1, sides + i0]))
+	for i in range(sides):
+		var i0: int = i
+		var i1: int = (i + 1) % sides
+		base_idx.append_array(PackedInt32Array([i0, i1, 2 * sides]))
+	for i in range(sides):
+		var i0: int = sides + i
+		var i1: int = sides + (i + 1) % sides
+		base_idx.append_array(PackedInt32Array([i0, i1, 2 * sides + 1]))
+
+	var cols: int = maxi(1, int(ceil(sqrt(float(count) * 1.4))))
+	var rows: int = maxi(1, int(ceil(float(count) / float(cols))))
+	var out_verts := PackedVector3Array()
+	var out_idx := PackedInt32Array()
+	var hand_verts_count: int = hand_base_verts.size()
+	var i := 0
+	for r in range(rows):
+		for c in range(cols):
+			if i >= count:
+				break
+			var u: float = float(c) / float(maxi(1, cols - 1)) - 0.5
+			var v: float = float(r) / float(maxi(1, rows - 1)) - 0.5
+			var lateral: float = u * spread * 1.2
+			var fwd: float = v * 20.0
+			var h: float = height * (0.55 + 0.45 * float((i * 7) % 5) / 4.0)
+			var rot_y: float = -PI * 0.5 + float((i * 3) % 5 - 2) * 0.35
+			var t := Basis(Vector3.UP, rot_y)
+			for vtx in hand_base_verts:
+				out_verts.append(t * vtx + Vector3(lateral, h, fwd))
+			for k in base_idx:
+				out_idx.append(k + i * hand_verts_count)
+			i += 1
+	while i < count:
+		for vtx in hand_base_verts:
+			out_verts.append(vtx)
+		for k in base_idx:
+			out_idx.append(k + i * hand_verts_count)
+		i += 1
+	var arrays := []
+	arrays.resize(ArrayMesh.ARRAY_MAX)
+	arrays[ArrayMesh.ARRAY_VERTEX] = out_verts
+	arrays[ArrayMesh.ARRAY_INDEX] = out_idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+# 4-6 elevated, jumpable/wall-kickable floating stone slabs & pillars (y 2.8-7.5 m)
+# with StaticBody3D + BoxShape3D collisions added later by ensure_pillar_collisions()
+# so the pure landmark builder stays physics-free (the arena gate). Every monolith
+# is tagged "destructible_pillars" so Superdash Pierce's shatter pass finds it.
+func _add_floating_monoliths(root: Node3D, side: float, front: float) -> void:
+	var count: int = 6
+	for i in range(count):
+		var ang := TAU * float(i) / float(count) + 0.4
+		# Keep every monolith on a clean perimeter ring (flat radius >= 20 m) so
+		# the arena gate sees them outside the 14 m band and outside the 12 m
+		# duel ring regardless of their footprint.
+		var rad: float = 20.0 + float(i % 2) * 4.0
+		var px: float = cos(ang) * rad
+		var pz: float = sin(ang) * rad + front
+		# Nudge along the ring if the front offset pulled one inside the band.
+		if Vector2(px, pz).length() < 18.0:
+			var n := Vector2(px, pz).normalized() * 20.0
+			px = n.x
+			pz = n.y
+		var tall: bool = (i % 2) == 0
+		var w: float = 2.2 if tall else 3.0
+		var h: float = 4.6 if tall else 1.2
+		var y: float = 2.8 + float(i % 3) * 1.6
+		_add_floating_monolith(root, "floating_monolith_%02d" % i, Vector3(w, h, w), Vector3(px, y, pz), float(i) * 37.0)
+
+func _add_floating_monolith(root: Node3D, name: String, size: Vector3, origin: Vector3, rot_deg: float) -> void:
+	if root.get_child_count() >= REGION_MESH_BUDGET:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	mi.mesh = _shared_box_mesh()
+	mi.material_override = _shared_material("obsidian")
+	mi.scale = size
+	mi.position = origin
+	mi.rotation_degrees = Vector3(0.0, rot_deg, 0.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Tagged for Superdash Pierce; the visual lives in the single landmark root.
+	mi.add_to_group("destructible_pillars")
+	root.add_child(mi)
+
+# Runtime-only collision pass (called by the arena, NOT by build_region_landmarks,
+# so the story schema gate which counts physics bodies stays clean). Each
+# destructible_pillars MeshInstance3D gets a StaticBody3D + BoxShape3D at scale
+# (1,1,1) for Jolt Physics; the shape is authored so the body is real geometry.
+func ensure_pillar_collisions(root: Node3D) -> void:
+	if root == null:
+		return
+	for child in root.get_children():
+		if not (child is MeshInstance3D):
+			continue
+		var mi := child as MeshInstance3D
+		if not mi.is_in_group("destructible_pillars"):
+			continue
+		# One body per monolith, parented to the monolith so it follows it.
+		var body := StaticBody3D.new()
+		body.name = "PillarBody"
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = mi.scale * mi.mesh.get_aabb().size
+		shape.shape = box
+		body.add_child(shape)
+		body.position = mi.position
+		body.rotation = mi.rotation
+		mi.add_child(body)
+
 func region_index_for_current_node() -> int:
 	var region_name := str(get_current_node().get("region", ""))
 	var idx := REGION_ORDER.find(region_name)

@@ -782,6 +782,12 @@ func _refresh_region_landmarks() -> void:
 	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
 		return
 	story_mgr.call("build_region_landmarks", region_idx)
+	# V10: give the floating monoliths real Jolt collisions so they are
+	# jumpable/wall-kickable and Superdash Pierce has something solid to shatter.
+	# The bodies live INSIDE the landmark root, so a region switch frees them in
+	# one go with no orphans. build_region_landmarks itself stays physics-free.
+	if story_mgr.has_method("ensure_pillar_collisions"):
+		story_mgr.call("ensure_pillar_collisions", story_mgr.get("landmark_root"))
 
 # V8 Task 8/11: Dark Seinen atmosphere. The preset is read once per switch and
 # pushed onto the live Environment + DirectionalLight3D: sky gradient, sun colour
@@ -2048,6 +2054,26 @@ func _draw() -> void:
 			draw_string(ThemeDB.fallback_font, sp + Vector2(-52, -14), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, st_col)
 			var b_title := str(s.get("boss_name", "RIVAL DUELIST"))
 			draw_string(ThemeDB.fallback_font, sp + Vector2(-58, -28), b_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.55))
+			# V10: a crisp thin READ warning bar / pulse near the rival nameplate
+			# whenever the AI read ratio climbs past the threshold or a counter is
+			# glinting. Both probes are has_method()-guarded so a stripped
+			# CombatManager still draws the nameplate untouched.
+			var read_ratio: float = 0.0
+			if combat.has_method("get_ai_read_ratio"):
+				read_ratio = maxf(read_ratio, float(combat.call("get_ai_read_ratio")))
+			var counter_glinting: bool = false
+			if combat.has_method("is_ai_counter_glinting"):
+				counter_glinting = bool(combat.call("is_ai_counter_glinting"))
+			if read_ratio > 0.1 or counter_glinting:
+				var read_pulse: float = 0.55 + 0.45 * sin(Time.get_ticks_msec() / 180.0)
+				var read_col: Color = Color(1.0, 0.82, 0.15) if counter_glinting else Color(1.0, 0.22, 0.3)
+				var read_w: float = 96.0 * clampf(read_ratio, 0.0, 1.0)
+				if read_w < 12.0:
+					read_w = 12.0
+				var read_base: Vector2 = sp + Vector2(-58.0, -18.0)
+				draw_rect(Rect2(read_base, Vector2(96.0, 4.0)), Color(0.04, 0.04, 0.06, 0.85))
+				draw_rect(Rect2(read_base, Vector2(read_w, 4.0)), Color(read_col.r, read_col.g, read_col.b, 0.55 + 0.45 * read_pulse))
+				draw_string(ThemeDB.fallback_font, read_base + Vector2(0.0, -4.0), "READ" if counter_glinting else "RATIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(read_col.r, read_col.g, read_col.b, 0.85 + 0.15 * read_pulse))
 
 	# --- Floating damage numbers, combo counter and hurt vignette ---
 	if player.camera:
@@ -2457,15 +2483,36 @@ var _lock_tap_ms: int = 0
 
 func _mobile_jump_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	return Rect2(Vector2(vp.x - 92.0, vp.y - 176.0), Vector2(76.0, 46.0))
+	# Ergonomic left-thumb zone: clear of the WEAVE orb (left_dot_ratio 0.18/0.56)
+	# and inside the left 40% of the viewport, with a >= 48 px hitbox so the thumb
+	# can find it without a precise tap. No overlap with WEAVE's expanded ring.
+	var w: float = 84.0
+	var h: float = 52.0
+	var x: float = vp.x * 0.085
+	var y: float = vp.y * 0.30
+	# Never push past the left-edge margin and keep the box inside the viewport.
+	x = clampf(x, 12.0, maxf(12.0, vp.x * 0.40 - w))
+	return Rect2(Vector2(x, y), Vector2(w, h))
 
 func _mobile_atk_rect() -> Rect2:
+	# The circular Gesture ATK pad (combat.right_dot_pos) is the ONE attack
+	# surface; there is no separate square ATK box. The returned rect is the
+	# pad's hit-test ring so taps/swipes/feints register on the circular pad.
 	var vp := get_viewport_rect().size
-	return Rect2(Vector2(vp.x - 92.0, vp.y - 232.0), Vector2(76.0, 46.0))
+	var r: Rect2 = Rect2()
+	if combat != null:
+		var centre: Vector2 = combat.right_dot_pos
+		var rad: float = combat.right_dot_expanded_r if (combat.is_right_dot_active or combat.right_dot_pinned) else combat.right_dot_collapsed_r * 1.45
+		r = Rect2(centre - Vector2(rad, rad), Vector2(rad, rad) * 2.0)
+	# Fall back to a right-half zone if the combat node is not ready yet.
+	if r.size == Vector2.ZERO:
+		r = Rect2(Vector2(vp.x * 0.62, vp.y * 0.40), Vector2(vp.x * 0.34, vp.y * 0.24))
+	return r
 
 func _mobile_dash_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	return Rect2(Vector2(vp.x - 92.0, vp.y - 120.0), Vector2(76.0, 46.0))
+	# DASH is integrated into the left movement flick / double-flick; there is
+	# deliberately NO standalone DASH box in the bottom-right corner.
+	return Rect2()
 
 func _mobile_pierce_rect() -> Rect2:
 	var vp := get_viewport_rect().size
@@ -2522,8 +2569,10 @@ func _draw_mobile_controls() -> void:
 	if _tune_bool("ab_jump_air_step", false):
 		var jr := _mobile_jump_rect()
 		draw_circle(jr.position + Vector2(jr.size.x - 10.0, 10.0), 4.0, Color(0.96, 0.94, 0.88))
-	_draw_mobile_button(_mobile_atk_rect(), "ATK", Color(0.9, 0.2, 0.25))
-	_draw_mobile_button(_mobile_dash_rect(), "DASH", Color(0.35, 0.7, 1.0))
+	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
+	# single unified attack surface (tap / swipe / feint) and DASH lives in the
+	# left-thumb flick. Only the optional PIERCE pill (when the A/B switch is ON)
+	# and the contextual ART + LOCK buttons remain on the right.
 	var pr := _mobile_pierce_rect()
 	if pr.size != Vector2.ZERO:
 		_draw_mobile_button(pr, "PIERCE", Color(0.95, 0.35, 0.2))

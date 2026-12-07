@@ -20,3 +20,8 @@ description: "Single-tap P5 pause menu, 4-tier GPU quality auto-scaler, UDP 7778
 ## PvP & Export Invariants
 - Custom Room Code + optional Password Lock runs over UDP port `7778`, throttled to `30 Hz` (`0.033s` accumulator).
 - `.github/workflows/ios_ipa.yml` MUST target Godot `4.7-stable`.
+
+## Touch Control Layout Invariants (@COOPER.SIMSON Rule)
+- **Single Gesture ATK pad (right):** One circular right-side Gesture ATK pad handles ALL attack layers — quick tap (< 24px, < 0.22s) -> `trigger_tap_attack()`, straight swipe -> `trigger_fast_swipe(dir, speed)`, sharp bend (>= 100 deg) -> `trigger_feint_break(seg1, seg2)`. NEVER spawn a duplicate square ATK button next to it.
+- **JUMP on the left half:** The dedicated JUMP button lives in the left-thumb zone (hitbox >= 48x48 px, center.x < vp.x * 0.40, beside/above the WEAVE button, no overlap with left-edge margins) and calls `player.request_jump()`. Show a small AIR pip when `ab_jump_air_step` is ON.
+- **Integrated Dash (no standalone DASH box):** Dash and Superdash Pierce fire from the left-movement flick / rapid double-flick (< 0.30 s) on the movement pad. The bottom-right corner stays clutter-free: only the circular Gesture ATK pad + contextual ART + LOCK. NEVER spawn a standalone DASH box. The optional dedicated PIERCE pill appears only when `ab_superdash_dedicated_btn` is toggled ON in Tab 8.
