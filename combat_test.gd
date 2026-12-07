@@ -765,7 +765,7 @@ func _run() -> void:
 	var t9_base_dmg: float = t9_base_hp - float(t9_s["hp"])
 	t9_s["posture"] = float(t9_s["max_posture"]) - 1.0
 	combat.apply_damage(t9_rival, 5.0, 40.0, Vector3.ZERO)
-	check(int(t9_s["ai_state"]) == combat.AIState.STAGGERED and is_equal_approx(float(t9_s["state_timer"]), GestureCombat.STAGGER_TIME), "breaking posture opens a 2 s STAGGERED window")
+	check(int(t9_s["ai_state"]) == combat.AIState.STAGGERED and is_equal_approx(float(t9_s["state_timer"]), GestureCombat.STAGGER_TIME), "breaking posture opens the tight STAGGERED window")
 	check(is_equal_approx(float(t9_s["posture"]), 0.0) and str(t9_s["telegraph_kind"]) == "NONE", "the posture break empties the bar and drops the telegraph")
 	var t9_fin_hp: float = float(t9_s["hp"])
 	combat._commit_strike(Vector2(0.0, 1.0))
@@ -2177,6 +2177,176 @@ func _run() -> void:
 	player.slash_anim_lock = 0.0
 	check(player.play_locomotion_clip("run_stride", 0.1, 1.2) and str(player.current_anim_clip) == "run_stride", "play_locomotion_clip() switches to the baked run_stride")
 	player.play_locomotion_clip("idle", 0.2)
+
+	# --- 37. V9 Wave 2: ADAPTIVE_RIVAL becomes a real anime duelist ----------
+	# 37a. Telemetry getters + threat tier scaling (stage 1/2/3 -> tier 1/2/3).
+	combat.reset_duel()
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.free_roam_passive = false
+	player.set_free_roam(false)
+	player.p5_camera_override = false
+	player.hitstop_timer = 0.0
+	player.hitstun_timer = 0.0
+	player.hp = player.max_hp
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	var t37_rival: Node3D = combat.target_stats.keys()[0] as Node3D
+	var t37_s: Dictionary = combat.target_stats[t37_rival]
+	player.lock_target = t37_rival
+	player.is_locked_on = true
+	check(combat.get_rival_combo_step() == 0, "a fresh duel opens on combo step 0")
+	check(combat.get_rival_ai_threat_tier() == 1, "a stage-1 / phase-1 rival sits on threat tier 1")
+	studio.boss_rush_stage = 2
+	combat._physics_process(1.0 / 60.0)
+	check(combat.get_rival_ai_threat_tier() == 3, "... and the stage-3 guardian escalates to tier 3")
+	studio.boss_rush_stage = 0
+	combat._physics_process(1.0 / 60.0)
+	check(combat.get_rival_ai_threat_tier() == 1, "... with the stage reset dropping the same rival back to tier 1")
+
+	# 37b. Gap-close: from 12 m the rival dashes in instead of drifting.
+	player.data_store.tuning["enemy_damage"] = 0.0
+	player.global_position = Vector3(0.0, 1.6, 0.0)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	t37_rival.global_position = Vector3(12.0, 1.0, 0.0)
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 0.0
+	t37_s["gap_cd"] = 0.0
+	t37_s["guard_timer"] = 0.0
+	t37_s["vel"] = Vector3.ZERO
+	var t37_gap0: float = player.global_position.distance_to(t37_rival.global_position)
+	combat._physics_process(1.0 / 60.0)
+	check(float(t37_s["gap_cd"]) > 0.0, "an out-of-range rival spends its gap-close dash charge")
+	for t37_i in range(120):
+		# The harness never runs the hero's own tick, so the 0.04 s hitstop it takes
+		# from a landed rival strike has to be retired by hand or the AI parks.
+		player.hitstop_timer = 0.0
+		combat._physics_process(1.0 / 60.0)
+	var t37_gap1: float = player.global_position.distance_to(t37_rival.global_position)
+	check(t37_gap0 > 11.0 and t37_gap1 < 6.0, "ADAPTIVE_RIVAL closes a 12 m gap inside 2 s of physics ticks (%.1f m -> %.1f m)" % [t37_gap0, t37_gap1])
+
+	# 37c. Active guard eats a predictable frontal cut; feint/overhead shatter it.
+	combat.reset_duel()
+	# Stand in front of a reset rival (its forward is -Z) so the guard is frontal.
+	player.global_position = t37_rival.global_position + Vector3(0.0, 0.0, -2.6)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 1.0
+	t37_s["guard_timer"] = 1.5
+	t37_s["posture"] = 0.0
+	check(combat.is_rival_guarding(), "is_rival_guarding() reports the raised blade")
+	var t37_guard_hp: float = float(t37_s["hp"])
+	combat.apply_damage(t37_rival, 100.0, 40.0, Vector3.ZERO)
+	check(is_equal_approx(t37_guard_hp - float(t37_s["hp"]), 25.0), "a guarded frontal cut pays 0.25x HP")
+	check(float(t37_s["posture"]) < 40.0, "... and only a fraction of the posture damage")
+	t37_s["guard_timer"] = 1.5
+	var t37_feint_hp: float = float(t37_s["hp"])
+	combat.apply_damage(t37_rival, 100.0, 40.0, Vector3.ZERO, false, "FEINT")
+	check(is_equal_approx(t37_feint_hp - float(t37_s["hp"]), 100.0) and not combat.is_rival_guarding(), "a Half-Swipe Feint Break shatters the guard for full damage")
+	combat.reset_duel()
+	player.global_position = t37_rival.global_position + Vector3(0.0, 0.0, -2.6)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	combat.player_habits.clear()
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 1.0
+	t37_s["guard_timer"] = 1.5
+	var t37_heavy_hp: float = float(t37_s["hp"])
+	combat._commit_strike(Vector2(0.0, 1.0))
+	check(not combat.is_rival_guarding() and t37_heavy_hp - float(t37_s["hp"]) > 60.0, "a Heavy Overhead (DOWN) shatters the guard end to end")
+
+	# 37d. Directional strings: 2-3 chained hits with an advancing combo step.
+	combat.reset_duel()
+	player.global_position = Vector3(0.0, 1.6, 0.0)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	t37_rival.global_position = Vector3(0.0, 1.0, -3.0)
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 0.0
+	t37_s["combo_left"] = 0
+	t37_s["combo_step"] = 0
+	t37_s["gap_cd"] = 0.0
+	var t37_max_step: int = 0
+	for t37_i in range(150):
+		player.hitstop_timer = 0.0
+		combat._physics_process(1.0 / 60.0)
+		t37_max_step = maxi(t37_max_step, combat.get_rival_combo_step())
+	check(t37_max_step >= 2, "ADAPTIVE_RIVAL chains a multi-hit string (combo step reached %d)" % t37_max_step)
+	check(t37_max_step <= 3, "... and never runs past a 3-hit string")
+
+	# 37e. Blind mashes are read: the 3rd inside 0.72 s opens the counter-glint.
+	combat.reset_duel()
+	combat.free_roam_passive = false
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstun_timer = 0.0
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 1.0
+	combat.ai_spam_read = 0.0
+	combat.ai_last_mash_ms = -10000
+	combat.ai_counter_glint_timer = 0.0
+	combat.ai_pending_punish = ""
+	var t37_now: int = Time.get_ticks_msec()
+	combat._note_mashed_strike(t37_now)
+	combat._note_mashed_strike(t37_now + 40)
+	check(not combat.is_ai_counter_glinting(), "two blind mashes stay under the read threshold")
+	combat._note_mashed_strike(t37_now + 80)
+	check(combat.is_ai_counter_glinting(), "the 3rd rapid mash opens the counter-glint")
+	check(combat.get_ai_read_ratio() <= 1.0, "the read never reports past full")
+	combat._physics_process(0.3)
+	check(not combat.is_ai_counter_glinting(), "... and the glint resolves into its punish instead of sticking")
+
+	# 37f. The tightened stagger window recovers crisply, never soft-locking.
+	check(GestureCombat.STAGGER_TIME <= 1.2, "the STAGGERED window is tight (%.2f s)" % GestureCombat.STAGGER_TIME)
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstun_timer = 0.0
+	t37_s["ai_state"] = combat.AIState.STAGGERED
+	t37_s["state_timer"] = GestureCombat.STAGGER_TIME
+	t37_s["posture"] = 0.0
+	t37_s["guard_timer"] = 0.0
+	for t37_i in range(80):
+		player.hitstop_timer = 0.0
+		combat._physics_process(1.0 / 60.0)
+	check(int(t37_s["ai_state"]) != combat.AIState.STAGGERED, "stagger recovery completes inside its tighter window")
+	check(int(t37_s["ai_state"]) != combat.AIState.DEAD and float(t37_s["hp"]) > 0.0, "... without leaving the rival stuck or dead")
+
+	# 37g. free_roam_passive pauses every new dash, guard and string.
+	combat.reset_duel()
+	player.global_position = Vector3(0.0, 1.6, 0.0)
+	player.state = PlayerController.MoveState.GROUND
+	player.velocity = Vector3.ZERO
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	t37_rival.global_position = Vector3(14.0, 1.0, 0.0)
+	t37_s["ai_state"] = combat.AIState.IDLE
+	t37_s["state_timer"] = 0.0
+	t37_s["gap_cd"] = 0.0
+	t37_s["guard_timer"] = 1.5
+	t37_s["vel"] = Vector3.ZERO
+	var t37_park: Vector3 = t37_rival.global_position
+	combat.set_free_roam_passive(true)
+	for t37_i in range(60):
+		player.hitstop_timer = 0.0
+		combat._physics_process(1.0 / 60.0)
+	check(t37_rival.global_position.distance_to(t37_park) < 0.05, "free_roam_passive freezes the rival instead of letting it dash")
+	check(not combat.is_rival_guarding() and int(t37_s["ai_state"]) == combat.AIState.IDLE, "... and drops its guard, string step and dash charge")
+	combat.set_free_roam_passive(false)
+	var t37_rearm: bool = false
+	for t37_i in range(30):
+		player.hitstop_timer = 0.0
+		combat._physics_process(1.0 / 60.0)
+		if int(t37_s["ai_state"]) == combat.AIState.PURSUIT or float(t37_s["gap_cd"]) > 0.0:
+			t37_rearm = true
+	check(t37_rearm, "resuming free roam hands the rival its aggression back")
+	combat.set_free_roam_passive(false)
+	player.data_store.tuning["enemy_damage"] = 55.0
 
 	# Leave no Wave 1 state behind.
 	player.state = PlayerController.MoveState.GROUND

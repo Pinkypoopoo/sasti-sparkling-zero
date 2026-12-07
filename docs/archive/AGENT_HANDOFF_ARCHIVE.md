@@ -1303,3 +1303,102 @@ NEXT: open Gothic Eclipse on a phone and confirm the ring stops flickering and t
 z-fights the floor.
 === END AI HANDOFF PACKET ===
 
+
+---
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 2: full 3-stage gauntlet, mobile thermal auto-guard
+
+Branch `Pinkypoopoo-patch-1`, based on `e307ef4` (V8 Task 1A). `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, **358 combat asserts** (+43 in §32), zero GDScript
+warnings (`--check-only` on `character_body_3d.gd` / `world_story.gd` / `dev_studio.gd` /
+`combat_test.gd` silent), zero RID/orphan leaks. `data/story_nodes.json`, `story_test.gd`,
+`flame_p5_pvp.gd` and `combat_data.gd` untouched.
+
+Audit first: `thermal_guard_enabled` / `thermal_fps_floor` already existed in `TUNING_BOOLS` /
+`TUNING_SPEC` / `TUNING_DEFAULTS` (V7 Task 3), so Tab 8 needed nothing. V8 Task 1B's
+`start/abort/toggle_boss_rush()` + `_tick_boss_rush()` were extended in place, never duplicated.
+
+`character_body_3d.gd` — step-down-only thermal guard:
+- `tick_thermal_guard(dt, measured_fps)` returns true only on the tick that stepped. Skips when the
+  checkbox is off (and clears the accumulator/status), the tree is paused, the sample is `<= 0.0`,
+  or `quality_tier <= 0` (LOW is the floor).
+- `thermal_low_accum` grows only under the floor; at or above `floor + 5.0` it is zeroed outright
+  (hysteresis), and inside the 5 FPS band it only decays, so a device parked on the floor cannot
+  ratchet itself down. `>= 4.0 s` plus `thermal_step_cooldown <= 0.0` writes the next tier into
+  `data_store.tuning` (tier + its `render_scale`), calls the existing `apply_quality_tier()`, arms a
+  `10.0 s` cooldown and raises `THERMAL GUARD: TIER -> <label>` for `3.5 s`. It never steps back up.
+- Called from `_physics_process` (skipped while the P5 camera override is on) with
+  `Engine.get_frames_per_second()`.
+- `boss_rush_live()` probe plus a guard at the top of `_tick_shortcut_gates()`: while a gauntlet is
+  live the dwell is zeroed and the status cleared before any gate lookup, so an edge gate cannot
+  tram the run into another region.
+
+`world_story.gd` — still a pure loader/writer:
+- `boss_rush_mastery` + `record_boss_rush_result(rank, elapsed)` / `get_boss_rush_mastery()`. Same
+  contracts as the region mastery: `best_rank` only moves up (S>A>B>C), `best_time` only takes a
+  faster positive time, `clears` always increments.
+- It is written as `"boss_rush"` **inside** `"story_state"`, through the same merged
+  `user://dev_profile.json` writer, so `"tuning"`, `"region_mastery"` and
+  `"story_rivals_defeated"` survive. `load_state()` round-trips it and
+  `reset_progression_flags()` clears it.
+
+`dev_studio.gd` — the gauntlet loop:
+- New ledger (`elapsed`, `damage_taken`, `parries`, `finishers`, `heals`), `boss_rush_complete`,
+  `boss_rush_rank`, `boss_rush_score`, `last_boss_rush_summary`. `start_boss_rush()` and
+  `abort_boss_rush()` both reset it, so an abort never leaks a score into the next run.
+- `_tick_boss_rush()` reads `compute_duel_rank()` **before** it touches the arena (the stage grade is
+  still live), accumulates it, and on stages 0 -> 1 and 1 -> 2 runs `_apply_region()` ->
+  `reset_duel()` -> `_heal_player_for_next_stage()` -> `_seat_boss_rush_stage()`.
+- The heal is `min(max_hp, hp_at_clear + 35% max_hp)` and is deliberately stamped **after**
+  `reset_duel()`, because that path revives to full the way a RETRY does: a gauntlet stage is not a
+  retry, so it never pays a free full heal.
+- `_seat_boss_rush_stage()` re-seats the next guardian exactly 7.0 m from the re-seated player and
+  rewrites its `home_pos`, so a later RETRY reads the same gap. `enforce_single_active_rival()` still
+  owns the count, so no duplicate rival and no new nodes.
+- `_finish_boss_rush()` stores `compute_boss_rush_rank()` (`1000 + parries*90 + finishers*140 -
+  12*elapsed - 1.2*damage`, clamped 0..1700, on the duel's own `DUEL_RANK_BANDS`), then persists it
+  through `record_boss_rush_result()`; the victory card is left standing so the completion stamp can
+  read it. A `DEFEAT` aborts the run without touching the region or the card.
+- `get_hud_snapshot()` gains `"boss_rush"` (`active`, `stage`, `total_stages`, `complete`, `rank`,
+  `score`, `best_rank`, `clears`, read live from world_story) and `"thermal_status"`.
+- `_draw_seinen_hud()` adds a crimson `[ GAUNTLET X/3 ]` plate under the player cluster (it steps
+  below the combo badge and the origin tag), a `GAUNTLET COMPLETE — RANK X` footer on the victory
+  card (the card grows 22 px so it cannot overlap the duel grade or the RETRY overlay) and a
+  bottom-centre thermal toast while `thermal_status` is non-empty. Same 10 Hz snapshot, no new nodes
+  or shaders, no `size`/`position`/`scale`/`rotation` parameter shadows.
+- Story/World tab gains `[ BOSS RUSH ]` / `[ ABORT RUSH ]` (44 px, beside `[ RESET PROGRESSION ]`)
+  driving the same `toggle_boss_rush()` as the `19 // BOSS RUSH` blade row. Still 8 tabs, still 20
+  P5 rows, `flame_p5_pvp.gd` untouched.
+
+Test coverage is §32 (43 asserts): both Tab 8 knobs and their 45-110 / 5.0 spec range; a 3 s dip only
+accrues; one window above floor + 5 FPS wipes the debt; 4 s sustained steps 2 -> 1 and raises the
+toast (`get_hud_snapshot()["thermal_status"]` included); the 10 s cooldown blocks a second step
+inside 5 s and the next one lands after it; 20 s more never goes below 0; a 0.0 FPS sample is a
+no-op; the checkbox makes it inert. On the gauntlet: the progression reset clears the record; a live
+rush freezes a 0.6 dwell to 0.0 and 20 gate ticks keep the region; stage 0 -> 1 and 1 -> 2 each roll
+the region and pay exactly `hp + 35% max_hp` with the next guardian 7 m away and still one
+registered rival; the third clear completes, grades S, and writes
+`story_state.boss_rush = {best_rank S, clears 1}` beside the 91.0 tuning sentinel and the surviving
+`region_mastery` / `story_rivals_defeated`; the pure ledger grades S / A / B / C at 0 / 250 / 400 /
+600 damage; `get_hud_snapshot()["boss_rush"]` reports complete + rank + best + clears with the
+victory card still up; a DEFEAT aborts without moving the region and an explicit abort keeps the
+persisted record. The test leaves no flags, mastery or tuning behind.
+
+Unverified: no pixels — headless never runs `_draw()`, so the GAUNTLET badge, the completion stamp
+and the thermal toast were never looked at; no real device, so the 4 s / 10 s thermal timing and the
+render-target resize cost of the tier step are unmeasured; and no real 3-stage playthrough — the loop
+is driven by KOs in-process.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 2 on e307ef4)
+DONE: step-down-only thermal auto-guard (4 s hold, +5 FPS hysteresis, 10 s cooldown, tier-0 floor,
+3.5 s toast) wired to the live physics tick and the Tab 8 knobs; gauntlet shortcut-gate suspension;
+3-stage Boss Rush with a cumulative ledger, +35% inter-stage partial heal, 7 m re-seat, S/A/B/C
+gauntlet grade persisted as `story_state.boss_rush` beside `tuning`; GAUNTLET badge, completion
+stamp and thermal toast; Story-tab BOSS RUSH button; 43 new asserts.
+OPEN: no visual run (badge/stamp/toast pixels), no on-device thermal or FPS measurement, no real
+three-stage playtest.
+NEXT: play a full gauntlet on a phone and check the badge never collides with the boss cluster, then
+watch whether the 4 s hold fires on a thermally throttled Adreno 618.
+=== END AI HANDOFF PACKET ===
