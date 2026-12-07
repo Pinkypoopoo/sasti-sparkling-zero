@@ -98,7 +98,7 @@ DONE (locked files only: `character_body_3d.gd`, `gesture_combat.gd`, `combat_te
 - Void Odachi finisher: every 3rd connected cut in an ADAPTIVE_RIVAL combo (combo_count 3/6/9) pays 1.35x damage + 18 bonus posture, `VOID FINISHER!!` and a screen slash. STATIC_BAG and every legacy single-hit number are untouched.
 - GUARD SHATTERED: FEINT / HEAVY / AIR_SLAM break a live guard and open a 0.85 s window where later cuts pay 1.25x; the breaking hit is not doubled, which keeps the §37c 100-damage assert exact. The RIVAL READ glint now also fires the rival ring.
 - §38 proof block: 22 asserts (clip resolution, ground refusal, launch speed, second-slam refusal, landing payload + posture + shatter + mana + label, 2nd-vs-3rd combo cut, shatter window and its 1.25x follow-up).
-OPEN: no on-device feel pass (dive camera/height, 0.36-0.56 s clip beats); Firefox's glint/meteor hooks are absent from this HEAD so those calls are no-ops until the VFX branch lands; Brave's 4 clips are absent, so every hook currently resolves its fallback.
+OPEN: no on-device feel pass (dive camera/height, 0.36-0.56 s clip beats); Firefox's glint/meteor hooks are absent from this HEAD so those calls are no-ops until the VFX branch lands; Brave's 13-clip pass (`6d627b3`) merged in cleanly afterwards, so the hooks now resolve `feint_snap` / `cleave_arc` / `air_slam` / `awaken_roar` on the real rig (the fallbacks stay as the merge-safe path).
 NEXT: merge the VFX + animation branches, then play a boss rush and tune `AIR_SLAM_DAMAGE_MULT`, `VOID_FINISHER_MULT` and `RIVAL_GUARD_SHATTER_TIME`.
 
 ### 2026-11-28 · Buffy (Freebuff) — V8 Task 3: Perfect Dodge (SHADOW STEP), Strike-Recovery Dash Cancel & Arena Bounds Safety
