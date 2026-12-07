@@ -10,6 +10,13 @@ Art direction (locked from the user's reference board): Dark Seinen Ink. Black
 ink silhouette, ash-grey cloth, bone-white edge, one crimson accent. Every shape
 is chosen to read as a silhouette at 60 m on a phone.
 
+V9 silhouettes:
+  * Cosmic Halo Hero  - smooth obsidian void oval, white-gold 4-point starlight
+    flare, free-floating matte-black halo, tall upturned collar over a 3-panel
+    tattered cloak, ash inner stole, curved void odachi.
+  * Gilded Veil boss  - forward-curved gilded mask, 9-spire crown, porcelain
+    lily, translucent cathedral veil, slender gilded greaves, crescent halberd.
+
 Engine contract this file must keep (see character_body_3d.gd):
   * joints named Root/Spine/Head/Arm_L/Arm_R/Veil_Back at minimum
       - Arm_R      -> _attach_hitbox_to_skeleton()
@@ -43,6 +50,9 @@ PAL = {
     "gildedfiligree":  ((0.850, 0.680, 0.240, 1.0), (0.50, 0.35, 1.00, 0.0)),
     "porcelainlily":   ((0.900, 0.880, 0.845, 1.0), (0.60, 0.80, 0.00, 0.0)),
     "cathedralveil":   ((0.820, 0.800, 0.740, 0.86), (0.70, 0.20, 0.00, 0.0)),
+    # Warm white-gold starlight: permanently lit (R = 1.0) with no ink outline
+    # (G = 0.0) so the face flare stays crisp instead of growing a black rim.
+    "starlightcore":   ((1.000, 0.920, 0.650, 1.0), (1.00, 0.00, 0.00, 0.0)),
 }
 
 # ---------------------------------------------------------------------------
@@ -120,9 +130,13 @@ def basis_from(axis):
 #  A tiny mesh accumulator. One Part == one primitive == one material.
 # ---------------------------------------------------------------------------
 class Part:
-    def __init__(self, name, mat):
+    def __init__(self, name, mat, vcol=None):
         self.name = name
         self.mat = mat
+        # Optional exact NPR rule (r, g, b, a). It bypasses the normal-driven
+        # modulation so authored accents (halo, starlight flare, ash blade edge)
+        # keep the precise channels the art direction calls for.
+        self.vcol = vcol
         self.pos = []
         self.nor = []
         self.uv = []
@@ -163,11 +177,11 @@ class Part:
 #  GREASE_PENS: each crease row is (joint_angle_fn, delta) where delta is a
 #  negative R nudge applied through the rule (delta clamped so R stays >= 0.05).
 # ---------------------------------------------------------------------------
-CREASE_R_DELTA_MIN = -0.25
+CREASE_R_DELTA_MIN = -0.20
 CREASE_R_FLOOR = 0.05
 
 
-def npr_vertex_colors(part, rule, grease_pens=None):
+def npr_vertex_colors(part, rule, grease_pens=None, exact=False):
     """Compute per-vertex 4-channel NPR vertex colors from geometry.
 
     R = cel shadow bias. Top-facing surfaces keep their authored rim-lit value;
@@ -178,6 +192,8 @@ def npr_vertex_colors(part, rule, grease_pens=None):
     A = 0.0 (masked/veiled characters stay off the SDF face path).
     """
     base_r, base_g, base_b, _base_a = rule
+    if exact:
+        return [(base_r, base_g, base_b, 0.0) for _p in part.pos]
     colors = []
     if grease_pens is None:
         grease_pens = []
@@ -307,6 +323,195 @@ def ribbon(part, pts, half_widths, thickness, wa, wb, taper_tip=True):
         part.quad(top[-1][0], top[-1][1], bot[-1][1], bot[-1][0])
 
 
+# ---------------------------------------------------------------------------
+#  V9 silhouette kit: the shapes the two character reads are built from.
+# ---------------------------------------------------------------------------
+def ellipsoid(part, center, radii, w, lon=14, lat=6):
+    """Smooth oval shell (the Cosmic Halo Hero head): pole fans + rings."""
+    cx, cy, cz = center
+    rx, ry, rz = radii
+    top = part.vert((cx, cy + ry, cz), w)
+    bot = part.vert((cx, cy - ry, cz), w)
+    rings = []
+    for j in range(1, lat):
+        phi = math.pi * j / lat
+        sr = math.sin(phi)
+        yy = cy + ry * math.cos(phi)
+        ring = []
+        for i in range(lon):
+            a = 2.0 * math.pi * i / lon
+            ring.append(part.vert((cx + rx * sr * math.cos(a), yy, cz + rz * sr * math.sin(a)), w))
+        rings.append(ring)
+    for i in range(lon):
+        n = (i + 1) % lon
+        part.tri(top, rings[0][i], rings[0][n])
+        part.tri(bot, rings[-1][n], rings[-1][i])
+    for j in range(len(rings) - 1):
+        for i in range(lon):
+            n = (i + 1) % lon
+            part.quad(rings[j][i], rings[j + 1][i], rings[j + 1][n], rings[j][n])
+
+
+def star4(part, center, arm_x, arm_y, waist, w):
+    """Four-point starlight '+' flare: two tapered diamonds crossing."""
+    cx, cy, cz = center
+    a = part.vert((cx, cy + arm_y, cz), w)
+    b = part.vert((cx + waist, cy, cz), w)
+    c = part.vert((cx, cy - arm_y, cz), w)
+    d = part.vert((cx - waist, cy, cz), w)
+    part.quad(a, b, c, d)
+    e = part.vert((cx + arm_x, cy, cz), w)
+    f = part.vert((cx, cy + waist, cz), w)
+    g = part.vert((cx - arm_x, cy, cz), w)
+    h = part.vert((cx, cy - waist, cz), w)
+    part.quad(e, h, g, f)
+
+
+def elliptical_ring(part, cy, rx_out, rz_out, rx_in, rz_in, half_thick, w, seg=20):
+    """Flat hovering halo: a thin elliptical annulus lying in the XZ plane."""
+    outer, inner = [], []
+    y0, y1 = cy - half_thick, cy + half_thick
+    for i in range(seg):
+        a = 2.0 * math.pi * i / seg
+        ca, sa = math.cos(a), math.sin(a)
+        outer.append((part.vert((rx_out * ca, y0, rz_out * sa), w),
+                      part.vert((rx_out * ca, y1, rz_out * sa), w)))
+        inner.append((part.vert((rx_in * ca, y0, rz_in * sa), w),
+                      part.vert((rx_in * ca, y1, rz_in * sa), w)))
+    for i in range(seg):
+        n = (i + 1) % seg
+        o0, o1 = outer[i], outer[n]
+        i0, i1 = inner[i], inner[n]
+        part.quad(o0[0], o0[1], o1[1], o1[0])
+        part.quad(o0[1], i0[1], i1[1], o1[1])
+        part.quad(i0[1], i0[0], i1[0], i1[1])
+        part.quad(o0[0], o1[0], i1[0], i0[0])
+
+
+def collar_shell(part, cy0, cy1, r0, r1, w, seg=16, thick=0.016, start=-142.0, end=142.0):
+    """Tall structured collar, open at the throat, flaring upward."""
+    ob, ib, ot, it = [], [], [], []
+    for i in range(seg + 1):
+        a = math.radians(start + (end - start) * i / seg)
+        sa, ca = math.sin(a), math.cos(a)
+        ob.append(part.vert((sa * (r0 + thick), cy0, ca * (r0 + thick)), w))
+        ib.append(part.vert((sa * (r0 - thick), cy0, ca * (r0 - thick)), w))
+        ot.append(part.vert((sa * (r1 + thick), cy1, ca * (r1 + thick)), w))
+        it.append(part.vert((sa * (r1 - thick), cy1, ca * (r1 - thick)), w))
+    for i in range(seg):
+        j = i + 1
+        part.quad(ob[i], ob[j], ot[j], ot[i])
+        part.quad(it[i], it[j], ib[j], ib[i])
+        part.quad(ot[i], ot[j], it[j], it[i])
+    part.quad(ob[0], ot[0], it[0], ib[0])
+    part.quad(ib[-1], it[-1], ot[-1], ob[-1])
+
+
+def spike(part, base_center, base_size, tip, w):
+    """Four-sided pyramid for the sharp shoulder trim / pointed toes."""
+    cx, cy, cz = base_center
+    hx, hz = base_size[0] * 0.5, base_size[1] * 0.5
+    b = [part.vert((cx - hx, cy, cz - hz), w), part.vert((cx + hx, cy, cz - hz), w),
+         part.vert((cx + hx, cy, cz + hz), w), part.vert((cx - hx, cy, cz + hz), w)]
+    t = part.vert(tip, w)
+    for i in range(4):
+        part.tri(b[i], b[(i + 1) % 4], t)
+    part.quad(b[3], b[2], b[1], b[0])
+
+
+def axis_disc(part, center, ry, rz, half_thick, w, seg=12):
+    """Flat elliptical disc facing along X (an odachi tsuba)."""
+    cx, cy, cz = center
+    rim = []
+    for i in range(seg):
+        a = 2.0 * math.pi * i / seg
+        ca, sa = math.cos(a), math.sin(a)
+        rim.append((part.vert((cx - half_thick, cy + ry * ca, cz + rz * sa), w),
+                    part.vert((cx + half_thick, cy + ry * ca, cz + rz * sa), w)))
+    front = part.vert((cx - half_thick, cy, cz), w)
+    back = part.vert((cx + half_thick, cy, cz), w)
+    for i in range(seg):
+        n = (i + 1) % seg
+        part.tri(front, rim[i][0], rim[n][0])
+        part.tri(back, rim[n][1], rim[i][1])
+        part.quad(rim[i][0], rim[n][0], rim[n][1], rim[i][1])
+
+
+def blade_strip(part, pts, half_heights, half_thick, w):
+    """Curved diamond-section blade: spine = +Y, cutting edge = -Y."""
+    rings = []
+    for p, hh in zip(pts, half_heights):
+        rings.append((part.vert((p[0], p[1] + hh, p[2]), w),
+                      part.vert((p[0], p[1], p[2] + half_thick), w),
+                      part.vert((p[0], p[1] - hh, p[2]), w),
+                      part.vert((p[0], p[1], p[2] - half_thick), w)))
+    for i in range(len(rings) - 1):
+        a0, a1 = rings[i], rings[i + 1]
+        for k in range(4):
+            n = (k + 1) % 4
+            part.quad(a0[k], a1[k], a1[n], a0[n])
+    c0 = part.vert(pts[0], w)
+    c1 = part.vert(pts[-1], w)
+    for k in range(4):
+        n = (k + 1) % 4
+        part.tri(c0, rings[0][n], rings[0][k])
+        part.tri(c1, rings[-1][k], rings[-1][n])
+
+
+def crescent(part, center, r_out, r_in, a0, a1, half_thick, w, seg=20):
+    """Executioner crescent: an extruded moon blade in the XY plane."""
+    rings = []
+    for i in range(seg + 1):
+        a = math.radians(a0 + (a1 - a0) * i / seg)
+        ca, sa = math.cos(a), math.sin(a)
+        ox, oy = center[0] + r_out * ca, center[1] + r_out * sa
+        ix, iy = center[0] + r_in * ca, center[1] + r_in * sa
+        rings.append((part.vert((ox, oy, center[2] - half_thick), w),
+                      part.vert((ox, oy, center[2] + half_thick), w),
+                      part.vert((ix, iy, center[2] + half_thick), w),
+                      part.vert((ix, iy, center[2] - half_thick), w)))
+    for i in range(seg):
+        a0r, a1r = rings[i], rings[i + 1]
+        for k in range(4):
+            n = (k + 1) % 4
+            part.quad(a0r[k], a1r[k], a1r[n], a0r[n])
+    part.quad(rings[0][0], rings[0][1], rings[0][2], rings[0][3])
+    part.quad(rings[-1][3], rings[-1][2], rings[-1][1], rings[-1][0])
+
+
+def curved_mask(part, y0, y1, half_w, w, rows=3, cols=4, z_front=-0.100, bulge=0.052, drop=0.026):
+    """Forward-curved ornate mask: narrow chin widening into a brow."""
+    grid = []
+    for j in range(rows + 1):
+        t = j / rows
+        yy = y0 + (y1 - y0) * t
+        hw = half_w * (0.52 + 0.62 * t)
+        row = []
+        for i in range(cols + 1):
+            u = i / cols * 2.0 - 1.0
+            zz = z_front - bulge * (1.0 - u * u) - drop * math.sin(math.pi * t)
+            row.append(part.vert((hw * u, yy, zz), w))
+        grid.append(row)
+    for j in range(rows):
+        for i in range(cols):
+            part.quad(grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+
+
+def lily(part, center, radius, w, petals=6):
+    """Porcelain lily accent: six tapered petals around a raised core."""
+    cx, cy, cz = center
+    for i in range(petals):
+        a = 2.0 * math.pi * i / petals
+        tip = part.vert((cx + radius * math.cos(a), cy + radius * math.sin(a), cz), w)
+        pl = part.vert((cx + radius * 0.34 * math.cos(a - 0.55),
+                        cy + radius * 0.34 * math.sin(a - 0.55), cz - 0.004), w)
+        pr = part.vert((cx + radius * 0.34 * math.cos(a + 0.55),
+                        cy + radius * 0.34 * math.sin(a + 0.55), cz - 0.004), w)
+        core = part.vert((cx, cy, cz + 0.006), w)
+        part.tri(core, pl, tip)
+        part.tri(core, tip, pr)
+
+
 def crease_at_angle(body_y, body_z, knee_side, foot_y, foot_z, head_y, normal):
     """Body-to-foot knee crease: strongest where the thigh mass sits above the
     knee and the shin drops away. Guards read as saturated bent plates."""
@@ -392,36 +597,18 @@ def build_body(parts, style):
 # ---------------------------------------------------------------------------
 def slot_head(style):
     if style == "HERO":
-        p = Part("Slot_HeadMask_HERO", "ObsidianCloak")
-        # Low hood with a crest swept BACK, not a wizard cone: the peak sits
-        # behind the skull so the face stays in shadow from the front.
-        tube(p, (0, 1.60, 0.015), (0, 1.83, 0.035), 0.128, 0.098, w1("Head"), w1("Head"),
-             seg=12, squash=0.95, cap0=False)
-        tube(p, (0, 1.80, 0.05), (0, 1.855, 0.235), 0.080, 0.012, w1("Head"), w1("Head"), seg=8)
-        # Ragged brim, angled down over the eyes.
-        box(p, (0.0, 1.712, -0.088), (0.200, 0.026, 0.095), w1("Head"))
-        q = Part("Slot_HeadMask_HERO_Brim", "AshVestment")
-        quad_face(q, (-0.125, 1.700, -0.140), (0.125, 1.700, -0.140),
-                  (0.095, 1.730, -0.140), (-0.095, 1.730, -0.140), w1("Head"))
-        # Split iron-slit mask: brow bar, cheek plate and chin bar with three
-        # recessed slits between them. From the over-the-shoulder camera the
-        # slits + brow bar are the only thing telling the player which way Hero
-        # faces, so they are geometry, not a texture.
-        m = Part("Slot_HeadMask_HERO_Mask", "TarnishedIron")
-        box(m, (0.0, 1.744, -0.100), (0.132, 0.022, 0.026), w1("Head"))
-        box(m, (0.0, 1.636, -0.104), (0.104, 0.034, 0.024), w1("Head"))
-        for sx in (-1.0, 1.0):
-            box(m, (sx * 0.062, 1.700, -0.102), (0.020, 0.062, 0.024), w1("Head"))
-        s = Part("Slot_HeadMask_HERO_Slit", "VoidFace")
-        for k in range(3):
-            box(s, (0.0, 1.668 + k * 0.020, -0.116), (0.098, 0.007, 0.012), w1("Head"))
-        # Standing collar: two flared plates behind the neck, the silhouette
-        # cue that survives when the camera sits directly behind the shoulder.
-        c = Part("Slot_HeadMask_HERO_Collar", "TarnishedIron")
-        for sx in (-1.0, 1.0):
-            box(c, (sx * 0.104, 1.556, 0.018), (0.146, 0.078, 0.175), w1("Chest"))
-        box(c, (0.0, 1.586, 0.088), (0.236, 0.092, 0.072), w1("Chest"))
-        return [(p.mat, p), (q.mat, q), (m.mat, m), (s.mat, s), (c.mat, c)]
+        # Cosmic Halo Hero: one smooth featureless obsidian void oval with zero
+        # outline (VoidFace R/G/B/A = 0), a white-gold four-point starlight
+        # flare across the face and a flat matte-black halo hovering free above
+        # the crown.
+        p = Part("Slot_HeadMask_HERO", "VoidFace")
+        ellipsoid(p, (0.0, 1.725, 0.004), (0.108, 0.146, 0.112), w1("Head"), lon=14, lat=6)
+        star = Part("Slot_HeadMask_HERO_Star", "StarlightCore")
+        star4(star, (0.0, 1.716, -0.120), 0.086, 0.124, 0.019, w1("Head"))
+        star4(star, (0.0, 1.716, -0.126), 0.040, 0.058, 0.030, w1("Head"))
+        halo = Part("Slot_HeadMask_HERO_Halo", "ObsidianCloak", vcol=(0.15, 0.95, 0.10, 0.0))
+        elliptical_ring(halo, 2.035, 0.265, 0.170, 0.205, 0.118, 0.011, w1("Head"), seg=20)
+        return [(p.mat, p), (star.mat, star), (halo.mat, halo)]
     p = Part("Slot_HeadMask_VEIL", "GildedFiligree")
     # Nine-spire cathedral crown: the centre spire is tallest and every pair
     # outboard steps down, so the rival's head reads as a gothic skyline at
@@ -447,27 +634,45 @@ def slot_head(style):
     for sx in (-1.0, 1.0):
         box(a, (sx * 0.090, 1.736, -0.098), (0.076, 0.020, 0.028), w1("Head"))
     box(a, (0.0, 1.764, -0.100), (0.098, 0.018, 0.026), w1("Head"))
-    return [(p.mat, p), (v.mat, v), (a.mat, a)]
+    # Forward-curved ornate mask over the void face, with raised brow bands.
+    m = Part("Slot_HeadMask_VEIL_Mask", "GildedFiligree")
+    curved_mask(m, 1.612, 1.800, 0.108, w1("Head"), rows=3, cols=4)
+    box(m, (0.0, 1.745, -0.186), (0.150, 0.020, 0.024), w1("Head"))
+    box(m, (0.0, 1.690, -0.192), (0.120, 0.014, 0.022), w1("Head"))
+    # Porcelain lily accent on the brow.
+    l = Part("Slot_HeadMask_VEIL_Lily", "PorcelainLily")
+    lily(l, (0.0, 1.845, -0.118), 0.046, w1("Head"))
+    return [(p.mat, p), (v.mat, v), (a.mat, a), (m.mat, m), (l.mat, l)]
 
 
 def slot_veil(style):
     if style == "HERO":
         p = Part("Slot_VeilCloak_HERO", "ObsidianCloak")
-        # High collar first: it frames the head in silhouette.
-        tube(p, (0, 1.46, 0.02), (0, 1.62, 0.06), 0.155, 0.195, w1("Chest"), w1("Chest"),
-             seg=12, squash=0.80, cap0=False, cap1=False)
-        # Six ragged panels, alternating length, so the hem is torn not cut.
-        panels = [
-            ("Veil_Back", [(0.00, 1.50, 0.13), (0.02, 1.10, 0.17), (0.03, 0.62, 0.20), (0.02, 0.26, 0.22), (0.04, 0.12, 0.24)], 0.20),
-            ("Veil_Back", [(-0.13, 1.48, 0.12), (-0.17, 1.06, 0.15), (-0.20, 0.56, 0.18), (-0.19, 0.36, 0.20), (-0.22, 0.14, 0.22)], 0.10),
-            ("Veil_Back", [(0.14, 1.48, 0.11), (0.18, 1.02, 0.14), (0.21, 0.50, 0.17), (0.20, 0.30, 0.19), (0.23, 0.10, 0.21)], 0.10),
-            ("Veil_L", [(0.17, 1.46, 0.06), (0.24, 1.04, 0.08), (0.27, 0.60, 0.09), (0.25, 0.42, 0.10), (0.28, 0.20, 0.12)], 0.12),
-            ("Veil_R", [(-0.17, 1.46, 0.06), (-0.24, 1.04, 0.08), (-0.27, 0.58, 0.09), (-0.25, 0.46, 0.10), (-0.28, 0.22, 0.12)], 0.12),
-        ]
-        for j, pts, hw in panels:
-            widths = [hw, hw * 1.25, hw * 1.45, hw * 1.30, hw * 0.90]
-            ribbon(p, pts, widths, 0.020, "Chest", j)
-        return [(p.mat, p)]
+        # Tall structured upturned collar, open at the throat so the mask and
+        # the starlight flare stay readable from the front.
+        collar_shell(p, 1.452, 1.745, 0.205, 0.258, w1("Chest"), seg=16, thick=0.016)
+        # Wide centre back cape (Veil_Back) in three ragged strips, then two
+        # ragged side mantles on Veil_L / Veil_R kept behind the arms so the
+        # limb silhouette never gets swallowed by the cloak.
+        ribbon(p, [(0.00, 1.52, 0.15), (0.02, 1.06, 0.20), (0.03, 0.56, 0.23), (0.01, 0.05, 0.26)],
+               [0.26, 0.31, 0.29, 0.16], 0.020, "Chest", "Veil_Back")
+        ribbon(p, [(-0.21, 1.50, 0.14), (-0.25, 1.04, 0.19), (-0.27, 0.60, 0.22), (-0.28, 0.18, 0.24)],
+               [0.13, 0.16, 0.15, 0.07], 0.018, "Chest", "Veil_Back")
+        ribbon(p, [(0.21, 1.50, 0.14), (0.26, 1.05, 0.19), (0.28, 0.54, 0.22), (0.29, 0.13, 0.24)],
+               [0.12, 0.15, 0.14, 0.06], 0.018, "Chest", "Veil_Back")
+        ribbon(p, [(0.22, 1.47, 0.09), (0.31, 1.04, 0.12), (0.35, 0.60, 0.15), (0.34, 0.24, 0.17)],
+               [0.10, 0.13, 0.12, 0.05], 0.016, "Chest", "Veil_L")
+        ribbon(p, [(0.30, 1.40, 0.11), (0.36, 1.02, 0.14), (0.38, 0.66, 0.16), (0.40, 0.36, 0.18)],
+               [0.07, 0.09, 0.08, 0.04], 0.014, "Chest", "Veil_L")
+        ribbon(p, [(-0.22, 1.47, 0.09), (-0.31, 1.04, 0.12), (-0.35, 0.58, 0.15), (-0.34, 0.21, 0.17)],
+               [0.10, 0.13, 0.12, 0.05], 0.016, "Chest", "Veil_R")
+        ribbon(p, [(-0.30, 1.40, 0.11), (-0.36, 1.02, 0.14), (-0.38, 0.64, 0.16), (-0.40, 0.33, 0.18)],
+               [0.07, 0.09, 0.08, 0.04], 0.014, "Chest", "Veil_R")
+        # Subtle tarnished-brass throat clasp holding the collar closed.
+        clasp = Part("Slot_VeilCloak_HERO_Clasp", "GildedFiligree")
+        box(clasp, (0.0, 1.500, -0.170), (0.074, 0.042, 0.030), w1("Chest"))
+        box(clasp, (0.0, 1.545, -0.152), (0.034, 0.048, 0.024), w1("Chest"))
+        return [(p.mat, p), (clasp.mat, clasp)]
     p = Part("Slot_VeilCloak_VEIL", "CathedralVeil")
     # Long cathedral veil: three broad translucent panels.
     ribbon(p, [(0.00, 1.52, 0.14), (0.00, 1.10, 0.19), (0.00, 0.66, 0.22), (0.00, 0.08, 0.24)],
@@ -479,29 +684,36 @@ def slot_veil(style):
     return [(p.mat, p)]
 
 
-def q_crimson_sash() -> Part:
-    """The one saturated accent on the whole character: a crimson obi."""
-    p = Part("Slot_UpperGarb_HERO_Sash", "CrimsonEye")
-    box(p, (0.0, 1.02, -0.120), (0.215, 0.055, 0.030), w1("Hips"))
-    box(p, (0.0, 1.02, 0.120), (0.215, 0.055, 0.030), w1("Hips"))
-    return p
-
-
 def slot_upper(style):
     if style == "HERO":
-        p = Part("Slot_UpperGarb_HERO", "AshVestment")
-        # Two narrow chest straps, not a sandwich board.
-        for y in (1.32, 1.24):
-            box(p, (0.0, y, -0.118), (0.235, 0.020, 0.018), w1("Chest"))
-        # Asymmetric pauldron (read as a hand-me-down plate).
-        box(p, (0.235, 1.495, 0.0), (0.15, 0.09, 0.19), w1("Arm_L"))
-        e = Part("Slot_UpperGarb_HERO_Coat", "ObsidianCloak")
+        # Fitted dark layered combat surcoat: two overlapping shells.
+        p = Part("Slot_UpperGarb_HERO", "ObsidianCloak")
+        tube(p, (0.0, 1.44, 0.010), (0.0, 1.04, 0.015), 0.205, 0.176,
+             w1("Chest"), w1("Hips"), seg=12, squash=0.70, cap0=False, cap1=False)
+        tube(p, (0.0, 1.53, 0.005), (0.0, 1.31, 0.010), 0.148, 0.216,
+             w1("Chest"), w1("Chest"), seg=12, squash=0.68, cap0=False, cap1=False)
+        # Sharp anime shoulder trim.
+        trim = Part("Slot_UpperGarb_HERO_Trim", "TarnishedIron")
         for sx in (-1.0, 1.0):
-            ribbon(e, [(sx * 0.105, 1.46, -0.108), (sx * 0.115, 1.06, -0.128),
-                       (sx * 0.125, 0.70, -0.138), (sx * 0.115, 0.40, -0.144)],
-                   [0.055, 0.062, 0.058, 0.048], 0.012, "Chest", "Hips")
-        q = q_crimson_sash()
-        return [(p.mat, p), (q.mat, q), (e.mat, e)]
+            spike(trim, (sx * 0.215, 1.500, 0.0), (0.120, 0.080), (sx * 0.410, 1.585, 0.010), w1("Chest"))
+            spike(trim, (sx * 0.175, 1.555, 0.040), (0.090, 0.055), (sx * 0.300, 1.735, 0.055), w1("Chest"))
+        # Stark ash-white vertical inner chest stole: the high-contrast read.
+        stole = Part("Slot_UpperGarb_HERO_Stole", "AshVestment")
+        quad_face(stole, (-0.050, 1.500, -0.158), (0.050, 1.500, -0.158),
+                  (0.043, 1.270, -0.166), (-0.043, 1.270, -0.166), w1("Chest"))
+        quad_face(stole, (-0.043, 1.270, -0.166), (0.043, 1.270, -0.166),
+                  (0.036, 1.070, -0.172), (-0.036, 1.070, -0.172), w2("Chest", "Hips", 0.7))
+        # Wrapped forearm bindings + gauntlets on Arm/Elbow/Hand, both sides.
+        binds = Part("Slot_UpperGarb_HERO_Bindings", "TarnishedIron")
+        for sx, elb, hand in ((1.0, "Elbow_L", "Hand_L"), (-1.0, "Elbow_R", "Hand_R")):
+            tube(binds, (sx * 0.470, 1.48, 0.0), (sx * 0.545, 1.48, 0.0), 0.070, 0.068,
+                 w1(elb), w1(elb), seg=8, cap0=False, cap1=False)
+            tube(binds, (sx * 0.575, 1.48, 0.0), (sx * 0.650, 1.48, 0.0), 0.065, 0.058,
+                 w1(elb), w2(elb, hand, 0.4), seg=8, cap0=False, cap1=False)
+            tube(binds, (sx * 0.700, 1.48, 0.0), (sx * 0.782, 1.48, 0.0), 0.056, 0.050,
+                 w2(elb, hand, 0.6), w1(hand), seg=8, cap0=False, cap1=False)
+            box(binds, (sx * 0.845, 1.48, 0.0), (0.100, 0.116, 0.094), w1(hand))
+        return [(p.mat, p), (trim.mat, trim), (stole.mat, stole), (binds.mat, binds)]
     p = Part("Slot_UpperGarb_VEIL", "GildedFiligree")
     box(p, (0.0, 1.26, -0.10), (0.30, 0.34, 0.05), w1("Chest"))
     box(p, (-0.26, 1.50, 0.0), (0.24, 0.14, 0.28), w1("Arm_R"))
@@ -512,52 +724,90 @@ def slot_upper(style):
 def slot_lower(style):
     if style == "HERO":
         p = Part("Slot_LowerSkirt_HERO", "ObsidianCloak")
-        # Short hakama: hem above the knee so the wrapped shins read as legs.
-        for side, sx, hip, knee in (("L", 1.0, "Hip_L", "Knee_L"), ("R", -1.0, "Hip_R", "Knee_R")):
-            tube(p, (sx * 0.11, 0.98, 0.0), (sx * 0.155, 0.60, 0.01), 0.140, 0.195,
-                 w1(hip), w1(knee), seg=10, cap0=False, cap1=False)
-        return [(p.mat, p)]
+        # Structured dark waist obi with a front knot.
+        tube(p, (0.0, 0.980, 0.0), (0.0, 1.070, 0.0), 0.184, 0.188,
+             w1("Hips"), w1("Hips"), seg=12, squash=0.66, cap0=False, cap1=False)
+        box(p, (0.0, 1.020, -0.132), (0.155, 0.080, 0.045), w1("Hips"))
+        # Split hanging waist panels, gapped at the centre so the dark combat
+        # thighs stay visibly articulated.
+        for sx, hip in ((1.0, "Hip_L"), (-1.0, "Hip_R")):
+            ribbon(p, [(sx * 0.080, 1.000, -0.134), (sx * 0.098, 0.870, -0.144), (sx * 0.110, 0.735, -0.150)],
+                   [0.062, 0.070, 0.050], 0.014, "Hips", hip)
+            ribbon(p, [(sx * 0.105, 0.995, 0.130), (sx * 0.125, 0.850, 0.140), (sx * 0.142, 0.700, 0.148)],
+                   [0.072, 0.078, 0.055], 0.014, "Hips", hip)
+        # Wrapped shin greaves riding the Knee bones.
+        greaves = Part("Slot_LowerSkirt_HERO_Greaves", "TarnishedIron")
+        for sx, knee, foot in ((1.0, "Knee_L", "Foot_L"), (-1.0, "Knee_R", "Foot_R")):
+            for k in range(3):
+                y0 = 0.430 - k * 0.098
+                r0 = 0.080 - k * 0.005
+                tube(greaves, (sx * 0.130, y0, 0.0), (sx * 0.130, y0 - 0.082, 0.0), r0, r0 - 0.006,
+                     w1(knee), w2(knee, foot, 0.55), seg=8, cap0=False, cap1=False)
+        # Sleek gothic-armoured dark boots, soles planted on y = 0.0.
+        boots = Part("Slot_LowerSkirt_HERO_Boots", "ObsidianCloak")
+        for sx, foot in ((1.0, "Foot_L"), (-1.0, "Foot_R")):
+            tube(boots, (sx * 0.130, 0.220, 0.0), (sx * 0.130, 0.080, -0.012), 0.084, 0.072,
+                 w1(foot), w1(foot), seg=10, squash=0.90, cap0=False, cap1=False)
+            box(boots, (sx * 0.130, 0.0575, -0.040), (0.172, 0.115, 0.322), w1(foot))
+            spike(boots, (sx * 0.130, 0.042, -0.198), (0.104, 0.072), (sx * 0.130, 0.010, -0.322), w1(foot))
+        return [(p.mat, p), (greaves.mat, greaves), (boots.mat, boots)]
     p = Part("Slot_LowerSkirt_VEIL", "PorcelainLily")
     for side, sx, hip, knee in (("L", 1.0, "Hip_L", "Knee_L"), ("R", -1.0, "Hip_R", "Knee_R")):
         tube(p, (sx * 0.11, 0.98, 0.0), (sx * 0.17, 0.40, 0.01), 0.150, 0.230,
              w1(hip), w1(knee), seg=12, cap0=False, cap1=False)
-    return [(p.mat, p)]
+    # Tall slender gilded greaves.
+    g = Part("Slot_LowerSkirt_VEIL_Greaves", "GildedFiligree")
+    for sx, knee, foot in ((1.0, "Knee_L", "Foot_L"), (-1.0, "Knee_R", "Foot_R")):
+        for k in range(3):
+            y0 = 0.500 - k * 0.092
+            r0 = 0.082 - k * 0.004
+            tube(g, (sx * 0.130, y0, 0.0), (sx * 0.130, y0 - 0.086, 0.0), r0, r0 - 0.005,
+                 w1(knee), w2(knee, foot, 0.6), seg=8, cap0=False, cap1=False)
+    # Pointed porcelain sabatons, soles planted on y = 0.0.
+    s = Part("Slot_LowerSkirt_VEIL_Sabatons", "PorcelainLily")
+    for sx, foot in ((1.0, "Foot_L"), (-1.0, "Foot_R")):
+        box(s, (sx * 0.130, 0.059, -0.045), (0.168, 0.118, 0.336), w1(foot))
+        spike(s, (sx * 0.130, 0.080, -0.205), (0.100, 0.060), (sx * 0.130, 0.030, -0.400), w1(foot))
+    return [(p.mat, p), (g.mat, g), (s.mat, s)]
 
 
 def slot_weapon(style):
     if style == "HERO":
-        iron = Part("Slot_Weapon_HERO", "TarnishedIron")
-        box(iron, (-0.90, 1.48, 0.0), (0.20, 0.042, 0.042), w1("Hand_R"))      # grip wrap
-        box(iron, (-0.772, 1.48, 0.0), (0.058, 0.072, 0.072), w1("Hand_R"))    # pommel
-        box(iron, (-1.012, 1.552, 0.0), (0.078, 0.108, 0.032), w1("Hand_R"))
-        box(iron, (-1.012, 1.408, 0.0), (0.078, 0.108, 0.032), w1("Hand_R"))
-        box(iron, (-1.030, 1.480, 0.0), (0.050, 0.150, 0.062), w1("Hand_R"))   # collar
-        quill = Part("Slot_Weapon_HERO_Quillon", "GildedFiligree")
-        box(quill, (-1.020, 1.624, 0.0), (0.042, 0.052, 0.026), w1("Hand_R"))
-        box(quill, (-1.020, 1.336, 0.0), (0.042, 0.052, 0.026), w1("Hand_R"))
-        blade = Part("Slot_Weapon_HERO_Blade", "AshVestment")
-        tube(blade, (-1.05, 1.48, 0.0), (-1.70, 1.48, 0.0), 0.062, 0.030,
-             w1("Hand_R"), w1("Hand_R"), seg=6, squash=0.24)
-        box(blade, (-1.375, 1.48, 0.0), (0.300, 0.016, 0.021), w1("Hand_R"))
-        tip = Part("Slot_Weapon_HERO_Tip", "TarnishedIron")
-        box(tip, (-1.742, 1.48, 0.0), (0.104, 0.046, 0.015), w1("Hand_R"))
-        notch = Part("Slot_Weapon_HERO_Notch", "ObsidianCloak")
-        box(notch, (-1.292, 1.508, 0.0), (0.054, 0.030, 0.023), w1("Hand_R"))
-        box(notch, (-1.512, 1.508, 0.0), (0.038, 0.024, 0.023), w1("Hand_R"))
-        return [(iron.mat, iron), (quill.mat, quill), (blade.mat, blade),
-                (tip.mat, tip), (notch.mat, notch)]
+        # Dark Seinen Void Odachi: oversized slender curved matte blade, a
+        # tarnished-brass guard and a stark pale ash edge that keeps a metallic
+        # specular mask (B = 0.95).
+        grip = Part("Slot_Weapon_HERO", "TarnishedIron")
+        tube(grip, (-0.790, 1.480, 0.0), (-1.020, 1.480, 0.0), 0.031, 0.026,
+             w1("Hand_R"), w1("Hand_R"), seg=8)
+        box(grip, (-0.778, 1.480, 0.0), (0.052, 0.060, 0.060), w1("Hand_R"))
+        guard = Part("Slot_Weapon_HERO_Guard", "GildedFiligree")
+        axis_disc(guard, (-1.032, 1.480, 0.0), 0.118, 0.076, 0.014, w1("Hand_R"), seg=14)
+        body = Part("Slot_Weapon_HERO_Blade", "ObsidianCloak")
+        pts, hhs = [], []
+        for i in range(11):
+            t = i / 10.0
+            pts.append((-1.045 - 0.985 * t, 1.480 + 0.155 * t * t, 0.0))
+            hhs.append(0.052 * (1.0 - t) ** 0.6 + 0.004)
+        blade_strip(body, pts, hhs, 0.015, w1("Hand_R"))
+        # Pale ash edge highlight: B = 0.95 keeps the metallic spec mask live.
+        edge = Part("Slot_Weapon_HERO_Edge", "AshVestment", vcol=(0.62, 0.85, 0.95, 0.0))
+        epts, ehhs = [], []
+        for i in range(11):
+            t = i / 10.0
+            eh = 0.013 * (1.0 - t) ** 0.5 + 0.002
+            ehhs.append(eh)
+            epts.append((-1.045 - 0.985 * t, 1.480 + 0.155 * t * t - hhs[i] + eh - 0.001, 0.0))
+        blade_strip(edge, epts, ehhs, 0.017, w1("Hand_R"))
+        return [(grip.mat, grip), (guard.mat, guard), (body.mat, body), (edge.mat, edge)]
     iron = Part("Slot_Weapon_VEIL", "TarnishedIron")
-    box(iron, (-0.90, 1.48, 0.0), (0.28, 0.050, 0.050), w1("Hand_R"))          # grip wrap
-    box(iron, (-1.28, 1.48, 0.0), (0.52, 0.042, 0.042), w1("Hand_R"))          # haft
-    box(iron, (-0.678, 1.48, 0.0), (0.062, 0.086, 0.086), w1("Hand_R"))        # butt cap
-    box(iron, (-1.055, 1.480, 0.0), (0.052, 0.184, 0.132), w1("Hand_R"))       # socket
+    box(iron, (-0.90, 1.48, 0.0), (0.30, 0.052, 0.052), w1("Hand_R"))          # grip wrap
+    box(iron, (-1.30, 1.48, 0.0), (0.56, 0.044, 0.044), w1("Hand_R"))          # haft
+    box(iron, (-0.672, 1.48, 0.0), (0.060, 0.090, 0.090), w1("Hand_R"))        # butt cap
+    box(iron, (-1.700, 1.480, 0.0), (0.090, 0.180, 0.130), w1("Hand_R"))       # socket
+    # Executioner crescent: a wide gilded moon blade on the haft.
     head = Part("Slot_Weapon_VEIL_Head", "GildedFiligree")
-    box(head, (-1.588, 1.618, 0.0), (0.150, 0.190, 0.033), w1("Hand_R"))
-    box(head, (-1.640, 1.480, 0.0), (0.132, 0.300, 0.033), w1("Hand_R"))
-    box(head, (-1.588, 1.342, 0.0), (0.150, 0.190, 0.033), w1("Hand_R"))
-    box(head, (-1.612, 1.762, 0.0), (0.048, 0.208, 0.031), w1("Hand_R"))
-    box(head, (-1.560, 1.982, 0.0), (0.036, 0.108, 0.027), w1("Hand_R"))
-    box(head, (-1.700, 1.506, 0.0), (0.220, 0.052, 0.027), w1("Hand_R"))
+    crescent(head, (-1.520, 1.480, 0.0), 0.340, 0.245, 70.0, 290.0, 0.026, w1("Hand_R"), seg=20)
+    spike(head, (-1.520, 1.800, 0.0), (0.042, 0.028), (-1.524, 2.010, 0.0), w1("Hand_R"))
     return [(iron.mat, iron), (head.mat, head)]
 
 
@@ -622,103 +872,105 @@ ANIMS = {
     # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
     # 0.19->0.58 recovery to neutral planted stance
     "slash_up": {
-        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, -4)), (0.19, (0, 0, 8)), (0.28, (0, 0, 4)), (0.44, (0, 0, 1)), (0.58, (0, 0, 0))],
-        "Hip_L": [(0.0, (2, -10, 0)), (0.12, (6, -12, 0)), (0.19, (10, -14, 0)), (0.28, (6, -12, 0)), (0.58, (2, -10, 0))],
-        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-7, -12, 0)), (0.19, (-11, -12, 0)), (0.28, (-7, -12, 0)), (0.58, (-3, -12, 0))],
-        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 8, 0)), (0.19, (0, 14, 0)), (0.28, (0, 10, 0)), (0.58, (0, 3, 0))],
-        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 12, 0)), (0.19, (0, 20, 0)), (0.28, (0, 14, 0)), (0.58, (0, 5, 0))],
-        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Spine": [(0.0, (14, 0, -10)), (0.12, (18, 0, -20)), (0.19, (-22, 0, 20)),
-                  (0.28, (-12, 0, 12)), (0.44, (2, 0, 2)), (0.58, (3, 0, 0))],
-        "Chest": [(0.0, (10, -14, 0)), (0.12, (14, -22, -4)), (0.19, (-18, 16, 0)),
-                  (0.28, (-10, 10, 0)), (0.44, (-2, 2, 0)), (0.58, (0, 0, 0))],
-        "Head": [(0.0, (-6, 0, 6)), (0.12, (-4, 10, 8)), (0.19, (10, -8, -6)),
-                 (0.28, (6, -4, -3)), (0.58, (-2, 0, 0))],
-        "Arm_R": [(0.0, (0, 0, 90)), (0.12, (44, 0, 112)), (0.19, (-74, 0, 26)),
-                  (0.28, (-34, 0, 48)), (0.44, (0, 0, 78)), (0.58, (0, 0, 74))],
-        "Elbow_R": [(0.0, (0, 0, 34)), (0.12, (0, 0, 46)), (0.19, (0, 0, 4)),
-                    (0.28, (0, 0, 20)), (0.58, (0, 0, 16))],
-        "Hand_R": [(0.0, (0, 0, 0)), (0.12, (-16, 0, 10)), (0.19, (20, 0, -14)),
-                   (0.28, (8, 0, -6)), (0.58, (0, 0, 0))],
-        "Arm_L": [(0.0, (0, 0, -58)), (0.12, (0, 0, -42)), (0.19, (0, 0, -104)),
-                  (0.28, (0, 0, -88)), (0.44, (0, 0, -76)), (0.58, (0, 0, -72))],
-        "Elbow_L": [(0.0, (0, 0, -30)), (0.12, (0, 0, -20)), (0.19, (0, 0, -48)),
-                    (0.28, (0, 0, -36)), (0.58, (0, 0, -14))],
-        "Veil_Back": [(0.0, (6, 0, 0)), (0.12, (12, 0, 0)), (0.30, (-28, 0, 0)),
-                      (0.40, (4, 0, 0)), (0.58, (-4, 0, 0))],
-        "Veil_L": [(0.0, (0, 0, 4)), (0.19, (0, 0, -8)), (0.34, (0, 0, 18)),
-                   (0.46, (0, 0, 9)), (0.58, (0, 0, 4))],
-        "Veil_R": [(0.0, (0, 0, -4)), (0.19, (0, 0, 6)), (0.34, (0, 0, -16)),
-                   (0.46, (0, 0, -8)), (0.58, (0, 0, -4))],
+        "Hips": [(0.0, (0, 0, 0)), (0.11, (0, 0, -9)), (0.20, (0, 0, 16)), (0.32, (0, 0, 7)), (0.44, (0, 0, 2)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.11, (9, -16, 0)), (0.20, (14, -18, 0)), (0.32, (8, -14, 0)), (0.44, (4, -12, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.11, (-10, -14, 0)), (0.20, (-15, -13, 0)), (0.32, (-9, -13, 0)), (0.44, (-6, -12, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.11, (0, 24, 0)), (0.20, (0, 18, 0)), (0.32, (0, 12, 0)), (0.44, (0, 6, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.11, (0, 32, 0)), (0.20, (0, 26, 0)), (0.32, (0, 16, 0)), (0.44, (0, 8, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Spine": [(0.0, (12, 0, -10)), (0.11, (22, 0, -30)), (0.20, (-34, 0, 30)),
+                  (0.32, (-16, 0, 16)), (0.44, (2, 0, 3)), (0.58, (3, 0, 0))],
+        "Chest": [(0.0, (8, -16, 0)), (0.11, (18, -38, -6)), (0.20, (-30, 34, 0)),
+                  (0.32, (-16, 20, 0)), (0.44, (-2, 2, 0)), (0.58, (0, 0, 0))],
+        "Head": [(0.0, (-6, 0, 6)), (0.11, (-2, 20, 12)), (0.20, (16, -18, -10)),
+                 (0.32, (8, -8, -4)), (0.44, (0, 0, 0)), (0.58, (-2, 0, 0))],
+        "Arm_R": [(0.0, (0, 0, 90)), (0.11, (62, 0, 124)), (0.20, (-104, 0, 18)),
+                  (0.32, (-54, 0, 46)), (0.44, (-10, 0, 70)), (0.58, (0, 0, 74))],
+        "Elbow_R": [(0.0, (0, 0, 34)), (0.11, (0, 0, 58)), (0.20, (0, 0, 2)),
+                    (0.32, (0, 0, 18)), (0.44, (0, 0, 16)), (0.58, (0, 0, 16))],
+        "Hand_R": [(0.0, (0, 0, 0)), (0.11, (-26, 0, 14)), (0.20, (30, 0, -22)),
+                   (0.32, (12, 0, -10)), (0.44, (2, 0, -2)), (0.58, (0, 0, 0))],
+        "Arm_L": [(0.0, (0, 0, -58)), (0.11, (0, 0, -36)), (0.20, (0, 0, -118)),
+                  (0.32, (0, 0, -96)), (0.44, (0, 0, -78)), (0.58, (0, 0, -72))],
+        "Elbow_L": [(0.0, (0, 0, -30)), (0.11, (0, 0, -16)), (0.20, (0, 0, -56)),
+                    (0.32, (0, 0, -40)), (0.44, (0, 0, -18)), (0.58, (0, 0, -14))],
+        "Veil_Back": [(0.0, (6, 0, 0)), (0.11, (20, 0, 4)), (0.20, (-42, 0, -6)),
+                      (0.32, (12, 0, 2)), (0.44, (-6, 0, 0)), (0.58, (-4, 0, 0))],
+        "Veil_L": [(0.0, (0, 0, 4)), (0.11, (0, 0, -14)), (0.20, (0, 0, 28)),
+                   (0.32, (0, 0, -6)), (0.44, (0, 0, 10)), (0.58, (0, 0, 4))],
+        "Veil_R": [(0.0, (0, 0, -4)), (0.11, (0, 0, 10)), (0.20, (0, 0, -26)),
+                   (0.32, (0, 0, 6)), (0.44, (0, 0, -10)), (0.58, (0, 0, -4))],
     },
     # --- slash_down: overhead cut. 0.58s.
     # 0.00->0.12 settle into deep cock
     # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
     # 0.19->0.58 recovery to neutral
     "slash_down": {
-        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, 2)), (0.19, (0, 0, -4)), (0.28, (0, 0, -2)), (0.58, (0, 0, 0))],
-        "Hip_L": [(0.0, (2, -10, 0)), (0.0, (2, -10, 0)), (0.12, (8, -14, 0)), (0.19, (12, -16, 0)), (0.28, (8, -14, 0)), (0.58, (2, -10, 0))],
-        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-9, -12, 0)), (0.19, (-13, -12, 0)), (0.28, (-9, -12, 0)), (0.58, (-3, -12, 0))],
-        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 10, 0)), (0.19, (0, 16, 0)), (0.28, (0, 12, 0)), (0.58, (0, 3, 0))],
-        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 14, 0)), (0.19, (0, 22, 0)), (0.28, (0, 16, 0)), (0.58, (0, 5, 0))],
-        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Spine": [(0.0, (-16, 0, 0)), (0.12, (-22, 0, 4)), (0.19, (28, 0, -4)),
-                  (0.28, (16, 0, -2)), (0.44, (2, 0, 0)), (0.58, (3, 0, 0))],
-        "Chest": [(0.0, (-12, 10, 0)), (0.12, (-18, 14, 0)), (0.19, (18, -10, 0)),
-                  (0.28, (10, -6, 0)), (0.58, (0, 0, 0))],
-        "Head": [(0.0, (10, 0, 0)), (0.12, (14, -6, 0)), (0.19, (-16, 4, 0)),
-                 (0.28, (-8, 2, 0)), (0.58, (-2, 0, 0))],
-        "Arm_R": [(0.0, (-96, 0, 24)), (0.12, (-112, 0, 18)), (0.19, (54, 0, 94)),
-                  (0.28, (30, 0, 84)), (0.44, (0, 0, 77)), (0.58, (0, 0, 74))],
-        "Elbow_R": [(0.0, (0, 0, 6)), (0.12, (0, 0, 0)), (0.19, (0, 0, 30)),
-                    (0.28, (0, 0, 22)), (0.58, (0, 0, 16))],
-        "Hand_R": [(0.0, (-18, 0, 0)), (0.12, (-24, 0, 0)), (0.19, (22, 0, 0)),
-                   (0.28, (10, 0, 0)), (0.58, (0, 0, 0))],
-        "Arm_L": [(0.0, (0, 0, -98)), (0.12, (0, 0, -106)), (0.19, (0, 0, -44)),
-                  (0.28, (0, 0, -58)), (0.58, (0, 0, -72))],
-        "Elbow_L": [(0.0, (0, 0, -36)), (0.19, (0, 0, -22)), (0.58, (0, 0, -14))],
-        "Veil_Back": [(0.0, (-18, 0, 0)), (0.12, (-24, 0, 0)), (0.30, (20, 0, 0)),
-                      (0.40, (-10, 0, 0)), (0.58, (-4, 0, 0))],
-        "Veil_L": [(0.0, (0, 0, -6)), (0.19, (0, 0, 10)), (0.34, (0, 0, -12)),
-                   (0.46, (0, 0, -6)), (0.58, (0, 0, 4))],
-        "Veil_R": [(0.0, (0, 0, 6)), (0.19, (0, 0, -8)), (0.34, (0, 0, 14)),
-                   (0.46, (0, 0, 7)), (0.58, (0, 0, -4))],
+        "Hips": [(0.0, (0, 0, 0)), (0.11, (0, 0, 5)), (0.20, (0, 0, -8)), (0.32, (0, 0, -4)), (0.44, (0, 0, -1)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.11, (10, -16, 0)), (0.20, (15, -18, 0)), (0.32, (9, -14, 0)), (0.44, (4, -12, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.11, (-11, -14, 0)), (0.20, (-16, -13, 0)), (0.32, (-10, -13, 0)), (0.44, (-6, -12, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.11, (0, 26, 0)), (0.20, (0, 20, 0)), (0.32, (0, 13, 0)), (0.44, (0, 6, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.11, (0, 34, 0)), (0.20, (0, 28, 0)), (0.32, (0, 17, 0)), (0.44, (0, 8, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Spine": [(0.0, (-16, 0, 0)), (0.11, (-30, 0, 8)), (0.20, (40, 0, -8)),
+                  (0.32, (22, 0, -4)), (0.44, (3, 0, 0)), (0.58, (3, 0, 0))],
+        "Chest": [(0.0, (-12, 12, 0)), (0.11, (-24, 26, 0)), (0.20, (28, -22, 0)),
+                  (0.32, (15, -12, 0)), (0.44, (2, 0, 0)), (0.58, (0, 0, 0))],
+        "Head": [(0.0, (10, 0, 0)), (0.11, (20, -10, 0)), (0.20, (-22, 8, 0)),
+                 (0.32, (-12, 4, 0)), (0.44, (-3, 0, 0)), (0.58, (-2, 0, 0))],
+        "Arm_R": [(0.0, (-96, 0, 24)), (0.11, (-138, 0, 8)), (0.20, (76, 0, 96)),
+                  (0.32, (38, 0, 88)), (0.44, (4, 0, 77)), (0.58, (0, 0, 74))],
+        "Elbow_R": [(0.0, (0, 0, 6)), (0.11, (0, 0, -6)), (0.20, (0, 0, 34)),
+                    (0.32, (0, 0, 24)), (0.44, (0, 0, 17)), (0.58, (0, 0, 16))],
+        "Hand_R": [(0.0, (-18, 0, 0)), (0.11, (-30, 0, 4)), (0.20, (28, 0, 0)),
+                   (0.32, (12, 0, 0)), (0.44, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Arm_L": [(0.0, (0, 0, -98)), (0.11, (0, 0, -112)), (0.20, (0, 0, -40)),
+                  (0.32, (0, 0, -56)), (0.44, (0, 0, -70)), (0.58, (0, 0, -72))],
+        "Elbow_L": [(0.0, (0, 0, -36)), (0.11, (0, 0, -42)), (0.20, (0, 0, -18)),
+                    (0.32, (0, 0, -24)), (0.44, (0, 0, -16)), (0.58, (0, 0, -14))],
+        "Veil_Back": [(0.0, (-18, 0, 0)), (0.11, (-32, 0, -4)), (0.20, (26, 0, 4)),
+                      (0.32, (-12, 0, -2)), (0.44, (-6, 0, 0)), (0.58, (-4, 0, 0))],
+        "Veil_L": [(0.0, (0, 0, -6)), (0.11, (0, 0, -16)), (0.20, (0, 0, 22)),
+                   (0.32, (0, 0, 12)), (0.44, (0, 0, 6)), (0.58, (0, 0, 4))],
+        "Veil_R": [(0.0, (0, 0, 6)), (0.11, (0, 0, 12)), (0.20, (0, 0, -20)),
+                   (0.32, (0, 0, -12)), (0.44, (0, 0, -6)), (0.58, (0, 0, -4))],
     },
     # --- slash_side: horizontal cut. 0.58s.
     # 0.00->0.12 settle into deep cock
     # 0.12->0.19 front-leg lunge + rear-leg drive + hip twist
     # 0.19->0.58 recovery to neutral
     "slash_side": {
-        "Hips": [(0.0, (0, 0, 0)), (0.12, (0, 0, 3)), (0.19, (0, 0, -6)), (0.28, (0, 0, -3)), (0.58, (0, 0, 0))],
-        "Hip_L": [(0.0, (2, -10, 0)), (0.12, (8, -12, 0)), (0.19, (12, -12, 0)), (0.28, (8, -12, 0)), (0.58, (2, -10, 0))],
-        "Hip_R": [(0.0, (-3, -12, 0)), (0.12, (-9, -14, 0)), (0.19, (-13, -14, 0)), (0.28, (-9, -14, 0)), (0.58, (-3, -12, 0))],
-        "Knee_L": [(0.0, (0, 3, 0)), (0.12, (0, 9, 0)), (0.19, (0, 15, 0)), (0.28, (0, 11, 0)), (0.58, (0, 3, 0))],
-        "Knee_R": [(0.0, (0, 5, 0)), (0.12, (0, 13, 0)), (0.19, (0, 21, 0)), (0.28, (0, 15, 0)), (0.58, (0, 5, 0))],
-        "Foot_L": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Foot_R": [(0.0, (0, 0, 0)), (0.12, (0, 0, 0)), (0.19, (0, 0, 0)), (0.28, (0, 0, 0)), (0.58, (0, 0, 0))],
-        "Spine": [(0.0, (4, 0, -26)), (0.12, (6, 0, -34)), (0.19, (8, 0, 30)),
-                  (0.28, (6, 0, 18)), (0.58, (3, 0, 0))],
-        "Chest": [(0.0, (0, -26, 0)), (0.12, (0, -34, 0)), (0.19, (0, 28, 0)),
-                  (0.28, (0, 16, 0)), (0.58, (0, 0, 0))],
-        "Head": [(0.0, (0, 18, 0)), (0.12, (0, 24, 0)), (0.19, (0, -22, 0)),
-                 (0.28, (0, -12, 0)), (0.58, (-2, 0, 0))],
-        "Arm_R": [(0.0, (10, 40, 108)), (0.12, (12, 56, 118)), (0.19, (-18, -52, 44)),
-                  (0.28, (-6, -24, 56)), (0.44, (0, 0, 74)), (0.58, (0, 0, 74))],
-        "Elbow_R": [(0.0, (0, 0, 40)), (0.12, (0, 0, 48)), (0.19, (0, 0, 8)),
-                    (0.28, (0, 0, 18)), (0.58, (0, 0, 16))],
-        "Hand_R": [(0.0, (0, 0, 0)), (0.12, (0, -18, 0)), (0.19, (0, 24, 0)),
-                   (0.28, (0, 10, 0)), (0.58, (0, 0, 0))],
-        "Arm_L": [(0.0, (0, 0, -86)), (0.12, (0, 0, -70)), (0.19, (0, 0, -52)),
-                  (0.28, (0, 0, -62)), (0.58, (0, 0, -72))],
-        "Elbow_L": [(0.0, (0, 0, -34)), (0.19, (0, 0, -18)), (0.58, (0, 0, -14))],
-        "Veil_Back": [(0.0, (-6, 0, 20)), (0.12, (-6, 0, 26)), (0.34, (-10, 0, -24)),
-                      (0.46, (-4, 0, -6)), (0.58, (-4, 0, 0))],
-        "Veil_L": [(0.0, (0, 0, 6)), (0.19, (0, 0, 12)), (0.34, (0, 0, -14)),
-                   (0.46, (0, 0, -4)), (0.58, (0, 0, 4))],
-        "Veil_R": [(0.0, (0, 0, -6)), (0.19, (0, 0, -12)), (0.34, (0, 0, 18)),
-                   (0.46, (0, 0, 8)), (0.58, (0, 0, -4))],
+        "Hips": [(0.0, (0, 0, 0)), (0.11, (0, 0, 7)), (0.20, (0, 0, -12)), (0.32, (0, 0, -6)), (0.44, (0, 0, -2)), (0.58, (0, 0, 0))],
+        "Hip_L": [(0.0, (2, -10, 0)), (0.11, (8, -14, 0)), (0.20, (13, -15, 0)), (0.32, (8, -13, 0)), (0.44, (4, -11, 0)), (0.58, (2, -10, 0))],
+        "Hip_R": [(0.0, (-3, -12, 0)), (0.11, (-10, -16, 0)), (0.20, (-15, -17, 0)), (0.32, (-9, -15, 0)), (0.44, (-5, -13, 0)), (0.58, (-3, -12, 0))],
+        "Knee_L": [(0.0, (0, 3, 0)), (0.11, (0, 22, 0)), (0.20, (0, 17, 0)), (0.32, (0, 11, 0)), (0.44, (0, 5, 0)), (0.58, (0, 3, 0))],
+        "Knee_R": [(0.0, (0, 5, 0)), (0.11, (0, 30, 0)), (0.20, (0, 24, 0)), (0.32, (0, 15, 0)), (0.44, (0, 8, 0)), (0.58, (0, 5, 0))],
+        "Foot_L": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Foot_R": [(0.0, (0, 0, 0)), (0.11, (0, 0, 0)), (0.20, (0, 0, 0)), (0.32, (0, 0, 0)), (0.58, (0, 0, 0))],
+        "Spine": [(0.0, (4, 0, -26)), (0.11, (8, 0, -46)), (0.20, (10, 0, 42)),
+                  (0.32, (8, 0, 24)), (0.44, (5, 0, 6)), (0.58, (3, 0, 0))],
+        "Chest": [(0.0, (0, -26, 0)), (0.11, (0, -48, 0)), (0.20, (0, 44, 0)),
+                  (0.32, (0, 26, 0)), (0.44, (0, 6, 0)), (0.58, (0, 0, 0))],
+        "Head": [(0.0, (0, 18, 0)), (0.11, (0, 34, 4)), (0.20, (0, -32, -6)),
+                 (0.32, (0, -16, -3)), (0.44, (0, -2, 0)), (0.58, (-2, 0, 0))],
+        "Arm_R": [(0.0, (10, 40, 108)), (0.11, (16, 76, 124)), (0.20, (-22, -88, 18)),
+                  (0.32, (-8, -40, 44)), (0.44, (0, -8, 72)), (0.58, (0, 0, 74))],
+        "Elbow_R": [(0.0, (0, 0, 40)), (0.11, (0, 0, 56)), (0.20, (0, 0, 2)),
+                    (0.32, (0, 0, 14)), (0.44, (0, 0, 16)), (0.58, (0, 0, 16))],
+        "Hand_R": [(0.0, (0, 0, 0)), (0.11, (0, -28, 0)), (0.20, (0, 34, 0)),
+                   (0.32, (0, 14, 0)), (0.44, (0, 2, 0)), (0.58, (0, 0, 0))],
+        "Arm_L": [(0.0, (0, 0, -86)), (0.11, (0, 0, -64)), (0.20, (0, 0, -44)),
+                  (0.32, (0, 0, -58)), (0.44, (0, 0, -70)), (0.58, (0, 0, -72))],
+        "Elbow_L": [(0.0, (0, 0, -34)), (0.11, (0, 0, -22)), (0.20, (0, 0, -12)),
+                    (0.32, (0, 0, -16)), (0.44, (0, 0, -16)), (0.58, (0, 0, -14))],
+        "Veil_Back": [(0.0, (-6, 0, 20)), (0.11, (-8, 0, 40)), (0.20, (-12, 0, -38)),
+                      (0.32, (-6, 0, -12)), (0.44, (-4, 0, 2)), (0.58, (-4, 0, 0))],
+        "Veil_L": [(0.0, (0, 0, 6)), (0.11, (0, 0, 18)), (0.20, (0, 0, -20)),
+                   (0.32, (0, 0, -8)), (0.44, (0, 0, 0)), (0.58, (0, 0, 4))],
+        "Veil_R": [(0.0, (0, 0, -6)), (0.11, (0, 0, -16)), (0.20, (0, 0, 24)),
+                   (0.32, (0, 0, 10)), (0.44, (0, 0, 2)), (0.58, (0, 0, -4))],
     },
     # --- guard_sway: deep braced low-hip stance with widened thighs/bent knees
     # absorbing impact. 0.50s.
@@ -916,7 +1168,10 @@ def build_glb(path, parts, style, grease_pens_map):
         _rgb, rule = PAL[part.mat.lower()]
         pens = grease_pens_map.get(part.mat.lower()) if isinstance(grease_pens_map, dict) else []
         pens = pens if pens is not None else []
-        colors = npr_vertex_colors(part, rule, pens)
+        if part.vcol is not None:
+            colors = npr_vertex_colors(part, part.vcol, (), exact=True)
+        else:
+            colors = npr_vertex_colors(part, rule, pens)
         col = [c for color in colors for c in color]
         all_colors.extend(colors)
         joints = []
