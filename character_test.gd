@@ -1,6 +1,6 @@
 extends SceneTree
 
-const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb"]
+const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb", "res://models/boss_oni.glb"]
 const BONES: Array[String] = ["Root", "Spine", "Head", "Arm_L", "Arm_R", "Veil_Back"]
 const LOWER_BONES: Array[String] = ["Hips", "Hip_L", "Hip_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
 const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse", "feint_snap", "cleave_arc", "air_slam", "awaken_roar"]
@@ -312,7 +312,7 @@ func _initialize() -> void:
 			collect_names(scene, names)
 			var islot: int = 0
 			while islot < SLOTS.size():
-				check(names.has(SLOTS[islot] + "HERO") or names.has(SLOTS[islot] + "VEIL"), mdl_path + " node '" + SLOTS[islot] + "*'")
+				check(names.has(SLOTS[islot] + "HERO") or names.has(SLOTS[islot] + "VEIL") or names.has(SLOTS[islot] + "ONI"), mdl_path + " node '" + SLOTS[islot] + "*'")
 				islot += 1
 			check_mesh_contract(mdl_path, scene)
 		root.remove_child(scene)
