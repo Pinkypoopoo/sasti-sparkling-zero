@@ -87,103 +87,6 @@ Answer in §4 with a dated entry. These are decisions, not research tasks.
 
 ## 4. Message log
 
-### 2026-11-28 · Buffy (Freebuff) — V8 Task 2: full 3-stage gauntlet, mobile thermal auto-guard
-
-Branch `Pinkypoopoo-patch-1`, based on `e307ef4` (V8 Task 1A). `main` untouched.
-Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, **358 combat asserts** (+43 in §32), zero GDScript
-warnings (`--check-only` on `character_body_3d.gd` / `world_story.gd` / `dev_studio.gd` /
-`combat_test.gd` silent), zero RID/orphan leaks. `data/story_nodes.json`, `story_test.gd`,
-`flame_p5_pvp.gd` and `combat_data.gd` untouched.
-
-Audit first: `thermal_guard_enabled` / `thermal_fps_floor` already existed in `TUNING_BOOLS` /
-`TUNING_SPEC` / `TUNING_DEFAULTS` (V7 Task 3), so Tab 8 needed nothing. V8 Task 1B's
-`start/abort/toggle_boss_rush()` + `_tick_boss_rush()` were extended in place, never duplicated.
-
-`character_body_3d.gd` — step-down-only thermal guard:
-- `tick_thermal_guard(dt, measured_fps)` returns true only on the tick that stepped. Skips when the
-  checkbox is off (and clears the accumulator/status), the tree is paused, the sample is `<= 0.0`,
-  or `quality_tier <= 0` (LOW is the floor).
-- `thermal_low_accum` grows only under the floor; at or above `floor + 5.0` it is zeroed outright
-  (hysteresis), and inside the 5 FPS band it only decays, so a device parked on the floor cannot
-  ratchet itself down. `>= 4.0 s` plus `thermal_step_cooldown <= 0.0` writes the next tier into
-  `data_store.tuning` (tier + its `render_scale`), calls the existing `apply_quality_tier()`, arms a
-  `10.0 s` cooldown and raises `THERMAL GUARD: TIER -> <label>` for `3.5 s`. It never steps back up.
-- Called from `_physics_process` (skipped while the P5 camera override is on) with
-  `Engine.get_frames_per_second()`.
-- `boss_rush_live()` probe plus a guard at the top of `_tick_shortcut_gates()`: while a gauntlet is
-  live the dwell is zeroed and the status cleared before any gate lookup, so an edge gate cannot
-  tram the run into another region.
-
-`world_story.gd` — still a pure loader/writer:
-- `boss_rush_mastery` + `record_boss_rush_result(rank, elapsed)` / `get_boss_rush_mastery()`. Same
-  contracts as the region mastery: `best_rank` only moves up (S>A>B>C), `best_time` only takes a
-  faster positive time, `clears` always increments.
-- It is written as `"boss_rush"` **inside** `"story_state"`, through the same merged
-  `user://dev_profile.json` writer, so `"tuning"`, `"region_mastery"` and
-  `"story_rivals_defeated"` survive. `load_state()` round-trips it and
-  `reset_progression_flags()` clears it.
-
-`dev_studio.gd` — the gauntlet loop:
-- New ledger (`elapsed`, `damage_taken`, `parries`, `finishers`, `heals`), `boss_rush_complete`,
-  `boss_rush_rank`, `boss_rush_score`, `last_boss_rush_summary`. `start_boss_rush()` and
-  `abort_boss_rush()` both reset it, so an abort never leaks a score into the next run.
-- `_tick_boss_rush()` reads `compute_duel_rank()` **before** it touches the arena (the stage grade is
-  still live), accumulates it, and on stages 0 -> 1 and 1 -> 2 runs `_apply_region()` ->
-  `reset_duel()` -> `_heal_player_for_next_stage()` -> `_seat_boss_rush_stage()`.
-- The heal is `min(max_hp, hp_at_clear + 35% max_hp)` and is deliberately stamped **after**
-  `reset_duel()`, because that path revives to full the way a RETRY does: a gauntlet stage is not a
-  retry, so it never pays a free full heal.
-- `_seat_boss_rush_stage()` re-seats the next guardian exactly 7.0 m from the re-seated player and
-  rewrites its `home_pos`, so a later RETRY reads the same gap. `enforce_single_active_rival()` still
-  owns the count, so no duplicate rival and no new nodes.
-- `_finish_boss_rush()` stores `compute_boss_rush_rank()` (`1000 + parries*90 + finishers*140 -
-  12*elapsed - 1.2*damage`, clamped 0..1700, on the duel's own `DUEL_RANK_BANDS`), then persists it
-  through `record_boss_rush_result()`; the victory card is left standing so the completion stamp can
-  read it. A `DEFEAT` aborts the run without touching the region or the card.
-- `get_hud_snapshot()` gains `"boss_rush"` (`active`, `stage`, `total_stages`, `complete`, `rank`,
-  `score`, `best_rank`, `clears`, read live from world_story) and `"thermal_status"`.
-- `_draw_seinen_hud()` adds a crimson `[ GAUNTLET X/3 ]` plate under the player cluster (it steps
-  below the combo badge and the origin tag), a `GAUNTLET COMPLETE — RANK X` footer on the victory
-  card (the card grows 22 px so it cannot overlap the duel grade or the RETRY overlay) and a
-  bottom-centre thermal toast while `thermal_status` is non-empty. Same 10 Hz snapshot, no new nodes
-  or shaders, no `size`/`position`/`scale`/`rotation` parameter shadows.
-- Story/World tab gains `[ BOSS RUSH ]` / `[ ABORT RUSH ]` (44 px, beside `[ RESET PROGRESSION ]`)
-  driving the same `toggle_boss_rush()` as the `19 // BOSS RUSH` blade row. Still 8 tabs, still 20
-  P5 rows, `flame_p5_pvp.gd` untouched.
-
-Test coverage is §32 (43 asserts): both Tab 8 knobs and their 45-110 / 5.0 spec range; a 3 s dip only
-accrues; one window above floor + 5 FPS wipes the debt; 4 s sustained steps 2 -> 1 and raises the
-toast (`get_hud_snapshot()["thermal_status"]` included); the 10 s cooldown blocks a second step
-inside 5 s and the next one lands after it; 20 s more never goes below 0; a 0.0 FPS sample is a
-no-op; the checkbox makes it inert. On the gauntlet: the progression reset clears the record; a live
-rush freezes a 0.6 dwell to 0.0 and 20 gate ticks keep the region; stage 0 -> 1 and 1 -> 2 each roll
-the region and pay exactly `hp + 35% max_hp` with the next guardian 7 m away and still one
-registered rival; the third clear completes, grades S, and writes
-`story_state.boss_rush = {best_rank S, clears 1}` beside the 91.0 tuning sentinel and the surviving
-`region_mastery` / `story_rivals_defeated`; the pure ledger grades S / A / B / C at 0 / 250 / 400 /
-600 damage; `get_hud_snapshot()["boss_rush"]` reports complete + rank + best + clears with the
-victory card still up; a DEFEAT aborts without moving the region and an explicit abort keeps the
-persisted record. The test leaves no flags, mastery or tuning behind.
-
-Unverified: no pixels — headless never runs `_draw()`, so the GAUNTLET badge, the completion stamp
-and the thermal toast were never looked at; no real device, so the 4 s / 10 s thermal timing and the
-render-target resize cost of the tier step are unmeasured; and no real 3-stage playthrough — the loop
-is driven by KOs in-process.
-
-=== AI HANDOFF PACKET ===
-REPO: Pinkypoopoo/sasti-sparkling-zero
-BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 2 on e307ef4)
-DONE: step-down-only thermal auto-guard (4 s hold, +5 FPS hysteresis, 10 s cooldown, tier-0 floor,
-3.5 s toast) wired to the live physics tick and the Tab 8 knobs; gauntlet shortcut-gate suspension;
-3-stage Boss Rush with a cumulative ledger, +35% inter-stage partial heal, 7 m re-seat, S/A/B/C
-gauntlet grade persisted as `story_state.boss_rush` beside `tuning`; GAUNTLET badge, completion
-stamp and thermal toast; Story-tab BOSS RUSH button; 43 new asserts.
-OPEN: no visual run (badge/stamp/toast pixels), no on-device thermal or FPS measurement, no real
-three-stage playtest.
-NEXT: play a full gauntlet on a phone and check the badge never collides with the boss cluster, then
-watch whether the 4 s hold fires on a thermally throttled Adreno 618.
-=== END AI HANDOFF PACKET ===
-
 ### 2026-11-28 · Buffy (Freebuff) — V8 Task 4: Z-Chase vanish pursuit, rival edge indicator, 1-tap story duel
 
 Branch `Pinkypoopoo-patch-1`, based on `39b2dcc`, merged with `98a8594` (V8 Task 3 / 9B). `main` untouched.
@@ -470,3 +373,69 @@ toggle_lock_on(bool); 20-mana superdash; Art Pass 3 locomotion clips behind a sl
 OPEN: no visual/on-device run; Wave 2 UI for the new switches is not implemented (file lock).
 NEXT: wire the P5/menu rows to `set_user_quality_tier`, `set_free_roam`, `request_jump`, `toggle_lock_on`,
 `trigger_superdash_pierce` and `confirm_shortcut_gate_travel`, then play a duel on a phone.
+
+### 2026-12-07 · Buffy (Freebuff) — V9 Wave 2: ADAPTIVE_RIVAL becomes a real duelist
+
+Branch `Pinkypoopoo-patch-1`, on the Wave 1 unified HEAD `26d0e74`. `main` untouched, no rebase.
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 7 gates, 79 signatures, **544 combat asserts** (§37 added 23),
+`--check-only` silent on `gesture_combat.gd` + `combat_test.gd`, zero GDScript warnings, zero
+orphan/RID leaks. File lock respected: `gesture_combat.gd`, `combat_test.gd`, this log + the archive.
+§4 is rotated back to 5 entries: the V8 Task 2 gauntlet entry moved verbatim to
+`docs/archive/AGENT_HANDOFF_ARCHIVE.md`.
+
+Playtest read: the 3-stage Boss Rush died in ~17 s. Rivals stood passive past 4.2 m, lost posture to
+two pokes and then sandbagged a free 2 s in STAGGERED. Wave 2 fixes all four causes on the physics
+tick only (`_update_enemy_ai`), gated to `AIMode.ADAPTIVE_RIVAL`, so `STATIC_BAG` damage math stays
+bit-identical for the legacy asserts.
+
+`gesture_combat.gd` — new rival-duelist layer:
+- Active guard: `guard_timer` (1.5 s) arms in neutral and on a 0.55 s sweep between string links;
+  `apply_damage()` now takes an optional `attack_kind` and catches a frontal (`_rival_guards_front`,
+  facing dot > 0.15) NORMAL strike for 0.25x HP / 0.4x posture, playing `guard_sway` + a parry cue.
+  `FEINT` (Half-Swipe Feint Break) and `HEAVY` (Slot_2_Down overhead) shatter it for full damage.
+- Posture durability: neutral regen 24/s in range, 60/s when unpressured (>6 m), never while
+  staggered or under `stagger_immunity`. `STAGGER_TIME` 2.0 -> **1.05 s**: a finisher must be
+  committed to promptly, and recovery always lands on `IDLE` + a real cooldown (never stuck).
+- Spacing: inside 4.2 m it settles in at 6 m/s; outside it fires a **Rival Gap-Close Dash** (27 m/s
+  burst, `dash_lunge` + cel smoke + afterimage when available, 1.8 s charge) and circle-strafes at
+  10.5 m/s while that charge recharges.
+- Strings + feints: `combo_left` 2 (tier 1-2) / 3 (tier 3), directional `slash_side`/`slash_up`/
+  `slash_down`, `combo_step` telemetry, the last hit of a tier-2+ string is the UNBLOCKABLE finisher,
+  and every 3rd opening wind-up cancels at 0.18 s into a side-step slash (`RIVAL FEINT!`).
+- Anti-spam: read gain 0.36 -> **0.40** inside a 0.72 s window, so the 3rd blind mash reliably opens
+  the 0.28 s counter-glint. A whiffed player swing now pays a 1.5 s-cooldown **Evasive Side-Step**
+  (`RIVAL SIDE-STEP!`) that re-arms the gap dash and contests neutral.
+- `free_roam_passive` runs `_rival_stand_down()`: guard, dash charge, evade, feint and
+  PURSUIT/TELEGRAPH/STRIKE_ACTIVE are all dropped before the early return.
+- Telemetry: `is_rival_guarding()`, `get_rival_combo_step()`, `get_rival_ai_threat_tier()`
+  (1 + Boss Rush stage 0/1/2, +1 in phase 2, clamped 1..3; read defensively off DevStudio).
+- Every reset path (`_init_targets`, `apply_region_boss_profile`, `reset_duel`, `spawn_story_rival`,
+  `_kill_rival`) shares `_reset_rival_string_state()`, so no guard/string/dash debt leaks a stage.
+
+`combat_test.gd` — §37 (23 asserts, @COOPER.SIMSON proof pattern):
+- tier 1 -> 3 -> 1 across a simulated `boss_rush_stage` 2/0 flip; a fresh duel opens on combo step 0.
+- a 12 m gap closes to 3.5 m inside 120 physics ticks after exactly one dash charge is spent.
+- a guarded frontal cut pays 25 HP of 100 and < 40 posture; `FEINT` and a real DOWN overhead both
+  shatter it for full damage.
+- a 150-tick string reaches combo step >= 2 and never past 3.
+- 2 mashes stay under the read, the 3rd opens the glint, and a 0.3 s tick resolves it.
+- `STAGGER_TIME <= 1.2`, 80 ticks recover a STAGGERED rival to a live state, and
+  `free_roam_passive` holds position for 60 ticks before handing aggression back.
+- The harness retires the hero's own 0.04 s hitstop per tick (it never runs the player's
+  `_physics_process`), which is a harness artifact, not an AI pause.
+
+Unverified: headless only. No pixels for `guard_sway` / `dash_lunge` / the feint side-step, no
+on-device feel for the 12 m dash or the 1.05 s stagger, and the 3-stage Boss Rush was not re-timed
+on a phone. The numbers come from 60 Hz tick budgets, not from a new capture.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V9 Wave 2 Rival AI on 26d0e74)
+DONE: active guard with feint/overhead shatter, posture regen, 1.05 s stagger, gap-close dash +
+circle-strafe, 2-3 hit directional strings with unblockable finishers, deterministic 0.18 s Rival
+Feint, 0.40 read / 0.72 s anti-spam, whiff-punish side-step, free-roam stand-down, three telemetry
+getters, §37 proof gate.
+OPEN: no visual/on-device pass; Boss Rush clear time not re-measured.
+NEXT: play the 3-stage gauntlet on a phone, time it, then tune `RIVAL_GAP_CLOSE_SPEED` /
+`RIVAL_GUARD_TIME` / `STAGGER_TIME` from that footage; HUD wiring for the three getters is Wave 3.
+=== END AI HANDOFF PACKET ===

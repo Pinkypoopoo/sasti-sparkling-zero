@@ -28,7 +28,9 @@ const BOSS_TELEGRAPH_NONE: String = "NONE"
 const BOSS_TELEGRAPH_PARRIABLE: String = "PARRIABLE"
 const BOSS_TELEGRAPH_UNBLOCKABLE: String = "UNBLOCKABLE"
 const BOSS_PHASE2_HP_RATIO: float = 0.5
-const STAGGER_TIME: float = 2.0
+# V9 Wave 2 tightened this from 2.0 s: a broken guard used to buy a free
+# three-second sandbag, so a finisher now has to be committed to promptly.
+const STAGGER_TIME: float = 1.05
 const STAGGER_FINISHER_MULT: float = 2.0
 const STAGGER_CHAIN_LOCK: float = 1.1
 const BOSS_TELEGRAPH_PARRIABLE_COL: Color = Color(1.0, 0.94, 0.62)
@@ -130,7 +132,7 @@ var ai_adaptation_rate: float = 0.30
 
 # --- V9 Wave 1: rhythm read, 3-layer touch combat, ink-resonance mana --------
 # The rival reads a player who mashes the same strike button without ever
-# feinting: three blind strikes inside 0.65 s open a 0.28 s counter-glint that
+# feinting: three blind strikes inside 0.72 s open a 0.28 s counter-glint that
 # answers with a rotating punish. The player's attack button is never locked
 # out — the read punishes one hit, it does not disable input.
 var ai_spam_read: float = 0.0
@@ -146,9 +148,9 @@ var feint_bonus_pending: bool = false
 var duel_feint_breaks: int = 0
 var mana_dry_timer: float = 0.0
 var eclipse_awakening_timer: float = 0.0
-const AI_SPAM_READ_GAIN: float = 0.36
+const AI_SPAM_READ_GAIN: float = 0.40
 const AI_SPAM_READ_DECAY: float = 0.22
-const AI_SPAM_WINDOW: float = 0.65
+const AI_SPAM_WINDOW: float = 0.72
 const AI_COUNTER_GLINT_TIME: float = 0.28
 const AI_PUNISH_KINDS: Array[String] = ["DEFLECT_RIPOSTE", "HYPER_ARMOR_SWING", "SHADOW_STEP_COUNTER"]
 const AI_RIPOSTE_DAMAGE: float = 140.0
@@ -177,6 +179,33 @@ const ECLIPSE_CHEAP_COST: float = 25.0
 const MANA_DRY_TIME: float = 0.45
 const FEINT_BEND_DOT: float = -0.17
 const FEINT_POSTURE_MULT: float = 1.3
+
+# --- V9 Wave 2: rival guard, gap-close dash, strings, feints, evasion --------
+# Playtest footage: the 3-stage Boss Rush died in ~17 s because rivals stood
+# passive, lost posture to two pokes and then sandbagged in STAGGERED. Every
+# clock below ticks in _update_enemy_ai() on the physics tick and is read only
+# by ADAPTIVE_RIVAL, so STATIC_BAG damage math stays deterministic.
+const RIVAL_GUARD_TIME: float = 1.5
+const RIVAL_GUARD_SWEEP: float = 0.55
+const RIVAL_GUARD_DAMAGE_MULT: float = 0.25
+const RIVAL_GUARD_POSTURE_MULT: float = 0.4
+const RIVAL_GUARD_FRONTAL_DOT: float = 0.15
+const RIVAL_CLOCK_KEYS: Array[String] = ["guard_timer", "gap_cd", "evade_cd", "feint_cd"]
+const RIVAL_POSTURE_REGEN_IDLE: float = 24.0
+const RIVAL_POSTURE_REGEN_UNPRESSURED: float = 60.0
+const RIVAL_UNPRESSURED_DIST: float = 6.0
+const RIVAL_GAP_CLOSE_DIST: float = 4.2
+const RIVAL_GAP_CLOSE_SPEED: float = 27.0
+const RIVAL_GAP_CLOSE_COOLDOWN: float = 1.8
+const RIVAL_STRAFE_SPEED: float = 10.5
+const RIVAL_SETTLE_SPEED: float = 6.0
+const RIVAL_FEINT_TIME: float = 0.18
+const RIVAL_FEINT_COOLDOWN: float = 3.4
+const RIVAL_FEINT_EVERY: int = 3
+const RIVAL_EVADE_COOLDOWN: float = 1.5
+const RIVAL_EVADE_DIST: float = 2.4
+const RIVAL_COMBO_CADENCE: float = 0.74
+const RIVAL_THREAT_MAX: int = 3
 var parry_window_timer: float = 0.0
 var sonic_sway_holding: bool = false
 var impact_flash_timer: float = 0.0
@@ -625,7 +654,11 @@ func _init_targets() -> void:
 				"boss_phase": 1, "telegraph_kind": "NONE", "stagger_immunity": 0.0,
 				"archetype": "INK_DUELIST", "archetype_speed": 1.0,
 				"archetype_telegraph": 1.0, "archetype_combo": 3,
-				"phase2_attack": "THRUST", "telegraph_seq": 0, "story_override": false
+				"phase2_attack": "THRUST", "telegraph_seq": 0, "story_override": false,
+				# V9 Wave 2 rival-duelist state (guard, string, dash, evade, feint).
+				"guard_timer": 0.0, "combo_step": 0, "gap_cd": 0.0,
+				"evade_cd": 0.0, "feint_cd": 0.0, "feint_pending": false,
+				"feint_done": true, "threat_tier": 1
 			}
 	# Boot ends with the single-boss invariant applied, exactly like region travel.
 	enforce_single_active_rival()
@@ -723,6 +756,7 @@ func apply_region_boss_profile(region_idx: int) -> String:
 		s["stagger_immunity"] = 0.0
 		s["telegraph_seq"] = 0
 		s["combo_left"] = 0
+		_reset_rival_string_state(s)
 		if int(s.get("ai_state", AIState.IDLE)) not in [AIState.DEAD, AIState.RAGDOLL_KO]:
 			s["ai_state"] = AIState.IDLE
 		# hp is deliberately untouched: taking a shortcut mid-duel never heals.
@@ -839,11 +873,28 @@ func _begin_telegraph(s: Dictionary, td: Node3D) -> void:
 	var slam_ready: bool = int(s.get("boss_phase", 1)) >= 2 and str(s.get("phase2_attack", "")) == "SLAM"
 	if slam_ready and int(s["telegraph_seq"]) % 2 == 0:
 		kind = BOSS_TELEGRAPH_UNBLOCKABLE
+	# V9 Wave 2 strings: the last hit of a tier-2+ string is the unblockable
+	# finisher, and a non-finisher wind-up can cancel into a Rival Feint.
+	var tier: int = _rival_threat_tier(s)
+	s["threat_tier"] = tier
+	if ai_mode == AIMode.ADAPTIVE_RIVAL:
+		s["combo_step"] = int(s.get("combo_step", 0)) + 1
+		if int(s.get("combo_left", 0)) <= 1 and tier >= 2 and int(s["telegraph_seq"]) % 2 == 0:
+			kind = BOSS_TELEGRAPH_UNBLOCKABLE
+		var can_feint: bool = float(s.get("feint_cd", 0.0)) <= 0.0 and int(s.get("combo_left", 0)) >= 2 and int(s["telegraph_seq"]) % RIVAL_FEINT_EVERY == 0
+		s["feint_pending"] = can_feint
+		s["feint_done"] = false
+		if can_feint:
+			s["feint_cd"] = RIVAL_FEINT_COOLDOWN
+	else:
+		s["feint_pending"] = false
+		s["feint_done"] = true
 	s["ai_state"] = AIState.TELEGRAPH
 	s["state_timer"] = _telegraph_duration(s)
 	s["telegraph_kind"] = kind
 	s["strike_hit_done"] = false
-	_boss_anim(s, "slash_up")
+	var swing_clips: Array[String] = ["slash_side", "slash_up", "slash_down"]
+	_boss_anim(s, swing_clips[(int(s["telegraph_seq"]) - 1) % swing_clips.size()])
 	if player and player.dash_vfx:
 		var cue: Color = BOSS_TELEGRAPH_PARRIABLE_COL if kind == BOSS_TELEGRAPH_PARRIABLE else BOSS_TELEGRAPH_UNBLOCKABLE_COL
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
@@ -876,6 +927,10 @@ func _break_posture(s: Dictionary, message: String) -> void:
 	s["posture"] = 0.0
 	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 	s["combo_left"] = 0
+	s["guard_timer"] = 0.0
+	s["combo_step"] = 0
+	s["feint_pending"] = false
+	s["feint_done"] = true
 	last_combat_action = message
 	if player and player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_STAGGER_BREAK)
@@ -942,6 +997,58 @@ func is_boss_staggered() -> bool:
 	if td == null or not target_stats.has(td):
 		return false
 	return int((target_stats[td] as Dictionary).get("ai_state", AIState.IDLE)) == AIState.STAGGERED
+
+# --- V9 Wave 2 telemetry: HUD and tests read these, never target_stats ------
+func is_rival_guarding() -> bool:
+	var td := primary_rival()
+	if td == null or not target_stats.has(td):
+		return false
+	return float((target_stats[td] as Dictionary).get("guard_timer", 0.0)) > 0.0
+
+func get_rival_combo_step() -> int:
+	var td := primary_rival()
+	if td == null or not target_stats.has(td):
+		return 0
+	return maxi(0, int((target_stats[td] as Dictionary).get("combo_step", 0)))
+
+func get_rival_ai_threat_tier() -> int:
+	var td := primary_rival()
+	if td == null or not target_stats.has(td):
+		return 1
+	return clampi(int((target_stats[td] as Dictionary).get("threat_tier", 1)), 1, RIVAL_THREAT_MAX)
+
+# Boss Rush stage 1/2/3 (0/1/2 on DevStudio) -> threat tier 1/2/3, and a phase-2
+# rival is always one step angrier. Read defensively: the harness scene may not
+# carry a DevStudio at all.
+func _boss_rush_stage_index() -> int:
+	var host: Node = get_parent()
+	if host == null:
+		return 0
+	var desk: Node = host.get_node_or_null("DevStudio")
+	if desk == null:
+		return 0
+	var raw_stage: Variant = desk.get("boss_rush_stage")
+	if typeof(raw_stage) == TYPE_INT or typeof(raw_stage) == TYPE_FLOAT:
+		return clampi(int(raw_stage), 0, 2)
+	return 0
+
+func _rival_threat_tier(s: Dictionary) -> int:
+	var tier: int = 1 + _boss_rush_stage_index()
+	if int(s.get("boss_phase", 1)) >= 2:
+		tier += 1
+	return clampi(tier, 1, RIVAL_THREAT_MAX)
+
+# A fresh duel, stage change or respawn never inherits a guard, a string, a
+# dash charge or a feint in flight.
+func _reset_rival_string_state(s: Dictionary) -> void:
+	s["guard_timer"] = 0.0
+	s["combo_step"] = 0
+	s["gap_cd"] = 0.0
+	s["evade_cd"] = 0.0
+	s["feint_cd"] = 0.0
+	s["feint_pending"] = false
+	s["feint_done"] = true
+	s["threat_tier"] = 1
 
 func is_point_in_right_dot(pos: Vector2) -> bool:
 	var r := right_dot_expanded_r if (is_right_dot_active or right_dot_pinned) else right_dot_collapsed_r * 1.45
@@ -1301,6 +1408,13 @@ func _commit_strike(dir: Vector2) -> void:
 	if not moves.has(slot_key): slot_key = moves.keys()[0]
 	var data: Dictionary = moves[slot_key]
 	last_combat_action = slot_key
+	# V9 Wave 2: the rival's guard reads the strike's shape. A Half-Swipe Feint
+	# Break or a Heavy Overhead (DOWN) shatters it; everything else is caught.
+	var attack_kind: String = "NORMAL"
+	if feint_bonus_pending:
+		attack_kind = "FEINT"
+	elif slot_key == "Slot_2_Down":
+		attack_kind = "HEAVY"
 
 	var fwd := -player.visual_root.global_transform.basis.z if player.visual_root else -player.global_transform.basis.z
 	if player.is_locked_on and is_instance_valid(player.lock_target):
@@ -1373,6 +1487,8 @@ func _commit_strike(dir: Vector2) -> void:
 				s["combo_left"] = 0
 				s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 				s["stagger_immunity"] = STAGGER_CHAIN_LOCK
+				s["guard_timer"] = 0.0
+				s["combo_step"] = 0
 				last_combat_action = "STAGGER FINISHER!!"
 				duel_stagger_finishers += 1
 				_stagger_finisher_fx(td)
@@ -1386,17 +1502,38 @@ func _commit_strike(dir: Vector2) -> void:
 				posture_out *= FEINT_POSTURE_MULT
 			if flow_chain_timer > 0.0:
 				posture_out *= FLOW_CHAIN_POSTURE_MULT
-			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0)
+			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0, attack_kind)
 			if staggered and float(s["hp"]) > 0.0:
 				s["posture"] = 0.0
 
 	if not hit_any:
 		last_combat_action = slot_key + " (WHIFF)"
+		# V9 Wave 2: a whiffed swing is neutral lost, so the rival side-steps
+		# and immediately contests the space it was just given.
+		_on_player_whiff()
 
-func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = Vector3.ZERO, crit: bool = false) -> void:
+func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = Vector3.ZERO, crit: bool = false, attack_kind: String = "NORMAL") -> void:
 	if not target_stats.has(t): return
 	var s: Dictionary = target_stats[t]
 	if int(s.get("ai_state", AIState.IDLE)) == AIState.DEAD: return
+
+	# V9 Wave 2 active guard: a frontal, non-feint, non-heavy strike is caught on
+	# the rival's blade for 0.25x HP and a fraction of the posture. A Half-Swipe
+	# Feint Break or a Heavy Overhead (DOWN) shatters the guard instead.
+	if ai_mode == AIMode.ADAPTIVE_RIVAL and float(s.get("guard_timer", 0.0)) > 0.0:
+		if attack_kind == "FEINT" or attack_kind == "HEAVY" or not _rival_guards_front(t):
+			s["guard_timer"] = 0.0
+			s["combo_step"] = 0
+			_boss_anim(s, "guard_sway")
+			if player and player.dash_vfx:
+				player.dash_vfx.play_sfx("shatter")
+				player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.62, 0.25), 1.4)
+		else:
+			dmg *= RIVAL_GUARD_DAMAGE_MULT
+			post_dmg *= RIVAL_GUARD_POSTURE_MULT
+			if player and player.dash_vfx:
+				player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
+
 	s["hp"] = maxf(0.0, s["hp"] - dmg)
 	# A stagger finisher leaves a short chain-lock so posture cannot be re-broken
 	# on the very next hit.
@@ -1440,6 +1577,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	s["ai_state"] = AIState.DEAD
 	s["state_timer"] = 999.0
 	s["combo_left"] = 0
+	_reset_rival_string_state(s)
 	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 	s["stagger_immunity"] = 0.0
 	trigger_impact_slash(t.global_position + Vector3(0, 1.4, 0), -28.0, 1.35)
@@ -1539,6 +1677,7 @@ func reset_duel() -> void:
 		s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 		s["stagger_immunity"] = 0.0
 		s["telegraph_seq"] = 0
+		_reset_rival_string_state(s)
 		td.global_position = s.get("home_pos", td.global_position)
 		td.rotation = Vector3.ZERO
 		_boss_anim(s, "idle")
@@ -1584,6 +1723,170 @@ func _move_body(td: Node3D, vel: Vector3, delta: float) -> void:
 	else:
 		td.global_position += vel * delta
 
+# --- V9 Wave 2: the rival's neutral game ------------------------------------
+# A rival only blocks what it can see: the guard test is a facing dot product.
+func _rival_guards_front(t: Node3D) -> bool:
+	if player == null:
+		return false
+	var to_player: Vector3 = player.global_position - t.global_position
+	to_player.y = 0.0
+	if to_player.length_squared() < 0.01:
+		return true
+	var facing: Vector3 = -t.global_transform.basis.z
+	facing.y = 0.0
+	if facing.length_squared() < 0.01:
+		return true
+	return facing.normalized().dot(to_player.normalized()) > RIVAL_GUARD_FRONTAL_DOT
+
+# Free Roam / passive mode: drop every Wave 2 clock and any live aggression, so
+# a player walking the arena is never chased, dashed at or feinted.
+func _rival_stand_down(s: Dictionary) -> void:
+	s["guard_timer"] = 0.0
+	s["gap_cd"] = 0.0
+	s["evade_cd"] = 0.0
+	s["feint_pending"] = false
+	s["feint_done"] = true
+	var st: int = int(s.get("ai_state", AIState.IDLE))
+	if st == AIState.PURSUIT or st == AIState.TELEGRAPH or st == AIState.STRIKE_ACTIVE:
+		s["ai_state"] = AIState.IDLE
+		s["state_timer"] = _attack_cooldown_for(s)
+		s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
+		s["combo_step"] = 0
+	var still: Vector3 = s["vel"]
+	still.x = 0.0
+	still.z = 0.0
+	s["vel"] = still
+
+# Neutral tick: guard up while waiting, a committed gap-close dash from range, a
+# circle-strafe while that dash recharges, then a 2-3 hit directional string.
+func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, to_p: Vector3) -> void:
+	if player == null:
+		return
+	s["threat_tier"] = _rival_threat_tier(s)
+	var tier: int = int(s["threat_tier"])
+	var cadence: float = _boss_cadence(s)
+	var flat_dir: Vector3 = Vector3(to_p.x, 0.0, to_p.z)
+	if flat_dir.length_squared() < 0.01:
+		flat_dir = Vector3.FORWARD
+	flat_dir = flat_dir.normalized()
+
+	if dist <= RIVAL_GAP_CLOSE_DIST + 0.3:
+		# In reach and still recovering: hold guard instead of standing idle.
+		if float(s.get("guard_timer", 0.0)) <= 0.0 and float(s["state_timer"]) > 0.0:
+			s["guard_timer"] = RIVAL_GUARD_TIME
+			_boss_anim(s, "guard_sway")
+		if float(s["state_timer"]) <= 0.0:
+			s["ai_state"] = AIState.IDLE
+			s["guard_timer"] = 0.0
+			s["combo_step"] = 0
+			s["combo_left"] = 3 if tier >= 3 else 2
+			_begin_telegraph(s, td)
+			return
+		if dist > 1.8:
+			_move_body(td, flat_dir * RIVAL_SETTLE_SPEED * cadence, delta)
+		return
+
+	# Rival Gap-Close Dash: a committed lunge, never a slow drift into blade reach.
+	if float(s.get("gap_cd", 0.0)) <= 0.0:
+		s["gap_cd"] = RIVAL_GAP_CLOSE_COOLDOWN
+		s["ai_state"] = AIState.PURSUIT
+		s["guard_timer"] = 0.0
+		s["vel"] = flat_dir * RIVAL_GAP_CLOSE_SPEED * cadence
+		_boss_anim(s, "dash_lunge")
+		if player.dash_vfx:
+			player.dash_vfx.play_sfx("vanish")
+			player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 4, -flat_dir, 0.9)
+			if player.dash_vfx.has_method("spawn_afterimage"):
+				player.dash_vfx.call("spawn_afterimage", td.global_transform, Color(0.55, 0.72, 1.0), 0.7)
+		return
+
+	# Dash recharging: circle-strafe so the rival is never a static target.
+	var tangent: Vector3 = Vector3(-flat_dir.z, 0.0, flat_dir.x)
+	var sweep_sign: float = 1.0 if int(s.get("telegraph_seq", 0)) % 2 == 0 else -1.0
+	var strafe: Vector3 = (tangent * sweep_sign * 0.7 + flat_dir * 0.5).normalized()
+	_move_body(td, strafe * RIVAL_STRAFE_SPEED * cadence, delta)
+	s["ai_state"] = AIState.PURSUIT
+
+# A 0.18 s Rival Feint: the wind-up is cancelled into a side-step slash, so the
+# player has to read the model instead of reflex-parrying the gold cue.
+func _rival_feint_cancel(td: Node3D, s: Dictionary, to_p: Vector3) -> void:
+	s["feint_done"] = true
+	s["feint_pending"] = false
+	var flat_dir: Vector3 = Vector3(to_p.x, 0.0, to_p.z)
+	if flat_dir.length_squared() < 0.01:
+		flat_dir = Vector3.FORWARD
+	flat_dir = flat_dir.normalized()
+	var side: Vector3 = Vector3(-flat_dir.z, 0.0, flat_dir.x)
+	if int(s.get("telegraph_seq", 0)) % 2 == 0:
+		side = -side
+	var dest: Vector3 = td.global_position + side * 1.6 + flat_dir * 0.6
+	td.global_position = Vector3(
+		clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
+		td.global_position.y,
+		clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+	)
+	s["ai_state"] = AIState.STRIKE_ACTIVE
+	s["state_timer"] = RIVAL_FEINT_TIME
+	s["strike_hit_done"] = false
+	s["telegraph_kind"] = BOSS_TELEGRAPH_PARRIABLE
+	s["guard_timer"] = 0.0
+	s["vel"] = flat_dir * 18.0 * _boss_cadence(s)
+	_boss_anim(s, "slash_side")
+	if player and player.dash_vfx:
+		player.dash_vfx.play_sfx("vanish")
+		player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 3, side, 0.8)
+		player.dash_vfx.spawn_slash_arc(td.global_position + Vector3(0.0, 1.1, 0.0) + flat_dir * 0.7, flat_dir, 20.0, Color(0.98, 0.72, 0.22))
+		player.dash_vfx.spawn_step_sigil(td.global_position + Vector3(0.0, 1.0, 0.0), Color(0.98, 0.72, 0.22), 1.2)
+	if result_state.is_empty():
+		last_combat_action = "RIVAL FEINT!"
+
+# The player missed: the rival side-steps the recovery and immediately contests
+# neutral instead of politely waiting for the next swing.
+func _on_player_whiff() -> void:
+	if ai_mode != AIMode.ADAPTIVE_RIVAL or free_roam_passive:
+		return
+	if player == null or player.is_defeated:
+		return
+	var td: Node3D = primary_rival()
+	if td == null or not target_stats.has(td):
+		return
+	var s: Dictionary = target_stats[td]
+	var st: int = int(s.get("ai_state", AIState.IDLE))
+	if st == AIState.DEAD or st == AIState.RAGDOLL_KO or st == AIState.STAGGERED:
+		return
+	# Never cancel its own live swing into a dodge.
+	if st == AIState.TELEGRAPH or st == AIState.STRIKE_ACTIVE:
+		return
+	if float(s.get("evade_cd", 0.0)) > 0.0:
+		return
+	s["evade_cd"] = RIVAL_EVADE_COOLDOWN
+	var away: Vector3 = td.global_position - player.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3.FORWARD
+	away = away.normalized()
+	var side: Vector3 = Vector3(-away.z, 0.0, away.x)
+	if int(s.get("telegraph_seq", 0)) % 2 == 0:
+		side = -side
+	var dest: Vector3 = td.global_position + side * RIVAL_EVADE_DIST - away * 0.6
+	td.global_position = Vector3(
+		clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
+		td.global_position.y,
+		clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+	)
+	s["gap_cd"] = 0.0
+	s["guard_timer"] = RIVAL_GUARD_TIME
+	s["ai_state"] = AIState.PURSUIT
+	s["state_timer"] = 0.0
+	_boss_anim(s, "dash_lunge")
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx("vanish")
+		player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 4, -side, 0.9)
+		if player.dash_vfx.has_method("spawn_afterimage"):
+			player.dash_vfx.call("spawn_afterimage", td.global_transform, Color(0.85, 0.9, 1.0), 0.6)
+	if result_state.is_empty():
+		last_combat_action = "RIVAL SIDE-STEP!"
+
 func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist: bool) -> void:
 	if not player or player.hitstop_timer > 0.0: return
 	if s["ai_state"] == AIState.DEAD: return
@@ -1622,27 +1925,46 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 		td.rotation.z = 0.0
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(35.0, 0.0, -20.0)
 
-	if ai_mode == AIMode.STATIC_BAG or not is_active_duelist or free_roam_passive:
+	if ai_mode == AIMode.STATIC_BAG or not is_active_duelist:
 		return
+	if free_roam_passive:
+		_rival_stand_down(s)
+		return
+
+	# V9 Wave 2 clocks: guard, gap-close, evasion and feint all tick at 60 Hz.
+	for clock_key in RIVAL_CLOCK_KEYS:
+		if float(s.get(clock_key, 0.0)) > 0.0:
+			s[clock_key] = maxf(0.0, float(s[clock_key]) - delta)
+
+	# Neutral posture regen: an unpressured rival rebuilds guard integrity, so a
+	# couple of lucky pokes can no longer end a duel on their own.
+	if ai_mode == AIMode.ADAPTIVE_RIVAL and float(s["posture"]) > 0.0 and int(s["ai_state"]) != AIState.STAGGERED and float(s.get("stagger_immunity", 0.0)) <= 0.0:
+		var regen: float = RIVAL_POSTURE_REGEN_UNPRESSURED if dist > RIVAL_UNPRESSURED_DIST else RIVAL_POSTURE_REGEN_IDLE
+		s["posture"] = maxf(0.0, float(s["posture"]) - regen * delta)
 
 	s["state_timer"] -= delta
 	match int(s["ai_state"]):
 		AIState.IDLE, AIState.PURSUIT:
-			if dist > 4.2 and dist < 38.0:
+			if ai_mode == AIMode.ADAPTIVE_RIVAL:
+				_rival_neutral_tick(td, s, delta, dist, to_p)
+			elif dist > 4.2 and dist < 38.0:
 				s["ai_state"] = AIState.PURSUIT
 				var move_dir := to_p.normalized()
-				var spd := (15.0 if ai_mode == AIMode.ADAPTIVE_RIVAL else 11.0) * _boss_cadence(s)
+				var spd := 11.0 * _boss_cadence(s)
 				_move_body(td, Vector3(move_dir.x, 0.0, move_dir.z) * spd, delta)
 				if player.global_position.y - td.global_position.y > 2.0:
 					s["vel"].y = 14.0
-			elif dist <= 4.5 and s["state_timer"] <= 0.0:
-				s["combo_left"] = int(s.get("archetype_combo", 3)) if ai_mode == AIMode.ADAPTIVE_RIVAL else 2
-				_begin_telegraph(s, td)
+				elif dist <= 4.5 and s["state_timer"] <= 0.0:
+					s["combo_left"] = 2
+					_begin_telegraph(s, td)
 		AIState.TELEGRAPH:
-			if s["state_timer"] <= 0.0:
+			if ai_mode == AIMode.ADAPTIVE_RIVAL and bool(s.get("feint_pending", false)) and not bool(s.get("feint_done", true)) and s["state_timer"] <= RIVAL_FEINT_TIME:
+				_rival_feint_cancel(td, s, to_p)
+			elif s["state_timer"] <= 0.0:
 				s["ai_state"] = AIState.STRIKE_ACTIVE
 				s["state_timer"] = 0.20
 				s["strike_hit_done"] = false
+				s["guard_timer"] = 0.0
 				var lunge_dir := to_p.normalized()
 				var lunge_speed := 22.0 * float(s.get("archetype_speed", 1.0))
 				if str(s.get("telegraph_kind", "NONE")) == BOSS_TELEGRAPH_UNBLOCKABLE:
@@ -1661,11 +1983,17 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 			if s["state_timer"] <= 0.0:
 				s["combo_left"] -= 1
 				if s["combo_left"] > 0 and dist <= 6.5:
+					# Mid-string guard, then the next link on a short readable beat.
+					s["guard_timer"] = RIVAL_GUARD_SWEEP
 					_begin_telegraph(s, td)
+					s["state_timer"] = minf(float(s["state_timer"]), RIVAL_COMBO_CADENCE)
 				else:
 					s["ai_state"] = AIState.IDLE
 					s["state_timer"] = _attack_cooldown_for(s)
 					s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
+					s["combo_step"] = 0
+					s["feint_pending"] = false
+					s["feint_done"] = true
 		AIState.STAGGERED, AIState.BAITED_WHIFF, AIState.LAUNCHED, AIState.Z_VANISH_COUNTER, AIState.RAGDOLL_KO:
 			if s["state_timer"] <= 0.0:
 				if s["ai_state"] == AIState.Z_VANISH_COUNTER:
@@ -1938,6 +2266,7 @@ func spawn_story_rival(nd: Dictionary) -> void:
 	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 	s["stagger_immunity"] = 0.0
 	s["telegraph_seq"] = 0
+	_reset_rival_string_state(s)
 	boss_phase = 1
 	phase2_awakenings = 0
 	telegraph_kind = BOSS_TELEGRAPH_NONE
