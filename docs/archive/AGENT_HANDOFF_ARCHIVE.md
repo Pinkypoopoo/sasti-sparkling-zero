@@ -374,6 +374,79 @@ BRANCH: Pinkypoopoo-patch-1
 DONE: V5 Task 1 Wall-Running, Wall Kick-Off, and Auto Ledge-Vault verified against all gates and combat tests.
 OPEN: none for this task.
 NEXT: continue V5 tasks or M3 ranked arena.
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 4: Z-Chase vanish pursuit, rival edge indicator, 1-tap story duel
+
+Branch `Pinkypoopoo-patch-1`, based on `39b2dcc`, merged with `98a8594` (V8 Task 3 / 9B). `main` untouched.
+Gate: **VERIFY_PASSED on the merged tree**, 7 gates, 79 signatures, **422 combat asserts** (390 at
+this commit, +32 in §34), zero GDScript
+warnings (`--check-only` on `combat_data.gd` / `gesture_combat.gd` / `character_body_3d.gd` /
+`dev_studio.gd` / `combat_test.gd` silent), zero RID/orphan leaks. Still 8 Studio tabs, still 20 P5
+rows, `data/story_nodes.json`, `tools/*`, `flame_p5_pvp.gd` and `world_story.gd` untouched.
+
+`combat_data.gd` — one line in `TUNING_BOOLS` + `TUNING_DEFAULTS` (`vanish_pursuit_enabled: true`),
+so Tab 8 grows the checkbox with no UI code.
+
+`gesture_combat.gd` — the pursuit is its own verb, never a second dash:
+- `duel_vanish_pursuits`, `pursuit_bonus_timer`, `pursuit_banner_timer`, all three reset in
+  `_reset_duel_metrics()` (so a retry, a region tram and a story spawn clear them) and both timers
+  decay in `_process(delta)`.
+- `try_vanish_pursuit()` refuses unless the knob is on, the player is alive and not HITSTUN, mana is
+  `>= 20.0`, and `primary_rival()` is `AIState.LAUNCHED` at 4.5-24.0 m. It spends 20 mana, lands the
+  player 2.4 m behind the rival's facing vector clamped to the 46 m XZ arena radius with
+  `y >= 1.2`, yaws camera + `visual_root` onto the rival with the lock-on's own
+  `rad_to_deg(atan2(-flat.x, -flat.y))` convention, grants `trigger_air_hang(0.55)` and the camera
+  whip lag, fires `play_sfx("vanish")` + `spawn_cel_smoke` + `spawn_step_sigil`, then opens
+  `pursuit_bonus_timer = 1.25` / `pursuit_banner_timer = 0.9`.
+- `_commit_strike()` multiplies `dmg_out` by `1.35` and zeroes the window on the first landed hit;
+  at `0.0` the damage line is byte-for-byte the old formula.
+- `compute_duel_rank()` adds `pursuits * 50` beside V8 Task 3's `dodges * 60` (clamped 0..1600 with the rest) and returns
+  `"vanish_pursuits"`; `last_victory_summary` carries the same count for the HUD.
+
+`character_body_3d.gd` — three lines in `trigger_dash()`: after `try_vanish_counter_on_dash()`, a
+`not is_defeated and combat.try_vanish_pursuit()` claims the dash. HITSTUN still returns before it,
+so neither lock is bypassed; a normal dash, a WINDUP counter and a shadow step are unchanged.
+
+`dev_studio.gd` — all additive, no new nodes or shaders:
+- `compute_rival_offscreen_dir()` projects the primary rival through the player camera: `-1` past the
+  left edge, `+1` past the right, `0` on screen / no rival / no camera, and a behind-camera rival is
+  sided by its dot with the camera's right axis.
+- `get_hud_snapshot()` gains `boss.offscreen_dir`, `player.vanish_pursuits`, `player.pursuit_callout`
+  (`"Z-CHASE!!"` while the banner timer runs) with inactive defaults, so no key is ever missing.
+- `_process()` redraws instantly while `pursuit_banner_timer > 0.0` (same throttle as an impact
+  flash); `_draw_seinen_hud()` draws a crimson `< RIVAL` / `RIVAL >` ink chevron parked at 40% height
+  inside `player_max_x` (clear of the bottom touch zone and `[ MENU ]`) and a crimson-gold
+  `[ Z-CHASE ]` plate stacked under the player cluster (combo badge -> origin tag -> gauntlet badge).
+- `launch_current_story_node()` aborts a live gauntlet, travels to the node's authored `region`,
+  calls `spawn_story_rival(nd)`, hides `dev_panel` + `dev_backdrop` and unpauses; it is wired to a
+  44 px `[ DUEL CURRENT STORY NODE ]` button in Tab 7 (`_launch_story_node_from_tab`), still 8 tabs.
+
+Test coverage is §34 (32 asserts): the knob in both tables and on by default; an IDLE rival refused
+free of charge; LAUNCHED at 12 m succeeds for exactly 20 mana, one pursuit, a live 1.25 s window, a
+<= 3.5 m warp inside the 46 m bounds and `y >= 1.2`; the follow-up strike deals 1.35x against a
+plain strike and zeroes the window; `+50` score per pursuit with `"vanish_pursuits"` reported and
+carried into `last_victory_summary`; the checkbox and `< 20.0` mana both suppress it; far
+left/right and behind-left/right report `-1`/`+1` while straight ahead reports `0`, matching
+`get_hud_snapshot()["boss"]["offscreen_dir"]`; and the Tab 7 button is >= 44 px, launches the current
+node in its authored region as a story duel with the dev panel hidden, play resumed and one rival.
+
+Unverified: no pixels — headless never runs `_draw()`, so the edge chevron and the `[ Z-CHASE ]`
+plate were never drawn; no on-device feel test of the 2.4 m warp, the 1.35x window or the 20-mana
+cost; and the off-screen verdict is asserted only for the hand-placed camera-relative positions in
+the test, not for real camera swing during a fight.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 4 on 39b2dcc)
+DONE: `vanish_pursuit_enabled` Tab 8 knob; `try_vanish_pursuit()` 20-mana warp onto a LAUNCHED rival
+with a 1.25 s 1.35x window, `+50` rank score and a `vanish_pursuits` ledger; dash hook behind the
+HITSTUN/defeat locks; `compute_rival_offscreen_dir()` + `boss.offscreen_dir` / `player.vanish_pursuits`
+/ `player.pursuit_callout` snapshot keys, crimson edge chevron and `[ Z-CHASE ]` plate; 44 px
+`[ DUEL CURRENT STORY NODE ]` launcher in Tab 7; 32 new asserts.
+OPEN: no visual pass on the chevron/plate, no phone feel test of the warp cost or the damage window.
+NEXT: play a launch -> Z-Chase -> follow-up string on a phone and check the chevron never sits under
+the touch orbs, then confirm the 20-mana price reads clearly at 100 max mana.
+
 === END AI HANDOFF PACKET ===
 
 

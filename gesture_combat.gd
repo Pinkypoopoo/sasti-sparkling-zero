@@ -190,7 +190,7 @@ const RIVAL_GUARD_SWEEP: float = 0.55
 const RIVAL_GUARD_DAMAGE_MULT: float = 0.25
 const RIVAL_GUARD_POSTURE_MULT: float = 0.4
 const RIVAL_GUARD_FRONTAL_DOT: float = 0.15
-const RIVAL_CLOCK_KEYS: Array[String] = ["guard_timer", "gap_cd", "evade_cd", "feint_cd"]
+const RIVAL_CLOCK_KEYS: Array[String] = ["guard_timer", "gap_cd", "evade_cd", "feint_cd", "guard_shattered_timer"]
 const RIVAL_POSTURE_REGEN_IDLE: float = 24.0
 const RIVAL_POSTURE_REGEN_UNPRESSURED: float = 60.0
 const RIVAL_UNPRESSURED_DIST: float = 6.0
@@ -206,6 +206,18 @@ const RIVAL_EVADE_COOLDOWN: float = 1.5
 const RIVAL_EVADE_DIST: float = 2.4
 const RIVAL_COMBO_CADENCE: float = 0.74
 const RIVAL_THREAT_MAX: int = 3
+# V9 Wave 3: signature moveset response, guard-shatter punish window and the
+# Air Meteor Dive Slam payload.
+const RIVAL_GUARD_SHATTER_TIME: float = 0.85
+const RIVAL_GUARD_SHATTER_DAMAGE_MULT: float = 1.25
+const VOID_FINISHER_MULT: float = 1.35
+const VOID_FINISHER_POSTURE: float = 18.0
+const AIR_SLAM_MIN_HEIGHT: float = 1.5
+const AIR_SLAM_LAND_HEIGHT: float = 0.15
+const AIR_SLAM_RADIUS: float = 5.5
+const AIR_SLAM_DAMAGE_MULT: float = 1.55
+const AIR_SLAM_POSTURE: float = 55.0
+const AIR_SLAM_MANA_GAIN: float = 12.0
 var parry_window_timer: float = 0.0
 var sonic_sway_holding: bool = false
 var impact_flash_timer: float = 0.0
@@ -342,6 +354,11 @@ func _open_counter_glint() -> void:
 		return
 	player.dash_vfx.play_sfx(DashVFX.SFX_UNBLOCKABLE_WARN)
 	player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), BOSS_TELEGRAPH_UNBLOCKABLE_COL, 1.5)
+	# V9 Wave 3: the read is only half the story if nobody can see it. Firefox's
+	# rival glint ring marks the 0.28 s window on the rival itself.
+	var ring_td: Node3D = primary_rival()
+	if ring_td != null and player.dash_vfx.has_method("spawn_rival_glint_ring"):
+		player.dash_vfx.call("spawn_rival_glint_ring", ring_td.global_position + Vector3(0.0, 1.1, 0.0), false)
 
 # The read pays back when its 0.28 s glint ends: a riposte counter-slash, a
 # hyper-armor swing, or a shadow-step onto the player's back.
@@ -419,6 +436,10 @@ func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	var dir: Vector2 = dir_vec.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2(0.0, -1.0)
+	# V9 Wave 3: a DOWN swipe in the air is the Air Meteor Dive Slam. The trigger
+	# rejects cleanly when grounded, so the same gesture still cuts on the floor.
+	if dir.y > 0.65 and trigger_air_slam():
+		return true
 	_grant_mana(MANA_SWIPE_GAIN)
 	var flow_chain: bool = swipe_speed_px_s >= FLOW_CHAIN_MIN_SPEED and combo_hits >= 1
 	if flow_chain:
@@ -455,6 +476,7 @@ func trigger_feint_break(from_dir: Vector2, to_dir: Vector2) -> bool:
 	_grant_mana(MANA_FEINT_GAIN)
 	_commit_strike(b)
 	feint_bonus_pending = false
+	_play_player_combat_clip("feint_snap", "slash_side", 0.36)
 	if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
 		last_combat_action = "FEINT BREAK!!"
 	if player.dash_vfx:
@@ -478,6 +500,7 @@ func trigger_resonance_cleave() -> bool:
 	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4)
 	if player.dash_vfx and player.dash_vfx.has_method("trigger_parry_shockwave"):
 		player.dash_vfx.call("trigger_parry_shockwave", player.global_position + Vector3(0.0, 1.0, 0.0), 1.8)
+	_play_player_combat_clip("cleave_arc", "slash_down", 0.52)
 	return true
 
 func trigger_eclipse_awakening() -> bool:
@@ -491,6 +514,7 @@ func trigger_eclipse_awakening() -> bool:
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_BOSS_AWAKEN)
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 2.4)
+	_play_player_combat_clip("awaken_roar", "guard_sway", 0.56)
 	return true
 
 func trigger_smart_art() -> bool:
@@ -501,6 +525,74 @@ func trigger_smart_art() -> bool:
 		return trigger_resonance_cleave()
 	spend_mana(RESONANCE_CLEAVE_COST)
 	return false
+
+# V9 Wave 3: Air Meteor Dive Slam. The hero's own physics tick owns the plunge;
+# this entry point validates the launch, plays the signature clip and hands the
+# landing to the impact resolver below. Returns false when grounded, already
+# slamming, reeling from a hit or simply too low to dive.
+func trigger_air_slam() -> bool:
+	if player == null or player.is_defeated:
+		return false
+	if player.air_slam_active:
+		return false
+	if player.state == PlayerController.MoveState.HITSTUN:
+		return false
+	if player.is_on_floor():
+		return false
+	if player.global_position.y < AIR_SLAM_MIN_HEIGHT:
+		return false
+	if not player.begin_air_slam():
+		return false
+	_play_player_combat_clip("air_slam", "slash_down", 0.48)
+	if result_state.is_empty():
+		last_combat_action = "METEOR DIVE!!"
+	return true
+
+# Landing payload: a 5.5 m shockwave at 1.55x the overhead's damage and +55
+# posture, which also shatters a live guard, pays 12 ink and reads as a slam.
+func resolve_air_slam_impact(world_pos: Vector3) -> void:
+	if player == null:
+		return
+	player.air_slam_active = false
+	var strike_dmg: float = 130.0
+	if player.data_store and player.data_store.move_slots.has("Slot_2_Down"):
+		strike_dmg = float((player.data_store.move_slots["Slot_2_Down"] as Dictionary).get("dmg", 130.0))
+	var dmg: float = strike_dmg * player.physical_strength * AIR_SLAM_DAMAGE_MULT * tune("player_damage_mult", 1.0)
+	var hit_any: bool = false
+	for t in target_stats.keys():
+		if not is_instance_valid(t) or not (t is Node3D):
+			continue
+		var td := t as Node3D
+		if td.global_position.distance_to(world_pos) > AIR_SLAM_RADIUS:
+			continue
+		if int((target_stats[td] as Dictionary).get("ai_state", AIState.IDLE)) == AIState.DEAD:
+			continue
+		var shove: Vector3 = td.global_position - world_pos
+		shove.y = 0.0
+		if shove.length_squared() < 0.01:
+			shove = Vector3.FORWARD
+		shove = shove.normalized() * 7.0 + Vector3(0.0, 4.5, 0.0)
+		apply_damage(td, dmg, AIR_SLAM_POSTURE, shove, true, "AIR_SLAM")
+		hit_any = true
+	_grant_mana(AIR_SLAM_MANA_GAIN)
+	if result_state.is_empty():
+		last_combat_action = "METEOR SLAM!!"
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx("shatter")
+		if player.dash_vfx.has_method("shatter_pillars_in_radius"):
+			player.dash_vfx.call("shatter_pillars_in_radius", world_pos, AIR_SLAM_RADIUS - 0.5)
+		if player.dash_vfx.has_method("spawn_meteor_impact"):
+			player.dash_vfx.call("spawn_meteor_impact", world_pos)
+	if hit_any and tune_bool("vfx_hitstop_shake", true):
+		player.trigger_hitstop(0.075, 0.85)
+
+# 60 Hz backstop for the landing: the hero's own tick resolves first, but a
+# paused/harnessed hero must never be able to park mid-plunge.
+func _tick_air_slam() -> void:
+	if player == null or not player.air_slam_active:
+		return
+	if player.is_on_floor() or player.global_position.y <= AIR_SLAM_LAND_HEIGHT:
+		resolve_air_slam_impact(player.global_position)
 
 func _setup_damage_numbers() -> void:
 	dmg_numbers.clear()
@@ -1042,6 +1134,7 @@ func _rival_threat_tier(s: Dictionary) -> int:
 # dash charge or a feint in flight.
 func _reset_rival_string_state(s: Dictionary) -> void:
 	s["guard_timer"] = 0.0
+	s["guard_shattered_timer"] = 0.0
 	s["combo_step"] = 0
 	s["gap_cd"] = 0.0
 	s["evade_cd"] = 0.0
@@ -1373,6 +1466,7 @@ func _trigger_super_parry() -> void:
 
 func _trigger_feint() -> void:
 	last_combat_action = "HALF-SWIPE FEINT!"
+	_play_player_combat_clip("feint_snap", "slash_side", 0.36)
 	for t in target_stats.keys():
 		if is_instance_valid(t) and player and player.global_position.distance_to((t as Node3D).global_position) <= 10.0:
 			target_stats[t]["ai_state"] = AIState.BAITED_WHIFF
@@ -1502,6 +1596,17 @@ func _commit_strike(dir: Vector2) -> void:
 				posture_out *= FEINT_POSTURE_MULT
 			if flow_chain_timer > 0.0:
 				posture_out *= FLOW_CHAIN_POSTURE_MULT
+			# V9 Wave 3: Void Odachi 3-hit string. combo_hits counts the cuts that
+			# already connected, so this cut is combo_count 3, 6, 9 ... and it
+			# escalates instead of reading as one more poke.
+			var combo_count: int = combo_hits + 1
+			if ai_mode == AIMode.ADAPTIVE_RIVAL and combo_count > 0 and combo_count % 3 == 0:
+				dmg_out *= VOID_FINISHER_MULT
+				posture_out += VOID_FINISHER_POSTURE
+				_play_player_combat_clip("cleave_arc", "slash_down", 0.52)
+				trigger_impact_slash(td.global_position + Vector3(0, 1.2, 0), -62.0, 1.25)
+				if result_state.is_empty():
+					last_combat_action = "VOID FINISHER!!"
 			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0, attack_kind)
 			if staggered and float(s["hp"]) > 0.0:
 				s["posture"] = 0.0
@@ -1519,20 +1624,31 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 
 	# V9 Wave 2 active guard: a frontal, non-feint, non-heavy strike is caught on
 	# the rival's blade for 0.25x HP and a fraction of the posture. A Half-Swipe
-	# Feint Break or a Heavy Overhead (DOWN) shatters the guard instead.
+	# Feint Break, a Heavy Overhead (DOWN) or an Air Meteor Slam shatters it.
 	if ai_mode == AIMode.ADAPTIVE_RIVAL and float(s.get("guard_timer", 0.0)) > 0.0:
-		if attack_kind == "FEINT" or attack_kind == "HEAVY" or not _rival_guards_front(t):
+		if attack_kind == "FEINT" or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM" or not _rival_guards_front(t):
 			s["guard_timer"] = 0.0
 			s["combo_step"] = 0
+			# V9 Wave 3: breaking the block opens a crisp 0.85 s GUARD SHATTERED
+			# punish window instead of just removing the guard.
+			s["guard_shattered_timer"] = RIVAL_GUARD_SHATTER_TIME
+			if result_state.is_empty():
+				last_combat_action = "GUARD SHATTERED!!"
 			_boss_anim(s, "guard_sway")
 			if player and player.dash_vfx:
 				player.dash_vfx.play_sfx("shatter")
 				player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.62, 0.25), 1.4)
+				if player.dash_vfx.has_method("spawn_rival_glint_ring"):
+					player.dash_vfx.call("spawn_rival_glint_ring", t.global_position + Vector3(0.0, 1.1, 0.0), true)
 		else:
 			dmg *= RIVAL_GUARD_DAMAGE_MULT
 			post_dmg *= RIVAL_GUARD_POSTURE_MULT
 			if player and player.dash_vfx:
 				player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
+	# Every cut inside the punish window pays 1.25x. The shattering hit itself is
+	# not doubled, so a feint break still reads as one clean full-damage cut.
+	if float(s.get("guard_shattered_timer", 0.0)) > 0.0 and attack_kind != "FEINT" and attack_kind != "HEAVY" and attack_kind != "AIR_SLAM":
+		dmg *= RIVAL_GUARD_SHATTER_DAMAGE_MULT
 
 	s["hp"] = maxf(0.0, s["hp"] - dmg)
 	# A stagger finisher leaves a short chain-lock so posture cannot be re-broken
@@ -1707,6 +1823,13 @@ func simulate_clash(is_super: bool) -> void:
 		if impact_frame_cooldown <= 0.0:
 			impact_flash_timer = 0.055
 			impact_frame_cooldown = 1.5
+
+# Every signature move routes through the hero's guarded clip picker, so a rig
+# that does not own Brave's newest bake silently falls back instead of erroring.
+func _play_player_combat_clip(preferred: String, fallback: String, lock_sec: float) -> String:
+	if player == null or not player.has_method("play_combat_clip"):
+		return ""
+	return str(player.call("play_combat_clip", preferred, fallback, lock_sec))
 
 func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
@@ -2161,6 +2284,7 @@ func _physics_process(delta: float) -> void:
 		mana_dry_timer = maxf(0.0, mana_dry_timer - delta)
 	if eclipse_awakening_timer > 0.0:
 		eclipse_awakening_timer = maxf(0.0, eclipse_awakening_timer - delta)
+	_tick_air_slam()
 
 	for p in projectiles:
 		if p["timer"] > 0.0:

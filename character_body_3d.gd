@@ -165,6 +165,14 @@ var left_flick_peak_time: float = 0.0
 var air_boost_active: bool = false
 var air_boost_timer: float = 0.0
 
+# --- V9 Wave 3: Air Meteor Dive Slam ----------------------------------------
+# The hero's own physics tick owns the plunge and the landing; GestureCombat owns
+# the shockwave payload, so the AoE never has to run on the render tick.
+const AIR_SLAM_DIVE_SPEED: float = -28.0
+const AIR_SLAM_HOMING_SPEED: float = 9.0
+const AIR_SLAM_LAND_HEIGHT: float = 0.15
+var air_slam_active: bool = false
+
 @onready var visual_root: Node3D = $VisualRoot
 @onready var body_mesh: MeshInstance3D = $VisualRoot/Body
 @onready var visor_mesh: MeshInstance3D = $VisualRoot/Visor
@@ -1160,6 +1168,49 @@ func trigger_air_hang(duration: float = 0.42) -> void:
 	if not is_on_floor() and velocity.y < 1.5:
 		velocity.y = 1.5
 
+# V9 Wave 3: the launch half of the Air Meteor Dive Slam. Validation lives in
+# GestureCombat.trigger_air_slam(); this only commits the body to the plunge.
+func begin_air_slam() -> bool:
+	if is_defeated or air_slam_active:
+		return false
+	if state == MoveState.HITSTUN:
+		return false
+	air_slam_active = true
+	is_wall_running = false
+	air_hang_timer = 0.0
+	state = MoveState.AIR
+	velocity.y = AIR_SLAM_DIVE_SPEED
+	if is_locked_on and is_instance_valid(lock_target):
+		var to_t: Vector3 = lock_target.global_position - global_position
+		to_t.y = 0.0
+		if to_t.length_squared() > 0.01:
+			to_t = to_t.normalized()
+			velocity.x = to_t.x * AIR_SLAM_HOMING_SPEED
+			velocity.z = to_t.z * AIR_SLAM_HOMING_SPEED
+	return true
+
+# A committed dive: the vertical speed is re-clamped every tick so nothing in
+# the normal air branch can soften the plunge, and a locked target is homed on
+# horizontally for the whole fall.
+func _tick_air_slam(delta: float) -> void:
+	velocity.y = minf(velocity.y, AIR_SLAM_DIVE_SPEED)
+	if is_locked_on and is_instance_valid(lock_target):
+		var to_t: Vector3 = lock_target.global_position - global_position
+		to_t.y = 0.0
+		if to_t.length_squared() > 0.01:
+			to_t = to_t.normalized()
+			velocity.x = lerpf(velocity.x, to_t.x * AIR_SLAM_HOMING_SPEED, 10.0 * delta)
+			velocity.z = lerpf(velocity.z, to_t.z * AIR_SLAM_HOMING_SPEED, 10.0 * delta)
+
+# Landing hands the impact to GestureCombat, which applies the AoE, the guard
+# shatter and the mana payout. The resolve clears air_slam_active itself.
+func _finish_air_slam() -> void:
+	if combat and combat.has_method("resolve_air_slam_impact"):
+		combat.call("resolve_air_slam_impact", global_position)
+	air_slam_active = false
+	velocity.y = 0.0
+	state = MoveState.GROUND if is_on_floor() else MoveState.AIR
+
 func apply_hitstun(duration: float, knock_vec: Vector3) -> void:
 	_reset_dash_visuals()
 	state = MoveState.HITSTUN
@@ -1342,6 +1393,27 @@ func play_character_anim(anim_name: String) -> void:
 			active_anim_player.seek(0.0, true)
 			current_anim_clip = candidate
 			return
+
+# V9 Wave 3: one guarded entry point for the signature moveset clips. Brave's
+# feint_snap / cleave_arc / air_slam / awaken_roar may not exist in an older
+# hero.glb, so the preferred clip falls back to an existing bake instead of
+# erroring, and the caller's beat is still held on slash_anim_lock. Returns the
+# clip actually chosen ("" when the rig owns neither).
+func play_combat_clip(preferred: String, fallback: String, lock_sec: float = 0.36) -> String:
+	var chosen: String = ""
+	if active_anim_player:
+		if not preferred.is_empty() and active_anim_player.has_animation(preferred):
+			chosen = preferred
+		elif not fallback.is_empty() and active_anim_player.has_animation(fallback):
+			chosen = fallback
+	slash_anim_lock = maxf(slash_anim_lock, lock_sec)
+	if chosen.is_empty() or active_anim_player == null:
+		return ""
+	active_anim_player.speed_scale = 1.0
+	active_anim_player.play(chosen)
+	active_anim_player.seek(0.0, true)
+	current_anim_clip = chosen
+	return chosen
 
 # V9 Wave 1: Art Pass 3 baked run_stride / dash_lunge / hit_recoil / ko_collapse
 # (plus guard_sway) into hero.glb. One guarded entry point so the locomotion
@@ -2027,12 +2099,18 @@ func _physics_process(delta: float) -> void:
 			elif t_dir.length_squared() > 0.01:
 				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-t_dir.x, -t_dir.z), 15.0 * delta)
 
+	# V9 Wave 3: the Air Meteor Dive Slam owns the vertical velocity for this
+	# tick, and its landing resolves on the same 60 Hz step.
+	if air_slam_active:
+		_tick_air_slam(delta)
 	# Wall physics runs last so it owns velocity for this tick (the ground/air
 	# branch above would otherwise lerp it back to run_speed).
 	if is_wall_running:
 		_apply_wall_run_velocity(delta, mv_vec)
 	move_and_slide()
 	_after_wall_move(delta)
+	if air_slam_active and (is_on_floor() or global_position.y <= AIR_SLAM_LAND_HEIGHT):
+		_finish_air_slam()
 	if is_on_floor():
 		jump_count = 0
 		air_jumps_used = 0

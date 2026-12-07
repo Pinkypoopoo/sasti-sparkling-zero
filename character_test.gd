@@ -1,9 +1,13 @@
 extends SceneTree
 
-const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb"]
+const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb", "res://models/boss_oni.glb"]
 const BONES: Array[String] = ["Root", "Spine", "Head", "Arm_L", "Arm_R", "Veil_Back"]
 const LOWER_BONES: Array[String] = ["Hips", "Hip_L", "Hip_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
-const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse"]
+const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse", "feint_snap", "cleave_arc", "air_slam", "awaken_roar"]
+const SIGNATURE_CLIPS: Array[String] = ["feint_snap", "cleave_arc", "air_slam", "awaken_roar"]
+const CLIP_LENGTHS: Dictionary = {"feint_snap": 0.36, "cleave_arc": 0.64, "air_slam": 0.56, "awaken_roar": 0.68}
+const CLIP_LENGTH_TOL: float = 0.02
+const WEAPON_EPS: float = 0.05
 const SLOTS: Array[String] = ["Slot_HeadMask_", "Slot_VeilCloak_", "Slot_UpperGarb_", "Slot_LowerSkirt_", "Slot_Weapon_"]
 const TRI_BUDGET: int = 6000
 const COLOR_SPREAD_MIN: float = 0.05
@@ -134,7 +138,20 @@ func check_clip_contract(path: String, ap: AnimationPlayer, clip: String) -> voi
 	check(lower_count >= 4, path + " clip '" + clip + "' drives >= 4 lower-body bones (" + str(lower_count) + ")")
 	check(lower_peak_rot > LOWER_DRIVE_EPS_ROT or lower_peak_pos > LOWER_DRIVE_EPS_POS,
 		path + " clip '" + clip + "' moves lower body (rot %.4f pos %.4f)" % [lower_peak_rot, lower_peak_pos])
-	if clip.begins_with("slash"):
+	if SIGNATURE_CLIPS.has(clip):
+		var target_len: float = float(CLIP_LENGTHS[clip])
+		check(absf(anim.length - target_len) <= CLIP_LENGTH_TOL,
+			path + " clip '" + clip + "' length %.2fs matches %.2fs" % [anim.length, target_len])
+		check(upper_count >= 4, path + " clip '" + clip + "' drives the full upper body (" + str(upper_count) + " bones)")
+		var weapon_peak := 0.0
+		var iw: int = 0
+		while iw < tracks:
+			var weapon_bone := track_bone(anim.track_get_path(iw))
+			if weapon_bone == "Arm_R" or weapon_bone == "Hand_R":
+				weapon_peak = maxf(weapon_peak, track_peak_delta(anim, iw))
+			iw += 1
+		check(weapon_peak > WEAPON_EPS, path + " clip '" + clip + "' swings the weapon arm (%.4f)" % weapon_peak)
+	if clip.begins_with("slash") or SIGNATURE_CLIPS.has(clip):
 		var veil_count: int = 0
 		var veil_peak := 0.0
 		var ive: int = 0
@@ -295,7 +312,7 @@ func _initialize() -> void:
 			collect_names(scene, names)
 			var islot: int = 0
 			while islot < SLOTS.size():
-				check(names.has(SLOTS[islot] + "HERO") or names.has(SLOTS[islot] + "VEIL"), mdl_path + " node '" + SLOTS[islot] + "*'")
+				check(names.has(SLOTS[islot] + "HERO") or names.has(SLOTS[islot] + "VEIL") or names.has(SLOTS[islot] + "ONI"), mdl_path + " node '" + SLOTS[islot] + "*'")
 				islot += 1
 			check_mesh_contract(mdl_path, scene)
 		root.remove_child(scene)
