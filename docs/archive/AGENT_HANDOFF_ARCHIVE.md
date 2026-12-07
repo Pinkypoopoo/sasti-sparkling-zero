@@ -1475,3 +1475,95 @@ three-stage playtest.
 NEXT: play a full gauntlet on a phone and check the badge never collides with the boss cluster, then
 watch whether the 4 s hold fires on a thermally throttled Adreno 618.
 === END AI HANDOFF PACKET ===
+
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 3: Perfect Dodge (SHADOW STEP), Strike-Recovery Dash Cancel & Arena Bounds Safety
+
+Branch `Pinkypoopoo-patch-1`, based on `39b2dcc` (V8 Task 2). `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, **390 combat asserts** (+32 in §33), zero GDScript
+warnings (`--check-only` on `combat_data.gd` / `character_body_3d.gd` / `gesture_combat.gd` /
+`dev_studio.gd` / `combat_test.gd` silent), zero RID/orphan leaks. `data/story_nodes.json`,
+`story_test.gd` and `flame_p5_pvp.gd` untouched.
+
+Audit first: `perfect_dodge_enabled` is a new Tab 8 knob (auto-generated, default true) in
+`combat_data.gd` `TUNING_BOOLS` / `TUNING_DEFAULTS`; the arena-bounds and dash-cancel surface lives
+in `character_body_3d.gd`; the SHADOW STEP logic, `duel_perfect_dodges` / `perfect_dodge_banner_timer`
+tracking and rival bounds live in `gesture_combat.gd`; the Seinen HUD callout pill lives in
+`dev_studio.gd`. Nothing in `flame_p5_pvp.gd` or `combat_data.gd` beyond the one new bool.
+
+`combat_data.gd` — one auto-generated Tab 8 knob:
+- `perfect_dodge_enabled` (bool, default true) added to `TUNING_BOOLS` and `TUNING_DEFAULTS`. No UI
+  code: Tab 8 reflects over the dicts and the slider appears, saves to disk and loads again.
+
+`character_body_3d.gd` — arena bounds + dash-cancel hygiene:
+- `const ARENA_MAX_RADIUS: float = 46.0` plus `clamp_arena_bounds() -> bool`, called from live
+  `_physics_process` (after the thermal guard, before shortcut gates). When horizontal distance exceeds
+  46.0 m it clamps XZ back onto the perimeter and strips outward radial velocity; when `y < -4.0` it
+  rescues the player to `(clampf(x, -20, 20), 1.6, clampf(z, -20, 20))` with `velocity = ZERO` so
+  knockbacks never soft-lock a duel or Boss Rush. Returns true when a correction fired.
+- `trigger_dash(...)` now cancels active player windup/swing recovery (`state == MoveState.WINDUP` or
+  `swing_anim_timer > 0.0`) so dash-canceling mid-combo feels instant and responsive, without bypassing
+  `MoveState.HITSTUN` or defeat locks. `swing_anim_timer` is zeroed as part of the cancel.
+
+`gesture_combat.gd` — SHADOW STEP + rival arena bounds:
+- `duel_perfect_dodges: int = 0` and `perfect_dodge_banner_timer: float = 0.0` added, both reset to
+  0 / 0.0 inside `_reset_duel_metrics()`, with the banner timer ticking down cleanly.
+- Inside `_resolve_enemy_strike_on_player(td, s)`, when the player avoids an incoming strike via
+  `player.state == MoveState.DASH` (both `PARRIABLE` and `UNBLOCKABLE` slams):
+  - If `tune_bool("perfect_dodge_enabled", true)` is true, fire a **SHADOW STEP** Perfect Dodge:
+    increment `duel_perfect_dodges`, set `perfect_dodge_banner_timer = 1.0`, restore +18.0 mana
+    (clamped to `player.max_mana`), deal +25.0 posture damage to `s` (triggering `_break_posture()` if
+    `s["posture"] >= s["max_posture"]`), apply a crisp hitstop/camera kick
+    (`player.trigger_hitstop(0.045, 0.45)`), trigger `dash_vfx.play_sfx("vanish")` +
+    `spawn_cel_smoke(...)`, and set `last_combat_action = "SHADOW STEP!!"` (or
+    `"SHADOW STEP — SLAM EVADED!"` on `UNBLOCKABLE`).
+  - When `perfect_dodge_enabled == false`, keep the existing plain `"DASH EVADE!"` / `"DASH EVADE — SLAM WHIFFED!"`
+    path with zero bonus mana, posture damage, or counter increment.
+- `compute_duel_rank()` is additive: each perfect dodge adds +60 score (when `duel_perfect_dodges == 0`,
+  the score and rank formula is 100% identical to the pre-task formula, so §25 assertions remain exact).
+  `"perfect_dodges": duel_perfect_dodges` included in `compute_duel_rank()` and `last_victory_summary`.
+- `clamp_rival_bounds(td: Node3D, s: Dictionary) -> bool` added and run inside `_physics_process` for
+  every active rival, so launched/knocked-back bosses never exit `ARENA_MAX_RADIUS` (46.0 m) or fall
+  below `y = -4.0`.
+
+`dev_studio.gd` — Seinen HUD snapshot & SHADOW STEP callout pill:
+- `get_hud_snapshot()["player"]` extended additively with `"perfect_dodges": int` and
+  `"evade_callout": String` (`"SHADOW STEP!!"` while `perfect_dodge_banner_timer > 0.0`, else `""`).
+- `_draw_seinen_hud()` (same 10 Hz throttle, instant redraw while `perfect_dodge_banner_timer > 0.0`,
+  zero new shaders/nodes, zero `size`/`position`/`scale`/`rotation` parameter shadows): renders a
+  compact bone-gold ink pill (`[ SHADOW STEP ]`) near the player cluster whenever `player.evade_callout`
+  is non-empty.
+- `_process` redraws while `perfect_dodge_banner_timer > 0.0` so the callout appears and fades crisply.
+
+Test coverage is §33 (32 asserts): `perfect_dodge_enabled` exists in `TUNING_BOOLS` + `TUNING_DEFAULTS`
+(default true); dashing through both a `PARRIABLE` strike and an `UNBLOCKABLE` slam fires SHADOW STEP,
+restores mana, adds rival posture damage, increments `duel_perfect_dodges`, raises
+`compute_duel_rank()["score"]`, exposes `"perfect_dodges"` + `"evade_callout"` in
+`get_hud_snapshot()["player"]`, and is suppressed when `perfect_dodge_enabled == false`;
+`compute_duel_rank()` with 2 perfect dodges scores 1120 (1000 + 2×60) and still lands S, while 0
+perfect dodges scores 1000 — identical to the pre-task formula; `player.clamp_arena_bounds()` and
+`combat.clamp_rival_bounds(...)` clamp XZ positions beyond 46.0 m (XZ distance, not 3D distance) and
+rescue fall-throughs (`y = -10.0`) back to safe arena height (`y >= 1.0`); `trigger_dash()` cancels
+active `MoveState.WINDUP` cleanly and zeroes `swing_anim_timer`; `reset_duel()` resets
+`duel_perfect_dodges` to 0 and `perfect_dodge_banner_timer` to 0.0.
+
+Unverified: no pixels — headless never runs `_draw()`, so the `[ SHADOW STEP ]` callout pill was never
+looked at; the real feel of dash-cancelling mid-combo on a phone and a real three-stage playthrough with
+perfect dodges were never verified.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 3 on 39b2dcc)
+DONE: auto-generated Tab 8 `perfect_dodge_enabled` knob (default on); SHADOW STEP perfect dodge through
+both PARRIABLE and UNBLOCKABLE strikes (+18 mana, +25 rival posture, hitstop, vanish SFX + cel smoke,
+last_combat_action set, duel_perfect_dodges incremented); suppressed when the knob is off; additive
++60/perfect dodge in compute_duel_rank() with the 0-dodge formula unchanged; Seinen HUD
+`[ SHADOW STEP ]` bone-gold callout pill + snapshot `perfect_dodges`/`evade_callout`; arena-bounds
+clamp for the player (`clamp_arena_bounds()`, 46 m perimeter + fall-through rescue to 1.6 m) and for
+every active rival (`clamp_rival_bounds()`, 46 m perimeter + fall-through rescue to 1.0 m); dash-cancel
+of active WINDUP/swing recovery in `trigger_dash()`; 32 new asserts.
+OPEN: no visual run (callout pill pixels); no on-device dash-cancel feel; no real playthrough with
+perfect dodges.
+NEXT: play a duel on a phone and confirm the SHADOW STEP pill reads and fades, then try dash-cancelling
+a windup mid-combo.
+=== END AI HANDOFF PACKET ===

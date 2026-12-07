@@ -2016,18 +2016,20 @@ func _run() -> void:
 		"thermal_guard_enabled", "quality_user_locked", "default_quality_high",
 		"ab_hud_lock_clustered", "ab_jump_air_step", "ab_superdash_dedicated_btn", "ab_art_split_buttons",
 		"free_roam_enabled", "hud_minimap_enabled", "ai_anti_spam_enabled", "tap_auto_combo_enabled",
+		"anim_stepped_12fps", "ai_habit_adapt_enabled",
 	]
 	for t36_k in t36_bool_keys:
 		check(CombatData.TUNING_BOOLS.has(t36_k) and CombatData.TUNING_DEFAULTS.has(t36_k), "%s is an auto-generated Tab 8 checkbox" % t36_k)
 	var t36_vfx_keys: Array[String] = [
 		"vfx_comic_impact", "vfx_low_hp_break", "vfx_slash_arcs", "vfx_cel_smoke", "vfx_afterimages",
 		"vfx_sigil_rings", "vfx_water_floor", "vfx_pillar_debris", "vfx_hitstop_shake",
+		"anim_stepped_12fps", "ai_habit_adapt_enabled",
 	]
 	for t36_k in t36_vfx_keys:
 		check(CombatData.TUNING_BOOLS.has(t36_k) and CombatData.TUNING_DEFAULTS.has(t36_k) and bool(CombatData.TUNING_DEFAULTS[t36_k]), "%s is a Tab 8 checkbox defaulting to ON" % t36_k)
 	check(not bool(CombatData.TUNING_DEFAULTS["thermal_guard_enabled"]), "thermal_guard_enabled defaults OFF so a fresh boot is never dragged to LOW")
 	check(bool(CombatData.TUNING_DEFAULTS["hud_minimap_enabled"]) and bool(CombatData.TUNING_DEFAULTS["ai_anti_spam_enabled"]) and bool(CombatData.TUNING_DEFAULTS["tap_auto_combo_enabled"]), "minimap / anti-spam / tap auto-combo default ON")
-	check(not bool(CombatData.TUNING_DEFAULTS["free_roam_enabled"]) and not bool(CombatData.TUNING_DEFAULTS["quality_user_locked"]) and not bool(CombatData.TUNING_DEFAULTS["default_quality_high"]), "free roam / user lock / HIGH-on-boot default OFF")
+	check(not bool(CombatData.TUNING_DEFAULTS["free_roam_enabled"]) and not bool(CombatData.TUNING_DEFAULTS["quality_user_locked"]) and not bool(CombatData.TUNING_DEFAULTS["default_quality_high"]) and bool(CombatData.TUNING_DEFAULTS["anim_stepped_12fps"]) and bool(CombatData.TUNING_DEFAULTS["ai_habit_adapt_enabled"]), "free roam / user lock / HIGH-on-boot default OFF; 12fps stepper + habit adapt default ON")
 	for t36_k in ["ab_hud_lock_clustered", "ab_jump_air_step", "ab_superdash_dedicated_btn", "ab_art_split_buttons"]:
 		check(not bool(CombatData.TUNING_DEFAULTS[t36_k]), "... A/B %s defaults to variant A (off)" % t36_k)
 

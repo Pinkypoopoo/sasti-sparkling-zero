@@ -628,5 +628,61 @@
 				}
 			]
 		}
-	}
+	},
+	"labyrinth_rooms": [
+		{
+			"id": "sunken_eclipse_basin",
+			"title": "Shallow Eclipse Water + High Mobility",
+			"region": 2,
+			"room_type": "DUEL",
+			"rival_tier": 1,
+			"modifier": "Shallow Eclipse Water + High Mobility",
+			"reward_desc": "Ink essence, waterlogged to the knees: an early duel for a clean first chamber."
+		},
+		{
+			"id": "white_temple_approach",
+			"title": "Pit of Reaching Hands Sanctum",
+			"region": 0,
+			"room_type": "DUEL",
+			"rival_tier": 2,
+			"modifier": "Pit of Reaching Hands Sanctum",
+			"reward_desc": "A bone-white hand-pit test of reach before the first real trial."
+		},
+		{
+			"id": "blame_pillar_nave",
+			"title": "Shatterable Monolith Gauntlet",
+			"region": 1,
+			"room_type": "PILLAR_TRIAL",
+			"rival_tier": 1,
+			"modifier": "Shatterable Monolith Gauntlet",
+			"reward_desc": "Superdash Pierce your way through the monolith ring for the run's first clean room."
+		},
+		{
+			"id": "broken_viaduct",
+			"title": "Vertical Wall-Kick Viaduct",
+			"region": 1,
+			"room_type": "DUEL",
+			"rival_tier": 2,
+			"modifier": "Vertical Wall-Kick Viaduct",
+			"reward_desc": "Wall-kick across the drop for a late ravine reward."
+		},
+		{
+			"id": "crimson_mana_shrine",
+			"title": "Full Ink Resonance Overcharge",
+			"region": 0,
+			"room_type": "MANA_SHRINE",
+			"rival_tier": 1,
+			"modifier": "Full Ink Resonance Overcharge",
+			"reward_desc": "Restores ink to full and grants a resonance buff mid-run."
+		},
+		{
+			"id": "sanctum_gilded_veil",
+			"title": "Gilded Veil Executioner Apex",
+			"region": 2,
+			"room_type": "APEX_BOSS",
+			"rival_tier": 3,
+			"modifier": "Gilded Veil Executioner Apex",
+			"reward_desc": "The executioner's lock. Clearing it closes the 5-chamber gauntlet."
+		}
+	]
 }

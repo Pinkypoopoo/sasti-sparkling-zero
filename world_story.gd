@@ -58,6 +58,9 @@ func load_story_data() -> bool:
 	story_nodes = loaded_nodes
 	current_node_id = _recover_node_id(active_origin_id, current_node_id)
 	_note_visited(current_node_id)
+	# Wave 3: the six handcrafted chamber templates are pure data; a validation
+	# failure must never sink the authored campaign, so the flag says it.
+	_load_labyrinth_rooms(doc.get("labyrinth_rooms", null))
 	schema_ok = true
 	return true
 
@@ -660,6 +663,34 @@ func _build_gothic_eclipse_landmarks(root: Node3D) -> void:
 const REACH_HAND_SIDES: int = 5
 const REACH_HAND_SEGMENTS: int = 1
 const REACH_HAND_TRIS: int = 20
+
+# --- Wave 3: Semi-Procedural 5-Chamber "Ink Labyrinth" Mode ----------------
+# The six handcrafted chamber templates are authored data (see
+# data/story_nodes.json "labyrinth_rooms"); this block only loads, validates and
+# drives a run of them. No physics, no landmarks and no scene state: start / step
+# decisions are pure Dictionary data a caller can read and rebuild.
+const LABYRINTH_PATH: String = STORY_PATH
+const LABYRINTH_MIN_ROOMS: int = 6
+const LABYRINTH_TOTAL_CHAMBERS: int = 5
+const LABYRINTH_APEX_ROOM_TYPE: String = "APEX_BOSS"
+const LABYRINTH_DUEL_ROOM_TYPE: String = "DUEL"
+const LABYRINTH_TRIAL_ROOM_TYPES: Array[String] = ["DUEL", "PILLAR_TRIAL", "MANA_SHRINE"]
+const LABYRINTH_MIN_REGION: int = 0
+const LABYRINTH_MAX_REGION: int = 2
+const LABYRINTH_MIN_TIER: int = 1
+const LABYRINTH_MAX_TIER: int = 3
+
+var labyrinth_rooms: Array = []
+var labyrinth_schema_ok: bool = false
+
+var labyrinth_active: bool = false
+var labyrinth_seed: int = 0
+var labyrinth_chamber: int = 1
+var labyrinth_room: Dictionary = {}
+var labyrinth_choices: Array = []
+var labyrinth_cleared_ids: Array[String] = []
+var labyrinth_completed: bool = false
+var labyrinth_run_number: int = 0
 
 func _spire_hand_mesh() -> ArrayMesh:
 	# Cached per-manager: the same geometry is instanced hundreds of times.
@@ -1324,3 +1355,218 @@ func _as_int(value) -> int:
 	if typeof(value) == TYPE_STRING and str(value).is_valid_int():
 		return int(value)
 	return 0
+
+# --- Wave 3: Ink Labyrinth data loader + run manager --------------------------
+# Pure data, one entry per handcrafted Dark Seinen chamber. `labyrinth_rooms`
+# ships in data/story_nodes.json, so a caller never has to care where the text
+# lives. Validation is deliberately strict about shape but permissive about
+# values it can simply skip: one bad room never drops the other five.
+func _load_labyrinth_rooms(raw) -> void:
+	labyrinth_rooms = []
+	labyrinth_schema_ok = false
+	if typeof(raw) != TYPE_ARRAY:
+		push_warning("WorldStory: labyrinth_rooms is not an array")
+		return
+	var rooms: Array = raw
+	if rooms.size() < LABYRINTH_MIN_ROOMS:
+		push_warning("WorldStory: labyrinth_rooms has %d entries, expected at least %d" % [rooms.size(), LABYRINTH_MIN_ROOMS])
+		return
+	var seen: Dictionary = {}
+	for entry in rooms:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var room: Dictionary = entry
+		var room_id := _as_string(room.get("id", ""))
+		if room_id.is_empty() or seen.has(room_id):
+			continue
+		var region := _as_int(room.get("region", -1))
+		if region < LABYRINTH_MIN_REGION or region > LABYRINTH_MAX_REGION:
+			continue
+		var room_type := _as_string(room.get("room_type", ""))
+		if room_type.is_empty() or not LABYRINTH_TRIAL_ROOM_TYPES.has(room_type) and room_type != LABYRINTH_APEX_ROOM_TYPE:
+			continue
+		var tier := _as_int(room.get("rival_tier", 0))
+		if tier < LABYRINTH_MIN_TIER or tier > LABYRINTH_MAX_TIER:
+			continue
+		seen[room_id] = true
+		labyrinth_rooms.append({
+			"id": room_id,
+			"title": _as_string(room.get("title", "")),
+			"region": region,
+			"room_type": room_type,
+			"rival_tier": tier,
+			"modifier": _as_string(room.get("modifier", "")),
+			"reward_desc": _as_string(room.get("reward_desc", "")),
+		})
+	labyrinth_schema_ok = labyrinth_rooms.size() == rooms.size()
+	if not labyrinth_schema_ok:
+		push_warning("WorldStory: labyrinth_rooms contains malformed entries")
+	labyrinth_schema_ok = labyrinth_schema_ok and _labyrinth_has_apex()
+
+func _labyrinth_has_apex() -> bool:
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("room_type", "")) == LABYRINTH_APEX_ROOM_TYPE:
+			return true
+	return false
+
+# Read-only projection: the authored templates in load order, so a UI never
+# has to guess at the raw array.
+func get_labyrinth_rooms() -> Array:
+	return labyrinth_rooms.duplicate(true)
+
+func get_labyrinth_room(room_id: String) -> Dictionary:
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("id", "")) == room_id.strip_edges():
+			return room
+	return {}
+
+# Starts a deterministic run: chamber 1 is the authored opener (the first non-
+# APEX room in load order), the player advances through four more choices and
+# chamber 5 is always the APEX room, whatever the seed says. `seed_val` seeds a
+# RandomNumberGenerator that only ever picks between the two *legal* next rooms.
+# Returns a status Dictionary (see get_labyrinth_status()); never null.
+func start_labyrinth_run(seed_val: int = 0) -> Dictionary:
+	if not labyrinth_schema_ok:
+		# A broken template set cannot be run; report it instead of inventing rooms.
+		return get_labyrinth_status() if labyrinth_completed else {
+			"active": false, "seed": seed_val, "chamber": 0, "total_chambers": LABYRINTH_TOTAL_CHAMBERS,
+			"current_room": {}, "choices": [], "completed": false, "error": "labyrinth_rooms not available",
+		}
+	labyrinth_run_number += 1
+	labyrinth_seed = int(seed_val) if int(seed_val) != 0 else _default_labyrinth_seed()
+	labyrinth_active = true
+	labyrinth_completed = false
+	labyrinth_cleared_ids.clear()
+	labyrinth_chamber = 1
+	labyrinth_room = _labyrinth_room_for_id(_labyrinth_opener_id())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = labyrinth_seed
+	# The first choice pins chamber 1's opener and the *pair* of next rooms is
+	# drawn here so the seeded draw is identical on every run with the same seed.
+	var pair: Array = _labyrinth_choose_pair(rng, str(labyrinth_room.get("id", "")), 0)
+	labyrinth_choices = pair
+	return get_labyrinth_status()
+
+func _default_labyrinth_seed() -> int:
+	var now := Time.get_ticks_usec()
+	return now if now > 0 else 1
+
+func _labyrinth_opener_id() -> String:
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("room_type", "")) != LABYRINTH_APEX_ROOM_TYPE:
+			return str((room as Dictionary).get("id", ""))
+	return str(labyrinth_rooms[0].get("id", ""))
+
+# `current` is the room just cleared; `chamber` is the chamber the player is on.
+# Chamber 5 is pinned to the APEX room. Every other chamber draws two distinct
+# non-APEX rooms from the remaining templates, never a room already cleared.
+func _labyrinth_choose_pair(rng: RandomNumberGenerator, current_id: String, chamber: int) -> Array:
+	var cleared: Dictionary = {}
+	for cid in labyrinth_cleared_ids:
+		cleared[cid] = true
+	if not current_id.is_empty():
+		cleared[current_id] = true
+	var pool: Array = []
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("room_type", "")) == LABYRINTH_APEX_ROOM_TYPE:
+			continue
+		var rid := str((room as Dictionary).get("id", ""))
+		if cleared.has(rid):
+			continue
+		pool.append(room)
+	var picks: Array = []
+	if pool.size() == 0:
+		return [_labyrinth_apex_room()]
+	for i in range(2):
+		if pool.is_empty():
+			break
+		var idx: int = rng.randi_range(0, pool.size() - 1)
+		var picked: Dictionary = pool[idx]
+		pool.remove_at(idx)
+		picks.append(picked)
+	# Guarantee two distinct entries even if the pool only held one room.
+	if picks.size() == 1 and labyrinth_rooms.size() > 1:
+		for room in labyrinth_rooms:
+			if str((room as Dictionary).get("id", "")) == str(picks[0].get("id", "")):
+				continue
+			picks.append(room)
+			break
+	while picks.size() < 2:
+		picks.append(_labyrinth_room_for_id(_labyrinth_opener_id()))
+	return picks
+
+func _labyrinth_apex_room() -> Dictionary:
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("room_type", "")) == LABYRINTH_APEX_ROOM_TYPE:
+			return room
+	return {}
+
+func _labyrinth_room_for_id(room_id: String) -> Dictionary:
+	for room in labyrinth_rooms:
+		if str((room as Dictionary).get("id", "")) == room_id.strip_edges():
+			return room
+	return {}
+
+# Live status for the HUD / Tab 7. `choices` is empty once the run is closed or
+# not started; `current_room` is a Dictionary ({} before the first start).
+func get_labyrinth_status() -> Dictionary:
+	return {
+		"active": labyrinth_active and not labyrinth_completed,
+		"seed": labyrinth_seed,
+		"chamber": labyrinth_chamber,
+		"total_chambers": LABYRINTH_TOTAL_CHAMBERS,
+		"current_room": labyrinth_room,
+		"choices": labyrinth_choices,
+		"completed": labyrinth_completed,
+		"cleared_ids": labyrinth_cleared_ids.duplicate(),
+		"run_number": labyrinth_run_number,
+	}
+
+# Applies one of the two presented choices. Returns the same status shape with
+# `ok` false (and the room untouched) for a bad index, a closed run or a dead
+# room id. On the final chamber the choice clears the run.
+func advance_labyrinth_room(choice_index: int) -> Dictionary:
+	if not labyrinth_active or labyrinth_completed:
+		return _labyrinth_status_with(false, false, "no active run")
+	if choice_index < 0 or choice_index >= labyrinth_choices.size():
+		return _labyrinth_status_with(false, false, "choice_index out of range")
+	if choice_index > 1:
+		return _labyrinth_status_with(false, false, "the run presents two choices")
+	labyrinth_cleared_ids.append(str(labyrinth_room.get("id", "")))
+	labyrinth_chamber += 1
+	# The choice presented for the current chamber names the room the player
+	# walks into next. Chambers 1..4 are ordinary chambers and chamber 5 is the
+	# APEX room, so the pair drawn for the chamber just cleared never names the
+	# APEX: the final advance below is the only step that enters it.
+	if labyrinth_chamber >= LABYRINTH_TOTAL_CHAMBERS:
+		labyrinth_active = false
+		labyrinth_completed = true
+		labyrinth_choices = []
+		# The APEX room stays `current_room` so the arena keeps its backdrop.
+		labyrinth_room = _labyrinth_apex_room()
+		return _labyrinth_status_with(true, true, "chamber cleared")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = labyrinth_seed + labyrinth_chamber * 7919
+	labyrinth_choices = _labyrinth_choose_pair(rng, str(labyrinth_room.get("id", "")), labyrinth_chamber)
+	labyrinth_room = _labyrinth_room_for_id(str(labyrinth_choices[0].get("id", "")))
+	return _labyrinth_status_with(true, true, "advanced")
+
+
+func _labyrinth_status_with(advanced: bool, ok: bool, reason: String) -> Dictionary:
+	var status: Dictionary = get_labyrinth_status()
+	status["ok"] = ok
+	status["advanced"] = advanced
+	status["reason"] = reason
+	return status
+
+# The region of the chamber the player is about to enter, so the arena can be
+# switched before the encounter spawns. Region 0 is the hub's safe default.
+func get_labyrinth_room_region() -> int:
+	if labyrinth_room.is_empty():
+		return 0
+	return _as_int(labyrinth_room.get("region", 0))
+
+# The modifier the HUD reads: an authored "X + Y" text never goes through a
+# format string, so a hand edit cannot desync the label from the template.
+func get_labyrinth_room_modifier() -> String:
+	return _as_string(labyrinth_room.get("modifier", ""))

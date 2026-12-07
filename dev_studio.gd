@@ -24,6 +24,10 @@ var story_node_desc: Label = null
 var story_progress_lbl: Label = null
 var story_apex_lbl: Label = null
 var story_choices_box: VBoxContainer = null
+# Wave 3: the 5-chamber Ink Labyrinth controls in Tab 7.
+var labyrinth_start_btn: Button = null
+var labyrinth_status_lbl: Label = null
+var labyrinth_choice_box: VBoxContainer = null
 # V8 Task 8/11: the region's Seinen HUD accent, cached once per region switch.
 var region_hud_accent: Color = Color(0.86, 0.26, 0.30)
 # V8 Task 6: last tier forwarded to dash_vfx, so the 10 Hz sync is an int compare.
@@ -1890,6 +1894,43 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
 		draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
 
+	# --- Wave 3: Rival telemetry (GUARD / CHAIN / THREAT TIER) --------------
+	# Read-only, all via has_method() so this HUD stays usable standalone and
+	# when merged into a build that lacks some of the newer combat accessors.
+	# Folded into the top-left cluster so it never collides with the centred
+	# boss bar or the [ MENU ] button.
+	if combat != null:
+		var rival_tier: int = 1
+		if combat.has_method("get_rival_ai_threat_tier"):
+			rival_tier = maxi(1, int(combat.call("get_rival_ai_threat_tier")))
+		var rival_tier_label: String = "I" if rival_tier == 1 else ("II" if rival_tier == 2 else "III")
+		var rival_col: Color = SEINEN_INK_BONE if rival_tier == 1 else (SEINEN_INK_GOLD if rival_tier == 2 else SEINEN_INK_CRIMSON)
+		var rt_x: float = px
+		var rt_y: float = py + 78.0
+		if combo > 1:
+			rt_y = py + 108.0
+		if not origin_title.is_empty():
+			rt_y += 22.0
+		var rt_parts: Array[String] = []
+		if combat.has_method("is_rival_guarding") and bool(combat.call("is_rival_guarding")):
+			rt_parts.append("[ GUARD ]")
+		if combat.has_method("get_rival_combo_step"):
+			var chain_step: int = maxi(0, int(combat.call("get_rival_combo_step")))
+			if chain_step >= 2:
+				rt_parts.append("CHAIN x%d" % chain_step)
+		rt_parts.append("TIER %s" % rival_tier_label)
+		if not rt_parts.is_empty():
+			var rt_txt: String = "  ".join(rt_parts)
+			var rt_w: float = minf(300.0, vp.x * 0.36)
+			_draw_ink_panel(Vector2(rt_x, rt_y), Vector2(rt_w, 20.0), rival_col)
+			draw_string(font, Vector2(rt_x + 4.0, rt_y + 14.0), rt_txt, HORIZONTAL_ALIGNMENT_LEFT, rt_w - 8.0, 10, rival_col)
+
+	# --- Wave 3: world-space mana arc off the hero's shoulder ---------------
+	# A compact 3-segment curved arc that tracks live 20/50/100 mana, drawn in
+	# screen space from the active camera. Zero CanvasLayers, zero per-frame
+	# allocations: the segments and their fill are plain primitives.
+	_draw_mana_arc(snap)
+
 	# --- V8 Task 4: off-screen rival edge chevron ---------------------------
 	# Crimson, one per side, parked clear of the bottom touch zone and [ MENU ].
 	var os_dir: int = int(bstat.get("offscreen_dir", 0))
@@ -1974,6 +2015,66 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 
 	if _tune_bool("hud_minimap_enabled", true):
 		_draw_minimap(snap)
+
+# --- Wave 3: world-space cooldown/mana arc (20/50/100) ----------------------
+# Drawn in screen space from the active camera, just right of the hero. Three
+# segments = 20 / 50 / 100 mana, so the fill reads as three thresholds rather
+# than a bar. Crimson at 50+, blazing gold at 100 or during Eclipse Awakening,
+# dimmed while mana is dry. Uses only the already-populated player state and
+# preallocated primitives: no new CanvasLayer, no new shader, no per-frame
+# allocation. Skips entirely when the hero is behind the camera or the HUD is
+# hidden (P5 menu / Dev Panel), which _draw_seinen_hud already guards.
+func _draw_mana_arc(snap: Dictionary) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if not _seinen_hud_active():
+		return
+	var cam: Camera3D = player.camera if player.get("camera") != null else null
+	if cam == null or not is_instance_valid(cam):
+		return
+	var arc_pos: Vector3 = player.global_position + Vector3(0.0, 1.35, 0.0)
+	if cam.is_position_behind(arc_pos):
+		return
+	var sp: Vector2 = cam.unproject_position(arc_pos)
+	if not get_viewport_rect().has_point(sp):
+		return
+	var mana_ratio: float = clampf(float(player.mana) / maxf(1.0, float(player.max_mana)), 0.0, 1.0)
+	# Segment 0 fills 0-20, segment 1 20-50, segment 2 50-100.
+	var s0: float = clampf(mana_ratio * 5.0, 0.0, 1.0)
+	var s1: float = clampf((mana_ratio - 0.2) / 0.3, 0.0, 1.0) if mana_ratio > 0.2 else 0.0
+	var s2: float = clampf((mana_ratio - 0.5) / 0.5, 0.0, 1.0) if mana_ratio > 0.5 else 0.0
+	# Blazing gold at full, crimson once past half, gold-dim below that.
+	var arc_c: Color = SEINEN_INK_GOLD
+	if mana_ratio >= 1.0:
+		arc_c = Color(1.0, 0.9, 0.4)
+	elif mana_ratio >= 0.5:
+		arc_c = SEINEN_INK_CRIMSON
+	elif mana_ratio > 0.0:
+		arc_c = SEINEN_INK_BORDER
+	var dry: float = maxf(0.0, _mana_dry_flash)
+	if dry > 0.0 and mana_ratio < 0.5:
+		arc_c = arc_c.lerp(Color(0.45, 0.45, 0.5), 0.35)
+	var radius: float = 13.0
+	var base: Vector2 = sp + Vector2(26.0, 4.0)
+	var start_a: float = -PI * 0.5 - 0.9
+	var end_a: float = start_a + 1.8
+	var seg_fills: Array[float] = [s0, s1, s2]
+	for i in range(3):
+		var sweep: float = seg_fills[i]
+		if sweep <= 0.02:
+			continue
+		var pts := PackedVector2Array()
+		var steps: int = 6
+		for k in range(steps + 1):
+			var t: float = float(k) / float(steps)
+			var a: float = lerpf(start_a, end_a, t)
+			pts.append(base + Vector2(cos(a), sin(a)) * radius)
+		pts.append(base + Vector2(cos(end_a), sin(end_a)) * radius)
+		var seg_col: Color = arc_c if i < 2 else SEINEN_INK_GOLD
+		draw_polyline(pts, Color(seg_col.r, seg_col.g, seg_col.b, 0.85), 2.0, true)
+		draw_circle(base, 2.5, seg_col)
+	# Tail marker at the current fill.
+	draw_line(base + Vector2(0.0, -radius), base + Vector2(0.0, -radius - 5.0), arc_c, 2.0, true)
 
 func _draw() -> void:
 	if not player or not combat: return
@@ -2213,6 +2314,27 @@ func _build_tab_world_map() -> void:
 	story_choices_box = VBoxContainer.new()
 	vb.add_child(story_choices_box)
 
+	# --- Wave 3: INK LABYRINTH (5-CHAMBER GAUNTLET) ------------------------
+	# Lives in this tab (still exactly 8 tabs): a start button, a live
+	# chamber/modifier readout and two tappable next-chamber choices. Choosing a
+	# entry advances the run and swaps the region so the arena + Jolt pillars
+	# render the room the player just walked into.
+	var labyrinth_lbl := Label.new()
+	labyrinth_lbl.text = "— INK LABYRINTH (5-CHAMBER GAUNTLET) —"
+	labyrinth_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.82))
+	vb.add_child(labyrinth_lbl)
+	labyrinth_start_btn = Button.new()
+	labyrinth_start_btn.text = "[ START INK LABYRINTH ]"
+	labyrinth_start_btn.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+	labyrinth_start_btn.focus_mode = Control.FOCUS_NONE
+	labyrinth_start_btn.pressed.connect(_start_labyrinth_from_tab)
+	vb.add_child(labyrinth_start_btn)
+	labyrinth_status_lbl = Label.new()
+	labyrinth_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(labyrinth_status_lbl)
+	labyrinth_choice_box = VBoxContainer.new()
+	vb.add_child(labyrinth_choice_box)
+
 	var free_roam_btn := Button.new()
 	free_roam_btn.text = "[ FREE ROAM ]"
 	free_roam_btn.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
@@ -2280,6 +2402,100 @@ func _refresh_story_ui() -> void:
 			_refresh_story_ui()
 		)
 		story_choices_box.add_child(b)
+
+	_refresh_labyrinth_ui()
+
+func _refresh_labyrinth_ui() -> void:
+	# Rebuild only the labyrinth controls (the story controls above are separate).
+	if labyrinth_choice_box == null:
+		return
+	if story_mgr == null or not story_mgr.has_method("get_labyrinth_status"):
+		if labyrinth_status_lbl:
+			labyrinth_status_lbl.text = "INK LABYRINTH: world_story manager unavailable."
+		if labyrinth_start_btn:
+			labyrinth_start_btn.disabled = true
+		for c in labyrinth_choice_box.get_children():
+			labyrinth_choice_box.remove_child(c)
+			c.queue_free()
+		return
+	var st: Dictionary = story_mgr.call("get_labyrinth_status")
+	if labyrinth_start_btn:
+		labyrinth_start_btn.disabled = bool(st.get("active", false))
+		labyrinth_start_btn.text = "[ START INK LABYRINTH ]" if not bool(st.get("active", false)) else "[ LABYRINTH IN PROGRESS ]"
+	if labyrinth_status_lbl:
+		var room: Dictionary = st.get("current_room", {}) if st.get("current_room", {}) is Dictionary else {}
+		var region_txt: String = ""
+		if not room.is_empty():
+			region_txt = " · region %d" % int(room.get("region", 0))
+		var mod_txt: String = ""
+		if not room.is_empty():
+			mod_txt = " · %s" % str(room.get("modifier", ""))
+		if bool(st.get("completed", false)):
+			labyrinth_status_lbl.text = "INK LABYRINTH COMPLETE — chamber %d/%d%s%s" % [int(st.get("chamber", 5)), int(st.get("total_chambers", 5)), region_txt, mod_txt]
+		elif bool(st.get("active", false)):
+			labyrinth_status_lbl.text = "INK LABYRINTH — chamber %d/%d · %s%s%s · choose a path below" % [int(st.get("chamber", 1)), int(st.get("total_chambers", 5)), str(room.get("id", "?")), region_txt, mod_txt]
+		else:
+			labyrinth_status_lbl.text = "INK LABYRINTH — idle. Press START to run the 5 chambers."
+	# Two choice buttons for the current chamber.
+	for c in labyrinth_choice_box.get_children():
+		labyrinth_choice_box.remove_child(c)
+		c.queue_free()
+	var choices: Array = st.get("choices", [])
+	if bool(st.get("active", false)) and not bool(st.get("completed", false)):
+		for i in range(choices.size()):
+			var ch: Dictionary = choices[i]
+			var b := Button.new()
+			var ch_mod: String = ""
+			if ch is Dictionary:
+				ch_mod = str(ch.get("modifier", ""))
+			b.text = ">> CHOICE %d · %s%s" % [i + 1, str(ch.get("id", "?")), (" · " + ch_mod) if not ch_mod.is_empty() else ""]
+			b.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+			b.focus_mode = Control.FOCUS_NONE
+			var idx: int = i
+			b.pressed.connect(func() -> void:
+				_advance_labyrinth_from_tab(idx)
+			)
+			labyrinth_choice_box.add_child(b)
+	elif bool(st.get("completed", false)):
+		var done := Button.new()
+		done.text = "[ RUN COMPLETE — START A NEW GAUNTLET ]"
+		done.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+		done.focus_mode = Control.FOCUS_NONE
+		done.pressed.connect(func() -> void:
+			_start_labyrinth_from_tab()
+		)
+		labyrinth_choice_box.add_child(done)
+
+func _start_labyrinth_from_tab() -> void:
+	if story_mgr == null or not story_mgr.has_method("start_labyrinth_run"):
+		return
+	story_mgr.call("start_labyrinth_run", 0)
+	if story_mgr.has_method("build_region_landmarks"):
+		var st: Dictionary = story_mgr.call("get_labyrinth_status")
+		var room: Dictionary = st.get("current_room", {}) if st.get("current_room", {}) is Dictionary else {}
+		var r: int = int(room.get("region", 0))
+		story_mgr.call("build_region_landmarks", r)
+		if story_mgr.has_method("ensure_pillar_collisions"):
+			story_mgr.call("ensure_pillar_collisions", story_mgr.get("landmark_root"))
+	_refresh_labyrinth_ui()
+	_refresh_story_ui()
+
+func _advance_labyrinth_from_tab(idx: int) -> void:
+	if story_mgr == null or not story_mgr.has_method("advance_labyrinth_room"):
+		return
+	var st: Dictionary = story_mgr.call("advance_labyrinth_room", idx)
+	var room: Dictionary = st.get("current_room", {}) if st.get("current_room", {}) is Dictionary else {}
+	var r: int = int(room.get("region", 0))
+	if story_mgr.has_method("build_region_landmarks"):
+		story_mgr.call("build_region_landmarks", r)
+	if story_mgr.has_method("ensure_pillar_collisions"):
+		story_mgr.call("ensure_pillar_collisions", story_mgr.get("landmark_root"))
+	# Entering the apex hands control back to the arena for the boss fight.
+	if bool(st.get("completed", false)):
+		if combat != null and story_mgr != null:
+			combat.spawn_story_rival(story_mgr.get_current_node())
+	_refresh_labyrinth_ui()
+	_refresh_story_ui()
 
 func _p5_row_count() -> int:
 	if not fp_mod: return 0
