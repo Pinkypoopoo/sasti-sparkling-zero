@@ -1978,3 +1978,71 @@ func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
 		play_sfx("shatter")
 		count += 1
 	return count
+
+
+# --- Wave 3: Rival Counter-Glint Ring & Meteor Impact Burst ------------------
+# Both reuse the EXISTING pools (sigil_rings / cel_smoke_pool) and the existing
+# ComicImpactLayer: no new CanvasLayer, no new shader, no new node budget. Sigil
+# count is hard-capped by MAX_ACTIVE_SIGILS (10) inside _next_sigil_slot(), which
+# oldest-first-evicts when the cap is reached, and teardown_transients() zeroes
+# every timer and frees every pooled node, so a burst never leaks.
+const RIVAL_GLINT_RING_SCALE: float = 1.9
+const RIVAL_GLINT_WARN_COL: Color = Color(1.0, 0.42, 0.24)
+const RIVAL_GLINT_SPLIT_COL: Color = Color(1.0, 0.98, 0.86)
+const METEOR_CRATER_SCALE: float = 2.5
+const METEOR_SMOKE_COUNT: int = 4
+
+# The rival's counter-glint: a sharp crimson-gold warning ring that flashes when
+# the AI is about to dodge/parry, or bright bone-crimson when its guard shatters.
+# Reuses the sigil pool, so it is capped at MAX_ACTIVE_SIGILS and cleaned by
+# teardown_transients() exactly like every other ring.
+func spawn_rival_glint_ring(world_pos: Vector3, is_guard_shatter: bool = false) -> void:
+	if not _vfx_enabled("vfx_sigil_rings"):
+		return
+	if sigil_rings.is_empty():
+		return
+	# _next_sigil_slot() evicts the oldest ring first when the cap is full, so a
+	# rapid chain of rival glints keeps reading instead of being dropped.
+	var idx: int = _next_sigil_slot()
+	var sm := sigil_rings[idx]
+	var rmat := sigil_mats[idx]
+	# Raised by 1.1 m so the ring reads as a warning hover above the rival's
+	# chest instead of z-fighting the ground.
+	var pos := world_pos + Vector3(0.0, 1.1, 0.0)
+	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	sm.scale = Vector3(RIVAL_GLINT_RING_SCALE, SIGIL_FLATTEN, RIVAL_GLINT_RING_SCALE)
+	sm.visible = true
+	var base_col: Color = RIVAL_GLINT_SPLIT_COL if is_guard_shatter else RIVAL_GLINT_WARN_COL
+	rmat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.92)
+	sigil_bases[idx] = RIVAL_GLINT_RING_SCALE
+	sigil_base_cols[idx] = base_col
+	sigil_timers[idx] = SIGIL_LIFE
+
+# Meteor impact: a pooled ground-crater sigil plus 4 cel-smoke ring puffs and a
+# 4-frame comic impact burst, each gated by its own VFX key so turning any one
+# off degrades only that layer. All three use existing pools/layers.
+func spawn_meteor_impact(world_pos: Vector3) -> void:
+	var crater: bool = _vfx_enabled("vfx_sigil_rings")
+	var smoke: bool = _vfx_enabled("vfx_cel_smoke")
+	var comic: bool = _vfx_enabled("vfx_comic_impact")
+	if not crater and not smoke and not comic:
+		return
+	if crater:
+		var idx: int = _next_sigil_slot()
+		var sm := sigil_rings[idx]
+		var rmat := sigil_mats[idx]
+		# A flat crater reads as a wide, low disc that scuffs outward.
+		sm.global_position = Vector3(world_pos.x, maxf(world_pos.y, SIGIL_FLOOR_CLEARANCE), world_pos.z)
+		sm.scale = Vector3(METEOR_CRATER_SCALE, SIGIL_FLATTEN * 0.55, METEOR_CRATER_SCALE)
+		sm.visible = true
+		# Hot core -> ash tint as it cools, like the existing sigil lerp but anchored
+		# on a deeper ember rather than the bone-white impact flash.
+		rmat.albedo_color = Color(1.0, 0.62, 0.24, 0.92)
+		sigil_bases[idx] = METEOR_CRATER_SCALE
+		sigil_base_cols[idx] = Color(1.0, 0.55, 0.18)
+		sigil_timers[idx] = SIGIL_LIFE
+	if smoke:
+		# 4 ring puffs ring the blast, faintly lit, no per-frame allocation.
+		_spawn_smoke_slots(world_pos + Vector3(0.0, 0.9, 0.0), METEOR_SMOKE_COUNT, Vector3.UP, 0.9, Color(0.86, 0.9, 1.0), Color(0.35, 0.24, 0.5))
+	if comic and comic_layer != null:
+		comic_layer.fire(_screen_point(world_pos + Vector3(0.0, 1.2, 0.0)), 1.0)
