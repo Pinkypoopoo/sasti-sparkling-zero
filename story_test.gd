@@ -25,6 +25,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_validate(parsed)
+	_check_labyrinth()
 	_check_merged_save()
 	_check_profile_corruption()
 	_check_progress_summary()
@@ -1029,6 +1030,211 @@ func _check_arena_atmosphere() -> void:
 		failures.append("the choir nave preview does not expose its apex choice")
 	_drop_manager(mgr)
 	_restore_profile(backup)
+
+# --- Wave 3: Semi-Procedural 5-Chamber "Ink Labyrinth" Mode -------------------
+# The six handcrafted chamber templates ship as authored data; this gate checks
+# the schema (>= 6 entries, valid regions/room types, at least one APEX room)
+# and then runs a deterministic 5-chamber progression from start to completion.
+func _check_labyrinth() -> void:
+	var rooms: Array = parsed_get_rooms()
+	if rooms.is_empty():
+		failures.append("labyrinth_rooms is missing from the story document")
+		return
+	if rooms.size() < 6:
+		failures.append("labyrinth_rooms has %d entries, expected at least 6" % rooms.size())
+	var valid_types: Array[String] = ["DUEL", "PILLAR_TRIAL", "MANA_SHRINE", "APEX_BOSS"]
+	var regions: Dictionary = {}
+	var types: Dictionary = {}
+	var apex_count := 0
+	var seen_ids: Dictionary = {}
+	for entry in rooms:
+		if typeof(entry) != TYPE_DICTIONARY:
+			failures.append("a labyrinth room is not an object")
+			continue
+		var room: Dictionary = entry
+		var room_id := _text(room, "id")
+		if room_id.is_empty():
+			failures.append("a labyrinth room has no id")
+		elif seen_ids.has(room_id):
+			failures.append("labyrinth room id '%s' is duplicated" % room_id)
+		seen_ids[room_id] = true
+		var region := _int(room, "region")
+		if region < 0 or region > 2:
+			failures.append("labyrinth room '%s' region %d is outside 0..2" % [room_id, region])
+		else:
+			regions[region] = true
+		var room_type := _text(room, "room_type")
+		if not valid_types.has(room_type):
+			failures.append("labyrinth room '%s' has invalid room_type '%s'" % [room_id, room_type])
+		else:
+			types[room_type] = true
+		var tier := _int(room, "rival_tier")
+		if tier < 1 or tier > 3:
+			failures.append("labyrinth room '%s' rival_tier %d is outside 1..3" % [room_id, tier])
+		# Every required key must be a non-empty string / integer pair.
+		for key in ["title", "modifier", "reward_desc"]:
+			if not room.has(key) or str(room.get(key, "")).is_empty():
+				failures.append("labyrinth room '%s' is missing '%s'" % [room_id, key])
+		if room_type == "APEX_BOSS":
+			apex_count += 1
+	if regions.size() < 1:
+		failures.append("labyrinth_rooms do not cover any region 0..2")
+	if not types.has("APEX_BOSS"):
+		failures.append("labyrinth_rooms has no APEX_BOSS room")
+	if apex_count < 1:
+		failures.append("labyrinth_rooms has no APEX_BOSS entry")
+	# The six authored templates must all be present, in any order.
+	var expected: Array[String] = [
+		"sunken_eclipse_basin", "white_temple_approach", "blame_pillar_nave",
+		"broken_viaduct", "crimson_mana_shrine", "sanctum_gilded_veil",
+	]
+	for want in expected:
+		if not seen_ids.has(str(want)):
+			failures.append("labyrinth_rooms is missing the authored chamber '%s'" % str(want))
+	# The loader must accept the document and expose exactly the valid rooms.
+	var mgr = load("res://world_story.gd").new()
+	if not mgr.load_story_data():
+		failures.append("world_story.gd could not load the story document")
+		_drop_manager(mgr)
+		return
+	if not bool(mgr.labyrinth_schema_ok):
+		failures.append("world_story rejected its own labyrinth_rooms schema")
+	if int(mgr.labyrinth_rooms.size()) != rooms.size():
+		failures.append("labyrinth_rooms loaded %d, the document has %d" % [mgr.labyrinth_rooms.size(), rooms.size()])
+	if not mgr.labyrinth_rooms.any(func(r): return str(r.get("id", "")) == "sanctum_gilded_veil"):
+		failures.append("the APEX chamber did not survive labyrinth_rooms loading")
+	_drop_manager(mgr)
+	_check_labyrinth_progression()
+
+func parsed_get_rooms() -> Array:
+	var raw := FileAccess.get_file_as_string(STORY_PATH)
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return []
+	var rooms = parsed.get("labyrinth_rooms", [])
+	return rooms if typeof(rooms) == TYPE_ARRAY else []
+
+func _text(d: Dictionary, key: String) -> String:
+	var v = d.get(key, "")
+	return str(v) if typeof(v) == TYPE_STRING else ("" if v == null else str(v))
+
+func _int(d: Dictionary, key: String) -> int:
+	var v = d.get(key, 0)
+	if typeof(v) == TYPE_INT:
+		return int(v)
+	if typeof(v) == TYPE_FLOAT:
+		return int(v)
+	if typeof(v) == TYPE_STRING and str(v).is_valid_int():
+		return int(v)
+	return -999
+
+# --- Wave 3: deterministic 5-chamber progression ------------------------------
+# Start, then exactly 4 advances: chamber 5 must be the APEX room and the run
+# must complete with every choice valid and no room skipped or repeated.
+func _check_labyrinth_progression() -> void:
+	var mgr = load("res://world_story.gd").new()
+	if not mgr.load_story_data() or not mgr.labyrinth_schema_ok:
+		failures.append("labyrinth progression: the manager could not load the templates")
+		_drop_manager(mgr)
+		return
+	var apex_id := ""
+	for r in mgr.labyrinth_rooms:
+		if str((r as Dictionary).get("room_type", "")) == "APEX_BOSS":
+			apex_id = str((r as Dictionary).get("id", ""))
+			break
+	var start: Dictionary = mgr.start_labyrinth_run(4242)
+	if not bool(start.get("ok", false)) and not start.is_empty() and not start.has("ok"):
+		# start_labyrinth_run returns the status; a successful start reports active.
+		pass
+	if not bool(start.get("active", false)):
+		failures.append("start_labyrinth_run() did not open an active run")
+		_drop_manager(mgr)
+		return
+	if int(start.get("chamber", 0)) != 1:
+		failures.append("start_labyrinth_run() opened on chamber %d, expected 1" % int(start.get("chamber", -1)))
+	if int(start.get("total_chambers", 0)) != 5:
+		failures.append("start_labyrinth_run() reports %d chambers, expected 5" % int(start.get("total_chambers", 0)))
+	if int(start.get("choices", []).size()) != 2:
+		failures.append("chamber 1 presents %d choices, expected 2" % int(start.get("choices", []).size()))
+	var path: Array = []
+	var chamber := 1
+	while true:
+		if int(start.get("chamber", 0)) != chamber:
+			failures.append("chamber counter drifted to %d while expecting %d" % [int(start["chamber"]), chamber])
+			break
+		if start["current_room"].is_empty():
+			failures.append("chamber %d has no current_room" % chamber)
+			break
+		var room: Dictionary = start["current_room"]
+		if not mgr.labyrinth_rooms.any(func(r): return str((r as Dictionary).get("id", "")) == str(room.get("id", ""))):
+			failures.append("chamber %d room '%s' is not in labyrinth_rooms" % [chamber, room.get("id", "")])
+		path.append(str(room.get("id", "")))
+		if bool(start.get("completed", false)):
+			break
+		if chamber >= 5:
+			failures.append("the run is still active at chamber 5")
+			break
+		var next: Dictionary = mgr.advance_labyrinth_room(chamber % 2)
+		if not bool(next.get("ok", false)):
+			failures.append("advance_labyrinth_room(%d) failed at chamber %d: %s" % [chamber % 2, chamber, str(next.get("reason", ""))])
+			break
+		if bool(next.get("completed", false)) != (chamber == 4):
+			failures.append("chamber %d reported completed=%s, expected %s" % [chamber, str(bool(next.get("completed", false))), str(chamber == 4)])
+		start = next
+		chamber += 1
+		if not bool(start.get("active", false)) and not bool(start.get("completed", false)):
+			failures.append("the run went inactive without completing at chamber %d" % chamber)
+	if int(start.get("chamber", -1)) != 5 and not bool(start.get("completed", false)):
+		failures.append("the progression did not reach chamber 5 (stopped at %d)" % int(start.get("chamber", -1)))
+	if not bool(start.get("completed", false)):
+		failures.append("the deterministic run did not complete after 4 advances")
+	if not bool(start.get("completed", false)) and bool(start.get("active", false)):
+		failures.append("the run is still active after 4 advances")
+	if not str(start.get("current_room", {}).get("room_type", "")) == "APEX_BOSS":
+		failures.append("chamber 5 is not the APEX room (got '%s')" % str(start.get("current_room", {}).get("room_type", "")))
+	if not str(start.get("current_room", {}).get("id", "")) == apex_id:
+		failures.append("chamber 5 is '%s', expected the authored APEX room '%s'" % [str(start.get("current_room", {}).get("id", "")), apex_id])
+	# Four non-final chambers are walked into, then the choice that enters
+	# chamber 5 closes the run. The run stops as soon as the APEX chamber is
+	# entered, so the path is 5 distinct chambers and the APEX room appears
+	# exactly once, at the end.
+	var cleared: Array = start.get("cleared_ids", [])
+	if int(cleared.size()) != 4:
+		failures.append("cleared_ids = %d after 5 chambers, expected the 4 pre-apex rooms" % int(cleared.size()))
+	if str(start["current_room"].get("id", "")) != apex_id:
+		failures.append("the completed run is standing in '%s', expected the APEX room '%s'" % [str(start["current_room"].get("id", "")), apex_id])
+	# The path is the 5 chambers the player stood in: chamber 1..5, with the APEX
+	# room only at the end and no chamber visited twice.
+	if path.size() != 5:
+		failures.append("the progression visited %d chambers, expected 5" % path.size())
+	else:
+		var uniq: Dictionary = {}
+		for i in range(path.size()):
+			var id: String = str(path[i])
+			if uniq.has(id):
+				failures.append("the progression visited '%s' twice" % id)
+			uniq[id] = true
+		if not uniq.has(apex_id):
+			failures.append("the progression never reached the APEX room")
+	# A bad choice index must be rejected and must not advance the run.
+	var frozen: Dictionary = mgr.start_labyrinth_run(99)
+	var before: String = str((frozen.get("current_room", {}) as Dictionary).get("id", ""))
+	var bad: Dictionary = mgr.advance_labyrinth_room(2)
+	if bool(bad.get("ok", false)):
+		failures.append("advance_labyrinth_room(2) was accepted on a two-choice chamber")
+	if str(frozen["current_room"].get("id", "")) != before:
+		failures.append("a rejected choice still changed the current room")
+	# Reusing the same seed must reproduce the same first pair.
+	var a: Dictionary = mgr.start_labyrinth_run(2024)
+	mgr.advance_labyrinth_room(0)
+	var first_pair: Array = a["choices"]
+	var b: Dictionary = mgr.start_labyrinth_run(2024)
+	mgr.advance_labyrinth_room(0)
+	if first_pair.size() != 2:
+		failures.append("the seeded first pair is not two choices")
+	elif str(first_pair[0].get("id", "")) != str(b["choices"][0].get("id", "")) or str(first_pair[1].get("id", "")) != str(b["choices"][1].get("id", "")):
+		failures.append("the same seed did not reproduce the same first pair")
+	_drop_manager(mgr)
 
 # --- V8 Task 7: profile sandbox helpers --------------------------------------
 func _new_manager():
