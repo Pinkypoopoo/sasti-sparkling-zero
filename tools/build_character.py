@@ -57,6 +57,21 @@ PAL = {
     # live under the cel shader).
     "palemask":       ((0.780, 0.760, 0.740, 1.0), (0.50, 0.55, 0.10, 0.0)),
     "obsidianwrap":   ((0.055, 0.055, 0.072, 1.0), (0.35, 1.00, 0.15, 0.0)),
+    # The Eclipse Sovereign (Stage 3): tarnished-gold sacred cross/sigil, cathedral
+    # mantle, iron helm and a dual crescent eclipse greatsword.
+    "eclipsehalo":     ((0.055, 0.055, 0.072, 1.0), (0.35, 1.00, 0.15, 0.0)),
+    "tarnishedgold":   ((0.950, 0.760, 0.240, 1.0), (0.50, 0.45, 1.00, 0.0)),
+    "apextarnishediron":    ((0.110, 0.110, 0.125, 1.0), (0.50, 1.00, 1.00, 0.0)),
+    "apexobsidian":         ((0.055, 0.055, 0.072, 1.0), (0.35, 1.00, 0.15, 0.0)),
+    "apexiron":             ((0.130, 0.135, 0.155, 1.0), (0.50, 1.00, 1.00, 0.0)),
+    "apexgoldcross":        ((0.900, 0.720, 0.220, 1.0), (0.50, 0.40, 1.00, 0.0)),
+    "apexcatalyst":         ((0.620, 0.600, 0.560, 1.0), (0.62, 0.90, 0.92, 0.0)),
+    "apexashedge":         ((0.580, 0.560, 0.500, 1.0), (0.62, 0.85, 0.95, 0.0)),
+    "apexgodfrey":          ((0.055, 0.055, 0.072, 1.0), (0.35, 1.00, 0.15, 0.0)),
+    "apexironedge":         ((0.140, 0.145, 0.170, 1.0), (0.50, 1.00, 1.00, 0.0)),
+    "apexcrimsonslit":      ((1.000, 0.090, 0.130, 1.0), (1.00, 0.00, 0.00, 0.0)),
+    "apexmantlecloth":      ((0.055, 0.055, 0.072, 1.0), (0.35, 1.00, 0.15, 0.0)),
+    "apexcapeknot":         ((0.900, 0.720, 0.220, 1.0), (0.50, 0.45, 1.00, 0.0)),
     "oniemblem":      ((0.580, 0.580, 0.540, 1.0), (0.50, 0.60, 0.00, 0.0)),
     "onifiediron":    ((0.110, 0.110, 0.125, 1.0), (0.50, 1.00, 1.00, 0.0)),
     "oniskirtiron":   ((0.140, 0.145, 0.170, 1.0), (0.50, 1.00, 1.00, 0.0)),
@@ -617,6 +632,36 @@ def slot_head(style):
         halo = Part("Slot_HeadMask_HERO_Halo", "ObsidianCloak", vcol=(0.15, 0.95, 0.10, 0.0))
         elliptical_ring(halo, 2.035, 0.265, 0.170, 0.205, 0.118, 0.011, w1("Head"), seg=20)
         return [(p.mat, p), (star.mat, star), (halo.mat, halo)]
+    if style == "APEX":
+        # The Eclipse Sovereign: faceless tall angular Gothic iron helm/visor
+        # (TarnishedIron, B>=0.75 razor specular) with a single blazing horizontal
+        # crimson-gold visor slit (CrimsonEye), topped by a sharp spiked iron crown
+        # AND a large vertical floating geometric/spiked Eclipse Halo hovering behind
+        # the head & shoulders (ObsidianCloak + tarnished-gold inner ring, R=0.85,
+        # G=0.0 on glow core).
+        p = Part("Slot_HeadMask_APEX", "ApexTarnishedIron")
+        # Faceless tall angular Gothic iron mask/visor block.
+        tube(p, (0.0, 1.690, -0.060), (0.0, 1.900, -0.060), 0.118, 0.112,
+             w1("Head"), w1("Head"), seg=12, squash=0.90, cap1=True)
+        box(p, (0.0, 1.628, -0.040), (0.130, 0.110, 0.120), w1("Head"))
+        # A sharp spiked iron crown of downward-facing iron spikes.
+        crown = Part("Slot_HeadMask_APEX_Crown", "ApexTarnishedIron")
+        for i in range(7):
+            a = math.radians(-90.0 + i * (180.0 / 6.0))
+            base = (0.100 * math.cos(a), 1.905, 0.100 * math.sin(a) - 0.040)
+            tip = (0.130 * math.cos(a), 1.980, 0.130 * math.sin(a) - 0.040)
+            tube(crown, base, tip, 0.014, 0.002, w1("Head"), w1("Head"), seg=4, cap0=False)
+        # Blazing horizontal crimson-gold visor slit.
+        slit = Part("Slot_HeadMask_APEX_Visor", "ApexCrimsonSlit")
+        quad_face(slit, (-0.086, 1.810, -0.116), (0.086, 1.810, -0.116),
+                  (0.086, 1.828, -0.116), (-0.086, 1.828, -0.116), w1("Head"), 1.0)
+        # Large vertical floating Eclipse Halo behind head & shoulders.
+        halo = Part("Slot_HeadMask_APEX_Halo", "EclipseHalo", vcol=(0.85, 0.0, 0.10, 0.0))
+        elliptical_ring(halo, 1.980, 0.400, 0.260, 0.320, 0.120, 0.012, w1("Head"), seg=22)
+        # Tarnished-gold inner ring on the halo.
+        inner = Part("Slot_HeadMask_APEX_HaloInner", "TarnishedGold", vcol=(0.85, 0.15, 0.0, 0.0))
+        elliptical_ring(inner, 1.985, 0.365, 0.230, 0.292, 0.050, 0.006, w1("Head"), seg=24)
+        return [(p.mat, p), (crown.mat, crown), (slit.mat, slit), (halo.mat, halo), (inner.mat, inner)]
     if style == "ONI":
         # The Ink-Vein Oni: elongated pale corpse-ash face (PaleMask), dark weeping
         # vertical ink-vein ridges beneath sunken void-black eye pits, a dark obsidian
@@ -741,6 +786,30 @@ def slot_veil(style):
         box(clasp, (0.0, 1.500, -0.170), (0.074, 0.042, 0.030), w1("Chest"))
         box(clasp, (0.0, 1.545, -0.152), (0.034, 0.048, 0.024), w1("Chest"))
         return [(p.mat, p), (clasp.mat, clasp)]
+    if style == "APEX":
+        # Heavy cathedral paladin mantle with broad layered shoulder pauldrons and
+        # 3 dramatic sweeping tattered royal cape ribbons weighted to Veil_Back,
+        # Veil_L and Veil_R.
+        p = Part("Slot_VeilCloak_APEX", "ApexMantleCloth")
+        collar_shell(p, 1.410, 1.740, 0.246, 0.320, w1("Chest"), seg=20, thick=0.020)
+        # Broad layered shoulder pauldrons.
+        pauldron = Part("Slot_VeilCloak_APEX_Pauldron", "ApexTarnishedIron")
+        for sx in (-1.0, 1.0):
+            tube(pauldron, (sx * 0.220, 1.460, 0.040), (sx * 0.230, 1.400, 0.045),
+                 0.140, 0.118, w1("Chest"), w1("Chest"), seg=12, squash=0.72, cap0=False, cap1=False)
+            spike(pauldron, (sx * 0.230, 1.470, 0.050), (0.100, 0.070), (sx * 0.320, 1.520, 0.070), w1("Chest"))
+        # Three dramatic sweeping tattered royal cape ribbons.
+        ribbon(p, [(0.00, 1.610, 0.18), (0.02, 1.060, 0.24), (0.04, 0.560, 0.28), (-0.02, 0.060, 0.30)],
+               [0.42, 0.50, 0.46, 0.22], 0.026, "Chest", "Veil_Back")
+        ribbon(p, [(-0.32, 1.610, 0.16), (-0.39, 1.060, 0.22), (-0.43, 0.560, 0.26), (-0.45, 0.100, 0.28)],
+               [0.20, 0.26, 0.24, 0.12], 0.022, "Chest", "Veil_L")
+        ribbon(p, [(0.32, 1.610, 0.16), (0.39, 1.060, 0.22), (0.43, 0.560, 0.26), (0.45, 0.100, 0.28)],
+               [0.20, 0.26, 0.24, 0.12], 0.022, "Chest", "Veil_R")
+        # Royal cape knot at the chest.
+        knot = Part("Slot_VeilCloak_APEX_Knot", "ApexCapeKnot")
+        box(knot, (0.0, 1.496, -0.148), (0.090, 0.056, 0.050), w1("Chest"))
+        box(knot, (0.0, 1.522, -0.130), (0.050, 0.048, 0.036), w1("Chest"))
+        return [(p.mat, p), (pauldron.mat, pauldron), (knot.mat, knot)]
     if style == "ONI":
         # Architectural high-shouldered pitch-black obsidian mantle rising to meet
         # the horn base, splitting into heavy ragged trailing panels weighted to
@@ -795,6 +864,48 @@ def slot_upper(style):
                  w2(elb, hand, 0.6), w1(hand), seg=8, cap0=False, cap1=False)
             box(binds, (sx * 0.845, 1.48, 0.0), (0.100, 0.116, 0.094), w1(hand))
         return [(p.mat, p), (trim.mat, trim), (stole.mat, stole), (binds.mat, binds)]
+    if style == "APEX":
+        # Sculpted gothic ribbed breastplate with a tarnished-gold sacred cross/sigil
+        # chest relief and sharp plated vambraces/gauntlets on Arm/Elbow/Hand_L/R.
+        p = Part("Slot_UpperGarb_APEX", "ApexTarnishedIron")
+        tube(p, (0.0, 1.52, 0.000), (0.0, 1.06, 0.004), 0.312, 0.268,
+             w1("Chest"), w1("Hips"), seg=14, squash=0.74, cap0=False, cap1=False)
+        tube(p, (0.0, 1.62, 0.006), (0.0, 1.40, 0.008), 0.256, 0.292,
+             w1("Chest"), w1("Chest"), seg=14, squash=0.72, cap0=False, cap1=False)
+        # Gothic ribbed breastplate ribs.
+        ribs = Part("Slot_UpperGarb_APEX_Ribs", "ApexTarnishedIron")
+        for i in range(8):
+            a = math.radians(-90.0 + i * (180.0 / 7.0))
+            tube(ribs, (0.160 * math.cos(a), 1.460 + 0.050 * math.sin(a), -0.140),
+                 (0.200 * math.cos(a), 1.280 + 0.070 * math.sin(a), -0.140),
+                 0.012, 0.006, w1("Chest"), w1("Chest"), seg=4, cap0=False, cap1=False)
+        # Tarnished-gold sacred cross/sigil chest relief.
+        cross = Part("Slot_UpperGarb_APEX_Cross", "ApexGoldCross")
+        quad_face(cross, (0.020, 1.300, -0.130), (0.020, 1.380, -0.130),
+                  (0.040, 1.380, -0.130), (0.040, 1.300, -0.130), w1("Chest"))
+        quad_face(cross, (-0.060, 1.340, -0.130), (0.060, 1.340, -0.130),
+                  (0.060, 1.360, -0.130), (-0.060, 1.360, -0.130), w1("Chest"))
+        quad_face(cross, (-0.040, 1.350, -0.130), (0.040, 1.350, -0.130),
+                  (0.040, 1.370, -0.130), (-0.040, 1.370, -0.130), w1("Chest"))
+        box(cross, (0.0, 1.300, -0.130), (0.080, 0.020, 0.020), w1("Chest"))
+        box(cross, (0.0, 1.380, -0.130), (0.080, 0.020, 0.020), w1("Chest"))
+        # Sharp plated vambraces/gauntlets on Arm/Elbow/Hand_L/R.
+        gauntlets = Part("Slot_UpperGarb_APEX_Gauntlets", "ApexTarnishedIron")
+        for sx, arm, elb, hand in ((1.0, "Arm_L", "Elbow_L", "Hand_L"), (-1.0, "Arm_R", "Elbow_R", "Hand_R")):
+            tube(gauntlets, (sx * 0.470, 1.48, 0.0), (sx * 0.540, 1.48, 0.0), 0.088, 0.080,
+                 w1(elb), w1(elb), seg=8, cap0=False, cap1=False)
+            tube(gauntlets, (sx * 0.565, 1.48, 0.0), (sx * 0.640, 1.48, 0.0), 0.084, 0.076,
+                 w1(elb), w2(elb, hand, 0.5), seg=8, cap0=False, cap1=False)
+            tube(gauntlets, (sx * 0.680, 1.48, 0.0), (sx * 0.760, 1.48, 0.0), 0.076, 0.064,
+                 w2(elb, hand, 0.6), w1(hand), seg=8, cap0=False, cap1=False)
+            outer = (sx * 0.760, 1.48, 0.0)
+            box(gauntlets, (sx * 0.842, 1.48, 0.0), (0.130, 0.116, 0.110), w1(hand))
+            claw = Part("Slot_UpperGarb_APEX_Claws_" + ("L" if sx > 0 else "R"), "ApexTarnishedIron")
+            claw_pts = [(0.0, 1.48, 0.0), (sx * 0.100, 1.48, 0.0), (sx * 0.124, 1.440, -0.030), (0.0, 1.440, -0.020)]
+            for k in range(2):
+                for i in range(4):
+                    claw.quad(claw_pts[i], claw_pts[(i+1)%4], claw_pts[(i+1)%4], claw_pts[i])
+        return [(p.mat, p), (ribs.mat, ribs), (cross.mat, cross), (gauntlets.mat, gauntlets)]
     if style == "ONI":
         # Broad dark armored torso with a stark bone-ash skeletal/runic emblem plate
         # centered on the lower chest/sternum for instant readability, plus heavy
@@ -881,6 +992,35 @@ def slot_lower(style):
             box(boots, (sx * 0.130, 0.0575, -0.040), (0.172, 0.115, 0.322), w1(foot))
             spike(boots, (sx * 0.130, 0.042, -0.198), (0.104, 0.072), (sx * 0.130, 0.010, -0.322), w1(foot))
         return [(p.mat, p), (greaves.mat, greaves), (boots.mat, boots)]
+    if style == "APEX":
+        # Layered gothic armoured faulds/split tabard over tall articulated leg greaves
+        # (Hip_L/R, Knee_L/R) and sharp armored sabatons planted cleanly at y = 0.0.
+        p = Part("Slot_LowerSkirt_APEX", "ApexTarnishedIron")
+        tube(p, (0.0, 1.070, 0.0), (0.0, 0.920, 0.0), 0.300, 0.278,
+             w1("Hips"), w1("Hips"), seg=14, squash=0.74, cap0=False, cap1=False)
+        box(p, (0.0, 1.040, -0.150), (0.170, 0.100, 0.060), w1("Hips"))
+        # Split heavy ragged fauld panels, gapped at centre.
+        for sx, hip in ((1.0, "Hip_L"), (-1.0, "Hip_R")):
+            ribbon(p, [(sx * 0.110, 1.020, -0.152), (sx * 0.132, 0.860, -0.162), (sx * 0.152, 0.700, -0.170)],
+                   [0.086, 0.100, 0.082], 0.020, "Hips", hip)
+            ribbon(p, [(sx * 0.124, 1.010, 0.150), (sx * 0.150, 0.850, 0.164), (sx * 0.172, 0.690, 0.176)],
+                   [0.098, 0.112, 0.092], 0.020, "Hips", hip)
+        # Tall articulated leg greaves on Knee bones.
+        greaves = Part("Slot_LowerSkirt_APEX_Greaves", "ApexTarnishedIron")
+        for sx, knee, foot in ((1.0, "Knee_L", "Foot_L"), (-1.0, "Knee_R", "Foot_R")):
+            for k in range(3):
+                y0 = 0.540 - k * 0.104
+                r0 = 0.104 - k * 0.006
+                tube(greaves, (sx * 0.130, y0, 0.0), (sx * 0.130, y0 - 0.090, 0.0), r0, r0 - 0.006,
+                     w1(knee), w2(knee, foot, 0.55), seg=10, cap0=False, cap1=False)
+        # Sharp armored sabatons planted cleanly at y = 0.0.
+        sabatons = Part("Slot_LowerSkirt_APEX_Sabatons", "ApexTarnishedIron")
+        for sx, foot in ((1.0, "Foot_L"), (-1.0, "Foot_R")):
+            tube(sabatons, (sx * 0.130, 0.240, 0.0), (sx * 0.130, 0.100, -0.008), 0.112, 0.100,
+                 w1(foot), w1(foot), seg=12, squash=0.90, cap0=False, cap1=False)
+            box(sabatons, (sx * 0.130, 0.060, -0.050), (0.220, 0.120, 0.360), w1(foot))
+            spike(sabatons, (sx * 0.130, 0.048, -0.210), (0.150, 0.090), (sx * 0.130, 0.012, -0.400), w1(foot))
+        return [(p.mat, p), (greaves.mat, greaves), (sabatons.mat, sabatons)]
     if style == "ONI":
         # Layered dark tassets over sturdy articulated legs (Hip_L/R, Knee_L/R)
         # and heavy iron-bound boots planted cleanly at y = 0.0 (Foot_L/R).
@@ -958,6 +1098,54 @@ def slot_weapon(style):
             epts.append((-1.045 - 0.985 * t, 1.480 + 0.155 * t * t - hhs[i] + eh - 0.001, 0.0))
         blade_strip(edge, epts, ehhs, 0.017, w1("Hand_R"))
         return [(grip.mat, grip), (guard.mat, guard), (body.mat, body), (edge.mat, edge)]
+    if style == "APEX":
+        # Massive Twin-Crescent Eclipse Greatsword / Pole-Blade weighted to Hand_R
+        # with dual opposing curved obsidian-and-ash crescent blades (B>=0.90 metallic
+        # edge specular) and a tarnished-gold hilt.
+        grip = Part("Slot_Weapon_APEX", "ApexTarnishedIron")
+        tube(grip, (-0.790, 1.480, 0.0), (-0.960, 1.480, 0.0), 0.040, 0.034,
+             w1("Hand_R"), w1("Hand_R"), seg=8)
+        # Tarnished-gold hilt.
+        hilt = Part("Slot_Weapon_APEX_Hilt", "TarnishedGold")
+        box(hilt, (-0.958, 1.480, 0.0), (0.058, 0.070, 0.060), w1("Hand_R"))
+        box(hilt, (-0.988, 1.480, 0.0), (0.048, 0.054, 0.050), w1("Hand_R"))
+        # Dual opposing curved crescent blades (obsidian + ash) on the greatsword.
+        blade_a = Part("Slot_Weapon_APEX_BladeA", "ApexObsidian")
+        pts_a, hhs_a = [], []
+        for i in range(14):
+            t = i / 13.0
+            pts_a.append((-0.998 - 0.820 * t, 1.480 + 0.130 * t * t, 0.0))
+            hhs_a.append(0.070 * (1.0 - t) ** 0.55 + 0.014)
+        blade_strip(blade_a, pts_a, hhs_a, 0.018, w1("Hand_R"))
+        edge_a = Part("Slot_Weapon_APEX_EdgeA", "ApexAshEdge")
+        epts_a, ehhs_a = [], []
+        for i in range(14):
+            t = i / 13.0
+            eh = 0.018 * (1.0 - t) ** 0.45 + 0.002
+            ehhs_a.append(eh)
+            epts_a.append((-0.998 - 0.820 * t, 1.480 + 0.130 * t * t - hhs_a[i] + eh - 0.002, 0.0))
+        blade_strip(edge_a, epts_a, ehhs_a, 0.020, w1("Hand_R"))
+        blade_b = Part("Slot_Weapon_APEX_BladeB", "ApexObsidian")
+        pts_b, hhs_b = [], []
+        for i in range(14):
+            t = i / 13.0
+            pts_b.append((-0.998 - 0.820 * t, 1.480 + 0.130 * t * t, 0.0))
+            hhs_b.append(0.070 * (1.0 - t) ** 0.55 + 0.014)
+        # opposing second crescent (mirrored offset in Z)
+        blade_b_mirror_pts = [(-p[0], p[1], -0.020) for p in pts_b]
+        blade_strip(blade_b, blade_b_mirror_pts, hhs_b, 0.018, w1("Hand_R"))
+        edge_b = Part("Slot_Weapon_APEX_EdgeB", "ApexAshEdge")
+        edge_b_mirror_pts = [(-p[0], p[1], -0.020) for p in epts_a]
+        blade_strip(edge_b, edge_b_mirror_pts, ehhs_a, 0.020, w1("Hand_R"))
+        # Bone-ash jagged cutting-edge teeth on the primary blade.
+        teeth = Part("Slot_Weapon_APEX_Teeth", "ApexAshEdge")
+        for k in range(8):
+            a = 2.0 * math.pi * k / 8.0
+            sx = math.cos(a) * 0.024
+            sz = math.sin(a) * 0.024
+            spike(teeth, (pts_a[-1][0], pts_a[-1][1] - hhs_a[-1] + ehhs_a[-1] - 0.006, 0.0), (0.028, 0.014),
+                  (pts_a[-1][0], pts_a[-1][1] - hhs_a[-1] + ehhs_a[-1] - 0.028, 0.0), w1("Hand_R"))
+        return [(grip.mat, grip), (hilt.mat, hilt), (blade_a.mat, blade_a), (edge_a.mat, edge_a), (blade_b.mat, blade_b), (edge_b.mat, edge_b), (teeth.mat, teeth)]
     if style == "ONI":
         # Brutal notched obsidian Oni Greatsword / Cleaver weighted to Hand_R with
         # a bone-ash jagged cutting edge (B >= 0.85 metallic specular) and a
@@ -1701,6 +1889,7 @@ def main():
     build("HERO", os.path.join(OUT_DIR, "hero.glb"))
     build("VEIL", os.path.join(OUT_DIR, "boss_veil.glb"))
     build("ONI", os.path.join(OUT_DIR, "boss_oni.glb"))
+    build("APEX", os.path.join(OUT_DIR, "boss_apex.glb"))
 
 
 if __name__ == "__main__":
