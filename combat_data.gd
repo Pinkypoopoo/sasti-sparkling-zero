@@ -48,6 +48,8 @@ const TUNING_SPEC: Dictionary = {
 	# this, not a shader) + rival habit learning (gesture_combat.gd brain).
 	"anim_stepped_12fps":         [0, 1, 1, "12-FPS Stepped Anime Pose"],
 	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
+	# V10 Wave 4 (Tab 8): input buffer window. Contract data/wave4_contract.md §7.
+	"buffer_window_ms":           [60.0, 200.0, 5.0, "Input Buffer Window (ms)"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -92,6 +94,9 @@ const TUNING_BOOLS: Dictionary = {
 	"vfx_hitstop_shake": "VFX: Hitstop Camera Shake",
 	"anim_stepped_12fps":         "12-FPS Stepped Anime Pose (Tab 8)",
 	"ai_habit_adapt_enabled":     "Rival Habit Adaptation (Tab 8)",
+	# V10 Wave 4 (Tab 8): device feedback + colour grading switches.
+	"haptics_enabled":           "Haptics (Vibration Feedback)",
+	"lut_grading_enabled":       "LUT Colour Grading",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -131,7 +136,111 @@ const TUNING_DEFAULTS: Dictionary = {
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
 	"anim_stepped_12fps": true,
 	"ai_habit_adapt_enabled": true,
+	# V10 Wave 4 (Tab 8) defaults
+	"haptics_enabled": true, "lut_grading_enabled": true,
+	"buffer_window_ms": 130.0,
 }
+
+# =============================================================================
+#  FEEL EVENTS (V10 Wave 4)
+#  Canonical FeelDirector payloads. Key set is HARD LOCKED by
+#  data/wave4_contract.md §3 - every entry carries all 13 keys, in this order,
+#  with flash_kind enum-locked to "none"|"white"|"inverted"|"cyan_edge"|
+#  "red_white"|"crimson_vignette". Read with get_feel_event().
+# =============================================================================
+const FEEL_EVENTS: Dictionary = {
+	"light_hit": {
+		"hitstop_f": 3, "shake_frac": 0.004, "shake_f": 6, "flash_f": 1, "flash_kind": "white",
+		"cam_zoom": 0.0, "zoom_f": 0, "slow_scale": 1.0, "slow_ms": 0,
+		"sfx_cue": "hit_light", "sfx_slow_variant": "hit_light_slow",
+		"haptic_ms": 18, "haptic_strength": 0.25,
+	},
+	"heavy_hit": {
+		"hitstop_f": 6, "shake_frac": 0.010, "shake_f": 10, "flash_f": 2, "flash_kind": "white",
+		"cam_zoom": 0.02, "zoom_f": 6, "slow_scale": 1.0, "slow_ms": 0,
+		"sfx_cue": "hit_heavy", "sfx_slow_variant": "hit_heavy_slow",
+		"haptic_ms": 32, "haptic_strength": 0.45,
+	},
+	"parry": {
+		"hitstop_f": 4, "shake_frac": 0.016, "shake_f": 14, "flash_f": 1, "flash_kind": "inverted",
+		"cam_zoom": 0.03, "zoom_f": 8, "slow_scale": 0.35, "slow_ms": 90,
+		"sfx_cue": "parry_ring", "sfx_slow_variant": "parry_ring_slow",
+		"haptic_ms": 24, "haptic_strength": 0.55,
+	},
+	"perfect_dodge": {
+		"hitstop_f": 8, "shake_frac": 0.0, "shake_f": 0, "flash_f": 2, "flash_kind": "cyan_edge",
+		"cam_zoom": 0.04, "zoom_f": 10, "slow_scale": 0.25, "slow_ms": 140,
+		"sfx_cue": "dodge_shadow", "sfx_slow_variant": "dodge_shadow_slow",
+		"haptic_ms": 26, "haptic_strength": 0.60,
+	},
+	"finisher": {
+		"hitstop_f": 18, "shake_frac": 0.024, "shake_f": 20, "flash_f": 3, "flash_kind": "red_white",
+		"cam_zoom": 0.06, "zoom_f": 14, "slow_scale": 0.20, "slow_ms": 260,
+		"sfx_cue": "finisher_cut", "sfx_slow_variant": "finisher_cut_slow",
+		"haptic_ms": 60, "haptic_strength": 0.85,
+	},
+	"ko": {
+		"hitstop_f": 24, "shake_frac": 0.032, "shake_f": 30, "flash_f": 4, "flash_kind": "white",
+		"cam_zoom": 0.08, "zoom_f": 18, "slow_scale": 0.28, "slow_ms": 550,
+		"sfx_cue": "ko_gong", "sfx_slow_variant": "ko_gong_slow",
+		"haptic_ms": 90, "haptic_strength": 1.00,
+	},
+}
+
+# =============================================================================
+#  DIFFICULTY PRESETS (V10 Wave 4)
+#  WARRIOR is the 1.0x baseline: damage_taken_mult 1.0, telegraph_scale 1.2,
+#  ink_cut_ms 810. Every other rung is measured against it. Keys are locked by
+#  data/wave4_contract.md; read the live one with get_active_preset().
+# =============================================================================
+const DIFFICULTY_PRESETS: Dictionary = {
+	"APPRENTICE": {
+		"id": "APPRENTICE", "reaction_ms": 400, "decision_noise": 0.30,
+		"feint_resistance": 0.0, "aggression": 0.30, "pattern_memory": 0,
+		"telegraph_scale": 1.4, "ink_cut_ms": 900.0, "damage_taken_mult": 0.75,
+		"parry_window_ms": 220.0, "input_assist": true,
+	},
+	"WARRIOR": {
+		"id": "WARRIOR", "reaction_ms": 200, "decision_noise": 0.15,
+		"feint_resistance": 0.3, "aggression": 0.50, "pattern_memory": 2,
+		"telegraph_scale": 1.2, "ink_cut_ms": 810.0, "damage_taken_mult": 1.0,
+		"parry_window_ms": 190.0, "input_assist": true,
+	},
+	"MASTER": {
+		"id": "MASTER", "reaction_ms": 120, "decision_noise": 0.05,
+		"feint_resistance": 0.6, "aggression": 0.70, "pattern_memory": 4,
+		"telegraph_scale": 1.0, "ink_cut_ms": 720.0, "damage_taken_mult": 1.25,
+		"parry_window_ms": 165.0, "input_assist": false,
+	},
+	"SEINEN": {
+		"id": "SEINEN", "reaction_ms": 60, "decision_noise": 0.00,
+		"feint_resistance": 0.9, "aggression": 0.85, "pattern_memory": 6,
+		"telegraph_scale": 0.85, "ink_cut_ms": 600.0, "damage_taken_mult": 1.5,
+		"parry_window_ms": 140.0, "input_assist": false,
+	},
+}
+
+# The live rung. WARRIOR is the 1.0x default so a fresh save is never silently
+# harder or softer than the authored baseline.
+var active_difficulty_preset: String = "WARRIOR"
+
+func set_active_preset(preset_id: String) -> bool:
+	var wanted: String = preset_id.strip_edges().to_upper()
+	if not DIFFICULTY_PRESETS.has(wanted):
+		return false
+	active_difficulty_preset = wanted
+	return true
+
+func get_active_preset() -> Dictionary:
+	var key: String = active_difficulty_preset
+	if not DIFFICULTY_PRESETS.has(key):
+		key = "WARRIOR"
+	return (DIFFICULTY_PRESETS[key] as Dictionary).duplicate(true)
+
+static func get_feel_event(event_id: String) -> Dictionary:
+	if not FEEL_EVENTS.has(event_id):
+		return {}
+	return (FEEL_EVENTS[event_id] as Dictionary).duplicate(true)
 
 # =============================================================================
 #  DEVICE QUALITY TIERS

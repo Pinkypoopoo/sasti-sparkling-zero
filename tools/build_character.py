@@ -107,6 +107,14 @@ JOINTS = [
 ]
 JIDX = {name: i for i, (name, _p, _w) in enumerate(JOINTS)}
 
+# Hero-only 22nd bone. It is APPENDED after the 21 shared bones so every
+# existing bone index - and every animation track that resolves through JIDX -
+# stays identical. The three boss GLBs never append it: they stay at 21 bones.
+HERO_HALO_BONE = "Halo"
+HERO_HALO_BONE_PARENT = "Head"
+HERO_HALO_PART = "Slot_HeadMask_HERO_Halo"
+JIDX[HERO_HALO_BONE] = len(JOINTS)
+
 
 def vsub(a, b):
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -630,7 +638,9 @@ def slot_head(style):
         star4(star, (0.0, 1.716, -0.120), 0.086, 0.124, 0.019, w1("Head"))
         star4(star, (0.0, 1.716, -0.126), 0.040, 0.058, 0.030, w1("Head"))
         halo = Part("Slot_HeadMask_HERO_Halo", "ObsidianCloak", vcol=(0.15, 0.95, 0.10, 0.0))
-        elliptical_ring(halo, 2.035, 0.265, 0.170, 0.205, 0.118, 0.011, w1("Head"), seg=20)
+        # 100% weighted to the dedicated Halo bone (not Head) so the accessory
+        # overlay can spin and droop the ring around its own centre.
+        elliptical_ring(halo, 2.035, 0.265, 0.170, 0.205, 0.118, 0.011, w1(HERO_HALO_BONE), seg=20)
         return [(p.mat, p), (star.mat, star), (halo.mat, halo)]
     if style == "APEX":
         # The Eclipse Sovereign: faceless tall angular Gothic iron helm/visor
@@ -1659,7 +1669,63 @@ class Glb:
 FLOAT, USHORT, UINT = 5126, 5123, 5125
 
 
-def build_glb(path, parts, style, grease_pens_map):
+def halo_rest_center(parts):
+    """Ring centre of the Hero's floating halo, MEASURED from the geometry.
+
+    Never a hardcoded offset: the halo is an ellipse, and the bone must sit
+    exactly on its spin axis or the accessory overlay wobbles off-centre.
+    """
+    for _mat, part in parts:
+        if part.name != HERO_HALO_PART or not part.pos:
+            continue
+        xs = [p[0] for p in part.pos]
+        ys = [p[1] for p in part.pos]
+        zs = [p[2] for p in part.pos]
+        return (round((min(xs) + max(xs)) * 0.5, 6),
+                round((min(ys) + max(ys)) * 0.5, 6),
+                round((min(zs) + max(zs)) * 0.5, 6))
+    return None
+
+
+def joints_for(style, parts):
+    """21 bones for every silhouette; the Hero adds a 22nd 'Halo' bone under
+    'Head'. Boss GLBs stay at exactly 21 bones."""
+    joints = list(JOINTS)
+    if style == "HERO":
+        center = halo_rest_center(parts)
+        if center is not None:
+            joints.append((HERO_HALO_BONE, HERO_HALO_BONE_PARENT, center))
+    return joints
+
+
+def assert_halo_weighting(parts, joint_list):
+    """Build-time proof: every halo-ring vertex rides the Halo bone alone.
+
+    Godot's glTF importer reorders joints into hierarchy order, so the imported
+    skin is not a usable oracle. The authored data is.
+    """
+    if len(joint_list) <= JIDX[HERO_HALO_BONE]:
+        raise AssertionError("HERO built without the %s bone" % HERO_HALO_BONE)
+    halo_id = JIDX[HERO_HALO_BONE]
+    seen = 0
+    for _mat, part in parts:
+        if part.name != HERO_HALO_PART:
+            continue
+        for w in part.weights:
+            seen += 1
+            if len(w) != 1 or w[0][0] != halo_id or abs(w[0][1] - 1.0) > 1e-9:
+                raise AssertionError(
+                    "%s vertex is not 100%% weighted to %s: %r"
+                    % (HERO_HALO_PART, HERO_HALO_BONE, w))
+    if seen == 0:
+        raise AssertionError("%s mesh missing from the HERO build" % HERO_HALO_PART)
+    print("halo weighting: %d verts 100%% on '%s' (bone index %d)"
+          % (seen, HERO_HALO_BONE, halo_id))
+
+
+def build_glb(path, parts, style, grease_pens_map, joint_list=None):
+    if joint_list is None:
+        joint_list = JOINTS
     g = Glb()
     materials = []
     mat_index = {}
@@ -1748,28 +1814,28 @@ def build_glb(path, parts, style, grease_pens_map):
 
     # Node graph: skeleton root with joints, then one mesh node per part.
     # JOINTS holds WORLD positions; glTF node translation is relative to parent.
-    world = {name: pos for name, _p, pos in JOINTS}
+    world = {name: pos for name, _p, pos in joint_list}
     nodes = []
     joint_node = {}
-    for name, parent, worldpos in JOINTS:
+    for name, parent, worldpos in joint_list:
         local = worldpos if parent is None else vsub(worldpos, world[parent])
         joint_node[name] = len(nodes)
         nodes.append({"name": name, "translation": [round(c, 6) for c in local]})
-    for name, parent, _l in JOINTS:
+    for name, parent, _l in joint_list:
         if parent is not None:
             nodes[joint_node[parent]].setdefault("children", []).append(joint_node[name])
 
     ibm = []
-    for name, _p, _w in JOINTS:
+    for name, _p, _w in joint_list:
         wp = world[name]
         # column-major 4x4 identity with translation = -world position
         ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -wp[0], -wp[1], -wp[2], 1]
     ibm_acc = g.accessor(b"".join(struct.pack("<16f", *ibm[i:i + 16]) for i in range(0, len(ibm), 16)),
-                         FLOAT, len(JOINTS), "MAT4")
+                         FLOAT, len(joint_list), "MAT4")
     skin_idx = 0
     skins = [{
         "name": style + "Skin",
-        "joints": [joint_node[n] for n, _p, _w in JOINTS],
+        "joints": [joint_node[n] for n, _p, _w in joint_list],
         "inverseBindMatrices": ibm_acc,
         "skeleton": joint_node["Root"],
     }]
@@ -1829,8 +1895,8 @@ def build_glb(path, parts, style, grease_pens_map):
         f.write(struct.pack("<II", len(bin_blob), 0x004E4942))
         f.write(bin_blob)
     kb = (len(js) + len(bin_blob)) / 1024.0
-    print("wrote %s (%d parts, %d verts, %.0f KB)" % (
-        path, len(parts), sum(len(p.pos) for _m, p in parts), kb))
+    print("wrote %s (%d parts, %d verts, %d bones, %.0f KB)" % (
+        path, len(parts), sum(len(p.pos) for _m, p in parts), len(joint_list), kb))
 
 
 def _grease_pens_for_style(style):
@@ -1881,7 +1947,10 @@ def build(style, path):
             parts.append((mat, part))
 
     grease_pens_map = _grease_pens_for_style(style)
-    build_glb(path, parts, style, grease_pens_map)
+    joint_list = joints_for(style, parts)
+    if style == "HERO":
+        assert_halo_weighting(parts, joint_list)
+    build_glb(path, parts, style, grease_pens_map, joint_list)
 
 
 def main():

@@ -3,6 +3,15 @@ extends SceneTree
 const MODELS: Array[String] = ["res://models/hero.glb", "res://models/boss_veil.glb", "res://models/boss_oni.glb", "res://models/boss_apex.glb"]
 const BONES: Array[String] = ["Root", "Hips", "Spine", "Chest", "Neck", "Head", "Arm_L", "Elbow_L", "Hand_L", "Arm_R", "Elbow_R", "Hand_R", "Veil_Back", "Veil_L", "Veil_R", "Hip_L", "Knee_L", "Foot_L", "Hip_R", "Knee_R", "Foot_R"]
 const LOWER_BONES: Array[String] = ["Hips", "Hip_L", "Hip_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
+# --- V10 Wave 4: the Hero-only 22nd 'Halo' bone -----------------------------
+# The Hero carries one extra bone (index 21) under 'Head' so the accessory
+# overlay can spin/droop the floating ring on its own axis. The three boss
+# silhouettes must stay at exactly 21 bones.
+const HERO_BONE_COUNT: int = 22
+const BOSS_BONE_COUNT: int = 21
+const BONE_BUDGET: int = 24
+const HERO_EXTRA_BONE: String = "Halo"
+const HERO_EXTRA_BONE_PARENT: String = "Head"
 const CLIPS: Array[String] = ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse", "feint_snap", "cleave_arc", "air_slam", "awaken_roar"]
 const SIGNATURE_CLIPS: Array[String] = ["feint_snap", "cleave_arc", "air_slam", "awaken_roar"]
 const CLIP_LENGTHS: Dictionary = {"feint_snap": 0.36, "cleave_arc": 0.64, "air_slam": 0.56, "awaken_roar": 0.68}
@@ -296,7 +305,16 @@ func _initialize() -> void:
 			while ilb2 < LOWER_BONES.size():
 				check(skel.find_bone(LOWER_BONES[ilb2]) != -1, mdl_path + " bone '" + LOWER_BONES[ilb2] + "'")
 				ilb2 += 1
-			check(skel.get_bone_count() <= 24, mdl_path + " bone count <= 24 (%d)" % skel.get_bone_count())
+			check(skel.get_bone_count() <= BONE_BUDGET, mdl_path + " bone count <= " + str(BONE_BUDGET) + " (%d)" % skel.get_bone_count())
+			var want_bones: int = HERO_BONE_COUNT if mdl_path.get_file() == "hero.glb" else BOSS_BONE_COUNT
+			check(skel.get_bone_count() == want_bones, mdl_path + " has exactly " + str(want_bones) + " bones (%d)" % skel.get_bone_count())
+			var halo_idx: int = skel.find_bone(HERO_EXTRA_BONE)
+			if want_bones == HERO_BONE_COUNT:
+				check(halo_idx != -1, mdl_path + " bone '" + HERO_EXTRA_BONE + "' exists (" + str(want_bones) + " bones)")
+				if halo_idx != -1:
+					check(skel.get_bone_parent(halo_idx) == skel.find_bone(HERO_EXTRA_BONE_PARENT), mdl_path + " bone '" + HERO_EXTRA_BONE + "' is parented to '" + HERO_EXTRA_BONE_PARENT + "'")
+			else:
+				check(halo_idx == -1, mdl_path + " stays at " + str(BOSS_BONE_COUNT) + " bones (no '" + HERO_EXTRA_BONE + "' bone)")
 			var ap := find_anim(scene)
 			check(ap != null, mdl_path + " has an AnimationPlayer")
 			if ap != null:

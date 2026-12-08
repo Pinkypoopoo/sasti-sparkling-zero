@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_check_arena_geometry()
 	_check_climax_arcs()
 	_check_arena_atmosphere()
+	_check_frame_data_schema()
 	_report_leaked_managers()
 	if failures.is_empty():
 		print("STORY_SCHEMA_PASS")
@@ -1281,3 +1282,97 @@ func _write_profile(text: String) -> void:
 	if f:
 		f.store_string(text)
 		f.close()
+
+# --- V10 Wave 4: canonical frame-data schema gate ----------------------------
+# data/frame_data.json is the shared frame-math source Chrome and Firefox both
+# read. This gate proves the file parses, covers all 13 clips, and that every
+# derived column (frame advantage + tempo band) is internally consistent - so a
+# hand-edited number can never ship a clip whose recovery silently disagrees
+# with its own frame advantage.
+const FRAME_DATA_PATH := "res://data/frame_data.json"
+const FRAME_CLIPS: Array[String] = [
+	"idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride",
+	"dash_lunge", "hit_recoil", "ko_collapse", "feint_snap", "cleave_arc",
+	"air_slam", "awaken_roar",
+]
+const FRAME_INT_FIELDS: Array[String] = [
+	"startup", "active", "recovery", "cancel_start", "cancel_end", "hitstun",
+	"blockstun", "frame_adv_hit", "frame_adv_block", "invuln_start", "invuln_end",
+	"tempo_band",
+]
+
+func _check_frame_data_schema() -> void:
+	var raw := FileAccess.get_file_as_string(FRAME_DATA_PATH)
+	if raw.is_empty():
+		failures.append("data/frame_data.json is missing or empty")
+		return
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		failures.append("data/frame_data.json is not a JSON object")
+		return
+	var doc: Dictionary = parsed
+	if not doc.has("schema_version"):
+		failures.append("frame_data.json is missing 'schema_version'")
+	elif int(doc["schema_version"]) != 1:
+		failures.append("frame_data.json schema_version %s has no loader (expected 1)" % str(doc["schema_version"]))
+	if not doc.has("tempo_band_ms"):
+		failures.append("frame_data.json is missing 'tempo_band_ms'")
+	elif int(doc["tempo_band_ms"]) <= 0:
+		failures.append("frame_data.json tempo_band_ms must be > 0")
+	if not doc.has("clips") or typeof(doc.get("clips", null)) != TYPE_DICTIONARY:
+		failures.append("frame_data.json is missing a 'clips' object")
+		return
+	var clips: Dictionary = doc["clips"]
+	if clips.size() != FRAME_CLIPS.size():
+		failures.append("frame_data.json has %d clips, expected %d" % [clips.size(), FRAME_CLIPS.size()])
+	for wanted in FRAME_CLIPS:
+		if not clips.has(wanted):
+			failures.append("frame_data.json is missing clip '%s'" % wanted)
+	for known in clips.keys():
+		if not FRAME_CLIPS.has(str(known)):
+			failures.append("frame_data.json has unknown clip '%s'" % str(known))
+	for clip_id in FRAME_CLIPS:
+		if not clips.has(clip_id):
+			continue
+		if typeof(clips[clip_id]) != TYPE_DICTIONARY:
+			failures.append("frame_data.json clip '%s' is not an object" % clip_id)
+			continue
+		var entry: Dictionary = clips[clip_id]
+		var label := "frame_data.json clip '%s'" % clip_id
+		var complete := true
+		for fld in FRAME_INT_FIELDS:
+			if not entry.has(fld):
+				failures.append("%s is missing '%s'" % [label, fld])
+				complete = false
+			elif not (typeof(entry[fld]) == TYPE_INT or typeof(entry[fld]) == TYPE_FLOAT):
+				failures.append("%s.%s must be a number" % [label, fld])
+				complete = false
+		if not complete:
+			continue
+		var su := int(entry["startup"])
+		var ac := int(entry["active"])
+		var rc := int(entry["recovery"])
+		var cs := int(entry["cancel_start"])
+		var ce := int(entry["cancel_end"])
+		var hs := int(entry["hitstun"])
+		var bs := int(entry["blockstun"])
+		var fah := int(entry["frame_adv_hit"])
+		var fab := int(entry["frame_adv_block"])
+		var ivs := int(entry["invuln_start"])
+		var ive := int(entry["invuln_end"])
+		var band := int(entry["tempo_band"])
+		if su < 0 or ac < 0 or rc < 0 or hs < 0 or bs < 0:
+			failures.append("%s has a negative frame count" % label)
+		if cs < 0 or ce < cs:
+			failures.append("%s cancel window %d..%d is inverted" % [label, cs, ce])
+		if ce > su + ac + rc:
+			failures.append("%s cancel_end %d exceeds startup+active+recovery %d" % [label, ce, su + ac + rc])
+		if ivs < 0 or ive < ivs:
+			failures.append("%s invuln window %d..%d is inverted" % [label, ivs, ive])
+		if fah != hs - (ac + rc):
+			failures.append("%s frame_adv_hit %d != hitstun %d - (active %d + recovery %d)" % [label, fah, hs, ac, rc])
+		if fab != bs - (ac + rc):
+			failures.append("%s frame_adv_block %d != blockstun %d - (active %d + recovery %d)" % [label, fab, bs, ac, rc])
+		if band != int(round(float(fah) / 7.0)):
+			failures.append("%s tempo_band %d != round(frame_adv_hit / 7.0)" % [label, band])
+
