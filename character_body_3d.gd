@@ -135,6 +135,8 @@ var slash_anim_lock: float = 0.0
 
 var anim_step_accum: float = 0.0
 var stepped_time: float = 0.0
+# 12-FPS stepped anime pose accumulator (Tab 8 "anim_stepped_12fps").
+var _anim_step_accum: float = 0.0
 
 var left_touch_id: int = -1
 var right_look_touch_id: int = -1
@@ -1411,6 +1413,8 @@ func play_combat_clip(preferred: String, fallback: String, lock_sec: float = 0.3
 		return ""
 	active_anim_player.speed_scale = 1.0
 	active_anim_player.play(chosen)
+	if tune_bool("anim_stepped_12fps", true):
+		active_anim_player.advance(0.0)
 	active_anim_player.seek(0.0, true)
 	current_anim_clip = chosen
 	return chosen
@@ -1429,6 +1433,8 @@ func play_locomotion_clip(clip_name: String, blend: float = 0.12, speed: float =
 		active_anim_player.speed_scale = speed
 		return true
 	active_anim_player.play(clip_name, blend, speed)
+	if tune_bool("anim_stepped_12fps", true):
+		active_anim_player.advance(0.0)
 	current_anim_clip = clip_name
 	return true
 
@@ -1984,6 +1990,32 @@ func _travel_through_shortcut(gate: Dictionary) -> void:
 	shortcut_dwell = 0.0
 	shortcut_arrival_cd = SHORTCUT_ARRIVAL_CD
 
+# Tab 8 tunable lookup owned by this class (gesture_combat.gd keeps its own
+# copy for its module; flame_p5_pvp.gd must never name PlayerController).
+func tune_bool(key: String, fallback: bool = false) -> bool:
+	if data_store == null:
+		return fallback
+	return data_store.tuning_bool(key, fallback)
+
+# 12-FPS stepped anime pose quantization: an "on-twos" sample rate fixed at
+# 12 Hz so the pose cadence is identical on 60 Hz and 144 Hz displays.
+func _step_anime_pose(ap: AnimationPlayer, dt: float) -> void:
+	if ap == null:
+		return
+	var stepped: bool = tune_bool("anim_stepped_12fps", true)
+	if stepped:
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_anim_step_accum += dt
+		while _anim_step_accum >= (1.0 / 12.0):
+			_anim_step_accum -= (1.0 / 12.0)
+			ap.advance(1.0 / 12.0)
+	else:
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_anim_step_accum = 0.0
+
+func get_anim_step_mode_active() -> bool:
+	return active_anim_player != null and active_anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
 func _physics_process(delta: float) -> void:
 	# Live tier switching: the Tab 8 slider re-applies on the next physics tick.
 	if data_store and int(round(data_store.tuning_get("quality_tier", 2.0))) != _applied_tier:
@@ -2121,6 +2153,7 @@ func _physics_process(delta: float) -> void:
 		var cam_p := camera.global_position if camera else Vector3.ZERO
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
 	_update_stepped_animation(delta)
+	_step_anime_pose(active_anim_player, delta)
 
 func _update_stepped_animation(delta: float) -> void:
 	var step_interval: float = 1.0 / maxf(1.0, anim_step_fps)
@@ -2140,7 +2173,10 @@ func _update_stepped_animation(delta: float) -> void:
 
 		if active_anim_player:
 			active_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-			active_anim_player.advance(advance_time)
+			# _step_anime_pose() owns advance() while the 12-FPS toggle is on;
+			# advancing here too would play every clip at double speed.
+			if not tune_bool("anim_stepped_12fps", true):
+				active_anim_player.advance(advance_time)
 			_update_spring_bone_jiggle(advance_time)
 		elif state != MoveState.DASH and visual_root:
 			if sway_timer > 0.0:

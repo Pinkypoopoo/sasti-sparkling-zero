@@ -1063,3 +1063,33 @@ func _process(delta: float) -> void:
 			cp.rotation_degrees.x = lerpf(cp.rotation_degrees.x, float(pr[3]), 14.0 * delta)
 			cm.rotation_degrees.z = lerpf(cm.rotation_degrees.z, float(pr[5]), 14.0 * delta)
 			cm.fov = lerpf(cm.fov, 60.0, 14.0 * delta)
+
+# --- Dark Seinen Style Rank grader ------------------------------------------
+# Pure function: identical metrics always yield an identical rank, so the
+# result screen, the HUD and any P2P packet can all re-derive it locally.
+# No typed player-class hint here on purpose: this module is attached at
+# runtime and a hard type would close a cyclic script dependency.
+static func compute_style_grade(metrics: Dictionary) -> Dictionary:
+	var feint_breaks: int = int(metrics.get("feint_breaks", 0))
+	var perfect_parries: int = int(metrics.get("perfect_parries", 0))
+	var air_slams: int = int(metrics.get("air_slams", 0))
+	var void_finishers: int = int(metrics.get("void_finishers", 0))
+	var flow_chains: int = int(metrics.get("flow_chains", 0))
+	var max_combo: int = int(metrics.get("max_combo", 0))
+	var hits_taken: int = int(metrics.get("hits_taken", 0))
+	var score: int = maxi(0, feint_breaks * 110 + perfect_parries * 120 + air_slams * 100 + void_finishers * 75 + flow_chains * 60 + max_combo * 18 - hits_taken * 90)
+	var rank: String = "ASH"
+	var col: Color = Color(0.55, 0.55, 0.58)
+	if score >= 900:
+		rank = "ECLIPSE"
+		col = Color(1.0, 0.84, 0.28)
+	elif score >= 600:
+		rank = "ABYSS"
+		col = Color(0.85, 0.14, 0.24)
+	elif score >= 350:
+		rank = "CRIMSON"
+		col = Color(0.95, 0.26, 0.22)
+	elif score >= 150:
+		rank = "IRON"
+		col = Color(0.78, 0.80, 0.84)
+	return {"rank": rank, "score": score, "color": col}
