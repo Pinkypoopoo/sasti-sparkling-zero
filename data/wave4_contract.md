@@ -319,3 +319,70 @@ on_air_slam_landed
    `kind`): breaking.
 4. Changing a **numeric invariant** in §6/§7/§8: breaking.
 5. Adding a new **event id** to `FEEL_EVENTS`: allowed (extend, never renumber).
+
+---
+
+## Audit Addenda (Locked) — Wave 4A-Polish
+
+Sealed from the Qwen Bug Audit and the GPT Viral Roast. These **add to** the
+contract above; §1–§10 are not renumbered. Every item binds Chrome **and**
+Firefox.
+
+### A1 `TimeScaleArbiter` — single owner, priority tokens
+- Exactly **one** arbiter may write `Engine.time_scale`, under a priority
+  token: `KO > PHASE2 > INK_CUT > FEEL > BASE`. Higher preempts, lower is
+  **discarded** (never queued, never deferred).
+- Each acquisition returns a handle; releasing a stale handle is a **no-op**,
+  so a late restore can never steal the ramp mid-flight.
+- `BASE` is the resting token and always resolves to `1.0`.
+- The arbiter exposes a **synthetic abort seam**: one call that drops the live
+  token, restores `1.0` and fires **no grade**. It is the only legal exit for a
+  mid-cut app switch.
+
+### A2 Abort + thermal guards
+- `hitch_streak >= 3` — three **consecutive** frames clamped at 50 ms — is a
+  **thermal abort**: drop to the LOW tier, abort any live cut, grade nothing.
+- Abort on a **`vp_size` delta** or a **`content_scale_factor` delta**.
+- **NEVER** call `screen_get_orientation()`: it blocks and lies under Android
+  split-screen. Orientation is inferred from the viewport aspect only.
+
+### A3 Buffer + defensive tier
+- Buffer entries expire by a **raw age cap of `250 ms`** on the real-time
+  clock, regardless of game-time consumed by slow-mo.
+- `DODGE == PARRY`: tied at the **top defensive tier**. Neither outranks the
+  other; the earlier press owns the frame.
+
+### A4 Touch hygiene
+- A fresh pointer **down** is honoured only **after an arm**; a moving stick
+  never hijacks an in-flight gesture.
+- Gestures commit on `InputEventScreenTouch` **release**, never on drag-end.
+- `path_len < 1e-3` is the **NaN / degenerate-stroke guard** — discarded before
+  the classifier sees it.
+- An `S` counts only with `completion` in **`[0.0, 0.65]`** after window start
+  **and** `guide_visible_ms >= 60`.
+
+### A5 Deflect farm + crater hygiene
+- **`4.5 s` post-break stagger immunity**: a broken guard cannot re-break for
+  4.5 s, so Deflect farming can never chain-lock a boss.
+- The Gold Crater is **one-shot**; its detonation ignores **1 frame** of further
+  contact so one crater cannot double-dip.
+- Ink quads render with `depth_draw_disabled = true` and `render_priority = 1`
+  so decals never z-fight the floor.
+
+### A6 GPT Visual Language (locked)
+- **"ALONG = CUT"** — crimson directional **arrowheads** along the stroke path.
+- **"ACROSS = DEFLECT"** — a **midpoint cross-tick** perpendicular to it.
+- **`50 ms` crack beat** before every cut (the `ink_cut_crack` FeelEvent).
+- The Gold Crater pulses at **`4 Hz`**.
+- The Tempo Ribbon lerps at **`80 ms`** — smooth, never a snap.
+
+### A7 Hitstop hierarchy (locked values)
+| Event | `hitstop_f` |
+|---|---|
+| `light_hit` | `3` |
+| `ink_cut_crack` | `3` |
+| `parry` | `4` (Phase A clang → Ink Cut) |
+| `heavy_hit` | `5` (crisp; never bogs the rhythm) |
+| `perfect_dodge` | `8` |
+| `finisher` | `16` |
+| `ko` | `24` |

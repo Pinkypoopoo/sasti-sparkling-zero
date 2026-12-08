@@ -148,6 +148,11 @@ const TUNING_DEFAULTS: Dictionary = {
 #  with flash_kind enum-locked to "none"|"white"|"inverted"|"cyan_edge"|
 #  "red_white"|"crimson_vignette". Read with get_feel_event().
 # =============================================================================
+# Hitstop hierarchy (GPT Roast lock): normal heavies stay crisp at 5f so the
+# rhythm is never bogged down. Strong silhouette freezes are reserved for
+# climax beats only - perfect_dodge 8f < finisher 16f < ko 24f - while the 4f
+# parry clang is Phase A and leads straight into the Ink Cut.
+# "ink_cut_crack" is the 3f / 50 ms razor anticipation freeze that opens it.
 const FEEL_EVENTS: Dictionary = {
 	"light_hit": {
 		"hitstop_f": 3, "shake_frac": 0.004, "shake_f": 6, "flash_f": 1, "flash_kind": "white",
@@ -156,7 +161,7 @@ const FEEL_EVENTS: Dictionary = {
 		"haptic_ms": 18, "haptic_strength": 0.25,
 	},
 	"heavy_hit": {
-		"hitstop_f": 6, "shake_frac": 0.010, "shake_f": 10, "flash_f": 2, "flash_kind": "white",
+		"hitstop_f": 5, "shake_frac": 0.010, "shake_f": 10, "flash_f": 2, "flash_kind": "white",
 		"cam_zoom": 0.02, "zoom_f": 6, "slow_scale": 1.0, "slow_ms": 0,
 		"sfx_cue": "hit_heavy", "sfx_slow_variant": "hit_heavy_slow",
 		"haptic_ms": 32, "haptic_strength": 0.45,
@@ -174,7 +179,7 @@ const FEEL_EVENTS: Dictionary = {
 		"haptic_ms": 26, "haptic_strength": 0.60,
 	},
 	"finisher": {
-		"hitstop_f": 18, "shake_frac": 0.024, "shake_f": 20, "flash_f": 3, "flash_kind": "red_white",
+		"hitstop_f": 16, "shake_frac": 0.024, "shake_f": 20, "flash_f": 3, "flash_kind": "red_white",
 		"cam_zoom": 0.06, "zoom_f": 14, "slow_scale": 0.20, "slow_ms": 260,
 		"sfx_cue": "finisher_cut", "sfx_slow_variant": "finisher_cut_slow",
 		"haptic_ms": 60, "haptic_strength": 0.85,
@@ -184,6 +189,12 @@ const FEEL_EVENTS: Dictionary = {
 		"cam_zoom": 0.08, "zoom_f": 18, "slow_scale": 0.28, "slow_ms": 550,
 		"sfx_cue": "ko_gong", "sfx_slow_variant": "ko_gong_slow",
 		"haptic_ms": 90, "haptic_strength": 1.00,
+	},
+	"ink_cut_crack": {
+		"hitstop_f": 3, "shake_frac": 0.018, "shake_f": 12, "flash_f": 1, "flash_kind": "white",
+		"cam_zoom": 0.08, "zoom_f": 16, "slow_scale": 0.5, "slow_ms": 50,
+		"sfx_cue": "ink_cut_crack", "sfx_slow_variant": "ink_cut_crack_slow",
+		"haptic_ms": 28, "haptic_strength": 0.85,
 	},
 }
 

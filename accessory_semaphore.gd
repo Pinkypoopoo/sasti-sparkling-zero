@@ -19,19 +19,33 @@ enum SemaphoreMood { NEUTRAL, ADVANTAGE_RAGE, VULNERABLE_STAGGER }
 const MOOD_NAMES: Array[String] = ["NEUTRAL", "ADVANTAGE_RAGE", "VULNERABLE_STAGGER"]
 
 # --- Hero Halo ---------------------------------------------------------------
+# Thumbnail-Readable 6-Inch Contrast lock: the three moods must separate at
+# arm's length on a 6" phone, so they differ on THREE axes at once - spin
+# rate, pitch and size. A single-axis read dies in a thumbnail.
 const HALO_BONE: String = "Halo"
 const HALO_REV_NEUTRAL: float = 0.6
-const HALO_REV_RAGE: float = 1.8
-const HALO_TILT_RAGE_DEG: float = 12.0
-const HALO_DROOP_DEG: float = 20.0
+const HALO_REV_RAGE: float = 2.6
+const HALO_TILT_RAGE_DEG: float = 28.0
+const HALO_DROOP_DEG: float = 35.0
+const HALO_SCALE_NEUTRAL: float = 1.0
+const HALO_SCALE_STAGGER: float = 0.82
 const HALO_PULSE_HZ: float = 9.0
-const HALO_PULSE_AMP: float = 0.05
+const HALO_PULSE_HIGH: float = 1.18
+const HALO_PULSE_LOW: float = 1.00
 
 # --- Veil ribbons ------------------------------------------------------------
 const VEIL_BONES: Array[String] = ["Veil_Back", "Veil_L", "Veil_R"]
 const VEIL_HZ_BY_MOOD: Array[float] = [1.2, 3.0, 0.1]
 const VEIL_AMP_BY_MOOD: Array[float] = [0.4, 0.15, 0.06]
 const VEIL_DROOP_STAGGER: float = 0.32
+# Crimson boost: an overlay-only tint, so the ribbon keeps its authored
+# shader and still reads at 6" without flattening into a white smear.
+const VEIL_NODE_HINT: String = "Veil"
+const VEIL_TINT_NEUTRAL: Color = Color(0.55, 0.35, 0.95)
+const VEIL_TINT_RAGE: Color = Color(1.0, 0.10, 0.14)
+const VEIL_TINT_STAGGER: Color = Color(0.34, 0.33, 0.36)
+const VEIL_TINT_BY_MOOD: Array[Color] = [VEIL_TINT_NEUTRAL, VEIL_TINT_RAGE, VEIL_TINT_STAGGER]
+const VEIL_EMISSION_BY_MOOD: Array[float] = [0.45, 1.60, 0.12]
 
 # --- Sovereign visor ---------------------------------------------------------
 const VISOR_NODE_HINTS: Array[String] = [
@@ -61,6 +75,8 @@ var _skel_ref: Skeleton3D = null
 var _visor_ref: MeshInstance3D = null
 var _visor_mat: StandardMaterial3D = null
 var _visor_bound: bool = false
+var _veil_actor: Node = null
+var _veil_mats: Array[StandardMaterial3D] = []
 
 
 func tick(dt: float, actor: Node3D, combat: Object) -> void:
@@ -77,6 +93,7 @@ func tick(dt: float, actor: Node3D, combat: Object) -> void:
 	_mood = resolve_mood(actor, combat, rival_side)
 	_drive_halo(skel, clampf(dt, 0.0, 0.1))
 	_drive_veils(skel)
+	_drive_veil_tint(actor)
 	_drive_visor(actor)
 	_last_state = _compose_state(skel.get_bone_count())
 
@@ -142,6 +159,8 @@ func reset() -> void:
 	_skel_ref = null
 	_visor_ref = null
 	_visor_bound = false
+	_veil_mats.clear()
+	_veil_actor = null
 
 
 # --- Halo --------------------------------------------------------------------
@@ -151,24 +170,25 @@ func _drive_halo(skel: Skeleton3D, step: float) -> void:
 		return
 	var rev: float = HALO_REV_NEUTRAL
 	var tilt_deg: float = 0.0
-	var pulse: float = 1.0
+	var scale_mul: float = HALO_SCALE_NEUTRAL
 	match _mood:
 		SemaphoreMood.ADVANTAGE_RAGE:
 			rev = HALO_REV_RAGE
 			tilt_deg = HALO_TILT_RAGE_DEG
 			# Jagged (square) scale pulse: reads as strain, not as breathing.
 			var phase: float = fposmod(_clock * HALO_PULSE_HZ, 1.0)
-			pulse = 1.0 + HALO_PULSE_AMP if phase < 0.5 else 1.0 - HALO_PULSE_AMP
+			scale_mul = HALO_PULSE_HIGH if phase < 0.5 else HALO_PULSE_LOW
 		SemaphoreMood.VULNERABLE_STAGGER:
 			rev = 0.0
 			tilt_deg = -HALO_DROOP_DEG
+			scale_mul = HALO_SCALE_STAGGER
 		_:
 			pass
 	_halo_angle = fposmod(_halo_angle + rev * TAU * step, TAU)
 	var spin: Quaternion = Quaternion(Vector3.UP, _halo_angle)
 	var tilt: Quaternion = Quaternion(Vector3.RIGHT, deg_to_rad(tilt_deg))
 	skel.set_bone_pose_rotation(idx, (tilt * spin).normalized())
-	skel.set_bone_pose_scale(idx, Vector3(pulse, 1.0, pulse))
+	skel.set_bone_pose_scale(idx, Vector3(scale_mul, scale_mul, scale_mul))
 
 
 # --- Veil ribbons ------------------------------------------------------------
@@ -221,6 +241,42 @@ func _drive_visor(actor: Node3D) -> void:
 	if not _visor_bound:
 		_visor_ref.material_override = _visor_mat
 		_visor_bound = true
+
+
+# --- Veil tint (crimson boost) -----------------------------------------------
+func _drive_veil_tint(actor: Node3D) -> void:
+	if actor != _veil_actor:
+		_veil_actor = actor
+		_veil_mats.clear()
+		_collect_veil_meshes(actor, _veil_mats)
+	if _veil_mats.is_empty():
+		return
+	var mi: int = clampi(_mood, 0, VEIL_TINT_BY_MOOD.size() - 1)
+	var tone: Color = VEIL_TINT_BY_MOOD[mi]
+	var energy: float = VEIL_EMISSION_BY_MOOD[mi]
+	var i: int = 0
+	while i < _veil_mats.size():
+		var mat: StandardMaterial3D = _veil_mats[i]
+		mat.albedo_color = Color(tone.r, tone.g, tone.b, 0.35)
+		mat.emission = tone
+		mat.emission_energy_multiplier = energy
+		i += 1
+
+
+func _collect_veil_meshes(root: Node, out: Array[StandardMaterial3D]) -> void:
+	if root is MeshInstance3D:
+		var mesh_node := root as MeshInstance3D
+		if String(mesh_node.name).findn(VEIL_NODE_HINT) >= 0:
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.albedo_color = Color(0.55, 0.35, 0.95, 0.35)
+			mat.emission_enabled = true
+			mesh_node.material_overlay = mat
+			out.append(mat)
+	for child in root.get_children():
+		_collect_veil_meshes(child, out)
 
 
 # --- Safe lookup helpers (no gameplay class is ever named) -------------------
@@ -288,6 +344,8 @@ func _compose_state(bones: int) -> Dictionary:
 		"mood": mi,
 		"mood_name": MOOD_NAMES[mi],
 		"halo_rev_per_sec": HALO_REV_NEUTRAL if mi == SemaphoreMood.NEUTRAL else (HALO_REV_RAGE if mi == SemaphoreMood.ADVANTAGE_RAGE else 0.0),
+		"halo_tilt_deg": 0.0 if mi == SemaphoreMood.NEUTRAL else (HALO_TILT_RAGE_DEG if mi == SemaphoreMood.ADVANTAGE_RAGE else -HALO_DROOP_DEG),
+		"halo_scale": HALO_SCALE_NEUTRAL if mi != SemaphoreMood.VULNERABLE_STAGGER else HALO_SCALE_STAGGER,
 		"veil_hz": VEIL_HZ_BY_MOOD[mi],
 		"veil_amp": VEIL_AMP_BY_MOOD[mi],
 		"visor_energy": VISOR_ENERGY_BY_MOOD[mi],
