@@ -86,6 +86,22 @@ const QUALITY_ULTRA: int = 3
 # 14 puffs is the hard mobile ceiling (and the pool the gate asserts); a chain
 # beyond it recycles the oldest puff instead of growing the pool.
 const CEL_SMOKE_POOL_SIZE: int = 14
+# --- V10 Ink Blotch single-draw-call MultiMesh pool ----------------------
+# One flat-octagram MultiMeshInstance3D draws all 36 blotches in a single
+# draw call, so an ink-heavy screen is one RR slideshow instead of 36.
+const INK_BLOTCH_POOL_SIZE: int = 36
+const INK_SUBSTANCE_NONE: int = -1
+const INK_SUBSTANCE_OWN: int = 0
+const INK_SUBSTANCE_RIVAL: int = 1
+const INK_SUBSTANCE_GOLD_CRATER: int = 2
+# Active-slot ring buffer. Inactive slots are parked at a hidden sink so the
+# active ones can sit on the floor with a real scale and never z-fight.
+var _ink_slots: Array[Dictionary] = []
+var _ink_cursor: int = 0
+var _ink_blotch_mm: MultiMeshInstance3D = null
+var _ink_blotch_mat: StandardMaterial3D = null
+var _ink_blotch_mesh: ArrayMesh = null
+
 const MAX_ACTIVE_SMOKE: int = 14
 const MAX_ACTIVE_SIGILS: int = 10
 const MAX_ACTIVE_BURSTS: int = 16
@@ -592,6 +608,7 @@ func _ready() -> void:
 	_setup_screen_slash()
 	_setup_water_floor()
 	_setup_destructible_arena()
+	_setup_ink_blotch_pool()
 
 # V8 Task 6: one deterministic teardown pass. Every pooled transient is detached
 # and free()d here rather than queue_free()d: a deferred free is still alive when
@@ -613,6 +630,15 @@ func teardown_transients() -> void:
 	dash_fx_timer = 0.0
 	for p in cel_smoke_pool:
 		p["timer"] = 0.0
+	# Ink Blotch pool: wipe every slot so active_ink_blotch_count() == 0.
+	for i in range(_ink_slots.size()):
+		_ink_slots[i]["active"] = false
+		_ink_slots[i]["pos"] = Vector3(0.0, -50.0, 0.0)
+		_ink_slots[i]["substance"] = INK_SUBSTANCE_NONE
+		_ink_slots[i]["radius"] = 0.0
+		_ink_slots[i]["spawn_tick"] = 0
+		_ink_slots[i]["base_scale"] = 1.0
+	_update_ink_multimesh()
 	for d in debris_pool:
 		d["timer"] = 0.0
 	for mi in sigil_rings:
@@ -695,7 +721,40 @@ func play_sfx(kind: String) -> void:
 	sfx_active_frames = _synth_frames_for(kind)
 	sfx_cursor = 0
 
+func _update_ink_multimesh() -> void:
+	if _ink_blotch_mm == null or _ink_blotch_mm.multimesh == null:
+		return
+	var mm := _ink_blotch_mm.multimesh
+	var colors := PackedColorArray()
+	colors.resize(INK_BLOTCH_POOL_SIZE)
+	for i in range(INK_BLOTCH_POOL_SIZE):
+		var slot: Dictionary = _ink_slots[i]
+		var blotch_scale: float = 1.0 if slot["active"] else 0.0
+		var t := Transform3D().scaled(Vector3(blotch_scale, blotch_scale, blotch_scale))
+		t.origin = slot["pos"]
+		mm.set_instance_transform(i, t)
+		if slot["active"]:
+			var sub: int = int(slot["substance"])
+			colors[i] = Color(float(sub), 1.0, 0.0, 0.0)
+		else:
+			colors[i] = Color(0.0, 0.0, 0.0, 0.0)
+		mm.set_instance_color(i, colors[i])
+
 func _process(delta: float) -> void:
+	# Ink Blotch pool: gentle 4 Hz pulse on armed Gold Crater slots so detonation
+	# targets stay readable before the shotgun/feel cue lands.
+	var t := Time.get_ticks_msec() * 0.001
+	for i in range(INK_BLOTCH_POOL_SIZE):
+		var slot: Dictionary = _ink_slots[i]
+		if not slot["active"]:
+			continue
+		if int(slot["substance"]) == INK_SUBSTANCE_GOLD_CRATER:
+			var pulse: float = 1.0 + 0.10 * sin(t * 25.13)
+			var mm := _ink_blotch_mm.multimesh
+			var sc: float = slot["base_scale"] * pulse
+			var tt: Transform3D = Transform3D().scaled(Vector3(sc, sc, sc))
+			tt.origin = slot["pos"]
+			mm.set_instance_transform(i, tt)
 	# Audio is pumped on the render tick, NOT at the end of _physics_process:
 	# hitstop early-returns the physics tick, which used to starve the generator
 	# and underrun the synth exactly during the impact frames.
@@ -1032,6 +1091,93 @@ void fragment() {
 	ALBEDO = col;
 }
 """
+# --- V10 Ink Blotch single-draw-call MultiMesh pool ----------------------
+func _setup_ink_blotch_pool() -> void:
+	# Jagged flat octagram: 8 outer points, 8 inner points at 0.42 radius,
+	# with a 4-triangle jagged star cut at each inner vertex so the blotch reads
+	# as shattered ink rather than a clean stop-sign.
+	var outer_r: float = 1.0
+	var inner_r: float = 0.42
+	var jag_r: float = 0.28
+	var verts := PackedVector3Array()
+	var tris := PackedInt32Array()
+	# Flat on Y: blotches live on the floor plane.
+	for i in range(8):
+		var a_out: float = float(i) / 8.0 * TAU - PI / 2.0
+		var a_in: float = a_out + TAU / 16.0
+		var p_out: Vector3 = Vector3(cos(a_out) * outer_r, 0.0, sin(a_out) * outer_r)
+		var p_in: Vector3 = Vector3(cos(a_in) * inner_r, 0.0, sin(a_in) * inner_r)
+		# jag tip slightly outside inner, pointing back toward the outer edge.
+		var a_jag: float = a_in - 0.18
+		var p_jag: Vector3 = Vector3(cos(a_jag) * jag_r, 0.0, sin(a_jag) * jag_r)
+		var base: int = verts.size()
+		verts.append(p_out)
+		verts.append(p_in)
+		verts.append(p_jag)
+		tris.append(base)
+		tris.append(base + 1)
+		tris.append(base + 2)
+		# Second triangle fans the jag out toward the next outer point so the
+		# star edge is a hard shard, not a needle.
+		var nxt: int = (i + 1) % 8
+		var a_next_out: float = float(nxt) / 8.0 * TAU - PI / 2.0
+		var p_next_out: Vector3 = Vector3(cos(a_next_out) * outer_r, 0.0, sin(a_next_out) * outer_r)
+		verts.append(p_next_out)
+		tris.append(base + 2)
+		tris.append(base + 1)
+		tris.append(base + 3)
+	# centre cap: a single triangle fan so the polygon is not a ring.
+	var c0: int = verts.size()
+	verts.append(Vector3(0.0, 0.0, 0.0))
+	for i in range(8):
+		var a_out: float = float(i) / 8.0 * TAU - PI / 2.0
+		var p_out: Vector3 = Vector3(cos(a_out) * outer_r, 0.0, sin(a_out) * outer_r)
+		verts.append(p_out)
+		tris.append(c0)
+		tris.append(c0 + 1 + i)
+		tris.append(c0 + 2 + i if i < 7 else c0 + 1)
+	_ink_blotch_mesh = ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = tris
+	_ink_blotch_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	_ink_blotch_mat = StandardMaterial3D.new()
+	_ink_blotch_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ink_blotch_mat.vertex_color_use_as_albedo = true
+	_ink_blotch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ink_blotch_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_ink_blotch_mat.render_priority = 1
+	_ink_blotch_mat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	_ink_blotch_mm = MultiMeshInstance3D.new()
+	_ink_blotch_mm.name = "InkBlotchPool"
+	_ink_blotch_mm.top_level = true
+	_ink_blotch_mm.multimesh = MultiMesh.new()
+	_ink_blotch_mm.multimesh.mesh = _ink_blotch_mesh
+	_ink_blotch_mm.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_ink_blotch_mm.multimesh.use_colors = true
+	_ink_blotch_mm.multimesh.use_custom_data = true
+	_ink_blotch_mm.multimesh.instance_count = INK_BLOTCH_POOL_SIZE
+	_ink_blotch_mm.material_override = _ink_blotch_mat
+	_ink_blotch_mm.visible = true
+	add_child(_ink_blotch_mm)
+
+	# Preallocate slot state. Inactive slots are parked at the hidden sink with a
+	# zero scale so _process only ever touches active instances.
+	var hidden_sink: Vector3 = Vector3(0.0, -50.0, 0.0)
+	for i in range(INK_BLOTCH_POOL_SIZE):
+		_ink_slots.append({
+			"active": false,
+			"pos": hidden_sink,
+			"substance": INK_SUBSTANCE_NONE,
+			"radius": 0.0,
+			"spawn_tick": 0,
+			"base_scale": 1.0,
+		})
+	_ink_cursor = 0
+	_update_ink_multimesh()
 
 func _setup_water_floor() -> void:
 	var plane := PlaneMesh.new()
@@ -2046,3 +2192,178 @@ func spawn_meteor_impact(world_pos: Vector3) -> void:
 		_spawn_smoke_slots(world_pos + Vector3(0.0, 0.9, 0.0), METEOR_SMOKE_COUNT, Vector3.UP, 0.9, Color(0.86, 0.9, 1.0), Color(0.35, 0.24, 0.5))
 	if comic and comic_layer != null:
 		comic_layer.fire(_screen_point(world_pos + Vector3(0.0, 1.2, 0.0)), 1.0)
+# =============================================================================
+#  V10 INK BLOTCH POOL — single-draw-call MultiMesh ink ignition
+# =============================================================================
+
+func _next_ink_slot() -> int:
+	var count: int = _ink_slots.size()
+	var idx: int = _ink_cursor
+	_ink_cursor = (idx + 1) % count
+	return idx
+
+func _distance_xz_squared(a: Vector3, b: Vector3) -> float:
+	var dx: float = a.x - b.x
+	var dz: float = a.z - b.z
+	return dx * dx + dz * dz
+
+func stamp_ink_blotch(world_pos: Vector3, substance_id: int) -> bool:
+	if _ink_blotch_mm == null or _ink_slots.is_empty():
+		return false
+	if substance_id < INK_SUBSTANCE_NONE or substance_id > INK_SUBSTANCE_GOLD_CRATER:
+		return false
+	var pos: Vector3 = Vector3(world_pos.x, 0.025, world_pos.z)
+	var sub: int = int(substance_id)
+	if sub == INK_SUBSTANCE_GOLD_CRATER:
+		var idx: int = _next_ink_slot()
+		_ink_slots[idx]["active"] = true
+		_ink_slots[idx]["pos"] = pos
+		_ink_slots[idx]["substance"] = sub
+		_ink_slots[idx]["radius"] = 1.25
+		_ink_slots[idx]["spawn_tick"] = Engine.get_physics_frames()
+		_ink_slots[idx]["base_scale"] = 1.0
+		_update_ink_multimesh()
+		return true
+	var min_dist_sq: float = 1.1 * 1.1
+	for i in range(_ink_slots.size()):
+		var other: Dictionary = _ink_slots[i]
+		if not other["active"]:
+			continue
+		if int(other["substance"]) != sub:
+			continue
+		if _distance_xz_squared(pos, other["pos"]) < min_dist_sq:
+			return false
+	var idx2: int = _next_ink_slot()
+	_ink_slots[idx2]["active"] = true
+	_ink_slots[idx2]["pos"] = pos
+	_ink_slots[idx2]["substance"] = sub
+	_ink_slots[idx2]["radius"] = 1.25
+	_ink_slots[idx2]["spawn_tick"] = Engine.get_physics_frames()
+	_ink_slots[idx2]["base_scale"] = 1.0
+	_update_ink_multimesh()
+	return true
+
+func get_ink_substance_at(world_pos: Vector3) -> int:
+	if _ink_slots.is_empty():
+		return INK_SUBSTANCE_NONE
+	var pos: Vector3 = Vector3(world_pos.x, 0.0, world_pos.z)
+	var best_sub: int = INK_SUBSTANCE_NONE
+	var best_dist_sq: float = 1.25 * 1.25
+	for i in range(_ink_slots.size()):
+		var slot: Dictionary = _ink_slots[i]
+		if not slot["active"]:
+			continue
+		var d_sq: float = _distance_xz_squared(pos, slot["pos"])
+		if d_sq > best_dist_sq:
+			continue
+		var sub: int = int(slot["substance"])
+		if sub == INK_SUBSTANCE_GOLD_CRATER:
+			return INK_SUBSTANCE_GOLD_CRATER
+		if best_sub == INK_SUBSTANCE_NONE:
+			best_sub = sub
+			best_dist_sq = d_sq
+		elif sub == INK_SUBSTANCE_OWN and best_sub == INK_SUBSTANCE_RIVAL:
+			best_sub = sub
+			best_dist_sq = d_sq
+	return best_sub
+
+func detonate_ink_in_radius(world_pos: Vector3, radius: float = 4.5) -> Dictionary:
+	var count: int = 0
+	var hit_gold: bool = false
+	var current_tick: int = Engine.get_physics_frames()
+	var pos: Vector3 = Vector3(world_pos.x, 0.0, world_pos.z)
+	var radius_sq: float = radius * radius
+	for i in range(_ink_slots.size()):
+		var slot: Dictionary = _ink_slots[i]
+		if not slot["active"]:
+			continue
+		if int(slot["spawn_tick"]) == current_tick:
+			continue
+		var d_sq: float = _distance_xz_squared(pos, slot["pos"])
+		if d_sq > radius_sq:
+			continue
+		if int(slot["substance"]) == INK_SUBSTANCE_GOLD_CRATER:
+			hit_gold = true
+		slot["active"] = false
+		slot["pos"] = Vector3(0.0, -50.0, 0.0)
+		count += 1
+	_update_ink_multimesh()
+	var puffs: int = 0
+	if count > 0:
+		var r: float = radius * 0.5
+		for j in range(4):
+			if puffs >= CEL_SMOKE_POOL_SIZE:
+				break
+			var dir: Vector3 = Vector3(randf_range(-1.0, 1.0), 0.4, randf_range(-1.0, 1.0)).normalized()
+			var off: Vector3 = dir * randf_range(0.5, r)
+			spawn_cel_smoke(pos + off + Vector3(0.0, 0.3, 0.0), 1, Vector3.UP + dir * 0.6, 1.0)
+			puffs += 1
+	var posture_bonus: int = mini(32, count * 8)
+	return {"count": count, "posture_bonus": posture_bonus, "hit_gold_crater": hit_gold}
+
+func spawn_gold_shotgun_beam(origin: Vector3, dir: Vector3) -> int:
+	var d: Vector3 = dir if dir.length_squared() > 0.01 else Vector3.FORWARD
+	d.y = 0.0
+	d = d.normalized()
+	var stamped: int = 0
+	var distances := [1.8, 3.6, 5.4, 7.2]
+	for dist in distances:
+		var pt: Vector3 = origin + d * dist
+		if stamp_ink_blotch(pt, INK_SUBSTANCE_OWN):
+			stamped += 1
+	if stamped > 0 and _vfx_enabled("vfx_sigil_rings"):
+		spawn_step_sigil(origin + d * 4.5 + Vector3(0.0, 0.9, 0.0), Color(0.96, 0.94, 0.88), 1.6)
+	return stamped
+
+func spawn_aureate_shrapnel(pillar_pos: Vector3, _target_pos: Vector3) -> void:
+	var pp: Vector3 = pillar_pos
+	for i in range(_ink_slots.size()):
+		var slot: Dictionary = _ink_slots[i]
+		if not slot["active"]:
+			continue
+		if int(slot["substance"]) != INK_SUBSTANCE_OWN:
+			continue
+		if _distance_xz_squared(pp, slot["pos"]) < 3.0 * 3.0:
+			slot["active"] = false
+			slot["pos"] = Vector3(0.0, -50.0, 0.0)
+	_update_ink_multimesh()
+	stamp_ink_blotch(pp, INK_SUBSTANCE_GOLD_CRATER)
+	if _vfx_enabled("vfx_sigil_rings"):
+		spawn_step_sigil(pp + Vector3(0.0, 0.9, 0.0), Color(0.96, 0.78, 0.22), 2.2)
+	if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
+		comic_layer.fire(_screen_point(pp + Vector3(0.0, 1.4, 0.0)), 1.0)
+
+func trigger_feel_vfx(ev: Dictionary, world_pos: Vector3 = Vector3.ZERO) -> void:
+	var h_ms: float = 0.0
+	var h_str: float = 0.0
+	if ev.has("haptic_ms"):
+		h_ms = float(ev["haptic_ms"])
+	if ev.has("haptic_strength"):
+		h_str = float(ev["haptic_strength"])
+	var burst_power: float = 1.0
+	if ev.has("power"):
+		burst_power = float(ev["power"])
+	if world_pos.length_squared() > 0.001 and _vfx_enabled("vfx_cel_smoke"):
+		spawn_cel_smoke(world_pos + Vector3(0.0, 0.2, 0.0), 3, Vector3.UP, burst_power)
+	if _vfx_enabled("vfx_sigil_rings"):
+		spawn_step_sigil(world_pos + Vector3(0.0, 0.9, 0.0), IMPACT_BONE, 1.4 * burst_power)
+	if DisplayServer.get_name() == "headless":
+		return
+	if h_ms <= 0.0:
+		return
+	var tune_enabled: bool = true
+	var host: Node = get_parent()
+	if host != null:
+		var ds: Variant = host.get("data_store")
+		if ds != null and ds.has_method("tuning_bool"):
+			tune_enabled = bool(ds.call("tuning_bool", "haptics_enabled", true))
+	if not tune_enabled:
+		return
+	Input.vibrate_handheld(clampi(int(h_ms), 0, 1000), clampf(h_str, 0.0, 1.0))
+
+func active_ink_blotch_count() -> int:
+	var n: int = 0
+	for slot in _ink_slots:
+		if bool(slot["active"]):
+			n += 1
+	return n
