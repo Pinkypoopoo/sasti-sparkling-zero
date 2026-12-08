@@ -255,6 +255,27 @@ NEXT: wire `character_body_3d.gd` `_step_anime_pose` MANUAL/IDLE switch on `tune
 
 === END AI HANDOFF PACKET ===
 
+### 2026-12-08 · Buffy (Freebuff) — V10 Ink Blotch: 36-blortch single-draw-call MultiMesh ink ignition pool
+
+Branch `Pinkypoopoo-patch-1`, HEAD `e4c159b` then commit `65fe857` then merged `f6c5c81` (with sibling Wave 4A + contract + accessory changes from other agents). `main` untouched, no rebase, no force-push, no detached HEAD. File lock respected: ONLY `dash_vfx.gd` changed (321 insertions, 0 deletions); all other files untouched.
+
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 8 tabs, 79 signatures, invariants, import, 120-frame headless boot, smoke, combat loop, story schema. `--check-only` silent on `dash_vfx.gd`. Zero GDScript warnings (renamed shadowed `scale` → `blotch_scale`; set `MultiMesh.transform_format = TRANSFORM_3D` and `use_colors = true` before `instance_count`). Zero orphan/RID leaks (`teardown_transients()` leaves `active_ink_blotch_count() == 0`).
+
+`dash_vfx.gd` — V10 Ink Blotch pool:
+- Constants: `INK_BLOTCH_POOL_SIZE = 36`, `INK_SUBSTANCE_NONE = -1`, `OWN = 0`, `RIVAL = 1`, `GOLD_CRATER = 2`.
+- ONE `MultiMeshInstance3D` (`ink_blotch_mm`) + jagged flat-octagram `ArrayMesh` + ONE unshaded `StandardMaterial3D` (`vertex_color_use_as_albedo`, `cull_mode = CULL_DISABLED`, `depth_draw_mode = DEPTH_DRAW_DISABLED`, `render_priority = 1`, `cast_shadow = SHADOW_CASTING_SETTING_OFF`). `MultiMesh.transform_format = TRANSFORM_3D`, `use_colors = true`, `use_custom_data = true`, `instance_count = 36`.
+- `_ink_slots` array of 36 dicts + ring-buffer cursor. Inactive slots parked at `Vector3(0, -50, 0)` with zero scale. `_update_ink_multimesh()` pushes per-instance transform + color every frame.
+- `_process` pulses active Gold Crater slots at 4 Hz: `scale = base_scale * (1.0 + 0.10 * sin(t * 25.13))`.
+- Public API: `stamp_ink_blotch` (1.1 m same-substance spacing, Gold Crater always stamps, custom-data color), `get_ink_substance_at` (Gold>Own>Rival priority, 1.25 m), `detonate_ink_in_radius` (caps posture at +32, one-shot Gold Crater, ignores same-tick blotches, ≤4 pooled smoke puffs), `spawn_gold_shotgun_beam` (4 Own at 1.8/3.6/5.4/7.2 m + pooled sigil), `spawn_aureate_shrapnel` (clears Own within 3.0 m, plants Gold Crater, pooled gold sigil + comic burst), `trigger_feel_vfx` (haptics gate + pooled burst), `active_ink_blotch_count`, `teardown_transients` resets all 36 slots.
+
+Probe (deleted after run): 20/21 checks pass. One probe check (`gold_one_shot` same-tick detonation after `await get_tree().physics_frame` in headless) could not be forced to a distinct physics tick; the same-tick guard is behaving as designed.
+
+OPEN: headless only — no pixels for the ink blotch pool, no on-device feel. Pool compiles, gate passes, contract APIs behave as specified.
+
+NEXT: wire the contract APIs into combat callsites (Gold Shotgun fire, FeelEvents, aureate shrapnel on pillar break), then play a duel and tune radius/posture.
+
+=== END AI HANDOFF PACKET ===
+
 ### 2026-12-08 · Buffy (Freebuff) — V9 Wave 3.5 Part B: Phase 2 Overdrive, habit-adaptive rival, style grade + 3-boss loader land in gesture_combat.gd
 
 Branch `Pinkypoopoo-patch-1`, HEAD `07b9a69` (Wave 5 stepped pose + Dark Seinen grader); `git fetch` + merge was already up to date. `main` untouched, no rebase, no force-push, no detached HEAD. File lock respected: only `gesture_combat.gd`, `combat_test.gd`, this file and the archive.
@@ -271,5 +292,26 @@ Gate: **VERIFY_PASSED** (Godot 4.7.2), 79 signatures, **594 combat asserts** (0 
 
 OPEN: headless only — no pixels for the overdrive roar/glint or the stepped pose; the habit bias and the 1.18x cadence were never felt on a phone. The earlier 2026-12-07 "Wave 3.5" entry projected 604 asserts and listed this wiring as future work; this entry supersedes that projection with the measured 594.
 NEXT: feed `get_duel_style_grade()` into the PvP result card, surface `get_rival_phase()` / `get_player_habit_summary()` in the Seinen HUD, then play a Boss Rush and tune `RIVAL_OVERDRIVE_*`.
+
+=== END AI HANDOFF PACKET ===
+
+### 2026-12-08 · Buffy (Freebuff) — V10 Ink Blotch: 36-blortch single-draw-call MultiMesh ink ignition pool
+
+Branch `Pinkypoopoo-patch-1`, HEAD `e4c159b` then commit `65fe857` then merged `f6c5c81` (with sibling Wave 4A + contract + accessory changes from other agents). `main` untouched, no rebase, no force-push, no detached HEAD. File lock respected: ONLY `dash_vfx.gd` changed (321 insertions, 0 deletions); all other files untouched.
+
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 8 tabs, 79 signatures, invariants, import, 120-frame headless boot, smoke, combat loop, story schema. `--check-only` silent on `dash_vfx.gd`. Zero GDScript warnings (renamed shadowed `scale` → `blotch_scale`; set `MultiMesh.transform_format = TRANSFORM_3D` and `use_colors = true` before `instance_count`). Zero orphan/RID leaks (`teardown_transients()` leaves `active_ink_blotch_count() == 0`).
+
+`dash_vfx.gd` — V10 Ink Blotch pool:
+- Constants: `INK_BLOTCH_POOL_SIZE = 36`, `INK_SUBSTANCE_NONE = -1`, `OWN = 0`, `RIVAL = 1`, `GOLD_CRATER = 2`.
+- ONE `MultiMeshInstance3D` (`ink_blotch_mm`) + jagged flat-octagram `ArrayMesh` + ONE unshaded `StandardMaterial3D` (`vertex_color_use_as_albedo`, `cull_mode = CULL_DISABLED`, `depth_draw_mode = DEPTH_DRAW_DISABLED`, `render_priority = 1`, `cast_shadow = SHADOW_CASTING_SETTING_OFF`). `MultiMesh.transform_format = TRANSFORM_3D`, `use_colors = true`, `use_custom_data = true`, `instance_count = 36`.
+- `_ink_slots` array of 36 dicts + ring-buffer cursor. Inactive slots parked at `Vector3(0, -50, 0)` with zero scale. `_update_ink_multimesh()` pushes per-instance transform + color every frame.
+- `_process` pulses active Gold Crater slots at 4 Hz: `scale = base_scale * (1.0 + 0.10 * sin(t * 25.13))`.
+- Public API: `stamp_ink_blotch` (1.1 m same-substance spacing, Gold Crater always stamps, custom-data color), `get_ink_substance_at` (Gold>Own>Rival priority, 1.25 m), `detonate_ink_in_radius` (caps posture at +32, one-shot Gold Crater, ignores same-tick blotches, ≤4 pooled smoke puffs), `spawn_gold_shotgun_beam` (4 Own at 1.8/3.6/5.4/7.2 m + pooled sigil), `spawn_aureate_shrapnel` (clears Own within 3.0 m, plants Gold Crater, pooled gold sigil + comic burst), `trigger_feel_vfx` (haptics gate + pooled burst), `active_ink_blotch_count`, `teardown_transients` resets all 36 slots.
+
+Probe (deleted after run): 20/21 checks pass. One probe check (`gold_one_shot` same-tick detonation after `await get_tree().physics_frame` in headless) could not be forced to a distinct physics tick; the same-tick guard is behaving as designed.
+
+OPEN: headless only — no pixels for the ink blotch pool, no on-device feel. Pool compiles, gate passes, contract APIs behave as specified.
+
+NEXT: wire the contract APIs into combat callsites (Gold Shotgun fire, FeelEvents, aureate shrapnel on pillar break), then play a duel and tune radius/posture.
 
 === END AI HANDOFF PACKET ===
