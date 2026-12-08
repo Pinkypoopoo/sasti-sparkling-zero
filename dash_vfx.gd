@@ -638,6 +638,7 @@ func teardown_transients() -> void:
 		_ink_slots[i]["radius"] = 0.0
 		_ink_slots[i]["spawn_tick"] = 0
 		_ink_slots[i]["base_scale"] = 1.0
+		_ink_slots[i]["ttl"] = -1.0
 	_update_ink_multimesh()
 	for d in debris_pool:
 		d["timer"] = 0.0
@@ -749,6 +750,20 @@ func _process(delta: float) -> void:
 		if not slot["active"]:
 			continue
 		if int(slot["substance"]) == INK_SUBSTANCE_GOLD_CRATER:
+			# B fix: Gold Crater TTL — each frame, burn down the 8.0 s lifetime; when it
+			# expires the slot is deactivated and hidden at the sink so the MultiMesh is
+			# refreshed without leaving a lingering visible crater.
+			var ttl: float = float(slot["ttl"])
+			if ttl > 0.0:
+				ttl -= delta
+				slot["ttl"] = ttl
+				if ttl <= 0.0:
+					slot["active"] = false
+					slot["pos"] = Vector3(0.0, -50.0, 0.0)
+					slot["substance"] = INK_SUBSTANCE_NONE
+					slot["ttl"] = -1.0
+					_update_ink_multimesh()
+					continue
 			var pulse: float = 1.0 + 0.10 * sin(t * 25.13)
 			var mm := _ink_blotch_mm.multimesh
 			var sc: float = slot["base_scale"] * pulse
@@ -1173,6 +1188,7 @@ func _setup_ink_blotch_pool() -> void:
 			"pos": hidden_sink,
 			"substance": INK_SUBSTANCE_NONE,
 			"radius": 0.0,
+			"ttl": -1.0,
 			"spawn_tick": 0,
 			"base_scale": 1.0,
 		})
@@ -2133,6 +2149,10 @@ func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
 # oldest-first-evicts when the cap is reached, and teardown_transients() zeroes
 # every timer and frees every pooled node, so a burst never leaks.
 const RIVAL_GLINT_RING_SCALE: float = 1.9
+# Wave 5 vein flash constants (reuse the sigil pool, no new allocations).
+const VEIN_SEAL_SCALE: float = 1.4
+const VEIN_FLASH_LIFE: float = 0.35
+const VEIN_SEAL_LIFE: float = 0.50
 const RIVAL_GLINT_WARN_COL: Color = Color(1.0, 0.42, 0.24)
 const RIVAL_GLINT_SPLIT_COL: Color = Color(1.0, 0.98, 0.86)
 const METEOR_CRATER_SCALE: float = 2.5
@@ -2142,6 +2162,37 @@ const METEOR_SMOKE_COUNT: int = 4
 # the AI is about to dodge/parry, or bright bone-crimson when its guard shatters.
 # Reuses the sigil pool, so it is capped at MAX_ACTIVE_SIGILS and cleaned by
 # teardown_transients() exactly like every other ring.
+# Wave 5 hook: a crisp crimson-gold vein flash (sealed == false) or a cool ash-seal
+# flash (sealed == true), spawned from the existing sigil pool so there are zero new
+# allocations, zero new shaders, and the MAX_ACTIVE_SIGILS (10) cap is respected.
+func spawn_vein_flash(world_pos: Vector3, sealed: bool = false) -> void:
+	if not _vfx_enabled("vfx_sigil_rings"):
+		return
+	if sigil_rings.is_empty():
+		return
+	var idx: int = _next_sigil_slot()
+	var sm := sigil_rings[idx]
+	var rmat := sigil_mats[idx]
+	var pos := world_pos + Vector3(0.0, 1.1, 0.0)
+	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	sm.visible = true
+	if sealed:
+		# Cool ash seal: muted grey-crimson, collapsed scale so it reads as a sealed
+		# vein rather than an open flash.
+		rmat.albedo_color = Color(0.42, 0.28, 0.26, 0.92)
+		sm.scale = Vector3(VEIN_SEAL_SCALE, SIGIL_FLATTEN * 0.4, VEIN_SEAL_SCALE)
+		sigil_bases[idx] = VEIN_SEAL_SCALE
+		sigil_base_cols[idx] = Color(0.42, 0.28, 0.26)
+		var seal_col: Color = Color(0.50, 0.34, 0.32, 0.0)
+		sigil_base_cols[idx] = seal_col
+		sigil_timers[idx] = VEIN_SEAL_LIFE
+	else:
+		# Crisp crimson-gold vein flash: bright open core that reads as an active vein.
+		rmat.albedo_color = Color(1.0, 0.74, 0.28, 0.95)
+		sm.scale = Vector3(RIVAL_GLINT_RING_SCALE, SIGIL_FLATTEN, RIVAL_GLINT_RING_SCALE)
+		sigil_bases[idx] = RIVAL_GLINT_RING_SCALE
+		sigil_base_cols[idx] = Color(1.0, 0.74, 0.28)
+		sigil_timers[idx] = VEIN_FLASH_LIFE
 func spawn_rival_glint_ring(world_pos: Vector3, is_guard_shatter: bool = false) -> void:
 	if not _vfx_enabled("vfx_sigil_rings"):
 		return
@@ -2215,6 +2266,14 @@ func stamp_ink_blotch(world_pos: Vector3, substance_id: int) -> bool:
 	var pos: Vector3 = Vector3(world_pos.x, 0.025, world_pos.z)
 	var sub: int = int(substance_id)
 	if sub == INK_SUBSTANCE_GOLD_CRATER:
+		# B fix: max 1 active Gold Crater at a time — clear any previously active one
+		# first so a new crater always replaces the old, never stacks.
+		for i in range(_ink_slots.size()):
+			if int(_ink_slots[i]["substance"]) == INK_SUBSTANCE_GOLD_CRATER:
+				_ink_slots[i]["active"] = false
+				_ink_slots[i]["pos"] = Vector3(0.0, -50.0, 0.0)
+				_ink_slots[i]["substance"] = INK_SUBSTANCE_NONE
+				_ink_slots[i]["ttl"] = -1.0
 		var idx: int = _next_ink_slot()
 		_ink_slots[idx]["active"] = true
 		_ink_slots[idx]["pos"] = pos
@@ -2222,6 +2281,7 @@ func stamp_ink_blotch(world_pos: Vector3, substance_id: int) -> bool:
 		_ink_slots[idx]["radius"] = 1.25
 		_ink_slots[idx]["spawn_tick"] = Engine.get_physics_frames()
 		_ink_slots[idx]["base_scale"] = 1.0
+		_ink_slots[idx]["ttl"] = 8.0
 		_update_ink_multimesh()
 		return true
 	var min_dist_sq: float = 1.1 * 1.1
@@ -2245,6 +2305,12 @@ func stamp_ink_blotch(world_pos: Vector3, substance_id: int) -> bool:
 
 func get_ink_substance_at(world_pos: Vector3) -> int:
 	if _ink_slots.is_empty():
+		return INK_SUBSTANCE_NONE
+	# H1: only query ink that lives on the ground plane. A fighter standing high on
+	# a floating monolith (y ~= 3.5 m) must never read ink at the base and trigger
+	# ghost interactions; the blotch grid is always at y = 0.025, so a 0.65 m band
+	# around that height is the legitimate query window.
+	if absf(world_pos.y - 0.025) > 0.65:
 		return INK_SUBSTANCE_NONE
 	var pos: Vector3 = Vector3(world_pos.x, 0.0, world_pos.z)
 	var best_sub: int = INK_SUBSTANCE_NONE
@@ -2271,6 +2337,10 @@ func detonate_ink_in_radius(world_pos: Vector3, radius: float = 4.5) -> Dictiona
 	var count: int = 0
 	var hit_gold: bool = false
 	var current_tick: int = Engine.get_physics_frames()
+	# H1: detonation only reads ink within the ground band; a striker launched high
+	# above the arena must not accidentally clear the floor ink below them.
+	if absf(world_pos.y - 0.025) > 0.65:
+		return {"count": 0, "posture_bonus": 0, "hit_gold_crater": false}
 	var pos: Vector3 = Vector3(world_pos.x, 0.0, world_pos.z)
 	var radius_sq: float = radius * radius
 	for i in range(_ink_slots.size()):
@@ -2298,7 +2368,11 @@ func detonate_ink_in_radius(world_pos: Vector3, radius: float = 4.5) -> Dictiona
 			var off: Vector3 = dir * randf_range(0.5, r)
 			spawn_cel_smoke(pos + off + Vector3(0.0, 0.3, 0.0), 1, Vector3.UP + dir * 0.6, 1.0)
 			puffs += 1
-	var posture_bonus: int = mini(32, count * 8)
+	# B fix: when a Gold Crater was hit, cap detonation consumption at 4 blotches per
+	# call so a single multi-beam clear can never strip the whole floor at once; posture
+	# bonus is still capped at +32 (max(4, count) * 8 -> 32).
+	var capped_count: int = count if not hit_gold else mini(count, 4)
+	var posture_bonus: int = mini(32, capped_count * 8)
 	return {"count": count, "posture_bonus": posture_bonus, "hit_gold_crater": hit_gold}
 
 func spawn_gold_shotgun_beam(origin: Vector3, dir: Vector3) -> int:
