@@ -32,6 +32,8 @@ var labyrinth_choice_box: VBoxContainer = null
 var region_hud_accent: Color = Color(0.86, 0.26, 0.30)
 # V8 Task 6: last tier forwarded to dash_vfx, so the 10 Hz sync is an int compare.
 var _dash_quality_applied: int = -1
+# V11: serial so a region re-apply only swaps the LUT when the index actually changed.
+var _lut_serial: int = 0
 
 const REGION_NAMES: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
 
@@ -106,11 +108,48 @@ func _ready() -> void:
 	# V8 Task 8/11: the initial arena boot runs the same region path as travel, so
 	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
 	call_deferred("_apply_region", region_idx)
+	# V11: the initial arena boot also picks up the region LUT the same way travel does.
+	_apply_region_lut(region_idx)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and fp_mod and bool(fp_mod.get("p5_pause_active")):
 		_handle_p5_blade_tap((event as InputEventScreenTouch).position)
 		return
+	# V11: when Ink Cut is active the right-side Gesture ATK pad is fully suppressed
+	# so a drawing swipe/tap can never be misinterpreted as a stray attack. Capture
+	# is a strict fresh-down lock: only a NEW press inside the edge ring, armed and
+	# no existing pointer, becomes the Ink Cut pointer; every secondary finger and
+	# any pre-held pointer is ignored.
+	var ink_active: bool = false
+	var ic: Dictionary = {}
+	if combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active():
+		ink_active = true
+		if combat.has_method("get_ink_cut_state"):
+			var st: Variant = combat.get_ink_cut_state()
+			if st is Dictionary:
+				ic = st
+	if ink_active:
+		if event is InputEventScreenTouch:
+			var _te := event as InputEventScreenTouch
+			if _te.pressed:
+				_ink_cut_touch_pressed(_te)
+			else:
+				_ink_cut_touch_released(_te)
+			return
+		if event is InputEventScreenDrag:
+			_ink_cut_touch_dragged(event)
+			return
+		if event is InputEventMouseButton:
+			_ink_cut_mouse_button(event)
+			return
+		if event is InputEventMouseMotion:
+			_ink_cut_mouse_moved(event)
+			return
+	# When Ink Cut is NOT active, clear any stale capture state and fall through to
+	# the normal Gesture/MOVE+ATK touch path.
+	if _ink_cut_pointer_id != -1:
+		_ink_cut_pointer_id = -1
+		_ink_cut_pts.clear()
 	if event is InputEventScreenTouch:
 		var _te := event as InputEventScreenTouch
 		if _te.pressed:
@@ -377,6 +416,9 @@ func _build_result_overlay() -> void:
 	row.add_child(b_tune)
 
 func _on_retry_pressed() -> void:
+	# V11: a RETRY is a fresh duel; tear down any live Ink Cut first so the next
+	# round can never start with a half-committed cut stroke attached.
+	_abort_active_ink_cut_safe("mode_switch")
 	if combat: combat.reset_duel()
 
 func _on_tune_pressed() -> void:
@@ -384,6 +426,18 @@ func _on_tune_pressed() -> void:
 	if dev_backdrop:
 		dev_backdrop.visible = true
 	_select_tab(7)
+
+# V11: single teardown funnel for the active Ink Cut. Clears the local capture
+# state and tells combat to abort if it knows how, then forces the time scale back
+# to 1.0 so a paused/mode-switched tree can never leak a 0.15 slow-mo into the next
+# scene or mode.
+func _abort_active_ink_cut_safe(reason: String) -> void:
+	_ink_cut_pointer_id = -1
+	_ink_cut_pts.clear()
+	if combat != null and combat.has_method("abort_ink_cut"):
+		combat.abort_ink_cut(reason)
+	if Engine.time_scale < 0.99:
+		Engine.time_scale = 1.0
 
 func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
@@ -573,6 +627,9 @@ func boss_rush_value_text() -> String:
 	return "ACTIVE %d/%d" % [boss_rush_stage + 1, BOSS_RUSH_STAGES]
 
 func start_boss_rush() -> void:
+	# V11: starting the gauntlet is a mode switch; clear any live Ink Cut and force
+	# the time scale back so the 0.15 slow-mo from a paused menu can never leak in.
+	_abort_active_ink_cut_safe("mode_switch")
 	boss_rush_active = true
 	boss_rush_stage = 0
 	boss_rush_clears = 0
@@ -597,6 +654,8 @@ func start_boss_rush() -> void:
 	_sync_boss_rush_button()
 
 func abort_boss_rush() -> void:
+	# V11: aborting the gauntlet is a mode switch too.
+	_abort_active_ink_cut_safe("mode_switch")
 	boss_rush_active = false
 	boss_rush_stage = 0
 	boss_rush_clears = 0
@@ -652,6 +711,8 @@ func _tick_boss_rush() -> void:
 	_apply_region(boss_rush_stage)
 	# reset_duel() restores the next guardian to full HP and clears the victory
 	# card the KO raised; the invariant keeps it the only registered rival.
+	# V11: advancing to the next stage region is a mode switch.
+	_abort_active_ink_cut_safe("mode_switch")
 	combat.reset_duel()
 	_heal_player_for_next_stage(hp_at_clear)
 	_seat_boss_rush_stage()
@@ -782,10 +843,44 @@ func _apply_region(idx: int) -> void:
 # V8 Task 8: the landmark root is rebuilt, never accumulated. build_region_landmarks()
 # frees the previous silhouette first, so a 0 -> 1 -> 2 -> 0 tour owns exactly one
 # root with > 0 meshes at every stop and no stale child.
+# V11: 3-region WorldEnvironment LUT switcher. Maps each region to its authored
+# colour-grade LUT, assigns it to the live WorldEnvironment adjustment, and toggles
+# adjustment_enabled only when a LUT was actually loaded and the player's tunables
+# allow grading. Never leaves adjustment_color_correction null when toggling OFF.
+func _apply_region_lut(region_idx: int) -> void:
+	var lut_path: String = ""
+	match region_idx:
+		0:
+			lut_path = "res://assets/luts/lut_ink_cathedral.png"
+		1:
+			lut_path = "res://assets/luts/lut_megastructure.png"
+		2:
+			lut_path = "res://assets/luts/lut_gothic_eclipse.png"
+	_lut_serial += 1
+	var lut_tex: Texture2D = null
+	if ResourceLoader.exists(lut_path):
+		lut_tex = load(lut_path) as Texture2D
+	var we: WorldEnvironment = null
+	for n in get_tree().root.find_children("*", "WorldEnvironment", true, false):
+		if n is WorldEnvironment:
+			we = n
+			break
+	if we != null:
+		var env: Environment = we.environment if we else null
+		if env != null:
+			if lut_tex != null:
+				env.adjustment_color_correction = lut_tex
+			env.adjustment_enabled = player.tune_bool("lut_grading_enabled", true) if player else false
+		else:
+			if env.adjustment_color_correction != null:
+				env.adjustment_color_correction = null
+			env.adjustment_enabled = false
+
 func _refresh_region_landmarks() -> void:
 	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
 		return
 	story_mgr.call("build_region_landmarks", region_idx)
+	_apply_region_lut(region_idx)
 	# V10: give the floating monoliths real Jolt collisions so they are
 	# jumpable/wall-kickable and Superdash Pierce has something solid to shatter.
 	# The bodies live INSIDE the landmark root, so a region switch frees them in
@@ -1031,6 +1126,10 @@ func _set_paused(on: bool) -> void:
 	var tree := get_tree()
 	if tree:
 		tree.paused = on
+	if on:
+		# V11: opening the P5 pause menu must tear down any live Ink Cut stroke so a
+		# half-drawn cut can never survive across the pause/camera-override boundary.
+		_abort_active_ink_cut_safe("pause")
 	if pause_button:
 		pause_button.text = "[ RESUME ]" if on else "[ PAUSE ]"
 	if pause_badge:
@@ -1504,6 +1603,11 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		_sync_dash_quality()
+		# V11: Tempo Ribbon glides at full frame rate toward the live tempo advantage.
+		if combat.has_method("get_tempo_advantage"):
+			var target: float = float(combat.get_tempo_advantage())
+			_tempo_ribbon_display = lerp(_tempo_ribbon_display, target, clampf(delta / 0.08, 0.0, 1.0))
+
 		if player and player.has_method("is_near_shortcut_gate"):
 			var near_var: Variant = player.call("is_near_shortcut_gate")
 			if near_var is Dictionary:
@@ -1515,7 +1619,7 @@ func _process(delta: float) -> void:
 		else:
 			_gate_near = false
 		queue_redraw()
-	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0):
+	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0) or (combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()):
 		queue_redraw()
 
 func _refresh_telemetry() -> void:
@@ -1755,6 +1859,14 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	var vp := get_viewport_rect().size
 	var margin: float = 22.0
 	var font := ThemeDB.fallback_font
+	# V11: current Ink Cut state, read locally in the HUD so the overlay is
+	# completely independent of the _input capture state.
+	var ic: Dictionary = {}
+	if combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active():
+		if combat.has_method("get_ink_cut_state"):
+			var st: Variant = combat.get_ink_cut_state()
+			if st is Dictionary:
+				ic = st
 	var player_max_x: float = maxf(margin, vp.x - SEINEN_MENU_RESERVE)
 
 	# --- Player cluster (top-left): VITAL, GUARD, combo badge ----------------
@@ -1893,6 +2005,110 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var cx: float = clampf(vp.x * 0.5 - cw * 0.5, margin, maxf(margin, player_max_x - cw))
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
 		draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
+
+	# --- V11: Ink Cut overlay (zero new CanvasLayers, zero new shaders) --------	# Reads the live cut state from combat via has_method() and paints the crimson
+	# guide line, directional arrowheads, the bone-white perpendicular cross-tick,
+	# the player's live stroke and any pop-up pill.
+	var ink_crimson: Color = Color(0.85, 0.10, 0.16, 0.92)
+	var ink_bone: Color = Color(0.96, 0.94, 0.88, 0.95)
+	var ink_gold: Color = Color(1.0, 0.82, 0.30, 0.95)
+	if ic is Dictionary and bool(ic.get("active", false)):
+		# Phase A: four thin crimson edge strips (alpha-only border quads) frame the
+		# cut zone without painting a full-screen quad.
+		if bool(ic.get("phase_a", false)):
+			var edge_w: float = maxf(3.0, vp.x * 0.006)
+			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson, false, 0.0)
+			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson, false, 0.0)
+			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson, false, 0.0)
+			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson, false, 0.0)
+		var guide_visible_ms: float = float(ic.get("guide_visible_ms", 0.0))
+		var fade: float = clampf(guide_visible_ms / 100.0, 0.0, 1.0)
+		if fade > 0.0:
+			var guide_origin: Vector2 = Vector2(float(ic.get("guide_origin_x", 0.0)), float(ic.get("guide_origin_y", 0.0)))
+			var guide_length_px: float = float(ic.get("guide_length_px", 0.0))
+			var guide_angle_rad: float = float(ic.get("guide_angle_rad", 0.0))
+			var ax: float = cos(guide_angle_rad)
+			var ay: float = sin(guide_angle_rad)
+			var g_start: Vector2 = guide_origin - Vector2(ax, ay) * guide_length_px * 0.5
+			var g_end: Vector2 = guide_origin + Vector2(ax, ay) * guide_length_px * 0.5
+			var guide_col: Color = Color(ink_crimson.r, ink_crimson.g, ink_crimson.b, ink_crimson.a * fade)
+			# Directional arrowheads at BOTH ends so "ALONG = CUT" is unmistakable.
+			var arrow_len: float = maxf(8.0, guide_length_px * 0.10)
+			var arrow_w: float = maxf(4.0, guide_length_px * 0.05)
+			if guide_length_px > 12.0:
+				var a1_base: Vector2 = g_start - Vector2(ax, ay) * arrow_len
+				var a1_left: Vector2 = a1_base + Vector2(-ax * arrow_len + ay * arrow_w, -ay * arrow_len - ax * arrow_w)
+				var a1_right: Vector2 = a1_base + Vector2(-ax * arrow_len - ay * arrow_w, -ay * arrow_len + ax * arrow_w)
+				draw_colored_polygon(PackedVector2Array([g_start, a1_left, a1_right]), guide_col)
+				var a2_base: Vector2 = g_end + Vector2(ax, ay) * arrow_len
+				var a2_left: Vector2 = a2_base + Vector2(ax * arrow_len + ay * arrow_w, ay * arrow_len - ax * arrow_w)
+				var a2_right: Vector2 = a2_base + Vector2(ax * arrow_len - ay * arrow_w, ay * arrow_len + ax * arrow_w)
+				draw_colored_polygon(PackedVector2Array([g_end, a2_left, a2_right]), guide_col)
+			# Crisp bone-white perpendicular cross-tick at the midpoint: "ACROSS = DEFLECT".
+			var mid_pt: Vector2 = guide_origin
+			var nx: float = -ay
+			var ny: float = ax
+			var tick_half: float = maxf(10.0, guide_length_px * 0.06)
+			draw_line(mid_pt - Vector2(nx, ny) * tick_half, mid_pt + Vector2(nx, ny) * tick_half, ink_bone, 2.0)
+			# Compact remaining-window bar under the guide.
+			var bar_w: float = minf(120.0, vp.x * 0.18)
+			var bar_h: float = 6.0
+			var bar_x: float = clampf(guide_origin.x - bar_w * 0.5, 12.0, vp.x - bar_w - 12.0)
+			var bar_y: float = clampf(guide_origin.y + guide_length_px * 0.5 + 14.0, 40.0, vp.y - bar_h - 12.0)
+			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)), Color(0.10, 0.10, 0.12, 0.9))
+			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * fade, bar_h)), ink_crimson)
+		# Live player stroke: crimson outer + bone-white core.
+		if _ink_cut_pts.size() >= 2:
+			draw_polyline(_ink_cut_pts, ink_crimson, 4.0)
+			draw_polyline(_ink_cut_pts, ink_bone, 1.5)
+	# Pop-up pill for the last result timer.
+	var popup_timer: float = float(ic.get("last_popup_timer", 0.0)) if ic is Dictionary else 0.0
+	if popup_timer > 0.0 and ic is Dictionary:
+		var grade: String = str(ic.get("grade", "")) if ic.get("grade") != null else ""
+		var callout: String = "DEFLECT!!" if bool(ic.get("deflected", false)) else ("INK CUT  ·  " + grade)
+		var callout_col: Color = ink_gold if bool(ic.get("deflected", false)) else ink_crimson
+		var font_size := 16
+		var tw: float = font.get_string_size(callout, font_size).x
+		var pill_w: float = tw + 28.0
+		var pill_h: float = font_size + 16.0
+		var pill_x: float = clampf(vp.x * 0.5 - pill_w * 0.5, 12.0, vp.x - pill_w - 12.0)
+		var pill_y: float = 64.0
+		_draw_ink_panel(Vector2(pill_x, pill_y), Vector2(pill_w, pill_h), callout_col)
+		draw_string(font, Vector2(pill_x + 14.0, pill_y + 13.0), callout, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 20.0, font_size, ink_bone)
+
+	# --- V11: 3px Tempo Ribbon + Style Rank badge + Boss Phase II sync ---------
+	var ribbon_col: Color = SEINEN_INK_CRIMSON.lerp(SEINEN_INK_GOLD, clampf(_tempo_ribbon_display, 0.0, 1.0))
+	var ribbon_w: float = maxf(3.0, vp.x * 0.004)
+	var ribbon_alpha: float = 0.50 + 0.40 * clampf(_tempo_ribbon_display, 0.0, 1.0)
+	# Tapered ink stroke under the player + boss top bars; no floor rings.
+	var _ribbon_px: float = margin
+	var _ribbon_py: float = 44.0
+	if _tempo_ribbon_display > 0.01:
+		draw_rect(Rect2(Vector2(_ribbon_px, _ribbon_py - ribbon_w * 0.5), Vector2(120.0, ribbon_w)), ribbon_col, false, 0.0)
+		var boss_ribbon_x: float = clampf(vp.x * 0.5 - 60.0, margin, maxf(margin, player_max_x - 120.0))
+		draw_rect(Rect2(Vector2(boss_ribbon_x, _ribbon_py - ribbon_w * 0.5), Vector2(120.0, ribbon_w)), ribbon_col, false, 0.0)
+	# Style rank badge under the player combo badge, when the duel reports a score.
+	if combat != null and combat.has_method("get_duel_style_grade"):
+		var sg: Variant = combat.get_duel_style_grade()
+		if sg is Dictionary:
+			var score: int = int(sg.get("score", 0))
+			if score > 0:
+				var rank_str: String = str(sg.get("rank", ""))
+				var badge_col: Color = sg.get("color", SEINEN_INK_GOLD) if sg.get("color") is Color else SEINEN_INK_GOLD
+				var badge_txt: String = "%s · %d" % [rank_str, score]
+				var fs: int = 11
+				var tag_w: float = font.get_string_size(badge_txt, fs).x + 16.0
+				var tag_h: float = fs + 10.0
+				var tag_x: float = _ribbon_px + pw * 0.82 - tag_w
+				var tag_y: float = _ribbon_py + 38.0 + 8.0
+				_draw_ink_panel(Vector2(tag_x, tag_y), Vector2(tag_w, tag_h), badge_col)
+				draw_string(font, Vector2(tag_x + 8.0, tag_y + 9.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, tag_w - 12.0, fs, ink_bone)
+	# Sync the crimson PHASE II badge to the duel's rival phase, not just the snap.
+	if combat != null and combat.has_method("get_rival_phase"):
+		var rp := int(combat.get_rival_phase())
+		if rp >= 2 and bool(bstat["present"]):
+			if bstat["phase"] is int and int(bstat["phase"]) < 2:
+				bstat["phase"] = 2
 
 	# --- Wave 3: Rival telemetry (GUARD / CHAIN / THREAT TIER) --------------
 	# Read-only, all via has_method() so this HUD stays usable standalone and
@@ -2342,6 +2558,8 @@ func _build_tab_world_map() -> void:
 	free_roam_btn.toggle_mode = true
 	free_roam_btn.button_pressed = _tune_bool("free_roam", false)
 	free_roam_btn.toggled.connect(func(on: bool):
+		# V11: toggling FREE ROAM is a mode switch; tear down any live Ink Cut first.
+		_abort_active_ink_cut_safe("mode_switch")
 		if player and player.has_method("set_free_roam"):
 			player.call("set_free_roam", on)
 		if player and player.data_store:
@@ -2467,6 +2685,9 @@ func _refresh_labyrinth_ui() -> void:
 		labyrinth_choice_box.add_child(done)
 
 func _start_labyrinth_from_tab() -> void:
+	# V11: entering a new mode/region must never carry a live Ink Cut or a 0.15
+	# time scale across the scene switch.
+	_abort_active_ink_cut_safe("mode_switch")
 	if story_mgr == null or not story_mgr.has_method("start_labyrinth_run"):
 		return
 	story_mgr.call("start_labyrinth_run", 0)
@@ -2689,6 +2910,13 @@ func _tune_bool(key: String, default: bool = false) -> bool:
 var _gate_near: bool = false
 var _gate_region: String = ""
 var _mana_dry_flash: float = 0.0
+# V11: Ink Cut stroke capture state (fresh-down multi-touch + desktop mouse).
+var _ink_cut_pointer_id: int = -1
+var _ink_cut_pts: PackedVector2Array = PackedVector2Array()
+var _ink_cut_down_visible_ms: float = 0.0
+# V11: smoothed Tempo Ribbon display value, lerped toward the live tempo advantage
+# each frame so the 3px ribbon glides rather than stutters.
+var _tempo_ribbon_display: float = 0.0
 var _atk_touch_active: bool = false
 var _atk_touch_start: Vector2 = Vector2.ZERO
 var _atk_touch_start_ms: int = 0
@@ -2696,6 +2924,137 @@ var _atk_touch_positions: Array[Vector2] = []
 var _dash_hold_start_ms: int = -1
 var _dash_tap_ms: int = 0
 var _lock_tap_ms: int = 0
+
+# V11: fresh-down capture for a NEW touch press inside the edge ring while Ink
+# Cut is armed and no pointer is yet held. The left-stick hijack guard (pos.x >=
+# vp.x * 0.40) keeps the thumb stick from starting a cut; the edge_pad ring keeps
+# the cut inside the viewport border so the guide line never lands offscreen.
+func _ink_cut_touch_pressed(ev: InputEventScreenTouch) -> void:
+	if _ink_cut_pointer_id != -1:
+		return
+	var _ic: Dictionary = {}
+	if combat != null and combat.has_method("get_ink_cut_state"):
+		var _st: Variant = combat.get_ink_cut_state()
+		if _st is Dictionary:
+			_ic = _st
+	var armed: bool = bool(_ic.get("capture_armed", false))
+	if not armed:
+		return
+	var pos: Vector2 = ev.position
+	var vp: Vector2 = get_viewport_rect().size
+	if pos.x < vp.x * 0.40:
+		return
+	var min_dim: float = minf(vp.x, vp.y)
+	var edge_pad: float = maxf(24.0, min_dim * 0.045)
+	if pos.x < edge_pad or pos.y < edge_pad or pos.x > vp.x - edge_pad or pos.y > vp.y - edge_pad:
+		return
+	_ink_cut_pointer_id = ev.index
+	_ink_cut_down_visible_ms = float(_ic.get("guide_visible_ms", 0.0))
+	_ink_cut_pts = PackedVector2Array([pos])
+
+# V11: append drag points ONLY for the pointer that started the cut, so a second
+# finger dragging across the screen can never pollute the stroke.
+func _ink_cut_touch_dragged(ev: InputEventScreenDrag) -> void:
+	if ev.index == _ink_cut_pointer_id:
+		_ink_cut_pts.push_back(ev.position)
+
+# V11: commit strictly on release of the Ink Cut pointer. Computes chord ratio and
+	# max perpendicular deviation of the intermediate points, then hands the stroke
+	# to combat and clears the capture state.
+func _ink_cut_touch_released(ev: InputEventScreenTouch) -> void:
+	if ev.index != _ink_cut_pointer_id:
+		return
+	if _ink_cut_pts.size() < 2:
+		_ink_cut_pointer_id = -1
+		_ink_cut_pts.clear()
+		return
+	var start_pt: Vector2 = _ink_cut_pts[0]
+	var end_pt: Vector2 = _ink_cut_pts[_ink_cut_pts.size() - 1]
+	var chord_len: float = start_pt.distance_to(end_pt)
+	var path_len: float = 0.0
+	for i in range(1, _ink_cut_pts.size()):
+		path_len += _ink_cut_pts[i - 1].distance_to(_ink_cut_pts[i])
+	var chord_ratio: float = 0.0
+	if path_len >= 1e-3:
+		chord_ratio = chord_len / path_len
+	var max_perp_px: float = 0.0
+	var seg: Vector2 = end_pt - start_pt
+	var seg_len_sq: float = seg.length_squared()
+	for i in range(1, _ink_cut_pts.size() - 1):
+		var p: Vector2 = _ink_cut_pts[i]
+		var w: float = clampf(((p - start_pt).dot(seg)) / seg_len_sq, 0.0, 1.0)
+		var proj: Vector2 = start_pt + seg * w
+		var perp: float = p.distance_to(proj)
+		if perp > max_perp_px:
+			max_perp_px = perp
+	if combat != null and combat.has_method("submit_ink_cut_stroke"):
+		combat.submit_ink_cut_stroke(start_pt, end_pt, chord_ratio, max_perp_px, _ink_cut_down_visible_ms)
+	_ink_cut_pointer_id = -1
+	_ink_cut_pts.clear()
+
+# V11: desktop mirror of the same fresh-down capture/edit/release path, using the
+# left mouse button (pointer id -2) so the Ink Cut guide can be tested on desktop.
+func _ink_cut_mouse_button(ev: InputEventMouseButton) -> void:
+	if ev.button != MOUSE_BUTTON_LEFT:
+		return
+	if ev.pressed:
+		if _ink_cut_pointer_id != -1:
+			return
+		var _ic: Dictionary = {}
+		if combat != null and combat.has_method("get_ink_cut_state"):
+			var _st: Variant = combat.get_ink_cut_state()
+			if _st is Dictionary:
+				_ic = _st
+		var armed: bool = bool(_ic.get("capture_armed", false))
+		if not armed:
+			return
+		var pos: Vector2 = ev.position
+		var vp := get_viewport_rect().size
+		if pos.x < vp.x * 0.40:
+			return
+		var min_dim := minf(vp.x, vp.y)
+		var edge_pad := maxf(24.0, min_dim * 0.045)
+		if pos.x < edge_pad or pos.y < edge_pad or pos.x > vp.x - edge_pad or pos.y > vp.y - edge_pad:
+			return
+		_ink_cut_pointer_id = -2
+		_ink_cut_down_visible_ms = float(_ic.get("guide_visible_ms", 0.0))
+		_ink_cut_pts = PackedVector2Array([pos])
+	else:
+		if ev.pressed and _ink_cut_pointer_id == -2:
+			_ink_cut_mouse_released()
+
+func _ink_cut_mouse_moved(ev: InputEventMouseMotion) -> void:
+	if _ink_cut_pointer_id == -2:
+		_ink_cut_pts.push_back(ev.position)
+
+func _ink_cut_mouse_released() -> void:
+	if _ink_cut_pts.size() < 2:
+		_ink_cut_pointer_id = -1
+		_ink_cut_pts.clear()
+		return
+	var start_pt: Vector2 = _ink_cut_pts[0]
+	var end_pt: Vector2 = _ink_cut_pts[_ink_cut_pts.size() - 1]
+	var chord_len: float = start_pt.distance_to(end_pt)
+	var path_len: float = 0.0
+	for i in range(1, _ink_cut_pts.size()):
+		path_len += _ink_cut_pts[i - 1].distance_to(_ink_cut_pts[i])
+	var chord_ratio: float = 0.0
+	if path_len >= 1e-3:
+		chord_ratio = chord_len / path_len
+	var max_perp_px: float = 0.0
+	var seg: Vector2 = end_pt - start_pt
+	var seg_len_sq: float = seg.length_squared()
+	for i in range(1, _ink_cut_pts.size() - 1):
+		var p: Vector2 = _ink_cut_pts[i]
+		var w: float = clampf(((p - start_pt).dot(seg)) / seg_len_sq, 0.0, 1.0)
+		var proj: Vector2 = start_pt + seg * w
+		var perp: float = p.distance_to(proj)
+		if perp > max_perp_px:
+			max_perp_px = perp
+	if combat != null and combat.has_method("submit_ink_cut_stroke"):
+		combat.submit_ink_cut_stroke(start_pt, end_pt, chord_ratio, max_perp_px, _ink_cut_down_visible_ms)
+	_ink_cut_pointer_id = -1
+	_ink_cut_pts.clear()
 
 func _mobile_jump_rect() -> Rect2:
 	var vp := get_viewport_rect().size
