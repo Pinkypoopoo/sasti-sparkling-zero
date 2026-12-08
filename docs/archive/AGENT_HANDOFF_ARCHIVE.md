@@ -1567,3 +1567,161 @@ perfect dodges.
 NEXT: play a duel on a phone and confirm the SHADOW STEP pill reads and fades, then try dash-cancelling
 a windup mid-combo.
 === END AI HANDOFF PACKET ===
+
+---
+
+### 2026-11-28 · Buffy (Freebuff) — V8 Task 3: Perfect Dodge (SHADOW STEP), Strike-Recovery Dash Cancel & Arena Bounds Safety
+
+Branch `Pinkypoopoo-patch-1`, based on `39b2dcc` (V8 Task 2). `main` untouched.
+Gate: **VERIFY_PASSED**, 7 gates, 79 signatures, **390 combat asserts** (+32 in §33), zero GDScript
+warnings (`--check-only` on `combat_data.gd` / `character_body_3d.gd` / `gesture_combat.gd` /
+`dev_studio.gd` / `combat_test.gd` silent), zero RID/orphan leaks. `data/story_nodes.json`,
+`story_test.gd` and `flame_p5_pvp.gd` untouched.
+
+Audit first: `perfect_dodge_enabled` is a new Tab 8 knob (auto-generated, default true) in
+`combat_data.gd` `TUNING_BOOLS` / `TUNING_DEFAULTS`; the arena-bounds and dash-cancel surface lives
+in `character_body_3d.gd`; the SHADOW STEP logic, `duel_perfect_dodges` / `perfect_dodge_banner_timer`
+tracking and rival bounds live in `gesture_combat.gd`; the Seinen HUD callout pill lives in
+`dev_studio.gd`. Nothing in `flame_p5_pvp.gd` or `combat_data.gd` beyond the one new bool.
+
+`combat_data.gd` — one auto-generated Tab 8 knob:
+- `perfect_dodge_enabled` (bool, default true) added to `TUNING_BOOLS` and `TUNING_DEFAULTS`. No UI
+  code: Tab 8 reflects over the dicts and the slider appears, saves to disk and loads again.
+
+`character_body_3d.gd` — arena bounds + dash-cancel hygiene:
+- `const ARENA_MAX_RADIUS: float = 46.0` plus `clamp_arena_bounds() -> bool`, called from live
+  `_physics_process` (after the thermal guard, before shortcut gates). When horizontal distance exceeds
+  46.0 m it clamps XZ back onto the perimeter and strips outward radial velocity; when `y < -4.0` it
+  rescues the player to `(clampf(x, -20, 20), 1.6, clampf(z, -20, 20))` with `velocity = ZERO` so
+  knockbacks never soft-lock a duel or Boss Rush. Returns true when a correction fired.
+- `trigger_dash(...)` now cancels active player windup/swing recovery (`state == MoveState.WINDUP` or
+  `swing_anim_timer > 0.0`) so dash-canceling mid-combo feels instant and responsive, without bypassing
+  `MoveState.HITSTUN` or defeat locks. `swing_anim_timer` is zeroed as part of the cancel.
+
+`gesture_combat.gd` — SHADOW STEP + rival arena bounds:
+- `duel_perfect_dodges: int = 0` and `perfect_dodge_banner_timer: float = 0.0` added, both reset to
+  0 / 0.0 inside `_reset_duel_metrics()`, with the banner timer ticking down cleanly.
+- Inside `_resolve_enemy_strike_on_player(td, s)`, when the player avoids an incoming strike via
+  `player.state == MoveState.DASH` (both `PARRIABLE` and `UNBLOCKABLE` slams):
+  - If `tune_bool("perfect_dodge_enabled", true)` is true, fire a **SHADOW STEP** Perfect Dodge:
+    increment `duel_perfect_dodges`, set `perfect_dodge_banner_timer = 1.0`, restore +18.0 mana
+    (clamped to `player.max_mana`), deal +25.0 posture damage to `s` (triggering `_break_posture()` if
+    `s["posture"] >= s["max_posture"]`), apply a crisp hitstop/camera kick
+    (`player.trigger_hitstop(0.045, 0.45)`), trigger `dash_vfx.play_sfx("vanish")` +
+    `spawn_cel_smoke(...)`, and set `last_combat_action = "SHADOW STEP!!"` (or
+    `"SHADOW STEP — SLAM EVADED!"` on `UNBLOCKABLE`).
+  - When `perfect_dodge_enabled == false`, keep the existing plain `"DASH EVADE!"` / `"DASH EVADE — SLAM WHIFFED!"`
+    path with zero bonus mana, posture damage, or counter increment.
+- `compute_duel_rank()` is additive: each perfect dodge adds +60 score (when `duel_perfect_dodges == 0`,
+  the score and rank formula is 100% identical to the pre-task formula, so §25 assertions remain exact).
+  `"perfect_dodges": duel_perfect_dodges` included in `compute_duel_rank()` and `last_victory_summary`.
+- `clamp_rival_bounds(td: Node3D, s: Dictionary) -> bool` added and run inside `_physics_process` for
+  every active rival, so launched/knocked-back bosses never exit `ARENA_MAX_RADIUS` (46.0 m) or fall
+  below `y = -4.0`.
+
+`dev_studio.gd` — Seinen HUD snapshot & SHADOW STEP callout pill:
+- `get_hud_snapshot()["player"]` extended additively with `"perfect_dodges": int` and
+  `"evade_callout": String` (`"SHADOW STEP!!"` while `perfect_dodge_banner_timer > 0.0`, else `""`).
+- `_draw_seinen_hud()` (same 10 Hz throttle, instant redraw while `perfect_dodge_banner_timer > 0.0`,
+  zero new shaders/nodes, zero `size`/`position`/`scale`/`rotation` parameter shadows): renders a
+  compact bone-gold ink pill (`[ SHADOW STEP ]`) near the player cluster whenever `player.evade_callout`
+  is non-empty.
+- `_process` redraws while `perfect_dodge_banner_timer > 0.0` so the callout appears and fades crisply.
+
+Test coverage is §33 (32 asserts): `perfect_dodge_enabled` exists in `TUNING_BOOLS` + `TUNING_DEFAULTS`
+(default true); dashing through both a `PARRIABLE` strike and an `UNBLOCKABLE` slam fires SHADOW STEP,
+restores mana, adds rival posture damage, increments `duel_perfect_dodges`, raises
+`compute_duel_rank()["score"]`, exposes `"perfect_dodges"` + `"evade_callout"` in
+`get_hud_snapshot()["player"]`, and is suppressed when `perfect_dodge_enabled == false`;
+`compute_duel_rank()` with 2 perfect dodges scores 1120 (1000 + 2×60) and still lands S, while 0
+perfect dodges scores 1000 — identical to the pre-task formula; `player.clamp_arena_bounds()` and
+`combat.clamp_rival_bounds(...)` clamp XZ positions beyond 46.0 m (XZ distance, not 3D distance) and
+rescue fall-throughs (`y = -10.0`) back to safe arena height (`y >= 1.0`); `trigger_dash()` cancels
+active `MoveState.WINDUP` cleanly and zeroes `swing_anim_timer`; `reset_duel()` resets
+`duel_perfect_dodges` to 0 and `perfect_dodge_banner_timer` to 0.0.
+
+Unverified: no pixels — headless never runs `_draw()`, so the `[ SHADOW STEP ]` callout pill was never
+looked at; the real feel of dash-cancelling mid-combo on a phone and a real three-stage playthrough with
+perfect dodges were never verified.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Task 3 on 39b2dcc)
+DONE: auto-generated Tab 8 `perfect_dodge_enabled` knob (default on); SHADOW STEP perfect dodge through
+both PARRIABLE and UNBLOCKABLE strikes (+18 mana, +25 rival posture, hitstop, vanish SFX + cel smoke,
+last_combat_action set, duel_perfect_dodges incremented); suppressed when the knob is off; additive
++60/perfect dodge in compute_duel_rank() with the 0-dodge formula unchanged; Seinen HUD
+`[ SHADOW STEP ]` bone-gold callout pill + snapshot `perfect_dodges`/`evade_callout`; arena-bounds
+clamp for the player (`clamp_arena_bounds()`, 46 m perimeter + fall-through rescue to 1.6 m) and for
+every active rival (`clamp_rival_bounds()`, 46 m perimeter + fall-through rescue to 1.0 m); dash-cancel
+of active WINDUP/swing recovery in `trigger_dash()`; 32 new asserts.
+OPEN: no visual run (callout pill pixels); no on-device dash-cancel feel; no real playthrough with
+perfect dodges.
+NEXT: play a duel on a phone and confirm the SHADOW STEP pill reads and fades, then try dash-cancelling
+a windup mid-combo.
+=== END AI HANDOFF PACKET ===
+
+---
+
+### 2026-12-02 · Buffy (Freebuff) — V8 Grand Integration Pass: P5 auto-fit authority, 3-arena landmarks + atmosphere, story telemetry/taunts, VFX tier sync
+
+Branch `Pinkypoopoo-patch-1`, based on `6931fc9` (V8 Account 2 sync: Task 6 VFX caps/teardown + Art Pass 2
+kinetic clips). `main` untouched. This pass integrates Tasks 5A, 6, 7, 8, 9, 9B and 11 into the one dev
+surface; no locked gameplay file was modified (`flame_p5_pvp.gd`, `world_story.gd`, `dash_vfx.gd`,
+`data/story_nodes.json`, `tools/*`, `models/*`, `character_test.gd` untouched).
+Gate: **VERIFY_PASSED** (Godot 4.7.2), 7 gates, 79 signatures, **449 combat asserts** (+23 in §35), zero
+GDScript errors/warnings (`--check-only` silent on `dev_studio.gd` / `combat_test.gd`), zero orphan/RID leaks.
+
+`dev_studio.gd` — Task 5A, 20-row auto-fit blades:
+- Deleted the panel's private row math (`P5_ROW_TOP/MAX_H/MIN_H`, `_p5_row_h()`); `_p5_row_rect()` now returns
+  `fp_mod.blade_rect_at(vp, idx)` from the flame module's one cached authority.
+- `_draw_p5_menu()` paints full-bleed from `blade_priority_band()`, `blade_skew_px()`, `blade_font_px()` and
+  `is_priority_blade()`; the lean quad stays inside its own rect, so paint and tap target cannot diverge. The
+  old `pos.y < 54` guard is gone — it swallowed taps on the top blades once rows start at the 9 px margin.
+- `_handle_p5_blade_tap()` keeps `set_input_as_handled()` first and maps through `blade_hit_index()`. Zero
+  per-frame layout allocation: the rect array is cached by viewport size inside `flame_p5_pvp.gd`.
+
+`dev_studio.gd` — Tasks 8 & 11, landmarks + Dark Seinen atmosphere:
+- `_apply_region()` now ends with `_refresh_region_landmarks()` (one `build_region_landmarks(region_idx)`, which
+  frees the previous root), `_apply_region_atmosphere()` and `_sync_dash_quality()`.
+- `_apply_region_atmosphere()` reads `get_region_atmosphere()` ONCE per switch and pushes sky_top / sky_horizon /
+  `sky_ground` (Godot 4's `ground_bottom_color`), sun colour + energy to `../DirectionalLight3D`, ambient colour
+  + energy, fog colour and density clamped 0.002..0.020, and caches `hud_accent` in `region_hud_accent`.
+- Initial arena boot uses the same path via `call_deferred("_apply_region", region_idx)` in `_ready()`, so region 0
+  spawns its silhouettes and atmosphere before frame one.
+
+`dev_studio.gd` — Tasks 7, 9, 9B, 11, story telemetry / badges / taunts:
+- Tab 7 keeps 8 tabs. `_refresh_story_ui()` no longer travels (`_cycle_region()` removed from the rebuild loop);
+  it renders `get_story_progress_summary()`, `get_region_apex_node(region_idx)` and `get_current_choices_preview()`
+  badges (`CLEARED`/`APEX`/`NEW`) on buttons that keep the original `choice_index`.
+- `launch_current_story_node()` reads `get_node_brief()` and writes a non-empty `rival_taunt` into
+  `combat.last_combat_action` after the spawn, so no boss-awaken banner overwrites it.
+
+`dev_studio.gd` — Task 6, VFX tier sync:
+- New `_sync_dash_quality()` forwards `player.dash_vfx.set_quality_tier(tier)` with a cached int, called from
+  `_step_render_scale()`, `_apply_region()` and the 10 Hz telemetry tick (which catches the player's own thermal
+  step-down). `_cycle_quality_tier()` forwards directly and keeps its `var tier`; `_step_render_scale()` keeps `var s`.
+
+`combat_test.gd` — §35 (23 asserts): 20 blades at 640x360 with zero clipping, ≥ 28 px touch height, the 2-column
+spread and exact centre→index mapping; studio rects equal the flame authority; a live blade tap hits its own row;
+`travel_to_region(0→1→2→0)` rebuilds exactly one landmark root with meshes and applies sky/sun/fog plus the accent
+loop; Tab 7 shows the completion percentage, apex rival and valid badges with one button per preview entry;
+`launch_current_story_node()` surfaces `rival_taunt`; the tier reaches `player.dash_vfx.quality_tier` through the
+blade, render-scale, region and sync paths.
+
+Unverified: no pixels — headless never runs `_draw()`, so the full-bleed blade list, the priority band glow and the
+Tab 7 labels were never looked at; the pre-duel taunt was never read on a real HUD.
+
+=== AI HANDOFF PACKET ===
+REPO: Pinkypoopoo/sasti-sparkling-zero
+BRANCH: Pinkypoopoo-patch-1 (HEAD for this entry: V8 Grand Integration Pass on 6931fc9)
+DONE: P5 20-row auto-fit reads flame_p5_pvp's cached blade authority (paint + hit-test share one source, full-bleed
+2-column at 640x360); 3-arena landmark rebuild + Dark Seinen sky/sun/ambient/fog/accent applied once per
+`_apply_region()` including initial boot; Tab 7 live progress/apex/choice badges with no travel inside UI rebuild;
+pre-duel `rival_taunt` surfaced through `last_combat_action`; `dash_vfx.set_quality_tier()` forwarded from the blade,
+render-scale, region and 10 Hz thermal sync; 23 new asserts.
+OPEN: no visual run (blade art, badge pills, HUD accent); taunt not read on-device.
+NEXT: open the P5 menu on a 640x360 phone and confirm 20 blades + the gold BOSS RUSH cluster, then switch a region
+and read the taunt line.
+=== END AI HANDOFF PACKET ===
+

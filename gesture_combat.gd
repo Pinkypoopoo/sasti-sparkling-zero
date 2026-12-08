@@ -102,6 +102,27 @@ var boss_phase: int = 1
 var region_archetype: String = "INK_DUELIST"
 var telegraph_kind: String = "NONE"
 var phase2_awakenings: int = 0
+# --- V10 Wave 3.5: Phase 2 Overdrive + habit-adaptive rival + style grade ----
+# rival_phase mirrors the 50% overdrive on its own clock: the per-rival
+# "boss_phase" is stamped by _awaken_phase_two(), while this one also owns the
+# 0.45 s armor beat and the one-shot escalation the HUD reads.
+var rival_phase: int = 1
+var rival_phase_armor_timer: float = 0.0
+var habit_tap_count: int = 0
+var habit_swipe_count: int = 0
+var habit_feint_count: int = 0
+var habit_air_count: int = 0
+var duel_air_slams: int = 0
+var duel_void_finishers: int = 0
+var duel_flow_chains: int = 0
+var duel_hits_taken: int = 0
+var duel_best_combo: int = 0
+const RIVAL_OVERDRIVE_SPEED_MULT: float = 1.18
+const RIVAL_OVERDRIVE_ARMOR_TIME: float = 0.45
+const RIVAL_OVERDRIVE_GUARD_MULT: float = 0.72
+const HABIT_MIN_ACTIONS: int = 4
+const HABIT_DOMINANT_RATIO: float = 0.45
+const HABIT_TAP_READ_BONUS: float = 0.06
 
 # --- V6 Task 6: per-duel metrics + deterministic S/A/B/C grading ------------
 var duel_elapsed: float = 0.0
@@ -419,11 +440,15 @@ func trigger_tap_attack() -> bool:
 	var dirs: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0)]
 	var dir: Vector2 = dirs[clampi(tap_combo_step, 0, 2)]
 	tap_combo_step = (tap_combo_step + 1) % dirs.size()
+	habit_tap_count += 1
 	_grant_mana(MANA_TAP_GAIN)
 	_commit_strike(dir)
 	# Counted after the swing: the read is the rival's answer to this mash, so
 	# the NEXT mashed hit is the one that gets deflected.
 	_note_mashed_strike(now_ms)
+	# Tap-heavy player: the rival reads the mash 0.06 faster than a balanced one.
+	if tune_bool("ai_habit_adapt_enabled", true) and _habit_dominant() == "TAP":
+		ai_spam_read = minf(1.0, ai_spam_read + HABIT_TAP_READ_BONUS)
 	return true
 
 # Layer 2: a fast swipe is UP (launcher), DOWN (overhead guard-crusher) or
@@ -440,6 +465,7 @@ func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	# rejects cleanly when grounded, so the same gesture still cuts on the floor.
 	if dir.y > 0.65 and trigger_air_slam():
 		return true
+	habit_swipe_count += 1
 	_grant_mana(MANA_SWIPE_GAIN)
 	var flow_chain: bool = swipe_speed_px_s >= FLOW_CHAIN_MIN_SPEED and combo_hits >= 1
 	if flow_chain:
@@ -449,6 +475,7 @@ func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	if flow_chain:
 		_grant_mana(MANA_FLOW_CHAIN_GAIN)
 		player.swing_anim_timer = maxf(0.0, player.swing_anim_timer * FLOW_CHAIN_RECOVERY_MULT)
+		duel_flow_chains += 1
 		if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
 			last_combat_action = "FLOW CHAIN!"
 	return true
@@ -473,6 +500,7 @@ func trigger_feint_break(from_dir: Vector2, to_dir: Vector2) -> bool:
 		ai_counter_glint_timer = 0.0
 	feint_bonus_pending = true
 	duel_feint_breaks += 1
+	habit_feint_count += 1
 	_grant_mana(MANA_FEINT_GAIN)
 	_commit_strike(b)
 	feint_bonus_pending = false
@@ -543,6 +571,7 @@ func trigger_air_slam() -> bool:
 		return false
 	if not player.begin_air_slam():
 		return false
+	habit_air_count += 1
 	_play_player_combat_clip("air_slam", "slash_down", 0.48)
 	if result_state.is_empty():
 		last_combat_action = "METEOR DIVE!!"
@@ -575,6 +604,15 @@ func resolve_air_slam_impact(world_pos: Vector3) -> void:
 		apply_damage(td, dmg, AIR_SLAM_POSTURE, shove, true, "AIR_SLAM")
 		hit_any = true
 	_grant_mana(AIR_SLAM_MANA_GAIN)
+	if hit_any:
+		duel_air_slams += 1
+		# Air-heavy player: the rival stops waiting and gap-closes the landing.
+		if tune_bool("ai_habit_adapt_enabled", true) and _habit_dominant() == "AIR":
+			var air_td: Node3D = primary_rival()
+			if air_td != null and target_stats.has(air_td):
+				var air_s: Dictionary = target_stats[air_td]
+				if int(air_s.get("ai_state", AIState.IDLE)) != AIState.DEAD:
+					air_s["gap_cd"] = 0.0
 	if result_state.is_empty():
 		last_combat_action = "METEOR SLAM!!"
 	if player.dash_vfx:
@@ -614,6 +652,7 @@ func _pop_damage_number(world_pos: Vector3, amount: float, col: Color = Color(1.
 func _bump_combo() -> void:
 	combo_hits += 1
 	combo_timer = tune("combo_grace", 1.4)
+	duel_best_combo = maxi(duel_best_combo, combo_hits)
 
 func _start_slowmo() -> void:
 	var dur := tune("ko_slowmo_time", 0.55)
@@ -692,6 +731,9 @@ func _attach_dummy_weapon(td: Node3D) -> Node3D:
 	if boss_node:
 		boss_node.name = "BossVeilModel"
 		boss_node.position = Vector3(0, -1.0, 0)
+		# Seating a Boss Rush stage compares this tag, so a re-seat only rebuilds
+		# the silhouette when the stage actually changed its GLB.
+		boss_node.set_meta("v10_model_path", b_path)
 		# Material overrides BEFORE add_child: a GLB surface with no material makes the
 		# renderer log "Parameter material is null" for a frame otherwise.
 		if player:
@@ -830,10 +872,14 @@ func apply_region_boss_profile(region_idx: int) -> String:
 	# One regional boss before one regional name: a tram can never leave a second
 	# rival standing beside the new guardian.
 	enforce_single_active_rival()
+	# V10 Wave 3.5: Boss Rush stage 0/1/2 seats veil / oni / apex. Region travel
+	# outside a rush resolves stage 0, i.e. the authored veil guardian.
+	var stage_model_path: String = resolve_rival_model_path(_boss_rush_stage_index())
 	for t in target_stats.keys():
 		if not is_instance_valid(t) or not (t is Node3D):
 			continue
 		var s: Dictionary = target_stats[t]
+		_seat_rival_model(t, s, stage_model_path)
 		s["archetype"] = region_archetype
 		s["archetype_speed"] = float(prof.get("speed", 1.0))
 		s["archetype_telegraph"] = float(prof.get("telegraph", 1.0))
@@ -909,6 +955,18 @@ func _reset_duel_metrics() -> void:
 	duel_perfect_dodges = 0
 	perfect_dodge_banner_timer = 0.0
 	last_victory_summary = {}
+	# V10 Wave 3.5: a fresh duel is phase 1 with no habits and no style debt.
+	rival_phase = 1
+	rival_phase_armor_timer = 0.0
+	habit_tap_count = 0
+	habit_swipe_count = 0
+	habit_feint_count = 0
+	habit_air_count = 0
+	duel_air_slams = 0
+	duel_void_finishers = 0
+	duel_flow_chains = 0
+	duel_hits_taken = 0
+	duel_best_combo = 0
 
 # Pure and deterministic: same metrics always give the same rank. Speed, clean
 # HP and style (parries + finishers) pay; a slow or bloody duel falls to B/C.
@@ -1142,6 +1200,148 @@ func _reset_rival_string_state(s: Dictionary) -> void:
 	s["feint_pending"] = false
 	s["feint_done"] = true
 	s["threat_tier"] = 1
+
+# =============================================================================
+#  V10 Wave 3.5: Boss Phase 2 Overdrive, habit-adaptive rival, duel style grade
+#  Everything here reads the 60 Hz enemy tick. No new nodes, no draw calls: the
+#  overdrive cue reuses the boss clip and the pooled glint ring.
+# =============================================================================
+func get_rival_phase() -> int:
+	return rival_phase
+
+# 1.18x gap-close speed once the rival is in overdrive, neutral before that.
+func _rival_overdrive_speed() -> float:
+	return RIVAL_OVERDRIVE_SPEED_MULT if rival_phase >= 2 else 1.0
+
+# Shorter guard recovery and shorter mid-string sweeps while in overdrive.
+func _rival_guard_clock(base_time: float) -> float:
+	return base_time * (RIVAL_OVERDRIVE_GUARD_MULT if rival_phase >= 2 else 1.0)
+
+func _habit_ratio(count: int, total: int) -> float:
+	if total <= 0:
+		return 0.0
+	return float(count) / float(total)
+
+func _habit_total() -> int:
+	return maxi(0, habit_tap_count) + maxi(0, habit_swipe_count) + maxi(0, habit_feint_count) + maxi(0, habit_air_count)
+
+# The rival's read of the player: BALANCED until 4 actions and one 45% share.
+func get_player_habit_summary() -> Dictionary:
+	var total: int = _habit_total()
+	var tap_r: float = _habit_ratio(habit_tap_count, total)
+	var swipe_r: float = _habit_ratio(habit_swipe_count, total)
+	var feint_r: float = _habit_ratio(habit_feint_count, total)
+	var air_r: float = _habit_ratio(habit_air_count, total)
+	var dom: String = "BALANCED"
+	if total >= HABIT_MIN_ACTIONS:
+		var best: float = tap_r
+		dom = "TAP"
+		if swipe_r > best:
+			best = swipe_r
+			dom = "SWIPE"
+		if feint_r > best:
+			best = feint_r
+			dom = "FEINT"
+		if air_r > best:
+			best = air_r
+			dom = "AIR"
+		if best < HABIT_DOMINANT_RATIO:
+			dom = "BALANCED"
+	return {"dominant": dom, "tap_ratio": tap_r, "feint_ratio": feint_r, "air_ratio": air_r}
+
+func _habit_dominant() -> String:
+	return str(get_player_habit_summary().get("dominant", "BALANCED"))
+
+# One-shot 50% escalation, resolved on the physics tick instead of inside
+# apply_damage(): a cut that both halves the bar and kills the rival can never
+# roar from the grave, and the 0.45 s armor beat lands in the same place.
+func _tick_rival_phase(td: Node3D, s: Dictionary, delta: float) -> void:
+	if rival_phase_armor_timer > 0.0:
+		rival_phase_armor_timer = maxf(0.0, rival_phase_armor_timer - delta)
+	if rival_phase >= 2:
+		return
+	if ai_mode != AIMode.ADAPTIVE_RIVAL or free_roam_passive:
+		return
+	if not is_instance_valid(td) or float(s.get("max_hp", 1.0)) <= 0.0:
+		return
+	var st: int = int(s.get("ai_state", AIState.IDLE))
+	if st == AIState.DEAD or st == AIState.RAGDOLL_KO:
+		return
+	if not tune_bool("boss_phase2_enabled", true):
+		return
+	if float(s.get("hp", 0.0)) > float(s["max_hp"]) * BOSS_PHASE2_HP_RATIO:
+		return
+	rival_phase = 2
+	rival_phase_armor_timer = RIVAL_OVERDRIVE_ARMOR_TIME
+	s["boss_phase"] = 2
+	s["stagger_immunity"] = maxf(float(s.get("stagger_immunity", 0.0)), RIVAL_OVERDRIVE_ARMOR_TIME)
+	boss_phase = 2
+	var ap = s.get("anim", null)
+	if ap is AnimationPlayer:
+		var ap_typed := ap as AnimationPlayer
+		if ap_typed.has_animation("awaken_roar"):
+			ap_typed.play("awaken_roar")
+		elif ap_typed.has_animation("guard_sway"):
+			ap_typed.play("guard_sway")
+	if result_state.is_empty():
+		last_combat_action = "BOSS PHASE II: ECLIPSE WRATH!!"
+	if player and player.dash_vfx and player.dash_vfx.has_method("spawn_rival_glint_ring"):
+		player.dash_vfx.call("spawn_rival_glint_ring", td.global_position, false)
+
+# Delegates to the Dark Seinen grader in flame_p5_pvp.gd so the duel and the PvP
+# result card can never disagree about what a rank means.
+func get_duel_style_grade() -> Dictionary:
+	return FlameP5PvPModule.compute_style_grade({
+		"feint_breaks": maxi(0, duel_feint_breaks),
+		"perfect_parries": maxi(0, duel_parries_landed),
+		"air_slams": maxi(0, duel_air_slams),
+		"void_finishers": maxi(0, duel_void_finishers),
+		"flow_chains": maxi(0, duel_flow_chains),
+		"max_combo": maxi(0, duel_best_combo),
+		"hits_taken": maxi(0, duel_hits_taken),
+	})
+
+# 3-boss roster: Boss Rush stage 0/1/2 -> veil / oni / apex. A missing GLB falls
+# back to the veil silhouette instead of seating an invisible rival.
+func resolve_rival_model_path(stage_index: int) -> String:
+	var stage: int = clampi(stage_index, 0, 2)
+	if stage == 1 and ResourceLoader.exists("res://models/boss_oni.glb"):
+		return "res://models/boss_oni.glb"
+	if stage == 2 and ResourceLoader.exists("res://models/boss_apex.glb"):
+		return "res://models/boss_apex.glb"
+	return "res://models/boss_veil.glb"
+
+# Swaps the rival's silhouette in place and keeps the node name, so the story
+# slot overrides and the HUD keep finding "BossVeilModel".
+func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
+	if not is_instance_valid(td) or player == null:
+		return
+	if not ResourceLoader.exists(model_path):
+		return
+	var existing := td.get_node_or_null("BossVeilModel")
+	if existing != null and str(existing.get_meta("v10_model_path", "")) == model_path:
+		return
+	var res = ResourceLoader.load(model_path)
+	if not (res is PackedScene):
+		return
+	var boss_node := (res as PackedScene).instantiate() as Node3D
+	if boss_node == null:
+		return
+	if existing != null:
+		td.remove_child(existing)
+		existing.queue_free()
+	boss_node.name = "BossVeilModel"
+	boss_node.position = Vector3(0, -1.0, 0)
+	boss_node.set_meta("v10_model_path", model_path)
+	# Material override BEFORE add_child, same reason as _attach_dummy_weapon().
+	player._apply_seinen_shader_to_glb(boss_node)
+	td.add_child(boss_node)
+	var new_ap := player._find_anim_player(boss_node)
+	# The stats dict cached the old silhouette as both "weapon" and "anim" owner.
+	s["weapon"] = boss_node
+	s["anim"] = new_ap
+	if new_ap != null and new_ap.has_animation("idle"):
+		new_ap.play("idle")
 
 func is_point_in_right_dot(pos: Vector2) -> bool:
 	var r := right_dot_expanded_r if (is_right_dot_active or right_dot_pinned) else right_dot_collapsed_r * 1.45
@@ -1605,6 +1805,7 @@ func _commit_strike(dir: Vector2) -> void:
 				posture_out += VOID_FINISHER_POSTURE
 				_play_player_combat_clip("cleave_arc", "slash_down", 0.52)
 				trigger_impact_slash(td.global_position + Vector3(0, 1.2, 0), -62.0, 1.25)
+				duel_void_finishers += 1
 				if result_state.is_empty():
 					last_combat_action = "VOID FINISHER!!"
 			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0, attack_kind)
@@ -1888,6 +2089,9 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 	s["threat_tier"] = _rival_threat_tier(s)
 	var tier: int = int(s["threat_tier"])
 	var cadence: float = _boss_cadence(s)
+	# V10 Wave 3.5: the rival studies what the player actually throws. Read once
+	# per tick, so the whole bias stays well under 0.05 ms.
+	var habit_dom: String = _habit_dominant() if tune_bool("ai_habit_adapt_enabled", true) else "BALANCED"
 	var flat_dir: Vector3 = Vector3(to_p.x, 0.0, to_p.z)
 	if flat_dir.length_squared() < 0.01:
 		flat_dir = Vector3.FORWARD
@@ -1895,14 +2099,18 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 
 	if dist <= RIVAL_GAP_CLOSE_DIST + 0.3:
 		# In reach and still recovering: hold guard instead of standing idle.
-		if float(s.get("guard_timer", 0.0)) <= 0.0 and float(s["state_timer"]) > 0.0:
-			s["guard_timer"] = RIVAL_GUARD_TIME
+		# A feint-heavy player gets a baited, half-open front instead of a wall.
+		if habit_dom != "FEINT" and float(s.get("guard_timer", 0.0)) <= 0.0 and float(s["state_timer"]) > 0.0:
+			s["guard_timer"] = _rival_guard_clock(RIVAL_GUARD_TIME)
 			_boss_anim(s, "guard_sway")
 		if float(s["state_timer"]) <= 0.0:
 			s["ai_state"] = AIState.IDLE
 			s["guard_timer"] = 0.0
 			s["combo_step"] = 0
-			s["combo_left"] = 3 if tier >= 3 else 2
+			var link_cap: int = 3 if tier >= 3 else 2
+			if rival_phase >= 2:
+				link_cap = mini(3, link_cap + 1)
+			s["combo_left"] = link_cap
 			_begin_telegraph(s, td)
 			return
 		if dist > 1.8:
@@ -1914,7 +2122,7 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 		s["gap_cd"] = RIVAL_GAP_CLOSE_COOLDOWN
 		s["ai_state"] = AIState.PURSUIT
 		s["guard_timer"] = 0.0
-		s["vel"] = flat_dir * RIVAL_GAP_CLOSE_SPEED * cadence
+		s["vel"] = flat_dir * RIVAL_GAP_CLOSE_SPEED * cadence * _rival_overdrive_speed()
 		_boss_anim(s, "dash_lunge")
 		if player.dash_vfx:
 			player.dash_vfx.play_sfx("vanish")
@@ -1982,7 +2190,11 @@ func _on_player_whiff() -> void:
 		return
 	if float(s.get("evade_cd", 0.0)) > 0.0:
 		return
-	s["evade_cd"] = RIVAL_EVADE_COOLDOWN
+	# A feint-heavy player is answered with more Evasive Side-Steps, not blocks.
+	var evade_wait: float = RIVAL_EVADE_COOLDOWN
+	if tune_bool("ai_habit_adapt_enabled", true) and _habit_dominant() == "FEINT":
+		evade_wait *= 0.55
+	s["evade_cd"] = evade_wait
 	var away: Vector3 = td.global_position - player.global_position
 	away.y = 0.0
 	if away.length_squared() < 0.01:
@@ -1998,7 +2210,7 @@ func _on_player_whiff() -> void:
 		clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
 	)
 	s["gap_cd"] = 0.0
-	s["guard_timer"] = RIVAL_GUARD_TIME
+	s["guard_timer"] = _rival_guard_clock(RIVAL_GUARD_TIME)
 	s["ai_state"] = AIState.PURSUIT
 	s["state_timer"] = 0.0
 	_boss_anim(s, "dash_lunge")
@@ -2107,7 +2319,7 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 				s["combo_left"] -= 1
 				if s["combo_left"] > 0 and dist <= 6.5:
 					# Mid-string guard, then the next link on a short readable beat.
-					s["guard_timer"] = RIVAL_GUARD_SWEEP
+					s["guard_timer"] = _rival_guard_clock(RIVAL_GUARD_SWEEP)
 					_begin_telegraph(s, td)
 					s["state_timer"] = minf(float(s["state_timer"]), RIVAL_COMBO_CADENCE)
 				else:
@@ -2201,6 +2413,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	var hp_before: float = player.hp
 	var lethal := player.take_damage(dmg_in)
 	duel_damage_taken += maxf(0.0, hp_before - player.hp)
+	duel_hits_taken += 1
 	hurt_vignette_timer = 0.5
 	combo_hits = 0
 	combo_timer = 0.0
@@ -2310,6 +2523,8 @@ func _physics_process(delta: float) -> void:
 			if s["whiff_timer"] > 0.0: s["whiff_timer"] -= delta
 			if s["stagger_immunity"] > 0.0: s["stagger_immunity"] -= delta
 
+			if td == primary_duelist:
+				_tick_rival_phase(td, s, delta)
 			_update_enemy_ai(td, s, delta, td == primary_duelist)
 
 			var v: Vector3 = s["vel"]

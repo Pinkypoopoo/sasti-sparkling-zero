@@ -2470,6 +2470,99 @@ func _run() -> void:
 	player.hitstop_timer = 0.0
 	player.mana = player.max_mana
 
+	# --- §39 V10 Wave 3.5 Part B: stepped-pose gate, style grade, overdrive ---
+	# 39a. The 12-FPS gate owns the mixer callback mode; MANUAL = stepped poses.
+	var t39_prev_ap: AnimationPlayer = player.active_anim_player
+	var t39_ap := AnimationPlayer.new()
+	t39_ap.name = "T39PoseProbe"
+	player.add_child(t39_ap)
+	player.active_anim_player = t39_ap
+	player.data_store.tuning["anim_stepped_12fps"] = true
+	player._step_anime_pose(t39_ap, 1.0 / 12.0)
+	check(player.get_anim_step_mode_active(), "39a. anim_stepped_12fps ON drives the mixer MANUAL (12-FPS stepped pose)")
+	player.data_store.tuning["anim_stepped_12fps"] = false
+	player._step_anime_pose(t39_ap, 1.0 / 12.0)
+	check(not player.get_anim_step_mode_active(), "39a. anim_stepped_12fps OFF releases the mixer to IDLE")
+	player.data_store.tuning["anim_stepped_12fps"] = true
+	player._step_anime_pose(t39_ap, 1.0 / 12.0)
+	check(player.get_anim_step_mode_active(), "39a. the gate restores to MANUAL cleanly")
+	player.active_anim_player = t39_prev_ap
+	player.remove_child(t39_ap)
+	t39_ap.queue_free()
+
+	# 39b. Dark Seinen grade: ASH is the floor and every tier is reachable.
+	var t39_ash: Dictionary = FlameP5PvPModule.compute_style_grade({})
+	var t39_iron: Dictionary = FlameP5PvPModule.compute_style_grade({"feint_breaks": 2})
+	var t39_crimson: Dictionary = FlameP5PvPModule.compute_style_grade({"perfect_parries": 3})
+	var t39_abyss: Dictionary = FlameP5PvPModule.compute_style_grade({"feint_breaks": 4, "perfect_parries": 2})
+	var t39_eclipse: Dictionary = FlameP5PvPModule.compute_style_grade({"feint_breaks": 5, "perfect_parries": 5, "air_slams": 3})
+	check(str(t39_ash["rank"]) == "ASH" and int(t39_ash["score"]) == 0, "39b. an empty duel grades ASH at 0 style")
+	check(str(t39_iron["rank"]) == "IRON", "39b. two Feint Breaks grade IRON")
+	check(str(t39_crimson["rank"]) == "CRIMSON", "39b. three Perfect Parries grade CRIMSON")
+	check(str(t39_abyss["rank"]) == "ABYSS", "39b. four feints + two parries grade ABYSS")
+	check(str(t39_eclipse["rank"]) == "ECLIPSE", "39b. a 13-action style line grades ECLIPSE")
+	var t39_clean: Dictionary = FlameP5PvPModule.compute_style_grade({"max_combo": 10})
+	var t39_bruised: Dictionary = FlameP5PvPModule.compute_style_grade({"max_combo": 10, "hits_taken": 1})
+	check(int(t39_clean["score"]) - int(t39_bruised["score"]) == 90, "39b. each hit taken costs exactly 90 style points")
+	combat._reset_duel_metrics()
+	combat.duel_feint_breaks = 2
+	var t39_live: Dictionary = combat.get_duel_style_grade()
+	check(str(t39_live.get("rank", "")) == "IRON", "39b. the live duel counters feed the same grader")
+	combat._reset_duel_metrics()
+
+	# 39c. Phase 2 Overdrive: <= 50% HP on the physics tick, phase 1 on reset.
+	var t39_rival: Node3D = combat.primary_rival()
+	check(t39_rival != null, "39c. a rival is seated for the overdrive probe")
+	var t39_s: Dictionary = combat.target_stats[t39_rival]
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.free_roam_passive = false
+	combat._reset_duel_metrics()
+	t39_s["boss_phase"] = 1
+	t39_s["ai_state"] = combat.AIState.IDLE
+	t39_s["state_timer"] = 1.0
+	t39_s["hp"] = float(t39_s["max_hp"]) * 0.49
+	combat._tick_rival_phase(t39_rival, t39_s, 1.0 / 60.0)
+	check(combat.get_rival_phase() == 2, "39c. dropping to <= 50% HP drives the rival into Phase 2 Overdrive")
+	check(is_equal_approx(combat.rival_phase_armor_timer, 0.45), "39c. Phase 2 arms the 0.45 s overdrive armor")
+	check(str(combat.last_combat_action) == "BOSS PHASE II: ECLIPSE WRATH!!", "39c. the overdrive callout reads ECLIPSE WRATH")
+	combat._reset_duel_metrics()
+	check(combat.get_rival_phase() == 1 and is_equal_approx(combat.rival_phase_armor_timer, 0.0), "39c. _reset_duel_metrics() drops the overdrive back to phase 1")
+	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG
+	t39_s["boss_phase"] = 1
+	t39_s["ai_state"] = combat.AIState.IDLE
+	t39_s["hp"] = float(t39_s["max_hp"]) * 0.49
+	combat._tick_rival_phase(t39_rival, t39_s, 1.0 / 60.0)
+	check(combat.get_rival_phase() == 1 and int(t39_s["boss_phase"]) == 1, "39c. STATIC_BAG never enters the overdrive")
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+
+	# 39d. Habit read: BALANCED until 4 actions and a 45% share.
+	combat._reset_duel_metrics()
+	var t39_fresh: Dictionary = combat.get_player_habit_summary()
+	check(str(t39_fresh["dominant"]) == "BALANCED" and int(combat.habit_tap_count) == 0, "39d. a fresh duel reads BALANCED with no habits")
+	combat.habit_tap_count = 5
+	var t39_taps: Dictionary = combat.get_player_habit_summary()
+	check(str(t39_taps["dominant"]) == "TAP" and is_equal_approx(float(t39_taps["tap_ratio"]), 1.0), "39d. 5 taps read TAP at a 100% ratio")
+	combat.habit_tap_count = 0
+	combat.habit_feint_count = 5
+	var t39_feints: Dictionary = combat.get_player_habit_summary()
+	check(str(t39_feints["dominant"]) == "FEINT" and is_equal_approx(float(t39_feints["feint_ratio"]), 1.0), "39d. 5 feints read FEINT at a 100% ratio")
+	combat.habit_feint_count = 0
+	combat.habit_air_count = 5
+	var t39_airs: Dictionary = combat.get_player_habit_summary()
+	check(str(t39_airs["dominant"]) == "AIR" and is_equal_approx(float(t39_airs["air_ratio"]), 1.0), "39d. 5 air slams read AIR at a 100% ratio")
+	combat.habit_tap_count = 2
+	combat.habit_swipe_count = 2
+	combat.habit_feint_count = 2
+	combat.habit_air_count = 2
+	var t39_mix: Dictionary = combat.get_player_habit_summary()
+	check(str(t39_mix["dominant"]) == "BALANCED", "39d. an even 2/2/2/2 spread has no dominant habit")
+	combat._reset_duel_metrics()
+
+	# 39e. 3-boss roster loader: every stage resolves an existing GLB.
+	check(combat.resolve_rival_model_path(0) == "res://models/boss_veil.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(0)), "39e. stage 1 resolves the existing veil GLB")
+	check(combat.resolve_rival_model_path(1) == "res://models/boss_oni.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(1)), "39e. stage 2 resolves the existing oni GLB")
+	check(combat.resolve_rival_model_path(2) == "res://models/boss_apex.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(2)), "39e. stage 3 resolves the existing apex GLB")
+
 	# Leave no Wave 1 state behind.
 	player.state = PlayerController.MoveState.GROUND
 	player.velocity = Vector3.ZERO
