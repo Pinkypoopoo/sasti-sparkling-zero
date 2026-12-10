@@ -262,6 +262,44 @@ var hurt_vignette_timer: float = 0.0
 var slowmo_until_ms: int = 0
 var dmg_numbers: Array[Dictionary] = []
 
+# --- Block 2A: deflection parry + riposte ------------------------------------
+const DEFLECT_RANGE: float = 5.0
+const DEFLECT_STAGGER_TIME: float = 1.1
+const DEFLECT_RECOVERY_TIME: float = 0.45
+const RIPOSTE_DELAY: float = 0.12
+const RIPOSTE_BASE_DAMAGE: float = 190.0
+var riposte_timer: float = 0.0
+var riposte_target: Node3D = null
+var deflect_recovery_timer: float = 0.0
+
+# --- Block 2A: alternating unarmed strings -----------------------------------
+const MELEE_LIGHT_CLIPS: Array[String] = ["jab_l", "cross_r"]
+const MELEE_HEAVY_CLIPS: Array[String] = ["hook_heavy", "uppercut_launch"]
+const DENT_HEAVY_DAMAGE: float = 130.0
+var melee_light_step: int = 0
+var melee_heavy_step: int = 0
+
+# --- Block 2A: dual-thumb power cast -----------------------------------------
+# Touch: both orbs held still. Desktop: Q+E held (R widens the hands).
+const SPELL_WEAVE_CHARGE: String = "SPELL_WEAVE_CHARGE"
+const CAST_STILL_PX: float = 26.0
+const CAST_MIN_CHARGE: float = 0.15
+const INK_NOVA_SPREAD: float = 0.25
+const INK_NOVA_RADIUS: float = 9.0
+const INK_NOVA_DAMAGE: float = 160.0
+const INK_LANCE_DAMAGE: float = 230.0
+const INK_LANCE_SPEED: float = 70.0
+const INK_CAST_COLOR: Color = Color(0.42, 0.20, 0.95)
+var spell_weave_state: String = ""
+var cast_hold_time: float = 0.0
+var cast_charge: float = 0.0
+var cast_thumb_spread: float = 0.0
+var cast_from_keys: bool = false
+var _cast_start_separation: float = 0.0
+var _right_orb_moved: bool = false
+var _left_orb_moved: bool = false
+var _left_orb_origin: Vector2 = Vector2.ZERO
+
 @onready var player: PlayerController = get_node_or_null("../Player") as PlayerController
 
 func _ready() -> void:
@@ -1354,6 +1392,9 @@ func is_point_in_left_dot(pos: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	_update_dot_positions()
 
+	if is_spell_weaving() and _handle_weave_input(event):
+		return
+
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if is_point_in_right_dot(event.position) and right_touch_id == -1:
@@ -1386,17 +1427,20 @@ func _start_right_orb(pos: Vector2) -> void:
 	is_right_dot_active = true
 	right_touch_start = pos
 	right_touch_current = pos
+	_right_orb_moved = false
 	parry_window_timer = tune("parry_window", 0.24)
 	sonic_sway_holding = true
 	if player and player.state != PlayerController.MoveState.HITSTUN:
 		player.state = PlayerController.MoveState.GUARD
 	if auto_lock_enabled and player and not player.is_locked_on:
 		player.toggle_lock_on()
-	_check_active_parry_against_enemies()
+	_orb_parry_check()
 
 func _drag_right_orb(pos: Vector2) -> void:
 	right_touch_current = pos
 	var dist := right_touch_start.distance_to(pos)
+	if dist >= CAST_STILL_PX:
+		_right_orb_moved = true
 	if dist >= 32.0:
 		sonic_sway_holding = false
 		var d2 := (pos - right_touch_start).normalized()
@@ -1414,7 +1458,11 @@ func _release_right_orb(pos: Vector2) -> void:
 	sonic_sway_holding = false
 	var dist := pos.distance_to(right_touch_start)
 	if dist < 26.0:
-		if not _check_active_parry_against_enemies():
+		# A deflect already spent this press; a sway now would cut its animation.
+		if deflect_recovery_timer > 0.0:
+			is_right_dot_active = right_dot_pinned
+			return
+		if not _orb_parry_check():
 			if parry_window_timer > 0.0:
 				_trigger_parry()
 			else:
@@ -1529,6 +1577,8 @@ func _start_left_orb(pos: Vector2) -> void:
 	is_left_dot_active = true
 	left_anchor_pos = pos
 	left_weave_current = pos
+	_left_orb_origin = pos
+	_left_orb_moved = false
 	if swipe_chain_timer <= 0.0:
 		current_swipe_chain.clear()
 	swipe_chain_timer = 0.85
@@ -1537,6 +1587,8 @@ func _start_left_orb(pos: Vector2) -> void:
 
 func _drag_left_orb(pos: Vector2) -> void:
 	left_weave_current = pos
+	if _left_orb_origin.distance_to(pos) >= CAST_STILL_PX:
+		_left_orb_moved = true
 	var delta := pos - left_anchor_pos
 	if delta.length() >= 40.0 and current_swipe_chain.size() < 3:
 		var dir_str := _vec_to_cardinal(delta.normalized())
@@ -1720,6 +1772,7 @@ func _commit_strike(dir: Vector2) -> void:
 	var roll_deg := float(data.get("roll_deg", 0.0))
 	player.velocity = fwd * float(data.get("lunge_force", 16.0)) + Vector3(0, lift, 0)
 	player.trigger_weapon_swing(roll_deg, Color(0.98, 0.96, 0.92))
+	_play_melee_clip(attack_kind == "HEAVY" or slot_key == "Slot_7_Burst")
 
 	if player.dash_vfx:
 		player.dash_vfx.check_destruction(player.global_position + fwd * 2.5, 4.2, fwd, slot_key == "Slot_2_Down" or slot_key == "Slot_7_Burst")
@@ -1858,6 +1911,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		s["posture"] = minf(s["max_posture"], s["posture"] + post_dmg * tune("posture_damage_mult", 1.0))
 	s["hit_flash"] = 0.16
 	s["vel"] = launch_vec
+	_dent_rival(t, crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM")
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
 		player.trigger_hitstop(clampf(0.038 + dmg * 0.00016, 0.038, 0.11), 0.36 + minf(0.4, dmg * 0.0012))
@@ -1967,6 +2021,13 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	if is_spell_weaving():
+		_end_dual_cast(false)
+	cast_hold_time = 0.0
+	parry_window_timer = 0.0
+	deflect_recovery_timer = 0.0
+	riposte_timer = 0.0
+	riposte_target = null
 	_reset_duel_metrics()
 	result_state = ""
 	combo_hits = 0
@@ -2349,6 +2410,10 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	if not player: return
 	var kind := str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE))
 	var guard_up: bool = sonic_sway_holding or player.state == PlayerController.MoveState.GUARD
+	# Block 2A: a TIMED parry physically deflects light and heavy strikes alike.
+	if parry_window_timer > 0.0 and player.state != PlayerController.MoveState.HITSTUN and player.global_position.distance_to(td.global_position) <= DEFLECT_RANGE:
+		_perform_deflect_parry(td, s, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
+		return
 	if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 		# Crimson slam: a raised guard is worthless. Only a timed Sonic Sway, a
 		# live parry window or a dash actually avoids it.
@@ -2419,6 +2484,8 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	combo_timer = 0.0
 	_pop_damage_number(player.global_position + Vector3(0, 1.9, 0), dmg_in, Color(1.0, 0.32, 0.28))
 	var knock := (player.global_position - td.global_position).normalized() * 14.0 + Vector3(0, 3.5, 0)
+	var blow_dir: Vector3 = Vector3(knock.x, 0.0, knock.z).normalized()
+	player.apply_impact_dent(player.get_impact_point() - blow_dir * 0.18, blow_dir, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
 	if lethal:
 		player.trigger_ragdoll_ko(1.5, knock * 1.6 + Vector3(0, 6.0, 0))
 		result_state = "DEFEAT"
@@ -2481,8 +2548,13 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	# Enemy AI, knockback and projectiles belong on the physics tick. Running them in
 	# _process made them 2.75x faster at a 165 Hz render rate than at 60 Hz.
-	if player and player.p5_camera_override: return
+	if player and player.p5_camera_override:
+		if is_spell_weaving():
+			_end_dual_cast(false)
+		return
 	_tick_duel_metrics(delta)
+	_tick_dual_cast(delta)
+	_tick_riposte(delta)
 	# V9 Wave 1: the rhythm read, the counter-glint and the mana/Eclipse clocks
 	# all tick at 60 Hz, never on the render tick.
 	if ai_spam_read > 0.0:
@@ -2634,3 +2706,226 @@ func spawn_story_rival(nd: Dictionary) -> void:
 		player.dash_vfx.play_sfx("clash")
 		player.dash_vfx.spawn_step_sigil(primary_td.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 2.5)
 	last_combat_action = "RIVAL CHALLENGE: " + s["boss_name"]
+
+# =============================================================================
+#  BLOCK 2A: IMPACT DENTS + UNARMED STRINGS
+# =============================================================================
+func _dent_rival(t: Node3D, is_heavy: bool) -> void:
+	if player == null or not is_instance_valid(t) or not t.is_inside_tree():
+		return
+	var dir: Vector3 = t.global_position - player.global_position
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	if t.has_method("apply_impact_dent"):
+		t.call("apply_impact_dent", t.global_position + Vector3(0.0, 1.0, 0.0) - dir * 0.18, dir, is_heavy)
+		return
+	var model := t.get_node_or_null("BossVeilModel") as Node3D
+	var root_node: Node3D = model if model != null else t
+	player.apply_impact_dent(player.get_impact_point(root_node) - dir * 0.18, dir, is_heavy, root_node)
+
+# Sword clips stay for armed loadouts; the gauntlets alternate their own pair so
+# two lights (or two heavies) in a row never look the same.
+func _play_melee_clip(is_heavy: bool) -> String:
+	if player == null or not player.is_demo_fighter_active() or not tune_bool("demo_unarmed_gauntlets", true):
+		return ""
+	if is_heavy:
+		var heavy_clip: String = MELEE_HEAVY_CLIPS[melee_heavy_step % MELEE_HEAVY_CLIPS.size()]
+		melee_heavy_step += 1
+		return _play_player_combat_clip(heavy_clip, "slash_down", 0.6)
+	var light_clip: String = MELEE_LIGHT_CLIPS[melee_light_step % MELEE_LIGHT_CLIPS.size()]
+	melee_light_step += 1
+	return _play_player_combat_clip(light_clip, "slash_side", 0.4)
+
+# =============================================================================
+#  BLOCK 2A: DEFLECTION PARRY + RIPOSTE
+# =============================================================================
+# True while a close rival's strike is still on its way: the orb press must leave
+# the parry window open for it instead of Z-vanishing out of range.
+func _melee_strike_incoming() -> bool:
+	if player == null:
+		return false
+	for t in target_stats.keys():
+		if not is_instance_valid(t) or not (t is Node3D):
+			continue
+		var s: Dictionary = target_stats[t]
+		var st: int = int(s["ai_state"])
+		var pending: bool = st == AIState.TELEGRAPH or (st == AIState.STRIKE_ACTIVE and not bool(s.get("strike_hit_done", false)))
+		if pending and player.global_position.distance_to((t as Node3D).global_position) <= DEFLECT_RANGE:
+			return true
+	return false
+
+func _orb_parry_check() -> bool:
+	if _melee_strike_incoming():
+		return true
+	return _check_active_parry_against_enemies()
+
+func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
+	parry_window_timer = 0.0
+	sonic_sway_holding = false
+	deflect_recovery_timer = DEFLECT_RECOVERY_TIME
+	duel_parries_landed += 1
+	var side_basis: Node3D = player.visual_root if player.visual_root else player
+	var from_left: bool = (side_basis.global_transform.affine_inverse() * td.global_position).x < 0.0
+	_play_player_combat_clip("parry_deflect_left" if from_left else "parry_deflect_right", "guard_sway", 0.3)
+	player.state = PlayerController.MoveState.GROUND
+	player.mana = minf(player.max_mana, player.mana + 20.0)
+	var away: Vector3 = td.global_position - player.global_position
+	away.y = 0.0
+	away = away.normalized()
+	s["ai_state"] = AIState.STAGGERED
+	s["state_timer"] = DEFLECT_STAGGER_TIME
+	s["combo_left"] = 0
+	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
+	s["guard_timer"] = 0.0
+	s["vel"] = away * (7.0 if is_heavy else 4.0)
+	s["posture"] = minf(s["max_posture"], s["posture"] + (45.0 if is_heavy else 30.0))
+	_boss_anim(s, "hit_recoil")
+	player.trigger_hitstop(0.075 if is_heavy else 0.05, 0.65 if is_heavy else 0.4)
+	trigger_impact_slash(player.global_position.lerp(td.global_position, 0.5) + Vector3(0.0, 1.2, 0.0), -42.0 if from_left else 42.0, 1.1 if is_heavy else 0.9)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
+		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), BOSS_TELEGRAPH_PARRIABLE_COL, 2.0 if is_heavy else 1.6)
+	simulate_clash(is_heavy)
+	riposte_target = td
+	riposte_timer = RIPOSTE_DELAY
+	last_combat_action = "HEAVY DEFLECT!!" if is_heavy else "DEFLECT!!"
+
+# The counter lands once the deflect's hitstop has released, so both read.
+func _tick_riposte(delta: float) -> void:
+	if deflect_recovery_timer > 0.0:
+		deflect_recovery_timer = maxf(0.0, deflect_recovery_timer - delta)
+	if riposte_timer <= 0.0 or player == null or player.hitstop_timer > 0.0:
+		return
+	riposte_timer -= delta
+	if riposte_timer > 0.0:
+		return
+	var td: Node3D = riposte_target
+	riposte_target = null
+	if td == null or not is_instance_valid(td) or not target_stats.has(td) or player.is_defeated or not result_state.is_empty():
+		return
+	_play_player_combat_clip("parry_riposte", "slash_side", 0.5)
+	var dir: Vector3 = (td.global_position - player.global_position).normalized()
+	var dmg: float = RIPOSTE_BASE_DAMAGE * player.physical_strength * tune("deflect_riposte_mult", 1.35) * tune("player_damage_mult", 1.0)
+	apply_damage(td, dmg, 40.0, Vector3(dir.x, 0.0, dir.z) * 5.0, true, "HEAVY")
+	if result_state.is_empty():
+		last_combat_action = "PARRY RIPOSTE!!"
+
+# =============================================================================
+#  BLOCK 2A: DUAL-THUMB POWER CAST
+# =============================================================================
+func is_spell_weaving() -> bool:
+	return spell_weave_state == SPELL_WEAVE_CHARGE
+
+func _is_cast_chord_pressed() -> bool:
+	return Input.is_physical_key_pressed(KEY_Q) and Input.is_physical_key_pressed(KEY_E)
+
+func _are_both_thumbs_still() -> bool:
+	return right_touch_id != -1 and left_weave_touch_id != -1 and not _right_orb_moved and not _left_orb_moved
+
+func _can_power_cast() -> bool:
+	return player != null and not player.is_defeated and player.state != PlayerController.MoveState.HITSTUN and result_state.is_empty() and not build_mode_active
+
+func _tick_dual_cast(delta: float) -> void:
+	var chord: bool = _is_cast_chord_pressed()
+	if not is_spell_weaving():
+		if (chord or _are_both_thumbs_still()) and _can_power_cast():
+			cast_hold_time += delta
+			if cast_hold_time * 1000.0 >= tune("dual_cast_hold_ms", 180.0):
+				_begin_dual_cast(not _are_both_thumbs_still())
+		else:
+			cast_hold_time = 0.0
+		return
+	if not _can_power_cast():
+		_end_dual_cast(false)
+		return
+	if cast_from_keys and not chord:
+		_release_dual_cast()
+		return
+	# A lift that never reached _input (focus loss, menu) must not strand the cast.
+	if not cast_from_keys and (right_touch_id == -1 or left_weave_touch_id == -1):
+		_end_dual_cast(false)
+		return
+	cast_charge = minf(1.0, cast_charge + tune("dual_cast_charge_rate", 0.85) * delta)
+	var tilt: Vector2 = Vector2.ZERO
+	if cast_from_keys:
+		cast_thumb_spread = move_toward(cast_thumb_spread, 1.0 if Input.is_physical_key_pressed(KEY_R) else -0.5, 4.0 * delta)
+	else:
+		var span: float = maxf(80.0, get_viewport().get_visible_rect().size.x * 0.2)
+		cast_thumb_spread = clampf((right_touch_current.distance_to(left_weave_current) - _cast_start_separation) / span, -1.0, 1.0)
+		tilt = ((right_touch_current - right_touch_start) + (left_weave_current - _left_orb_origin)) * 0.5 / right_dot_expanded_r
+	player.set_dual_cast_pose(true, cast_charge, cast_thumb_spread, tilt)
+
+func _begin_dual_cast(from_keys: bool) -> void:
+	spell_weave_state = SPELL_WEAVE_CHARGE
+	cast_from_keys = from_keys
+	cast_charge = 0.0
+	cast_thumb_spread = 0.0
+	_cast_start_separation = right_touch_current.distance_to(left_weave_current)
+	sonic_sway_holding = false
+	parry_window_timer = 0.0
+	current_swipe_chain.clear()
+	if player.state == PlayerController.MoveState.GUARD or player.state == PlayerController.MoveState.WINDUP:
+		player.state = PlayerController.MoveState.GROUND
+	# Q doubles as lock-on, so the chord may just have dropped the lock.
+	if auto_lock_enabled and not player.is_locked_on:
+		player.toggle_lock_on()
+	player.set_dual_cast_pose(true, 0.0, 0.0, Vector2.ZERO)
+	last_combat_action = "SPELL WEAVE CHARGE"
+
+# While weaving, the two thumbs only shape the spell: no strikes, sways or steps.
+func _handle_weave_input(event: InputEvent) -> bool:
+	if event is InputEventScreenDrag:
+		if event.index == right_touch_id:
+			right_touch_current = event.position
+		elif event.index == left_weave_touch_id:
+			left_weave_current = event.position
+		else:
+			return false
+		return true
+	if event is InputEventScreenTouch and not event.pressed and (event.index == right_touch_id or event.index == left_weave_touch_id):
+		if event.canceled:
+			_end_dual_cast(false)
+		else:
+			_release_dual_cast()
+		return true
+	return false
+
+func _release_dual_cast() -> void:
+	if cast_charge < CAST_MIN_CHARGE:
+		_end_dual_cast(false)
+		return
+	var power: float = (0.5 + cast_charge) * player.base_power
+	if cast_thumb_spread > INK_NOVA_SPREAD:
+		for t in target_stats.keys():
+			if is_instance_valid(t) and t is Node3D and player.global_position.distance_to((t as Node3D).global_position) <= INK_NOVA_RADIUS:
+				var out: Vector3 = ((t as Node3D).global_position - player.global_position).normalized()
+				apply_damage(t as Node3D, INK_NOVA_DAMAGE * power, 70.0 * cast_charge, out * 9.0 + Vector3(0.0, 4.0, 0.0), false, "HEAVY")
+		if player.dash_vfx:
+			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), INK_CAST_COLOR, 4.5)
+			player.dash_vfx.check_destruction(player.global_position, INK_NOVA_RADIUS * 0.6, Vector3.UP, true)
+		last_combat_action = "INK NOVA!!"
+	else:
+		_spawn_spell_projectile(INK_CAST_COLOR, INK_LANCE_SPEED, INK_LANCE_DAMAGE * power, 80.0 * cast_charge)
+		if player.dash_vfx:
+			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), INK_CAST_COLOR, 1.8)
+		last_combat_action = "INK LANCE!!"
+	player.trigger_hitstop(0.04, 0.3 + 0.3 * cast_charge)
+	_end_dual_cast(true)
+
+# Single exit for every cast, fired or cancelled: pose, orbs and timers all reset.
+func _end_dual_cast(fired: bool) -> void:
+	if player:
+		player.set_dual_cast_pose(false, cast_charge if fired else 0.0, 0.0, Vector2.ZERO)
+		if player.state == PlayerController.MoveState.GUARD or player.state == PlayerController.MoveState.WINDUP:
+			player.state = PlayerController.MoveState.GROUND
+	spell_weave_state = ""
+	cast_hold_time = 0.0
+	cast_charge = 0.0
+	cast_thumb_spread = 0.0
+	cast_from_keys = false
+	right_touch_id = -1
+	left_weave_touch_id = -1
+	sonic_sway_holding = false
+	is_right_dot_active = right_dot_pinned
+	is_left_dot_active = left_dot_pinned
+	current_swipe_chain.clear()

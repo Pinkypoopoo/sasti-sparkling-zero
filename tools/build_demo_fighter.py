@@ -1105,6 +1105,52 @@ def clip_table():
                veil_b=(-42, 0, 0), veil_l=(-30, -36, 0), veil_r=(-30, 36, 0))
     settle = P(stance, hips=(0, -0.08, -0.16), spine=(-14, 0, 0), head=(2, 0, 6), veil_b=(8, 0, 0))
 
+    # Locomotion. Opposite arm/leg drive; frame 16 repeats frame 0 so it loops.
+    contact_l = P(hips=(0, 0.04, -0.10), spine=(-14, 0, -6), chest=(-8, 0, -8), head=(12, 0, 8),
+                  foot_l=(0.15, 0.40, 0.085), foot_r=(-0.15, -0.38, 0.22), toe_r=-35,
+                  hand_l=(0.14, -0.28, -0.36), hand_r=(-0.12, 0.34, -0.26),
+                  veil_b=(-30, 0, 5), veil_l=(-22, -10, 0), veil_r=(-26, 8, 0))
+    passing_l = P(contact_l, hips=(0, 0.04, -0.04), spine=(-14, 0, 0), chest=(-8, 0, 0), head=(12, 0, 0),
+                  foot_l=(0.15, 0.02, 0.085), foot_r=(-0.15, 0.04, 0.34), toe_r=-20,
+                  hand_l=(0.17, 0.00, -0.48), hand_r=(-0.17, 0.00, -0.48), veil_b=(-40, 0, 0))
+    contact_r = mirror(contact_l)
+    passing_r = mirror(passing_l)
+
+    dash_load = P(stance, hips=(0, -0.04, -0.30), spine=(-22, 0, 0), chest=(-12, 0, 0), head=(26, 0, 0),
+                  veil_b=(-12, 0, 0))
+    dash_out = P(lunge, hips=(0, 0.28, -0.36), spine=(-28, 0, 0), chest=(-16, 0, 0), head=(38, 0, 0),
+                 hips_rot=(-10, 0, 0), hand_l=(0.20, -0.34, -0.20), hand_r=(-0.20, -0.34, -0.20),
+                 veil_b=(-62, 0, 0), veil_l=(-55, -14, 0), veil_r=(-55, 14, 0))
+
+    # KO: stagger back, drop to the knees, then sprawl flat on the back.
+    ko_knees = P(recoil, hips=(0, -0.12, -0.46), spine=(20, 0, 6), head=(26, 0, -10),
+                 foot_l=(0.22, 0.14, 0.085), foot_r=(-0.24, -0.30, 0.085),
+                 hand_l=(0.34, 0.10, -0.40), hand_r=(-0.36, 0.02, -0.40))
+    ko_flat = P(hips=(0, -0.34, -0.79), hips_rot=(78, 0, 0), spine=(6, 0, 0), chest=(4, 0, 0), head=(-8, 0, 20),
+                halo=(30, 0, 0), foot_l=(0.26, 0.36, 0.10), foot_r=(-0.20, 0.50, 0.10), toe_l=35, toe_r=35,
+                knee_l=(0.3, 0.2, 1.0), knee_r=(-0.3, 0.2, 1.0),
+                hand_l=(0.46, -0.14, -0.06), hand_r=(-0.48, -0.10, -0.04),
+                veil_b=(40, 0, 0), veil_l=(20, -30, 0), veil_r=(20, 30, 0))
+
+    # Slam: coil in the air with both fists overhead, then drive them into the floor.
+    slam_coil = P(hips=(0, -0.02, 0.06), spine=(10, 0, 0), chest=(12, 0, 0), head=(-14, 0, 0),
+                  foot_l=(0.18, 0.12, 0.40), foot_r=(-0.18, -0.20, 0.34), toe_l=-30, toe_r=-30,
+                  hand_l=(-0.08, 0.02, 0.48), elbow_l=(1.0, 0.1, 0.0),
+                  hand_r=(0.08, 0.02, 0.48), elbow_r=(-1.0, 0.1, 0.0),
+                  veil_b=(22, 0, 0), veil_l=(8, -34, 0), veil_r=(8, 34, 0))
+    slam_hit = P(stance, hips=(0, 0.14, -0.46), spine=(-30, 0, 0), chest=(-18, 0, 0), head=(36, 0, 0),
+                 foot_l=(0.30, 0.34, 0.085), foot_r=(-0.30, -0.30, 0.085),
+                 hand_l=(-0.07, 0.40, -0.40), hand_r=(0.07, 0.40, -0.40),
+                 veil_b=(-58, 0, 0), veil_l=(-42, -40, 0), veil_r=(-42, 40, 0))
+
+    roar_coil = P(stance, hips=(0, 0, -0.30), spine=(-24, 0, 0), chest=(-14, 0, 0), head=(-8, 0, 0),
+                  hand_l=(-0.10, 0.26, -0.16), hand_r=(0.10, 0.26, -0.16), veil_b=(-6, 0, 0))
+    roar_burst = P(cast, hips=(0, -0.02, -0.14), spine=(12, 0, 0), chest=(18, 0, 0), neck=(10, 0, 0),
+                   head=(22, 0, 0), halo=(-20, 0, 25),
+                   hand_l=(0.42, 0.04, -0.28), elbow_l=(0.6, -1.0, 0.0),
+                   hand_r=(-0.42, 0.04, -0.28), elbow_r=(-0.6, -1.0, 0.0),
+                   veil_b=(-50, 0, 0), veil_l=(-30, -58, 0), veil_r=(-30, 58, 0))
+
     deflect_l = [(0, box_guard), (2, parry_load), (4, parry_mid), (6, parry_wide), (8, parry_wide), (12, box_guard)]
     return {
         "idle": [(0, idle), (12, breathe), (24, idle)],
@@ -1123,6 +1169,14 @@ def clip_table():
                        (14, hook_hit), (18, box_guard)],
         "uppercut_launch": [(0, box_guard), (4, upper_load), (6, upper_load), (8, upper_hit), (12, upper_peak), (16, box_guard)],
         "hit_recoil": [(0, box_guard), (2, recoil), (4, recoil), (8, settle), (12, box_guard)],
+        "run_stride": [(0, contact_l), (4, passing_l), (8, contact_r), (12, passing_r), (16, contact_l)],
+        "dash_lunge": [(0, dash_load), (3, dash_out), (8, dash_out), (10, stance)],
+        "ko_collapse": [(0, recoil), (5, recoil), (11, ko_knees), (18, ko_flat), (24, ko_flat)],
+        # Frame counts below match Gate 3b's signature lengths at 24 fps (+-0.02 s).
+        "feint_snap": [(0, stance), (3, side_wind), (5, side_mid), (6, guard), (9, stance)],
+        "cleave_arc": [(0, stance), (5, down_wind), (7, side_wind), (9, side_mid), (11, side_end), (15, stance)],
+        "air_slam": [(0, stance), (4, slam_coil), (6, slam_coil), (8, slam_hit), (11, slam_hit), (13, stance)],
+        "awaken_roar": [(0, stance), (4, roar_coil), (8, roar_burst), (13, roar_burst), (16, stance)],
     }
 
 
@@ -1221,7 +1275,9 @@ def verify_glb(path, clips):
         assert key_name in keys, "missing shape key " + key_name
 
     anims = {a["name"]: a for a in gltf.get("animations", [])}
-    assert len(clips) == 15, f"expected 15 authored clips, got {len(clips)}"
+    assert len(clips) == 22, f"expected 22 authored clips, got {len(clips)}"
+    assert len(bones) == 22, f"expected 22 bones, got {len(bones)}"
+    assert len(slots) == 7, f"expected 7 Slot_ meshes, got {slots}"
     for clip in clips:
         assert clip in anims, f"missing clip {clip} (have {sorted(anims)})"
         assert anims[clip]["channels"] and anims[clip]["samplers"], "empty clip " + clip

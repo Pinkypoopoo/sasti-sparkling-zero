@@ -50,6 +50,25 @@ const TUNING_SPEC: Dictionary = {
 	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
 	# V10 Wave 4 (Tab 8): input buffer window. Contract data/wave4_contract.md §7.
 	"buffer_window_ms":           [60.0, 200.0, 5.0, "Input Buffer Window (ms)"],
+	# Block 2A: Void Wanderer body morphs (shape keys on the demo fighter).
+	"morph_shoulder_width":  [0.0, 1.0, 0.05, "Morph: Shoulder Width"],
+	"morph_torso_build":     [0.0, 1.0, 0.05, "Morph: Torso Build"],
+	"morph_jaw_sharpness":   [0.0, 1.0, 0.05, "Morph: Jaw Sharpness"],
+	"morph_chest_depth":     [0.0, 1.0, 0.05, "Morph: Chest Depth"],
+	"morph_limb_bulk":       [0.0, 1.0, 0.05, "Morph: Limb Bulk"],
+	"morph_collar_flare":    [0.0, 1.0, 0.05, "Morph: Collar Flare"],
+	# Block 2A: vertex body denting.
+	"dent_light_depth":      [0.0,  0.2,  0.005, "Dent Depth: Light (m)"],
+	"dent_heavy_depth":      [0.0,  0.35, 0.005, "Dent Depth: Heavy (m)"],
+	"dent_radius":           [0.1,  0.8,  0.01,  "Dent Radius (m)"],
+	"dent_rebound_ms":       [60.0, 600.0, 10.0, "Dent Rebound (ms)"],
+	# Block 2A: dual-thumb power cast.
+	"dual_cast_hold_ms":     [80.0, 600.0, 10.0, "Power Cast Hold (ms)"],
+	"dual_cast_charge_rate": [0.2,  3.0,  0.05,  "Power Cast Charge /s"],
+	"dual_cast_ik_spread_m": [0.15, 0.8,  0.01,  "Power Cast Hand Spread (m)"],
+	"dual_cast_tremor_amp":  [0.0,  0.06, 0.002, "Power Cast Tremor (m)"],
+	# Block 2A: deflection parry.
+	"deflect_riposte_mult":  [0.5,  3.0,  0.05,  "Deflect Riposte x"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -97,6 +116,10 @@ const TUNING_BOOLS: Dictionary = {
 	# V10 Wave 4 (Tab 8): device feedback + colour grading switches.
 	"haptics_enabled":           "Haptics (Vibration Feedback)",
 	"lut_grading_enabled":       "LUT Colour Grading",
+	# Block 2A: Void Wanderer loadout.
+	"use_demo_fighter":          "Play as Void Wanderer",
+	"demo_maskless_head":        "Void Wanderer: Maskless Head",
+	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -139,6 +162,14 @@ const TUNING_DEFAULTS: Dictionary = {
 	# V10 Wave 4 (Tab 8) defaults
 	"haptics_enabled": true, "lut_grading_enabled": true,
 	"buffer_window_ms": 130.0,
+	# Block 2A
+	"use_demo_fighter": true, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
+	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
+	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,
+	"dent_light_depth": 0.055, "dent_heavy_depth": 0.14, "dent_radius": 0.35, "dent_rebound_ms": 180.0,
+	"dual_cast_hold_ms": 180.0, "dual_cast_charge_rate": 0.85,
+	"dual_cast_ik_spread_m": 0.42, "dual_cast_tremor_amp": 0.018,
+	"deflect_riposte_mult": 1.35,
 }
 
 # =============================================================================
@@ -416,17 +447,53 @@ var spell_slots: Dictionary = {
 
 var placed_blocks: Array = []
 
+# =============================================================================
+#  Crash-safe profile IO
+#  A phone can kill the app mid-write, so the profile is never opened for write
+#  directly: new bytes go to .tmp, the last good file is copied to .bak, and one
+#  rename swaps the .tmp in. Readers try the file, then .bak, then defaults.
+# =============================================================================
+static func read_json_dict(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()
+	# JSON.new().parse() reports a bad file by return code; parse_string() logs an
+	# engine ERROR, which would turn a recoverable torn write into a gate failure.
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return null
+	return json.data
+
+static func read_profile(path: String = SAVE_PATH) -> Variant:
+	var doc: Variant = read_json_dict(path)
+	if doc == null:
+		doc = read_json_dict(path + ".bak")
+	return doc
+
+static func write_profile_atomic(payload: Dictionary, path: String = SAVE_PATH) -> bool:
+	var tmp_path := path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(payload, "\t"))
+	f.flush()
+	var write_err := f.get_error()
+	f.close()
+	if write_err != OK:
+		DirAccess.remove_absolute(tmp_path)
+		return false
+	# Only a file that still parses may replace the backup.
+	if read_json_dict(path) != null:
+		DirAccess.copy_absolute(path, path + ".bak")
+	return DirAccess.rename_absolute(tmp_path, path) == OK
+
 func save_to_disk(player: Node, combat: Node = null) -> void:
 	ensure_tuning()
 	# Read the old file first: world_story.gd writes its own "story_state" section
 	# into the same profile, and a blind overwrite would delete every saved choice.
 	var payload: Dictionary = {}
-	if FileAccess.file_exists(SAVE_PATH):
-		var old_f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-		if old_f:
-			var old = JSON.parse_string(old_f.get_as_text())
-			if typeof(old) == TYPE_DICTIONARY:
-				payload = (old as Dictionary).duplicate(true)
+	var old: Variant = read_profile()
+	if old != null:
+		payload = (old as Dictionary).duplicate(true)
 	payload["profiles"] = profiles
 	payload["move_slots"] = move_slots
 	payload["spell_slots"] = spell_slots
@@ -446,16 +513,11 @@ func save_to_disk(player: Node, combat: Node = null) -> void:
 			"afterimage_enabled", "char_height", "char_width", "weapon_scale", "jiggle_stiffness", "jiggle_damping", "jiggle_gravity", "slot_head", "slot_veil", "slot_upper", "slot_lower", "slot_weapon", "eye_shape", "eye_hue", "eye_pupil_scale", "eye_glow_strength", "ragdoll_bouncy"
 		]:
 			payload["player_tunables"][prop] = player.get(prop)
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(payload, "\t"))
+	write_profile_atomic(payload)
 
 func load_from_disk(player: Node, combat: Node = null) -> void:
-	if not FileAccess.file_exists(SAVE_PATH): return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if not f: return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY: return
+	var parsed: Variant = read_profile()
+	if parsed == null: return
 	var doc: Dictionary = parsed
 	# Every branch below is type-checked. A hand-edited or pre-V3 profile must
 	# degrade to defaults, never abort _ready() with a key/type error.

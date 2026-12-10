@@ -2563,6 +2563,8 @@ func _run() -> void:
 	check(combat.resolve_rival_model_path(1) == "res://models/boss_oni.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(1)), "39e. stage 2 resolves the existing oni GLB")
 	check(combat.resolve_rival_model_path(2) == "res://models/boss_apex.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(2)), "39e. stage 3 resolves the existing apex GLB")
 
+	_run_block_2a()
+
 	# Leave no Wave 1 state behind.
 	player.state = PlayerController.MoveState.GROUND
 	player.velocity = Vector3.ZERO
@@ -2581,6 +2583,185 @@ func _run() -> void:
 	player.apply_quality_tier()
 	player.data_store.save_to_disk(player, combat)
 	combat.reset_duel()
+
+# --- 40. Block 2A: Void Wanderer, impact dent, power cast, deflection parry ----
+func _t40_meshes(n: Node, out: Dictionary) -> void:
+	if n is MeshInstance3D:
+		out[str(n.name)] = n
+	for c in n.get_children():
+		_t40_meshes(c, out)
+
+func _t40_touch(index: int, pos: Vector2, pressed: bool, canceled: bool = false) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = index
+	ev.position = pos
+	ev.pressed = pressed
+	ev.canceled = canceled
+	combat._input(ev)
+
+func _t40_stage_duel() -> Node3D:
+	combat.reset_duel()
+	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG
+	var rival: Node3D = combat.primary_rival()
+	player.global_position = rival.global_position + Vector3(0.0, 0.0, 3.0)
+	player.velocity = Vector3.ZERO
+	player.state = PlayerController.MoveState.GROUND
+	player.hp = player.max_hp
+	player.hitstun_timer = 0.0
+	player.hitstop_timer = 0.0
+	player.sway_timer = 0.0
+	return rival
+
+func _run_block_2a() -> void:
+	var dt: float = 1.0 / 60.0
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+
+	# 40a. Loading, palette, exclusive slots, morphs, clip parity.
+	player.swap_custom_model("res://models/hero.glb")
+	check(player.is_demo_fighter_active() and player.active_model_path == "res://models/demo_fighter.glb", "40a. use_demo_fighter serves demo_fighter.glb for a hero request")
+	check(player.CEL_ALBEDO.has("obsidianindigo") and player.CEL_ALBEDO.has("animefaceskin"), "40a. ObsidianIndigo + AnimeFaceSkin have cel colours")
+	var gate_lengths: Dictionary = {"feint_snap": 0.36, "cleave_arc": 0.64, "air_slam": 0.56, "awaken_roar": 0.68}
+	var missing: Array[String] = []
+	for clip in ["idle", "slash_up", "slash_down", "slash_side", "guard_sway", "run_stride", "dash_lunge", "hit_recoil", "ko_collapse", "feint_snap", "cleave_arc", "air_slam", "awaken_roar", "jab_l", "cross_r", "hook_heavy", "uppercut_launch", "parry_deflect_left", "parry_deflect_right", "parry_riposte", "dual_cast_charge", "dual_cast_release"]:
+		if not player.active_anim_player.has_animation(clip):
+			missing.append(clip)
+		elif gate_lengths.has(clip) and absf(player.active_anim_player.get_animation(clip).length - float(gate_lengths[clip])) > 0.02:
+			missing.append(clip + " (length)")
+	check(missing.is_empty(), "40a. all 22 demo clips present at Gate 3b lengths %s" % str(missing))
+	var parts: Dictionary = {}
+	_t40_meshes(player.custom_model_root, parts)
+	var head_a: MeshInstance3D = parts.get("Slot_HeadMask_HERO")
+	var head_b: MeshInstance3D = parts.get("Slot_HeadMask_MASKLESS")
+	var fist: MeshInstance3D = parts.get("Slot_Weapon_GAUNTLET")
+	var blade: MeshInstance3D = parts.get("Slot_Weapon_HERO")
+	check(head_a != null and head_b != null and fist != null and blade != null, "40a. both heads and both weapons ship in the GLB")
+	check(head_a.visible and not head_b.visible and fist.visible and not blade.visible, "40a. default loadout is masked + gauntlets")
+	player.data_store.tuning["demo_maskless_head"] = true
+	player.data_store.tuning["demo_unarmed_gauntlets"] = false
+	player._sync_demo_fighter()
+	check(head_b.visible and not head_a.visible and blade.visible and not fist.visible, "40a. head and weapon slots swap live and stay exclusive")
+	check(player.face_sdf_active, "40a. the maskless head turns the SDF face path on")
+	player.data_store.tuning["demo_maskless_head"] = false
+	player.data_store.tuning["demo_unarmed_gauntlets"] = true
+	for morph in player.DEMO_MORPHS:
+		player.data_store.tuning[morph] = 0.75
+	player._sync_demo_fighter()
+	var wired: int = 0
+	for morph in player.DEMO_MORPHS:
+		for mi in parts.values():
+			var idx: int = (mi as MeshInstance3D).find_blend_shape_by_name(morph)
+			if idx >= 0 and is_equal_approx((mi as MeshInstance3D).get_blend_shape_value(idx), 0.75):
+				wired += 1
+				break
+	check(wired == 6, "40a. all 6 morph sliders drive their shape keys (%d)" % wired)
+	var torso: MeshInstance3D = parts.get("Slot_UpperGarb_HERO")
+	check(torso != null and torso.get_surface_override_material(0) is ShaderMaterial, "40a. cel overrides reach the meshes under the GLB root")
+	for morph in player.DEMO_MORPHS:
+		player.data_store.tuning[morph] = 0.0
+	player.data_store.tuning["use_demo_fighter"] = false
+	player._sync_demo_fighter()
+	check(player.active_model_path == "res://models/hero.glb", "40a. toggling use_demo_fighter off restores hero.glb")
+	player.data_store.tuning["use_demo_fighter"] = true
+	player._sync_demo_fighter()
+	check(player.is_demo_fighter_active(), "40a. ... and back on restores the Void Wanderer")
+
+	# 40b. Dent: non-zero on impact, damped back to exactly zero.
+	player._dents.clear()
+	player.apply_impact_dent(player.get_impact_point(), Vector3.BACK, true)
+	check(is_equal_approx(player.get_dent_amplitude(), 0.14), "40b. a heavy impact starts at dent_heavy_depth")
+	player._tick_dents(0.05)
+	check(absf(player.get_dent_amplitude()) > 0.0 and absf(player.get_dent_amplitude()) < 0.14, "40b. the dent is rebounding mid-window")
+	player._tick_dents(0.14)
+	check(player.get_dent_amplitude() == 0.0 and player._dents.is_empty(), "40b. it settles to 0.0 after dent_rebound_ms")
+	var rival: Node3D = _t40_stage_duel()
+	var rival_model: Node3D = rival.get_node_or_null("BossVeilModel") as Node3D
+	combat.apply_damage(rival, 40.0, 0.0, Vector3.ZERO)
+	check(rival_model != null and is_equal_approx(player.get_dent_amplitude(rival_model), 0.055), "40b. a light melee hit dents the rival at dent_light_depth")
+	player._tick_dents(0.2)
+	check(player.get_dent_amplitude(rival_model) == 0.0, "40b. the rival dent rebounds too")
+
+	# 40c. Dual-thumb power cast through the real touch path.
+	_t40_stage_duel()
+	player._dents.clear()
+	combat._update_dot_positions()
+	_t40_touch(10, combat.left_dot_pos, true)
+	_t40_touch(11, combat.right_dot_pos, true)
+	combat._tick_dual_cast(0.1)
+	check(not combat.is_spell_weaving(), "40c. no charge before dual_cast_hold_ms")
+	player.state = PlayerController.MoveState.GROUND
+	combat._tick_dual_cast(0.1)
+	check(combat.spell_weave_state == combat.SPELL_WEAVE_CHARGE, "40c. holding both thumbs enters SPELL_WEAVE_CHARGE")
+	for i in range(30):
+		combat._tick_dual_cast(dt)
+		player._tick_cast_ik(dt)
+	check(player.get_cast_ik_influence() > 0.9 and combat.cast_charge > 0.3, "40c. TwoBoneIK3D influence ramps up while charging")
+	var close_sep: float = player.get_cast_hand_separation()
+	var drag := InputEventScreenDrag.new()
+	drag.index = 11
+	drag.position = combat.right_dot_pos + Vector2(400.0, 0.0)
+	combat._input(drag)
+	combat._tick_dual_cast(dt)
+	check(combat.cast_thumb_spread > combat.INK_NOVA_SPREAD and player.get_cast_hand_separation() > close_sep, "40c. spreading the thumbs spreads the hands")
+	_t40_touch(11, drag.position, false)
+	check(not combat.is_spell_weaving() and combat.last_combat_action == "INK NOVA!!", "40c. releasing wide fires Ink Nova")
+	_t40_touch(10, combat.left_dot_pos, false)
+	for i in range(30):
+		player._tick_cast_ik(dt)
+	check(player.get_cast_ik_influence() == 0.0 and not player.cast_ik.active, "40c. IK releases back to 0 and switches off")
+	_t40_stage_duel()
+	_t40_touch(12, combat.left_dot_pos, true)
+	_t40_touch(13, combat.right_dot_pos, true)
+	player.state = PlayerController.MoveState.GROUND
+	for i in range(40):
+		combat._tick_dual_cast(dt)
+	_t40_touch(12, combat.left_dot_pos, false)
+	check(combat.last_combat_action == "INK LANCE!!", "40c. releasing with thumbs close fires Ink Lance")
+	_t40_touch(13, combat.right_dot_pos, false)
+	_t40_stage_duel()
+	_t40_touch(14, combat.left_dot_pos, true)
+	_t40_touch(15, combat.right_dot_pos, true)
+	player.state = PlayerController.MoveState.GROUND
+	for i in range(20):
+		combat._tick_dual_cast(dt)
+	_t40_touch(15, combat.right_dot_pos, false, true)
+	check(not combat.is_spell_weaving() and combat.right_touch_id == -1 and combat.left_weave_touch_id == -1, "40c. a cancelled touch leaves nothing stuck")
+	for p in combat.projectiles:
+		p["timer"] = 0.0
+		(p["mesh"] as MeshInstance3D).visible = false
+
+	# 40d. Light and heavy strikes both deflect, then riposte.
+	for kind in [combat.BOSS_TELEGRAPH_PARRIABLE, combat.BOSS_TELEGRAPH_UNBLOCKABLE]:
+		rival = _t40_stage_duel()
+		var rs: Dictionary = combat.target_stats[rival]
+		rs["telegraph_kind"] = kind
+		rs["ai_state"] = combat.AIState.STRIKE_ACTIVE
+		combat.parry_window_timer = 0.2
+		combat._resolve_enemy_strike_on_player(rival, rs)
+		check(is_equal_approx(player.hp, player.max_hp) and int(rs["ai_state"]) == combat.AIState.STAGGERED, "40d. a timed parry deflects a %s strike and staggers the attacker" % kind)
+		check(str(player.current_anim_clip).begins_with("parry_deflect_"), "40d. ... with a directional deflect clip")
+		var rival_hp: float = float(rs["hp"])
+		player.hitstop_timer = 0.0
+		combat._tick_riposte(combat.RIPOSTE_DELAY + 0.01)
+		var expected: float = combat.RIPOSTE_BASE_DAMAGE * player.physical_strength * 1.35
+		check(float(rs["hp"]) <= rival_hp - expected + 0.01 and player.current_anim_clip == "parry_riposte", "40d. ... and the riposte lands scaled by deflect_riposte_mult")
+		check(is_equal_approx(Engine.time_scale, 1.0), "40d. ... leaving Engine.time_scale at 1.0")
+
+	# 40e. A torn profile write falls back to the .bak copy.
+	var path: String = "user://t40_profile.json"
+	CombatData.write_profile_atomic({"gen": 1}, path)
+	CombatData.write_profile_atomic({"gen": 2}, path)
+	var torn := FileAccess.open(path, FileAccess.WRITE)
+	torn.store_string("{\"gen\": ")
+	torn.close()
+	var recovered: Variant = CombatData.read_profile(path)
+	check(recovered != null and int((recovered as Dictionary)["gen"]) == 1, "40e. a corrupt profile recovers from .bak")
+	for suffix in ["", ".bak"]:
+		DirAccess.remove_absolute(path + suffix)
+
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.reset_duel()
+	player.data_store.reset_tuning()
 
 func _finish() -> void:
 	Engine.time_scale = 1.0

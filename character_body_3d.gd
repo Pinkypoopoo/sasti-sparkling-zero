@@ -284,6 +284,7 @@ func _ready() -> void:
 	# every saved tunable, because apply_race_by_name() overwrote them.
 	apply_race_by_name(active_race_name)
 	data_store.load_from_disk(self, combat)
+	_sync_demo_fighter()
 	if not data_store.placed_blocks.is_empty():
 		dash_vfx.load_serialized_blocks(data_store.placed_blocks)
 	apply_character_proportions()
@@ -335,9 +336,23 @@ uniform vec3 head_right = vec3(1.0, 0.0, 0.0);
 varying vec4 v_col;
 varying vec2 v_uv;
 
+// Block 2A impact dent. Declared identically in the cel and outline shaders so
+// both passes read the same per-instance slots and the ink shell dents with the body.
+instance uniform vec4 hit_local_pos_rad : instance_index(0);
+instance uniform vec4 hit_local_dir_amp : instance_index(1);
+instance uniform vec4 hit_rim_params : instance_index(2);
+
 void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
+	if (hit_local_dir_amp.w != 0.0) {
+		float rad = max(hit_local_pos_rad.w, 0.001);
+		float dist = distance(VERTEX, hit_local_pos_rad.xyz);
+		float push = 1.0 - smoothstep(0.0, rad, dist);
+		float rim_ring = smoothstep(rad * 0.55, rad, dist) * (1.0 - smoothstep(rad, rad * max(hit_rim_params.y, 1.01), dist));
+		VERTEX += hit_local_dir_amp.xyz * hit_local_dir_amp.w * push;
+		VERTEX += normalize(NORMAL) * rim_ring * hit_local_dir_amp.w * hit_rim_params.x;
+	}
 }
 
 void fragment() {
@@ -395,7 +410,20 @@ render_mode cull_front, unshaded;
 uniform float width = 0.024;
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 uniform float vcol_weight : hint_range(0.0, 1.0) = 0.0;
+// Block 2A impact dent. Declared identically in the cel and outline shaders so
+// both passes read the same per-instance slots and the ink shell dents with the body.
+instance uniform vec4 hit_local_pos_rad : instance_index(0);
+instance uniform vec4 hit_local_dir_amp : instance_index(1);
+instance uniform vec4 hit_rim_params : instance_index(2);
 void vertex() {
+	if (hit_local_dir_amp.w != 0.0) {
+		float rad = max(hit_local_pos_rad.w, 0.001);
+		float dist = distance(VERTEX, hit_local_pos_rad.xyz);
+		float push = 1.0 - smoothstep(0.0, rad, dist);
+		float rim_ring = smoothstep(rad * 0.55, rad, dist) * (1.0 - smoothstep(rad, rad * max(hit_rim_params.y, 1.01), dist));
+		VERTEX += hit_local_dir_amp.xyz * hit_local_dir_amp.w * push;
+		VERTEX += normalize(NORMAL) * rim_ring * hit_local_dir_amp.w * hit_rim_params.x;
+	}
 	float g = mix(1.0, COLOR.g, clamp(vcol_weight, 0.0, 1.0));
 	float d = clamp(length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) * 0.18, 0.55, 1.65);
 	VERTEX += NORMAL * width * g * mix(1.0, d, clamp(dist_falloff, 0.0, 1.0));
@@ -519,6 +547,11 @@ func _push_head_basis() -> void:
 	if right.distance_squared_to(_head_right_applied) > 0.000001:
 		_head_right_applied = right
 		anime_mat.set_shader_parameter("head_right", right)
+	# The Void Wanderer's skin is its own cel copy, so it needs the same basis.
+	var skin = _cel_mat_cache.get("animefaceskin", null)
+	if skin != null:
+		(skin as ShaderMaterial).set_shader_parameter("head_forward", fwd)
+		(skin as ShaderMaterial).set_shader_parameter("head_right", right)
 
 # Applies the selected quality tier to the live viewport, sun, fog, outline
 # material, afterimages and debris budget. Called on boot and whenever tab 8
@@ -860,11 +893,23 @@ func apply_modular_clothing_slots(root_node: Node = null) -> void:
 		"Slot_LowerSkirt_": slot_lower,
 		"Slot_Weapon_": slot_weapon
 	}
+	var demo: bool = target_root == custom_model_root and is_demo_fighter_active()
+	var maskless: bool = demo and tune_bool("demo_maskless_head", false)
+	if demo:
+		# The demo rig owns its own style names; profile slot strings do not apply.
+		slot_map = {
+			"Slot_HeadMask_": "MASKLESS" if maskless else "HERO",
+			"Slot_VeilCloak_": "HERO",
+			"Slot_UpperGarb_": "HERO",
+			"Slot_LowerSkirt_": "HERO",
+			"Slot_Weapon_": "GAUNTLET" if tune_bool("demo_unarmed_gauntlets", true) else "HERO",
+		}
 	_set_slot_visibility_recursive(target_root, slot_map)
 	# A head-slot change can switch a character onto (or off) the SDF face path.
-	face_sdf_active = slot_head == "ANIME_FACE"
+	face_sdf_active = maskless if demo else slot_head == "ANIME_FACE"
 	if anime_mat:
 		anime_mat.set_shader_parameter("face_sdf_enabled", 1.0 if face_sdf_active else 0.0)
+		_sync_cel_materials()
 
 func _set_slot_visibility_recursive(n: Node, slot_map: Dictionary) -> void:
 	if n is MeshInstance3D:
@@ -1265,6 +1310,8 @@ func apply_race_by_name(r_name: String) -> void:
 
 func swap_custom_model(path: String) -> bool:
 	if path.is_empty(): return false
+	var requested := path
+	path = _resolve_model_path(path)
 	var new_node: Node3D = null
 	if ResourceLoader.exists(path):
 		var res = ResourceLoader.load(path)
@@ -1278,9 +1325,13 @@ func swap_custom_model(path: String) -> bool:
 	if custom_model_root and is_instance_valid(custom_model_root):
 		custom_model_root.queue_free()
 	custom_model_root = new_node
+	requested_model_path = requested
+	active_model_path = path
 	# Overrides BEFORE the model enters the tree: a GLB surface with no material makes
 	# the renderer log "Parameter material is null" for a frame otherwise.
 	_apply_seinen_shader_to_glb(custom_model_root)
+	if is_demo_fighter_active():
+		_apply_demo_eyes(custom_model_root)
 	visual_root.add_child(custom_model_root)
 	custom_model_root.rotation.y = deg_to_rad(model_rot_offset)
 	if body_mesh: body_mesh.visible = false
@@ -1291,8 +1342,10 @@ func swap_custom_model(path: String) -> bool:
 	active_skeleton = _find_skeleton(custom_model_root)
 	_attach_hitbox_to_skeleton(active_skeleton)
 	_setup_physical_ragdoll(active_skeleton)
+	_setup_cast_ik(active_skeleton)
 	_slots_dirty = true
 	apply_character_proportions()
+	_apply_demo_loadout()
 	update_eye_shader()
 	play_character_anim("idle")
 	return true
@@ -1306,6 +1359,9 @@ const CEL_ALBEDO: Dictionary = {
 	"porcelainlily": Color(0.88, 0.86, 0.82),
 	"gildedfiligree": Color(0.84, 0.67, 0.24),
 	"cathedralveil": Color(0.80, 0.78, 0.73),
+	# Void Wanderer: deep glossy void blue-black + clean Dark Seinen pale skin.
+	"obsidianindigo": Color(0.030, 0.026, 0.085),
+	"animefaceskin": Color(0.86, 0.74, 0.68),
 }
 var _cel_mat_cache: Dictionary = {}
 
@@ -1323,6 +1379,8 @@ func _cel_material_for(mat_name: String) -> ShaderMaterial:
 func _sync_cel_materials() -> void:
 	if not anime_mat:
 		return
+	for accent in _accent_mats.values():
+		(accent as ShaderMaterial).next_pass = anime_mat.next_pass
 	for k in _cel_mat_cache.keys():
 		var m = _cel_mat_cache[k]
 		if not (m is ShaderMaterial) or not is_instance_valid(m):
@@ -1347,10 +1405,7 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 				elif "CrimsonEye" in mname:
 					mi.set_surface_override_material(s_idx, eye_mat)
 				elif "GildedFiligree" in mname:
-					var gmat := anime_mat.duplicate() as ShaderMaterial
-					gmat.set_shader_parameter("albedo", Color(0.95, 0.74, 0.22, 1.0))
-					gmat.set_shader_parameter("rim_color", Color(1.0, 0.92, 0.55, 1.0))
-					mi.set_surface_override_material(s_idx, gmat)
+					mi.set_surface_override_material(s_idx, _accent_material_for("gilded", Color(0.95, 0.74, 0.22, 1.0), Color(1.0, 0.92, 0.55, 1.0)))
 				elif "CathedralVeil" in mname:
 					var veil_mat := StandardMaterial3D.new()
 					veil_mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
@@ -1358,10 +1413,7 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 					veil_mat.albedo_color = Color(0.96, 0.93, 0.86, 0.78)
 					mi.set_surface_override_material(s_idx, veil_mat)
 				elif "PorcelainLily" in mname or "AshVestment" in mname:
-					var wmat := anime_mat.duplicate() as ShaderMaterial
-					wmat.set_shader_parameter("albedo", Color(0.95, 0.92, 0.86, 1.0))
-					wmat.set_shader_parameter("rim_color", Color(1.0, 0.85, 0.45, 1.0))
-					mi.set_surface_override_material(s_idx, wmat)
+					mi.set_surface_override_material(s_idx, _accent_material_for("ash", Color(0.95, 0.92, 0.86, 1.0), Color(1.0, 0.85, 0.45, 1.0)))
 				else:
 					if "starlightcore" in mname.to_lower():
 						# Brave's new Cosmic Halo Hero face flare: an unshaded blazing
@@ -1377,8 +1429,8 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 						mi.set_surface_override_material(s_idx, shim)
 					else:
 						mi.set_surface_override_material(s_idx, _cel_material_for(mname))
-		for c in n.get_children():
-			_apply_seinen_shader_to_glb(c)
+	for c in n.get_children():
+		_apply_seinen_shader_to_glb(c)
 	_sync_cel_materials()
 
 func play_character_anim(anim_name: String) -> void:
@@ -2017,6 +2069,11 @@ func get_anim_step_mode_active() -> bool:
 	return active_anim_player != null and active_anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 
 func _physics_process(delta: float) -> void:
+	# Block 2A: loadout toggles are live, and dent rebound / cast IK keep ticking
+	# through hitstop so an impact never freezes half-dented.
+	_sync_demo_fighter()
+	_tick_dents(delta)
+	_tick_cast_ik(delta)
 	# Live tier switching: the Tab 8 slider re-applies on the next physics tick.
 	if data_store and int(round(data_store.tuning_get("quality_tier", 2.0))) != _applied_tier:
 		apply_quality_tier()
@@ -2232,3 +2289,313 @@ func _water_focus_pos() -> Vector3:
 		if is_instance_valid(first):
 			return (first as Node3D).global_position
 	return Vector3(9999.0, 0.0, 9999.0)
+
+# =============================================================================
+#  BLOCK 2A: VOID WANDERER LOADOUT
+#  Any request for hero.glb is served by demo_fighter.glb while use_demo_fighter
+#  is on. Boss and custom GLB paths pass through untouched.
+# =============================================================================
+const HERO_MODEL_PATH: String = "res://models/hero.glb"
+const DEMO_MODEL_PATH: String = "res://models/demo_fighter.glb"
+const DEMO_MORPHS: Array[String] = ["morph_shoulder_width", "morph_torso_build", "morph_jaw_sharpness", "morph_chest_depth", "morph_limb_bulk", "morph_collar_flare"]
+var requested_model_path: String = ""
+var active_model_path: String = ""
+var _demo_signature: Array = []
+var _accent_mats: Dictionary = {}
+
+func _accent_material_for(key: String, albedo: Color, rim: Color) -> ShaderMaterial:
+	if not _accent_mats.has(key):
+		var m := anime_mat.duplicate() as ShaderMaterial
+		m.set_shader_parameter("albedo", albedo)
+		m.set_shader_parameter("rim_color", rim)
+		_accent_mats[key] = m
+	return _accent_mats[key] as ShaderMaterial
+
+func _resolve_model_path(path: String) -> String:
+	if path == HERO_MODEL_PATH and tune_bool("use_demo_fighter", true) and ResourceLoader.exists(DEMO_MODEL_PATH):
+		return DEMO_MODEL_PATH
+	return path
+
+func is_demo_fighter_active() -> bool:
+	return active_model_path == DEMO_MODEL_PATH
+
+func _sync_demo_fighter() -> void:
+	if data_store == null or custom_model_root == null:
+		return
+	var sig: Array = [tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	for morph in DEMO_MORPHS:
+		sig.append(data_store.tuning_get(morph, 0.0))
+	if sig == _demo_signature:
+		return
+	_demo_signature = sig
+	if _resolve_model_path(requested_model_path) != active_model_path:
+		swap_custom_model(requested_model_path)
+		return
+	_apply_demo_loadout()
+
+func _apply_demo_loadout() -> void:
+	if data_store == null or not is_demo_fighter_active():
+		return
+	apply_modular_clothing_slots()
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(custom_model_root, meshes)
+	for mi in meshes:
+		for morph in DEMO_MORPHS:
+			var idx: int = mi.find_blend_shape_by_name(morph)
+			if idx >= 0:
+				mi.set_blend_shape_value(idx, clampf(data_store.tuning_get(morph, 0.0), 0.0, 1.0))
+
+# The demo mask's eye quads carry no UVs, so the procedural iris shader would
+# sample one corner and render them black. A flat glow keeps them lit.
+func _apply_demo_eyes(root_node: Node) -> void:
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color.from_hsv(eye_hue, 0.88, 1.0)
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(root_node, meshes)
+	for mi in meshes:
+		for s_idx in range(mi.mesh.get_surface_count() if mi.mesh else 0):
+			var smat := mi.mesh.surface_get_material(s_idx)
+			if smat and "CrimsonEye" in smat.resource_name:
+				mi.set_surface_override_material(s_idx, glow)
+
+func _collect_mesh_instances(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n is MeshInstance3D:
+		out.append(n as MeshInstance3D)
+	for c in n.get_children():
+		_collect_mesh_instances(c, out)
+
+# =============================================================================
+#  BLOCK 2A: SPATIAL VERTEX DENT + BONE RECOIL
+#  Three instance uniforms per mesh, a damped spring decayed on the physics tick,
+#  and one additive chest rotation. No extra draw calls, no physics bodies.
+#  Rivals are plain Node3Ds, so target_root lets this drive their meshes too.
+# =============================================================================
+const DENT_RIM_BULGE: float = 0.22
+const DENT_RIM_REACH: float = 1.45
+const DENT_RECOIL_RAD_PER_M: float = 1.8
+
+class DentRecoilModifier extends SkeletonModifier3D:
+	var bone_idx: int = -1
+	var axis: Vector3 = Vector3.RIGHT
+	var angle: float = 0.0
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		var skel := get_skeleton()
+		if skel == null or bone_idx < 0:
+			return
+		skel.set_bone_pose_rotation(bone_idx, Quaternion(axis, angle) * skel.get_bone_pose_rotation(bone_idx))
+
+var _dents: Dictionary = {}
+
+func get_impact_point(target_root: Node3D = null) -> Vector3:
+	var root_node: Node3D = target_root if target_root != null else custom_model_root
+	if root_node == null or not is_instance_valid(root_node):
+		return global_position + Vector3(0.0, 1.3, 0.0)
+	var skel := _find_skeleton(root_node)
+	if skel != null:
+		var chest: int = skel.find_bone("Chest")
+		if chest >= 0:
+			return skel.global_transform * skel.get_bone_global_pose(chest).origin + Vector3(0.0, 0.08, 0.0)
+	return root_node.global_position + Vector3(0.0, 1.3, 0.0)
+
+func apply_impact_dent(world_hit_pos: Vector3, world_impulse_dir: Vector3, is_heavy: bool, target_root: Node3D = null) -> void:
+	var root_node: Node3D = target_root if target_root != null else custom_model_root
+	if data_store == null or root_node == null or not is_instance_valid(root_node) or not root_node.is_inside_tree():
+		return
+	var depth: float = data_store.tuning_get("dent_heavy_depth" if is_heavy else "dent_light_depth", 0.055)
+	if depth <= 0.0:
+		return
+	var radius: float = data_store.tuning_get("dent_radius", 0.35)
+	var dir: Vector3 = world_impulse_dir.normalized() if world_impulse_dir.length_squared() > 0.0001 else Vector3.BACK
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(root_node, meshes)
+	var hits: Array = []
+	for mi in meshes:
+		var xf: Transform3D = mi.global_transform
+		var unit: float = maxf(0.001, xf.basis.get_scale().x)
+		var local_pos: Vector3 = xf.affine_inverse() * world_hit_pos
+		var local_dir: Vector3 = (xf.basis.inverse() * dir).normalized()
+		mi.set_instance_shader_parameter("hit_local_pos_rad", Vector4(local_pos.x, local_pos.y, local_pos.z, radius / unit))
+		mi.set_instance_shader_parameter("hit_rim_params", Vector4(DENT_RIM_BULGE, DENT_RIM_REACH, 0.0, 0.0))
+		hits.append({"mesh": mi, "dir": local_dir, "unit": unit})
+	var key: int = root_node.get_instance_id()
+	if _dents.has(key):
+		_release_recoil(_dents[key])
+	var entry: Dictionary = {
+		"root": root_node, "hits": hits, "depth": depth, "age": 0.0, "amp": depth,
+		"duration": maxf(0.016, data_store.tuning_get("dent_rebound_ms", 180.0) / 1000.0),
+		"recoil": _start_recoil(_find_skeleton(root_node), dir, depth),
+	}
+	_dents[key] = entry
+	_push_dent_amplitude(entry)
+
+func get_dent_amplitude(target_root: Node3D = null) -> float:
+	var root_node: Node3D = target_root if target_root != null else custom_model_root
+	if root_node == null or not _dents.has(root_node.get_instance_id()):
+		return 0.0
+	return float(_dents[root_node.get_instance_id()]["amp"])
+
+func _start_recoil(skel: Skeleton3D, world_dir: Vector3, depth: float) -> DentRecoilModifier:
+	if skel == null:
+		return null
+	var bone: int = skel.find_bone("Chest")
+	if bone < 0:
+		return null
+	var mod := skel.get_node_or_null("DentRecoil") as DentRecoilModifier
+	if mod == null:
+		mod = DentRecoilModifier.new()
+		mod.name = "DentRecoil"
+		skel.add_child(mod)
+	# Tip the torso along the blow, expressed in the chest's parent bone space.
+	var skel_dir: Vector3 = skel.global_transform.basis.inverse() * world_dir
+	var tip_axis: Vector3 = Vector3.UP.cross(skel_dir)
+	if tip_axis.length_squared() < 0.0001:
+		tip_axis = Vector3.RIGHT
+	var parent: int = skel.get_bone_parent(bone)
+	if parent >= 0:
+		tip_axis = skel.get_bone_global_pose(parent).basis.orthonormalized().inverse() * tip_axis
+	mod.bone_idx = bone
+	mod.axis = tip_axis.normalized()
+	mod.angle = depth * DENT_RECOIL_RAD_PER_M
+	mod.active = true
+	return mod
+
+func _release_recoil(entry: Dictionary) -> void:
+	var mod = entry.get("recoil", null)
+	if is_instance_valid(mod):
+		(mod as DentRecoilModifier).angle = 0.0
+		(mod as DentRecoilModifier).active = false
+
+func _push_dent_amplitude(entry: Dictionary) -> void:
+	var amp: float = float(entry["amp"])
+	for hit in entry["hits"]:
+		var mi = hit["mesh"]
+		if is_instance_valid(mi):
+			var d: Vector3 = hit["dir"]
+			(mi as MeshInstance3D).set_instance_shader_parameter("hit_local_dir_amp", Vector4(d.x, d.y, d.z, amp / float(hit["unit"])))
+	var mod = entry.get("recoil", null)
+	if is_instance_valid(mod):
+		(mod as DentRecoilModifier).angle = amp * DENT_RECOIL_RAD_PER_M
+
+func _tick_dents(delta: float) -> void:
+	for key in _dents.keys():
+		var entry: Dictionary = _dents[key]
+		if not is_instance_valid(entry["root"]):
+			_dents.erase(key)
+			continue
+		entry["age"] = float(entry["age"]) + delta
+		var u: float = float(entry["age"]) / float(entry["duration"])
+		var done: bool = u >= 1.0
+		entry["amp"] = 0.0 if done else float(entry["depth"]) * exp(-2.5 * u) * cos(u * PI * 2.5) * (1.0 - u)
+		_push_dent_amplitude(entry)
+		if done:
+			_release_recoil(entry)
+			_dents.erase(key)
+
+# =============================================================================
+#  BLOCK 2A: DUAL-ARM SPELL SHAPING (analytic TwoBoneIK3D)
+#  The modifier is inactive whenever the blend is zero, so it costs nothing
+#  outside a cast. Targets live in skeleton space; the rig faces -Z.
+# =============================================================================
+var cast_ik: TwoBoneIK3D = null
+var _cast_targets: Array[Node3D] = []
+var _cast_poles: Array[Node3D] = []
+var _cast_active: bool = false
+var _cast_blend: float = 0.0
+var _cast_charge: float = 0.0
+var _cast_spread: float = 0.0
+var _cast_tilt: Vector2 = Vector2.ZERO
+var _cast_clock: float = 0.0
+
+func _setup_cast_ik(skel: Skeleton3D) -> void:
+	cast_ik = null
+	_cast_targets.clear()
+	_cast_poles.clear()
+	_cast_active = false
+	_cast_blend = 0.0
+	if skel == null:
+		return
+	for bone_name in ["Chest", "Arm_L", "Elbow_L", "Hand_L", "Arm_R", "Elbow_R", "Hand_R"]:
+		if skel.find_bone(bone_name) < 0:
+			return
+	var ik := TwoBoneIK3D.new()
+	ik.name = "DualCastIK"
+	ik.active = false
+	ik.influence = 0.0
+	skel.add_child(ik)
+	ik.set_setting_count(2)
+	var sides: Array[String] = ["L", "R"]
+	for i in range(2):
+		var target := Node3D.new()
+		target.name = "CastTarget_" + sides[i]
+		skel.add_child(target)
+		var pole := Node3D.new()
+		pole.name = "CastElbowPole_" + sides[i]
+		skel.add_child(pole)
+		ik.set_root_bone_name(i, "Arm_" + sides[i])
+		ik.set_middle_bone_name(i, "Elbow_" + sides[i])
+		ik.set_end_bone_name(i, "Hand_" + sides[i])
+		ik.set_target_node(i, ik.get_path_to(target))
+		ik.set_pole_node(i, ik.get_path_to(pole))
+		_cast_targets.append(target)
+		_cast_poles.append(pole)
+	cast_ik = ik
+
+# charge_ratio 0..1 pushes the hands out from the sternum, thumb_spread -1..+1
+# squeezes or opens them. Ending with charge_ratio > 0 is a cast (release snap);
+# ending with 0 is a clean cancel.
+func set_dual_cast_pose(active: bool, charge_ratio: float, thumb_spread: float, aim_tilt: Vector2) -> void:
+	var was_active: bool = _cast_active
+	_cast_active = active
+	if active:
+		_cast_charge = clampf(charge_ratio, 0.0, 1.0)
+		_cast_spread = clampf(thumb_spread, -1.0, 1.0)
+		_cast_tilt = aim_tilt.limit_length(1.0)
+		if not was_active:
+			play_combat_clip("dual_cast_charge", "guard_sway", 0.2)
+		slash_anim_lock = maxf(slash_anim_lock, 0.1)
+		_update_cast_targets()
+	elif was_active:
+		slash_anim_lock = 0.0
+		if charge_ratio > 0.0:
+			# Drop most of the IK weight at once so the authored snap reads.
+			_cast_blend = minf(_cast_blend, 0.35)
+			play_combat_clip("dual_cast_release", "slash_side", 0.58)
+
+func get_cast_ik_influence() -> float:
+	return cast_ik.influence if cast_ik != null and is_instance_valid(cast_ik) else 0.0
+
+func get_cast_hand_separation() -> float:
+	if _cast_targets.size() < 2:
+		return 0.0
+	return _cast_targets[0].position.distance_to(_cast_targets[1].position)
+
+func _tick_cast_ik(delta: float) -> void:
+	if cast_ik == null or not is_instance_valid(cast_ik):
+		return
+	if not _cast_active and _cast_blend <= 0.0:
+		return
+	_cast_clock += delta
+	_cast_blend = move_toward(_cast_blend, 1.0 if _cast_active else 0.0, delta * (7.0 if _cast_active else 6.0))
+	cast_ik.influence = _cast_blend
+	cast_ik.active = _cast_blend > 0.0
+	if _cast_active:
+		_update_cast_targets()
+
+func _update_cast_targets() -> void:
+	if cast_ik == null or active_skeleton == null or _cast_targets.size() < 2:
+		return
+	var spread_m: float = data_store.tuning_get("dual_cast_ik_spread_m", 0.42) if data_store else 0.42
+	var tremor_amp: float = data_store.tuning_get("dual_cast_tremor_amp", 0.018) if data_store else 0.018
+	var chest: Vector3 = active_skeleton.get_bone_global_pose(active_skeleton.find_bone("Chest")).origin
+	var separation: float = spread_m * clampf(0.3 + 0.4 * _cast_charge + 0.6 * _cast_spread, 0.12, 1.35)
+	var reach: float = 0.2 + 0.18 * _cast_charge
+	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, -reach)
+	var shake: Vector3 = Vector3(sin(_cast_clock * 61.0), sin(_cast_clock * 47.0 + 1.7), 0.0) * tremor_amp * _cast_charge
+	var arms: Array[String] = ["Arm_L", "Arm_R"]
+	for i in range(2):
+		var shoulder: Vector3 = active_skeleton.get_bone_global_rest(active_skeleton.find_bone(arms[i])).origin
+		var side: float = 1.0 if shoulder.x >= 0.0 else -1.0
+		_cast_targets[i].position = center + Vector3(side * separation * 0.5, 0.0, 0.0) + shake * side
+		_cast_poles[i].position = chest + Vector3(side * 0.7, -0.35, 0.1)

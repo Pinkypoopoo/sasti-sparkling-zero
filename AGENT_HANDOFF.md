@@ -319,3 +319,7 @@ NEXT: wire the contract APIs into combat callsites (Gold Shotgun fire, FeelEvent
 ### 2026-12-10 · Claude Code (Sonnet 5.5) — Void Wanderer demo fighter (`tools/build_demo_fighter.py` -> `art/demo_fighter.blend` + `models/demo_fighter.glb`)
 
 VERIFY_PASSED (Godot 4.7.1): 3868 tris, 22 bones, 15 clips, 7 `Slot_*`, 6 shape keys; not wired into gameplay or Gate 3b. `Col` is written via `color` (`color_srgb` exports 0.5 as 0.216); OPEN: `models/demo_fighter.glb.import` left uncommitted, `AnimeFaceSkin`/`ObsidianIndigo` have no `CEL_ALBEDO` entry.
+
+### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 2A: Void Wanderer playable (22 clips, vertex dent, dual-thumb IK cast, deflect parry, atomic profile save)
+
+VERIFY_PASSED (Godot 4.7.1), 627 combat asserts; also fixed `_apply_seinen_shader_to_glb` recursion (cel/outline never reached any GLB mesh before, so hero + bosses now look different). OPEN: `lut_ink_cathedral.png` grade renders the arena red/magenta (pre-existing, untouched); `dev_studio.gd` polls `is_ink_cut_active()` which `gesture_combat.gd` does not implement; no on-device feel pass.
