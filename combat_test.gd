@@ -50,6 +50,8 @@ func _run() -> void:
 		failures.append("scene nodes")
 		return
 
+	check(not bool(player.is_locked_on), "42. the game boots with Lock-On FREE")
+
 	# Hermetic: a previous run may have left a user:// save with test tuning in it.
 	# (The fact that this mattered is proof the tuning really does persist.)
 	player.data_store.reset_tuning()
@@ -1441,7 +1443,7 @@ func _run() -> void:
 	# Telegraph rings: hollow torus, alpha blended, never on the floor plane.
 	check(player.dash_vfx.sigil_rings[0].mesh is TorusMesh, "the telegraph ring is a hollow TorusMesh, not a solid disc")
 	var t16_ring_mesh: TorusMesh = player.dash_vfx.sigil_rings[0].mesh as TorusMesh
-	check(is_equal_approx(t16_ring_mesh.inner_radius, 1.15) and is_equal_approx(t16_ring_mesh.outer_radius, 1.38), "the torus keeps the authored 1.15 / 1.38 profile")
+	check(is_equal_approx(t16_ring_mesh.inner_radius, 1.30) and is_equal_approx(t16_ring_mesh.outer_radius, 1.38), "the torus keeps the slender 1.30 / 1.38 profile")
 	var t16_idx: int = int(player.dash_vfx.sigil_idx)
 	player.dash_vfx.spawn_step_sigil(Vector3(0.0, 0.0, 0.0), Color(1.0, 0.2, 0.2), 1.0)
 	check(player.dash_vfx.sigil_rings[t16_idx].global_position.y >= 0.15, "a ground-level sigil stays elevated above the floor and water")
@@ -1691,7 +1693,7 @@ func _run() -> void:
 	player.data_store.tuning["perfect_dodge_enabled"] = true
 
 	# 33f. clamp_arena_bounds() keeps the player inside ARENA_MAX_RADIUS and rescues fall-throughs.
-	var t18_pos: Vector3 = player.global_position
+	var _t18_pos: Vector3 = player.global_position
 	player.global_position = Vector3(50.0, 1.6, 0.0)
 	player.velocity = Vector3(5.0, 0.0, 0.0)
 	var t18_clamped: bool = player.clamp_arena_bounds()
@@ -1727,7 +1729,7 @@ func _run() -> void:
 	# 33h. trigger_dash() cancels active WINDUP cleanly.
 	player.state = PlayerController.MoveState.WINDUP
 	player.swing_anim_timer = 0.15
-	var t18_was_windup: bool = (player.state == PlayerController.MoveState.WINDUP)
+	var _t18_was_windup: bool = (player.state == PlayerController.MoveState.WINDUP)
 	player.trigger_dash(Vector3.FORWARD)
 	check(player.state == PlayerController.MoveState.DASH, "trigger_dash() cancels MoveState.WINDUP and enters DASH")
 	check(float(player.swing_anim_timer) == 0.0, "... and zeroes swing_anim_timer so the combo feels instant")
@@ -2798,14 +2800,15 @@ func _run_block_2b() -> void:
 				if lum < last_lum or (i > 0 and lum - last_lum > 0.15):
 					smooth_ramp = false
 				last_lum = lum
-			var mid: Color = (slices[n / 2 - 1] as Image).get_pixel(n / 2 - 1, n / 2 - 1).lerp((slices[n / 2] as Image).get_pixel(n / 2, n / 2), 0.5)
+			var h: int = n >> 1
+			var mid: Color = (slices[h - 1] as Image).get_pixel(h - 1, h - 1).lerp((slices[h] as Image).get_pixel(h, h), 0.5)
 			check(absf(mid.r - mid.g) < 0.20 and absf(mid.b - mid.g) < 0.20 and absf(mid.get_luminance() - 0.5) < 0.12, "41a. %s keeps mid-grey neutral at strength %.2f (%s)" % [lut_name, strength, str(mid)])
 			check(neutral and smooth_ramp, "41a. %s grey ramp is neutral, smooth and monotonic at strength %.2f" % [lut_name, strength])
 	# An identity strip must survive resampling untouched (no crushed shadows).
 	var identity_strip := Image.create_empty(256, 16, false, Image.FORMAT_RGB8)
 	for x in range(256):
 		for y in range(16):
-			identity_strip.set_pixel(x, y, Color((x % 16) / 15.0, y / 15.0, (x / 16) / 15.0))
+			identity_strip.set_pixel(x, y, Color((x % 16) / 15.0, y / 15.0, (x >> 4) / 15.0))
 	var id_slices: Array = studio.build_lut_slices(identity_strip, 1.0)
 	var dark: Color = (id_slices[2] as Image).get_pixel(2, 2)
 	check(absf(dark.r - 2.5 / float(studio.LUT_VOLUME)) < 0.01, "41a. an identity LUT leaves shadows where they were (%s)" % str(dark))
@@ -2892,6 +2895,149 @@ func _run_block_2b() -> void:
 	check(player.dash_vfx.slash_layer.visible, "41e. ... and they return afterwards")
 
 	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.reset_duel()
+
+	_run_block_2c()
+
+# --- Block 2C: free roam, PC bindings, top-right HUD, VFX budget -------------
+func _t42_key(target: Node, code: Key, pressed: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	target._unhandled_input(ev)
+
+# Drives the real movement path for `ticks` physics steps, returns metres covered.
+func _t42_roam(ticks: int) -> float:
+	player.global_position = Vector3(0.0, 1.2, 20.0)
+	player.velocity = Vector3.ZERO
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstop_timer = 0.0
+	var from: Vector3 = player.global_position
+	for i in range(ticks):
+		player._physics_process(1.0 / 60.0)
+	return Vector2(player.global_position.x - from.x, player.global_position.z - from.z).length()
+
+func _run_block_2c() -> void:
+	_t40_stage_duel()
+	player.p5_camera_override = false
+	player.left_touch_id = -1
+	combat.left_weave_touch_id = -1
+	combat.right_touch_id = -1
+
+	# 42a. Keys and the virtual stick both roam, FREE and LOCKED.
+	for locked in [false, true]:
+		var mode: String = "LOCKED" if locked else "FREE"
+		player.is_locked_on = false
+		if locked:
+			player.toggle_lock_on()
+		for action in ["move_forward", "move_back", "move_left", "move_right"]:
+			Input.action_press(action)
+			var run_dist: float = _t42_roam(30)
+			Input.action_release(action)
+			check(run_dist > 2.0, "42a. %s %s displaces the player (%.1f m)" % [mode, action, run_dist])
+		combat._update_dot_positions()
+		_t40_touch(30, combat.left_dot_pos, true)
+		# A slow push: older than the flick window, so it steers and never dodges.
+		combat._left_anchor_ms -= 1000
+		var drag := InputEventScreenDrag.new()
+		drag.index = 30
+		drag.position = combat.left_dot_pos + Vector2(30.0, -20.0)
+		combat._input(drag)
+		var walk_dist: float = _t42_roam(30)
+		check(walk_dist > 1.0 and combat.current_swipe_chain.is_empty(), "42a. %s WEAVE-pad drag walks without dodging (%.1f m)" % [mode, walk_dist])
+		combat._left_anchor_ms -= 1000
+		_t40_touch(30, drag.position, false)
+		check(combat.get_move_drag() == Vector2.ZERO, "42a. %s lifting the thumb stops the stick" % mode)
+	player.is_locked_on = false
+	_t40_touch(31, combat.left_dot_pos, true)
+	check(not player.is_locked_on, "42a. touching the movement pad stays FREE")
+	var flick := InputEventScreenDrag.new()
+	flick.index = 31
+	flick.position = combat.left_dot_pos + Vector2(0.0, -110.0)
+	combat._input(flick)
+	check(combat.current_swipe_chain.has("UP"), "42a. an outer-ring flick still fires a WEAVE step")
+	_t40_touch(31, flick.position, false)
+	for p in combat.projectiles:
+		p["timer"] = 0.0
+		(p["mesh"] as MeshInstance3D).visible = false
+
+	# 42b. PC bindings.
+	_t40_stage_duel()
+	player.jump_count = 0
+	player.air_jumps_used = 0
+	player.velocity = Vector3.ZERO
+	_t42_roam(30)
+	for i in range(600):
+		if player.is_on_floor():
+			break
+		player._physics_process(1.0 / 60.0)
+	check(player.is_on_floor(), "42b. the player lands before jumping")
+	_t42_key(player, KEY_SPACE, true)
+	check(player.velocity.y > 0.0, "42b. Space jumps")
+	_t40_stage_duel()
+	var taps_before: int = combat.habit_tap_count
+	_t42_key(combat, KEY_J, true)
+	check(combat.habit_tap_count == taps_before + 1, "42b. J throws a light attack")
+	_t40_stage_duel()
+	player.global_position.y = 1.0
+	var swipes_before: int = combat.habit_swipe_count
+	var heavy_ok: bool = combat.trigger_heavy_attack()
+	check(heavy_ok, "42b. heavy attack is accepted")
+	_t40_stage_duel()
+	swipes_before = combat.habit_swipe_count
+	_t42_key(combat, KEY_K, true)
+	check(combat.habit_swipe_count > swipes_before or player.air_slam_active, "42b. K throws a heavy attack")
+	player.air_slam_active = false
+	for code in [KEY_L, KEY_F]:
+		_t40_stage_duel()
+		combat.parry_window_timer = 0.0
+		_t42_key(combat, code, true)
+		check(player.state == PlayerController.MoveState.GUARD and combat.parry_window_timer > 0.0, "42b. %s guards and opens the deflect window" % OS.get_keycode_string(code))
+		_t42_key(combat, code, false)
+		check(player.state != PlayerController.MoveState.GUARD, "42b. releasing %s drops the guard" % OS.get_keycode_string(code))
+	check(InputMap.action_get_events("lock_on").size() == 1 and (InputMap.action_get_events("lock_on")[0] as InputEventKey).physical_keycode == KEY_TAB, "42b. Lock-On is bound to Tab, leaving Q for the cast")
+	_t40_stage_duel()
+	for code in [KEY_Q, KEY_E]:
+		var down := InputEventKey.new()
+		down.physical_keycode = code as Key
+		down.keycode = code as Key
+		down.pressed = true
+		Input.parse_input_event(down)
+	Input.flush_buffered_events()
+	player.state = PlayerController.MoveState.GROUND
+	for i in range(40):
+		combat._tick_dual_cast(1.0 / 60.0)
+	check(combat.is_spell_weaving(), "42b. holding Q+E charges the power cast")
+	for code in [KEY_Q, KEY_E]:
+		var up := InputEventKey.new()
+		up.physical_keycode = code as Key
+		up.keycode = code as Key
+		up.pressed = false
+		Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	combat._tick_dual_cast(1.0 / 60.0)
+	check(not combat.is_spell_weaving() and combat.last_combat_action == "INK LANCE!!", "42b. releasing Q+E fires it")
+	for p in combat.projectiles:
+		p["timer"] = 0.0
+		(p["mesh"] as MeshInstance3D).visible = false
+
+	# 42c. Top-right HUD never overlaps.
+	var menu_rect: Rect2 = studio.btn_menu.get_global_rect()
+	var lock_rect: Rect2 = studio._mobile_lock_rect()
+	check(not lock_rect.intersects(menu_rect), "42c. LOCK and [ MENU ] do not intersect (%s / %s)" % [str(lock_rect), str(menu_rect)])
+	check(menu_rect.position.x - lock_rect.end.x >= 12.0, "42c. ... with at least 12 px between them")
+
+	# 42d. Shard budget.
+	for d in player.dash_vfx.debris_pool:
+		d["timer"] = 0.0
+	for i in range(4):
+		player.dash_vfx._burst_debris(Vector3.ZERO, Vector3.UP, 12)
+	var shards: int = 0
+	for d in player.dash_vfx.debris_pool:
+		if float(d["timer"]) > 0.0:
+			shards += 1
+	check(shards > 0 and shards <= 12, "42d. never more than 12 shards alive (%d)" % shards)
+
 	combat.reset_duel()
 
 func _finish() -> void:

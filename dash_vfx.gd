@@ -17,6 +17,7 @@ var dash_fx_alpha: float = 0.9
 # One hollow torus, flattened on Y: a solid alpha-hashed disc z-fights and
 # stipples against the floor and the raised water plane as it expands.
 const SIGIL_FLATTEN: float = 0.08
+const SIGIL_ALPHA: float = 0.45
 const SIGIL_FLOOR_CLEARANCE: float = 0.18
 # V8 Task 6: the pool IS the hard mobile cap. Ten rings is the most a Z-Chase /
 # SHADOW STEP chain can leave alive at once; the eleventh recycles the oldest
@@ -43,6 +44,7 @@ var destructible_pillars: Array[Dictionary] = []
 var debris_pool: Array[Dictionary] = []
 # Quality tiers shrink this: simultaneous rubble chunks are fill-rate, not logic.
 var debris_cap: int = 28
+const MAX_ACTIVE_SHARDS: int = 12
 var crater_pool: Array[MeshInstance3D] = []
 var crater_idx: int = 0
 var stone_mat: StandardMaterial3D = null
@@ -936,7 +938,7 @@ func _setup_afterimage_pool() -> void:
 	# V8 Task 1A: hollow flattened torus. A solid disc with ALPHA_HASH stippled and
 	# flickered against the floor, and it could not read as a ring at all.
 	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 1.15
+	ring_mesh.inner_radius = 1.30
 	ring_mesh.outer_radius = 1.38
 	ring_mesh.rings = 24
 	ring_mesh.ring_segments = 8
@@ -961,20 +963,21 @@ func _setup_afterimage_pool() -> void:
 
 func _setup_slash_arc_pool() -> void:
 	var outer_mesh := TorusMesh.new()
-	outer_mesh.inner_radius = 1.65
-	outer_mesh.outer_radius = 2.35
+	outer_mesh.inner_radius = 1.95
+	outer_mesh.outer_radius = 2.07
 	outer_mesh.rings = 24
 	outer_mesh.ring_segments = 8
 
 	var inner_mesh := TorusMesh.new()
-	inner_mesh.inner_radius = 1.78
-	inner_mesh.outer_radius = 2.22
+	inner_mesh.inner_radius = 1.99
+	inner_mesh.outer_radius = 2.03
 	inner_mesh.rings = 24
 	inner_mesh.ring_segments = 8
 
 	var black_ink_mat := StandardMaterial3D.new()
 	black_ink_mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
-	black_ink_mat.albedo_color = Color(0.01, 0.01, 0.02, 1.0)
+	black_ink_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	black_ink_mat.albedo_color = Color(0.01, 0.01, 0.02, 0.5)
 
 	slash_core_cols.resize(SLASH_ARC_POOL_SIZE)
 	for i in range(SLASH_ARC_POOL_SIZE):
@@ -1055,8 +1058,9 @@ void fragment() {
 	# and the region cycler build the arena through one code path.
 	load_curated_region(0)
 
-	var chunk_mesh := BoxMesh.new()
-	chunk_mesh.size = Vector3(0.75, 0.55, 0.95)
+	var chunk_mesh := PrismMesh.new()
+	chunk_mesh.size = Vector3(0.26, 0.38, 0.12)
+	chunk_mesh.left_to_right = 0.2
 	for i in range(28):
 		var d_mi := MeshInstance3D.new()
 		d_mi.mesh = chunk_mesh
@@ -1191,11 +1195,11 @@ func _setup_ink_blotch_pool() -> void:
 	_ink_blotch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ink_blotch_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_ink_blotch_mat.render_priority = 1
-	_ink_blotch_mat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	_ink_blotch_mm = MultiMeshInstance3D.new()
 	_ink_blotch_mm.name = "InkBlotchPool"
 	_ink_blotch_mm.top_level = true
+	_ink_blotch_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ink_blotch_mm.multimesh = MultiMesh.new()
 	_ink_blotch_mm.multimesh.mesh = _ink_blotch_mesh
 	_ink_blotch_mm.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -1795,7 +1799,8 @@ func spawn_arena_block(kind: String, pos: Vector3, rot_y_deg: float = 0.0, recor
 	var has_collision := true
 	match kind:
 		"GOTHIC_PILLAR":
-			var bs := BoxShape3D.new(); bs.size = Vector3(2.2, 16.4, 2.2)
+			# Round, so a runner slides off the pillar instead of catching a corner.
+			var bs := CylinderShape3D.new(); bs.radius = 1.15; bs.height = 16.4
 			solid_shape.shape = bs; solid_shape.position = Vector3(0, 8.2, 0)
 		"BLAME_MONOLITH":
 			var bm := BoxShape3D.new(); bm.size = Vector3(4.0, 22.0, 4.0)
@@ -1891,7 +1896,7 @@ func _burst_debris(origin: Vector3, dir: Vector3, count: int) -> void:
 	for d in debris_pool:
 		if d["timer"] > 0.0:
 			active += 1
-	var room: int = clampi(debris_cap - active, 0, debris_pool.size())
+	var room: int = clampi(mini(debris_cap, MAX_ACTIVE_SHARDS) - active, 0, debris_pool.size())
 	if room <= 0:
 		return
 	var base_d := dir.normalized() if dir.length_squared() > 0.01 else Vector3.UP
@@ -1899,7 +1904,7 @@ func _burst_debris(origin: Vector3, dir: Vector3, count: int) -> void:
 		if d["timer"] <= 0.0:
 			var mi: MeshInstance3D = d["mesh"]
 			mi.global_position = origin + Vector3(randf_range(-1.1, 1.1), randf_range(0.0, 3.2), randf_range(-1.1, 1.1))
-			mi.scale = Vector3(randf_range(0.6, 1.6), randf_range(0.6, 1.4), randf_range(0.6, 1.6))
+			mi.scale = Vector3(randf_range(0.6, 1.2), randf_range(0.6, 1.3), randf_range(0.6, 1.2))
 			d["vel"] = (base_d + Vector3(randf_range(-0.65, 0.65), randf_range(0.35, 1.1), randf_range(-0.65, 0.65))).normalized() * randf_range(12.0, 26.0)
 			d["rot_vel"] = Vector3(randf_range(-8.0, 8.0), randf_range(-8.0, 8.0), randf_range(-8.0, 8.0))
 			d["timer"] = 1.6
@@ -1952,7 +1957,7 @@ func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void
 	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
 	sm.scale = Vector3(scale_mult, SIGIL_FLATTEN, scale_mult)
 	sm.visible = true
-	rmat.albedo_color = Color(col.r, col.g, col.b, 0.88)
+	rmat.albedo_color = Color(col.r, col.g, col.b, SIGIL_ALPHA)
 	sigil_bases[idx] = maxf(0.2, scale_mult)
 	sigil_base_cols[idx] = col
 	sigil_timers[idx] = SIGIL_LIFE
@@ -2040,7 +2045,7 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 		sigil_rings[i].scale = Vector3(sring, SIGIL_FLATTEN, sring)
 		var sflash: float = clampf((sk - 0.72) / 0.28, 0.0, 1.0) * 0.85
 		var scol: Color = sigil_base_cols[i].lerp(IMPACT_BONE, sflash)
-		scol.a = 0.88 * pow(sk, 1.35)
+		scol.a = SIGIL_ALPHA * pow(sk, 1.35)
 		sigil_mats[i].albedo_color = scol
 		if sigil_timers[i] <= 0.0:
 			sigil_rings[i].visible = false
@@ -2122,10 +2127,9 @@ func spawn_water_skim_splash(world_pos: Vector3, dir: Vector3) -> void:
 	if _vfx_enabled("vfx_sigil_rings"):
 		spawn_step_sigil(world_pos + Vector3(0.0, 0.1, 0.0), Color(0.96, 0.94, 0.88), 1.1)
 
-func spawn_superdash_ring(world_pos: Vector3, dir: Vector3) -> void:
+func spawn_superdash_ring(world_pos: Vector3, _dir: Vector3) -> void:
 	if not _vfx_enabled("vfx_sigil_rings"):
 		return
-	var d: Vector3 = dir if dir.length_squared() > 0.01 else Vector3.FORWARD
 	for s in [0.9, 1.4, 1.95]:
 		spawn_step_sigil(world_pos + Vector3(0.0, 0.12, 0.0), Color(0.96, 0.94, 0.88), float(s))
 
@@ -2228,7 +2232,7 @@ func spawn_vein_flash(world_pos: Vector3, sealed: bool = false) -> void:
 	if sealed:
 		# Cool ash seal: muted grey-crimson, collapsed scale so it reads as a sealed
 		# vein rather than an open flash.
-		rmat.albedo_color = Color(0.42, 0.28, 0.26, 0.92)
+		rmat.albedo_color = Color(0.42, 0.28, 0.26, SIGIL_ALPHA)
 		sm.scale = Vector3(VEIN_SEAL_SCALE, SIGIL_FLATTEN * 0.4, VEIN_SEAL_SCALE)
 		sigil_bases[idx] = VEIN_SEAL_SCALE
 		sigil_base_cols[idx] = Color(0.42, 0.28, 0.26)
@@ -2237,7 +2241,7 @@ func spawn_vein_flash(world_pos: Vector3, sealed: bool = false) -> void:
 		sigil_timers[idx] = VEIN_SEAL_LIFE
 	else:
 		# Crisp crimson-gold vein flash: bright open core that reads as an active vein.
-		rmat.albedo_color = Color(1.0, 0.74, 0.28, 0.95)
+		rmat.albedo_color = Color(1.0, 0.74, 0.28, SIGIL_ALPHA)
 		sm.scale = Vector3(RIVAL_GLINT_RING_SCALE, SIGIL_FLATTEN, RIVAL_GLINT_RING_SCALE)
 		sigil_bases[idx] = RIVAL_GLINT_RING_SCALE
 		sigil_base_cols[idx] = Color(1.0, 0.74, 0.28)
@@ -2259,7 +2263,7 @@ func spawn_rival_glint_ring(world_pos: Vector3, is_guard_shatter: bool = false) 
 	sm.scale = Vector3(RIVAL_GLINT_RING_SCALE, SIGIL_FLATTEN, RIVAL_GLINT_RING_SCALE)
 	sm.visible = true
 	var base_col: Color = RIVAL_GLINT_SPLIT_COL if is_guard_shatter else RIVAL_GLINT_WARN_COL
-	rmat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.92)
+	rmat.albedo_color = Color(base_col.r, base_col.g, base_col.b, SIGIL_ALPHA)
 	sigil_bases[idx] = RIVAL_GLINT_RING_SCALE
 	sigil_base_cols[idx] = base_col
 	sigil_timers[idx] = SIGIL_LIFE
@@ -2283,7 +2287,7 @@ func spawn_meteor_impact(world_pos: Vector3) -> void:
 		sm.visible = true
 		# Hot core -> ash tint as it cools, like the existing sigil lerp but anchored
 		# on a deeper ember rather than the bone-white impact flash.
-		rmat.albedo_color = Color(1.0, 0.62, 0.24, 0.92)
+		rmat.albedo_color = Color(1.0, 0.62, 0.24, SIGIL_ALPHA)
 		sigil_bases[idx] = METEOR_CRATER_SCALE
 		sigil_base_cols[idx] = Color(1.0, 0.55, 0.18)
 		sigil_timers[idx] = SIGIL_LIFE

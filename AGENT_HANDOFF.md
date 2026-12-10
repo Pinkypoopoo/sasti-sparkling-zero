@@ -103,3 +103,6 @@ VERIFY_PASSED (Godot 4.7.1), 627 combat asserts; also fixed `_apply_seinen_shade
 - Top-left HUD is one stacked layout (`compute_left_hud_layout`); pause menu restyled, 20 rows unchanged.
 - Gate: `VERIFY_PASSED`; combat_test 671 ok / 0 fail. Desktop screenshots checked at 1600x720; not yet checked on the Android device.
 - Not done: `[ MENU ]` still overlaps `LOCK` top-right (pre-existing); `LUT_STRENGTH` and Ink Cut timings are consts, not Tab 8 tunables (`combat_data.gd` was outside the file lock).
+
+### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 2C: free roam + PC/phone controls (VERIFY_PASSED, combat_test 701 ok / 0 fail, not device-tested)
+WEAVE pad is now an analog stick (flick past 80 px = WEAVE); PC keys/mouse wired (dev panel Tab -> F1, V = ART, G = gate); LOCK left of MENU; slim rings, <=12 shards. OPEN: unused `delta` warning in `smoke_test.gd` (outside file lock).

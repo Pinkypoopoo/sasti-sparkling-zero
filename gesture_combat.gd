@@ -346,6 +346,17 @@ var melee_heavy_step: int = 0
 # Touch: both orbs held still. Desktop: Q+E held (R widens the hands).
 const SPELL_WEAVE_CHARGE: String = "SPELL_WEAVE_CHARGE"
 const CAST_STILL_PX: float = 26.0
+# Block 2C: the WEAVE pad is also the analog stick. A slow drag steers; only a
+# fast flick that leaves the outer ring (or extends a live chain) is a WEAVE step.
+const WEAVE_FLICK_MS: int = 180
+const WEAVE_RING_PX: float = 80.0
+const WEAVE_DOUBLE_FLICK_MS: int = 300
+const PC_HEAVY_SWIPE_SPEED: float = 600.0
+var _left_anchor_ms: int = 0
+var _left_touch_stepped: bool = false
+var _weave_flick_ms: int = -100000
+var _weave_flick_dir: String = ""
+var pc_guard_held: bool = false
 const CAST_MIN_CHARGE: float = 0.15
 const INK_NOVA_SPREAD: float = 0.25
 const INK_NOVA_RADIUS: float = 9.0
@@ -1540,6 +1551,13 @@ func is_point_in_left_dot(pos: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	_update_dot_positions()
 
+	if player and player.is_captured_mouse_touch(event):
+		return
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if event.pressed:
+			handle_pc_mouse_button(event.button_index)
+		return
+
 	if is_spell_weaving() and _handle_weave_input(event):
 		return
 
@@ -1575,6 +1593,73 @@ func _input(event: InputEvent) -> void:
 			_drag_right_orb(event.position)
 		elif event.index == left_weave_touch_id:
 			_drag_left_orb(event.position)
+
+# --- Block 2C: PC keyboard + mouse -------------------------------------------
+# Keys arrive through _unhandled_input so a focused text field keeps its letters.
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or event.echo:
+		return
+	var key := event as InputEventKey
+	match key.physical_keycode:
+		KEY_L, KEY_F:
+			set_pc_guard(key.pressed)
+		KEY_J:
+			if key.pressed and _pc_can_act():
+				trigger_tap_attack()
+		KEY_K:
+			if key.pressed:
+				trigger_heavy_attack()
+		KEY_V:
+			if key.pressed and _pc_can_act():
+				trigger_smart_art()
+		KEY_G:
+			if key.pressed and _pc_can_act():
+				player.confirm_shortcut_gate_travel()
+
+func handle_pc_mouse_button(button: int) -> void:
+	if not _pc_can_act():
+		return
+	match button:
+		MOUSE_BUTTON_LEFT:
+			trigger_tap_attack()
+		MOUSE_BUTTON_RIGHT:
+			trigger_heavy_attack()
+		MOUSE_BUTTON_MIDDLE:
+			player.toggle_lock_on()
+
+func _pc_can_act() -> bool:
+	return player != null and not player.p5_camera_override and not player.is_defeated and result_state.is_empty() and not build_mode_active and not is_spell_weaving()
+
+# Heavy is the DOWN swipe: overhead guard-crusher, or the meteor slam in the air.
+func trigger_heavy_attack() -> bool:
+	if not _pc_can_act():
+		return false
+	return trigger_fast_swipe(Vector2.DOWN, PC_HEAVY_SWIPE_SPEED)
+
+# Hold to guard; the press itself opens the deflect window, like the ATK orb.
+func set_pc_guard(held: bool) -> void:
+	if not held:
+		if pc_guard_held:
+			pc_guard_held = false
+			if player and player.state == PlayerController.MoveState.GUARD:
+				player.state = PlayerController.MoveState.GROUND
+		return
+	if not _pc_can_act() or player.state == PlayerController.MoveState.HITSTUN:
+		return
+	pc_guard_held = true
+	parry_window_timer = tune("parry_window", 0.24)
+	player.state = PlayerController.MoveState.GUARD
+	if auto_lock_enabled and not player.is_locked_on:
+		player.toggle_lock_on()
+	if not _orb_parry_check():
+		_trigger_parry()
+
+# Thumb offset from where it first landed on the WEAVE pad; zero when not steering.
+func get_move_drag() -> Vector2:
+	if left_weave_touch_id == -1 or is_spell_weaving():
+		return Vector2.ZERO
+	var drag: Vector2 = left_weave_current - _left_orb_origin
+	return drag if _left_orb_moved else Vector2.ZERO
 
 func _start_right_orb(pos: Vector2) -> void:
 	is_right_dot_active = true
@@ -1736,25 +1821,47 @@ func _start_left_orb(pos: Vector2) -> void:
 	left_weave_current = pos
 	_left_orb_origin = pos
 	_left_orb_moved = false
+	_left_touch_stepped = false
+	_left_anchor_ms = Time.get_ticks_msec()
 	if swipe_chain_timer <= 0.0:
 		current_swipe_chain.clear()
 	swipe_chain_timer = 0.85
-	if auto_lock_enabled and player and not player.is_locked_on:
-		player.toggle_lock_on()
 
 func _drag_left_orb(pos: Vector2) -> void:
+	var now: int = Time.get_ticks_msec()
+	# Slide the flick anchor along, so slow steering never adds up to a flick.
+	if now - _left_anchor_ms > WEAVE_FLICK_MS:
+		left_anchor_pos = left_weave_current
+		_left_anchor_ms = now
 	left_weave_current = pos
 	if _left_orb_origin.distance_to(pos) >= CAST_STILL_PX:
 		_left_orb_moved = true
 	var delta := pos - left_anchor_pos
-	if delta.length() >= 40.0 and current_swipe_chain.size() < 3:
-		var dir_str := _vec_to_cardinal(delta.normalized())
-		current_swipe_chain.append(dir_str)
-		left_anchor_pos = pos
-		swipe_chain_timer = 0.85
-		active_infusion = ",".join(current_swipe_chain)
-		last_combat_action = "WEAVE: " + active_infusion
-		_execute_swipe_step(dir_str)
+	if delta.length() >= 40.0 and _is_weave_reach(pos):
+		_register_weave_step(delta, now)
+
+func _is_weave_reach(pos: Vector2) -> bool:
+	if current_swipe_chain.size() >= 3:
+		return false
+	return _left_orb_origin.distance_to(pos) >= WEAVE_RING_PX or (_left_touch_stepped and not current_swipe_chain.is_empty())
+
+func _register_weave_step(delta: Vector2, now: int) -> void:
+	var dir_str := _vec_to_cardinal(delta.normalized())
+	# Two flicks the same way in quick succession are the superdash.
+	var double_flick: bool = not _left_touch_stepped and dir_str == _weave_flick_dir and now - _weave_flick_ms <= WEAVE_DOUBLE_FLICK_MS
+	_weave_flick_ms = now
+	_weave_flick_dir = dir_str
+	_left_touch_stepped = true
+	current_swipe_chain.append(dir_str)
+	left_anchor_pos = left_weave_current
+	_left_anchor_ms = now
+	swipe_chain_timer = 0.85
+	active_infusion = ",".join(current_swipe_chain)
+	last_combat_action = "WEAVE: " + active_infusion
+	if double_flick and player and player.trigger_superdash_pierce():
+		_weave_flick_dir = ""
+		return
+	_execute_swipe_step(dir_str)
 
 func _vec_to_cardinal(d: Vector2) -> String:
 	if absf(d.x) > absf(d.y):
@@ -1779,18 +1886,18 @@ func _execute_swipe_step(dir_str: String) -> void:
 
 func _release_left_orb(pos: Vector2) -> void:
 	var delta := pos - left_anchor_pos
-	if current_swipe_chain.is_empty() and delta.length() < 24.0:
+	var now: int = Time.get_ticks_msec()
+	if not _left_touch_stepped and not _left_orb_moved and delta.length() < 24.0:
 		left_dot_pinned = not left_dot_pinned
 		is_left_dot_active = left_dot_pinned
 		return
 
-	if delta.length() >= 32.0 and current_swipe_chain.size() < 3:
-		var dir_str := _vec_to_cardinal(delta.normalized())
-		current_swipe_chain.append(dir_str)
-		_execute_swipe_step(dir_str)
+	if delta.length() >= 32.0 and now - _left_anchor_ms <= WEAVE_FLICK_MS and _is_weave_reach(pos):
+		left_weave_current = pos
+		_register_weave_step(delta, now)
 
 	is_left_dot_active = left_dot_pinned
-	if not current_swipe_chain.is_empty():
+	if _left_touch_stepped and not current_swipe_chain.is_empty():
 		_cast_matched_spell(",".join(current_swipe_chain))
 
 func _cast_matched_spell(seq_key: String) -> void:
@@ -3029,7 +3136,7 @@ func _begin_dual_cast(from_keys: bool) -> void:
 	current_swipe_chain.clear()
 	if player.state == PlayerController.MoveState.GUARD or player.state == PlayerController.MoveState.WINDUP:
 		player.state = PlayerController.MoveState.GROUND
-	# Q doubles as lock-on, so the chord may just have dropped the lock.
+	# The cast aims at the rival, so it takes the lock if the duel is FREE.
 	if auto_lock_enabled and not player.is_locked_on:
 		player.toggle_lock_on()
 	player.set_dual_cast_pose(true, 0.0, 0.0, Vector2.ZERO)

@@ -31,6 +31,9 @@ const TUNING_SPEC: Dictionary = {
 	"outline_dist_scale":  [0.0,  1.0, 0.05, "Outline Distance Falloff"],
 	# V5 parkour + water floor
 	"wall_run_speed":      [14.0, 48.0, 1.0,  "Wall Run Speed"],
+	# Block 2C: free roam feel. Run speed scales the active profile (16 = 1x).
+	"move_run_speed":      [8.0,  32.0, 0.5,  "Run Speed (Map Roam)"],
+	"pc_mouse_look_sens":  [0.02, 0.6,  0.01, "PC Mouse Look Sensitivity"],
 	"wall_run_gravity_scale": [0.0, 1.0, 0.05, "Wall Run Gravity"],
 	"wall_kick_force":     [8.0,  32.0, 1.0,  "Wall Kick-Off Force"],
 	"water_wave_height":   [0.0,  0.65, 0.02, "Water Wave Height"],
@@ -131,6 +134,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"quality_tier": 1, "render_scale": 0.85,
 	"sdf_face_softness": 0.06, "vertex_shadow_bias": 0.0, "outline_dist_scale": 0.0,
 	"wall_run_speed": 26.0, "wall_run_gravity_scale": 0.15, "wall_kick_force": 18.0,
+	"move_run_speed": 16.0, "pc_mouse_look_sens": 0.18,
 	"water_wave_height": 0.12,
 	"immortal_mode": false, "show_damage_numbers": true,
 	"show_combo_counter": true, "auto_lock_on": true,

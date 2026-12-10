@@ -158,6 +158,9 @@ const LEFT_FLICK_MIN_PX: float = 42.0
 const LEFT_FLICK_MAX_PX: float = 200.0
 const LEFT_FLICK_PEAK_WINDOW: float = 0.20
 const LEFT_DOUBLE_FLICK_GAP: float = 0.30
+const STICK_DEAD_PX: float = 14.0
+const STICK_FULL_PX: float = 64.0
+const STICK_SPRINT_PX: float = 75.0
 # A flick only fires when it is a real quick direction change, not a held drag.
 var left_flick_times: Array[float] = []
 var left_flick_peak_dist: float = 0.0
@@ -306,10 +309,22 @@ func _ready() -> void:
 		if cam_node:
 			(cam_node as Node).physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
-	if not DisplayServer.is_touchscreen_available():
+	if is_desktop_pc():
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	else:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+# Not DisplayServer.is_touchscreen_available(): emulate_touch_from_mouse makes
+# that report true on a laptop, which silently disabled every PC control.
+func is_desktop_pc() -> bool:
+	return not OS.has_feature("mobile")
+
+# While the mouse is captured, its emulated touches must not drive the touch pads:
+# a left click is an attack, never also a tap-to-jump or a camera drag.
+func is_captured_mouse_touch(event: InputEvent) -> bool:
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	return event.device == InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
 
 func _setup_materials() -> void:
 	var base_code := """
@@ -1529,14 +1544,21 @@ func _find_skeleton(n: Node) -> Skeleton3D:
 func _register_input_actions() -> void:
 	var acts := {
 		"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
-		"jump": KEY_SPACE, "dash": KEY_SHIFT, "lock_on": KEY_Q
+		"jump": KEY_SPACE, "dash": KEY_SHIFT, "lock_on": KEY_TAB
+	}
+	var arrows := {
+		"move_forward": KEY_UP, "move_back": KEY_DOWN, "move_left": KEY_LEFT, "move_right": KEY_RIGHT
 	}
 	for a in acts.keys():
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
-			var ev := InputEventKey.new()
-			ev.physical_keycode = acts[a] as Key
-			InputMap.action_add_event(a, ev)
+			var keys: Array = [acts[a]]
+			if arrows.has(a):
+				keys.append(arrows[a])
+			for k in keys:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = k as Key
+				InputMap.action_add_event(a, ev)
 
 # Returns the new is_locked_on state. `cycle_target` keeps the lock and steps to
 # the next live rival (the dedicated lock button's tap-vs-hold gesture).
@@ -1570,11 +1592,14 @@ func cycle_lock_target() -> void:
 		is_locked_on = true
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_captured_mouse_touch(event):
+		return
 	var vp_size := get_viewport().get_visible_rect().size
 
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		cam_rot_y -= event.relative.x * 0.18
-		cam_rot_x = clampf(cam_rot_x - event.relative.y * 0.18, camera_pitch_min, camera_pitch_max)
+		var sens: float = data_store.tuning_get("pc_mouse_look_sens", 0.18) if data_store else 0.18
+		cam_rot_y -= event.relative.x * sens
+		cam_rot_x = clampf(cam_rot_x - event.relative.y * sens, camera_pitch_min, camera_pitch_max)
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -1615,9 +1640,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("lock_on"):
 		toggle_lock_on()
-	if event.is_action_pressed("jump") and not DisplayServer.is_touchscreen_available():
-		_trigger_jump()
-	if event.is_action_pressed("dash") and not DisplayServer.is_touchscreen_available():
+	if p5_camera_override:
+		return
+	if event.is_action_pressed("jump"):
+		request_jump()
+	if event.is_action_pressed("dash"):
 		var in_v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
 		var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
@@ -1639,6 +1666,7 @@ func _handle_left_release(pos: Vector2) -> void:
 		if _was_left_flick_recently(now):
 			_try_superdash_flick(now)
 		else:
+			_note_left_flick(now)
 			_dash_from_flick(pos, dir)
 		return
 
@@ -1656,7 +1684,7 @@ func _was_left_flick_recently(now: float) -> bool:
 			recent = float(t)
 	return recent > 0.0 and (now - recent) <= LEFT_DOUBLE_FLICK_GAP
 
-func _try_superdash_flick(now: float) -> void:
+func _try_superdash_flick(_now: float) -> void:
 	left_flick_times.clear()
 	if trigger_superdash_pierce():
 		return
@@ -2068,6 +2096,13 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float) -> void:
 func get_anim_step_mode_active() -> bool:
 	return active_anim_player != null and active_anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 
+# Pixel drag -> analog stick: dead centre, then a walk that ramps up to a run.
+func stick_vector(drag: Vector2) -> Vector2:
+	var dist: float = drag.length()
+	if dist <= STICK_DEAD_PX:
+		return Vector2.ZERO
+	return drag / dist * clampf(dist / STICK_FULL_PX, 0.35, 1.0)
+
 func _physics_process(delta: float) -> void:
 	# Block 2A: loadout toggles are live, and dent rebound / cast IK keep ticking
 	# through hitstop so an impact never freezes half-dented.
@@ -2108,11 +2143,15 @@ func _physics_process(delta: float) -> void:
 
 	var mv_vec := Vector2.ZERO
 	var is_sprint_drag := false
+	# One analog source per tick: free left-half drag, then the WEAVE pad, then keys.
+	var drag := Vector2.ZERO
 	if left_touch_id != -1 and is_left_dragging:
-		var d := left_touch_current - left_touch_start
-		if d.length() > 18.0:
-			mv_vec = d.normalized()
-			is_sprint_drag = d.length() > 75.0
+		drag = left_touch_current - left_touch_start
+	elif combat:
+		drag = combat.get_move_drag()
+	if drag != Vector2.ZERO:
+		mv_vec = stick_vector(drag)
+		is_sprint_drag = drag.length() > STICK_SPRINT_PX
 	else:
 		mv_vec = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		is_sprint_drag = Input.is_action_pressed("dash")
@@ -2169,7 +2208,9 @@ func _physics_process(delta: float) -> void:
 			var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
 			var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
 			var t_dir := (cr * mv_vec.x + cf * -mv_vec.y).normalized()
-			var spd := (sprint_speed if is_sprint_drag else run_speed)
+			var spd := (sprint_speed if is_sprint_drag else run_speed) * minf(1.0, mv_vec.length())
+			if data_store:
+				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
 			if state == MoveState.GUARD:
 				spd *= 0.35
 			velocity.x = lerpf(velocity.x, t_dir.x * spd, 14.0 * delta)

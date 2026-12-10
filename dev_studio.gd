@@ -112,6 +112,8 @@ func _ready() -> void:
 	_apply_region_lut(region_idx)
 
 func _input(event: InputEvent) -> void:
+	if player and player.is_captured_mouse_touch(event):
+		return
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and fp_mod and bool(fp_mod.get("p5_pause_active")):
 		_handle_p5_blade_tap((event as InputEventScreenTouch).position)
 		return
@@ -121,13 +123,8 @@ func _input(event: InputEvent) -> void:
 	# no existing pointer, becomes the Ink Cut pointer; every secondary finger and
 	# any pre-held pointer is ignored.
 	var ink_active: bool = false
-	var ic: Dictionary = {}
 	if combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active():
 		ink_active = true
-		if combat.has_method("get_ink_cut_state"):
-			var st: Variant = combat.get_ink_cut_state()
-			if st is Dictionary:
-				ic = st
 	if ink_active:
 		if event is InputEventScreenTouch:
 			var _te := event as InputEventScreenTouch
@@ -162,13 +159,29 @@ func _input(event: InputEvent) -> void:
 		if _atk_touch_active:
 			_atk_touch_positions.append(_de.position)
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB:
+		# Tab belongs to Lock-On, so the Dev Studio lives on F1.
+		if event.keycode == KEY_F1:
 			_toggle_dev_panel()
 		elif event.keycode == KEY_ESCAPE:
-			if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-			elif not DisplayServer.is_touchscreen_available():
-				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			if dev_panel.visible:
+				_toggle_dev_panel()
+			elif fp_mod:
+				_abort_active_ink_cut_safe("pause")
+				fp_mod.call("toggle_p5_pause")
+
+# PC only: the pointer is captured while fighting and freed for any UI. Applied on
+# change, so a menu that frees the mouse is never overridden mid-frame.
+var _pc_capture_wanted: bool = true
+
+func _sync_pc_mouse_capture(menu_open: bool) -> void:
+	if not player.is_desktop_pc():
+		return
+	var modal: Control = (fp_mod.get("pvp_modal") as Control) if fp_mod else null
+	var want: bool = not menu_open and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active() and not combat.build_mode_active and not (modal != null and modal.visible)
+	if want == _pc_capture_wanted:
+		return
+	_pc_capture_wanted = want
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if want else Input.MOUSE_MODE_VISIBLE)
 
 # V7 Task 2: chunky rematch trigger inside the existing PvP lobby panel, so a
 # finished round can be restarted without adding a 9th dev tab.
@@ -205,7 +218,7 @@ func _toggle_dev_panel() -> void:
 		# Closing the panel must never leave the duel frozen with no resume button.
 		_set_paused(false)
 		_show_toast("")
-		if not DisplayServer.is_touchscreen_available():
+		if player and player.is_desktop_pc():
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func _build_ui() -> void:
@@ -221,13 +234,13 @@ func _build_ui() -> void:
 	btn_menu = Button.new()
 	btn_menu.text = "[ MENU ]"
 	btn_menu.focus_mode = Control.FOCUS_NONE
-	btn_menu.custom_minimum_size = Vector2(140, 58)
+	btn_menu.custom_minimum_size = MENU_BTN_SIZE
 	btn_menu.anchor_left = 1.0
 	btn_menu.anchor_right = 1.0
-	btn_menu.offset_left = -156
-	btn_menu.offset_right = -16
-	btn_menu.offset_top = 10
-	btn_menu.offset_bottom = 68
+	btn_menu.offset_left = -(MENU_BTN_SIZE.x + MENU_BTN_MARGIN.x)
+	btn_menu.offset_right = -MENU_BTN_MARGIN.x
+	btn_menu.offset_top = MENU_BTN_MARGIN.y
+	btn_menu.offset_bottom = MENU_BTN_MARGIN.y + MENU_BTN_SIZE.y
 	btn_menu.pressed.connect(func(): if fp_mod: fp_mod.call("toggle_p5_pause"))
 	add_child(btn_menu)
 
@@ -892,9 +905,9 @@ static func build_lut_slices(strip: Image, strength: float) -> Array[Image]:
 		slices.append(slice)
 	return slices
 
-func _apply_region_lut(region_idx: int) -> void:
+func _apply_region_lut(target_region_idx: int) -> void:
 	var lut_path: String = ""
-	match region_idx:
+	match target_region_idx:
 		0:
 			lut_path = "res://assets/luts/lut_ink_cathedral.png"
 		1:
@@ -1639,6 +1652,7 @@ func _process(delta: float) -> void:
 	var menu_open: bool = fp_mod != null and bool(fp_mod.get("p5_pause_active"))
 	if btn_menu:
 		btn_menu.visible = not menu_open
+	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
 		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
 	combat.touch_exclusion_rect = _mobile_jump_rect()
@@ -2284,7 +2298,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 # preallocated primitives: no new CanvasLayer, no new shader, no per-frame
 # allocation. Skips entirely when the hero is behind the camera or the HUD is
 # hidden (P5 menu / Dev Panel), which _draw_seinen_hud already guards.
-func _draw_mana_arc(snap: Dictionary) -> void:
+func _draw_mana_arc(_snap: Dictionary) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	if not _seinen_hud_active():
@@ -3137,6 +3151,9 @@ func _ink_cut_mouse_released() -> void:
 	_ink_cut_pts.clear()
 
 const JUMP_ORB_GAP: float = 10.0
+const MENU_BTN_SIZE: Vector2 = Vector2(140.0, 58.0)
+const MENU_BTN_MARGIN: Vector2 = Vector2(16.0, 10.0)
+const LOCK_MENU_GAP: float = 12.0
 var _jump_flash_until_ms: int = 0
 
 # Right-thumb arc: up and left (10:30) of the ATK pad, clear of its hit ring.
@@ -3193,7 +3210,10 @@ func _mobile_lock_rect() -> Rect2:
 	var vp := get_viewport_rect().size
 	if _tune_bool("ab_hud_lock_clustered", false):
 		return Rect2(Vector2(vp.x - 172.0, vp.y - 176.0), Vector2(76.0, 46.0))
-	return Rect2(Vector2(vp.x - 92.0, 10.0), Vector2(76.0, 44.0))
+	# Left of [ MENU ], vertically centred on it, anchored to the same edge.
+	var menu_left: float = vp.x - MENU_BTN_MARGIN.x - MENU_BTN_SIZE.x
+	var lock_size := Vector2(76.0, 44.0)
+	return Rect2(Vector2(menu_left - LOCK_MENU_GAP - lock_size.x, MENU_BTN_MARGIN.y + (MENU_BTN_SIZE.y - lock_size.y) * 0.5), lock_size)
 
 func _mobile_art_rect() -> Rect2:
 	var vp := get_viewport_rect().size
@@ -3233,7 +3253,6 @@ func _draw_mobile_controls() -> void:
 	if not player:
 		return
 	var font := ThemeDB.fallback_font
-	var vp := get_viewport_rect().size
 	_draw_jump_orb()
 	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
 	# single unified attack surface (tap / swipe / feint) and DASH lives in the
@@ -3281,12 +3300,11 @@ func _draw_gate_prompt() -> void:
 		region = "REGION"
 	draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
 
-func _draw_minimap(snap: Dictionary) -> void:
+func _draw_minimap(_snap: Dictionary) -> void:
 	var vp := get_viewport_rect().size
 	var size_px := 88.0
 	var origin := Vector2(vp.x - size_px - 24.0, vp.y - size_px - 120.0)
 	var center := origin + Vector2(size_px * 0.5, size_px * 0.5)
-	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
 	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
 	var free_roam := false

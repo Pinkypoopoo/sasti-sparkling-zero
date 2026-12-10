@@ -828,7 +828,7 @@ func _reaching_hands_mesh(count: int, spread: float, height: float) -> ArrayMesh
 # with StaticBody3D + BoxShape3D collisions added later by ensure_pillar_collisions()
 # so the pure landmark builder stays physics-free (the arena gate). Every monolith
 # is tagged "destructible_pillars" so Superdash Pierce's shatter pass finds it.
-func _add_floating_monoliths(root: Node3D, side: float, front: float) -> void:
+func _add_floating_monoliths(root: Node3D, _side: float, front: float) -> void:
 	var count: int = 6
 	for i in range(count):
 		var ang := TAU * float(i) / float(count) + 0.4
@@ -849,11 +849,11 @@ func _add_floating_monoliths(root: Node3D, side: float, front: float) -> void:
 		var y: float = 2.8 + float(i % 3) * 1.6
 		_add_floating_monolith(root, "floating_monolith_%02d" % i, Vector3(w, h, w), Vector3(px, y, pz), float(i) * 37.0)
 
-func _add_floating_monolith(root: Node3D, name: String, size: Vector3, origin: Vector3, rot_deg: float) -> void:
+func _add_floating_monolith(root: Node3D, entry_name: String, size: Vector3, origin: Vector3, rot_deg: float) -> void:
 	if root.get_child_count() >= REGION_MESH_BUDGET:
 		return
 	var mi := MeshInstance3D.new()
-	mi.name = name
+	mi.name = entry_name
 	mi.mesh = _shared_box_mesh()
 	mi.material_override = _shared_material("obsidian")
 	mi.scale = size
@@ -1460,7 +1460,7 @@ func _labyrinth_opener_id() -> String:
 # `current` is the room just cleared; `chamber` is the chamber the player is on.
 # Chamber 5 is pinned to the APEX room. Every other chamber draws two distinct
 # non-APEX rooms from the remaining templates, never a room already cleared.
-func _labyrinth_choose_pair(rng: RandomNumberGenerator, current_id: String, chamber: int) -> Array:
+func _labyrinth_choose_pair(rng: RandomNumberGenerator, current_id: String, _chamber: int) -> Array:
 	var cleared: Dictionary = {}
 	for cid in labyrinth_cleared_ids:
 		cleared[cid] = true
