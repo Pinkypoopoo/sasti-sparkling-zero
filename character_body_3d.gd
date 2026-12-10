@@ -278,8 +278,18 @@ const HYBRID_AIRBORNE_HEIGHT: float = 1.5
 const HYBRID_CROWD_RADIUS: float = 8.0
 # Render layer carrying the player's own head mask, culled in first person.
 const HEAD_MASK_RENDER_LAYER: int = 2
-const FPP_EYE_LIFT: float = 0.08
-const FPP_EYE_FORWARD: float = 0.16
+# Parts that share that layer: the cloak collar stands at eye height and the torso
+# fills the bottom of the frame. The wrapped hands (weapon slot) stay.
+const FPP_HIDDEN_SLOTS: Array[String] = ["Slot_HeadMask_", "Slot_VeilCloak_", "Slot_UpperGarb_"]
+const FPP_EYE_LIFT: float = 0.05
+# Slightly behind the head's centre, so a jab has room to extend into frame.
+const FPP_EYE_FORWARD: float = -0.02
+# Lock-on tilt in first person, in place of the third-person pitch bias.
+const FPP_PITCH_BIAS: float = -14.0
+# The cast pose is authored for a chase camera; first person raises and extends
+# the hands into the lens.
+const FPP_CAST_LIFT: float = 0.2
+const FPP_CAST_PUSH: float = 0.14
 var fpp_view_active: bool = false
 var fpp_blend: float = 0.0
 var camera_hold_timer: float = 0.0
@@ -957,8 +967,14 @@ func _set_slot_visibility_recursive(n: Node, slot_map: Dictionary) -> void:
 	for c in n.get_children():
 		_set_slot_visibility_recursive(c, slot_map)
 
+func _is_lens_blocker(part: String) -> bool:
+	for prefix in FPP_HIDDEN_SLOTS:
+		if part.begins_with(prefix):
+			return true
+	return false
+
 func _tag_head_mask_layer(n: Node) -> void:
-	if n is MeshInstance3D and n.name.begins_with("Slot_HeadMask_"):
+	if n is MeshInstance3D and _is_lens_blocker(n.name):
 		(n as MeshInstance3D).layers = 1 << (HEAD_MASK_RENDER_LAYER - 1)
 	for c in n.get_children():
 		_tag_head_mask_layer(c)
@@ -2387,14 +2403,14 @@ func tick_camera_mode(real_delta: float) -> void:
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, fpp_blend < 0.5)
 
-# Eye position in player space: the Head bone when the rig has one.
+# Eye position in player space. It takes the Head bone's height only: following
+# the head forward through a punch swings the lens past the fists.
 func _fpp_eye_anchor() -> Vector3:
 	var eye := Vector3(0.0, 0.75 * char_height, 0.0)
 	if active_skeleton and is_instance_valid(active_skeleton):
 		var head_idx: int = active_skeleton.find_bone("Head")
 		if head_idx >= 0:
-			eye = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin)
-			eye.y += FPP_EYE_LIFT
+			eye.y = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin).y + FPP_EYE_LIFT
 	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -FPP_EYE_FORWARD)
 
 # The pause menu poses the camera itself, so it always starts from third person.
@@ -2438,13 +2454,18 @@ func _process(delta: float) -> void:
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, camera_distance, 10.0 * delta)
 
 	if is_locked_on and is_instance_valid(lock_target):
-		var cam_eye := global_position + Vector3(0.0, camera_offset_y * char_height, 0.0)
+		# Aim from wherever the lens really is: the eye sits a metre under the
+		# chase camera, and aiming from up there pins FPP at the floor.
+		var eye_height: float = camera_offset_y * char_height
+		if fpp_w > 0.0:
+			eye_height = lerpf(eye_height, _fpp_eye_anchor().y, fpp_w)
+		var cam_eye := global_position + Vector3(0.0, eye_height, 0.0)
 		var target_focus := lock_target.global_position + Vector3(0.0, 1.0, 0.0)
 		var diff := target_focus - cam_eye
 		var flat := Vector2(diff.x, diff.z)
 		cam_rot_y = rad_to_deg(atan2(-flat.x, -flat.y))
 		var elevation_deg := rad_to_deg(atan2(diff.y, maxf(2.5, flat.length())))
-		cam_rot_x = elevation_deg + (camera_pitch_bias * 0.55)
+		cam_rot_x = elevation_deg + lerpf(camera_pitch_bias * 0.55, FPP_PITCH_BIAS, fpp_w)
 	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
 
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
@@ -2767,6 +2788,7 @@ func _update_cast_targets() -> void:
 	var separation: float = spread_m * clampf(0.3 + 0.4 * _cast_charge + 0.6 * _cast_spread, 0.12, 1.35)
 	var reach: float = 0.2 + 0.18 * _cast_charge
 	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, -reach)
+	center += Vector3(0.0, FPP_CAST_LIFT, -FPP_CAST_PUSH) * fpp_blend
 	var shake: Vector3 = Vector3(sin(_cast_clock * 61.0), sin(_cast_clock * 47.0 + 1.7), 0.0) * tremor_amp * _cast_charge
 	var arms: Array[String] = ["Arm_L", "Arm_R"]
 	for i in range(2):

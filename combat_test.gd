@@ -38,6 +38,8 @@ func _process(_delta: float) -> bool:
 	if frames == 3:
 		_run()
 		return false
+	if frames >= 5 and frames <= 11:
+		_t45_hud_layers()
 	# Give the engine a few frames to flush any deferred free / material errors.
 	if frames >= 20:
 		_finish()
@@ -3288,6 +3290,35 @@ func _run_block_4() -> void:
 	player.data_store.reset_tuning()
 	studio._apply_region_lut(0)
 	combat.reset_duel()
+
+# --- Block 5: trailer mode paints no HUD. Spans frames so _draw() really runs. ---
+const T45_LAYERS: Array[String] = ["health_bars", "nameplates", "gate_prompt", "minimap", "touch_controls"]
+
+func _t45_stage(trailer: bool) -> void:
+	player.data_store.tuning["trailer_minimal_hud"] = trailer
+	combat.result_state = ""
+	studio.dev_panel.visible = false
+	# Hold the 10 Hz refresh still so the forced gate prompt survives to the draw.
+	studio.set_process(false)
+	studio._gate_near = true
+	var rival: Node3D = combat.primary_rival()
+	var ahead: Vector3 = -player.camera.global_transform.basis.z
+	rival.global_position = player.camera.global_position + ahead * 8.0
+	studio.queue_redraw()
+
+func _t45_hud_layers() -> void:
+	if frames == 5:
+		_t45_stage(false)
+	elif frames == 8:
+		for layer in T45_LAYERS:
+			check(studio.drawn_hud_layers.has(layer), "45. normal HUD draws %s" % layer)
+		_t45_stage(true)
+	elif frames == 11:
+		for layer in T45_LAYERS:
+			check(not studio.drawn_hud_layers.has(layer), "45. trailer mode hides %s" % layer)
+		player.data_store.tuning["trailer_minimal_hud"] = false
+		studio._gate_near = false
+		studio.set_process(true)
 
 func _finish() -> void:
 	Engine.time_scale = 1.0

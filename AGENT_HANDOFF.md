@@ -112,3 +112,6 @@ VERIFY_PASSED, combat_test 741 ok / 0 fail, not device- or eye-tested. Pitch is 
 
 ### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 4: trailer HUD (Tab 8 / H), legacy RIVAL chevron removed, LUT rebuild debounced to slider release
 VERIFY_PASSED, combat_test 753 ok / 0 fail, not device-tested; in trailer mode [ MENU ] is invisible but tappable. OPEN: playtest notes arrived blank, so FPP framing / SFX mix / move speed are untuned.
+
+### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 5: `tools/auto_playtest.gd` GPU soak (run: `godot --path . --resolution 960x540 -s res://tools/auto_playtest.gd`, PNGs in /tmp/ssz_playtest/)
+PLAYTEST_PASS + VERIFY_PASSED (763 ok); fixed FPP framing/occlusion (cloak + torso culled in FPP), audio starving <43 fps, crack clipping, pause/victory/chevron HUD overlaps; trailer mode hides all HUD. Not tested on a phone.

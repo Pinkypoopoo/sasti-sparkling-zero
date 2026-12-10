@@ -542,7 +542,7 @@ const SYNTH_CUES: Dictionary = {
 	SFX_DEFLECT_CLANG: [0.22, [[3120.0, 3040.0, 0.34, 0.12, 2.76], [4180.0, 4100.0, 0.20, 0.10, 1.5], [1560.0, 1520.0, 0.24, 0.18, 3.41]]],
 	SFX_DUAL_CAST_HUM: [0.80, [[180.0, 360.0, 0.26, 0.04, 2.0], [540.0, 1080.0, 0.18, 0.06, 1.5], [905.0, 1790.0, 0.08, 0.10, 2.76]], true],
 	SFX_DUAL_CAST_FIRE: [0.20, [[1900.0, 420.0, 0.34, 0.55, 2.76], [240.0, 90.0, 0.34, 0.25, 2.0]]],
-	SFX_INK_CUT_CRACK: [0.45, [[70.0, 32.0, 0.62, 0.15, 2.0], [2480.0, 1900.0, 0.34, 0.45, 2.76], [860.0, 400.0, 0.30, 0.65, 3.41]]],
+	SFX_INK_CUT_CRACK: [0.45, [[70.0, 32.0, 0.50, 0.15, 2.0], [2480.0, 1900.0, 0.27, 0.45, 2.76], [860.0, 400.0, 0.24, 0.65, 3.41]]],
 }
 
 var sfx_player: AudioStreamPlayer = null
@@ -843,7 +843,8 @@ func _pump_synth_audio(_delta: float) -> void:
 	# tick and used to starve the generator exactly during impact frames.
 	if not sfx_playback or sfx_active_frames.is_empty():
 		return
-	var room: int = mini(sfx_playback.get_frames_available(), 512)
+	# No per-frame cap: 512 frames a tick is under real time below ~43 fps.
+	var room: int = sfx_playback.get_frames_available()
 	if room <= 0:
 		return
 	var take: int = mini(room, sfx_active_frames.size() - sfx_cursor)

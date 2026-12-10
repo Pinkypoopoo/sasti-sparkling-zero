@@ -144,7 +144,7 @@ func _input(event: InputEvent) -> void:
 			return
 	# When Ink Cut is NOT active, clear any stale capture state and fall through to
 	# the normal Gesture/MOVE+ATK touch path.
-	if _ink_cut_pointer_id != -1:
+	if not ink_active and _ink_cut_pointer_id != -1:
 		_ink_cut_pointer_id = -1
 		_ink_cut_pts.clear()
 	if event is InputEventScreenTouch:
@@ -1694,6 +1694,8 @@ func _process(delta: float) -> void:
 		btn_menu.visible = not menu_open
 		# Invisible, not hidden: on a phone this corner is the only way back out.
 		btn_menu.modulate.a = 1.0 if hud_chrome_visible() else 0.0
+	if toast_label:
+		toast_label.modulate.a = 1.0 if hud_chrome_visible() else 0.0
 	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
@@ -1724,7 +1726,7 @@ func _process(delta: float) -> void:
 		else:
 			_gate_near = false
 		queue_redraw()
-	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0) or (combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()) or _has_telegraph_threat():
+	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0) or (combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()) or _has_telegraph_threat() or not hud_chrome_visible():
 		queue_redraw()
 
 func _refresh_telemetry() -> void:
@@ -2004,6 +2006,7 @@ const THREAT_VIEW_HALF_ANGLE: float = PI * 0.25
 const THREAT_BEHIND_ANGLE: float = PI * 0.75
 const THREAT_NEAR_M: float = 3.0
 const THREAT_FAR_M: float = 25.0
+const THREAT_BOTTOM_CLEARANCE: float = 190.0
 
 # `local` is the enemy offset in camera space (-Z forward, +X right). Returns ""
 # inside the forward cone, otherwise the screen edge: "right", "left" or "behind".
@@ -2058,6 +2061,10 @@ func _draw_threat_markers(vp: Vector2) -> void:
 		if sector != "behind":
 			outward = Vector2.RIGHT if sector == "right" else Vector2.LEFT
 			tip = Vector2(vp.x - 6.0 if sector == "right" else 6.0, vp.y * 0.5 + dir.y * vp.y * 0.22)
+		elif hud_chrome_visible():
+			# Step aside from the ART button and mana bar at bottom centre.
+			var off: float = tip.x - vp.x * 0.5
+			tip.x = vp.x * 0.5 + (1.0 if off >= 0.0 else -1.0) * maxf(absf(off), THREAT_BOTTOM_CLEARANCE)
 		var side: Vector2 = outward.orthogonal()
 		var depth: float = 26.0 * grow
 		var half: float = 34.0 * grow
@@ -2071,7 +2078,61 @@ func _draw_threat_markers(vp: Vector2) -> void:
 		chevron.append(tip)
 		draw_polyline(chevron, Color(1.0, 0.45, 0.4, alpha), 1.5, true)
 
+func _draw_ink_cut_guide(vp: Vector2, ic: Dictionary) -> void:
+	# --- V11: Ink Cut overlay (zero new CanvasLayers, zero new shaders) --------	# Reads the live cut state from combat via has_method() and paints the crimson
+	# guide line, directional arrowheads, the bone-white perpendicular cross-tick,
+	# the player's live stroke and any pop-up pill.
+	var ink_crimson: Color = Color(0.85, 0.10, 0.16, 0.92)
+	var ink_bone: Color = Color(0.96, 0.94, 0.88, 0.95)
+	if ic is Dictionary and bool(ic.get("active", false)):
+		# Phase A: four thin crimson edge strips (alpha-only border quads) frame the
+		# cut zone without painting a full-screen quad.
+		if bool(ic.get("phase_a", false)):
+			var edge_w: float = maxf(3.0, vp.x * 0.006)
+			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson)
+			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson)
+			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson)
+			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson)
+		var guide_visible_ms: float = float(ic.get("guide_visible_ms", 0.0))
+		var fade: float = clampf(guide_visible_ms / 100.0, 0.0, 1.0)
+		if fade > 0.0:
+			var guide_origin: Vector2 = Vector2(float(ic.get("guide_origin_x", 0.0)), float(ic.get("guide_origin_y", 0.0)))
+			var guide_length_px: float = float(ic.get("guide_length_px", 0.0))
+			var guide_angle_rad: float = float(ic.get("guide_angle_rad", 0.0))
+			var ax: float = cos(guide_angle_rad)
+			var ay: float = sin(guide_angle_rad)
+			var g_start: Vector2 = guide_origin - Vector2(ax, ay) * guide_length_px * 0.5
+			var g_end: Vector2 = guide_origin + Vector2(ax, ay) * guide_length_px * 0.5
+			var guide_col: Color = Color(ink_crimson.r, ink_crimson.g, ink_crimson.b, ink_crimson.a * fade)
+			# Directional arrowheads at BOTH ends so "ALONG = CUT" is unmistakable.
+			var arrow_len: float = maxf(8.0, guide_length_px * 0.10)
+			var arrow_w: float = maxf(4.0, guide_length_px * 0.05)
+			if guide_length_px > 12.0:
+				var along := Vector2(ax, ay)
+				var side := Vector2(-ay, ax) * arrow_w
+				draw_line(g_start, g_end, guide_col, 4.0, true)
+				draw_colored_polygon(PackedVector2Array([g_start - along * arrow_len, g_start + side, g_start - side]), guide_col)
+				draw_colored_polygon(PackedVector2Array([g_end + along * arrow_len, g_end + side, g_end - side]), guide_col)
+			# Crisp bone-white perpendicular cross-tick at the midpoint: "ACROSS = DEFLECT".
+			var mid_pt: Vector2 = guide_origin
+			var nx: float = -ay
+			var ny: float = ax
+			var tick_half: float = maxf(10.0, guide_length_px * 0.06)
+			draw_line(mid_pt - Vector2(nx, ny) * tick_half, mid_pt + Vector2(nx, ny) * tick_half, ink_bone, 2.0)
+			# Compact remaining-window bar under the guide.
+			var bar_w: float = minf(120.0, vp.x * 0.18)
+			var bar_h: float = 6.0
+			var bar_x: float = clampf(guide_origin.x - bar_w * 0.5, 12.0, vp.x - bar_w - 12.0)
+			var bar_y: float = clampf(guide_origin.y + guide_length_px * 0.5 + 14.0, 40.0, vp.y - bar_h - 12.0)
+			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)), Color(0.10, 0.10, 0.12, 0.9))
+			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * fade, bar_h)), ink_crimson)
+		# Live player stroke: crimson outer + bone-white core.
+		if _ink_cut_pts.size() >= 2:
+			draw_polyline(_ink_cut_pts, ink_crimson, 4.0)
+			draw_polyline(_ink_cut_pts, ink_bone, 1.5)
+
 func _draw_seinen_hud(snap: Dictionary) -> void:
+	drawn_hud_layers["health_bars"] = true
 	var vp := get_viewport_rect().size
 	var margin: float = 22.0
 	var font := ThemeDB.fallback_font
@@ -2211,58 +2272,10 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
 		draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
 
-	# --- V11: Ink Cut overlay (zero new CanvasLayers, zero new shaders) --------	# Reads the live cut state from combat via has_method() and paints the crimson
-	# guide line, directional arrowheads, the bone-white perpendicular cross-tick,
-	# the player's live stroke and any pop-up pill.
 	var ink_crimson: Color = Color(0.85, 0.10, 0.16, 0.92)
 	var ink_bone: Color = Color(0.96, 0.94, 0.88, 0.95)
 	var ink_gold: Color = Color(1.0, 0.82, 0.30, 0.95)
-	if ic is Dictionary and bool(ic.get("active", false)):
-		# Phase A: four thin crimson edge strips (alpha-only border quads) frame the
-		# cut zone without painting a full-screen quad.
-		if bool(ic.get("phase_a", false)):
-			var edge_w: float = maxf(3.0, vp.x * 0.006)
-			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson)
-			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson)
-			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson)
-			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson)
-		var guide_visible_ms: float = float(ic.get("guide_visible_ms", 0.0))
-		var fade: float = clampf(guide_visible_ms / 100.0, 0.0, 1.0)
-		if fade > 0.0:
-			var guide_origin: Vector2 = Vector2(float(ic.get("guide_origin_x", 0.0)), float(ic.get("guide_origin_y", 0.0)))
-			var guide_length_px: float = float(ic.get("guide_length_px", 0.0))
-			var guide_angle_rad: float = float(ic.get("guide_angle_rad", 0.0))
-			var ax: float = cos(guide_angle_rad)
-			var ay: float = sin(guide_angle_rad)
-			var g_start: Vector2 = guide_origin - Vector2(ax, ay) * guide_length_px * 0.5
-			var g_end: Vector2 = guide_origin + Vector2(ax, ay) * guide_length_px * 0.5
-			var guide_col: Color = Color(ink_crimson.r, ink_crimson.g, ink_crimson.b, ink_crimson.a * fade)
-			# Directional arrowheads at BOTH ends so "ALONG = CUT" is unmistakable.
-			var arrow_len: float = maxf(8.0, guide_length_px * 0.10)
-			var arrow_w: float = maxf(4.0, guide_length_px * 0.05)
-			if guide_length_px > 12.0:
-				var along := Vector2(ax, ay)
-				var side := Vector2(-ay, ax) * arrow_w
-				draw_line(g_start, g_end, guide_col, 4.0, true)
-				draw_colored_polygon(PackedVector2Array([g_start - along * arrow_len, g_start + side, g_start - side]), guide_col)
-				draw_colored_polygon(PackedVector2Array([g_end + along * arrow_len, g_end + side, g_end - side]), guide_col)
-			# Crisp bone-white perpendicular cross-tick at the midpoint: "ACROSS = DEFLECT".
-			var mid_pt: Vector2 = guide_origin
-			var nx: float = -ay
-			var ny: float = ax
-			var tick_half: float = maxf(10.0, guide_length_px * 0.06)
-			draw_line(mid_pt - Vector2(nx, ny) * tick_half, mid_pt + Vector2(nx, ny) * tick_half, ink_bone, 2.0)
-			# Compact remaining-window bar under the guide.
-			var bar_w: float = minf(120.0, vp.x * 0.18)
-			var bar_h: float = 6.0
-			var bar_x: float = clampf(guide_origin.x - bar_w * 0.5, 12.0, vp.x - bar_w - 12.0)
-			var bar_y: float = clampf(guide_origin.y + guide_length_px * 0.5 + 14.0, 40.0, vp.y - bar_h - 12.0)
-			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)), Color(0.10, 0.10, 0.12, 0.9))
-			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * fade, bar_h)), ink_crimson)
-		# Live player stroke: crimson outer + bone-white core.
-		if _ink_cut_pts.size() >= 2:
-			draw_polyline(_ink_cut_pts, ink_crimson, 4.0)
-			draw_polyline(_ink_cut_pts, ink_bone, 1.5)
+	_draw_ink_cut_guide(vp, ic)
 	# Pop-up pill for the last result timer.
 	var popup_timer: float = float(ic.get("last_popup_timer", 0.0)) if ic is Dictionary else 0.0
 	if popup_timer > 0.0 and ic is Dictionary:
@@ -2494,16 +2507,42 @@ func _draw_gesture_pads() -> void:
 		draw_arc(center, player.feint_threshold_px, 0.0, TAU, 48, Color(1.0, 0.85, 0.15, 0.85), 2.5)
 		draw_arc(center, combat.right_dot_expanded_r, 0.0, TAU, 48, Color(1.0, 0.3, 0.35, 0.85), 2.5)
 
-func _draw() -> void:
-	if not player or not combat: return
-	var hud := get_hud_snapshot()
+# Which HUD groups the last _draw() actually painted; the playtests read it.
+var drawn_hud_layers: Dictionary = {}
+const NAMEPLATE_MIN_Y: float = 140.0
 
-	if hud_chrome_visible():
+# Marketing capture: only what belongs to the fight itself. VFX, impact words and
+# the slash ribbon live in dash_vfx and are unaffected.
+func _draw_trailer_overlay() -> void:
+	var vp := get_viewport_rect().size
+	if combat.hurt_vignette_timer > 0.0 and combat.result_state == "":
+		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
+		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
+	if fp_mod and bool(fp_mod.get("p5_pause_active")):
+		_draw_p5_menu()
+		return
+	_draw_threat_markers(vp)
+	_draw_ink_cut_guide(vp, combat.get_ink_cut_state())
+
+func _draw() -> void:
+	drawn_hud_layers.clear()
+	if not player or not combat: return
+	if not hud_chrome_visible():
+		_draw_trailer_overlay()
+		return
+	if fp_mod and bool(fp_mod.get("p5_pause_active")):
+		_draw_p5_menu()
+		return
+	var hud := get_hud_snapshot()
+	# A finished duel has nothing to steer, and the pads would crowd the card.
+	var duel_live: bool = combat.result_state == ""
+	if duel_live:
 		_draw_gesture_pads()
 
 	# The old bottom-left HP/TOUKI strip only draws while the cinematic HUD is
 	# off, so the same numbers never appear twice on screen.
 	if not bool(hud["visible"]):
+		drawn_hud_layers["health_bars"] = true
 		var hud_p := Vector2(20, get_viewport_rect().size.y - 68)
 		var hp_r := clampf(player.hp / maxf(1.0, player.max_hp), 0.0, 1.0)
 		var mp_r := clampf(player.mana / maxf(1.0, player.max_mana), 0.0, 1.0)
@@ -2521,8 +2560,12 @@ func _draw() -> void:
 
 	for t in combat.target_stats.keys():
 		if is_instance_valid(t) and t is Node3D and not player.camera.is_position_behind(t.global_position):
+			drawn_hud_layers["nameplates"] = true
 			var td := t as Node3D
 			var sp := player.camera.unproject_position(td.global_position + Vector3(0, 2.2, 0))
+			# A rival high in frame must not print its plate over the boss bar.
+			if bool(hud["visible"]):
+				sp.y = maxf(sp.y, NAMEPLATE_MIN_Y)
 			var s: Dictionary = combat.target_stats[td]
 			var thp := clampf(s["hp"] / s["max_hp"], 0.0, 1.0)
 			var tpo := clampf(s["posture"] / s["max_posture"], 0.0, 1.0)
@@ -2593,12 +2636,9 @@ func _draw() -> void:
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
 		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
 
-	if hud_chrome_visible():
+	if duel_live:
 		_draw_mobile_controls()
-	_draw_gate_prompt()
-	if fp_mod and bool(fp_mod.get("p5_pause_active")):
-		_draw_p5_menu()
-		return
+		_draw_gate_prompt()
 
 	# V6 Task 2B: non-blocking shortcut feedback. Never pauses, never gates input.
 	var vp_w: float = get_viewport_rect().size.x
@@ -3373,6 +3413,7 @@ func _draw_mobile_button(r: Rect2, text: String, col: Color) -> void:
 func _draw_mobile_controls() -> void:
 	if not player:
 		return
+	drawn_hud_layers["touch_controls"] = true
 	var font := ThemeDB.fallback_font
 	_draw_jump_orb()
 	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
@@ -3412,6 +3453,7 @@ func _draw_mobile_controls() -> void:
 func _draw_gate_prompt() -> void:
 	if not _gate_near:
 		return
+	drawn_hud_layers["gate_prompt"] = true
 	var r := _mobile_gate_prompt_rect()
 	var font := ThemeDB.fallback_font
 	draw_rect(r, Color(0.05, 0.05, 0.08, 0.92))
@@ -3422,6 +3464,7 @@ func _draw_gate_prompt() -> void:
 	draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
 
 func _draw_minimap(_snap: Dictionary) -> void:
+	drawn_hud_layers["minimap"] = true
 	var vp := get_viewport_rect().size
 	var size_px := 88.0
 	var origin := Vector2(vp.x - size_px - 24.0, vp.y - size_px - 120.0)

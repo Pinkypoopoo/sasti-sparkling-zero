@@ -125,7 +125,7 @@ const TUNING_BOOLS: Dictionary = {
 	# V10 Wave 4 (Tab 8): device feedback + colour grading switches.
 	"haptics_enabled":           "Haptics (Vibration Feedback)",
 	"lut_grading_enabled":       "LUT Colour Grading",
-	"trailer_minimal_hud":       "Trailer Mode: Hide Controls + Menu (H)",
+	"trailer_minimal_hud":       "Trailer Mode: Hide All HUD (H)",
 	# Block 2A: Void Wanderer loadout.
 	"use_demo_fighter":          "Play as Void Wanderer",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
