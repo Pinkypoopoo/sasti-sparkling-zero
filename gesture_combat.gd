@@ -259,7 +259,70 @@ var result_state: String = ""            # "" | "VICTORY" | "DEFEAT"
 var combo_hits: int = 0
 var combo_timer: float = 0.0
 var hurt_vignette_timer: float = 0.0
-var slowmo_until_ms: int = 0
+
+# --- TimeScaleArbiter: the single owner of Engine.time_scale -----------------
+# Callers hold a priority token; the highest live token wins and an empty table
+# means 1.0. Durations are real milliseconds, so slow-mo never stretches itself.
+enum TimePriority { BASE, FEEL, INK_CUT, PHASE2, KO }
+
+class TimeScaleArbiter extends RefCounted:
+	# priority -> Vector2(time scale, remaining real ms)
+	var tokens: Dictionary = {}
+
+	func request(priority: int, ts: float, duration_ms: float) -> void:
+		tokens[priority] = Vector2(clampf(ts, 0.05, 1.0), duration_ms)
+		apply()
+
+	func release(priority: int) -> void:
+		tokens.erase(priority)
+		apply()
+
+	func clear() -> void:
+		tokens.clear()
+		apply()
+
+	func tick(real_ms: float) -> void:
+		for key in tokens.keys():
+			var token: Vector2 = tokens[key]
+			token.y -= real_ms
+			if token.y <= 0.0:
+				tokens.erase(key)
+			else:
+				tokens[key] = token
+		apply()
+
+	func top_priority() -> int:
+		var best: int = 0
+		for key in tokens.keys():
+			best = maxi(best, int(key))
+		return best
+
+	func apply() -> void:
+		var top: int = top_priority()
+		Engine.time_scale = (tokens[top] as Vector2).x if tokens.has(top) else 1.0
+
+var time_arbiter: TimeScaleArbiter = TimeScaleArbiter.new()
+var _arbiter_last_ms: int = 0
+
+# --- Ink Cut: slow-mo stroke window earned by a heavy or chained parry -------
+const INK_CUT_SCALE: float = 0.15
+const INK_CUT_MS: float = 720.0
+const INK_CUT_COOLDOWN_MS: float = 2500.0
+const INK_CUT_CHAIN_MS: float = 1800.0
+const INK_CUT_PHASE_A_MS: float = 160.0
+const INK_CUT_POPUP_MS: float = 600.0
+const INK_CUT_DAMAGE: float = 220.0
+const INK_CUT_POSTURE: float = 40.0
+const INK_CUT_MIN_STROKE_PX: float = 60.0
+const INK_CUT_GUIDE_ANGLE: float = -0.6
+var _ink_remaining_ms: float = 0.0
+var _ink_cooldown_ms: float = 0.0
+var _parry_chain_ms: float = 0.0
+var _ink_popup_ms: float = 0.0
+var _ink_grade: String = ""
+var _ink_deflected: bool = false
+# Screen rect owned by the HUD's JUMP orb: a press there never starts an orb.
+var touch_exclusion_rect: Rect2 = Rect2()
 var dmg_numbers: Array[Dictionary] = []
 
 # --- Block 2A: deflection parry + riposte ------------------------------------
@@ -693,19 +756,104 @@ func _bump_combo() -> void:
 	duel_best_combo = maxi(duel_best_combo, combo_hits)
 
 func _start_slowmo() -> void:
+	_end_ink_cut()
 	var dur := tune("ko_slowmo_time", 0.55)
 	if dur <= 0.0: return
-	Engine.time_scale = clampf(tune("ko_slowmo_scale", 0.28), 0.05, 1.0)
-	slowmo_until_ms = Time.get_ticks_msec() + int(dur * 1000.0)
+	time_arbiter.request(TimePriority.KO, tune("ko_slowmo_scale", 0.28), dur * 1000.0)
 
 func _maintain_slowmo() -> void:
-	if slowmo_until_ms > 0:
-		if Time.get_ticks_msec() >= slowmo_until_ms:
-			Engine.time_scale = 1.0
-			slowmo_until_ms = 0
-	elif not is_equal_approx(Engine.time_scale, 1.0):
-		# Safety net: never leave the game running in slow motion.
-		Engine.time_scale = 1.0
+	var now: int = Time.get_ticks_msec()
+	var real_ms: float = float(now - _arbiter_last_ms) if _arbiter_last_ms > 0 else 0.0
+	_arbiter_last_ms = now
+	if player and player.p5_camera_override:
+		force_time_scale_normal()
+		return
+	_tick_time_scale(real_ms)
+
+func _tick_time_scale(real_ms: float) -> void:
+	_parry_chain_ms = maxf(0.0, _parry_chain_ms - real_ms)
+	_ink_cooldown_ms = maxf(0.0, _ink_cooldown_ms - real_ms)
+	_ink_popup_ms = maxf(0.0, _ink_popup_ms - real_ms)
+	_ink_remaining_ms = maxf(0.0, _ink_remaining_ms - real_ms)
+	time_arbiter.tick(real_ms)
+
+# Pause, focus loss, mode switch and teardown all funnel through here.
+func force_time_scale_normal() -> void:
+	_ink_remaining_ms = 0.0
+	_ink_popup_ms = 0.0
+	time_arbiter.clear()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		force_time_scale_normal()
+
+func _exit_tree() -> void:
+	force_time_scale_normal()
+
+func _register_parry(is_heavy: bool) -> void:
+	var chained: bool = _parry_chain_ms > 0.0
+	_parry_chain_ms = INK_CUT_CHAIN_MS
+	if is_heavy or chained:
+		start_ink_cut()
+
+func start_ink_cut() -> bool:
+	if is_ink_cut_active() or _ink_cooldown_ms > 0.0 or result_state != "":
+		return false
+	_ink_remaining_ms = INK_CUT_MS
+	_ink_cooldown_ms = INK_CUT_COOLDOWN_MS
+	_ink_popup_ms = 0.0
+	time_arbiter.request(TimePriority.INK_CUT, INK_CUT_SCALE, INK_CUT_MS)
+	return true
+
+func is_ink_cut_active() -> bool:
+	return _ink_remaining_ms > 0.0
+
+func _end_ink_cut() -> void:
+	_ink_remaining_ms = 0.0
+	time_arbiter.release(TimePriority.INK_CUT)
+
+func abort_ink_cut(reason: String = "") -> void:
+	_ink_popup_ms = 0.0
+	_end_ink_cut()
+	if reason == "pause" or reason == "mode_switch":
+		force_time_scale_normal()
+
+func get_ink_cut_state() -> Dictionary:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var active: bool = is_ink_cut_active()
+	return {
+		"active": active,
+		"phase_a": active and INK_CUT_MS - _ink_remaining_ms < INK_CUT_PHASE_A_MS,
+		"capture_armed": active,
+		"guide_visible_ms": _ink_remaining_ms,
+		"guide_origin_x": vp.x * 0.62,
+		"guide_origin_y": vp.y * 0.45,
+		"guide_length_px": vp.y * 0.4,
+		"guide_angle_rad": INK_CUT_GUIDE_ANGLE,
+		"last_popup_timer": _ink_popup_ms / 1000.0,
+		"grade": _ink_grade,
+		"deflected": _ink_deflected,
+	}
+
+# A stroke ALONG the guide cuts; a stroke ACROSS it deflects. A straight stroke
+# close to either axis is CLEAN and hits harder than a GRAZE.
+func submit_ink_cut_stroke(start_pt: Vector2, end_pt: Vector2, chord_ratio: float, _max_perp_px: float = 0.0, _down_visible_ms: float = 0.0) -> void:
+	var stroke: Vector2 = end_pt - start_pt
+	if not is_ink_cut_active() or stroke.length() < INK_CUT_MIN_STROKE_PX:
+		return
+	var align: float = absf(stroke.normalized().dot(Vector2.from_angle(INK_CUT_GUIDE_ANGLE)))
+	var clean: bool = chord_ratio >= 0.85 and (align >= 0.9 or align <= 0.35)
+	_ink_deflected = align < 0.5
+	_ink_grade = "CLEAN" if clean else "GRAZE"
+	_ink_popup_ms = INK_CUT_POPUP_MS
+	_end_ink_cut()
+	var rival: Node3D = primary_rival()
+	if rival != null:
+		if player and player.dash_vfx:
+			player.dash_vfx.flash_impact_word("BREAK!", rival.global_position + Vector3(0.0, 1.4, 0.0))
+		var mult: float = 1.0 if clean else 0.5
+		apply_damage(rival, INK_CUT_DAMAGE * mult, INK_CUT_POSTURE * mult, Vector3.ZERO, true)
+	last_combat_action = "INK DEFLECT!!" if _ink_deflected else "INK CUT!!"
 
 func queue_buffered_action(act_type: String, vec: Vector2) -> void:
 	buffered_action_type = act_type
@@ -1397,6 +1545,11 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			if touch_exclusion_rect.has_point(event.position):
+				return
+			# While Ink Cut is live the right side belongs to the cut stroke.
+			if is_ink_cut_active() and event.position.x >= get_viewport().get_visible_rect().size.x * 0.40:
+				return
 			if is_point_in_right_dot(event.position) and right_touch_id == -1:
 				right_touch_id = event.index
 				right_press_time = Time.get_ticks_msec() / 1000.0
@@ -1563,6 +1716,10 @@ func _check_active_parry_against_enemies() -> bool:
 				if player.dash_vfx:
 					player.dash_vfx.play_sfx("clash")
 					player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.95, 0.3), 1.9)
+				var was_heavy: bool = str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE)) == BOSS_TELEGRAPH_UNBLOCKABLE
+				if player.dash_vfx:
+					player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
+				_register_parry(was_heavy)
 				s["ai_state"] = AIState.STAGGERED
 				s["state_timer"] = 1.15
 				s["combo_left"] = 0
@@ -2037,8 +2194,9 @@ func reset_duel() -> void:
 	phase2_awakenings = 0
 	combo_timer = 0.0
 	hurt_vignette_timer = 0.0
-	Engine.time_scale = 1.0
-	slowmo_until_ms = 0
+	force_time_scale_normal()
+	_parry_chain_ms = 0.0
+	_ink_cooldown_ms = 0.0
 	for t in target_stats.keys():
 		if not is_instance_valid(t) or not (t is Node3D): continue
 		var td := t as Node3D
@@ -2479,6 +2637,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	var lethal := player.take_damage(dmg_in)
 	duel_damage_taken += maxf(0.0, hp_before - player.hp)
 	duel_hits_taken += 1
+	_parry_chain_ms = 0.0
 	hurt_vignette_timer = 0.5
 	combo_hits = 0
 	combo_timer = 0.0
@@ -2683,8 +2842,9 @@ func spawn_story_rival(nd: Dictionary) -> void:
 	telegraph_kind = BOSS_TELEGRAPH_NONE
 	result_state = ""
 	combo_hits = 0
-	Engine.time_scale = 1.0
-	slowmo_until_ms = 0
+	force_time_scale_normal()
+	_parry_chain_ms = 0.0
+	_ink_cooldown_ms = 0.0
 	_boss_anim(s, "slash_up")
 
 	var raw_scale = nd.get("rival_scale", 1.08)
@@ -2786,6 +2946,9 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 		player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), BOSS_TELEGRAPH_PARRIABLE_COL, 2.0 if is_heavy else 1.6)
 	simulate_clash(is_heavy)
+	if player.dash_vfx:
+		player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
+	_register_parry(is_heavy)
 	riposte_target = td
 	riposte_timer = RIPOSTE_DELAY
 	last_combat_action = "HEAVY DEFLECT!!" if is_heavy else "DEFLECT!!"

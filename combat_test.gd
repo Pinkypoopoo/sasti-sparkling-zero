@@ -2564,6 +2564,7 @@ func _run() -> void:
 	check(combat.resolve_rival_model_path(2) == "res://models/boss_apex.glb" and ResourceLoader.exists(combat.resolve_rival_model_path(2)), "39e. stage 3 resolves the existing apex GLB")
 
 	_run_block_2a()
+	_run_block_2b()
 
 	# Leave no Wave 1 state behind.
 	player.state = PlayerController.MoveState.GROUND
@@ -2745,7 +2746,8 @@ func _run_block_2a() -> void:
 		combat._tick_riposte(combat.RIPOSTE_DELAY + 0.01)
 		var expected: float = combat.RIPOSTE_BASE_DAMAGE * player.physical_strength * 1.35
 		check(float(rs["hp"]) <= rival_hp - expected + 0.01 and player.current_anim_clip == "parry_riposte", "40d. ... and the riposte lands scaled by deflect_riposte_mult")
-		check(is_equal_approx(Engine.time_scale, 1.0), "40d. ... leaving Engine.time_scale at 1.0")
+		var heavy: bool = kind == combat.BOSS_TELEGRAPH_UNBLOCKABLE
+		check(combat.is_ink_cut_active() == heavy and is_equal_approx(Engine.time_scale, combat.INK_CUT_SCALE if heavy else 1.0), "40d. ... and only the heavy %s deflect opens Ink Cut slow-mo" % kind)
 
 	# 40e. A torn profile write falls back to the .bak copy.
 	var path: String = "user://t40_profile.json"
@@ -2762,6 +2764,135 @@ func _run_block_2a() -> void:
 	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
 	combat.reset_duel()
 	player.data_store.reset_tuning()
+
+func _t41_parry(kind: String) -> void:
+	var rival: Node3D = combat.primary_rival()
+	var rs: Dictionary = combat.target_stats[rival]
+	player.global_position = rival.global_position + Vector3(0.0, 0.0, 3.0)
+	player.state = PlayerController.MoveState.GROUND
+	player.hitstop_timer = 0.0
+	rs["telegraph_kind"] = kind
+	rs["ai_state"] = combat.AIState.STRIKE_ACTIVE
+	combat.parry_window_timer = 0.2
+	combat._resolve_enemy_strike_on_player(rival, rs)
+
+func _run_block_2b() -> void:
+	# 41a. LUTs: a real 3D volume whose grey ramp stays neutral and monotonic.
+	for lut_name in ["lut_ink_cathedral", "lut_megastructure", "lut_gothic_eclipse"]:
+		var strip := Image.new()
+		strip.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/luts/%s.png" % lut_name))
+		for strength in [studio.LUT_STRENGTH, 1.0]:
+			var slices: Array = studio.build_lut_slices(strip, strength)
+			var n: int = studio.LUT_VOLUME
+			check(slices.size() == n, "41a. %s builds %d blue layers" % [lut_name, n])
+			if slices.size() != n:
+				continue
+			var neutral := true
+			var smooth_ramp := true
+			var last_lum := -1.0
+			for i in range(n):
+				var c: Color = (slices[i] as Image).get_pixel(i, i)
+				if absf(c.r - c.g) >= 0.20 or absf(c.b - c.g) >= 0.20:
+					neutral = false
+				var lum: float = c.get_luminance()
+				if lum < last_lum or (i > 0 and lum - last_lum > 0.15):
+					smooth_ramp = false
+				last_lum = lum
+			var mid: Color = (slices[n / 2 - 1] as Image).get_pixel(n / 2 - 1, n / 2 - 1).lerp((slices[n / 2] as Image).get_pixel(n / 2, n / 2), 0.5)
+			check(absf(mid.r - mid.g) < 0.20 and absf(mid.b - mid.g) < 0.20 and absf(mid.get_luminance() - 0.5) < 0.12, "41a. %s keeps mid-grey neutral at strength %.2f (%s)" % [lut_name, strength, str(mid)])
+			check(neutral and smooth_ramp, "41a. %s grey ramp is neutral, smooth and monotonic at strength %.2f" % [lut_name, strength])
+	# An identity strip must survive resampling untouched (no crushed shadows).
+	var identity_strip := Image.create_empty(256, 16, false, Image.FORMAT_RGB8)
+	for x in range(256):
+		for y in range(16):
+			identity_strip.set_pixel(x, y, Color((x % 16) / 15.0, y / 15.0, (x / 16) / 15.0))
+	var id_slices: Array = studio.build_lut_slices(identity_strip, 1.0)
+	var dark: Color = (id_slices[2] as Image).get_pixel(2, 2)
+	check(absf(dark.r - 2.5 / float(studio.LUT_VOLUME)) < 0.01, "41a. an identity LUT leaves shadows where they were (%s)" % str(dark))
+	studio._apply_region_lut(0)
+	var envs: Array = root.find_children("*", "WorldEnvironment", true, false)
+	check(not envs.is_empty() and (envs[0] as WorldEnvironment).environment.adjustment_color_correction is Texture3D, "41a. the live environment grades through a Texture3D")
+
+	# 41b. Ink Cut: heavy parry, restore, cooldown, chain, pause.
+	_t40_stage_duel()
+	check(not combat.is_ink_cut_active(), "41b. no Ink Cut at the start of a duel")
+	_t41_parry(combat.BOSS_TELEGRAPH_UNBLOCKABLE)
+	check(combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 0.15), "41b. a heavy parry triggers Ink Cut at 0.15x")
+	combat._tick_time_scale(700.0)
+	check(combat.is_ink_cut_active(), "41b. ... still open at 700 ms")
+	combat._tick_time_scale(30.0)
+	check(not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "41b. ... and restores 1.0 after 720 ms")
+	_t41_parry(combat.BOSS_TELEGRAPH_UNBLOCKABLE)
+	check(not combat.is_ink_cut_active(), "41b. the 2.5 s cooldown blocks an immediate repeat")
+	_t40_stage_duel()
+	_t41_parry(combat.BOSS_TELEGRAPH_PARRIABLE)
+	check(not combat.is_ink_cut_active(), "41b. one light parry is not enough")
+	combat._tick_time_scale(1000.0)
+	_t41_parry(combat.BOSS_TELEGRAPH_PARRIABLE)
+	check(combat.is_ink_cut_active(), "41b. a 2nd parry within 1.8 s triggers Ink Cut")
+	combat.time_arbiter.request(combat.TimePriority.KO, 0.28, 500.0)
+	check(is_equal_approx(Engine.time_scale, 0.28), "41b. the KO token outranks Ink Cut")
+	combat.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "41b. focus-out forces 1.0")
+	_t40_stage_duel()
+	combat.start_ink_cut()
+	studio._abort_active_ink_cut_safe("pause")
+	check(not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "41b. pausing forces 1.0")
+	_t40_stage_duel()
+	combat.start_ink_cut()
+	var cut_target: Dictionary = combat.target_stats[combat.primary_rival()]
+	var hp_before: float = float(cut_target["hp"])
+	combat.submit_ink_cut_stroke(Vector2(400.0, 400.0), Vector2(400.0, 400.0) + Vector2.from_angle(combat.INK_CUT_GUIDE_ANGLE) * 200.0, 1.0)
+	check(float(cut_target["hp"]) < hp_before and not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "41b. a stroke along the guide lands and closes the window")
+
+	# 41c. JUMP orb in the right-thumb arc, clear of ATK, WEAVE and the radar.
+	combat._update_dot_positions()
+	combat.is_right_dot_active = false
+	combat.right_dot_pinned = false
+	var vp: Vector2 = studio.get_viewport_rect().size
+	var jump: Rect2 = studio._mobile_jump_rect()
+	var weave_r: float = combat.left_dot_collapsed_r
+	var weave := Rect2(combat.left_dot_pos - Vector2(weave_r, weave_r), Vector2(weave_r, weave_r) * 2.0)
+	var radar := Rect2(vp - Vector2(112.0, 208.0), Vector2(88.0, 88.0))
+	check(jump.get_center().x > vp.x * 0.5, "41c. JUMP sits in the right half")
+	check(jump.size.x >= 56.0 and jump.size.x <= 64.0, "41c. JUMP orb is 56-64 px")
+	check(not jump.intersects(studio._mobile_atk_rect()) and not jump.intersects(weave) and not jump.intersects(radar), "41c. JUMP overlaps neither ATK, WEAVE nor the radar")
+	check(jump.get_center().x < combat.right_dot_pos.x and jump.get_center().y < combat.right_dot_pos.y, "41c. JUMP is up and left of ATK")
+	combat.right_dot_pinned = true
+	combat.right_touch_id = -1
+	combat.touch_exclusion_rect = jump
+	_t40_touch(21, jump.get_center(), true)
+	check(combat.right_touch_id == -1, "41c. a JUMP tap never also starts the ATK orb")
+	combat.right_dot_pinned = false
+	combat.touch_exclusion_rect = Rect2()
+
+	# 41d. Top-left HUD: no two elements overlap with everything live at once.
+	var all_on: Dictionary = {}
+	for key in ["combo", "origin", "gauntlet", "evade", "chase", "style", "rival"]:
+		all_on[key] = true
+	for screen in [Vector2(1280.0, 720.0), Vector2(2400.0, 1080.0), Vector2(800.0, 360.0)]:
+		var slots: Array = studio.compute_left_hud_layout(screen, all_on).values()
+		var clean := slots.size() == 10
+		for i in range(slots.size()):
+			for j in range(i + 1, slots.size()):
+				if (slots[i] as Rect2).intersects(slots[j]):
+					clean = false
+		check(clean, "41d. 10 top-left HUD slots never collide at %s" % str(screen))
+
+	# 41e. Impact burst stays small and never paints over the result card.
+	var comic = player.dash_vfx.comic_layer
+	for screen in [Vector2(1280.0, 720.0), Vector2(2400.0, 1080.0)]:
+		check(comic.burst_area_ratio(screen) <= 0.22, "41e. the burst covers <= 22%% of %s" % str(screen))
+	var burst_s: float = comic.STEP_TIME * float(comic.STEPS)
+	check(burst_s >= 0.11 and burst_s <= 0.16, "41e. the burst decays in 110-160 ms")
+	player.dash_vfx.set_result_suppressed(true)
+	player.dash_vfx.trigger_screen_slash(player.global_position, -35.0, 1.2)
+	check(not player.dash_vfx.slash_layer.visible and player.dash_vfx.screen_slash.timer == 0.0 and comic.active_bursts() == 0, "41e. no impact VFX while the result card is up")
+	player.dash_vfx.set_result_suppressed(false)
+	check(player.dash_vfx.slash_layer.visible, "41e. ... and they return afterwards")
+
+	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
+	combat.reset_duel()
 
 func _finish() -> void:
 	Engine.time_scale = 1.0

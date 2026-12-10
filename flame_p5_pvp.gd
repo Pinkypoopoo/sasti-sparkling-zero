@@ -57,10 +57,11 @@ const POSE_PRESETS: Array = [
 # so all 20 rows, including 19 // BOSS RUSH and 20 // RESUME COMBAT, stay fully
 # on screen with no bottom clipping and a real touch target.
 const BLADE_MIN_TOUCH_H: float = 28.0
-const BLADE_GAP_RATIO: float = 0.16
-const BLADE_MAX_H: float = 52.0
+const BLADE_GAP_RATIO: float = 0.09
+const BLADE_MAX_H: float = 64.0
 const BLADE_MIN_SPLIT_W: float = 520.0
-const BLADE_COL_GAP: float = 12.0
+const BLADE_COL_GAP: float = 28.0
+const BLADE_SECTION_TITLES: Array[String] = ["COMBAT & GAUNTLET", "STUDIO & SYSTEM"]
 const BLADE_PRIORITY_ROWS: Array[int] = [18, 19]
 
 var _blade_rects_cache: Array[Rect2] = []
@@ -68,22 +69,31 @@ var _blade_cache_vp: Vector2 = Vector2.ZERO
 
 func _blade_margin(vp_size: Vector2) -> Vector2:
 	# Tighter frame on short viewports: every pixel saved is blade height.
-	return Vector2(clampf(vp_size.x * 0.035, 8.0, 30.0), clampf(vp_size.y * 0.025, 4.0, 40.0))
+	return Vector2(clampf(vp_size.x * 0.045, 12.0, 72.0), clampf(vp_size.y * 0.015, 4.0, 24.0))
+
+# Room above the blades for the "SASTI // PAUSE" title and the section headers.
+func blade_header_h(vp_size: Vector2) -> float:
+	return clampf(vp_size.y * 0.11, 38.0, 104.0)
+
+func _blade_avail_h(vp_size: Vector2) -> float:
+	return maxf(vp_size.y - blade_header_h(vp_size) - _blade_margin(vp_size).y, 1.0)
+
+func _blade_slot_h(slot: float) -> float:
+	return slot - clampf(slot * BLADE_GAP_RATIO, 2.0, 9.0)
 
 func _blade_fit_columns(vp_size: Vector2) -> int:
 	var count: int = MENU_ITEMS.size()
 	if count <= 1 or vp_size.x <= 0.0 or vp_size.y <= 0.0:
 		return 1
-	var band: Vector2 = _blade_margin(vp_size)
-	var avail_h: float = maxf(vp_size.y - band.y * 2.0, 1.0)
-	var single_slot: float = avail_h / float(count)
-	if single_slot - clampf(single_slot * BLADE_GAP_RATIO, 2.0, 6.0) >= BLADE_MIN_TOUCH_H:
-		return 1
+	var avail_h: float = _blade_avail_h(vp_size)
 	var dual_rows: float = maxf(ceil(float(count) / 2.0), 1.0)
-	var dual_slot: float = avail_h / dual_rows
-	if vp_size.x >= BLADE_MIN_SPLIT_W and dual_slot - clampf(dual_slot * BLADE_GAP_RATIO, 2.0, 6.0) >= BLADE_MIN_TOUCH_H:
+	var dual_fits: bool = vp_size.x >= BLADE_MIN_SPLIT_W and _blade_slot_h(avail_h / dual_rows) >= BLADE_MIN_TOUCH_H
+	# Landscape always takes the LEFT / RIGHT section spread when it fits.
+	if dual_fits and vp_size.x > vp_size.y:
 		return 2
-	return 1
+	if _blade_slot_h(avail_h / float(count)) >= BLADE_MIN_TOUCH_H:
+		return 1
+	return 2 if dual_fits else 1
 
 func _compute_blade_rects(vp_size: Vector2, force_count: int = -1) -> Array[Rect2]:
 	# Cached by viewport + row count, so a paused menu repaints with zero extra
@@ -103,13 +113,13 @@ func _build_blade_rects(vp_size: Vector2, count: int) -> void:
 	var rows: int = int(ceil(float(count) / float(cols)))
 	var band: Vector2 = _blade_margin(vp_size)
 	var avail_w: float = maxf(vp_size.x - band.x * 2.0, 1.0)
-	var avail_h: float = maxf(vp_size.y - band.y * 2.0, 1.0)
+	var avail_h: float = _blade_avail_h(vp_size)
 	var slot: float = avail_h / float(rows)
-	var gap: float = clampf(slot * BLADE_GAP_RATIO, 2.0, 6.0)
+	var gap: float = clampf(slot * BLADE_GAP_RATIO, 2.0, 9.0)
 	var blade_h: float = minf(maxf(slot - gap, 1.0), BLADE_MAX_H)
 	var pitch: float = blade_h + gap
 	# Centre the block when BLADE_MAX_H caps pitch on very tall viewports.
-	var top_y: float = band.y + maxf((avail_h - pitch * float(rows)) * 0.5, 0.0)
+	var top_y: float = blade_header_h(vp_size) + maxf((avail_h - pitch * float(rows)) * 0.5, 0.0)
 	var col_w: float = maxf((avail_w - BLADE_COL_GAP * float(cols - 1)) / float(cols), 1.0)
 	_blade_rects_cache.resize(count)
 	for i in range(count):
@@ -297,25 +307,17 @@ func p5_blade_style(selected: bool, priority: bool) -> StyleBoxFlat:
 	var hit: Variant = _blade_style_cache.get(key)
 	if hit is StyleBoxFlat:
 		return hit
+	# Fill colours only: the menu paints skewed quads, never boxed borders.
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.set_corner_radius_all(0)
 	sb.set_content_margin_all(0.0)
 	sb.anti_aliasing = false
 	if selected:
 		sb.bg_color = P5_CRIMSON
-		sb.border_color = P5_BONE
-		sb.set_border_width_all(2)
-		sb.border_width_left = 5
 	elif priority:
-		sb.bg_color = P5_INK
-		sb.border_color = Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.55)
-		sb.set_border_width_all(1)
-		sb.border_width_left = 4
+		sb.bg_color = Color(0.22, 0.07, 0.08, 0.82)
 	else:
-		sb.bg_color = P5_ECLIPSE
-		sb.border_color = Color(P5_CRIMSON.r, P5_CRIMSON.g, P5_CRIMSON.b, 0.45)
-		sb.set_border_width_all(1)
-		sb.border_width_left = 3
+		sb.bg_color = Color(P5_BONE.r, P5_BONE.g, P5_BONE.b, 0.07)
 	_blade_style_cache[key] = sb
 	return sb
 

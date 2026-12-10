@@ -428,16 +428,13 @@ func _on_tune_pressed() -> void:
 	_select_tab(7)
 
 # V11: single teardown funnel for the active Ink Cut. Clears the local capture
-# state and tells combat to abort if it knows how, then forces the time scale back
-# to 1.0 so a paused/mode-switched tree can never leak a 0.15 slow-mo into the next
-# scene or mode.
+# state and tells combat to abort; combat's TimeScaleArbiter restores 1.0 so a
+# paused/mode-switched tree can never leak a 0.15 slow-mo.
 func _abort_active_ink_cut_safe(reason: String) -> void:
 	_ink_cut_pointer_id = -1
 	_ink_cut_pts.clear()
 	if combat != null and combat.has_method("abort_ink_cut"):
 		combat.abort_ink_cut(reason)
-	if Engine.time_scale < 0.99:
-		Engine.time_scale = 1.0
 
 func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
@@ -847,6 +844,54 @@ func _apply_region(idx: int) -> void:
 # colour-grade LUT, assigns it to the live WorldEnvironment adjustment, and toggles
 # adjustment_enabled only when a LUT was actually loaded and the player's tunables
 # allow grading. Never leaves adjustment_color_correction null when toggling OFF.
+const LUT_DIM: int = 16
+const LUT_VOLUME: int = 32
+# Share of the authored grade mixed over the untouched image.
+const LUT_STRENGTH: float = 0.45
+# lut path -> ImageTexture3D, so a region switch never rebuilds a volume twice.
+var _lut_cache: Dictionary = {}
+
+# Trilinear read of the 256x16 strip (x = blue * 16 + red, y = green).
+static func _sample_lut_strip(strip: Image, c: Color) -> Color:
+	var top: int = LUT_DIM - 1
+	var r: float = c.r * top
+	var g: float = c.g * top
+	var b: float = c.b * top
+	var r0: int = int(r)
+	var g0: int = int(g)
+	var b0: int = int(b)
+	var r1: int = mini(r0 + 1, top)
+	var g1: int = mini(g0 + 1, top)
+	var planes: Array[Color] = []
+	for bi in [b0, mini(b0 + 1, top)]:
+		var x0: int = bi * LUT_DIM
+		var low: Color = strip.get_pixel(x0 + r0, g0).lerp(strip.get_pixel(x0 + r1, g0), r - r0)
+		var high: Color = strip.get_pixel(x0 + r0, g1).lerp(strip.get_pixel(x0 + r1, g1), r - r0)
+		planes.append(low.lerp(high, g - g0))
+	return planes[0].lerp(planes[1], b - b0)
+
+# Godot reads a Texture2D colour correction as a 1D per-channel ramp, so the strip
+# must become a real 3D volume, one slice per blue step. The shader samples that
+# volume by the raw colour, so texel i has to hold the grade of (i + 0.5) / N;
+# anything else darkens the shadows even with an identity grade.
+static func build_lut_slices(strip: Image, strength: float) -> Array[Image]:
+	var slices: Array[Image] = []
+	if strip == null or strip.get_width() != LUT_DIM * LUT_DIM or strip.get_height() != LUT_DIM:
+		return slices
+	var src := strip.duplicate() as Image
+	if src.is_compressed():
+		src.decompress()
+	var mix_amount: float = clampf(strength, 0.0, 1.0)
+	var n: float = float(LUT_VOLUME)
+	for b in range(LUT_VOLUME):
+		var slice := Image.create_empty(LUT_VOLUME, LUT_VOLUME, false, Image.FORMAT_RGB8)
+		for g in range(LUT_VOLUME):
+			for r in range(LUT_VOLUME):
+				var identity := Color((r + 0.5) / n, (g + 0.5) / n, (b + 0.5) / n)
+				slice.set_pixel(r, g, identity.lerp(_sample_lut_strip(src, identity), mix_amount))
+		slices.append(slice)
+	return slices
+
 func _apply_region_lut(region_idx: int) -> void:
 	var lut_path: String = ""
 	match region_idx:
@@ -857,24 +902,21 @@ func _apply_region_lut(region_idx: int) -> void:
 		2:
 			lut_path = "res://assets/luts/lut_gothic_eclipse.png"
 	_lut_serial += 1
-	var lut_tex: Texture2D = null
-	if ResourceLoader.exists(lut_path):
-		lut_tex = load(lut_path) as Texture2D
-	var we: WorldEnvironment = null
+	var lut_tex: ImageTexture3D = _lut_cache.get(lut_path)
+	if lut_tex == null and ResourceLoader.exists(lut_path):
+		var strip_tex := load(lut_path) as Texture2D
+		var slices: Array[Image] = build_lut_slices(strip_tex.get_image() if strip_tex else null, LUT_STRENGTH)
+		if not slices.is_empty():
+			lut_tex = ImageTexture3D.new()
+			lut_tex.create(Image.FORMAT_RGB8, LUT_VOLUME, LUT_VOLUME, LUT_VOLUME, false, slices)
+			_lut_cache[lut_path] = lut_tex
 	for n in get_tree().root.find_children("*", "WorldEnvironment", true, false):
-		if n is WorldEnvironment:
-			we = n
-			break
-	if we != null:
-		var env: Environment = we.environment if we else null
-		if env != null:
-			if lut_tex != null:
-				env.adjustment_color_correction = lut_tex
-			env.adjustment_enabled = player.tune_bool("lut_grading_enabled", true) if player else false
-		else:
-			if env.adjustment_color_correction != null:
-				env.adjustment_color_correction = null
-			env.adjustment_enabled = false
+		var env: Environment = (n as WorldEnvironment).environment
+		if env == null:
+			continue
+		env.adjustment_color_correction = lut_tex
+		env.adjustment_enabled = lut_tex != null and player != null and player.tune_bool("lut_grading_enabled", true)
+		break
 
 func _refresh_region_landmarks() -> void:
 	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
@@ -1594,6 +1636,12 @@ func _process(delta: float) -> void:
 			_show_toast("")
 	_sync_result_overlay()
 	if not player or not combat: return
+	var menu_open: bool = fp_mod != null and bool(fp_mod.get("p5_pause_active"))
+	if btn_menu:
+		btn_menu.visible = not menu_open
+	if player.dash_vfx:
+		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
+	combat.touch_exclusion_rect = _mobile_jump_rect()
 	# The overlay used to re-shape every string and redraw the whole HUD on EVERY
 	# rendered frame (165x/s). 10 Hz for text, instant redraw only while a short
 	# impact flash or hurt vignette is on screen.
@@ -1855,6 +1903,32 @@ func _draw_ink_panel(pos: Vector2, panel_size: Vector2, border: Color) -> void:
 	draw_colored_polygon(_ink_quad(pos, panel_size, SEINEN_SLANT * 1.4), border)
 	draw_colored_polygon(_ink_quad(pos + Vector2(2.0, 2.0), Vector2(maxf(0.0, panel_size.x - 4.0), maxf(0.0, panel_size.y - 4.0)), SEINEN_SLANT), SEINEN_INK_BG)
 
+# The top-left cluster is one vertical stack: every visible element takes the next
+# free slot, so no two can ever collide whatever combination is live.
+func compute_left_hud_layout(vp: Vector2, flags: Dictionary) -> Dictionary:
+	var margin: float = 22.0
+	var pw: float = minf(300.0, vp.x * 0.24)
+	var out: Dictionary = {
+		"hp": Rect2(margin, 22.0, pw, 18.0),
+		"guard": Rect2(margin, 45.0, pw * 0.82, 10.0),
+		"aura": Rect2(margin, 60.0, 120.0, 4.0),
+	}
+	var y: float = 70.0
+	var optional: Array = [
+		["combo", 84.0, 26.0],
+		["origin", minf(252.0, vp.x * 0.34), 18.0],
+		["gauntlet", minf(196.0, vp.x * 0.30), 26.0],
+		["evade", 144.0, 22.0],
+		["chase", minf(150.0, vp.x * 0.24), 24.0],
+		["style", 110.0, 21.0],
+		["rival", minf(300.0, vp.x * 0.36), 20.0],
+	]
+	for row in optional:
+		if bool(flags.get(row[0], false)):
+			out[row[0]] = Rect2(margin, y, float(row[1]), float(row[2]))
+			y += float(row[2]) + 5.0
+	return out
+
 func _draw_seinen_hud(snap: Dictionary) -> void:
 	var vp := get_viewport_rect().size
 	var margin: float = 22.0
@@ -1862,74 +1936,63 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	# V11: current Ink Cut state, read locally in the HUD so the overlay is
 	# completely independent of the _input capture state.
 	var ic: Dictionary = {}
-	if combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active():
-		if combat.has_method("get_ink_cut_state"):
-			var st: Variant = combat.get_ink_cut_state()
-			if st is Dictionary:
-				ic = st
+	if combat != null and combat.has_method("get_ink_cut_state"):
+		var st: Variant = combat.get_ink_cut_state()
+		if st is Dictionary:
+			ic = st
 	var player_max_x: float = maxf(margin, vp.x - SEINEN_MENU_RESERVE)
 
 	# --- Player cluster (top-left): VITAL, GUARD, combo badge ----------------
 	# Narrow enough that the top-left cluster can never reach the centred boss
 	# cluster on a phone-width viewport.
-	var pw: float = minf(300.0, vp.x * 0.24)
-	var px: float = margin
-	var py: float = 22.0
 	var pstat: Dictionary = snap["player"]
-	_draw_ink_bar(Vector2(px, py), Vector2(pw, 18.0), float(pstat["hp_ratio"]), SEINEN_INK_CRIMSON, SEINEN_INK_BORDER)
-	draw_string(font, Vector2(px + 10.0, py + 13.0), "VITAL %d%%" % int(round(float(pstat["hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, SEINEN_INK_BONE)
-	_draw_ink_bar(Vector2(px, py + 22.0), Vector2(pw * 0.82, 9.0), float(pstat["posture_ratio"]), SEINEN_INK_GOLD, Color(SEINEN_INK_BORDER.r, SEINEN_INK_BORDER.g, SEINEN_INK_BORDER.b, 0.55))
-	draw_string(font, Vector2(px + pw * 0.82 + 8.0, py + 30.0), "GUARD", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, SEINEN_INK_DIM)
-	var combo: int = int(pstat["combo"])
-	if combo > 1:
-		var badge_pos := Vector2(px, py + 38.0)
-		_draw_ink_panel(badge_pos, Vector2(84.0, 26.0), SEINEN_INK_GOLD)
-		draw_string(font, badge_pos + Vector2(0.0, 18.0), "%d HIT" % combo, HORIZONTAL_ALIGNMENT_CENTER, 84.0, 14, SEINEN_INK_GOLD)
-	# --- Active origin tag (bone ink, tucked under the VITAL/GUARD cluster) ---
-	var origin_title: String = str(pstat["origin_title"])
-	if not origin_title.is_empty():
-		var tag_y: float = py + (70.0 if combo > 1 else 38.0)
-		var tag_w: float = minf(252.0, vp.x * 0.34)
-		_draw_ink_panel(Vector2(px, tag_y), Vector2(tag_w, 18.0), SEINEN_INK_BORDER)
-		draw_string(font, Vector2(px + 6.0, tag_y + 13.0), "ORIGIN · %s" % origin_title, HORIZONTAL_ALIGNMENT_LEFT, tag_w - 12.0, 9, SEINEN_INK_BONE)
-
-	# --- V8 Task 2: gauntlet badge (stage X of 3), ink plate under the cluster --
 	var br: Dictionary = snap["boss_rush"]
-	if bool(br["active"]):
-		var g_y: float = py + 40.0
-		if combo > 1:
-			g_y = py + 70.0
-		if not origin_title.is_empty():
-			g_y += 22.0
-		var g_w: float = minf(196.0, vp.x * 0.30)
-		_draw_ink_panel(Vector2(px, g_y), Vector2(g_w, 26.0), SEINEN_INK_CRIMSON)
-		draw_string(font, Vector2(px, g_y + 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_w, 14, SEINEN_INK_BONE)
-
-	# --- V8 Task 3: SHADOW STEP callout pill (bone-gold ink, near player cluster) --
-	var evade: String = str(pstat.get("evade_callout", ""))
-	if not evade.is_empty():
-		var es_y: float = py + 40.0
-		if combo > 1:
-			es_y = py + 70.0
-		if not origin_title.is_empty():
-			es_y += 22.0
-		var es_w: float = 144.0
-		_draw_ink_panel(Vector2(px, es_y), Vector2(es_w, 22.0), SEINEN_INK_GOLD)
-		draw_string(font, Vector2(px, es_y + 15.0), "[ SHADOW STEP ]", HORIZONTAL_ALIGNMENT_CENTER, es_w, 11, SEINEN_INK_BONE)
-	# --- V8 Task 4: [ Z-CHASE ] ink pill, tucked under the player cluster ----
-	if not str(pstat.get("pursuit_callout", "")).is_empty():
-		var zc_y: float = py + 40.0
-		if combo > 1:
-			zc_y = py + 70.0
-		if not origin_title.is_empty():
-			zc_y += 22.0
-		if bool(br["active"]):
-			zc_y += 30.0
-		if not str(pstat.get("evade_callout", "")).is_empty():
-			zc_y += 26.0
-		var zc_w: float = minf(150.0, vp.x * 0.24)
-		_draw_ink_panel(Vector2(px, zc_y), Vector2(zc_w, 24.0), SEINEN_INK_CRIMSON)
-		draw_string(font, Vector2(px, zc_y + 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_w, 13, SEINEN_INK_GOLD)
+	var combo: int = int(pstat["combo"])
+	var origin_title: String = str(pstat["origin_title"])
+	var style: Dictionary = {}
+	if combat != null and combat.has_method("get_duel_style_grade"):
+		var sg: Variant = combat.get_duel_style_grade()
+		if sg is Dictionary and int(sg.get("score", 0)) > 0:
+			style = sg
+	var slots: Dictionary = compute_left_hud_layout(vp, {
+		"combo": combo > 1,
+		"origin": not origin_title.is_empty(),
+		"gauntlet": bool(br["active"]),
+		"evade": not str(pstat.get("evade_callout", "")).is_empty(),
+		"chase": not str(pstat.get("pursuit_callout", "")).is_empty(),
+		"style": not style.is_empty(),
+		"rival": combat != null,
+	})
+	var hp_slot: Rect2 = slots["hp"]
+	var guard_slot: Rect2 = slots["guard"]
+	_draw_ink_bar(hp_slot.position, hp_slot.size, float(pstat["hp_ratio"]), SEINEN_INK_CRIMSON, SEINEN_INK_BORDER)
+	draw_string(font, hp_slot.position + Vector2(10.0, 13.0), "VITAL %d%%" % int(round(float(pstat["hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, SEINEN_INK_BONE)
+	_draw_ink_bar(guard_slot.position, guard_slot.size, float(pstat["posture_ratio"]), SEINEN_INK_GOLD, Color(SEINEN_INK_BORDER.r, SEINEN_INK_BORDER.g, SEINEN_INK_BORDER.b, 0.55))
+	draw_string(font, Vector2(guard_slot.end.x + 8.0, guard_slot.end.y), "GUARD", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, SEINEN_INK_DIM)
+	if slots.has("combo"):
+		var c_slot: Rect2 = slots["combo"]
+		_draw_ink_panel(c_slot.position, c_slot.size, SEINEN_INK_GOLD)
+		draw_string(font, c_slot.position + Vector2(0.0, 18.0), "%d HIT" % combo, HORIZONTAL_ALIGNMENT_CENTER, c_slot.size.x, 14, SEINEN_INK_GOLD)
+	# --- Active origin tag (bone ink) ---
+	if slots.has("origin"):
+		var o_slot: Rect2 = slots["origin"]
+		_draw_ink_panel(o_slot.position, o_slot.size, SEINEN_INK_BORDER)
+		draw_string(font, o_slot.position + Vector2(13.0, 13.0), "ORIGIN · %s" % origin_title, HORIZONTAL_ALIGNMENT_LEFT, o_slot.size.x - 24.0, 9, SEINEN_INK_BONE)
+	# --- V8 Task 2: gauntlet badge (stage X of 3) --
+	if slots.has("gauntlet"):
+		var g_slot: Rect2 = slots["gauntlet"]
+		_draw_ink_panel(g_slot.position, g_slot.size, SEINEN_INK_CRIMSON)
+		draw_string(font, g_slot.position + Vector2(0.0, 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_slot.size.x, 14, SEINEN_INK_BONE)
+	# --- V8 Task 3: SHADOW STEP callout pill --
+	if slots.has("evade"):
+		var es_slot: Rect2 = slots["evade"]
+		_draw_ink_panel(es_slot.position, es_slot.size, SEINEN_INK_GOLD)
+		draw_string(font, es_slot.position + Vector2(0.0, 15.0), "[ SHADOW STEP ]", HORIZONTAL_ALIGNMENT_CENTER, es_slot.size.x, 11, SEINEN_INK_BONE)
+	# --- V8 Task 4: [ Z-CHASE ] ink pill ----
+	if slots.has("chase"):
+		var zc_slot: Rect2 = slots["chase"]
+		_draw_ink_panel(zc_slot.position, zc_slot.size, SEINEN_INK_CRIMSON)
+		draw_string(font, zc_slot.position + Vector2(0.0, 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_slot.size.x, 13, SEINEN_INK_GOLD)
 
 	# --- Boss cluster (top-centre, always left of [ MENU ]) ------------------
 	var bstat: Dictionary = snap["boss"]
@@ -2017,10 +2080,10 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		# cut zone without painting a full-screen quad.
 		if bool(ic.get("phase_a", false)):
 			var edge_w: float = maxf(3.0, vp.x * 0.006)
-			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson, false, 0.0)
-			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson, false, 0.0)
-			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson, false, 0.0)
-			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson, false, 0.0)
+			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson)
+			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson)
+			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson)
+			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson)
 		var guide_visible_ms: float = float(ic.get("guide_visible_ms", 0.0))
 		var fade: float = clampf(guide_visible_ms / 100.0, 0.0, 1.0)
 		if fade > 0.0:
@@ -2036,14 +2099,11 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			var arrow_len: float = maxf(8.0, guide_length_px * 0.10)
 			var arrow_w: float = maxf(4.0, guide_length_px * 0.05)
 			if guide_length_px > 12.0:
-				var a1_base: Vector2 = g_start - Vector2(ax, ay) * arrow_len
-				var a1_left: Vector2 = a1_base + Vector2(-ax * arrow_len + ay * arrow_w, -ay * arrow_len - ax * arrow_w)
-				var a1_right: Vector2 = a1_base + Vector2(-ax * arrow_len - ay * arrow_w, -ay * arrow_len + ax * arrow_w)
-				draw_colored_polygon(PackedVector2Array([g_start, a1_left, a1_right]), guide_col)
-				var a2_base: Vector2 = g_end + Vector2(ax, ay) * arrow_len
-				var a2_left: Vector2 = a2_base + Vector2(ax * arrow_len + ay * arrow_w, ay * arrow_len - ax * arrow_w)
-				var a2_right: Vector2 = a2_base + Vector2(ax * arrow_len - ay * arrow_w, ay * arrow_len + ax * arrow_w)
-				draw_colored_polygon(PackedVector2Array([g_end, a2_left, a2_right]), guide_col)
+				var along := Vector2(ax, ay)
+				var side := Vector2(-ay, ax) * arrow_w
+				draw_line(g_start, g_end, guide_col, 4.0, true)
+				draw_colored_polygon(PackedVector2Array([g_start - along * arrow_len, g_start + side, g_start - side]), guide_col)
+				draw_colored_polygon(PackedVector2Array([g_end + along * arrow_len, g_end + side, g_end - side]), guide_col)
 			# Crisp bone-white perpendicular cross-tick at the midpoint: "ACROSS = DEFLECT".
 			var mid_pt: Vector2 = guide_origin
 			var nx: float = -ay
@@ -2068,11 +2128,11 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var callout: String = "DEFLECT!!" if bool(ic.get("deflected", false)) else ("INK CUT  ·  " + grade)
 		var callout_col: Color = ink_gold if bool(ic.get("deflected", false)) else ink_crimson
 		var font_size := 16
-		var tw: float = font.get_string_size(callout, font_size).x
+		var tw: float = font.get_string_size(callout, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var pill_w: float = tw + 28.0
 		var pill_h: float = font_size + 16.0
 		var pill_x: float = clampf(vp.x * 0.5 - pill_w * 0.5, 12.0, vp.x - pill_w - 12.0)
-		var pill_y: float = 64.0
+		var pill_y: float = vp.y * 0.24
 		_draw_ink_panel(Vector2(pill_x, pill_y), Vector2(pill_w, pill_h), callout_col)
 		draw_string(font, Vector2(pill_x + 14.0, pill_y + 13.0), callout, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 20.0, font_size, ink_bone)
 
@@ -2080,29 +2140,19 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	var ribbon_col: Color = SEINEN_INK_CRIMSON.lerp(SEINEN_INK_GOLD, clampf(_tempo_ribbon_display, 0.0, 1.0))
 	var ribbon_w: float = maxf(3.0, vp.x * 0.004)
 	var ribbon_alpha: float = 0.50 + 0.40 * clampf(_tempo_ribbon_display, 0.0, 1.0)
-	# Tapered ink stroke under the player + boss top bars; no floor rings.
-	var _ribbon_px: float = margin
-	var _ribbon_py: float = 44.0
+	# Tapered ink stroke in the player's own slot and above the boss cluster.
 	if _tempo_ribbon_display > 0.01:
-		draw_rect(Rect2(Vector2(_ribbon_px, _ribbon_py - ribbon_w * 0.5), Vector2(120.0, ribbon_w)), ribbon_col, false, 0.0)
+		var aura_slot: Rect2 = slots["aura"]
+		draw_rect(Rect2(aura_slot.position, Vector2(aura_slot.size.x, ribbon_w)), Color(ribbon_col, ribbon_alpha))
 		var boss_ribbon_x: float = clampf(vp.x * 0.5 - 60.0, margin, maxf(margin, player_max_x - 120.0))
-		draw_rect(Rect2(Vector2(boss_ribbon_x, _ribbon_py - ribbon_w * 0.5), Vector2(120.0, ribbon_w)), ribbon_col, false, 0.0)
-	# Style rank badge under the player combo badge, when the duel reports a score.
-	if combat != null and combat.has_method("get_duel_style_grade"):
-		var sg: Variant = combat.get_duel_style_grade()
-		if sg is Dictionary:
-			var score: int = int(sg.get("score", 0))
-			if score > 0:
-				var rank_str: String = str(sg.get("rank", ""))
-				var badge_col: Color = sg.get("color", SEINEN_INK_GOLD) if sg.get("color") is Color else SEINEN_INK_GOLD
-				var badge_txt: String = "%s · %d" % [rank_str, score]
-				var fs: int = 11
-				var tag_w: float = font.get_string_size(badge_txt, fs).x + 16.0
-				var tag_h: float = fs + 10.0
-				var tag_x: float = _ribbon_px + pw * 0.82 - tag_w
-				var tag_y: float = _ribbon_py + 38.0 + 8.0
-				_draw_ink_panel(Vector2(tag_x, tag_y), Vector2(tag_w, tag_h), badge_col)
-				draw_string(font, Vector2(tag_x + 8.0, tag_y + 9.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, tag_w - 12.0, fs, ink_bone)
+		draw_rect(Rect2(Vector2(boss_ribbon_x, 8.0), Vector2(120.0, ribbon_w)), Color(ribbon_col, ribbon_alpha))
+	# Style rank badge, when the duel reports a score.
+	if slots.has("style"):
+		var st_slot: Rect2 = slots["style"]
+		var badge_col: Color = style.get("color", SEINEN_INK_GOLD) if style.get("color") is Color else SEINEN_INK_GOLD
+		var badge_txt: String = "%s · %d" % [str(style.get("rank", "")), int(style.get("score", 0))]
+		_draw_ink_panel(st_slot.position, st_slot.size, badge_col)
+		draw_string(font, st_slot.position + Vector2(13.0, 14.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, st_slot.size.x - 12.0, 11, ink_bone)
 	# Sync the crimson PHASE II badge to the duel's rival phase, not just the snap.
 	if combat != null and combat.has_method("get_rival_phase"):
 		var rp := int(combat.get_rival_phase())
@@ -2121,12 +2171,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			rival_tier = maxi(1, int(combat.call("get_rival_ai_threat_tier")))
 		var rival_tier_label: String = "I" if rival_tier == 1 else ("II" if rival_tier == 2 else "III")
 		var rival_col: Color = SEINEN_INK_BONE if rival_tier == 1 else (SEINEN_INK_GOLD if rival_tier == 2 else SEINEN_INK_CRIMSON)
-		var rt_x: float = px
-		var rt_y: float = py + 78.0
-		if combo > 1:
-			rt_y = py + 108.0
-		if not origin_title.is_empty():
-			rt_y += 22.0
+		var rt_slot: Rect2 = slots["rival"]
 		var rt_parts: Array[String] = []
 		if combat.has_method("is_rival_guarding") and bool(combat.call("is_rival_guarding")):
 			rt_parts.append("[ GUARD ]")
@@ -2137,9 +2182,8 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		rt_parts.append("TIER %s" % rival_tier_label)
 		if not rt_parts.is_empty():
 			var rt_txt: String = "  ".join(rt_parts)
-			var rt_w: float = minf(300.0, vp.x * 0.36)
-			_draw_ink_panel(Vector2(rt_x, rt_y), Vector2(rt_w, 20.0), rival_col)
-			draw_string(font, Vector2(rt_x + 4.0, rt_y + 14.0), rt_txt, HORIZONTAL_ALIGNMENT_LEFT, rt_w - 8.0, 10, rival_col)
+			_draw_ink_panel(rt_slot.position, rt_slot.size, rival_col)
+			draw_string(font, rt_slot.position + Vector2(13.0, 14.0), rt_txt, HORIZONTAL_ALIGNMENT_LEFT, rt_slot.size.x - 24.0, 10, rival_col)
 
 	# --- Wave 3: world-space mana arc off the hero's shoulder ---------------
 	# A compact 3-segment curved arc that tracks live 20/50/100 mana, drawn in
@@ -2393,7 +2437,7 @@ func _draw() -> void:
 				draw_string(ThemeDB.fallback_font, read_base + Vector2(0.0, -4.0), "READ" if counter_glinting else "RATIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(read_col.r, read_col.g, read_col.b, 0.85 + 0.15 * read_pulse))
 
 	# --- Floating damage numbers, combo counter and hurt vignette ---
-	if player.camera:
+	if player.camera and combat.result_state == "":
 		var dn_mult: float = combat.tune("dmg_number_size", 1.0)
 		for d in combat.dmg_numbers:
 			if float(d["timer"]) <= 0.0: continue
@@ -2406,7 +2450,7 @@ func _draw() -> void:
 			dn_col.a = dn_a
 			draw_string(ThemeDB.fallback_font, dn_sp + Vector2(-16, 0), str(d["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, dn_fs, dn_col)
 
-	if not bool(hud["visible"]) and combat.tune_bool("show_combo_counter", true) and combat.combo_hits >= 2:
+	if not bool(hud["visible"]) and combat.result_state == "" and combat.tune_bool("show_combo_counter", true) and combat.combo_hits >= 2:
 		var c_size: int = 30 + mini(18, combat.combo_hits)
 		var c_col := Color(1.0, 0.86, 0.25).lerp(Color(1.0, 0.25, 0.2), clampf(float(combat.combo_hits) / 20.0, 0.0, 1.0))
 		var c_pos := Vector2(get_viewport_rect().size.x * 0.5 - 70.0, 132.0)
@@ -2414,15 +2458,15 @@ func _draw() -> void:
 		var grace: float = maxf(0.1, combat.tune("combo_grace", 1.4))
 		draw_rect(Rect2(c_pos + Vector2(0, 8), Vector2(150.0 * clampf(combat.combo_timer / grace, 0.0, 1.0), 3)), c_col)
 
-	if combat.hurt_vignette_timer > 0.0:
+	if combat.hurt_vignette_timer > 0.0 and combat.result_state == "":
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
 		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
 
 	_draw_mobile_controls()
 	_draw_gate_prompt()
-	if fp_mod and bool(fp_mod.get("p5_pause_active")): _draw_p5_menu()
-	if combat.impact_flash_timer > 0.0:
-		draw_rect(get_viewport_rect(), Color(1, 1, 1, 0.92))
+	if fp_mod and bool(fp_mod.get("p5_pause_active")):
+		_draw_p5_menu()
+		return
 
 	# V6 Task 2B: non-blocking shortcut feedback. Never pauses, never gates input.
 	var vp_w: float = get_viewport_rect().size.x
@@ -2843,21 +2887,37 @@ func _draw_p5_menu() -> void:
 	var si: int = int(fp_mod.get("p5_selected_idx"))
 	var font: Font = ThemeDB.fallback_font
 	var skew: float = float(fp_mod.call("blade_skew_px", vp))
-	var f_size: int = int(fp_mod.call("blade_font_px", vp))
-	# Full-bleed ink wash: after V8 Task 5A the blade authority owns the whole
-	# viewport (2 columns on a short landscape phone), so the wash must too.
-	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.01, 0.03, 0.94))
-	# One crimson P5 ribbon down the left edge, behind the blade stack.
-	var ribbon_w: float = maxf(6.0, vp.x * 0.008)
+	var header_h: float = float(fp_mod.call("blade_header_h", vp))
+	var bone := Color(0.96, 0.94, 0.88)
+	var crimson := Color(0.88, 0.09, 0.13)
+	var ink := Color(0.03, 0.015, 0.035)
+	# Translucent ink sheet: the paused fighter stays dimly visible. The right
+	# side is cut on a diagonal and left a shade lighter.
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(0.0, 0.0), Vector2(ribbon_w + skew, 0.0),
-		Vector2(ribbon_w, vp.y), Vector2(0.0, vp.y)
-	]), Color(0.92, 0.08, 0.14, 0.95))
-	# 19 // BOSS RUSH + 20 // RESUME COMBAT read as one highlighted cluster.
-	var band: Rect2 = fp_mod.call("blade_priority_band", vp)
-	if band.size != Vector2.ZERO:
-		draw_rect(band.grow(skew * 0.6), Color(1.0, 0.78, 0.22, 0.12))
+		Vector2.ZERO, Vector2(vp.x * 0.70, 0.0), Vector2(vp.x * 0.52, vp.y), Vector2(0.0, vp.y)
+	]), Color(ink, 0.86))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(vp.x * 0.70, 0.0), Vector2(vp.x, 0.0), Vector2(vp.x, vp.y), Vector2(vp.x * 0.52, vp.y)
+	]), Color(ink, 0.80))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(vp.x * 0.70, 0.0), Vector2(vp.x * 0.735, 0.0), Vector2(vp.x * 0.555, vp.y), Vector2(vp.x * 0.52, vp.y)
+	]), Color(crimson, 0.55))
 	var items: Array = fp_mod.get("MENU_ITEMS")
+	var first: Rect2 = _p5_row_rect(0)
+	var two_cols: bool = int(fp_mod.call("blade_columns", vp)) == 2
+	# Header + section sub-headers sit in the band the layout reserves for them.
+	var title_px: int = int(clampf(header_h * 0.42, 15.0, 40.0))
+	var sub_px: int = int(clampf(header_h * 0.22, 10.0, 18.0))
+	var title_y: float = maxf(float(title_px) + 1.0, first.position.y - float(sub_px) - 10.0)
+	draw_string(font, Vector2(first.position.x, title_y), "SASTI // PAUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, title_px, bone)
+	if two_cols:
+		var titles: Array = fp_mod.get("BLADE_SECTION_TITLES")
+		for col in range(2):
+			var head: Rect2 = _p5_row_rect(col * 10)
+			var sub_y: float = head.position.y - 5.0
+			draw_string(font, Vector2(head.position.x + skew, sub_y), str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px, crimson.lerp(bone, 0.35))
+			var text_w: float = font.get_string_size(str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px).x
+			draw_line(Vector2(head.position.x + skew + text_w + 10.0, sub_y - 4.0), Vector2(head.end.x, sub_y - 4.0), Color(crimson, 0.6), 2.0)
 	for i in range(items.size()):
 		var r: Rect2 = _p5_row_rect(i)
 		if r.size == Vector2.ZERO:
@@ -2865,40 +2925,60 @@ func _draw_p5_menu() -> void:
 		var sel: bool = (i == si)
 		var prio: bool = bool(fp_mod.call("is_priority_blade", i))
 		# The lean stays inside the rect, so paint and tap target never diverge.
-		var blade_quad: PackedVector2Array = PackedVector2Array()
-		if fp_mod.has_method("blade_quad_at"):
-			blade_quad = fp_mod.call("blade_quad_at", vp, i)
+		var blade_quad: PackedVector2Array = fp_mod.call("blade_quad_at", vp, i)
 		if blade_quad.is_empty():
-			blade_quad = PackedVector2Array([
-				Vector2(r.position.x + skew, r.position.y),
-				Vector2(r.end.x, r.position.y),
-				Vector2(r.end.x - skew, r.end.y),
-				Vector2(r.position.x, r.end.y)
-			])
-		var fill: Color = Color(0.95, 0.12, 0.16, 1.0) if sel else (Color(0.13, 0.10, 0.05, 0.97) if prio else Color(0.08, 0.08, 0.12, 0.96))
-		if fp_mod.has_method("p5_blade_style"):
-			var st: Variant = fp_mod.call("p5_blade_style", sel, prio)
-			if st is StyleBoxFlat:
-				fill = (st as StyleBoxFlat).bg_color
-		draw_colored_polygon(blade_quad, fill)
-		if prio and not sel:
-			draw_polyline(PackedVector2Array([blade_quad[0], blade_quad[1], blade_quad[2], blade_quad[3], blade_quad[0]]), Color(1.0, 0.82, 0.30, 0.85), 1.0)
+			continue
+		var style: StyleBoxFlat = fp_mod.call("p5_blade_style", sel, prio)
+		draw_colored_polygon(blade_quad, style.bg_color)
+		if sel:
+			# Bone slash along the leading edge of the active blade.
+			draw_colored_polygon(PackedVector2Array([
+				blade_quad[0], blade_quad[0] + Vector2(8.0, 0.0), blade_quad[3] + Vector2(8.0, 0.0), blade_quad[3]
+			]), bone)
+			draw_line(blade_quad[3], blade_quad[2], bone, 2.0)
+		else:
+			draw_line(blade_quad[0], blade_quad[3], Color(crimson, 0.9 if prio else 0.55), 3.0)
+		var f_size: int = int(fp_mod.call("blade_label_font_px", vp, i))
 		var ty: float = r.position.y + r.size.y * 0.5 + float(f_size) * 0.36
-		var blade_label: String = str(items[i])
-		if fp_mod.has_method("blade_label_text"):
-			var lt: String = str(fp_mod.call("blade_label_text", vp, i))
-			if not lt.is_empty():
-				blade_label = lt
-		draw_string(font, Vector2(r.position.x + 12.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, Color.WHITE)
+		var blade_label: String = str(fp_mod.call("blade_label_text", vp, i))
+		var label_col: Color = fp_mod.call("p5_blade_text_color", sel, prio)
+		draw_string(font, Vector2(r.position.x + 14.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, label_col if sel else bone)
 		var vt: String = _p5_value_text(i)
 		if not vt.is_empty():
-			draw_string(font, Vector2(r.position.x, ty), vt, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0, f_size, Color(1.0, 0.88, 0.45))
+			_draw_p5_pill(r, vt, f_size, sel)
 	# The footer only paints when the auto-fit left room for it; a blade never
 	# loses a pixel of its own touch target to chrome.
 	var last_r: Rect2 = _p5_row_rect(items.size() - 1)
-	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 12.0:
+	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 14.0:
 		var pnames: Array = fp_mod.get("POSE_NAMES")
-		draw_string(font, Vector2(12.0, vp.y - 3.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.85, 0.3, 0.9))
+		draw_string(font, Vector2(first.position.x, vp.y - 4.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(bone, 0.75))
+
+# Right-aligned skewed value badge: ON is crimson, OFF is hollow, modes are bone.
+func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool) -> void:
+	var font: Font = ThemeDB.fallback_font
+	var px: int = maxi(9, row_px - 2)
+	var max_w: float = row.size.x * 0.38
+	var text_w: float = minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, max_w - 16.0)
+	var pill_w: float = maxf(text_w + 16.0, 40.0)
+	var pill_h: float = minf(row.size.y - 8.0, float(px) + 10.0)
+	var at := Vector2(row.end.x - pill_w - 12.0, row.position.y + (row.size.y - pill_h) * 0.5)
+	var bone := Color(0.96, 0.94, 0.88)
+	var ink := Color(0.05, 0.03, 0.05)
+	var quad := _ink_quad(at, Vector2(pill_w, pill_h), 5.0)
+	var text_col: Color = ink
+	if selected:
+		draw_colored_polygon(quad, ink)
+		text_col = bone
+	elif text == "ON":
+		draw_colored_polygon(quad, Color(0.88, 0.09, 0.13))
+		text_col = bone
+	elif text == "OFF":
+		quad.append(quad[0])
+		draw_polyline(quad, Color(bone, 0.4), 1.5)
+		text_col = Color(bone, 0.6)
+	else:
+		draw_colored_polygon(quad, Color(bone, 0.92))
+	draw_string(font, Vector2(at.x, at.y + pill_h * 0.5 + float(px) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, px, text_col)
 
 
 func _tune_bool(key: String, default: bool = false) -> bool:
@@ -2982,7 +3062,7 @@ func _ink_cut_touch_released(ev: InputEventScreenTouch) -> void:
 	var seg_len_sq: float = seg.length_squared()
 	for i in range(1, _ink_cut_pts.size() - 1):
 		var p: Vector2 = _ink_cut_pts[i]
-		var w: float = clampf(((p - start_pt).dot(seg)) / seg_len_sq, 0.0, 1.0)
+		var w: float = clampf(((p - start_pt).dot(seg)) / maxf(seg_len_sq, 0.001), 0.0, 1.0)
 		var proj: Vector2 = start_pt + seg * w
 		var perp: float = p.distance_to(proj)
 		if perp > max_perp_px:
@@ -3020,7 +3100,7 @@ func _ink_cut_mouse_button(ev: InputEventMouseButton) -> void:
 		_ink_cut_down_visible_ms = float(_ic.get("guide_visible_ms", 0.0))
 		_ink_cut_pts = PackedVector2Array([pos])
 	else:
-		if ev.pressed and _ink_cut_pointer_id == -2:
+		if _ink_cut_pointer_id == -2:
 			_ink_cut_mouse_released()
 
 func _ink_cut_mouse_moved(ev: InputEventMouseMotion) -> void:
@@ -3046,7 +3126,7 @@ func _ink_cut_mouse_released() -> void:
 	var seg_len_sq: float = seg.length_squared()
 	for i in range(1, _ink_cut_pts.size() - 1):
 		var p: Vector2 = _ink_cut_pts[i]
-		var w: float = clampf(((p - start_pt).dot(seg)) / seg_len_sq, 0.0, 1.0)
+		var w: float = clampf(((p - start_pt).dot(seg)) / maxf(seg_len_sq, 0.001), 0.0, 1.0)
 		var proj: Vector2 = start_pt + seg * w
 		var perp: float = p.distance_to(proj)
 		if perp > max_perp_px:
@@ -3056,18 +3136,32 @@ func _ink_cut_mouse_released() -> void:
 	_ink_cut_pointer_id = -1
 	_ink_cut_pts.clear()
 
+const JUMP_ORB_GAP: float = 10.0
+var _jump_flash_until_ms: int = 0
+
+# Right-thumb arc: up and left (10:30) of the ATK pad, clear of its hit ring.
 func _mobile_jump_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	# Ergonomic left-thumb zone: clear of the WEAVE orb (left_dot_ratio 0.18/0.56)
-	# and inside the left 40% of the viewport, with a >= 48 px hitbox so the thumb
-	# can find it without a precise tap. No overlap with WEAVE's expanded ring.
-	var w: float = 84.0
-	var h: float = 52.0
-	var x: float = vp.x * 0.085
-	var y: float = vp.y * 0.30
-	# Never push past the left-edge margin and keep the box inside the viewport.
-	x = clampf(x, 12.0, maxf(12.0, vp.x * 0.40 - w))
-	return Rect2(Vector2(x, y), Vector2(w, h))
+	var diameter: float = clampf(vp.y * 0.095, 56.0, 64.0)
+	var atk_centre: Vector2 = combat.right_dot_pos if combat != null else Vector2(vp.x * 0.82, vp.y * 0.64)
+	var atk_half: float = (combat.right_dot_collapsed_r if combat != null else 48.0) * 1.45
+	var step: float = atk_half + diameter * 0.5 + JUMP_ORB_GAP
+	var centre: Vector2 = atk_centre - Vector2(step, step)
+	return Rect2(centre - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter))
+
+func _draw_jump_orb() -> void:
+	var r: Rect2 = _mobile_jump_rect()
+	var centre: Vector2 = r.get_center()
+	var radius: float = r.size.x * 0.5
+	var bone := Color(0.96, 0.94, 0.88)
+	var pressed: bool = Time.get_ticks_msec() < _jump_flash_until_ms
+	draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.75) if pressed else Color(0.04, 0.03, 0.06, 0.58))
+	draw_arc(centre, radius, 0.0, TAU, 40, Color(bone, 0.95), 2.5, true)
+	draw_arc(centre, radius - 4.0, 0.0, TAU, 40, Color(0.88, 0.11, 0.15, 0.85), 1.5, true)
+	draw_polyline(PackedVector2Array([centre + Vector2(-11.0, -1.0), centre + Vector2(0.0, -13.0), centre + Vector2(11.0, -1.0)]), bone, 3.5, true)
+	draw_string(ThemeDB.fallback_font, Vector2(r.position.x, centre.y + 15.0), "JUMP", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, bone)
+	if _tune_bool("ab_jump_air_step", false):
+		draw_circle(centre + Vector2(radius, -radius) * 0.7, 4.0, bone)
 
 func _mobile_atk_rect() -> Rect2:
 	# The circular Gesture ATK pad (combat.right_dot_pos) is the ONE attack
@@ -3140,10 +3234,7 @@ func _draw_mobile_controls() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	var vp := get_viewport_rect().size
-	_draw_mobile_button(_mobile_jump_rect(), "JUMP", Color(0.96, 0.94, 0.88))
-	if _tune_bool("ab_jump_air_step", false):
-		var jr := _mobile_jump_rect()
-		draw_circle(jr.position + Vector2(jr.size.x - 10.0, 10.0), 4.0, Color(0.96, 0.94, 0.88))
+	_draw_jump_orb()
 	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
 	# single unified attack surface (tap / swipe / feint) and DASH lives in the
 	# left-thumb flick. Only the optional PIERCE pill (when the A/B switch is ON)
@@ -3248,6 +3339,8 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 		_gate_near = false
 		return
 	if _mobile_jump_rect().has_point(pos):
+		_jump_flash_until_ms = Time.get_ticks_msec() + 140
+		queue_redraw()
 		if player.has_method("request_jump"):
 			player.call("request_jump")
 		elif player.has_method("jump"):

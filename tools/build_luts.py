@@ -88,127 +88,59 @@ def _lut_png(lut_func, path: str, width: int = 256, height: int = 16) -> None:
             rr = max(0.0, min(1.0, rr))
             gg = max(0.0, min(1.0, gg))
             bb = max(0.0, min(1.0, bb))
-            row.extend([int(rr * 255), int(gg * 255), int(bb * 255)])
+            row.extend([round(rr * 255), round(gg * 255), round(bb * 255)])
         rows.append(bytes(row))
     write_png(path, width, height, rows)
 
 
 # =============================================================================
-# LUT region definitions (tuned to beat mean_delta 4.0 vs identity)
+# LUT region definitions: Dark Seinen filmic grades
 # =============================================================================
+def _luma(r: float, g: float, b: float) -> float:
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _filmic(rgb, desat, contrast, shadow_tint, high_tint, accent):
+    """Gentle S-curve on luminance, reduced chroma, split-toned ends.
+
+    Chroma and both tints are luminance-neutral, so output luminance follows the
+    S-curve alone and stays monotonic. Saturated reds keep more of their colour.
+    """
+    r, g, b = rgb
+    lum = _luma(r, g, b)
+    toned = lum + contrast * (lum * lum * (3.0 - 2.0 * lum) - lum)
+    redness = max(0.0, r - max(g, b))
+    keep = (1.0 - desat) + desat * min(1.0, redness * 2.0)
+    # Both weights fade to zero at pure black / pure white.
+    shadow_w = (1.0 - lum) ** 2 * min(1.0, lum * 4.0)
+    high_w = lum ** 2 * min(1.0, (1.0 - lum) * 4.0)
+    shadow_l = _luma(*shadow_tint)
+    high_l = _luma(*high_tint)
+    # keep varies per colour, so remove any luminance the chroma term carries.
+    chroma = [(c - lum) * keep for c in rgb]
+    out = []
+    for i in range(3):
+        v = toned + chroma[i]
+        v += (shadow_tint[i] - shadow_l) * shadow_w * 2.0
+        v += (high_tint[i] - high_l) * high_w * 2.0
+        out.append(v)
+    out[0] += redness * accent
+    return tuple(max(0.0, min(1.0, v)) for v in out)
+
+
 def lut_ink_cathedral(r: float, g: float, b: float) -> Tuple[float, float, float]:
-    """Region 0 — Monochrome Ink: crushed obsidian shadow floor (smooth toe),
-    stark crisp bone-ash highlights, aggressive midtone desaturation while
-    preserving high-saturation crimson and gold accents."""
-    shadow_floor = 0.05
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-    # Aggressive desaturation across all tones, stronger at midtones.
-    desat_strength = 0.82 * (1.0 - 2.0 * abs(lum - 0.5))
-    desat_strength = max(0.0, desat_strength)
-    r2 = r + desat_strength * (lum - r)
-    g2 = g + desat_strength * (lum - g)
-    b2 = b + desat_strength * (lum - b)
-
-    # Crushed shadows: smooth toe.
-    def shadow_toe(v):
-        if v < shadow_floor:
-            return v * 0.35
-        return v
-    r3 = shadow_toe(r2)
-    g3 = shadow_toe(g2)
-    b3 = shadow_toe(b2)
-
-    # Crisp highlights: boost upper end.
-    hi = 0.70
-    def highlight_pop(v):
-        if v > hi:
-            return hi + (v - hi) * 1.70
-        return v
-    r4 = highlight_pop(r3)
-    g4 = highlight_pop(g3)
-    b4 = highlight_pop(b3)
-
-    # Preserve saturated accents: if saturation is high, keep color.
-    sat = max(r4, g4, b4) - min(r4, g4, b4)
-    if sat > 0.35:
-        # nudge back toward original hues slightly, but keep the pop.
-        orig_r, orig_g, orig_b = r, g, b
-        k = 0.20
-        r4 = (1 - k) * r4 + k * orig_r
-        g4 = (1 - k) * g4 + k * orig_g
-        b4 = (1 - k) * b4 + k * orig_b
-
-    return (r4, g4, b4)
+    """Region 0: cool slate-obsidian shadows, ivory highlights, subtle crimson."""
+    return _filmic((r, g, b), 0.50, 0.55, (-0.03, 0.00, 0.07), (0.06, 0.04, -0.05), 0.08)
 
 
 def lut_megastructure(r: float, g: float, b: float) -> Tuple[float, float, float]:
-    """Region 1 — Blame! Industrial: deep cold slate-blue shadows, muted
-    rusted-iron midtones, crisp high-contrast amber/cyan highlight pop."""
-    # Deep cold slate-blue shadows.
-    def shadow_cold(v):
-        if v < 0.45:
-            return v * 0.40
-        return v
-    r2 = shadow_cold(r)
-    g2 = shadow_cold(g)
-    b2 = shadow_cold(b) + 0.15  # blue bias in shadows
-    b2 = min(b2, 1.0)
-
-    # Muted rusted-iron midtones: desaturate and warm.
-    lum = 0.2126 * r2 + 0.7152 * g2 + 0.0722 * b2
-    desat = 0.70
-    r3 = r2 + desat * (lum - r2)
-    g3 = g2 + desat * (lum - g2)
-    b3 = b2 + desat * (lum - b2)
-
-    # Amber/cyan highlight pop: distinct highlight tint.
-    hi = 0.68
-    def highlight_pop(v):
-        if v > hi:
-            return hi + (v - hi) * 1.70
-        return v
-    r4 = highlight_pop(r3)
-    g4 = highlight_pop(g3)
-    b4 = highlight_pop(b3)
-    # Cyan pop in highlights: blue boost, amber via red/green.
-    if r4 > hi:
-        r4 = r4 * 1.20
-        g4 = g4 * 1.15
-    if b4 > hi:
-        b4 = b4 * 1.35
-    return (r4, g4, b4)
+    """Region 1: brutalist desaturated steel-graphite, cold amber rim."""
+    return _filmic((r, g, b), 0.65, 0.45, (-0.04, 0.01, 0.05), (0.09, 0.03, -0.09), 0.03)
 
 
 def lut_gothic_eclipse(r: float, g: float, b: float) -> Tuple[float, float, float]:
-    """Region 2 — Berserk Eclipse: deep charcoal-crimson shadows, dramatic
-    S-curve contrast, tarnished warm gold highlights."""
-    # Deep charcoal-crimson shadows: push shadows toward a dark crimson.
-    def shadow_crimson(v):
-        if v < 0.48:
-            return v * 0.30
-        return v
-    r2 = shadow_crimson(r)
-    g2 = shadow_crimson(g) * 0.50  # desaturate green in shadows
-    b2 = shadow_crimson(b) * 0.45  # desaturate blue in shadows
-
-    # Dramatic S-curve contrast.
-    def s_curve(v):
-        return 0.5 + 1.9 * (v - 0.5)
-    r3 = max(0.0, min(1.0, s_curve(r2)))
-    g3 = max(0.0, min(1.0, s_curve(g2)))
-    b3 = max(0.0, min(1.0, s_curve(b2)))
-
-    # Tarnished warm gold highlights: warm tint in highlights.
-    hi = 0.80
-    def highlight_gold(v):
-        if v > hi:
-            return hi + (v - hi) * 1.80
-        return v
-    r4 = highlight_gold(r3)
-    g4 = highlight_gold(g3) * 0.85  # slightly less green for warm gold
-    b4 = highlight_gold(b3) * 0.70  # reduce blue for gold
-    return (r4, g4, b4)
+    """Region 2: deep charcoal shadows, warm ember-crimson accents, readable mids."""
+    return _filmic((r, g, b), 0.35, 0.35, (0.05, -0.01, -0.01), (0.10, 0.00, -0.07), 0.12)
 
 
 # =============================================================================
