@@ -315,3 +315,7 @@ OPEN: headless only — no pixels for the ink blotch pool, no on-device feel. Po
 NEXT: wire the contract APIs into combat callsites (Gold Shotgun fire, FeelEvents, aureate shrapnel on pillar break), then play a duel and tune radius/posture.
 
 === END AI HANDOFF PACKET ===
+
+### 2026-12-10 · Claude Code (Sonnet 5.5) — Void Wanderer demo fighter (`tools/build_demo_fighter.py` -> `art/demo_fighter.blend` + `models/demo_fighter.glb`)
+
+VERIFY_PASSED (Godot 4.7.1): 3868 tris, 22 bones, 15 clips, 7 `Slot_*`, 6 shape keys; not wired into gameplay or Gate 3b. `Col` is written via `color` (`color_srgb` exports 0.5 as 0.216); OPEN: `models/demo_fighter.glb.import` left uncommitted, `AnimeFaceSkin`/`ObsidianIndigo` have no `CEL_ALBEDO` entry.
