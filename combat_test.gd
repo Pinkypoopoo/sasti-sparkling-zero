@@ -3218,6 +3218,76 @@ func _run_block_3() -> void:
 
 	player.data_store.reset_tuning()
 	combat.reset_duel()
+	_run_block_4()
+
+# --- Block 4: trailer HUD, single chevron system, debounced LUT ---------------
+func _t44_press_h() -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_H
+	ev.pressed = true
+	studio._input(ev)
+
+func _run_block_4() -> void:
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+	var rival: Node3D = _t40_stage_duel()
+	player.p5_camera_override = false
+	studio.dev_panel.visible = false
+
+	# 44a. Trailer mode hides chrome and leaves input alone.
+	check(not bool(CombatData.TUNING_DEFAULTS["trailer_minimal_hud"]) and CombatData.TUNING_BOOLS.has("trailer_minimal_hud"), "44a. trailer_minimal_hud is a Tab 8 bool, default off")
+	player.data_store.tuning["seinen_hud_enabled"] = false
+	studio._process(0.11)
+	check(studio.hud_chrome_visible() and studio.telemetry.visible and is_equal_approx(studio.btn_menu.modulate.a, 1.0), "44a. normal HUD shows telemetry and [ MENU ]")
+	_t44_press_h()
+	studio._process(0.11)
+	check(not studio.hud_chrome_visible() and not studio.telemetry.visible, "44a. H hides telemetry and controls")
+	check(studio.btn_menu.visible and is_equal_approx(studio.btn_menu.modulate.a, 0.0), "44a. ... [ MENU ] is invisible but still tappable")
+	var taps_before: int = combat.habit_tap_count
+	_t42_key(combat, KEY_J, true)
+	check(combat.habit_tap_count == taps_before + 1, "44a. ... attacks still register")
+	_t40_stage_duel()
+	combat._update_dot_positions()
+	_t40_touch(40, combat.left_dot_pos, true)
+	check(combat.left_weave_touch_id == 40, "44a. ... and the hidden movement pad still takes touches")
+	_t40_touch(40, combat.left_dot_pos, false)
+	_t44_press_h()
+	studio._process(0.11)
+	check(studio.hud_chrome_visible() and studio.telemetry.visible and is_equal_approx(studio.btn_menu.modulate.a, 1.0), "44a. H again restores everything")
+	player.data_store.tuning["seinen_hud_enabled"] = true
+
+	# 44b. One marker per off-screen enemy, and no second chevron system.
+	var spare: Dictionary = {}
+	for t in combat.target_stats.keys():
+		if t != rival:
+			spare[t] = combat.target_stats[t]
+	for t in spare.keys():
+		combat.target_stats.erase(t)
+	var home: Vector3 = rival.global_position
+	rival.global_position = player.global_position + Basis(Vector3.UP, player.camera.global_rotation.y) * Vector3(8.0, 0.0, 0.0)
+	check(studio.compute_threat_markers().size() == 1, "44b. one off-screen enemy yields exactly one marker")
+	var source: String = studio.get_script().source_code
+	check(not source.contains("RIVAL >") and not source.contains("< RIVAL"), "44b. the legacy RIVAL chevron no longer draws")
+	rival.global_position = home
+	for t in spare.keys():
+		combat.target_stats[t] = spare[t]
+
+	# 44c. Dragging the LUT slider never rebuilds; releasing it rebuilds once.
+	studio._apply_region_lut(0)
+	var serial: int = studio._lut_serial
+	for i in range(20):
+		player.data_store.tuning["lut_strength"] = 0.5 + 0.02 * i
+		studio._tick_lut_debounce(0.1, true)
+	check(studio._lut_serial == serial, "44c. no rebuild while the slider is held")
+	studio._tick_lut_debounce(0.2, false)
+	check(studio._lut_serial == serial, "44c. ... nor before it settles")
+	studio._tick_lut_debounce(0.2, false)
+	studio._tick_lut_debounce(0.2, false)
+	check(studio._lut_serial == serial + 1 and is_equal_approx(studio._lut_strength_applied, 0.88), "44c. ... then exactly one rebuild at the final value")
+
+	player.data_store.reset_tuning()
+	studio._apply_region_lut(0)
+	combat.reset_duel()
 
 func _finish() -> void:
 	Engine.time_scale = 1.0

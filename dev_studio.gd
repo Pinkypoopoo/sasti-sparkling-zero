@@ -162,6 +162,8 @@ func _input(event: InputEvent) -> void:
 		# Tab belongs to Lock-On, so the Dev Studio lives on F1.
 		if event.keycode == KEY_F1:
 			_toggle_dev_panel()
+		elif event.keycode == KEY_H and not (get_viewport().gui_get_focus_owner() is LineEdit):
+			toggle_trailer_hud()
 		elif event.keycode == KEY_ESCAPE:
 			if dev_panel.visible:
 				_toggle_dev_panel()
@@ -875,6 +877,23 @@ const LUT_STRENGTH: float = 0.45
 var _lut_cache: Dictionary = {}
 # Strength the cached volumes were baked at; a Tab 8 change rebuilds them.
 var _lut_strength_applied: float = LUT_STRENGTH
+# A rebuild bakes 32^3 texels on the CPU, so it waits for the slider to be let go.
+const LUT_REBUILD_DELAY: float = 0.35
+var _lut_pending_strength: float = -1.0
+var _lut_settle_s: float = 0.0
+
+func _tick_lut_debounce(delta: float, pointer_held: bool) -> void:
+	var want: float = _lut_strength()
+	if is_equal_approx(want, _lut_strength_applied):
+		_lut_pending_strength = -1.0
+		return
+	if pointer_held or not is_equal_approx(want, _lut_pending_strength):
+		_lut_pending_strength = want
+		_lut_settle_s = 0.0
+		return
+	_lut_settle_s += delta
+	if _lut_settle_s >= LUT_REBUILD_DELAY:
+		_apply_region_lut(region_idx)
 
 func _lut_strength() -> float:
 	if player == null or player.data_store == null:
@@ -1673,6 +1692,9 @@ func _process(delta: float) -> void:
 	var menu_open: bool = fp_mod != null and bool(fp_mod.get("p5_pause_active"))
 	if btn_menu:
 		btn_menu.visible = not menu_open
+		# Invisible, not hidden: on a phone this corner is the only way back out.
+		btn_menu.modulate.a = 1.0 if hud_chrome_visible() else 0.0
+	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
 		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
@@ -1686,8 +1708,6 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		_sync_dash_quality()
-		if not is_equal_approx(_lut_strength(), _lut_strength_applied):
-			_apply_region_lut(region_idx)
 		# V11: Tempo Ribbon glides at full frame rate toward the live tempo advantage.
 		if combat.has_method("get_tempo_advantage"):
 			var target: float = float(combat.get_tempo_advantage())
@@ -1766,7 +1786,20 @@ func _sync_seinen_visibility() -> void:
 	# cluster, so it steps aside while the cinematic HUD is on. It must also hide
 	# while the P5 pause menu is open.
 	if telemetry:
-		telemetry.visible = (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+		telemetry.visible = hud_chrome_visible() and (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+
+# False in trailer mode: telemetry and touch controls stop drawing, but every
+# hit zone stays live.
+func hud_chrome_visible() -> bool:
+	return not _tune_bool("trailer_minimal_hud", false)
+
+func toggle_trailer_hud() -> void:
+	if not (player and player.data_store):
+		return
+	player.data_store.tuning["trailer_minimal_hud"] = hud_chrome_visible()
+	_rebuild_combat_feel()
+	_sync_seinen_visibility()
+	queue_redraw()
 
 # V8 Task 4: which edge an off-screen rival sits behind. -1 = off-screen left /
 # behind-left, +1 = right / behind-right, 0 = on screen, no rival or no camera.
@@ -2301,22 +2334,6 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	_draw_mana_arc(snap)
 	_draw_threat_markers(vp)
 
-	# --- V8 Task 4: off-screen rival edge chevron ---------------------------
-	# Crimson, one per side, parked clear of the bottom touch zone and [ MENU ].
-	var os_dir: int = int(bstat.get("offscreen_dir", 0))
-	if os_dir != 0:
-		var chev_w: float = 116.0
-		var chev_h: float = 26.0
-		var chev_y: float = clampf(vp.y * 0.40, 150.0, maxf(150.0, vp.y - 260.0))
-		var chev_x: float = margin if os_dir < 0 else maxf(margin, player_max_x - chev_w)
-		_draw_ink_panel(Vector2(chev_x, chev_y), Vector2(chev_w, chev_h), SEINEN_INK_CRIMSON)
-		if os_dir < 0:
-			draw_colored_polygon(PackedVector2Array([Vector2(chev_x - 12.0, chev_y + chev_h * 0.5), Vector2(chev_x + 2.0, chev_y + 2.0), Vector2(chev_x + 2.0, chev_y + chev_h - 2.0)]), SEINEN_INK_CRIMSON)
-			draw_string(font, Vector2(chev_x, chev_y + 18.0), "< RIVAL", HORIZONTAL_ALIGNMENT_CENTER, chev_w, 12, SEINEN_INK_BONE)
-		else:
-			draw_colored_polygon(PackedVector2Array([Vector2(chev_x + chev_w + 12.0, chev_y + chev_h * 0.5), Vector2(chev_x + chev_w - 2.0, chev_y + 2.0), Vector2(chev_x + chev_w - 2.0, chev_y + chev_h - 2.0)]), SEINEN_INK_CRIMSON)
-			draw_string(font, Vector2(chev_x, chev_y + 18.0), "RIVAL >", HORIZONTAL_ALIGNMENT_CENTER, chev_w, 12, SEINEN_INK_BONE)
-
 	# --- Shortcut dwell bar, above the bottom touch zone --------------------
 	var dwell: float = float(snap["world"]["gate_dwell_ratio"])
 	if dwell > 0.0:
@@ -2446,10 +2463,7 @@ func _draw_mana_arc(_snap: Dictionary) -> void:
 	# Tail marker at the current fill.
 	draw_line(base + Vector2(0.0, -radius), base + Vector2(0.0, -radius - 5.0), arc_c, 2.0, true)
 
-func _draw() -> void:
-	if not player or not combat: return
-	var hud := get_hud_snapshot()
-
+func _draw_gesture_pads() -> void:
 	var l_pos := combat.left_dot_pos
 	var l_open := combat.is_left_dot_active or combat.left_dot_pinned
 	draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.15, 0.55, 1.0, 0.45))
@@ -2479,6 +2493,13 @@ func _draw() -> void:
 		draw_arc(center, 32.0, 0.0, TAU, 32, Color(0.3, 0.95, 1.0, 0.85), 2.0)
 		draw_arc(center, player.feint_threshold_px, 0.0, TAU, 48, Color(1.0, 0.85, 0.15, 0.85), 2.5)
 		draw_arc(center, combat.right_dot_expanded_r, 0.0, TAU, 48, Color(1.0, 0.3, 0.35, 0.85), 2.5)
+
+func _draw() -> void:
+	if not player or not combat: return
+	var hud := get_hud_snapshot()
+
+	if hud_chrome_visible():
+		_draw_gesture_pads()
 
 	# The old bottom-left HP/TOUKI strip only draws while the cinematic HUD is
 	# off, so the same numbers never appear twice on screen.
@@ -2572,7 +2593,8 @@ func _draw() -> void:
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
 		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
 
-	_draw_mobile_controls()
+	if hud_chrome_visible():
+		_draw_mobile_controls()
 	_draw_gate_prompt()
 	if fp_mod and bool(fp_mod.get("p5_pause_active")):
 		_draw_p5_menu()

@@ -125,6 +125,7 @@ const TUNING_BOOLS: Dictionary = {
 	# V10 Wave 4 (Tab 8): device feedback + colour grading switches.
 	"haptics_enabled":           "Haptics (Vibration Feedback)",
 	"lut_grading_enabled":       "LUT Colour Grading",
+	"trailer_minimal_hud":       "Trailer Mode: Hide Controls + Menu (H)",
 	# Block 2A: Void Wanderer loadout.
 	"use_demo_fighter":          "Play as Void Wanderer",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
@@ -132,6 +133,7 @@ const TUNING_BOOLS: Dictionary = {
 }
 
 const TUNING_DEFAULTS: Dictionary = {
+	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
 	"camera_mode": 0, "fpp_enter_dist": 4.2, "fpp_exit_dist": 7.5,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,

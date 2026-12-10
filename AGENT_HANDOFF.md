@@ -109,3 +109,6 @@ WEAVE pad is now an analog stick (flick past 80 px = WEAVE); PC keys/mouse wired
 
 ### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 3: hybrid FPP/TPP camera (C cycles, Tab 8), edge threat markers, 6 synth cues + Ink Cut silence drop, Android fixes
 VERIFY_PASSED, combat_test 741 ok / 0 fail, not device- or eye-tested. Pitch is -12 up..+42 down (`cam_rot_x` -42..+12), free roam included; hybrid hold is skipped only for Ink Cut.
+
+### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 4: trailer HUD (Tab 8 / H), legacy RIVAL chevron removed, LUT rebuild debounced to slider release
+VERIFY_PASSED, combat_test 753 ok / 0 fail, not device-tested; in trailer mode [ MENU ] is invisible but tappable. OPEN: playtest notes arrived blank, so FPP framing / SFX mix / move speed are untuned.
