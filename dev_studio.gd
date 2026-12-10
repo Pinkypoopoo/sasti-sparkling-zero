@@ -3089,7 +3089,7 @@ func _ink_cut_touch_released(ev: InputEventScreenTouch) -> void:
 # V11: desktop mirror of the same fresh-down capture/edit/release path, using the
 # left mouse button (pointer id -2) so the Ink Cut guide can be tested on desktop.
 func _ink_cut_mouse_button(ev: InputEventMouseButton) -> void:
-	if ev.button != MOUSE_BUTTON_LEFT:
+	if ev.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if ev.pressed:
 		if _ink_cut_pointer_id != -1:

@@ -23,7 +23,7 @@ func _initialize() -> void:
 	root.add_child(scene_node)
 	print("SMOKE TEST: Scene loaded successfully. Running frames...")
 
-func _process(delta: float) -> bool:
+func _process(_delta: float) -> bool:
 	frames_run += 1
 	
 	# Simulate touch on frame 3
