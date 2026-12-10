@@ -2082,7 +2082,7 @@ func _run() -> void:
 	var t36_saved_pos: Vector3 = player.global_position
 	player.set_free_roam(true)
 	check(bool(player.data_store.tuning["free_roam_enabled"]) and player.free_roam_active, "set_free_roam(true) syncs the tuning key and the live flag")
-	check(is_equal_approx(player.camera_pitch_min, -85.0) and is_equal_approx(player.camera_pitch_max, 70.0), "... and opens the camera pitch clamp")
+	check(is_equal_approx(player.camera_pitch_min, -42.0) and is_equal_approx(player.camera_pitch_max, 12.0), "... and keeps the camera pitch clamp (Block 3)")
 	player.global_position = Vector3(60.0, 1.6, 0.0)
 	player.velocity = Vector3.ZERO
 	check(not player.clamp_arena_bounds(), "free roam lets the player stand 60 m out, past the 46 m duel ring")
@@ -3038,6 +3038,185 @@ func _run_block_2c() -> void:
 			shards += 1
 	check(shards > 0 and shards <= 12, "42d. never more than 12 shards alive (%d)" % shards)
 
+	combat.reset_duel()
+	_run_block_3()
+
+# --- Block 3: Android fixes, hybrid camera, threat markers, combat audio ------
+func _t43_mouse(pressed: bool, pos: Vector2, device: int = 0) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = pos
+	ev.device = device
+	studio._ink_cut_mouse_button(ev)
+
+# Runs the camera state machine for `seconds` of real time.
+func _t43_camera(seconds: float) -> void:
+	for i in range(int(ceil(seconds * 60.0))):
+		player.tick_camera_mode(1.0 / 60.0)
+
+func _run_block_3() -> void:
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+	var fx = player.dash_vfx
+
+	# 43a. Mouse path of the Ink Cut.
+	_t40_stage_duel()
+	combat._tick_time_scale(5000.0)
+	check(combat.start_ink_cut(), "43a. Ink Cut opens")
+	var vp: Vector2 = studio.get_viewport_rect().size
+	var from: Vector2 = vp * 0.6
+	var to: Vector2 = from + Vector2.from_angle(combat.INK_CUT_GUIDE_ANGLE) * 120.0
+	_t43_mouse(true, from, InputEvent.DEVICE_ID_EMULATION)
+	check(studio._ink_cut_pointer_id == -1, "43a. an emulated mouse press is ignored")
+	studio._ink_cut_pointer_id = 0
+	_t43_mouse(true, from)
+	check(studio._ink_cut_pointer_id == 0, "43a. a mouse press cannot steal a live finger")
+	studio._ink_cut_pointer_id = -1
+	_t43_mouse(true, from)
+	check(studio._ink_cut_pointer_id == -2, "43a. a left press captures the stroke")
+	var motion := InputEventMouseMotion.new()
+	motion.position = to
+	studio._ink_cut_mouse_moved(motion)
+	_t43_mouse(false, to)
+	check(not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "43a. release lands the cut and restores 1.0")
+	player.data_store.tuning["ink_cut_duration_ms"] = 400.0
+	combat._tick_time_scale(5000.0)
+	combat.start_ink_cut()
+	combat._tick_time_scale(390.0)
+	check(combat.is_ink_cut_active(), "43a. a 400 ms window is still open at 390 ms")
+	combat._tick_time_scale(20.0)
+	check(not combat.is_ink_cut_active() and is_equal_approx(Engine.time_scale, 1.0), "43a. ... and expires on its own at 1.0")
+	player.data_store.tuning["ink_cut_duration_ms"] = 720.0
+
+	# 43b. The result card closes the pause menu.
+	_t40_stage_duel()
+	studio._sync_result_overlay()
+	studio.fp_mod.call("toggle_p5_pause")
+	check(bool(studio.fp_mod.get("p5_pause_active")), "43b. the pause menu opens")
+	combat.result_state = "VICTORY"
+	studio._sync_result_overlay()
+	check(not bool(studio.fp_mod.get("p5_pause_active")) and studio.result_overlay.visible, "43b. VICTORY closes Pause")
+	studio.fp_mod.call("toggle_p5_pause")
+	studio._sync_result_overlay()
+	check(not studio.result_overlay.visible, "43b. a menu opened afterwards never stacks on the card")
+	studio.fp_mod.call("toggle_p5_pause")
+	combat.result_state = ""
+	studio._sync_result_overlay()
+	player.p5_camera_override = false
+
+	# 43c. Pitch clamp under a huge drag, with and without free roam.
+	for roam in [false, true]:
+		player.set_free_roam(roam)
+		player.right_look_touch_id = 7
+		for drag_y in [4000.0, -4000.0]:
+			var drag := InputEventScreenDrag.new()
+			drag.index = 7
+			drag.relative = Vector2(0.0, drag_y)
+			player._unhandled_input(drag)
+			var pitch: float = player.get_camera_pitch_deg()
+			check(pitch >= -12.001 and pitch <= 42.001, "43c. pitch stays in -12..+42 (%.1f, free roam %s)" % [pitch, str(roam)])
+	player.right_look_touch_id = -1
+	player.set_free_roam(false)
+
+	# 43d. Hybrid camera.
+	var rival: Node3D = _t40_stage_duel()
+	var spare: Dictionary = {}
+	for t in combat.target_stats.keys():
+		if t != rival:
+			spare[t] = combat.target_stats[t]
+	for t in spare.keys():
+		combat.target_stats.erase(t)
+	player._last_floor_y = player.global_position.y
+	player.superdash_pierce_timer = 0.0
+	var here: Vector3 = player.global_position
+	var place := func(d: float) -> void: rival.global_position = here + Vector3(0.0, 0.0, -d)
+	var home: Vector3 = rival.global_position
+	player.data_store.tuning["camera_mode"] = 0
+	place.call(2.0)
+	_t43_camera(0.5)
+	check(not player.fpp_view_active, "43d. TPP mode stays third person in a close duel")
+	player.data_store.tuning["camera_mode"] = 2
+	place.call(5.5)
+	_t43_camera(0.5)
+	check(not player.fpp_view_active, "43d. HYBRID stays TPP at 5.5 m")
+	place.call(3.0)
+	_t43_camera(0.25)
+	check(player.fpp_view_active and is_equal_approx(player.fpp_blend, 1.0), "43d. ... enters FPP under 4.2 m within 250 ms")
+	check(not player.camera.get_cull_mask_value(2), "43d. ... and culls the head mask layer")
+	place.call(9.0)
+	_t43_camera(0.5)
+	check(player.fpp_view_active, "43d. the 1.5 s hold blocks an immediate flip back")
+	_t43_camera(1.2)
+	check(not player.fpp_view_active and player.camera.get_cull_mask_value(2), "43d. ... then returns to TPP above 7.5 m with the mask visible")
+	_t43_camera(1.6)
+	place.call(5.5)
+	var flips: int = 0
+	for i in range(240):
+		var before: bool = player.fpp_view_active
+		place.call(4.0 if i % 2 == 0 else 5.5)
+		player.tick_camera_mode(1.0 / 60.0)
+		if player.fpp_view_active != before:
+			flips += 1
+	check(flips <= 1, "43d. jitter around the threshold never ping-pongs (%d flips)" % flips)
+	_t43_camera(1.6)
+	place.call(9.0)
+	_t43_camera(1.6)
+	combat.spell_weave_state = combat.SPELL_WEAVE_CHARGE
+	_t43_camera(0.1)
+	check(player.fpp_view_active, "43d. a dual-thumb cast enters FPP even at 9 m")
+	combat.spell_weave_state = ""
+	_t43_camera(1.6)
+	place.call(3.0)
+	_t43_camera(1.6)
+	var second := Node3D.new()
+	scene_node.add_child(second)
+	second.global_position = here + Vector3(5.0, 0.0, 0.0)
+	combat.target_stats[second] = (combat.target_stats[rival] as Dictionary).duplicate()
+	_t43_camera(1.6)
+	check(not player.fpp_view_active, "43d. two enemies within 8 m pull back to TPP")
+	check(player.cycle_camera_mode() == 0 and player.cycle_camera_mode() == 1 and player.cycle_camera_mode() == 2, "43d. cycle_camera_mode() walks TPP -> FPP -> HYBRID")
+	player.data_store.tuning["camera_mode"] = 0
+	_t43_camera(0.3)
+
+	# 43e. Threat sectors, then the live markers.
+	check(studio.classify_threat_sector(Vector3(5.0, 0.0, -1.0)) == "right", "43e. an enemy to the right marks the right edge")
+	check(studio.classify_threat_sector(Vector3(-5.0, 0.0, -1.0)) == "left", "43e. an enemy to the left marks the left edge")
+	check(studio.classify_threat_sector(Vector3(0.5, 0.0, 5.0)) == "behind", "43e. an enemy behind marks the bottom edge")
+	check(studio.classify_threat_sector(Vector3(1.0, 0.0, -5.0)) == "", "43e. an enemy inside +-45 deg draws nothing")
+	var cam_basis := Basis(Vector3.UP, player.camera.global_rotation.y)
+	rival.global_position = here + cam_basis * Vector3(0.0, 0.0, -6.0)
+	second.global_position = here + cam_basis * Vector3(6.0, 0.0, 0.0)
+	combat.target_stats[second]["ai_state"] = combat.AIState.TELEGRAPH
+	var markers: Array = studio.compute_threat_markers()
+	check(markers.size() == 1 and markers[0]["sector"] == "right" and bool(markers[0]["telegraph"]), "43e. only the off-view winding-up enemy is marked %s" % str(markers))
+	combat.target_stats.erase(second)
+	second.free()
+	rival.global_position = home
+	for t in spare.keys():
+		combat.target_stats[t] = spare[t]
+
+	# 43f. Cues bake, and the Ink Cut silence drop toggles cleanly.
+	for cue in ["punch_light", "punch_heavy", "deflect_clang", "dual_cast_hum", "dual_cast_fire", "ink_cut_crack"]:
+		check(fx.synth_frame_count(cue) >= 256 and fx.synth_peak(cue) > 0.05, "43f. %s bakes audibly" % cue)
+	_t40_stage_duel()
+	combat._tick_time_scale(5000.0)
+	fx.sfx_history.clear()
+	combat.start_ink_cut()
+	check(fx.ink_duck_active and fx.last_sfx_cue == "deflect_clang", "43f. Ink Cut clangs, then ducks")
+	var played: int = fx.sfx_play_count
+	fx.play_sfx("punch_heavy")
+	check(fx.sfx_play_count == played, "43f. ... and nothing else sounds in the window")
+	combat._tick_time_scale(800.0)
+	check(not fx.ink_duck_active and fx.last_sfx_cue == "ink_cut_crack", "43f. expiry restores gain and cracks")
+	combat._tick_time_scale(5000.0)
+	combat.start_ink_cut()
+	studio._abort_active_ink_cut_safe("pause")
+	check(not fx.ink_duck_active and fx.last_sfx_cue == "deflect_clang", "43f. pause restores gain without a crack")
+	fx.play_sfx("punch_light")
+	check(fx.last_sfx_cue == "punch_light", "43f. later cues play normally")
+
+	player.data_store.reset_tuning()
 	combat.reset_duel()
 
 func _finish() -> void:

@@ -261,8 +261,29 @@ const SUPERDASH_PIERCE_TIME: float = 0.28
 const SUPERDASH_SPEED_MULT: float = 1.25
 var free_roam_active: bool = false
 var superdash_pierce_timer: float = 0.0
-var camera_pitch_min: float = -70.0
-var camera_pitch_max: float = 45.0
+# Look pitch is -12 deg (up) to +42 deg (down). cam_rot_x is the pivot rotation,
+# where negative looks down, so the stored clamp is the mirror of that range.
+const CAMERA_PITCH_UP_MAX: float = 12.0
+const CAMERA_PITCH_DOWN_MAX: float = 42.0
+var camera_pitch_min: float = -CAMERA_PITCH_DOWN_MAX
+var camera_pitch_max: float = CAMERA_PITCH_UP_MAX
+
+# --- Block 3: hybrid first / third person camera -----------------------------
+enum CameraMode { TPP, FPP, HYBRID }
+const CAMERA_MODE_LABELS: Array[String] = ["TPP", "FPP", "HYBRID"]
+const FPP_BLEND_TIME: float = 0.22
+const HYBRID_MIN_HOLD: float = 1.5
+const HYBRID_GROUNDED_HEIGHT: float = 0.3
+const HYBRID_AIRBORNE_HEIGHT: float = 1.5
+const HYBRID_CROWD_RADIUS: float = 8.0
+# Render layer carrying the player's own head mask, culled in first person.
+const HEAD_MASK_RENDER_LAYER: int = 2
+const FPP_EYE_LIFT: float = 0.08
+const FPP_EYE_FORWARD: float = 0.16
+var fpp_view_active: bool = false
+var fpp_blend: float = 0.0
+var camera_hold_timer: float = 0.0
+var _last_floor_y: float = 0.0
 
 func _ready() -> void:
 	# Never tilt the capsule. Wall-running rolls VisualRoot and the camera only;
@@ -305,6 +326,7 @@ func _ready() -> void:
 	# "[Physics interpolation] Interpolated Camera3D triggered from outside physics
 	# process". Opting the rig out keeps the 120 Hz smoothness (the parent capsule
 	# still interpolates the rig's base transform) and silences the warning.
+	_last_floor_y = global_position.y
 	for cam_node in [camera_pivot, spring_arm, camera]:
 		if cam_node:
 			(cam_node as Node).physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -729,14 +751,12 @@ func _push_water() -> void:
 		data_store.tuning_get("water_wave_height", 0.12),
 		data_store.tuning_get("water_ripple_strength", 1.0))
 
-# V9 Wave 1: free roam syncs the checkbox, opens the camera orbit and widens the
+# V9 Wave 1: free roam syncs the checkbox and widens the
 # arena cylinder. The fall rescue stays armed, one notch lower at -6 m.
 func set_free_roam(enabled: bool) -> void:
 	free_roam_active = enabled
 	if data_store:
 		data_store.tuning["free_roam_enabled"] = enabled
-	camera_pitch_min = -85.0 if enabled else -70.0
-	camera_pitch_max = 70.0 if enabled else 45.0
 	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
 	if combat != null and combat.has_method("set_free_roam_passive"):
 		combat.call("set_free_roam_passive", enabled)
@@ -920,6 +940,8 @@ func apply_modular_clothing_slots(root_node: Node = null) -> void:
 			"Slot_Weapon_": "GAUNTLET" if tune_bool("demo_unarmed_gauntlets", true) else "HERO",
 		}
 	_set_slot_visibility_recursive(target_root, slot_map)
+	if target_root == custom_model_root:
+		_tag_head_mask_layer(target_root)
 	# A head-slot change can switch a character onto (or off) the SDF face path.
 	face_sdf_active = maskless if demo else slot_head == "ANIME_FACE"
 	if anime_mat:
@@ -934,6 +956,12 @@ func _set_slot_visibility_recursive(n: Node, slot_map: Dictionary) -> void:
 				n.visible = (n.name == prefix + active_style)
 	for c in n.get_children():
 		_set_slot_visibility_recursive(c, slot_map)
+
+func _tag_head_mask_layer(n: Node) -> void:
+	if n is MeshInstance3D and n.name.begins_with("Slot_HeadMask_"):
+		(n as MeshInstance3D).layers = 1 << (HEAD_MASK_RENDER_LAYER - 1)
+	for c in n.get_children():
+		_tag_head_mask_layer(c)
 
 func _update_spring_bone_jiggle(dt: float) -> void:
 	if not active_skeleton: return
@@ -1640,6 +1668,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("lock_on"):
 		toggle_lock_on()
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
+		cycle_camera_mode()
 	if p5_camera_override:
 		return
 	if event.is_action_pressed("jump"):
@@ -2291,16 +2321,119 @@ func _update_stepped_animation(delta: float) -> void:
 					visual_root.position.y = sin(stepped_time * 3.5) * 0.04
 					visual_root.rotation.x = 0.0
 
+func camera_mode_index() -> int:
+	if data_store == null:
+		return CameraMode.TPP
+	return clampi(int(round(data_store.tuning_get("camera_mode", 0.0))), 0, CameraMode.HYBRID)
+
+func cycle_camera_mode() -> int:
+	var next: int = (camera_mode_index() + 1) % CAMERA_MODE_LABELS.size()
+	if data_store:
+		data_store.tuning["camera_mode"] = next
+	camera_hold_timer = 0.0
+	shortcut_banner = "CAMERA: " + CAMERA_MODE_LABELS[next]
+	shortcut_banner_timer = 1.2
+	return next
+
+# Positive looks down at the floor, negative looks up.
+func get_camera_pitch_deg() -> float:
+	return -cam_rot_x
+
+# Whether HYBRID should be in first person right now, given where it already is.
+# Between the two distances it keeps the current view.
+func _hybrid_wants_fpp() -> bool:
+	if combat == null or not combat.has_method("get_active_enemies"):
+		return false
+	if superdash_pierce_timer > 0.0 or combat.is_ink_cut_active():
+		return false
+	var height: float = 0.0 if is_on_floor() else global_position.y - _last_floor_y
+	if height > HYBRID_AIRBORNE_HEIGHT:
+		return false
+	var nearest: float = INF
+	var crowd: int = 0
+	for enemy in combat.get_active_enemies():
+		var d: float = global_position.distance_to((enemy as Node3D).global_position)
+		nearest = minf(nearest, d)
+		if d <= HYBRID_CROWD_RADIUS:
+			crowd += 1
+	if crowd >= 2:
+		return false
+	if combat.is_spell_weaving():
+		return true
+	var enter_d: float = data_store.tuning_get("fpp_enter_dist", 4.2)
+	var exit_d: float = maxf(enter_d, data_store.tuning_get("fpp_exit_dist", 7.5))
+	if fpp_view_active:
+		return nearest <= exit_d
+	return height <= HYBRID_GROUNDED_HEIGHT and nearest < enter_d
+
+func tick_camera_mode(real_delta: float) -> void:
+	if is_on_floor():
+		_last_floor_y = global_position.y
+	camera_hold_timer = maxf(0.0, camera_hold_timer - real_delta)
+	var mode: int = camera_mode_index()
+	if is_defeated:
+		fpp_view_active = false
+	elif mode != CameraMode.HYBRID:
+		fpp_view_active = mode == CameraMode.FPP
+		camera_hold_timer = 0.0
+	else:
+		var want: bool = _hybrid_wants_fpp()
+		# Ink Cut is shorter than the hold and needs the wide frame to draw on.
+		var urgent: bool = not want and combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()
+		if want != fpp_view_active and (camera_hold_timer <= 0.0 or urgent):
+			fpp_view_active = want
+			camera_hold_timer = HYBRID_MIN_HOLD
+	fpp_blend = move_toward(fpp_blend, 1.0 if fpp_view_active else 0.0, real_delta / FPP_BLEND_TIME)
+	if camera:
+		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, fpp_blend < 0.5)
+
+# Eye position in player space: the Head bone when the rig has one.
+func _fpp_eye_anchor() -> Vector3:
+	var eye := Vector3(0.0, 0.75 * char_height, 0.0)
+	if active_skeleton and is_instance_valid(active_skeleton):
+		var head_idx: int = active_skeleton.find_bone("Head")
+		if head_idx >= 0:
+			eye = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin)
+			eye.y += FPP_EYE_LIFT
+	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -FPP_EYE_FORWARD)
+
+# The pause menu poses the camera itself, so it always starts from third person.
+func _reset_fpp_view() -> void:
+	if fpp_blend <= 0.0 and not fpp_view_active:
+		return
+	fpp_view_active = false
+	fpp_blend = 0.0
+	camera_hold_timer = 0.0
+	if camera:
+		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
+	if spring_arm:
+		spring_arm.spring_length = camera_distance
+		spring_arm.position = Vector3(camera_offset_x, 0.0, 0.0)
+
 func _process(delta: float) -> void:
-	if p5_camera_override: return
+	if p5_camera_override:
+		_reset_fpp_view()
+		return
+	tick_camera_mode(delta / maxf(0.05, Engine.time_scale))
+	var fpp_w: float = smoothstep(0.0, 1.0, fpp_blend)
 	if cam_shake_trauma > 0.0:
 		cam_shake_trauma = maxf(0.0, cam_shake_trauma - delta * 3.2)
 	var shake_mag := cam_shake_trauma * cam_shake_trauma * 0.48
 	var shake_offset := Vector3(randf_range(-shake_mag, shake_mag), randf_range(-shake_mag, shake_mag), 0.0)
 
+	var tpp_pivot := Vector3(0.0, camera_offset_y * char_height, 0.0)
 	if camera_pivot:
-		camera_pivot.position = camera_pivot.position.lerp(Vector3(0.0, camera_offset_y * char_height, 0.0) + shake_offset, 18.0 * delta)
-	if spring_arm:
+		if fpp_w > 0.0:
+			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
+		else:
+			camera_pivot.position = camera_pivot.position.lerp(tpp_pivot + shake_offset, 18.0 * delta)
+	if spring_arm and fpp_w > 0.0:
+		spring_arm.position = Vector3(camera_offset_x * (1.0 - fpp_w), 0.0, 0.0)
+		spring_arm.spring_length = camera_distance * (1.0 - fpp_w)
+		# The body faces where the eyes do, so both hands stay in frame.
+		if visual_root:
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, deg_to_rad(cam_rot_y), fpp_w)
+	elif spring_arm:
 		spring_arm.position = spring_arm.position.lerp(Vector3(camera_offset_x, 0.0, 0.0), 14.0 * delta)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, camera_distance, 10.0 * delta)
 
@@ -2311,7 +2444,8 @@ func _process(delta: float) -> void:
 		var flat := Vector2(diff.x, diff.z)
 		cam_rot_y = rad_to_deg(atan2(-flat.x, -flat.y))
 		var elevation_deg := rad_to_deg(atan2(diff.y, maxf(2.5, flat.length())))
-		cam_rot_x = clampf(elevation_deg + (camera_pitch_bias * 0.55), -60.0, 25.0)
+		cam_rot_x = elevation_deg + (camera_pitch_bias * 0.55)
+	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
 
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
 	camera_pivot.rotation_degrees.y = lerp_angle(deg_to_rad(camera_pivot.rotation_degrees.y), deg_to_rad(cam_rot_y), cam_lerp * delta) * 180.0 / PI

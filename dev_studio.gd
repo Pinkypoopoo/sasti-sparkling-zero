@@ -453,6 +453,7 @@ func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
 	var want: String = combat.result_state
 	if want != "" and not result_visible:
+		_close_pause_overlays()
 		result_visible = true
 		result_overlay.visible = true
 		var immortal := bool(player and player.data_store and player.data_store.tuning_bool("immortal_mode", false))
@@ -467,6 +468,15 @@ func _sync_result_overlay() -> void:
 	elif want == "" and result_visible:
 		result_visible = false
 		result_overlay.visible = false
+	# A menu opened after the result hides the card until it closes again.
+	if result_visible:
+		result_overlay.visible = not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+
+func _close_pause_overlays() -> void:
+	if fp_mod and bool(fp_mod.get("p5_pause_active")):
+		fp_mod.call("toggle_p5_pause")
+	if get_tree() and get_tree().paused:
+		_set_paused(false)
 
 func _build_tab_combat_feel() -> void:
 	var vb := _make_scroll_tab("8. Combat Feel")
@@ -863,6 +873,13 @@ const LUT_VOLUME: int = 32
 const LUT_STRENGTH: float = 0.45
 # lut path -> ImageTexture3D, so a region switch never rebuilds a volume twice.
 var _lut_cache: Dictionary = {}
+# Strength the cached volumes were baked at; a Tab 8 change rebuilds them.
+var _lut_strength_applied: float = LUT_STRENGTH
+
+func _lut_strength() -> float:
+	if player == null or player.data_store == null:
+		return LUT_STRENGTH
+	return clampf(player.data_store.tuning_get("lut_strength", LUT_STRENGTH), 0.0, 1.0)
 
 # Trilinear read of the 256x16 strip (x = blue * 16 + red, y = green).
 static func _sample_lut_strip(strip: Image, c: Color) -> Color:
@@ -915,10 +932,14 @@ func _apply_region_lut(target_region_idx: int) -> void:
 		2:
 			lut_path = "res://assets/luts/lut_gothic_eclipse.png"
 	_lut_serial += 1
+	var strength: float = _lut_strength()
+	if not is_equal_approx(strength, _lut_strength_applied):
+		_lut_cache.clear()
+		_lut_strength_applied = strength
 	var lut_tex: ImageTexture3D = _lut_cache.get(lut_path)
 	if lut_tex == null and ResourceLoader.exists(lut_path):
 		var strip_tex := load(lut_path) as Texture2D
-		var slices: Array[Image] = build_lut_slices(strip_tex.get_image() if strip_tex else null, LUT_STRENGTH)
+		var slices: Array[Image] = build_lut_slices(strip_tex.get_image() if strip_tex else null, strength)
 		if not slices.is_empty():
 			lut_tex = ImageTexture3D.new()
 			lut_tex.create(Image.FORMAT_RGB8, LUT_VOLUME, LUT_VOLUME, LUT_VOLUME, false, slices)
@@ -1665,6 +1686,8 @@ func _process(delta: float) -> void:
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		_sync_dash_quality()
+		if not is_equal_approx(_lut_strength(), _lut_strength_applied):
+			_apply_region_lut(region_idx)
 		# V11: Tempo Ribbon glides at full frame rate toward the live tempo advantage.
 		if combat.has_method("get_tempo_advantage"):
 			var target: float = float(combat.get_tempo_advantage())
@@ -1681,7 +1704,7 @@ func _process(delta: float) -> void:
 		else:
 			_gate_near = false
 		queue_redraw()
-	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0) or (combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()):
+	elif combat.impact_flash_timer > 0.0 or combat.hurt_vignette_timer > 0.0 or combat.impact_slash_timer > 0.0 or player.shortcut_banner_timer > 0.0 or player.thermal_status_timer > 0.0 or combat.pursuit_banner_timer > 0.0 or (combat and float(combat.perfect_dodge_banner_timer) > 0.0) or (combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()) or _has_telegraph_threat():
 		queue_redraw()
 
 func _refresh_telemetry() -> void:
@@ -1942,6 +1965,78 @@ func compute_left_hud_layout(vp: Vector2, flags: Dictionary) -> Dictionary:
 			out[row[0]] = Rect2(margin, y, float(row[1]), float(row[2]))
 			y += float(row[2]) + 5.0
 	return out
+
+# --- Block 3: screen-edge threat markers --------------------------------------
+const THREAT_VIEW_HALF_ANGLE: float = PI * 0.25
+const THREAT_BEHIND_ANGLE: float = PI * 0.75
+const THREAT_NEAR_M: float = 3.0
+const THREAT_FAR_M: float = 25.0
+
+# `local` is the enemy offset in camera space (-Z forward, +X right). Returns ""
+# inside the forward cone, otherwise the screen edge: "right", "left" or "behind".
+static func classify_threat_sector(local: Vector3) -> String:
+	var bearing: float = atan2(local.x, -local.z)
+	if absf(bearing) <= THREAT_VIEW_HALF_ANGLE:
+		return ""
+	if absf(bearing) >= THREAT_BEHIND_ANGLE:
+		return "behind"
+	return "right" if local.x > 0.0 else "left"
+
+func compute_threat_markers() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if player == null or combat == null or player.camera == null or combat.result_state != "":
+		return out
+	# Yaw only: camera pitch must not push a side threat into the behind sector.
+	var to_camera: Basis = Basis(Vector3.UP, player.camera.global_rotation.y).inverse()
+	for enemy in combat.get_active_enemies():
+		var offset: Vector3 = (enemy as Node3D).global_position - player.global_position
+		var local: Vector3 = to_camera * offset
+		var sector: String = classify_threat_sector(local)
+		if sector.is_empty():
+			continue
+		var closeness: float = 1.0 - clampf((offset.length() - THREAT_NEAR_M) / (THREAT_FAR_M - THREAT_NEAR_M), 0.0, 1.0)
+		var flat: Vector2 = Vector2(local.x, local.z).normalized()
+		out.append({
+			"sector": sector,
+			"dir": flat,
+			"alpha": lerpf(0.3, 0.95, closeness),
+			"telegraph": int(combat.target_stats[enemy]["ai_state"]) == combat.AIState.TELEGRAPH,
+		})
+	return out
+
+func _has_telegraph_threat() -> bool:
+	for marker in compute_threat_markers():
+		if bool(marker["telegraph"]):
+			return true
+	return false
+
+func _draw_threat_markers(vp: Vector2) -> void:
+	for marker in compute_threat_markers():
+		var sector: String = marker["sector"]
+		var dir: Vector2 = marker["dir"]
+		var alpha: float = marker["alpha"]
+		var grow: float = 1.0
+		if bool(marker["telegraph"]):
+			var beat: float = pow(absf(sin(Time.get_ticks_msec() / 90.0)), 3.0)
+			alpha = lerpf(0.55, 1.0, beat)
+			grow = 1.0 + 0.45 * beat
+		var outward := Vector2.DOWN
+		var tip := Vector2(vp.x * 0.5 + dir.x * vp.x * 0.35, vp.y - 6.0)
+		if sector != "behind":
+			outward = Vector2.RIGHT if sector == "right" else Vector2.LEFT
+			tip = Vector2(vp.x - 6.0 if sector == "right" else 6.0, vp.y * 0.5 + dir.y * vp.y * 0.22)
+		var side: Vector2 = outward.orthogonal()
+		var depth: float = 26.0 * grow
+		var half: float = 34.0 * grow
+		var chevron := PackedVector2Array([
+			tip,
+			tip - outward * depth + side * half,
+			tip - outward * depth * 0.45,
+			tip - outward * depth - side * half,
+		])
+		draw_colored_polygon(chevron, Color(0.86, 0.04, 0.09, alpha))
+		chevron.append(tip)
+		draw_polyline(chevron, Color(1.0, 0.45, 0.4, alpha), 1.5, true)
 
 func _draw_seinen_hud(snap: Dictionary) -> void:
 	var vp := get_viewport_rect().size
@@ -2204,6 +2299,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	# screen space from the active camera. Zero CanvasLayers, zero per-frame
 	# allocations: the segments and their fill are plain primitives.
 	_draw_mana_arc(snap)
+	_draw_threat_markers(vp)
 
 	# --- V8 Task 4: off-screen rival edge chevron ---------------------------
 	# Crimson, one per side, parked clear of the bottom touch zone and [ MENU ].
@@ -3090,6 +3186,9 @@ func _ink_cut_touch_released(ev: InputEventScreenTouch) -> void:
 # left mouse button (pointer id -2) so the Ink Cut guide can be tested on desktop.
 func _ink_cut_mouse_button(ev: InputEventMouseButton) -> void:
 	if ev.button_index != MOUSE_BUTTON_LEFT:
+		return
+	# A finger owns the stroke: its emulated mouse twin must not dispatch it again.
+	if ev.device == InputEvent.DEVICE_ID_EMULATION or _ink_cut_pointer_id >= 0:
 		return
 	if ev.pressed:
 		if _ink_cut_pointer_id != -1:

@@ -507,8 +507,14 @@ const SFX_GATE_TRAVEL: String = "gate_travel"
 const SFX_GATE_SEALED: String = "gate_sealed"
 const SFX_WALL_KICK: String = "wall_kick"
 const SFX_PARRY: String = "parry"
+const SFX_PUNCH_LIGHT: String = "punch_light"
+const SFX_PUNCH_HEAVY: String = "punch_heavy"
+const SFX_DEFLECT_CLANG: String = "deflect_clang"
+const SFX_DUAL_CAST_HUM: String = "dual_cast_hum"
+const SFX_DUAL_CAST_FIRE: String = "dual_cast_fire"
+const SFX_INK_CUT_CRACK: String = "ink_cut_crack"
 
-# cue -> [duration_s, [[start_hz, end_hz, gain, noise_mix, partial], ...]]
+# cue -> [duration_s, [[start_hz, end_hz, gain, noise_mix, partial], ...], swell?]
 # V8 Task 1B retune. The bank is now steel, stone and sub-bass instead of arcade
 # boings and laser sweeps: transients carry a 0.35-0.65 noise mix over tight
 # inharmonic partials (2.76 / 3.41 read as a struck plate, not a sine), decays
@@ -529,6 +535,14 @@ const SYNTH_CUES: Dictionary = {
 	SFX_GATE_TRAVEL: [0.60, [[110.0, 132.0, 0.34, 0.08, 2.0], [165.0, 198.0, 0.20, 0.12, 2.76], [330.0, 396.0, 0.10, 0.10, 3.41]]],
 	SFX_GATE_SEALED: [0.22, [[55.0, 36.0, 0.44, 0.50, 2.0], [880.0, 640.0, 0.10, 0.45, 2.76]]],
 	SFX_WALL_KICK: [0.12, [[180.0, 92.0, 0.40, 0.65, 2.3], [1760.0, 1320.0, 0.16, 0.50, 3.41]]],
+	# Block 3. Phone speakers roll off under ~200 Hz, so every impact carries a
+	# 700-1800 Hz slap on top of its thud.
+	SFX_PUNCH_LIGHT: [0.08, [[150.0, 80.0, 0.34, 0.20, 2.0], [1250.0, 820.0, 0.26, 0.60, 2.76]]],
+	SFX_PUNCH_HEAVY: [0.15, [[110.0, 48.0, 0.48, 0.25, 2.0], [920.0, 540.0, 0.36, 0.55, 2.76], [1750.0, 1100.0, 0.20, 0.65, 3.41]]],
+	SFX_DEFLECT_CLANG: [0.22, [[3120.0, 3040.0, 0.34, 0.12, 2.76], [4180.0, 4100.0, 0.20, 0.10, 1.5], [1560.0, 1520.0, 0.24, 0.18, 3.41]]],
+	SFX_DUAL_CAST_HUM: [0.80, [[180.0, 360.0, 0.26, 0.04, 2.0], [540.0, 1080.0, 0.18, 0.06, 1.5], [905.0, 1790.0, 0.08, 0.10, 2.76]], true],
+	SFX_DUAL_CAST_FIRE: [0.20, [[1900.0, 420.0, 0.34, 0.55, 2.76], [240.0, 90.0, 0.34, 0.25, 2.0]]],
+	SFX_INK_CUT_CRACK: [0.45, [[70.0, 32.0, 0.62, 0.15, 2.0], [2480.0, 1900.0, 0.34, 0.45, 2.76], [860.0, 400.0, 0.30, 0.65, 3.41]]],
 }
 
 var sfx_player: AudioStreamPlayer = null
@@ -538,6 +552,8 @@ var sfx_playback: AudioStreamGeneratorPlayback = null
 var synth_frames: Dictionary = {}
 var sfx_active_frames: PackedVector2Array = PackedVector2Array()
 var sfx_cursor: int = 0
+# Ink Cut silence drop: while set, only the parry clang that opened it may sound.
+var ink_duck_active: bool = false
 var last_sfx_cue: String = ""
 var sfx_play_count: int = 0
 var sfx_history: Array[String] = []
@@ -739,6 +755,8 @@ func play_sfx(kind: String) -> void:
 		return
 	if not SYNTH_CUES.has(kind):
 		return
+	if ink_duck_active and kind != SFX_DEFLECT_CLANG:
+		return
 	last_sfx_cue = kind
 	sfx_play_count += 1
 	if sfx_history.size() >= SFX_HISTORY_MAX:
@@ -750,6 +768,19 @@ func play_sfx(kind: String) -> void:
 		sfx_player.volume_db = synth_volume_db()
 	sfx_active_frames = _synth_frames_for(kind)
 	sfx_cursor = 0
+
+# Fires the clang, then holds every other cue until end_ink_duck(). The clang
+# replaces whatever was ringing, so the window decays into true silence.
+func begin_ink_duck() -> void:
+	ink_duck_active = false
+	play_sfx(SFX_DEFLECT_CLANG)
+	ink_duck_active = true
+
+# `completed` is a landed or timed-out cut; pause and abort restore gain silently.
+func end_ink_duck(completed: bool) -> void:
+	ink_duck_active = false
+	if completed:
+		play_sfx(SFX_INK_CUT_CRACK)
 
 func _update_ink_multimesh() -> void:
 	if _ink_blotch_mm == null or _ink_blotch_mm.multimesh == null:
@@ -876,6 +907,7 @@ func _bake_synth_cue(cue: String) -> PackedVector2Array:
 		return PackedVector2Array()
 	var dur: float = maxf(0.02, float(spec[0]))
 	var layers: Array = spec[1]
+	var swell: bool = spec.size() > 2 and bool(spec[2])
 	var frames := PackedVector2Array()
 	frames.resize(int(round(dur * SFX_MIX_RATE)))
 	var rng := RandomNumberGenerator.new()
@@ -886,6 +918,8 @@ func _bake_synth_cue(cue: String) -> PackedVector2Array:
 		var prog: float = clampf(t / dur, 0.0, 1.0)
 		# 2 ms attack + exponential decay: percussive, never a click.
 		var env: float = minf(1.0, t / 0.002) * pow(1.0 - prog, 1.7)
+		if swell:
+			env = pow(prog, 0.8) * minf(1.0, (1.0 - prog) * 8.0)
 		var samp: float = 0.0
 		for layer in layers:
 			var f0: float = float(layer[0])

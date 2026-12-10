@@ -316,6 +316,8 @@ const INK_CUT_POSTURE: float = 40.0
 const INK_CUT_MIN_STROKE_PX: float = 60.0
 const INK_CUT_GUIDE_ANGLE: float = -0.6
 var _ink_remaining_ms: float = 0.0
+# Length of the current window, latched at the start so a slider drag cannot move it.
+var _ink_window_ms: float = INK_CUT_MS
 var _ink_cooldown_ms: float = 0.0
 var _parry_chain_ms: float = 0.0
 var _ink_popup_ms: float = 0.0
@@ -782,14 +784,18 @@ func _maintain_slowmo() -> void:
 	_tick_time_scale(real_ms)
 
 func _tick_time_scale(real_ms: float) -> void:
+	var ink_was_active: bool = is_ink_cut_active()
 	_parry_chain_ms = maxf(0.0, _parry_chain_ms - real_ms)
 	_ink_cooldown_ms = maxf(0.0, _ink_cooldown_ms - real_ms)
 	_ink_popup_ms = maxf(0.0, _ink_popup_ms - real_ms)
 	_ink_remaining_ms = maxf(0.0, _ink_remaining_ms - real_ms)
 	time_arbiter.tick(real_ms)
+	if ink_was_active and not is_ink_cut_active():
+		_release_ink_audio(true)
 
 # Pause, focus loss, mode switch and teardown all funnel through here.
 func force_time_scale_normal() -> void:
+	_release_ink_audio(false)
 	_ink_remaining_ms = 0.0
 	_ink_popup_ms = 0.0
 	time_arbiter.clear()
@@ -810,16 +816,24 @@ func _register_parry(is_heavy: bool) -> void:
 func start_ink_cut() -> bool:
 	if is_ink_cut_active() or _ink_cooldown_ms > 0.0 or result_state != "":
 		return false
-	_ink_remaining_ms = INK_CUT_MS
+	_ink_window_ms = tune("ink_cut_duration_ms", INK_CUT_MS)
+	_ink_remaining_ms = _ink_window_ms
 	_ink_cooldown_ms = INK_CUT_COOLDOWN_MS
 	_ink_popup_ms = 0.0
-	time_arbiter.request(TimePriority.INK_CUT, INK_CUT_SCALE, INK_CUT_MS)
+	time_arbiter.request(TimePriority.INK_CUT, INK_CUT_SCALE, _ink_window_ms)
+	if player and player.dash_vfx:
+		player.dash_vfx.begin_ink_duck()
 	return true
+
+func _release_ink_audio(completed: bool) -> void:
+	if player and is_instance_valid(player) and is_instance_valid(player.dash_vfx) and player.dash_vfx.ink_duck_active:
+		player.dash_vfx.end_ink_duck(completed)
 
 func is_ink_cut_active() -> bool:
 	return _ink_remaining_ms > 0.0
 
 func _end_ink_cut() -> void:
+	_release_ink_audio(false)
 	_ink_remaining_ms = 0.0
 	time_arbiter.release(TimePriority.INK_CUT)
 
@@ -834,7 +848,7 @@ func get_ink_cut_state() -> Dictionary:
 	var active: bool = is_ink_cut_active()
 	return {
 		"active": active,
-		"phase_a": active and INK_CUT_MS - _ink_remaining_ms < INK_CUT_PHASE_A_MS,
+		"phase_a": active and _ink_window_ms - _ink_remaining_ms < INK_CUT_PHASE_A_MS,
 		"capture_armed": active,
 		"guide_visible_ms": _ink_remaining_ms,
 		"guide_origin_x": vp.x * 0.62,
@@ -864,6 +878,9 @@ func submit_ink_cut_stroke(start_pt: Vector2, end_pt: Vector2, chord_ratio: floa
 			player.dash_vfx.flash_impact_word("BREAK!", rival.global_position + Vector3(0.0, 1.4, 0.0))
 		var mult: float = 1.0 if clean else 0.5
 		apply_damage(rival, INK_CUT_DAMAGE * mult, INK_CUT_POSTURE * mult, Vector3.ZERO, true)
+	# After the damage, so the hit's own thud cannot cut the crack off.
+	if player and player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_INK_CUT_CRACK)
 	last_combat_action = "INK DEFLECT!!" if _ink_deflected else "INK CUT!!"
 
 func queue_buffered_action(act_type: String, vec: Vector2) -> void:
@@ -1318,6 +1335,17 @@ func primary_rival() -> Node3D:
 	if not target_stats.is_empty():
 		return target_stats.keys()[0] as Node3D
 	return null
+
+# Rivals still in the fight: feeds the hybrid camera and the edge threat markers.
+func get_active_enemies() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for t in target_stats.keys():
+		if not is_instance_valid(t) or not (t is Node3D):
+			continue
+		var st: int = int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))
+		if st != AIState.DEAD and st != AIState.RAGDOLL_KO:
+			out.append(t as Node3D)
+	return out
 
 func boss_display_name() -> String:
 	var td := primary_rival()
@@ -2175,7 +2203,8 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		s["posture"] = minf(s["max_posture"], s["posture"] + post_dmg * tune("posture_damage_mult", 1.0))
 	s["hit_flash"] = 0.16
 	s["vel"] = launch_vec
-	_dent_rival(t, crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM")
+	var heavy_blow: bool = crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM"
+	_dent_rival(t, heavy_blow)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
 		player.trigger_hitstop(clampf(0.038 + dmg * 0.00016, 0.038, 0.11), 0.36 + minf(0.4, dmg * 0.0012))
@@ -2189,7 +2218,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		s["combo_left"] = 0
 		_boss_anim(s, "guard_sway")
 	if player and player.dash_vfx:
-		player.dash_vfx.play_sfx("hit")
+		player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT)
 		player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
 		player.dash_vfx.check_destruction(t.global_position, 4.5, launch_vec, launch_vec.y < -6.0)
 	var below_half: bool = s["hp"] <= float(s["max_hp"]) * BOSS_PHASE2_HP_RATIO
@@ -2759,7 +2788,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		last_combat_action = "K.O. — YOU WERE DEFEATED"
 	else:
 		player.apply_hitstun(0.36, knock)
-		if player.dash_vfx: player.dash_vfx.play_sfx("hit")
+		if player.dash_vfx: player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if kind == BOSS_TELEGRAPH_UNBLOCKABLE else DashVFX.SFX_PUNCH_LIGHT)
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 			last_combat_action = "GUARD BROKEN — UNBLOCKABLE SLAM!"
 		else:
@@ -3054,6 +3083,7 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), BOSS_TELEGRAPH_PARRIABLE_COL, 2.0 if is_heavy else 1.6)
 	simulate_clash(is_heavy)
 	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_DEFLECT_CLANG)
 		player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
 	_register_parry(is_heavy)
 	riposte_target = td
@@ -3140,6 +3170,8 @@ func _begin_dual_cast(from_keys: bool) -> void:
 	if auto_lock_enabled and not player.is_locked_on:
 		player.toggle_lock_on()
 	player.set_dual_cast_pose(true, 0.0, 0.0, Vector2.ZERO)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_DUAL_CAST_HUM)
 	last_combat_action = "SPELL WEAVE CHARGE"
 
 # While weaving, the two thumbs only shape the spell: no strikes, sways or steps.
@@ -3180,6 +3212,8 @@ func _release_dual_cast() -> void:
 			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), INK_CAST_COLOR, 1.8)
 		last_combat_action = "INK LANCE!!"
 	player.trigger_hitstop(0.04, 0.3 + 0.3 * cast_charge)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_DUAL_CAST_FIRE)
 	_end_dual_cast(true)
 
 # Single exit for every cast, fired or cancelled: pose, orbs and timers all reset.

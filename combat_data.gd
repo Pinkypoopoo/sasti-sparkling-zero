@@ -72,6 +72,12 @@ const TUNING_SPEC: Dictionary = {
 	"dual_cast_tremor_amp":  [0.0,  0.06, 0.002, "Power Cast Tremor (m)"],
 	# Block 2A: deflection parry.
 	"deflect_riposte_mult":  [0.5,  3.0,  0.05,  "Deflect Riposte x"],
+	# Block 3: grading, Ink Cut window and the hybrid camera.
+	"lut_strength":          [0.0,  1.0,  0.05,  "LUT Strength"],
+	"ink_cut_duration_ms":   [350.0, 1200.0, 10.0, "Ink Cut Window (ms)"],
+	"camera_mode":           [0.0,  2.0,  1.0,   "Camera: 0 TPP / 1 FPP / 2 Hybrid"],
+	"fpp_enter_dist":        [2.0,  6.0,  0.1,   "Hybrid: Enter FPP Under (m)"],
+	"fpp_exit_dist":         [6.0,  12.0, 0.1,   "Hybrid: Return TPP Over (m)"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -126,6 +132,8 @@ const TUNING_BOOLS: Dictionary = {
 }
 
 const TUNING_DEFAULTS: Dictionary = {
+	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
+	"camera_mode": 0, "fpp_enter_dist": 4.2, "fpp_exit_dist": 7.5,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
 	"hitstop_scale": 1.0, "shake_scale": 1.0,
 	"parry_window": 0.24, "super_parry_window": 0.09, "combo_grace": 1.4,
