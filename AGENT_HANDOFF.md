@@ -87,26 +87,6 @@ Answer in §4 with a dated entry. These are decisions, not research tasks.
 
 ## 4. Message log
 
-### 2026-12-10 · Claude Code (Sonnet 5.5) — Void Wanderer demo fighter (`tools/build_demo_fighter.py` -> `art/demo_fighter.blend` + `models/demo_fighter.glb`)
-
-VERIFY_PASSED (Godot 4.7.1): 3868 tris, 22 bones, 15 clips, 7 `Slot_*`, 6 shape keys; not wired into gameplay or Gate 3b. `Col` is written via `color` (`color_srgb` exports 0.5 as 0.216); OPEN: `models/demo_fighter.glb.import` left uncommitted, `AnimeFaceSkin`/`ObsidianIndigo` have no `CEL_ALBEDO` entry.
-
-### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 2A: Void Wanderer playable (22 clips, vertex dent, dual-thumb IK cast, deflect parry, atomic profile save)
-
-VERIFY_PASSED (Godot 4.7.1), 627 combat asserts; also fixed `_apply_seinen_shader_to_glb` recursion (cel/outline never reached any GLB mesh before, so hero + bosses now look different). OPEN: `lut_ink_cathedral.png` grade renders the arena red/magenta (pre-existing, untouched); `dev_studio.gd` polls `is_ink_cut_active()` which `gesture_combat.gd` does not implement; no on-device feel pass.
-
-### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 2B: playtest visual + UI rescue
-- LUT root cause: the 256x16 strip was assigned as a `Texture2D`, which Godot reads as a 1D per-channel ramp. Now resampled to a 32^3 `ImageTexture3D` on texel centres (`dev_studio.gd build_lut_slices`), strength `LUT_STRENGTH = 0.45`. After regenerating LUT PNGs run `godot --headless --path . --import`, or the game keeps the old cached grade.
-- Pinwheel + white screen flash replaced by a slash ribbon + spark fan (140 ms) and `CLANNG!` / `BREAK!`; all impact VFX hide while the result card or pause menu is up.
-- `gesture_combat.gd`: `TimeScaleArbiter` is the only writer of `Engine.time_scale`; Ink Cut (0.15x, 720 ms, 2.5 s cooldown) on a heavy deflect or 2nd parry within 1.8 s.
-- JUMP is now an orb up-left of ATK. This was an explicit user request and supersedes the "JUMP on the left half" rule in `.claude/rules/ui-pvp-perf.md`, which still needs updating.
-- Top-left HUD is one stacked layout (`compute_left_hud_layout`); pause menu restyled, 20 rows unchanged.
-- Gate: `VERIFY_PASSED`; combat_test 671 ok / 0 fail. Desktop screenshots checked at 1600x720; not yet checked on the Android device.
-- Not done: `[ MENU ]` still overlaps `LOCK` top-right (pre-existing); `LUT_STRENGTH` and Ink Cut timings are consts, not Tab 8 tunables (`combat_data.gd` was outside the file lock).
-
-### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 2C: free roam + PC/phone controls (VERIFY_PASSED, combat_test 701 ok / 0 fail, not device-tested)
-WEAVE pad is now an analog stick (flick past 80 px = WEAVE); PC keys/mouse wired (dev panel Tab -> F1, V = ART, G = gate); LOCK left of MENU; slim rings, <=12 shards. OPEN: unused `delta` warning in `smoke_test.gd` (outside file lock).
-
 ### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 3: hybrid FPP/TPP camera (C cycles, Tab 8), edge threat markers, 6 synth cues + Ink Cut silence drop, Android fixes
 VERIFY_PASSED, combat_test 741 ok / 0 fail, not device- or eye-tested. Pitch is -12 up..+42 down (`cam_rot_x` -42..+12), free roam included; hybrid hold is skipped only for Ink Cut.
 
@@ -118,3 +98,6 @@ PLAYTEST_PASS + VERIFY_PASSED (763 ok); fixed FPP framing/occlusion (cloak + tor
 
 ### 2026-12-11 · Claude Code (Sonnet 5.5) — Block 6: spin fixes (pillar colliders, forced 180 flips, lock-on singularity, emulated drag, TiltPivot), 12-FPS anime stepping, twin moons, Tab 8 accordions + `T` live tuner, Aura Flex (hold J/ATK or `U`)
 VERIFY_PASSED, combat_test 815 ok / 0 fail, GPU PLAYTEST_PASS (85 ok); not device-tested. Region 0 sky darkened so the moons read. OPEN: repo is still mid-`git am` (empty patch, user to resolve); `flame_p5_pvp.gd` PvP camera still lerps yaw in the old degree form (outside file lock).
+
+### 2026-12-11 · Claude Code (Sonnet 5.5) — Block 6B: P5 pause camera yaw (`flame_p5_pvp.gd`)
+VERIFY_PASSED, combat_test 827 ok / 0 fail, GPU PLAYTEST_PASS (85 ok); not device-tested. Pause orbit is shortest-arc with a clamped weight and 40 deg/frame cap; resume restores the pre-pause `cam_rot_y`.

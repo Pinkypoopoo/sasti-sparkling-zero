@@ -15,6 +15,11 @@ var p5_pause_active: bool = false
 var p5_selected_idx: int = 0
 var p5_pose_idx: int = 0
 var p5_anim_t: float = 0.0
+# Gameplay camera yaw (degrees) held across the pause; NAN while not paused.
+var _p5_resume_yaw: float = NAN
+const P5_CAM_RATE: float = 14.0
+# 40 degrees per frame, the same ceiling the gameplay camera uses.
+const P5_MAX_YAW_STEP: float = 0.698
 
 const MENU_ITEMS: Array[String] = [
 	"01 // FLAME AWAKEN",
@@ -556,16 +561,28 @@ func toggle_p5_pause() -> bool:
 	if player_ref:
 		player_ref.set("p5_camera_override", p5_pause_active)
 	if p5_pause_active:
+		if player_ref:
+			_p5_resume_yaw = float(player_ref.get("cam_rot_y"))
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		roll_next_pose()
 	else:
 		if player_ref:
+			# A finger still dragging behind the menu must not move the resume view.
+			if is_finite(_p5_resume_yaw):
+				player_ref.set("cam_rot_y", _p5_resume_yaw)
+			_p5_resume_yaw = NAN
 			if player_ref.get("camera"):
 				(player_ref.get("camera") as Camera3D).rotation_degrees.z = 0.0
 			player_ref.call("play_character_anim", "idle")
 		if not DisplayServer.is_touchscreen_available():
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	return p5_pause_active
+
+# One frame of pause orbit, in radians: shortest arc across the +-PI seam,
+# capped so a long frame can never read as a whip.
+static func p5_yaw_step(current: float, target: float, weight: float) -> float:
+	var step: float = angle_difference(current, target) * clampf(weight, 0.0, 1.0)
+	return wrapf(current + clampf(step, -P5_MAX_YAW_STEP, P5_MAX_YAW_STEP), -PI, PI)
 
 func roll_next_pose() -> void:
 	p5_pose_idx = (p5_pose_idx + 1) % POSE_PRESETS.size()
@@ -1056,15 +1073,16 @@ func _process(delta: float) -> void:
 		var sa: SpringArm3D = player_ref.get("spring_arm") as SpringArm3D
 		var cm: Camera3D = player_ref.get("camera") as Camera3D
 		if cp and sa and cm:
-			var base_yaw: float = rad_to_deg(vis.rotation.y) if vis else 0.0
-			var dy: float = base_yaw + float(pr[4]) + sin(p5_anim_t * 2.0) * 2.0
-			cp.position = cp.position.lerp(Vector3(0.0, float(pr[2]) * float(player_ref.get("char_height")), 0.0), 14.0 * delta)
-			sa.position = sa.position.lerp(Vector3(float(pr[1]), 0.0, 0.0), 14.0 * delta)
-			sa.spring_length = lerpf(sa.spring_length, float(pr[0]), 14.0 * delta)
-			cp.rotation_degrees.y = lerp_angle(deg_to_rad(cp.rotation_degrees.y), deg_to_rad(dy), 14.0 * delta) * 180.0 / PI
-			cp.rotation_degrees.x = lerpf(cp.rotation_degrees.x, float(pr[3]), 14.0 * delta)
-			cm.rotation_degrees.z = lerpf(cm.rotation_degrees.z, float(pr[5]), 14.0 * delta)
-			cm.fov = lerpf(cm.fov, 60.0, 14.0 * delta)
+			var base_yaw: float = vis.rotation.y if vis else 0.0
+			var orbit_yaw: float = base_yaw + deg_to_rad(float(pr[4]) + sin(p5_anim_t * 2.0) * 2.0)
+			var k: float = clampf(P5_CAM_RATE * delta, 0.0, 1.0)
+			cp.position = cp.position.lerp(Vector3(0.0, float(pr[2]) * float(player_ref.get("char_height")), 0.0), k)
+			sa.position = sa.position.lerp(Vector3(float(pr[1]), 0.0, 0.0), k)
+			sa.spring_length = lerpf(sa.spring_length, float(pr[0]), k)
+			cp.rotation.y = p5_yaw_step(cp.rotation.y, orbit_yaw, k)
+			cp.rotation_degrees.x = lerpf(cp.rotation_degrees.x, float(pr[3]), k)
+			cm.rotation_degrees.z = lerpf(cm.rotation_degrees.z, float(pr[5]), k)
+			cm.fov = lerpf(cm.fov, 60.0, k)
 
 # --- Dark Seinen Style Rank grader ------------------------------------------
 # Pure function: identical metrics always yield an identical rank, so the

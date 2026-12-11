@@ -3290,6 +3290,7 @@ func _run_block_4() -> void:
 	studio._apply_region_lut(0)
 	combat.reset_duel()
 	_run_block_6()
+	_run_block_6b()
 
 # --- Block 6: spin fixes, anime stepping, live tuner, Aura Flex -------------
 func _t46_drag(index: int, relative: Vector2, device: int) -> void:
@@ -3506,6 +3507,60 @@ func _run_block_6() -> void:
 	player.data_store.reset_tuning()
 	combat.reset_duel()
 	player.data_store.save_to_disk(player, combat)
+
+# --- Block 6B: the pause orbit takes the short arc and hands yaw back --------
+func _run_block_6b() -> void:
+	var dt: float = 1.0 / 60.0
+	var fp: Node = studio.fp_mod
+	_t40_stage_duel()
+	player.is_locked_on = false
+	player.lock_target = null
+	player.p5_camera_override = false
+	fp.set("p5_pause_active", false)
+
+	var first: float = fp.p5_yaw_step(-3.0, 3.0, 0.2)
+	check(angle_difference(-3.0, first) < 0.0 and absf(first) > 3.0, "47a. -3.0 -> +3.0 rad steps out through -PI (%.3f)" % first)
+	check(absf(angle_difference(0.0, fp.p5_yaw_step(0.0, PI, 9.0))) <= fp.P5_MAX_YAW_STEP + 0.001, "47a. an oversized weight is still capped to one frame's swing")
+
+	# The live menu: aim the pose orbit at +3.0 rad with the lens at -3.0 rad.
+	player.cam_rot_y = 170.0
+	fp.call("toggle_p5_pause")
+	var pose: Array = fp.POSE_PRESETS[int(fp.get("p5_pose_idx"))]
+	var body_yaw: float = wrapf(3.0 - deg_to_rad(float(pose[4])), -PI, PI)
+	player.visual_root.rotation.y = body_yaw
+	player.camera_pivot.rotation.y = -3.0
+	var stayed_on_seam: bool = true
+	for i in range(60):
+		fp._process(dt)
+		if absf(player.camera_pivot.rotation.y) < 2.9:
+			stayed_on_seam = false
+	check(stayed_on_seam, "47a. the pause orbit crosses +-PI and never swings back through 0")
+	check(absf(angle_difference(player.camera_pivot.rotation.y, 3.0)) < 0.05, "47a. ... and settles on the pose")
+	check(is_equal_approx(player.visual_root.rotation.y, body_yaw), "47a. the orbit never writes VisualRoot yaw")
+	player.camera_pivot.rotation.y = wrapf(3.0 + PI, -PI, PI)
+	var before: float = player.camera_pivot.rotation.y
+	fp._process(0.5)
+	check(absf(angle_difference(before, player.camera_pivot.rotation.y)) <= fp.P5_MAX_YAW_STEP + 0.001, "47a. a half-second hitch cannot whip the lens")
+
+	# A drag that leaks in behind the menu is discarded on resume.
+	player.cam_rot_y = -20.0
+	fp.call("toggle_p5_pause")
+	check(not player.p5_camera_override and is_equal_approx(player.cam_rot_y, 170.0), "47b. resume restores the pre-pause yaw")
+	check(is_equal_approx(player.visual_root.rotation.y, body_yaw), "47b. ... without touching the body")
+	var bounded: bool = true
+	for i in range(60):
+		before = player.camera_pivot.rotation.y
+		player._process(dt)
+		var now_yaw: float = player.camera_pivot.rotation.y
+		if not is_finite(now_yaw) or absf(now_yaw) > PI + 0.001 or absf(angle_difference(before, now_yaw)) > PlayerController.CAM_MAX_YAW_STEP + 0.001:
+			bounded = false
+	check(bounded, "47b. the swing back stays finite, wrapped and under 40 deg a frame")
+	check(absf(angle_difference(player.camera_pivot.rotation.y, deg_to_rad(170.0))) < 0.01, "47b. ... and lands on the restored yaw")
+
+	check(fp.MENU_ITEMS.size() == 20 and int(studio._p5_row_count()) == 20, "47c. the P5 menu keeps 20 rows")
+	var source: String = fp.get_script().source_code
+	check(not source.contains("PlayerController"), "47c. flame_p5_pvp.gd names no PlayerController")
+	combat.reset_duel()
 
 # --- Block 5: trailer mode paints no HUD. Spans frames so _draw() really runs. ---
 const T45_LAYERS: Array[String] = ["health_bars", "nameplates", "gate_prompt", "minimap", "touch_controls"]
