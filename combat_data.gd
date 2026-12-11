@@ -2,6 +2,14 @@ class_name CombatData
 extends Node
 
 const SAVE_PATH: String = "user://dev_profile.json"
+# Version of the profile layout (story_state keeps its own number). A file with
+# no version is 1.
+const PROFILE_SCHEMA_VERSION: int = 2
+# {version: {tuning key: [old default, new default]}}. A saved value moves only
+# while it still equals the OLD default, so a deliberate tweak survives.
+const DEFAULT_MIGRATIONS: Dictionary = {
+	2: {"vertex_shadow_bias": [0.0, 1.0]},
+}
 
 # =============================================================================
 #  COMBAT FEEL TUNING
@@ -532,6 +540,22 @@ static func write_profile_atomic(payload: Dictionary, path: String = SAVE_PATH) 
 		DirAccess.copy_absolute(path, path + ".bak")
 	return DirAccess.rename_absolute(tmp_path, path) == OK
 
+static func migrate_profile(doc: Dictionary) -> Dictionary:
+	var raw: Variant = doc.get("schema_version", 1)
+	var from_version: int = int(raw) if typeof(raw) in [TYPE_INT, TYPE_FLOAT] else 1
+	var out: Dictionary = doc.duplicate(true)
+	var saved: Variant = out.get("tuning", null)
+	for version in DEFAULT_MIGRATIONS:
+		if from_version >= int(version) or not (saved is Dictionary):
+			continue
+		for key in DEFAULT_MIGRATIONS[version]:
+			var change: Array = DEFAULT_MIGRATIONS[version][key]
+			var value: Variant = (saved as Dictionary).get(key, null)
+			if typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_equal_approx(float(value), float(change[0])):
+				(saved as Dictionary)[key] = change[1]
+	out["schema_version"] = maxi(from_version, PROFILE_SCHEMA_VERSION)
+	return out
+
 func save_to_disk(player: Node, combat: Node = null) -> bool:
 	ensure_tuning()
 	# Read the old file first: world_story.gd writes its own "story_state" section
@@ -545,6 +569,7 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 	payload["spell_slots"] = spell_slots
 	payload["placed_blocks"] = placed_blocks
 	payload["tuning"] = tuning
+	payload["schema_version"] = PROFILE_SCHEMA_VERSION
 	payload["player_tunables"] = {}
 	payload["combat_tunables"] = {}
 	if combat:
@@ -564,7 +589,7 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 func load_from_disk(player: Node, combat: Node = null) -> void:
 	var parsed: Variant = read_profile()
 	if parsed == null: return
-	var doc: Dictionary = parsed
+	var doc: Dictionary = migrate_profile(parsed)
 	# Every branch below is type-checked. A hand-edited or pre-V3 profile must
 	# degrade to defaults, never abort _ready() with a key/type error.
 	if typeof(doc.get("profiles", null)) == TYPE_DICTIONARY and not (doc["profiles"] as Dictionary).is_empty():

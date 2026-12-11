@@ -53,6 +53,7 @@ func _process(_delta: float) -> bool:
 		else:
 			_check_data()
 			_check_save_round_trip()
+			_check_migration()
 			_check_wiring()
 			_check_key_math()
 			_check_tiers()
@@ -114,6 +115,40 @@ func _check_save_round_trip() -> void:
 	check(is_equal_approx(data.tuning_get("light_cam_follow"), 0.35) and is_equal_approx(data.tuning_get("npr_outline_px"), 3.25) and not data.tuning_bool("npr_terminator_enabled", true), "lighting values load back")
 	var saved: Variant = data.read_profile()
 	check(saved is Dictionary and str((saved as Dictionary).get("story_state", {}).get("active_origin_id", "")) == "KEEP_ME", "saving lighting keeps story_state")
+	if had:
+		var restore := FileAccess.open(path, FileAccess.WRITE)
+		restore.store_string(backup)
+		restore.close()
+	else:
+		DirAccess.remove_absolute(path)
+	data.tuning = tuning_backup
+
+# Writes a profile, loads it through the real path and returns the live bias.
+func _load_profile(doc: Dictionary) -> float:
+	var data: Node = player.data_store
+	var file := FileAccess.open(data.SAVE_PATH, FileAccess.WRITE)
+	file.store_string(JSON.stringify(doc))
+	file.close()
+	data.reset_tuning()
+	data.load_from_disk(player)
+	return data.tuning_get("vertex_shadow_bias", -1.0)
+
+func _check_migration() -> void:
+	var data: Node = player.data_store
+	var path: String = data.SAVE_PATH
+	var had := FileAccess.file_exists(path)
+	var backup := FileAccess.get_file_as_string(path) if had else ""
+	var tuning_backup: Dictionary = data.tuning.duplicate(true)
+	var story := {"schema_version": 1, "active_origin_id": "KEEP_ME"}
+	check(is_equal_approx(_load_profile({"tuning": {"vertex_shadow_bias": 0.0}, "story_state": story}), 1.0), "an old save on the old default moves to the new one")
+	check(data.save_to_disk(player), "the migrated profile saves")
+	var saved: Dictionary = data.read_profile()
+	check(int(saved.get("schema_version", 0)) == CombatData.PROFILE_SCHEMA_VERSION and is_equal_approx(float(saved["tuning"]["vertex_shadow_bias"]), 1.0), "the save is stamped with the current schema_version")
+	check(str(saved.get("story_state", {}).get("active_origin_id", "")) == "KEEP_ME" and int(saved["story_state"]["schema_version"]) == 1, "story_state survives migration and save untouched")
+	check(is_equal_approx(_load_profile({"tuning": {"vertex_shadow_bias": 0.35}}), 0.35), "a deliberate tweak is kept")
+	check(is_zero_approx(_load_profile({"schema_version": 2, "tuning": {"vertex_shadow_bias": 0.0}})), "a current save that chose 0 stays 0")
+	check(is_equal_approx(_load_profile({"story_state": story}), 1.0), "a legacy file with no tuning section loads on defaults")
+	check(is_equal_approx(_load_profile({"schema_version": "junk", "tuning": "junk"}), 1.0), "junk types degrade to defaults")
 	if had:
 		var restore := FileAccess.open(path, FileAccess.WRITE)
 		restore.store_string(backup)
