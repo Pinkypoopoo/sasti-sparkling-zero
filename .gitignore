@@ -7,3 +7,12 @@ venv/
 __pycache__/
 *.pyc
 refs/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Local agent files
+.claude/
+.backup_untracked/
+memory/
+CLAUDE.md
+DREAMS.md
