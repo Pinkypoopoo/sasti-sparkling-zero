@@ -1250,6 +1250,8 @@ func _apply_region_atmosphere() -> void:
 		sun_light.light_energy = clampf(float(atmo.get("sun_energy", sun_light.light_energy)), 0.65, 1.55)
 	if atmo.has("hud_accent"):
 		region_hud_accent = atmo["hud_accent"]
+	if player != null and player.light_rig != null:
+		player.light_rig.set_region_look(atmo)
 
 # V8 Task 6: one forwarder for every path here that can move the tier - the P5
 # blade, the render-scale step, a region quality sync and the player's own

@@ -189,6 +189,8 @@ var data_store = null
 var dash_vfx = null
 var anime_mat: ShaderMaterial = null
 var outline_mat: ShaderMaterial = null
+const LightRigScript := preload("res://light_rig.gd")
+var light_rig: Node = null
 var weapon_pivot: Node3D = null
 var offhand_halo: MeshInstance3D = null
 # Yaw lives on VisualRoot and nothing else; every bank/tumble rolls this child,
@@ -315,6 +317,11 @@ func _ready() -> void:
 	data_store.name = "CombatData"
 	add_child(data_store)
 
+	light_rig = LightRigScript.new()
+	light_rig.name = "LightRig"
+	light_rig.player = self
+	add_child(light_rig)
+
 	dash_vfx = DashVFXScript.new()
 	dash_vfx.name = "DashVFX"
 	add_child(dash_vfx)
@@ -411,25 +418,34 @@ func _notification(what: int) -> void:
 func _setup_materials() -> void:
 	var base_code := """
 shader_type spatial;
-render_mode diffuse_toon, specular_toon, ambient_light_disabled;
+// Unshaded on purpose: all lighting is our own cel math driven by the global key
+// from light_rig.gd, so a fighter looks the same from every side of the sun.
+render_mode unshaded;
 uniform vec4 albedo : source_color = vec4(0.18, 0.20, 0.26, 1.0);
-uniform vec4 shadow_color : source_color = vec4(0.015, 0.01, 0.02, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.95, 0.12, 0.18, 1.0);
 uniform float cel_cut : hint_range(0.0, 1.0) = 0.45;
 uniform float hatch_width : hint_range(0.0, 0.3) = 0.08;
 uniform float rim_str : hint_range(0.0, 2.5) = 0.9;
 
+global uniform vec3 anime_key_dir;
+global uniform vec4 anime_key_color;
+global uniform vec4 anime_shadow_tint;
+global uniform vec4 anime_rim_color;
+global uniform vec4 anime_terminator_color;
+global uniform float anime_backlit;
+global uniform vec4 npr_band; // x shadow floor, y band softness, z terminator width
+global uniform vec4 npr_rim;  // x width, y strength x, z backlit boost, w key energy
+
 // Vertex color packing (see build_models.py):
 //   R = shadow threshold bias, G = outline weight, B = spec/matcap mask,
 //   A = 1.0 on unmasked anime-face skin (enables the SDF face path).
-uniform float vertex_bias : hint_range(0.0, 2.0) = 0.0;
+uniform float vertex_bias : hint_range(0.0, 2.0) = 1.0;
 uniform float face_sdf_enabled : hint_range(0.0, 1.0) = 0.0;
 uniform float face_softness : hint_range(0.01, 0.25) = 0.06;
 uniform sampler2D sdf_face_tex : source_color, filter_linear, repeat_disable;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_right = vec3(1.0, 0.0, 0.0);
 
-// COLOR and UV are vertex/fragment built-ins; light() cannot read them directly.
 varying vec4 v_col;
 varying vec2 v_uv;
 
@@ -453,60 +469,64 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = albedo.rgb;
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.1;
-}
+	vec3 n = normalize(NORMAL);
+	vec3 v = normalize(VIEW);
+	vec3 l = normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz);
+	float boost = npr_rim.z * anime_backlit;
 
-void light() {
-	vec3 H = normalize(LIGHT + VIEW);
-	// B = metallic mask: 1 on iron, gold and the visor keeps the toe specular,
-	// 0 on cloth and veil kills it. Unpainted meshes carry COLOR = white, so
-	// this is a no-op until a model actually packs the channel.
-	float spec = step(0.88, pow(max(dot(NORMAL, H), 0.0), 16.0)) * v_col.b;
-	float rim = step(0.78, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0));
+	// Painted shadow: tinted, with a floor so no surface can reach pure black.
+	vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
+	vec3 shade = max(albedo.rgb * mix(vec3(1.0), hue, 0.8) * 0.28, hue * npr_band.x);
+	shade *= 1.0 + boost * 0.8;
+	vec3 lit = max(albedo.rgb * anime_key_color.rgb * npr_rim.w, shade * 1.8);
 
-	vec3 band_color = vec3(0.0);
-
-	// Unmasked anime face: swap the N-dot-L band for a horizontally shifted SDF
-	// mask so the shadow terminator follows the light instead of the topology.
+	vec3 color;
+	// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
+	// follows the light instead of the topology. World XZ, so camera pitch cannot move it.
 	if (face_sdf_enabled > 0.5 && v_col.a > 0.5) {
-		vec3 hf = normalize((VIEW_MATRIX * vec4(head_forward, 0.0)).xyz);
-		vec3 hr = normalize((VIEW_MATRIX * vec4(head_right, 0.0)).xyz);
-		vec3 lh = normalize(vec3(LIGHT.x, 0.0, LIGHT.z));
-		float f_dot_l = dot(normalize(hf.xz), normalize(lh.xz));
-		float r_dot_l = dot(normalize(hr.xz), normalize(lh.xz));
+		vec2 key_flat = normalize(anime_key_dir.xz + vec2(0.00001, 0.0));
+		float f_dot_l = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), key_flat);
+		float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
 		vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);
 		float thresh = 0.5 - f_dot_l * 0.5;
 		float sdf = texture(sdf_face_tex, suv).r;
 		float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
-		band_color = mix(shadow_color.rgb * 1.25, ALBEDO * LIGHT_COLOR * ATTENUATION, face_lit);
+		color = mix(shade * 1.25, lit, face_lit);
 	} else {
 		// Armor / cloth / masked head: 2-band cel with diagonal ink hatch.
-		// vertex_bias 0 keeps the pre-vertex-color look exactly; raise it to 1..2
-		// once the models actually carry a packed COLOR layer.
 		float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
-		float NdotL = clamp(dot(NORMAL, LIGHT) * bias, 0.0, 1.0);
-		float hatch_pattern = step(0.0, sin((FRAGCOORD.x + FRAGCOORD.y) * 0.95));
-		vec3 ink_lit = ALBEDO * LIGHT_COLOR * ATTENUATION;
-		vec3 ink_hatch = mix(shadow_color.rgb, ink_lit, hatch_pattern * 0.65);
-		band_color = shadow_color.rgb;
-		if (NdotL >= cel_cut + hatch_width) {
-			band_color = ink_lit;
-		} else if (NdotL >= cel_cut) {
-			band_color = ink_hatch;
+		float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
+		float soft = max(npr_band.y, 0.0001);
+		float hatch = step(0.0, sin((FRAGCOORD.x + FRAGCOORD.y) * 0.95));
+		float edge = cel_cut + hatch_width;
+		color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
+		color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
+		// Terminator: the warm sub-surface line on the lit side of the edge.
+		if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
+			color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
 		}
 	}
 
-	DIFFUSE_LIGHT += band_color + (spec * vec3(0.95, 0.92, 0.88) * ATTENUATION) + (rim * rim_str * rim_color.rgb);
+	// B = metallic mask: stepped highlight on iron, gold and the visor only.
+	float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * v_col.b;
+	color = mix(color, anime_key_color.rgb * (albedo.rgb * 3.0 + 0.25), spec);
+
+	// Rim reads as a back light: only on the side away from the key, unless the
+	// camera is staring into the sun, when the whole silhouette glows.
+	float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+	float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5), fres);
+	float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
+	vec3 rim_tone = mix(anime_rim_color.rgb, rim_color.rgb, 0.55);
+	ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
 }
 """
 	var outline_code := """
 shader_type spatial;
 render_mode cull_front, unshaded;
-uniform float width = 0.024;
+global uniform vec4 npr_outline; // x px, y min px, z max px (at 1080p), w tint
+global uniform vec4 anime_shadow_tint;
+uniform float width_mult = 1.0;
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
-uniform float vcol_weight : hint_range(0.0, 1.0) = 0.0;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
@@ -521,11 +541,23 @@ void vertex() {
 		VERTEX += hit_local_dir_amp.xyz * hit_local_dir_amp.w * push;
 		VERTEX += normalize(NORMAL) * rim_ring * hit_local_dir_amp.w * hit_rim_params.x;
 	}
-	float g = mix(1.0, COLOR.g, clamp(vcol_weight, 0.0, 1.0));
-	float d = clamp(length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) * 0.18, 0.55, 1.65);
-	VERTEX += NORMAL * width * g * mix(1.0, d, clamp(dist_falloff, 0.0, 1.0));
+	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
+	// A hair further from the lens, so lines never poke through front faces.
+	view_pos.z -= 0.012;
+	vec4 clip = PROJECTION_MATRIX * view_pos;
+	// Extrude in screen space: constant pixel width at any distance and angle.
+	vec2 dir = (mat2(PROJECTION_MATRIX[0].xy, PROJECTION_MATRIX[1].xy) * view_n.xy) * VIEWPORT_SIZE;
+	float len = length(dir);
+	if (len > 0.0001 && width_mult > 0.0) {
+		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g;
+		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
+		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
+	}
+	POSITION = clip;
 }
-void fragment() { ALBEDO = vec3(0.015, 0.0, 0.015); }
+void fragment() { ALBEDO = anime_shadow_tint.rgb * npr_outline.w; }
 """
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()
@@ -657,6 +689,10 @@ func apply_quality_tier() -> void:
 	if not data_store: return
 	var tier: int = clampi(int(round(data_store.tuning_get("quality_tier", 2.0))), 0, CombatData.QUALITY_TIERS.size() - 1)
 	var prof: Dictionary = data_store.tier_profile(tier)
+	# Look defaults follow a tier CHANGE only, so a Tab 8 override survives reboot.
+	if int(data_store.tuning_get("tier_stamp_npr", -1.0)) != tier:
+		data_store.tuning["tier_stamp_npr"] = tier
+		data_store.tuning["npr_terminator_enabled"] = tier > 0
 	# NOT `var scale`: that shadows Node3D.scale (SHADOWED_VARIABLE_BASE_CLASS).
 	var render_scale_applied: float = clampf(data_store.tuning_get("render_scale", float(prof["scale"])), 0.5, 1.0)
 	var vp := get_viewport()
@@ -1290,6 +1326,9 @@ func _update_ragdoll_bones(_dt: float) -> void:
 		)
 		active_skeleton.set_bone_pose_rotation(int(rb["idx"]), Quaternion.from_euler(eul))
 
+const INK_WIDTH_REFERENCE: float = 0.018
+const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_sdf_enabled", "sdf_face_tex"]
+
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
 	outline_width = out_w
@@ -1304,9 +1343,9 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 			anime_mat.set_shader_parameter("vertex_bias", data_store.tuning_get("vertex_shadow_bias", 0.0))
 			anime_mat.set_shader_parameter("face_softness", data_store.tuning_get("sdf_face_softness", 0.06))
 	if outline_mat:
-		outline_mat.set_shader_parameter("width", out_w)
+		# The old world-space width survives as a multiplier on the pixel width.
+		outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
 		if data_store:
-			outline_mat.set_shader_parameter("vcol_weight", data_store.tuning_get("vertex_shadow_bias", 0.0))
 			outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
 	_sync_cel_materials()
 
@@ -1479,6 +1518,17 @@ const CEL_ALBEDO: Dictionary = {
 }
 var _cel_mat_cache: Dictionary = {}
 
+# Opaque cel with no ink pass: the alpha-hashed veil it replaces shimmered as
+# noise at every angle. No next_pass, so it costs no extra draw call.
+var _veil_mat: ShaderMaterial = null
+
+func _veil_material() -> ShaderMaterial:
+	if _veil_mat == null:
+		_veil_mat = anime_mat.duplicate() as ShaderMaterial
+		_veil_mat.set_shader_parameter("albedo", CEL_ALBEDO["cathedralveil"])
+		_veil_mat.next_pass = null
+	return _veil_mat
+
 func _cel_material_for(mat_name: String) -> ShaderMaterial:
 	var key := mat_name.to_lower()
 	if _cel_mat_cache.has(key):
@@ -1493,14 +1543,21 @@ func _cel_material_for(mat_name: String) -> ShaderMaterial:
 func _sync_cel_materials() -> void:
 	if not anime_mat:
 		return
+	if _veil_mat != null:
+		for p in CEL_SHARED_PARAMS:
+			_veil_mat.set_shader_parameter(p, anime_mat.get_shader_parameter(p))
+	# Accent copies keep their own albedo and rim colour; every other knob follows.
 	for accent in _accent_mats.values():
 		(accent as ShaderMaterial).next_pass = anime_mat.next_pass
+		for p in CEL_SHARED_PARAMS:
+			(accent as ShaderMaterial).set_shader_parameter(p, anime_mat.get_shader_parameter(p))
 	for k in _cel_mat_cache.keys():
 		var m = _cel_mat_cache[k]
 		if not (m is ShaderMaterial) or not is_instance_valid(m):
 			continue
 		(m as ShaderMaterial).next_pass = anime_mat.next_pass
-		for p in ["cel_cut", "hatch_width", "rim_str", "rim_color", "vertex_bias", "face_softness", "face_sdf_enabled", "sdf_face_tex"]:
+		(m as ShaderMaterial).set_shader_parameter("rim_color", anime_mat.get_shader_parameter("rim_color"))
+		for p in CEL_SHARED_PARAMS:
 			(m as ShaderMaterial).set_shader_parameter(p, anime_mat.get_shader_parameter(p))
 
 func _apply_seinen_shader_to_glb(n: Node) -> void:
@@ -1521,11 +1578,7 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 				elif "GildedFiligree" in mname:
 					mi.set_surface_override_material(s_idx, _accent_material_for("gilded", Color(0.95, 0.74, 0.22, 1.0), Color(1.0, 0.92, 0.55, 1.0)))
 				elif "CathedralVeil" in mname:
-					var veil_mat := StandardMaterial3D.new()
-					veil_mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
-					veil_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
-					veil_mat.albedo_color = Color(0.96, 0.93, 0.86, 0.78)
-					mi.set_surface_override_material(s_idx, veil_mat)
+					mi.set_surface_override_material(s_idx, _veil_material())
 				elif "PorcelainLily" in mname or "AshVestment" in mname:
 					mi.set_surface_override_material(s_idx, _accent_material_for("ash", Color(0.95, 0.92, 0.86, 1.0), Color(1.0, 0.85, 0.45, 1.0)))
 				else:

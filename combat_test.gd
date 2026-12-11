@@ -351,10 +351,8 @@ func _run() -> void:
 	# --- 17. V5 Task 4: 4-channel vertex colour + SDF face head basis ---------
 	check(player.anime_mat != null and player.anime_mat.shader != null, "the character NPR shader is built on the rigged hero")
 	var code: String = player.anime_mat.shader.code if player.anime_mat and player.anime_mat.shader else ""
-	check(code.contains("varying vec4 v_col") and code.contains("v_col = COLOR"), "COLOR reaches light() through a varying")
-	var light_at := code.find("void light()")
-	var light_src: String = code.substr(light_at) if light_at != -1 else ""
-	check(light_at != -1 and not light_src.contains("return"), "no early return inside the light() processor")
+	check(code.contains("varying vec4 v_col") and code.contains("v_col = COLOR"), "COLOR reaches fragment() through a varying")
+	check(code.contains("render_mode unshaded") and not code.contains("void light()") and code.contains("global uniform vec3 anime_key_dir"), "the cel shader lights itself from the global anime key")
 	check(code.contains("v_col.r") and code.contains("v_col.b") and code.contains("v_col.a > 0.5"), "R bias, B spec mask and A face switch are all read")
 	check(code.contains("varying vec2 v_uv") and code.contains("sdf_face_tex"), "the SDF face path samples UV through a varying")
 	check(player.body_mesh == null or player.body_mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "character self-shadowing stays off")

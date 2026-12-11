@@ -12,7 +12,7 @@ description: "Single-tap P5 pause menu, 4-tier GPU quality auto-scaler, UDP 7778
 - Do NOT add cyclic `class_name` type hints (e.g., `PlayerController`) inside `flame_p5_pvp.gd` until a shared `RefCounted` state object is extracted.
 
 ## 4-Tier GPU Quality Auto-Scaler (Honest Hardware Ceilings)
-- `0: LOW` (Redmi Note 10 Pro / Adreno 5xx–6xx / Mali-G5x floor): `scale 0.65`, MSAA/shadows/fog/outline/afterimages OFF, debris cap `8` (45–60 fps).
+- `0: LOW` (Redmi Note 10 Pro / Adreno 5xx–6xx / Mali-G5x floor): `scale 0.65`, MSAA/shadows/fog/afterimages OFF, outline ON, terminator OFF, debris cap `8` (45–60 fps target, not yet measured with outlines).
 - `1: MID` (Dell Precision 5550 4GB VRAM / mid Android): `scale 0.85`, MSAA OFF, shadows/fog/outline ON, afterimages OFF, debris cap `16` (60–90 fps).
 - `2: HIGH` (iQOO 12 / Adreno 740–8xx): `scale 0.92`, MSAA 2X, all effects ON, debris cap `28` (120+ fps).
 - `3: ULTRA` (iPad Pro M4 / high-end desktop): `scale 1.00`, MSAA 2X, all effects ON, debris cap `28` (120 fps).

@@ -101,3 +101,6 @@ VERIFY_PASSED, combat_test 815 ok / 0 fail, GPU PLAYTEST_PASS (85 ok); not devic
 
 ### 2026-12-11 · Claude Code (Sonnet 5.5) — Block 6B: P5 pause camera yaw (`flame_p5_pvp.gd`)
 VERIFY_PASSED, combat_test 827 ok / 0 fail, GPU PLAYTEST_PASS (85 ok); not device-tested. Pause orbit is shortest-arc with a clamped weight and 40 deg/frame cap; resume restores the pre-pause `cam_rot_y`.
+
+### 2026-12-11 · Claude Code (Sonnet 5.5) — Lighting Phase A: camera-relative anime key (`light_rig.gd`), unshaded cel shader, screen-space outline, `lighting_test.gd` gate [8]
+New Tab 8 knobs: `light_cam_follow` .7, `light_key_yaw_offset` 35, `light_key_pitch` 40, `light_key_smooth` 12, `light_backlit_boost` .5, `npr_shadow_floor` .04, `npr_band_softness` .01, `npr_terminator_enabled`/`_width` on/.05 (off on LOW), `npr_rim_width` .22, `npr_rim_strength` .9, `npr_outline_px`/`_min_px`/`_max_px`/`_tint` 2/1/4/.03; `vertex_shadow_bias` default 0 -> 1 (old saves keep 0). Veil is now opaque cel. OPEN: fighters = 43 surfaces + 35 ink passes (~78 draws, budget 60; LOW gained the 35); not phone-tested.

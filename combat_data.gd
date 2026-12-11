@@ -83,6 +83,21 @@ const TUNING_SPEC: Dictionary = {
 	"cel_shadow_cut":        [0.1,  0.8,  0.01,  "Cel Shadow Cut"],
 	"ink_outline_width":     [0.0,  0.05, 0.001, "Ink Outline Width"],
 	"test_time_scale":       [0.1,  1.0,  0.05,  "Test Time Scale"],
+	# Anime key light (light_rig.gd). light_ = light placement, npr_ = shader look.
+	"light_cam_follow":      [0.0,   1.0,  0.05,  "Key Light: Follow Camera"],
+	"light_key_yaw_offset":  [-90.0, 90.0, 5.0,   "Key Light: Side Angle"],
+	"light_key_pitch":       [5.0,   80.0, 1.0,   "Key Light: Height Angle"],
+	"light_key_smooth":      [1.0,   30.0, 1.0,   "Key Light: Smoothing"],
+	"light_backlit_boost":   [0.0,   1.5,  0.05,  "Backlit Glow Boost"],
+	"npr_shadow_floor":      [0.0,   0.15, 0.005, "Shadow Brightness Floor"],
+	"npr_band_softness":     [0.0,   0.1,  0.005, "Shadow Edge Softness"],
+	"npr_terminator_width":  [0.0,   0.15, 0.005, "Terminator Width"],
+	"npr_rim_width":         [0.0,   0.5,  0.01,  "Rim Width"],
+	"npr_rim_strength":      [0.0,   2.5,  0.05,  "Rim Strength"],
+	"npr_outline_px":        [0.0,   6.0,  0.25,  "Outline Width (px @1080p)"],
+	"npr_outline_min_px":    [0.0,   3.0,  0.25,  "Outline Min (px)"],
+	"npr_outline_max_px":    [1.0,   10.0, 0.25,  "Outline Max (px)"],
+	"npr_outline_tint":      [0.0,   0.3,  0.01,  "Outline Colour Tint"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -135,6 +150,7 @@ const TUNING_BOOLS: Dictionary = {
 	"use_demo_fighter":          "Play as Void Wanderer",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
+	"npr_terminator_enabled":    "Anime Terminator Line",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -148,7 +164,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ko_slowmo_scale": 0.28, "ko_slowmo_time": 0.55, "hurt_vignette": 0.55,
 	"dmg_number_size": 1.0,
 	"quality_tier": 1, "render_scale": 0.85,
-	"sdf_face_softness": 0.06, "vertex_shadow_bias": 0.0, "outline_dist_scale": 0.0,
+	"sdf_face_softness": 0.06, "vertex_shadow_bias": 1.0, "outline_dist_scale": 0.0,
 	"wall_run_speed": 26.0, "wall_run_gravity_scale": 0.15, "wall_kick_force": 18.0,
 	"move_run_speed": 16.0, "pc_mouse_look_sens": 0.18,
 	"water_wave_height": 0.12,
@@ -190,6 +206,16 @@ const TUNING_DEFAULTS: Dictionary = {
 	"dual_cast_hold_ms": 180.0, "dual_cast_charge_rate": 0.85,
 	"dual_cast_ik_spread_m": 0.42, "dual_cast_tremor_amp": 0.018,
 	"deflect_riposte_mult": 1.35,
+	# Anime key light
+	"light_cam_follow": 0.7, "light_key_yaw_offset": 35.0, "light_key_pitch": 40.0,
+	"light_key_smooth": 12.0, "light_backlit_boost": 0.5,
+	"npr_shadow_floor": 0.04, "npr_band_softness": 0.01,
+	"npr_terminator_enabled": true, "npr_terminator_width": 0.05,
+	"npr_rim_width": 0.22, "npr_rim_strength": 0.9,
+	"npr_outline_px": 2.0, "npr_outline_min_px": 1.0, "npr_outline_max_px": 4.0,
+	"npr_outline_tint": 0.03,
+	# Last tier whose look defaults were applied (hidden; no Tab 8 row).
+	"tier_stamp_npr": -1,
 }
 
 # =============================================================================
@@ -312,7 +338,7 @@ static func get_feel_event(event_id: String) -> Dictionary:
 #  that matters. msaa: 0 = off, 1 = 2x. debris = simultaneous rubble chunks.
 # =============================================================================
 const QUALITY_TIERS: Array = [
-	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": false, "afterimage": false, "debris": 8},
+	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": true,  "afterimage": false, "debris": 8},
 	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": true,  "fog": true,  "outline": true,  "afterimage": false, "debris": 16},
 	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": true,  "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
 	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": true,  "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},

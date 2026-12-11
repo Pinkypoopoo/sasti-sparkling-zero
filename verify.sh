@@ -294,6 +294,16 @@ grep -q "STORY_SCHEMA_PASS" "$TMP_DIR/story.log" \
     || fail "story schema test did not reach STORY_SCHEMA_PASS (exit $STORY_RC): $(grep -m2 'FAIL' "$TMP_DIR/story.log" | tr '\n' ' ')"
 ok "data/story_nodes.json valid (origins, nodes, choices, links)"
 
+# --- GUARDRAIL 8: anime lighting ---------------------------------------------
+echo "[8] lighting"
+"$GODOT_BIN" --headless --path . --script res://lighting_test.gd > "$TMP_DIR/light.log" 2>&1
+LIGHT_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/light.log"
+scan "lighting" "$TMP_DIR/light.log"
+grep -q "LIGHTING_TEST_PASS" "$TMP_DIR/light.log" \
+    || fail "lighting test did not reach LIGHTING_TEST_PASS (exit $LIGHT_RC): $(grep -m2 'FAIL' "$TMP_DIR/light.log" | tr '\n' ' ')"
+ok "key light math, shader wiring, tunables round-trip, no post effects"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting."
 exit 0

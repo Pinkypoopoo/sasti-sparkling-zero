@@ -34,3 +34,42 @@ common/physics_interpolation=true
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
+
+[shader_globals]
+
+anime_key_dir={
+"type": "vec3",
+"value": Vector3(0.45, 0.64, 0.62)
+}
+anime_key_color={
+"type": "color",
+"value": Color(1, 0.89, 0.7, 1)
+}
+anime_shadow_tint={
+"type": "color",
+"value": Color(0.5, 0.48, 0.72, 1)
+}
+anime_rim_color={
+"type": "color",
+"value": Color(0.95, 0.82, 0.55, 1)
+}
+anime_terminator_color={
+"type": "color",
+"value": Color(1, 0.45, 0.3, 1)
+}
+anime_backlit={
+"type": "float",
+"value": 0.0
+}
+npr_band={
+"type": "vec4",
+"value": Vector4(0.04, 0.01, 0.05, 0)
+}
+npr_rim={
+"type": "vec4",
+"value": Vector4(0.22, 1, 0.5, 1)
+}
+npr_outline={
+"type": "vec4",
+"value": Vector4(2, 1, 4, 0.03)
+}
