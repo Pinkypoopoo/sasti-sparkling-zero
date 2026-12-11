@@ -19,6 +19,10 @@ const CLIP_LENGTH_TOL: float = 0.02
 const WEAPON_EPS: float = 0.05
 const SLOTS: Array[String] = ["Slot_HeadMask_", "Slot_VeilCloak_", "Slot_UpperGarb_", "Slot_LowerSkirt_", "Slot_Weapon_"]
 const TRI_BUDGET: int = 6000
+# Worst-case duel: the biggest hero loadout plus the biggest boss, as drawn.
+const DUEL_TRI_BUDGET: int = 11300
+const HERO_FILES: Array[String] = ["hero.glb", "demo_fighter.glb"]
+const INK_PALETTE_PATH: String = "res://data/ink_palette.json"
 const COLOR_SPREAD_MIN: float = 0.05
 const COLOR_ALPHA_MAX: float = 0.01
 const UPPER_BONES: Array[String] = ["Spine", "Chest", "Arm_R", "Elbow_R", "Hand_R", "Arm_L", "Elbow_L"]
@@ -281,7 +285,73 @@ func check_mesh_contract(path: String, scene: Node) -> void:
 	check(hi.a <= COLOR_ALPHA_MAX, path + " alpha keeps SDF face off (max A %.3f)" % hi.a)
 	check(tri_total > 0 and tri_total <= TRI_BUDGET, path + " triangles %d <= %d" % [tri_total, TRI_BUDGET])
 
+func mesh_tris(am: Mesh) -> int:
+	var total := 0
+	for s_idx in range(am.get_surface_count()):
+		var arrays := am.surface_get_arrays(s_idx)
+		var indices: Variant = arrays[Mesh.ARRAY_INDEX]
+		if indices is PackedInt32Array and not (indices as PackedInt32Array).is_empty():
+			total += (indices as PackedInt32Array).size() / 3
+		else:
+			total += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	return total
+
+# Every shipped GLB, including the demo hero the MODELS list does not cover:
+# triangle budget, one merged surface per mesh, and palette indices that resolve.
+func check_all_models() -> void:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(INK_PALETTE_PATH))
+	var palette_size: int = (parsed["materials"] as Array).size() if parsed is Dictionary else 0
+	check(palette_size > 0 and palette_size <= 48, "ink palette holds %d materials (max 48)" % palette_size)
+	var worst_hero := 0
+	var worst_boss := 0
+	for file_name in DirAccess.get_files_at("res://models"):
+		var glb: String = file_name.trim_suffix(".import")
+		if not file_name.ends_with(".glb.import"):
+			continue
+		var scene: Node = (load("res://models/" + glb) as PackedScene).instantiate()
+		var meshes: Array = []
+		collect_meshes(scene, meshes)
+		var total := 0
+		var always := 0
+		var per_slot: Dictionary = {}
+		var multi := 0
+		var bad_index := 0
+		for node in meshes:
+			var mi := node as MeshInstance3D
+			var tris := mesh_tris(mi.mesh)
+			total += tris
+			var bits: PackedStringArray = str(mi.name).split("_")
+			if bits[0] != "Slot":
+				always += tris
+			elif bits.size() == 3:
+				# A ..._Detail mesh never matches a slot name, so it is not drawn.
+				per_slot[bits[1]] = maxi(int(per_slot.get(bits[1], 0)), tris)
+			if mi.mesh.get_surface_count() != 1:
+				multi += 1
+			var uv2: Variant = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+			if not (uv2 is PackedVector2Array) or (uv2 as PackedVector2Array).is_empty():
+				bad_index += 1
+				continue
+			for uv in (uv2 as PackedVector2Array):
+				if absf(uv.x - roundf(uv.x)) > 0.01 or uv.x < -0.01 or roundf(uv.x) >= palette_size:
+					bad_index += 1
+					break
+		var drawn := always
+		for slot in per_slot:
+			drawn += int(per_slot[slot])
+		if glb in HERO_FILES:
+			worst_hero = maxi(worst_hero, drawn)
+		else:
+			worst_boss = maxi(worst_boss, drawn)
+		check(total > 0 and total <= TRI_BUDGET, "%s: %d tris in file (%d drawn) <= %d" % [glb, total, drawn, TRI_BUDGET])
+		check(multi == 0, "%s: one surface per mesh (%d meshes)" % [glb, meshes.size()])
+		check(bad_index == 0, "%s: every vertex has a valid palette index" % glb)
+		scene.free()
+	var duel := worst_hero + worst_boss
+	check(worst_hero > 0 and worst_boss > 0 and duel <= DUEL_TRI_BUDGET, "worst-case duel: hero %d + boss %d = %d tris <= %d" % [worst_hero, worst_boss, duel, DUEL_TRI_BUDGET])
+
 func _initialize() -> void:
+	check_all_models()
 	var orphan_baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var i_path: int = 0
 	while i_path < MODELS.size():

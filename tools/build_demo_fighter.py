@@ -104,7 +104,15 @@ MATERIALS = {
     "StarlightCore": (1.000, 0.920, 0.650),
     "AnimeFaceSkin": (0.780, 0.600, 0.500),
     "CrimsonEye": (1.000, 0.090, 0.130),
+    "InkAtlas": (1.000, 1.000, 1.000),
 }
+
+# One material per GLB: each face corner names its colour by index (second UV
+# layer, u) into the palette the engine also reads. The demo's eyes are a flat
+# glow, not the procedural iris (their quads carry no UVs).
+with open(os.path.join(ROOT, "data", "ink_palette.json")) as _f:
+    INK_INDEX = {m["name"]: i for i, m in enumerate(json.load(_f)["materials"])}
+INK_ALIAS = {"CrimsonEye": "DemoEye"}
 
 
 def get_material(name):
@@ -822,20 +830,21 @@ def make_object(part, arm):
     obj = bpy.data.objects.new(part.name, me)
     bpy.context.scene.collection.objects.link(obj)
 
-    names = []
-    for _idx, mat, _paint, _uv in part.faces:
-        if mat not in names:
-            names.append(mat)
-            me.materials.append(get_material(mat))
-    uv = me.uv_layers.new(name="UVMap")
+    me.materials.append(get_material("InkAtlas"))
+    me.uv_layers.new(name="UVMap")
+    me.uv_layers.new(name="InkIndex")
+    # Fetch by name AFTER both exist: adding a layer reallocates the data.
+    uv = me.uv_layers["UVMap"]
+    ink = me.uv_layers["InkIndex"]
     flat = []
     li = 0
     for poly, (_idx, mat, paints, uvs) in zip(me.polygons, part.faces):
-        poly.material_index = names.index(mat)
         poly.use_smooth = True
+        index = float(INK_INDEX[INK_ALIAS.get(mat, mat)])
         for paint, coord in zip(paints, uvs):
             flat.extend(paint)
             uv.data[li].uv = coord
+            ink.data[li].uv = (index, 0.0)
             li += 1
     # Crisp creases first, then proxy normals on the domes, then shape keys.
     me.set_sharp_from_angle(angle=math.radians(38))
@@ -1249,8 +1258,10 @@ def verify_glb(path, clips):
     low_y = 1e9
     for mesh in gltf["meshes"]:
         count = 0
+        assert len(mesh["primitives"]) == 1, "more than one surface on " + mesh["name"]
         for prim in mesh["primitives"]:
             assert "COLOR_0" in prim["attributes"], "no COLOR_0 on " + mesh["name"]
+            assert "TEXCOORD_1" in prim["attributes"], "no palette index on " + mesh["name"]
             assert prim.get("mode", 4) == 4, "non-triangle primitive"
             count += acc[prim["indices"]]["count"] // 3
             low_y = min(low_y, acc[prim["attributes"]["POSITION"]]["min"][1])

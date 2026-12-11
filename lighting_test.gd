@@ -56,6 +56,8 @@ func _process(_delta: float) -> bool:
 			_check_wiring()
 			_check_key_math()
 			_check_tiers()
+			_check_fighter_draws()
+			_check_rig_behaviour()
 			# One full tour first, so lazily built shared resources exist.
 			_tour_regions()
 	if frames == 8:
@@ -184,6 +186,93 @@ func _check_tiers() -> void:
 	check(data.tuning_bool("npr_terminator_enabled", false), "ULTRA enables the terminator")
 	data.tuning = tuning_backup
 	player.apply_quality_tier()
+
+# [model file, [slot-suffix choices per loadout]]
+const HEROES: Dictionary = {"hero": ["HERO"], "demo_fighter": ["HERO", "MASKLESS", "GAUNTLET"]}
+const BOSSES: Dictionary = {"boss_veil": "VEIL", "boss_oni": "ONI", "boss_apex": "APEX"}
+const SLOT_NAMES: Array[String] = ["HeadMask", "VeilCloak", "UpperGarb", "LowerSkirt", "Weapon"]
+const DRAW_BUDGET: int = 24
+
+# Godot's draw counter ignores next_pass, so count what is submitted: one draw per
+# visible surface, plus one for each surface with an ink pass.
+func _draws_for(node: Node) -> int:
+	var total := 0
+	if node is MeshInstance3D and (node as MeshInstance3D).visible:
+		var mi := node as MeshInstance3D
+		for s_idx in range(mi.mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(s_idx)
+			total += 2 if mat != null and mat.next_pass != null else 1
+	for child in node.get_children():
+		total += _draws_for(child)
+	return total
+
+# The most expensive loadout of one model: one variant visible in each slot.
+func _model_draws(file_name: String, suffixes: Array) -> int:
+	var model: Node = (load("res://models/%s.glb" % file_name) as PackedScene).instantiate()
+	player._apply_seinen_shader_to_glb(model)
+	var chosen: Dictionary = {}
+	for slot in SLOT_NAMES:
+		for suffix in suffixes:
+			if model.find_child("Slot_%s_%s" % [slot, suffix], true, false) != null:
+				chosen["Slot_%s_" % slot] = suffix
+				break
+	check(chosen.size() == 5, "%s offers all 5 slots %s" % [file_name, str(chosen.values())])
+	player._set_slot_visibility_recursive(model, chosen)
+	var draws := _draws_for(model)
+	model.free()
+	return draws
+
+func _check_fighter_draws() -> void:
+	var data: Node = player.data_store
+	var tuning_backup: Dictionary = data.tuning.duplicate(true)
+	for tier in [0, 1, 2, 3]:
+		data.tuning["quality_tier"] = tier
+		player.apply_quality_tier()
+		var hero_worst := 0
+		var boss_worst := 0
+		for file_name in HEROES:
+			hero_worst = maxi(hero_worst, _model_draws(file_name, HEROES[file_name]))
+		for file_name in BOSSES:
+			boss_worst = maxi(boss_worst, _model_draws(file_name, [BOSSES[file_name]]))
+		check(hero_worst + boss_worst <= DRAW_BUDGET, "tier %d worst duel: hero %d + boss %d draws <= %d" % [tier, hero_worst, boss_worst, DRAW_BUDGET])
+		var rival: Node = scene_node.find_child("BossVeilModel", true, false)
+		var live := _draws_for(player.custom_model_root) + (_draws_for(rival) if rival != null else 0)
+		check(rival != null and live <= DRAW_BUDGET, "tier %d live duel on screen: %d draws, outlines on" % [tier, live])
+	data.tuning = tuning_backup
+	player.apply_quality_tier()
+
+func _check_rig_behaviour() -> void:
+	var data: Node = player.data_store
+	var tuning_backup: Dictionary = data.tuning.duplicate(true)
+	data.tuning["use_demo_fighter"] = false
+	player._sync_demo_fighter()
+	var head: MeshInstance3D = player.custom_model_root.find_child("Slot_HeadMask_HERO", true, false)
+	var body: MeshInstance3D = player.custom_model_root.find_child("Body", true, false)
+	var slot_before: String = player.slot_head
+	player.slot_head = "NONE"
+	player.apply_modular_clothing_slots()
+	check(head != null and body != null and not head.visible and body.visible, "outfit swap hides the merged head and keeps the body")
+	player.slot_head = "HERO"
+	player.apply_modular_clothing_slots()
+	check(head != null and head.visible, "outfit swap shows the merged head again")
+	player.slot_head = slot_before
+	player.apply_modular_clothing_slots()
+	var skel: Skeleton3D = player.active_skeleton
+	var veil_idx: int = skel.find_bone("Veil_Back")
+	player.veil_bone_idx = -1
+	skel.set_bone_pose_rotation(veil_idx, Quaternion.IDENTITY)
+	player.velocity = Vector3(0.0, 0.0, -20.0)
+	for i in range(6):
+		player._update_spring_bone_jiggle(0.05)
+	check(skel.get_bone_pose_rotation(veil_idx).angle_to(Quaternion.IDENTITY) > 0.05, "SpringBone veil still jiggles")
+	player.velocity = Vector3.ZERO
+	var spine_idx: int = skel.find_bone("Spine")
+	skel.set_bone_pose_rotation(spine_idx, Quaternion.IDENTITY)
+	player.stepped_time = 0.37
+	player._update_ragdoll_bones(0.0)
+	check(player.ragdoll_bones.size() == 5 and skel.get_bone_pose_rotation(spine_idx).angle_to(Quaternion.IDENTITY) > 0.05, "procedural ragdoll still drives 5 bones")
+	data.tuning = tuning_backup
+	player._sync_demo_fighter()
 
 func _check_environment() -> void:
 	var env: Environment = studio.world_env.environment

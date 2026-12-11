@@ -415,6 +415,66 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		release_touch_pointers()
 
+# Procedural iris (eye_shape 0..4), shared by the eye shader and the merged
+# fighter shader.
+const EYE_GLSL: String = """
+uniform int eye_shape = 0;
+uniform float eye_hue : hint_range(0.0, 1.0) = 0.98;
+uniform float pupil_scale : hint_range(0.3, 2.5) = 1.0;
+uniform float glow_str : hint_range(0.2, 5.0) = 1.8;
+uniform float awaken : hint_range(0.5, 4.0) = 1.0;
+
+vec3 hsv2rgb(vec3 c) {
+	vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+	vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+	return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+vec3 eye_pattern(vec2 uv) {
+	vec2 p = (uv - vec2(0.5)) * 2.0 / max(0.3, pupil_scale);
+	float mask = 0.0;
+	if (eye_shape == 0) {
+		float slit = 1.0 - smoothstep(0.18, 0.38, abs(p.y) + abs(p.x) * 0.25);
+		float core = 1.0 - smoothstep(0.08, 0.18, length(p * vec2(2.0, 0.7)));
+		mask = max(slit, core);
+	} else if (eye_shape == 1) {
+		float r = length(p);
+		float r1 = smoothstep(0.22, 0.30, r) * (1.0 - smoothstep(0.46, 0.54, r));
+		float r2 = smoothstep(0.68, 0.75, r) * (1.0 - smoothstep(0.88, 0.95, r));
+		float dc = 1.0 - smoothstep(0.12, 0.18, r);
+		mask = max(max(r1, r2), dc);
+	} else if (eye_shape == 2) {
+		float hb = 1.0 - smoothstep(0.12, 0.24, abs(p.y) + abs(p.x) * 0.14);
+		float vb = 1.0 - smoothstep(0.12, 0.24, abs(p.x) + abs(p.y) * 0.14);
+		mask = max(hb, vb);
+	} else if (eye_shape == 3) {
+		float oc = 1.0 - smoothstep(0.65, 0.76, length(p));
+		float cc = smoothstep(0.45, 0.55, length(p - vec2(0.28, 0.16)));
+		mask = oc * cc;
+	} else {
+		// 4: Celestial Constellation (@ITSJUAN.NDS) — cyan-white radial iris,
+		// one concentric dark ring, six starlight dots around the pupil.
+		float r = length(p);
+		float glow_r = 1.0 - smoothstep(0.0, 0.62, r);
+		float iris = smoothstep(0.16, 0.42, r) * (1.0 - smoothstep(0.50, 0.58, r));
+		float core = 1.0 - smoothstep(0.07, 0.17, r);
+		float dark_ring = smoothstep(0.42, 0.455, r) * (1.0 - smoothstep(0.50, 0.545, r));
+		float stars = 0.0;
+		for (int i = 0; i < 6; i++) {
+			float a = float(i) * 1.0471975512 + 0.264;
+			float rr = 0.34 + 0.055 * float(i % 2);
+			vec2 c = vec2(cos(a), sin(a)) * rr;
+			stars = max(stars, 1.0 - smoothstep(0.028, 0.062, length(p - c)));
+		}
+		mask = max(max(iris * 0.85, core), stars);
+		mask *= (1.0 - dark_ring * 0.85) * (0.35 + 0.65 * glow_r);
+	}
+	vec3 base_col = hsv2rgb(vec3(eye_hue, 0.88, 1.0)) * glow_str * awaken;
+	vec3 hot_core = vec3(1.0, 0.98, 0.95) * (glow_str * 0.7 * awaken);
+	return mix(vec3(0.005, 0.005, 0.01), mix(base_col, hot_core, mask * 0.45), mask);
+}
+"""
+
 func _setup_materials() -> void:
 	var base_code := """
 shader_type spatial;
@@ -446,8 +506,19 @@ uniform sampler2D sdf_face_tex : source_color, filter_linear, repeat_disable;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_right = vec3(1.0, 0.0, 0.0);
 
+// Merged fighters: one material per model, colour picked per vertex by the
+// palette index in UV2.x (data/ink_palette.json). Kinds: 0 cel, 1 gilded rim,
+// 2 ash rim, 3 void black, 4 starlight, 5 procedural iris, 6 flat eye glow.
+uniform float use_palette = 0.0;
+uniform vec4 ink_palette[48] : source_color;
+uniform float ink_kind[48];
+uniform vec4 gilded_rim : source_color = vec4(1.0, 0.92, 0.55, 1.0);
+uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
+//EYE_GLSL
+
 varying vec4 v_col;
 varying vec2 v_uv;
+varying flat float v_ink;
 
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
@@ -458,6 +529,7 @@ instance uniform vec4 hit_rim_params : instance_index(2);
 void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
+	v_ink = UV2.x;
 	if (hit_local_dir_amp.w != 0.0) {
 		float rad = max(hit_local_pos_rad.w, 0.001);
 		float dist = distance(VERTEX, hit_local_pos_rad.xyz);
@@ -469,55 +541,76 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 n = normalize(NORMAL);
-	vec3 v = normalize(VIEW);
-	vec3 l = normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz);
-	float boost = npr_rim.z * anime_backlit;
-
-	// Painted shadow: tinted, with a floor so no surface can reach pure black.
-	vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
-	vec3 shade = max(albedo.rgb * mix(vec3(1.0), hue, 0.8) * 0.28, hue * npr_band.x);
-	shade *= 1.0 + boost * 0.8;
-	vec3 lit = max(albedo.rgb * anime_key_color.rgb * npr_rim.w, shade * 1.8);
-
-	vec3 color;
-	// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
-	// follows the light instead of the topology. World XZ, so camera pitch cannot move it.
-	if (face_sdf_enabled > 0.5 && v_col.a > 0.5) {
-		vec2 key_flat = normalize(anime_key_dir.xz + vec2(0.00001, 0.0));
-		float f_dot_l = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), key_flat);
-		float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
-		vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);
-		float thresh = 0.5 - f_dot_l * 0.5;
-		float sdf = texture(sdf_face_tex, suv).r;
-		float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
-		color = mix(shade * 1.25, lit, face_lit);
-	} else {
-		// Armor / cloth / masked head: 2-band cel with diagonal ink hatch.
-		float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
-		float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
-		float soft = max(npr_band.y, 0.0001);
-		float hatch = step(0.0, sin((FRAGCOORD.x + FRAGCOORD.y) * 0.95));
-		float edge = cel_cut + hatch_width;
-		color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
-		color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
-		// Terminator: the warm sub-surface line on the lit side of the edge.
-		if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
-			color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
-		}
+	vec3 base = albedo.rgb;
+	vec3 rim_src = rim_color.rgb;
+	int kind = 0;
+	if (use_palette > 0.5) {
+		int slot = clamp(int(v_ink + 0.5), 0, 47);
+		base = ink_palette[slot].rgb;
+		kind = int(ink_kind[slot] + 0.5);
 	}
+	if (kind == 1) {
+		rim_src = gilded_rim.rgb;
+	} else if (kind == 2) {
+		rim_src = ash_rim.rgb;
+	}
+	if (kind == 3 || kind == 4) {
+		ALBEDO = base;
+	} else if (kind == 5) {
+		ALBEDO = eye_pattern(v_uv);
+	} else if (kind == 6) {
+		ALBEDO = pow(hsv2rgb(vec3(eye_hue, 0.88, 1.0)), vec3(2.2));
+	} else {
+		vec3 n = normalize(NORMAL);
+		vec3 v = normalize(VIEW);
+		vec3 l = normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz);
+		float boost = npr_rim.z * anime_backlit;
 
-	// B = metallic mask: stepped highlight on iron, gold and the visor only.
-	float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * v_col.b;
-	color = mix(color, anime_key_color.rgb * (albedo.rgb * 3.0 + 0.25), spec);
+		// Painted shadow: tinted, with a floor so no surface can reach pure black.
+		vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
+		vec3 shade = max(base * mix(vec3(1.0), hue, 0.8) * 0.28, hue * npr_band.x);
+		shade *= 1.0 + boost * 0.8;
+		vec3 lit = max(base * anime_key_color.rgb * npr_rim.w, shade * 1.8);
 
-	// Rim reads as a back light: only on the side away from the key, unless the
-	// camera is staring into the sun, when the whole silhouette glows.
-	float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-	float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5), fres);
-	float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
-	vec3 rim_tone = mix(anime_rim_color.rgb, rim_color.rgb, 0.55);
-	ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
+		vec3 color;
+		// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
+		// follows the light instead of the topology. World XZ, so camera pitch cannot move it.
+		if (face_sdf_enabled > 0.5 && v_col.a > 0.5) {
+			vec2 key_flat = normalize(anime_key_dir.xz + vec2(0.00001, 0.0));
+			float f_dot_l = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), key_flat);
+			float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
+			vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);
+			float thresh = 0.5 - f_dot_l * 0.5;
+			float sdf = texture(sdf_face_tex, suv).r;
+			float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
+			color = mix(shade * 1.25, lit, face_lit);
+		} else {
+			// Armor / cloth / masked head: 2-band cel with diagonal ink hatch.
+			float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
+			float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
+			float soft = max(npr_band.y, 0.0001);
+			float hatch = step(0.0, sin((FRAGCOORD.x + FRAGCOORD.y) * 0.95));
+			float edge = cel_cut + hatch_width;
+			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
+			color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
+			// Terminator: the warm sub-surface line on the lit side of the edge.
+			if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
+				color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
+			}
+		}
+
+		// B = metallic mask: stepped highlight on iron, gold and the visor only.
+		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * v_col.b;
+		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
+
+		// Rim reads as a back light: only on the side away from the key, unless the
+		// camera is staring into the sun, when the whole silhouette glows.
+		float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+		float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5), fres);
+		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
+		vec3 rim_tone = mix(anime_rim_color.rgb, rim_src, 0.55);
+		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
+	}
 }
 """
 	var outline_code := """
@@ -564,67 +657,9 @@ void fragment() { ALBEDO = anime_shadow_tint.rgb * npr_outline.w; }
 	outline_mat.shader.code = outline_code
 	anime_mat = ShaderMaterial.new()
 	anime_mat.shader = Shader.new()
-	anime_mat.shader.code = base_code
+	anime_mat.shader.code = base_code.replace("//EYE_GLSL", EYE_GLSL)
 	anime_mat.next_pass = outline_mat
-	var eye_code := """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-uniform int eye_shape = 0;
-uniform float eye_hue : hint_range(0.0, 1.0) = 0.98;
-uniform float pupil_scale : hint_range(0.3, 2.5) = 1.0;
-uniform float glow_str : hint_range(0.2, 5.0) = 1.8;
-uniform float awaken : hint_range(0.5, 4.0) = 1.0;
-
-vec3 hsv2rgb(vec3 c) {
-	vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-	vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-	return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
-}
-
-void fragment() {
-	vec2 p = (UV - vec2(0.5)) * 2.0 / max(0.3, pupil_scale);
-	float mask = 0.0;
-	if (eye_shape == 0) {
-		float slit = 1.0 - smoothstep(0.18, 0.38, abs(p.y) + abs(p.x) * 0.25);
-		float core = 1.0 - smoothstep(0.08, 0.18, length(p * vec2(2.0, 0.7)));
-		mask = max(slit, core);
-	} else if (eye_shape == 1) {
-		float r = length(p);
-		float r1 = smoothstep(0.22, 0.30, r) * (1.0 - smoothstep(0.46, 0.54, r));
-		float r2 = smoothstep(0.68, 0.75, r) * (1.0 - smoothstep(0.88, 0.95, r));
-		float dc = 1.0 - smoothstep(0.12, 0.18, r);
-		mask = max(max(r1, r2), dc);
-	} else if (eye_shape == 2) {
-		float hb = 1.0 - smoothstep(0.12, 0.24, abs(p.y) + abs(p.x) * 0.14);
-		float vb = 1.0 - smoothstep(0.12, 0.24, abs(p.x) + abs(p.y) * 0.14);
-		mask = max(hb, vb);
-	} else if (eye_shape == 3) {
-		float oc = 1.0 - smoothstep(0.65, 0.76, length(p));
-		float cc = smoothstep(0.45, 0.55, length(p - vec2(0.28, 0.16)));
-		mask = oc * cc;
-	} else {
-		// 4: Celestial Constellation (@ITSJUAN.NDS) — cyan-white radial iris,
-		// one concentric dark ring, six starlight dots around the pupil.
-		float r = length(p);
-		float glow_r = 1.0 - smoothstep(0.0, 0.62, r);
-		float iris = smoothstep(0.16, 0.42, r) * (1.0 - smoothstep(0.50, 0.58, r));
-		float core = 1.0 - smoothstep(0.07, 0.17, r);
-		float dark_ring = smoothstep(0.42, 0.455, r) * (1.0 - smoothstep(0.50, 0.545, r));
-		float stars = 0.0;
-		for (int i = 0; i < 6; i++) {
-			float a = float(i) * 1.0471975512 + 0.264;
-			float rr = 0.34 + 0.055 * float(i % 2);
-			vec2 c = vec2(cos(a), sin(a)) * rr;
-			stars = max(stars, 1.0 - smoothstep(0.028, 0.062, length(p - c)));
-		}
-		mask = max(max(iris * 0.85, core), stars);
-		mask *= (1.0 - dark_ring * 0.85) * (0.35 + 0.65 * glow_r);
-	}
-	vec3 base_col = hsv2rgb(vec3(eye_hue, 0.88, 1.0)) * glow_str * awaken;
-	vec3 hot_core = vec3(1.0, 0.98, 0.95) * (glow_str * 0.7 * awaken);
-	ALBEDO = mix(vec3(0.005, 0.005, 0.01), mix(base_col, hot_core, mask * 0.45), mask);
-}
-"""
+	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n" + EYE_GLSL + "void fragment() { ALBEDO = eye_pattern(UV); }\n"
 	eye_mat = ShaderMaterial.new()
 	eye_mat.shader = Shader.new()
 	eye_mat.shader.code = eye_code
@@ -681,6 +716,10 @@ func _push_head_basis() -> void:
 	if skin != null:
 		(skin as ShaderMaterial).set_shader_parameter("head_forward", fwd)
 		(skin as ShaderMaterial).set_shader_parameter("head_right", right)
+	for merged in [_ink_mat, _ink_bare_mat]:
+		if merged != null:
+			merged.set_shader_parameter("head_forward", fwd)
+			merged.set_shader_parameter("head_right", right)
 
 # Applies the selected quality tier to the live viewport, sun, fog, outline
 # material, afterimages and debris budget. Called on boot and whenever tab 8
@@ -1285,11 +1324,14 @@ func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0
 
 func update_eye_shader() -> void:
 	if not eye_mat: return
-	eye_mat.set_shader_parameter("eye_shape", clampf(eye_shape, 0, 4))
-	eye_mat.set_shader_parameter("eye_hue", eye_hue)
-	eye_mat.set_shader_parameter("pupil_scale", eye_pupil_scale)
-	eye_mat.set_shader_parameter("glow_str", eye_glow_strength)
-	eye_mat.set_shader_parameter("awaken", maxf(1.0, eye_awaken_boost))
+	for m in [eye_mat, _ink_mat, _ink_bare_mat]:
+		if m == null:
+			continue
+		m.set_shader_parameter("eye_shape", clampf(eye_shape, 0, 4))
+		m.set_shader_parameter("eye_hue", eye_hue)
+		m.set_shader_parameter("pupil_scale", eye_pupil_scale)
+		m.set_shader_parameter("glow_str", eye_glow_strength)
+		m.set_shader_parameter("awaken", maxf(1.0, eye_awaken_boost))
 
 func _setup_physical_ragdoll(skel: Skeleton3D) -> void:
 	# Name kept (verify gate + save compatibility) but this now prepares a
@@ -1529,6 +1571,52 @@ func _veil_material() -> ShaderMaterial:
 		_veil_mat.next_pass = null
 	return _veil_mat
 
+const INK_ATLAS_NAME: String = "InkAtlas"
+const INK_PALETTE_PATH: String = "res://data/ink_palette.json"
+const INK_PALETTE_SIZE: int = 48
+const INK_KINDS: Dictionary = {"cel": 0, "gilded": 1, "ash": 2, "void": 3, "star": 4, "eye": 5, "glow": 6}
+var _ink_mat: ShaderMaterial = null
+var _ink_bare_mat: ShaderMaterial = null
+
+# Every merged fighter surface shares one of two materials: with the ink pass, or
+# without it for a surface that has no outline weight anywhere.
+func _ink_material(inked: bool) -> ShaderMaterial:
+	var found: ShaderMaterial = _ink_mat if inked else _ink_bare_mat
+	if found != null:
+		return found
+	var colors := PackedColorArray()
+	var kinds := PackedFloat32Array()
+	colors.resize(INK_PALETTE_SIZE)
+	kinds.resize(INK_PALETTE_SIZE)
+	var parsed: Variant = CombatData.read_json_dict(INK_PALETTE_PATH)
+	var rows: Array = (parsed as Dictionary).get("materials", []) if parsed != null else []
+	if rows.is_empty() or rows.size() > INK_PALETTE_SIZE:
+		push_error("ink palette must hold 1..%d materials, got %d" % [INK_PALETTE_SIZE, rows.size()])
+	for i in range(mini(rows.size(), INK_PALETTE_SIZE)):
+		var rgb: Array = rows[i]["albedo"]
+		colors[i] = Color(rgb[0], rgb[1], rgb[2])
+		kinds[i] = float(INK_KINDS.get(rows[i]["kind"], 0))
+	var m := anime_mat.duplicate() as ShaderMaterial
+	m.set_shader_parameter("use_palette", 1.0)
+	m.set_shader_parameter("ink_palette", colors)
+	m.set_shader_parameter("ink_kind", kinds)
+	m.next_pass = anime_mat.next_pass if inked else null
+	if inked:
+		_ink_mat = m
+	else:
+		_ink_bare_mat = m
+	update_eye_shader()
+	return m
+
+func _surface_wants_ink(mesh: Mesh, surface: int) -> bool:
+	var colors: Variant = mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
+	if not (colors is PackedColorArray) or (colors as PackedColorArray).is_empty():
+		return true
+	for c in (colors as PackedColorArray):
+		if c.g > 0.02:
+			return true
+	return false
+
 func _cel_material_for(mat_name: String) -> ShaderMaterial:
 	var key := mat_name.to_lower()
 	if _cel_mat_cache.has(key):
@@ -1546,6 +1634,14 @@ func _sync_cel_materials() -> void:
 	if _veil_mat != null:
 		for p in CEL_SHARED_PARAMS:
 			_veil_mat.set_shader_parameter(p, anime_mat.get_shader_parameter(p))
+	if _ink_mat != null:
+		_ink_mat.next_pass = anime_mat.next_pass
+	for merged in [_ink_mat, _ink_bare_mat]:
+		if merged == null:
+			continue
+		merged.set_shader_parameter("rim_color", anime_mat.get_shader_parameter("rim_color"))
+		for p in CEL_SHARED_PARAMS:
+			merged.set_shader_parameter(p, anime_mat.get_shader_parameter(p))
 	# Accent copies keep their own albedo and rim colour; every other knob follows.
 	for accent in _accent_mats.values():
 		(accent as ShaderMaterial).next_pass = anime_mat.next_pass
@@ -1568,7 +1664,9 @@ func _apply_seinen_shader_to_glb(n: Node) -> void:
 				var smat := mi.mesh.surface_get_material(s_idx)
 				var mname := smat.resource_name if smat else ""
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				if "VoidFace" in mname:
+				if mname == INK_ATLAS_NAME:
+					mi.set_surface_override_material(s_idx, _ink_material(_surface_wants_ink(mi.mesh, s_idx)))
+				elif "VoidFace" in mname:
 					var vmat := StandardMaterial3D.new()
 					vmat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
 					vmat.albedo_color = Color(0.005, 0.005, 0.01)

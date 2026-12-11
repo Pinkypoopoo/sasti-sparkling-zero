@@ -56,8 +56,15 @@ Five slots, each shipped as **separate mesh objects** named
 | `Slot_Weapon_` | `Slot_Weapon_HERO` | sword / rapier / halo |
 
 Gate 3b accepts a slot if **either** suffix exists (`Slot_HeadMask_HERO` or
-`Slot_HeadMask_VEIL`). Extra suffix nodes (e.g. `Slot_HeadMask_HERO_Brim`) are
-fine — they are hidden with their parent prefix.
+`Slot_HeadMask_VEIL`).
+
+Shipped GLBs are merged to **one surface per mesh** (draw-call budget): a single
+`InkAtlas` material, with each vertex's colour given as an index in `TEXCOORD_1.x`
+into `data/ink_palette.json` (append only). Hand-made models with ordinary named
+materials still work, they just cost one draw per material.
+
+The engine shows a slot mesh only on an **exact** `Slot_<Slot>_<STYLE>` name
+match, so `..._<STYLE>_<Extra>` parts are not drawn.
 
 ## 3. Animation clips
 

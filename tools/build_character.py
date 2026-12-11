@@ -36,6 +36,26 @@ import struct
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
 
+# One material per GLB: each vertex names its colour by index (TEXCOORD_1.x) into
+# the palette the engine also reads.
+INK_MATERIAL = "InkAtlas"
+with open(os.path.join(os.path.dirname(OUT_DIR), "data", "ink_palette.json")) as _f:
+    INK_INDEX = {m["name"].lower(): i for i, m in enumerate(json.load(_f)["materials"])}
+
+
+def merged_node_name(part_name):
+    """Slot_<Slot>_<STYLE> stays; its Slot_<Slot>_<STYLE>_<Extra> parts collapse
+    into one ..._Detail node; everything else is Body.
+
+    The engine shows a slot node on an EXACT name match, so detail parts have
+    never been drawn. Keeping them separate preserves that look.
+    """
+    if not part_name.startswith("Slot_"):
+        return "Body"
+    bits = part_name.split("_")
+    base = "_".join(bits[:3])
+    return base if len(bits) == 3 else base + "_Detail"
+
 # ---------------------------------------------------------------------------
 #  Palette. Keys are matched case-insensitively against the GLB material name.
 #  (r, g, b, a) is the albedo written into the material; the cel shader reads
@@ -1727,31 +1747,18 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
     if joint_list is None:
         joint_list = JOINTS
     g = Glb()
-    materials = []
-    mat_index = {}
+    materials = [{
+        "name": INK_MATERIAL,
+        "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.85},
+        "alphaMode": "OPAQUE",
+        "doubleSided": False,
+    }]
     mesh_defs = []
     all_colors = []
+    merged = {}   # node name -> vertex streams, in first-seen order
 
     for mat_name, part in parts:
         part.finish_normals()
-        key = mat_name
-        if key not in mat_index:
-            rgb, vcol = PAL[key.lower()]
-            materials.append({
-                "name": key,
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [rgb[0], rgb[1], rgb[2], rgb[3]],
-                    "metallicFactor": 0.0,
-                    "roughnessFactor": 0.85,
-                },
-                "alphaMode": "BLEND" if rgb[3] < 1.0 else "OPAQUE",
-                "doubleSided": False,
-            })
-            mat_index[key] = len(materials) - 1
-
-        pos = [c for p in part.pos for c in p]
-        nrm = [c for n in part.nor for c in n]
-        uvs = [t[0] for t in part.uv] + [t[1] for t in part.uv]
         _rgb, rule = PAL[part.mat.lower()]
         pens = grease_pens_map.get(part.mat.lower()) if isinstance(grease_pens_map, dict) else []
         pens = pens if pens is not None else []
@@ -1759,10 +1766,15 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
             colors = npr_vertex_colors(part, part.vcol, (), exact=True)
         else:
             colors = npr_vertex_colors(part, rule, pens)
-        col = [c for color in colors for c in color]
         all_colors.extend(colors)
-        joints = []
-        weights = []
+        group = merged.setdefault(merged_node_name(part.name), {
+            "pos": [], "nor": [], "uv": [], "ink": [], "col": [], "joints": [], "weights": [], "idx": []})
+        base = len(group["pos"])
+        group["pos"] += part.pos
+        group["nor"] += part.nor
+        group["uv"] += part.uv
+        group["ink"] += [(float(INK_INDEX[mat_name.lower()]), 0.0)] * len(part.pos)
+        group["col"] += colors
         for w in part.weights:
             js = [0, 0, 0, 0]
             ws = [0.0, 0.0, 0.0, 0.0]
@@ -1770,36 +1782,39 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
                 js[i] = j
                 ws[i] = ww
             total = sum(ws) or 1.0
-            joints += js
-            weights += [w / total for w in ws]
-        idx = part.idx
+            group["joints"].append(js)
+            group["weights"].append([v / total for v in ws])
+        group["idx"] += [base + i for i in part.idx]
+
+    for node, group in merged.items():
+        count = len(group["pos"])
+        idx = group["idx"]
         use32 = max(idx) > 65535
         idx_raw = b"".join(struct.pack("<I" if use32 else "<H", i) for i in idx)
+        flat = [c for p in group["pos"] for c in p]
+        mins = [min(flat[i::3]) for i in range(3)]
+        maxs = [max(flat[i::3]) for i in range(3)]
 
-        mins = [min(pos[i::3]) for i in range(3)]
-        maxs = [max(pos[i::3]) for i in range(3)]
+        def pack(key, fmt, component, kind, bounds=None):
+            raw = b"".join(struct.pack(fmt, *v) for v in group[key])
+            if bounds is None:
+                return g.accessor(raw, component, count, kind, 34962)
+            return g.accessor(raw, component, count, kind, 34962, bounds)
+
         prim = {
             "attributes": {
-                "POSITION": g.accessor(b"".join(struct.pack("<3f", *p) for p in part.pos),
-                                       FLOAT, len(part.pos), "VEC3", 34962, (mins, maxs)),
-                "NORMAL": g.accessor(b"".join(struct.pack("<3f", *n) for n in part.nor),
-                                     FLOAT, len(part.nor), "VEC3", 34962),
-                "TEXCOORD_0": g.accessor(b"".join(struct.pack("<2f", *t) for t in part.uv),
-                                         FLOAT, len(part.uv), "VEC2", 34962),
-                "COLOR_0": g.accessor(b"".join(struct.pack("<4f", *c) for c in
-                                               [col[i:i + 4] for i in range(0, len(col), 4)]),
-                                      FLOAT, len(part.pos), "VEC4", 34962),
-                "JOINTS_0": g.accessor(b"".join(struct.pack("<4H", *j) for j in
-                                                [joints[i:i + 4] for i in range(0, len(joints), 4)]),
-                                       USHORT, len(part.pos), "VEC4", 34962),
-                "WEIGHTS_0": g.accessor(b"".join(struct.pack("<4f", *w) for w in
-                                                 [weights[i:i + 4] for i in range(0, len(weights), 4)]),
-                                        FLOAT, len(part.pos), "VEC4", 34962),
+                "POSITION": pack("pos", "<3f", FLOAT, "VEC3", (mins, maxs)),
+                "NORMAL": pack("nor", "<3f", FLOAT, "VEC3"),
+                "TEXCOORD_0": pack("uv", "<2f", FLOAT, "VEC2"),
+                "TEXCOORD_1": pack("ink", "<2f", FLOAT, "VEC2"),
+                "COLOR_0": pack("col", "<4f", FLOAT, "VEC4"),
+                "JOINTS_0": pack("joints", "<4H", USHORT, "VEC4"),
+                "WEIGHTS_0": pack("weights", "<4f", FLOAT, "VEC4"),
             },
             "indices": g.accessor(idx_raw, UINT if use32 else USHORT, len(idx), "SCALAR", 34963),
-            "material": mat_index[key],
+            "material": 0,
         }
-        mesh_defs.append({"name": part.name, "primitives": [prim]})
+        mesh_defs.append({"name": node, "primitives": [prim]})
 
     # --- V8 Art Pipeline: embed mesh metadata for Godot contract test ---
     total_tris = sum(len(p.idx) // 3 for _m, p in parts)
@@ -1812,7 +1827,7 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
                 nonuniform = True
                 break
 
-    # Node graph: skeleton root with joints, then one mesh node per part.
+    # Node graph: skeleton root with joints, then one mesh node per merged group.
     # JOINTS holds WORLD positions; glTF node translation is relative to parent.
     world = {name: pos for name, _p, pos in joint_list}
     nodes = []
@@ -1841,9 +1856,9 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
     }]
 
     mesh_nodes = []
-    for part_i, part in enumerate(parts):
+    for mesh_i, mesh_def in enumerate(mesh_defs):
         mesh_nodes.append(len(nodes))
-        nodes.append({"name": part[1].name, "mesh": part_i, "skin": skin_idx})
+        nodes.append({"name": mesh_def["name"], "mesh": mesh_i, "skin": skin_idx})
 
     root_children = [joint_node["Root"]] + mesh_nodes
     nodes.append({"name": style.title() + "Rig", "children": root_children})
