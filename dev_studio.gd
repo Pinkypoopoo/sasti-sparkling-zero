@@ -98,6 +98,7 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	panel_hz_cached = _screen_max_hz()
 	_build_ui()
+	_build_live_tuner()
 	_apply_display_mode()
 	fp_mod = FlameP5PvPScript.new()
 	fp_mod.name = "FlameP5PvPModule"
@@ -158,12 +159,16 @@ func _input(event: InputEvent) -> void:
 		var _de := event as InputEventScreenDrag
 		if _atk_touch_active:
 			_atk_touch_positions.append(_de.position)
+			if combat and _atk_touch_start.distance_to(_de.position) >= 24.0:
+				combat.atk_hold_active = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		# Tab belongs to Lock-On, so the Dev Studio lives on F1.
 		if event.keycode == KEY_F1:
 			_toggle_dev_panel()
 		elif event.keycode == KEY_H and not (get_viewport().gui_get_focus_owner() is LineEdit):
 			toggle_trailer_hud()
+		elif event.keycode == KEY_T and not (get_viewport().gui_get_focus_owner() is LineEdit):
+			toggle_live_tuner()
 		elif event.keycode == KEY_ESCAPE:
 			if dev_panel.visible:
 				_toggle_dev_panel()
@@ -179,7 +184,8 @@ func _sync_pc_mouse_capture(menu_open: bool) -> void:
 	if not player.is_desktop_pc():
 		return
 	var modal: Control = (fp_mod.get("pvp_modal") as Control) if fp_mod else null
-	var want: bool = not menu_open and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active() and not combat.build_mode_active and not (modal != null and modal.visible)
+	var tuning_live: bool = tuner_panel != null and tuner_panel.visible
+	var want: bool = not menu_open and not tuning_live and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active() and not combat.build_mode_active and not (modal != null and modal.visible)
 	if want == _pc_capture_wanted:
 		return
 	_pc_capture_wanted = want
@@ -214,6 +220,9 @@ func _toggle_dev_panel() -> void:
 		dev_backdrop.visible = dev_panel.visible
 	if dev_panel.visible:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		if _tuner_dirty:
+			_tuner_dirty = false
+			_rebuild_combat_feel()
 		_apply_mobile_widgets(tab_container)
 		_sync_tab_pills(tab_container.current_tab)
 	else:
@@ -493,10 +502,28 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(info)
 
+	# Four collapsible categories, one open at a time, so a phone never faces
+	# eighty rows in one column.
+	var sections: Array[VBoxContainer] = []
+	tuning_section_headers.clear()
+	tuning_section_bodies.clear()
+	for i in range(TUNING_SECTION_NAMES.size()):
+		var header := Button.new()
+		header.focus_mode = Control.FOCUS_NONE
+		header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		header.pressed.connect(toggle_tuning_section.bind(i))
+		vb.add_child(header)
+		var body := VBoxContainer.new()
+		body.name = "TuningSection%d" % i
+		vb.add_child(body)
+		tuning_section_headers.append(header)
+		tuning_section_bodies.append(body)
+		sections.append(body)
+
 	for k in ds.TUNING_SPEC.keys():
 		var spec: Array = ds.TUNING_SPEC[k]
 		var row := HBoxContainer.new()
-		vb.add_child(row)
+		sections[tuning_section_of(str(k))].add_child(row)
 		var l := Label.new()
 		l.text = str(spec[3])
 		l.custom_minimum_size = Vector2(200, 0)
@@ -541,7 +568,7 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 		chk.button_pressed = ds.tuning_bool(str(bk))
 		var bkey: String = str(bk)
 		chk.toggled.connect(func(on: bool): ds.tuning[bkey] = on)
-		vb.add_child(chk)
+		sections[tuning_section_of(bkey)].add_child(chk)
 
 	var b_reset := Button.new()
 	b_reset.text = " [ RESET ALL COMBAT FEEL ] "
@@ -553,8 +580,210 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	b_save.pressed.connect(_save_loadout)
 	vb.add_child(b_save)
 
+	_sync_tuning_sections()
 	# The auto-generated rows inherit the chunky mobile theme from the panel.
 	_apply_mobile_widgets(vb)
+
+const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHADERS & ANIME LOOK", "AUDIO & PERF"]
+# Key prefixes per section; anything unlisted is Movement & Combat, so a new
+# knob in combat_data.gd always shows up somewhere.
+const TUNING_SECTION_PREFIXES: Dictionary = {
+	0: ["camera_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
+	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "seinen_"],
+	3: ["sfx_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
+}
+var tuning_section_headers: Array[Button] = []
+var tuning_section_bodies: Array[VBoxContainer] = []
+var tuning_open_section: int = 0
+
+func tuning_section_of(key: String) -> int:
+	for idx in TUNING_SECTION_PREFIXES.keys():
+		for prefix in TUNING_SECTION_PREFIXES[idx]:
+			if key.begins_with(str(prefix)):
+				return int(idx)
+	return 1
+
+# Opening one section closes the rest; tapping the open one closes it.
+func toggle_tuning_section(idx: int) -> void:
+	tuning_open_section = -1 if tuning_open_section == idx else idx
+	_sync_tuning_sections()
+
+func _sync_tuning_sections() -> void:
+	for i in range(tuning_section_bodies.size()):
+		var open: bool = i == tuning_open_section
+		tuning_section_bodies[i].visible = open
+		tuning_section_headers[i].text = (" [-]  " if open else " [+]  ") + TUNING_SECTION_NAMES[i]
+
+# =============================================================================
+#  Live "Play & Tweak" rail
+#  Eight sliders and three buttons on the right edge while the duel keeps
+#  running. Only its own rows swallow input.
+# =============================================================================
+const TUNER_ROWS: Array = [
+	["move_run_speed", "RUN SPEED"], ["hitstop_scale", "HITSTOP"], ["anime_step_fps", "ANIME FPS"],
+	["dent_heavy_depth", "DENT DEPTH"], ["cel_shadow_cut", "CEL CUT"], ["ink_outline_width", "INK LINE"],
+	["test_time_scale", "TIME"], ["camera_mode", "CAMERA"],
+]
+const TUNER_WIDTH: float = 268.0
+const TUNER_ROW_H: float = 23.0
+const TUNER_TOP: float = 62.0
+var tuner_pill: Button = null
+var tuner_panel: PanelContainer = null
+var tuner_sliders: Dictionary = {}
+var tuner_values: Dictionary = {}
+var tuner_rival_button: Button = null
+var tuner_open: bool = false
+var _tuner_dirty: bool = false
+
+func _build_live_tuner() -> void:
+	tuner_pill = _tuner_button("[ TUNE ]", toggle_live_tuner)
+	tuner_pill.name = "TunerPill"
+	add_child(tuner_pill)
+
+	tuner_panel = PanelContainer.new()
+	tuner_panel.name = "LiveTuner"
+	tuner_panel.visible = false
+	tuner_panel.add_theme_stylebox_override("panel", _flat_box(Color(0.03, 0.02, 0.04, 0.72), Color(0.72, 0.58, 0.26, 0.9), 4))
+	add_child(tuner_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	tuner_panel.add_child(col)
+	for entry in TUNER_ROWS:
+		var key: String = entry[0]
+		var spec: Array = CombatData.TUNING_SPEC[key]
+		var row := HBoxContainer.new()
+		row.custom_minimum_size = Vector2(0.0, TUNER_ROW_H)
+		col.add_child(row)
+		var title := Label.new()
+		title.text = str(entry[1])
+		title.custom_minimum_size = Vector2(86.0, 0.0)
+		title.add_theme_font_size_override("font_size", 12)
+		title.add_theme_color_override("font_color", Color(0.93, 0.89, 0.80))
+		row.add_child(title)
+		var slider := HSlider.new()
+		slider.min_value = float(spec[0])
+		slider.max_value = float(spec[1])
+		slider.step = float(spec[2])
+		slider.focus_mode = Control.FOCUS_NONE
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row.add_child(slider)
+		var value := Label.new()
+		value.custom_minimum_size = Vector2(46.0, 0.0)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.add_theme_font_size_override("font_size", 12)
+		value.add_theme_color_override("font_color", Color(1.0, 0.82, 0.36))
+		row.add_child(value)
+		slider.value_changed.connect(_on_tuner_value.bind(key))
+		tuner_sliders[key] = slider
+		tuner_values[key] = value
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 4)
+	col.add_child(actions)
+	var reset := _tuner_button("RESET DUEL", _on_retry_pressed)
+	tuner_rival_button = _tuner_button("RIVAL: DUEL", toggle_rival_idle)
+	var save := _tuner_button("SAVE", _save_loadout)
+	for b in [reset, tuner_rival_button, save]:
+		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(b)
+
+func _tuner_button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0.0, 28.0)
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", Color(1.0, 0.86, 0.48))
+	b.add_theme_stylebox_override("normal", _flat_box(Color(0.05, 0.03, 0.06, 0.78), Color(0.72, 0.58, 0.26, 0.9), 4))
+	b.pressed.connect(action)
+	return b
+
+func _on_tuner_value(v: float, key: String) -> void:
+	if not (player and player.data_store):
+		return
+	player.data_store.tuning[key] = v
+	_tuner_dirty = true
+	_refresh_tuner_value(key, v)
+
+func _refresh_tuner_value(key: String, v: float) -> void:
+	var text: String = "%.2f" % v
+	if key == "camera_mode":
+		text = ["TPP", "FPP", "HYB"][clampi(int(round(v)), 0, 2)]
+	elif key == "anime_step_fps":
+		text = "SMOOTH" if v <= 0.0 else str(int(v))
+	elif key == "ink_outline_width" or key == "dent_heavy_depth":
+		text = "%.3f" % v
+	(tuner_values[key] as Label).text = text
+
+func _pull_tuner_values() -> void:
+	if not (player and player.data_store):
+		return
+	for key in tuner_sliders.keys():
+		var v: float = player.data_store.tuning_get(str(key))
+		(tuner_sliders[key] as HSlider).set_value_no_signal(v)
+		_refresh_tuner_value(str(key), v)
+
+func toggle_live_tuner() -> void:
+	tuner_open = not tuner_open
+	if tuner_open:
+		_pull_tuner_values()
+	_sync_live_tuner()
+
+# IDLE parks the rival as a sandbag so a number can be judged without pressure.
+func toggle_rival_idle() -> void:
+	if combat == null:
+		return
+	var idle: bool = combat.ai_mode != GestureCombat.AIMode.STATIC_BAG
+	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG if idle else GestureCombat.AIMode.ADAPTIVE_RIVAL
+	if idle:
+		for t in combat.target_stats.keys():
+			var s: Dictionary = combat.target_stats[t]
+			if int(s["ai_state"]) != GestureCombat.AIState.DEAD:
+				s["ai_state"] = GestureCombat.AIState.IDLE
+				s["combo_left"] = 0
+	tuner_rival_button.text = "RIVAL: IDLE" if idle else "RIVAL: DUEL"
+
+# Display cutout insets (right, top) in viewport units.
+static func safe_insets(safe: Rect2i, screen: Vector2i, view: Vector2) -> Vector2:
+	if screen.x <= 0 or screen.y <= 0 or safe.size.x <= 0:
+		return Vector2.ZERO
+	var right: float = maxf(0.0, float(screen.x - safe.end.x)) * view.x / float(screen.x)
+	var top: float = maxf(0.0, float(safe.position.y)) * view.y / float(screen.y)
+	return Vector2(right, top)
+
+func _sync_live_tuner() -> void:
+	if tuner_pill == null or combat == null:
+		return
+	var paused: bool = (get_tree() and get_tree().paused) or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+	var shown: bool = hud_chrome_visible() and not paused and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active()
+	tuner_pill.visible = shown
+	tuner_panel.visible = shown and tuner_open
+	combat.tuner_exclusion_rects.clear()
+	if not shown:
+		return
+	var view: Vector2 = get_viewport_rect().size
+	var inset := Vector2.ZERO
+	# Desktop "safe area" is the taskbar-free screen, not a cutout.
+	if OS.has_feature("mobile"):
+		inset = safe_insets(DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), view)
+	tuner_pill.size = Vector2(84.0, 30.0)
+	tuner_pill.position = Vector2(view.x - tuner_pill.size.x - 10.0 - inset.x, TUNER_TOP + inset.y)
+	combat.tuner_exclusion_rects.append(tuner_pill.get_rect())
+	if tuner_panel.visible:
+		tuner_panel.size = Vector2(TUNER_WIDTH, tuner_panel.get_combined_minimum_size().y)
+		tuner_panel.position = Vector2(view.x - TUNER_WIDTH - 10.0 - inset.x, tuner_pill.position.y + tuner_pill.size.y + 4.0)
+		combat.tuner_exclusion_rects.append(tuner_panel.get_rect())
+
+# One frame of black-and-white ink when the invited Heavy lands. Plain canvas
+# fills, no shader and no screen read.
+var _aura_flash_clear: bool = false
+
+func _draw_aura_ink_flash() -> void:
+	var view: Vector2 = get_viewport_rect().size
+	draw_rect(Rect2(Vector2.ZERO, view), Color(0.94, 0.94, 0.94, 0.9))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(0.0, view.y * 0.72), Vector2(view.x, view.y * 0.16),
+		Vector2(view.x, view.y * 0.30), Vector2(0.0, view.y * 0.80)]), Color(0.02, 0.02, 0.02))
 
 func _reset_combat_feel() -> void:
 	if not player or not player.data_store or not combat_feel_vb: return
@@ -975,6 +1204,8 @@ func _refresh_region_landmarks() -> void:
 	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
 		return
 	story_mgr.call("build_region_landmarks", region_idx)
+	if story_mgr.has_method("ensure_twin_moons"):
+		story_mgr.call("ensure_twin_moons", get_parent())
 	_apply_region_lut(region_idx)
 	# V10: give the floating monoliths real Jolt collisions so they are
 	# jumpable/wall-kickable and Superdash Pierce has something solid to shatter.
@@ -1689,6 +1920,13 @@ func _process(delta: float) -> void:
 			_show_toast("")
 	_sync_result_overlay()
 	if not player or not combat: return
+	_sync_live_tuner()
+	if combat.aura_flash_frames > 0:
+		_aura_flash_clear = true
+		queue_redraw()
+	elif _aura_flash_clear:
+		_aura_flash_clear = false
+		queue_redraw()
 	var menu_open: bool = fp_mod != null and bool(fp_mod.get("p5_pause_active"))
 	if btn_menu:
 		btn_menu.visible = not menu_open
@@ -2527,6 +2765,10 @@ func _draw_trailer_overlay() -> void:
 func _draw() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
+	if combat.aura_flash_frames > 0:
+		combat.aura_flash_frames -= 1
+		_draw_aura_ink_flash()
+		return
 	if not hud_chrome_visible():
 		_draw_trailer_overlay()
 		return
@@ -3515,6 +3757,8 @@ func _draw_minimap(_snap: Dictionary) -> void:
 func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 	if not player:
 		return
+	if combat and combat.is_point_in_tuner(pos):
+		return
 	if _gate_near and _mobile_gate_prompt_rect().has_point(pos):
 		if player.has_method("confirm_shortcut_gate_travel"):
 			player.call("confirm_shortcut_gate_travel")
@@ -3576,6 +3820,8 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 		_atk_touch_start = pos
 		_atk_touch_start_ms = Time.get_ticks_msec()
 		_atk_touch_positions = [pos]
+		if combat:
+			combat.begin_atk_hold()
 		return
 
 func _handle_mobile_touch_released(pos: Vector2) -> void:
@@ -3593,6 +3839,10 @@ func _handle_mobile_touch_released(pos: Vector2) -> void:
 	if not _atk_touch_active:
 		return
 	_atk_touch_active = false
+	# A hold that became the Aura Flex has already spent this press.
+	if combat and combat.end_atk_hold():
+		_atk_touch_positions.clear()
+		return
 	_atk_touch_positions.append(pos)
 	var duration := Time.get_ticks_msec() - _atk_touch_start_ms
 	var dist := _atk_touch_start.distance_to(pos)

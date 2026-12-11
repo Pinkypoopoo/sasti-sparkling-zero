@@ -129,7 +129,7 @@ func _run() -> void:
 
 	# --- 8. Generated Combat Feel tab + menu layout ------------------------
 	check(int(studio.tab_container.get_tab_count()) == 8, "Dev Studio has 8 tabs (Combat Feel added)")
-	check(studio.combat_feel_vb != null and studio.combat_feel_vb.get_child_count() >= 12, "Combat Feel tab generated its rows")
+	check(studio.combat_feel_vb != null and studio.combat_feel_vb.find_children("*", "HSlider", true, false).size() >= 12, "Combat Feel tab generated its rows")
 	var rows: int = int(studio._p5_row_count())
 	check(rows == 20, "in-game menu has 20 rows")
 	var vp: Vector2 = studio.get_viewport_rect().size
@@ -468,14 +468,13 @@ func _run() -> void:
 
 	var t6_sliders_ok := true
 	var t6_slider_count := 0
-	for row in studio.combat_feel_vb.get_children():
-		for c in row.get_children():
-			if c is HSlider:
-				t6_slider_count += 1
-				if (c as HSlider).custom_minimum_size.y < 44.0:
-					t6_sliders_ok = false
-			elif c is CheckBox and (c as CheckBox).custom_minimum_size.y < 44.0:
-				t6_sliders_ok = false
+	for c in studio.combat_feel_vb.find_children("*", "HSlider", true, false):
+		t6_slider_count += 1
+		if (c as HSlider).custom_minimum_size.y < 44.0:
+			t6_sliders_ok = false
+	for c in studio.combat_feel_vb.find_children("*", "CheckBox", true, false):
+		if (c as CheckBox).custom_minimum_size.y < 44.0:
+			t6_sliders_ok = false
 	check(t6_slider_count > 0 and t6_sliders_ok, "auto-generated tab-8 sliders are thumb-sized (>= 44 px)")
 
 	check(studio.process_mode == Node.PROCESS_MODE_ALWAYS, "the Dev Studio keeps ticking while the tree is paused")
@@ -3290,6 +3289,223 @@ func _run_block_4() -> void:
 	player.data_store.reset_tuning()
 	studio._apply_region_lut(0)
 	combat.reset_duel()
+	_run_block_6()
+
+# --- Block 6: spin fixes, anime stepping, live tuner, Aura Flex -------------
+func _t46_drag(index: int, relative: Vector2, device: int) -> void:
+	var ev := InputEventScreenDrag.new()
+	ev.index = index
+	ev.relative = relative
+	ev.device = device
+	player._unhandled_input(ev)
+
+func _t46_stagger() -> Dictionary:
+	var rival: Node3D = _t40_stage_duel()
+	var s: Dictionary = combat.target_stats[rival]
+	combat._tick_aura(0.0)
+	s["ai_state"] = combat.AIState.STAGGERED
+	s["state_timer"] = 5.0
+	s["stagger_immunity"] = 0.0
+	player.mana = 40.0
+	return s
+
+func _run_block_6() -> void:
+	var dt: float = 1.0 / 60.0
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+	player.p5_camera_override = false
+	studio.dev_panel.visible = false
+	_t40_stage_duel()
+
+	# 46a. Shortest-arc yaw and the -Z facing sign.
+	check(is_zero_approx(PlayerController.facing_yaw(Vector3.FORWARD, 1.0)), "46a. facing -Z is yaw 0")
+	check(is_equal_approx(PlayerController.facing_yaw(Vector3.RIGHT, 0.0), -PI / 2.0), "46a. facing +X is yaw -90")
+	check(is_equal_approx(PlayerController.facing_yaw(Vector3.LEFT, 0.0), PI / 2.0), "46a. facing -X is yaw +90")
+	check(is_equal_approx(PlayerController.facing_yaw(Vector3.UP, 1.25), 1.25), "46a. a vertical direction keeps the old yaw")
+	var from_yaw: float = deg_to_rad(179.0)
+	var stepped_yaw: float = PlayerController.camera_yaw_step(from_yaw, deg_to_rad(-179.0), 0.4)
+	var moved: float = rad_to_deg(angle_difference(from_yaw, stepped_yaw))
+	check(moved > 0.0 and moved < 2.0, "46a. 179 -> -179 steps 2 degrees forward, not 358 back")
+	check(absf(angle_difference(0.0, PlayerController.camera_yaw_step(0.0, PI, 1.0))) <= PlayerController.CAM_MAX_YAW_STEP + 0.001, "46a. even a half turn is capped per frame")
+	player.is_locked_on = false
+	player.cam_rot_y = 150.0
+	player.camera_pivot.rotation.y = deg_to_rad(150.0)
+	var worst: float = 0.0
+	for i in range(60):
+		var before: float = player.camera_pivot.rotation.y
+		player.cam_rot_y += 1.0
+		player._process(dt)
+		worst = maxf(worst, absf(rad_to_deg(angle_difference(before, player.camera_pivot.rotation.y))))
+	check(worst < 3.0, "46a. sweeping the camera over the seam never snaps (worst %.2f deg)" % worst)
+	check(player.cam_rot_y >= -180.0 and player.cam_rot_y < 180.0, "46a. camera yaw stays wrapped")
+	var rival: Node3D = combat.primary_rival()
+	player.is_locked_on = true
+	player.lock_target = rival
+	player.global_position = rival.global_position + Vector3(0.05, 3.0, 0.05)
+	player.cam_rot_y = 33.0
+	player._process(dt)
+	check(is_equal_approx(player.cam_rot_y, 33.0), "46a. hovering over the rival holds yaw instead of whirling")
+	player.is_locked_on = false
+	player.global_position = rival.global_position + Vector3(0.0, 0.0, -3.0)
+	player.snap_view_to(rival.global_position)
+	check(absf(absf(player.cam_rot_y) - 180.0) < 0.5 and is_equal_approx(player.visual_root.rotation.y, deg_to_rad(player.cam_rot_y)), "46a. teleport-behind faces the rival, camera and body together")
+
+	# 46a. Emulated pointers never steer; real fingers do.
+	player.right_look_touch_id = 7
+	player.cam_rot_y = 0.0
+	_t46_drag(7, Vector2(120.0, 0.0), InputEvent.DEVICE_ID_EMULATION)
+	check(is_zero_approx(player.cam_rot_y), "46a. an emulated drag does not move the camera")
+	_t46_drag(3, Vector2(120.0, 0.0), 0)
+	check(is_zero_approx(player.cam_rot_y), "46a. a drag from another finger does not move the camera")
+	_t46_drag(7, Vector2(20.0, 0.0), 0)
+	check(player.cam_rot_y < 0.0, "46a. the owning finger does")
+	var lift := InputEventScreenTouch.new()
+	lift.index = 7
+	lift.canceled = true
+	player._unhandled_input(lift)
+	check(player.right_look_touch_id == -1, "46a. a canceled release frees the look pointer")
+
+	# 46a. Yaw and bank live on separate nodes; pillar colliders are unscaled.
+	check(player.tilt_pivot.get_parent() == player.visual_root and player.custom_model_root.get_parent() == player.tilt_pivot, "46a. the model hangs under VisualRoot/TiltPivot")
+	studio.travel_to_region(0)
+	var bodies: int = 0
+	var bodies_ok: bool = true
+	for mi in studio.story_mgr.landmark_root.get_children():
+		var body := mi.get_node_or_null("PillarBody") as StaticBody3D
+		if body == null:
+			continue
+		bodies += 1
+		if not body.global_transform.basis.get_scale().is_equal_approx(Vector3.ONE) or body.global_position.distance_to((mi as Node3D).global_position) > 0.05:
+			bodies_ok = false
+	check(bodies > 0 and bodies_ok, "46a. %d pillar bodies sit on their monoliths at scale 1" % bodies)
+	var moons: Node3D = studio.story_mgr.moon_pivot
+	check(moons != null and moons.has_node("Shukla") and moons.has_node("Krishna") and moons.get_child_count() == 2, "46a. twin moons are two meshes")
+
+	# 46b. 12-FPS stepping with an immediate snap on a new clip.
+	var ap: AnimationPlayer = player.active_anim_player
+	ap.play("idle")
+	ap.seek(0.0, true)
+	ap.set_meta("step_clip", "")
+	player._step_anime_pose(ap, dt)
+	for i in range(4):
+		player._step_anime_pose(ap, dt)
+	check(player.get_anim_step_mode_active() and is_zero_approx(ap.current_animation_position), "46b. the pose holds for 4 physics ticks at 12 FPS")
+	player._step_anime_pose(ap, dt)
+	check(is_equal_approx(ap.current_animation_position, 1.0 / 12.0), "46b. ... then advances exactly one 1/12 s step")
+	ap.play("run_stride")
+	player._step_anime_pose(ap, dt)
+	check(str(ap.get_meta("step_clip")) == "run_stride" and is_zero_approx(float(ap.get_meta("step_accum"))), "46b. a clip change snaps at once")
+	player.data_store.tuning["anime_step_fps"] = 0.0
+	player._step_anime_pose(ap, dt)
+	check(not player.get_anim_step_mode_active(), "46b. anime_step_fps 0 is smooth playback")
+	player.data_store.tuning["anime_step_fps"] = 12.0
+
+	# 46c. Live tuner: updates tuning, shields input, saves atomically.
+	studio.toggle_live_tuner()
+	check(studio.tuner_panel.visible and studio.tuner_sliders.size() == 8, "46c. the rail opens with 8 live controls")
+	(studio.tuner_sliders["move_run_speed"] as HSlider).value = 21.5
+	(studio.tuner_sliders["camera_mode"] as HSlider).value = 2.0
+	check(is_equal_approx(player.data_store.tuning_get("move_run_speed"), 21.5) and player.camera_mode_index() == 2, "46c. sliders write straight into live tuning")
+	(studio.tuner_sliders["camera_mode"] as HSlider).value = 0.0
+	(studio.tuner_sliders["cel_shadow_cut"] as HSlider).value = 0.55
+	player._sync_live_look()
+	check(is_equal_approx(float(player.anime_mat.get_shader_parameter("cel_cut")), 0.55), "46c. cel_shadow_cut reaches the shader")
+	(studio.tuner_sliders["test_time_scale"] as HSlider).value = 0.5
+	combat._tick_time_scale(16.0)
+	check(is_equal_approx(Engine.time_scale, 0.5), "46c. test_time_scale goes through the time arbiter")
+	(studio.tuner_sliders["test_time_scale"] as HSlider).value = 1.0
+	combat._tick_time_scale(16.0)
+	check(is_equal_approx(Engine.time_scale, 1.0), "46c. ... and returns to 1.0")
+	var rail_mid: Vector2 = studio.tuner_panel.get_rect().get_center()
+	combat.right_touch_id = -1
+	_t40_touch(46, rail_mid, true)
+	check(combat.is_point_in_tuner(rail_mid) and combat.right_touch_id == -1 and combat.left_weave_touch_id == -1, "46c. a touch on the rail never reaches the orbs")
+	_t40_touch(46, rail_mid, false)
+	check(not combat.is_point_in_tuner(Vector2(40.0, 400.0)) and not get_root().get_tree().paused, "46c. the rest of the screen stays live and unpaused")
+	studio.toggle_rival_idle()
+	check(combat.ai_mode == GestureCombat.AIMode.ADAPTIVE_RIVAL and studio.tuner_rival_button.text == "RIVAL: DUEL", "46c. RIVAL button wakes the duel")
+	studio.toggle_rival_idle()
+	check(combat.ai_mode == GestureCombat.AIMode.STATIC_BAG and studio.tuner_rival_button.text == "RIVAL: IDLE", "46c. ... and parks it again")
+	check(player.data_store.save_to_disk(player, combat), "46c. SAVE reports success")
+	player.data_store.tuning["move_run_speed"] = 23.0
+	check(player.data_store.save_to_disk(player, combat), "46c. ... twice")
+	var saved: Dictionary = CombatData.read_profile()
+	var backup: Dictionary = CombatData.read_json_dict(CombatData.SAVE_PATH + ".bak")
+	check(is_equal_approx(float(saved["tuning"]["move_run_speed"]), 23.0) and is_equal_approx(float(backup["tuning"]["move_run_speed"]), 21.5), "46c. new value on disk, previous one in .bak")
+	check(not FileAccess.file_exists(CombatData.SAVE_PATH + ".tmp"), "46c. no .tmp left behind")
+	player.data_store.tuning["trailer_minimal_hud"] = true
+	studio._sync_live_tuner()
+	check(not studio.tuner_panel.visible and not studio.tuner_pill.visible, "46c. trailer mode hides the rail")
+	player.data_store.tuning["trailer_minimal_hud"] = false
+	studio.toggle_live_tuner()
+	var open_count: int = 0
+	studio.toggle_tuning_section(2)
+	for body in studio.tuning_section_bodies:
+		if body.visible:
+			open_count += 1
+	check(studio.tuning_section_bodies.size() == 4 and open_count == 1 and studio.tuning_section_bodies[2].visible, "46c. Tab 8 shows one accordion at a time")
+	studio.toggle_tuning_section(0)
+	check(studio.safe_insets(Rect2i(0, 60, 2300, 1020), Vector2i(2400, 1080), Vector2(1600, 720)).is_equal_approx(Vector2(1600.0 / 24.0, 40.0)), "46c. cutout insets scale into viewport units")
+	player.data_store.reset_tuning()
+	player.data_store.tuning["auto_quality"] = false
+
+	# 46d. The Executioner's Invitation.
+	var s: Dictionary = _t46_stagger()
+	s["ai_state"] = combat.AIState.IDLE
+	check(not combat.trigger_aura_flex(), "46d. refused unless the rival is staggered")
+	s = _t46_stagger()
+	check(combat.trigger_aura_flex() and is_equal_approx(player.mana, 60.0) and combat.aura_heavy_ready, "46d. +20 mana and the Heavy is armed")
+	check(player.aura_pose_active and player.dash_vfx.aura_callout.visible, "46d. pose and callout play")
+	check(not combat.trigger_aura_flex() and is_equal_approx(player.mana, 60.0), "46d. once per stagger")
+	combat.set_pc_guard(true)
+	check(not player.aura_pose_active and player.state == PlayerController.MoveState.GUARD, "46d. parry cancels it instantly")
+	combat.set_pc_guard(false)
+	s = _t46_stagger()
+	combat.trigger_aura_flex()
+	player.dash_cd_timer = 0.0
+	player.trigger_dash(Vector3.RIGHT)
+	check(not player.aura_pose_active and player.state == PlayerController.MoveState.DASH, "46d. dodge cancels it instantly")
+	s = _t46_stagger()
+	combat.trigger_aura_flex()
+	player.apply_hitstun(0.3, Vector3.ZERO)
+	check(not player.aura_pose_active and combat.aura_flex_timer <= 0.0, "46d. getting hit cancels it")
+
+	s = _t46_stagger()
+	var taps: int = combat.habit_tap_count
+	_t42_key(combat, KEY_J, true)
+	combat._tick_aura(0.3)
+	check(combat.aura_flex_timer <= 0.0, "46d. 0.3 s of J is not yet a flex")
+	combat._tick_aura(0.16)
+	check(combat.aura_flex_timer > 0.0, "46d. 0.45 s of J is")
+	_t42_key(combat, KEY_J, false)
+	check(combat.habit_tap_count == taps, "46d. ... and its release does not also attack")
+	s = _t46_stagger()
+	_t42_key(combat, KEY_J, true)
+	combat._tick_aura(0.1)
+	_t42_key(combat, KEY_J, false)
+	check(combat.habit_tap_count == taps + 1, "46d. a short J on a staggered rival still attacks")
+	s = _t46_stagger()
+	combat._update_dot_positions()
+	_t40_touch(47, combat.right_dot_pos, true)
+	combat._tick_aura(0.46)
+	check(combat.aura_flex_timer > 0.0, "46d. holding the ATK orb still also flexes")
+	_t40_touch(47, combat.right_dot_pos, false)
+	s = _t46_stagger()
+	_t42_key(combat, KEY_U, true)
+	check(combat.aura_flex_timer > 0.0, "46d. U flexes")
+
+	var base_posture: float = float(player.data_store.move_slots["Slot_2_Down"]["posture"])
+	s["posture"] = 0.0
+	player.state = PlayerController.MoveState.GROUND
+	combat.flow_chain_timer = 0.0
+	combat.feint_bonus_pending = false
+	combat.trigger_heavy_attack()
+	check(is_equal_approx(float(s["posture"]), base_posture * 1.35), "46d. the invited Heavy deals +35%% posture (%.2f)" % float(s["posture"]))
+	check(not combat.aura_heavy_ready and combat.aura_flash_frames == 1, "46d. ... spends the buff and flashes one ink frame")
+
+	player.data_store.reset_tuning()
+	combat.reset_duel()
+	player.data_store.save_to_disk(player, combat)
 
 # --- Block 5: trailer mode paints no HUD. Spans frames so _draw() really runs. ---
 const T45_LAYERS: Array[String] = ["health_bars", "nameplates", "gate_prompt", "minimap", "touch_controls"]

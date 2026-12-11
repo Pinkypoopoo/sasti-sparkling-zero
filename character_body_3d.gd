@@ -136,7 +136,6 @@ var slash_anim_lock: float = 0.0
 var anim_step_accum: float = 0.0
 var stepped_time: float = 0.0
 # 12-FPS stepped anime pose accumulator (Tab 8 "anim_stepped_12fps").
-var _anim_step_accum: float = 0.0
 
 var left_touch_id: int = -1
 var right_look_touch_id: int = -1
@@ -192,6 +191,9 @@ var anime_mat: ShaderMaterial = null
 var outline_mat: ShaderMaterial = null
 var weapon_pivot: Node3D = null
 var offhand_halo: MeshInstance3D = null
+# Yaw lives on VisualRoot and nothing else; every bank/tumble rolls this child,
+# so the two never combine into one Euler triple and spin the body.
+var tilt_pivot: Node3D = null
 var custom_model_root: Node3D = null
 var active_anim_player: AnimationPlayer = null
 var active_skeleton: Skeleton3D = null
@@ -264,6 +266,10 @@ var superdash_pierce_timer: float = 0.0
 # Look pitch is -12 deg (up) to +42 deg (down). cam_rot_x is the pivot rotation,
 # where negative looks down, so the stored clamp is the mirror of that range.
 const CAMERA_PITCH_UP_MAX: float = 12.0
+# 40 degrees: the most the lens may swing in one rendered frame.
+const CAM_MAX_YAW_STEP: float = 0.698
+# Under 0.6 m of flat distance the lock-on bearing is noise.
+const LOCK_YAW_MIN_DIST_SQ: float = 0.36
 const CAMERA_PITCH_DOWN_MAX: float = 42.0
 var camera_pitch_min: float = -CAMERA_PITCH_DOWN_MAX
 var camera_pitch_max: float = CAMERA_PITCH_UP_MAX
@@ -299,6 +305,9 @@ func _ready() -> void:
 	# Never tilt the capsule. Wall-running rolls VisualRoot and the camera only;
 	# a tilted up_direction would make move_and_slide() slide down the wall.
 	up_direction = Vector3.UP
+	_setup_tilt_pivot()
+	# The arm must never collide with its own capsule, or the lens pops inward.
+	spring_arm.add_excluded_object(get_rid())
 	DirAccess.make_dir_recursive_absolute("user://models")
 	DirAccess.make_dir_recursive_absolute("user://vfx")
 	DirAccess.make_dir_recursive_absolute("user://assets")
@@ -357,6 +366,47 @@ func is_captured_mouse_touch(event: InputEvent) -> bool:
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
 		return false
 	return event.device == InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+
+func _setup_tilt_pivot() -> void:
+	if visual_root == null:
+		return
+	tilt_pivot = Node3D.new()
+	tilt_pivot.name = "TiltPivot"
+	visual_root.add_child(tilt_pivot)
+	for child in visual_root.get_children():
+		if child != tilt_pivot:
+			child.reparent(tilt_pivot, false)
+
+# -Z forward yaw (radians) for a world direction. A direction with no usable
+# horizontal part keeps the fallback instead of snapping to atan2(0, 0).
+static func facing_yaw(dir: Vector3, fallback: float) -> float:
+	if Vector2(dir.x, dir.z).length_squared() <= 1e-4:
+		return fallback
+	return atan2(-dir.x, -dir.z)
+
+# Shortest-arc chase with a hard per-frame cap, so neither the +-180 seam nor a
+# long frame can read as a snap spin.
+static func camera_yaw_step(current: float, target: float, weight: float) -> float:
+	var step: float = angle_difference(current, lerp_angle(current, target, clampf(weight, 0.0, 1.0)))
+	return wrapf(current + clampf(step, -CAM_MAX_YAW_STEP, CAM_MAX_YAW_STEP), -PI, PI)
+
+# Turn camera and body to look at a world point (teleport-behind moves).
+func snap_view_to(point: Vector3) -> void:
+	var yaw: float = facing_yaw(point - global_position, deg_to_rad(cam_rot_y))
+	cam_rot_y = rad_to_deg(yaw)
+	if visual_root:
+		visual_root.rotation.y = yaw
+
+# A release can be swallowed by focus loss or a menu; a stale pointer id would
+# leave the next finger unable to steer.
+func release_touch_pointers() -> void:
+	left_touch_id = -1
+	right_look_touch_id = -1
+	is_left_dragging = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_touch_pointers()
 
 func _setup_materials() -> void:
 	var base_code := """
@@ -788,11 +838,11 @@ func _push_fx_budget() -> void:
 		data_store.tuning_get("sfx_volume", 0.75))
 
 func _setup_weapon_rig() -> void:
-	if not visual_root: return
+	if not tilt_pivot: return
 	weapon_pivot = Node3D.new()
 	weapon_pivot.name = "WeaponPivot"
 	weapon_pivot.position = Vector3(0.52, 1.15, -0.15)
-	visual_root.add_child(weapon_pivot)
+	tilt_pivot.add_child(weapon_pivot)
 
 	var dark_iron := StandardMaterial3D.new()
 	dark_iron.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
@@ -831,7 +881,7 @@ func _setup_weapon_rig() -> void:
 	h_mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
 	h_mat.albedo_color = Color(0.95, 0.15, 0.22)
 	offhand_halo.material_override = h_mat
-	visual_root.add_child(offhand_halo)
+	tilt_pivot.add_child(offhand_halo)
 
 func _attach_hitbox_to_skeleton(skel: Skeleton3D) -> void:
 	if not skel: return
@@ -1051,8 +1101,8 @@ func _tick_wall_run(delta: float, mv_vec: Vector2, sprint_held: bool) -> void:
 	if wall_run_normal.length_squared() < 0.01:
 		wall_run_normal = -visual_root.global_transform.basis.z
 	jump_count = 1
-	if visual_root:
-		visual_root.rotation.z = 0.0
+	if tilt_pivot:
+		tilt_pivot.rotation.z = 0.0
 	if dash_vfx:
 		dash_vfx.play_sfx("vanish")
 		dash_vfx.spawn_cel_smoke(global_position + Vector3(0.0, 0.7, 0.0), 3, -wall_run_normal, 0.55)
@@ -1099,8 +1149,8 @@ func _apply_wall_run_velocity(delta: float, mv_vec: Vector2) -> void:
 func _after_wall_move(delta: float) -> void:
 	if not is_wall_running:
 		camera_roll_target = 0.0
-		if visual_root and not is_on_floor() and state != MoveState.HITSTUN:
-			visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, 8.0 * delta)
+		if tilt_pivot and not is_on_floor() and state != MoveState.HITSTUN:
+			tilt_pivot.rotation.z = lerpf(tilt_pivot.rotation.z, 0.0, 8.0 * delta)
 		return
 	# Auto ledge-vault: the wall ended while we were still climbing, so we just
 	# cleared its top edge. Hop over it instead of dropping down the face.
@@ -1113,13 +1163,13 @@ func _after_wall_move(delta: float) -> void:
 		else:
 			_end_wall_run(0.2)
 		return
-	if visual_root:
-		visual_root.rotation.z = lerpf(visual_root.rotation.z, deg_to_rad(-9.0 * wall_run_side), 10.0 * delta)
+	if tilt_pivot:
+		tilt_pivot.rotation.z = lerpf(tilt_pivot.rotation.z, deg_to_rad(-9.0 * wall_run_side), 10.0 * delta)
 	camera_roll_target = deg_to_rad(-8.0 * wall_run_side)
 
 func _end_wall_run(latch: float = 0.25) -> void:
-	if is_wall_running and visual_root:
-		visual_root.rotation.z = 0.0
+	if is_wall_running and tilt_pivot:
+		tilt_pivot.rotation.z = 0.0
 	is_wall_running = false
 	wall_run_timer = 0.0
 	wall_run_latch = latch
@@ -1244,6 +1294,7 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 	cel_cut_threshold = cel
 	outline_width = out_w
 	rim_strength = rim_s
+	_rim_col_base = rim_col
 	if anime_mat:
 		anime_mat.set_shader_parameter("cel_cut", cel)
 		anime_mat.set_shader_parameter("hatch_width", hatch_width)
@@ -1267,6 +1318,8 @@ func _reset_dash_visuals() -> void:
 		visual_root.rotation.x = 0.0
 		visual_root.rotation.z = 0.0
 		visual_root.position = Vector3.ZERO
+	if tilt_pivot:
+		tilt_pivot.rotation = Vector3.ZERO
 	apply_character_proportions()
 
 func trigger_air_hang(duration: float = 0.42) -> void:
@@ -1318,6 +1371,7 @@ func _finish_air_slam() -> void:
 	state = MoveState.GROUND if is_on_floor() else MoveState.AIR
 
 func apply_hitstun(duration: float, knock_vec: Vector3) -> void:
+	if combat: combat.cancel_aura_flex()
 	_reset_dash_visuals()
 	state = MoveState.HITSTUN
 	hitstun_timer = duration
@@ -1391,7 +1445,7 @@ func swap_custom_model(path: String) -> bool:
 	_apply_seinen_shader_to_glb(custom_model_root)
 	if is_demo_fighter_active():
 		_apply_demo_eyes(custom_model_root)
-	visual_root.add_child(custom_model_root)
+	tilt_pivot.add_child(custom_model_root)
 	custom_model_root.rotation.y = deg_to_rad(model_rot_offset)
 	if body_mesh: body_mesh.visible = false
 	if visor_mesh: visor_mesh.visible = false
@@ -1402,6 +1456,7 @@ func swap_custom_model(path: String) -> bool:
 	_attach_hitbox_to_skeleton(active_skeleton)
 	_setup_physical_ragdoll(active_skeleton)
 	_setup_cast_ik(active_skeleton)
+	_setup_aura_rig(active_skeleton)
 	_slots_dirty = true
 	apply_character_proportions()
 	_apply_demo_loadout()
@@ -1637,17 +1692,20 @@ func cycle_lock_target() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_captured_mouse_touch(event):
+		# The pointer may have been captured mid-drag: still honour the release.
+		if event is InputEventScreenTouch and not event.pressed and event.index == right_look_touch_id:
+			right_look_touch_id = -1
 		return
 	var vp_size := get_viewport().get_visible_rect().size
 
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = data_store.tuning_get("pc_mouse_look_sens", 0.18) if data_store else 0.18
 		cam_rot_y -= event.relative.x * sens
 		cam_rot_x = clampf(cam_rot_x - event.relative.y * sens, camera_pitch_min, camera_pitch_max)
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position)):
+			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position) or combat.is_point_in_tuner(event.position)):
 				return
 			if combat and combat.build_mode_active and event.position.y > 68.0:
 				combat.handle_build_tap(event.position)
@@ -1664,7 +1722,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					right_look_touch_id = event.index
 		else:
 			if event.index == left_touch_id:
-				_handle_left_release(event.position)
+				# A canceled touch is not a gesture: no jump, no flick dash.
+				if not event.is_canceled():
+					_handle_left_release(event.position)
 				left_touch_id = -1
 				is_left_dragging = false
 			elif event.index == right_look_touch_id:
@@ -1678,7 +1738,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			left_flick_peak_dist = maxf(left_flick_peak_dist, left_touch_current.distance_to(left_touch_start))
 			if left_flick_peak_dist > 0.0 and left_flick_peak_time <= 0.0:
 				left_flick_peak_time = Time.get_ticks_msec() / 1000.0
-		elif event.index == right_look_touch_id:
+		# Emulated drags are the mouse wearing a finger costume: never camera look.
+		elif event.index == right_look_touch_id and event.device != InputEvent.DEVICE_ID_EMULATION and not event.is_canceled():
 			cam_rot_y -= event.relative.x * camera_sensitivity
 			cam_rot_x = clampf(cam_rot_x - event.relative.y * camera_sensitivity, camera_pitch_min, camera_pitch_max)
 
@@ -1828,6 +1889,7 @@ func trigger_dash(dir: Vector3) -> void:
 		if combat: combat.queue_buffered_action("DASH", Vector2(dir.x, dir.z))
 		return
 	if dash_cd_timer > 0.0: return
+	if combat: combat.cancel_aura_flex()
 	if combat and combat.try_vanish_counter_on_dash():
 		return
 	# V8 Task 3: dash-cancel mid-combo windup or swing recovery so cancelling
@@ -1854,7 +1916,7 @@ func trigger_dash(dir: Vector3) -> void:
 			global_position = lock_target.global_position + lock_target.global_transform.basis.z * 2.2
 			dash_dir = (lock_target.global_position - global_position).normalized()
 			velocity = Vector3.ZERO
-			cam_rot_y += 180.0
+			snap_view_to(lock_target.global_position)
 			trigger_air_hang(0.45)
 		elif dash_dir.dot(Vector3(to_target.x, 0, to_target.z).normalized()) > 0.45:
 			dash_dir = to_target
@@ -2123,21 +2185,153 @@ func tune_bool(key: String, fallback: bool = false) -> bool:
 		return fallback
 	return data_store.tuning_bool(key, fallback)
 
-# 12-FPS stepped anime pose quantization: an "on-twos" sample rate fixed at
-# 12 Hz so the pose cadence is identical on 60 Hz and 144 Hz displays.
+# Stepped anime pose quantization: poses land anime_step_fps times a second while
+# camera, locomotion and physics stay at full rate. 0 = smooth playback. The
+# accumulator lives on the mixer, so the hero and the rival step independently.
+func anime_step_rate() -> float:
+	if not tune_bool("anim_stepped_12fps", true):
+		return 0.0
+	return maxf(0.0, data_store.tuning_get("anime_step_fps", 12.0)) if data_store else 12.0
+
 func _step_anime_pose(ap: AnimationPlayer, dt: float) -> void:
 	if ap == null:
 		return
-	var stepped: bool = tune_bool("anim_stepped_12fps", true)
-	if stepped:
-		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		_anim_step_accum += dt
-		while _anim_step_accum >= (1.0 / 12.0):
-			_anim_step_accum -= (1.0 / 12.0)
-			ap.advance(1.0 / 12.0)
-	else:
+	var rate: float = anime_step_rate()
+	if rate <= 0.0:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-		_anim_step_accum = 0.0
+		ap.set_meta("step_accum", 0.0)
+		return
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	# A new clip shows its first pose now instead of waiting for the next step.
+	var clip: String = ap.current_animation
+	if str(ap.get_meta("step_clip", "")) != clip:
+		ap.set_meta("step_clip", clip)
+		ap.set_meta("step_accum", 0.0)
+		ap.advance(0.0)
+		return
+	var step: float = 1.0 / rate
+	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
+	while accum >= step - 1e-5:
+		accum -= step
+		ap.advance(step)
+	ap.set_meta("step_accum", accum)
+
+# Tab 8 / live tuner cel + ink knobs. Applied only when the number changes, so
+# the Tab 5 shader sliders are not overwritten every tick.
+var _look_applied: Vector2 = Vector2(-1.0, -1.0)
+
+func _sync_live_look() -> void:
+	if data_store == null:
+		return
+	var look := Vector2(data_store.tuning_get("cel_shadow_cut", 0.42), data_store.tuning_get("ink_outline_width", 0.018))
+	if look.is_equal_approx(_look_applied):
+		return
+	_look_applied = look
+	update_cel_shader(look.x, look.y, rim_strength, _rim_col_base)
+
+# --- Aura Flex pose: "The Executioner's Invitation" --------------------------
+# Cosmetic only: it never changes MoveState, so parry and dodge stay instant.
+const AURA_HALO_TILT_DEG: float = 35.0
+const AURA_RIM_GOLD: Color = Color(1.0, 0.8, 0.25)
+var aura_pose_active: bool = false
+var _aura_blend: float = 0.0
+var _aura_clock: float = 0.0
+var _aura_point: Vector3 = Vector3.ZERO
+var _rim_col_base: Color = Color(0.95, 0.12, 0.18)
+var aura_ik: TwoBoneIK3D = null
+var _aura_target: Node3D = null
+var _aura_pole: Node3D = null
+var halo_tilt: HaloTiltModifier = null
+
+# Runs after the AnimationMixer, so a stepped or smooth clip cannot stomp it.
+class HaloTiltModifier extends SkeletonModifier3D:
+	var bone: int = -1
+	var roll: float = 0.0
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		var skel: Skeleton3D = get_skeleton()
+		if skel == null or bone < 0 or roll == 0.0:
+			return
+		skel.set_bone_pose_rotation(bone, Quaternion(Vector3.BACK, roll) * skel.get_bone_rest(bone).basis.get_rotation_quaternion())
+
+func _setup_aura_rig(skel: Skeleton3D) -> void:
+	aura_ik = null
+	halo_tilt = null
+	aura_pose_active = false
+	_aura_blend = 0.0
+	if skel == null:
+		return
+	if skel.find_bone("Halo") >= 0:
+		halo_tilt = HaloTiltModifier.new()
+		halo_tilt.name = "AuraHaloTilt"
+		halo_tilt.bone = skel.find_bone("Halo")
+		skel.add_child(halo_tilt)
+	for bone_name in ["Chest", "Arm_R", "Elbow_R", "Hand_R"]:
+		if skel.find_bone(bone_name) < 0:
+			return
+	var ik := TwoBoneIK3D.new()
+	ik.name = "AuraHandIK"
+	ik.active = false
+	ik.influence = 0.0
+	skel.add_child(ik)
+	ik.set_setting_count(1)
+	_aura_target = Node3D.new()
+	_aura_target.name = "AuraHandTarget"
+	skel.add_child(_aura_target)
+	_aura_pole = Node3D.new()
+	_aura_pole.name = "AuraElbowPole"
+	skel.add_child(_aura_pole)
+	ik.set_root_bone_name(0, "Arm_R")
+	ik.set_middle_bone_name(0, "Elbow_R")
+	ik.set_end_bone_name(0, "Hand_R")
+	ik.set_target_node(0, ik.get_path_to(_aura_target))
+	ik.set_pole_node(0, ik.get_path_to(_aura_pole))
+	aura_ik = ik
+
+func set_aura_flex_pose(active: bool, rival_point: Vector3 = Vector3.ZERO) -> void:
+	if active:
+		_aura_point = rival_point
+		_aura_clock = 0.0
+		if visual_root:
+			visual_root.rotation.y = facing_yaw(rival_point - global_position, visual_root.rotation.y)
+		play_character_anim("idle")
+	aura_pose_active = active
+	if not active:
+		# A cancel must free the arm at once, so the parry or dodge reads clean.
+		_aura_blend = 0.0
+		_apply_aura_blend()
+		update_cel_shader(cel_cut_threshold, outline_width, rim_strength, _rim_col_base)
+
+func _tick_aura_pose(delta: float) -> void:
+	if not aura_pose_active:
+		return
+	_aura_clock += delta
+	_aura_blend = move_toward(_aura_blend, 1.0, delta * 8.0)
+	_apply_aura_blend()
+	var pulse: float = 0.5 + 0.5 * sin(_aura_clock * 14.0)
+	var rim: Color = _rim_col_base.lerp(AURA_RIM_GOLD, 0.6 + 0.4 * pulse)
+	if anime_mat:
+		anime_mat.set_shader_parameter("rim_color", rim)
+		_sync_cel_materials()
+
+func _apply_aura_blend() -> void:
+	var tilt: float = deg_to_rad(AURA_HALO_TILT_DEG) * _aura_blend
+	if halo_tilt and is_instance_valid(halo_tilt):
+		halo_tilt.roll = tilt
+	if offhand_halo:
+		offhand_halo.rotation.x = deg_to_rad(75.0) + tilt
+	if aura_ik == null or not is_instance_valid(aura_ik) or active_skeleton == null:
+		return
+	aura_ik.influence = _aura_blend
+	aura_ik.active = _aura_blend > 0.0
+	if _aura_blend <= 0.0:
+		return
+	var shoulder: Vector3 = active_skeleton.get_bone_global_pose(active_skeleton.find_bone("Arm_R")).origin
+	var toward: Vector3 = active_skeleton.to_local(_aura_point + Vector3(0.0, 1.0, 0.0)) - shoulder
+	if toward.length_squared() < 1e-4:
+		return
+	_aura_target.position = shoulder + toward.normalized() * 0.55
+	_aura_pole.position = shoulder + Vector3(signf(shoulder.x) * 0.4, -0.6, 0.1)
 
 func get_anim_step_mode_active() -> bool:
 	return active_anim_player != null and active_anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -2215,8 +2409,10 @@ func _physics_process(delta: float) -> void:
 				if is_on_floor() and velocity.y < -2.0:
 					velocity.y = absf(velocity.y) * ragdoll_bouncy
 					if dash_vfx: dash_vfx.check_destruction(global_position, 3.2, Vector3.DOWN, true)
-				if visual_root:
-					visual_root.rotation += ragdoll_ang_vel * delta
+				if tilt_pivot:
+					# Tumble pitches and rolls only; yaw is never accumulated.
+					tilt_pivot.rotation.x += ragdoll_ang_vel.x * delta
+					tilt_pivot.rotation.z += ragdoll_ang_vel.z * delta
 					ragdoll_ang_vel = ragdoll_ang_vel.lerp(Vector3.ZERO, 3.0 * delta)
 				_update_ragdoll_bones(delta)
 				if ragdoll_timer <= 0.0:
@@ -2268,12 +2464,14 @@ func _physics_process(delta: float) -> void:
 			elif velocity.y < 0.0:
 				velocity.y = 0.0
 
-			if is_locked_on and is_instance_valid(lock_target):
+			# In FPP the body follows the eyes (_process); movement must not fight it.
+			if fpp_blend > 0.0:
+				pass
+			elif is_locked_on and is_instance_valid(lock_target):
 				var to_t := lock_target.global_position - global_position
-				if Vector2(to_t.x, to_t.z).length_squared() > 0.05:
-					visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-to_t.x, -to_t.z), 18.0 * delta)
+				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(to_t, visual_root.rotation.y), minf(1.0, 18.0 * delta))
 			elif t_dir.length_squared() > 0.01:
-				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-t_dir.x, -t_dir.z), 15.0 * delta)
+				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(t_dir, visual_root.rotation.y), minf(1.0, 15.0 * delta))
 
 	# V9 Wave 3: the Air Meteor Dive Slam owns the vertical velocity for this
 	# tick, and its landing resolves on the same 60 Hz step.
@@ -2298,6 +2496,8 @@ func _physics_process(delta: float) -> void:
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
 	_update_stepped_animation(delta)
 	_step_anime_pose(active_anim_player, delta)
+	_sync_live_look()
+	_tick_aura_pose(delta)
 
 func _update_stepped_animation(delta: float) -> void:
 	var step_interval: float = 1.0 / maxf(1.0, anim_step_fps)
@@ -2316,19 +2516,15 @@ func _update_stepped_animation(delta: float) -> void:
 				weapon_pivot.rotation_degrees = Vector3(38.0 + sin(stepped_time * 3.5) * 4.0, 0.0, -22.0)
 
 		if active_anim_player:
-			active_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-			# _step_anime_pose() owns advance() while the 12-FPS toggle is on;
-			# advancing here too would play every clip at double speed.
-			if not tune_bool("anim_stepped_12fps", true):
-				active_anim_player.advance(advance_time)
+			# _step_anime_pose() is the only owner of the mixer mode and advance().
 			_update_spring_bone_jiggle(advance_time)
 		elif state != MoveState.DASH and visual_root:
 			if sway_timer > 0.0:
 				visual_root.position.x = sin(stepped_time * 42.0) * 0.42
-				visual_root.rotation.z = sin(stepped_time * 42.0) * deg_to_rad(18.0)
+				tilt_pivot.rotation.z = sin(stepped_time * 42.0) * deg_to_rad(18.0)
 			else:
 				visual_root.position.x = 0.0
-				visual_root.rotation.z = 0.0
+				tilt_pivot.rotation.z = 0.0
 				var h_speed: float = Vector2(velocity.x, velocity.z).length()
 				if h_speed > 1.5 and is_on_floor():
 					visual_root.position.y = absf(sin(stepped_time * 11.0)) * 0.14
@@ -2463,14 +2659,18 @@ func _process(delta: float) -> void:
 		var target_focus := lock_target.global_position + Vector3(0.0, 1.0, 0.0)
 		var diff := target_focus - cam_eye
 		var flat := Vector2(diff.x, diff.z)
-		cam_rot_y = rad_to_deg(atan2(-flat.x, -flat.y))
+		# Standing on or above the rival the bearing is undefined: hold the last
+		# yaw, or it flips every frame and the whole view whirls.
+		if flat.length_squared() > LOCK_YAW_MIN_DIST_SQ:
+			cam_rot_y = rad_to_deg(atan2(-flat.x, -flat.y))
 		var elevation_deg := rad_to_deg(atan2(diff.y, maxf(2.5, flat.length())))
 		cam_rot_x = elevation_deg + lerpf(camera_pitch_bias * 0.55, FPP_PITCH_BIAS, fpp_w)
 	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
 
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
-	camera_pivot.rotation_degrees.y = lerp_angle(deg_to_rad(camera_pivot.rotation_degrees.y), deg_to_rad(cam_rot_y), cam_lerp * delta) * 180.0 / PI
-	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x, cam_lerp * delta)
+	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
+	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
+	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x, minf(1.0, cam_lerp * delta))
 	var target_fov := dash_fov_kick if state == MoveState.DASH else base_fov
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
 	# The capsule never rolls; only the camera does, and only on a wall.

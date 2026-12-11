@@ -268,6 +268,8 @@ enum TimePriority { BASE, FEEL, INK_CUT, PHASE2, KO }
 class TimeScaleArbiter extends RefCounted:
 	# priority -> Vector2(time scale, remaining real ms)
 	var tokens: Dictionary = {}
+	# The Tab 8 "test_time_scale" slow-motion floor under every token.
+	var base_scale: float = 1.0
 
 	func request(priority: int, ts: float, duration_ms: float) -> void:
 		tokens[priority] = Vector2(clampf(ts, 0.05, 1.0), duration_ms)
@@ -279,6 +281,7 @@ class TimeScaleArbiter extends RefCounted:
 
 	func clear() -> void:
 		tokens.clear()
+		base_scale = 1.0
 		apply()
 
 	func tick(real_ms: float) -> void:
@@ -299,7 +302,7 @@ class TimeScaleArbiter extends RefCounted:
 
 	func apply() -> void:
 		var top: int = top_priority()
-		Engine.time_scale = (tokens[top] as Vector2).x if tokens.has(top) else 1.0
+		Engine.time_scale = ((tokens[top] as Vector2).x if tokens.has(top) else 1.0) * base_scale
 
 var time_arbiter: TimeScaleArbiter = TimeScaleArbiter.new()
 var _arbiter_last_ms: int = 0
@@ -325,6 +328,96 @@ var _ink_grade: String = ""
 var _ink_deflected: bool = false
 # Screen rect owned by the HUD's JUMP orb: a press there never starts an orb.
 var touch_exclusion_rect: Rect2 = Rect2()
+# Live tuner rows + TUNE pill: a finger there never reaches orbs or camera.
+var tuner_exclusion_rects: Array[Rect2] = []
+
+func is_point_in_tuner(pos: Vector2) -> bool:
+	for r in tuner_exclusion_rects:
+		if r.has_point(pos):
+			return true
+	return false
+
+# --- Aura Flex: "The Executioner's Invitation" --------------------------------
+# Hold ATK / J for 0.45 s without swiping (or U) on a STAGGERED rival, once per
+# stagger. Pays ink now and arms a posture bonus for the next Heavy that lands.
+const AURA_HOLD_TIME: float = 0.45
+const AURA_FLEX_TIME: float = 0.9
+const AURA_MANA_GAIN: float = 20.0
+const AURA_POSTURE_MULT: float = 1.35
+var aura_flex_timer: float = 0.0
+var aura_heavy_ready: bool = false
+var aura_flash_frames: int = 0
+var atk_hold_active: bool = false
+var atk_hold_time: float = 0.0
+var atk_hold_fired: bool = false
+var _j_deferred: bool = false
+
+func can_aura_flex() -> bool:
+	if not _pc_can_act():
+		return false
+	if player.state == PlayerController.MoveState.HITSTUN or player.state == PlayerController.MoveState.DASH:
+		return false
+	var td := primary_rival()
+	if td == null or not target_stats.has(td):
+		return false
+	var s: Dictionary = target_stats[td]
+	return int(s["ai_state"]) == AIState.STAGGERED and not bool(s.get("aura_flexed", false))
+
+func trigger_aura_flex() -> bool:
+	if not can_aura_flex():
+		return false
+	var td := primary_rival()
+	(target_stats[td] as Dictionary)["aura_flexed"] = true
+	aura_flex_timer = AURA_FLEX_TIME
+	aura_heavy_ready = true
+	sonic_sway_holding = false
+	player.sway_timer = 0.0
+	if player.state == PlayerController.MoveState.GUARD or player.state == PlayerController.MoveState.WINDUP:
+		player.state = PlayerController.MoveState.GROUND
+	_grant_mana(AURA_MANA_GAIN)
+	player.set_aura_flex_pose(true, td.global_position)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_AURA_CHIME)
+		player.dash_vfx.spawn_aura_callout(player.global_position)
+	last_combat_action = "THE EXECUTIONER'S INVITATION"
+	return true
+
+# Ends the pose only. The ink and the armed Heavy are already earned.
+func cancel_aura_flex() -> void:
+	atk_hold_active = false
+	if aura_flex_timer <= 0.0:
+		return
+	aura_flex_timer = 0.0
+	if player:
+		player.set_aura_flex_pose(false)
+
+func begin_atk_hold() -> void:
+	atk_hold_active = true
+	atk_hold_time = 0.0
+	atk_hold_fired = false
+
+# True when this hold already turned into a flex, so the release is spent.
+func end_atk_hold() -> bool:
+	atk_hold_active = false
+	return atk_hold_fired
+
+func _tick_aura(delta: float) -> void:
+	for t in target_stats.keys():
+		var s: Dictionary = target_stats[t]
+		if int(s["ai_state"]) != AIState.STAGGERED:
+			s["aura_flexed"] = false
+	if atk_hold_active and not atk_hold_fired:
+		atk_hold_time += delta
+		if atk_hold_time >= AURA_HOLD_TIME - 1e-4:
+			atk_hold_fired = trigger_aura_flex()
+			if not atk_hold_fired:
+				atk_hold_active = false
+	if aura_flex_timer > 0.0:
+		aura_flex_timer -= delta
+		if aura_flex_timer <= 0.0:
+			aura_flex_timer = 0.0
+			if player:
+				player.set_aura_flex_pose(false)
 var dmg_numbers: Array[Dictionary] = []
 
 # --- Block 2A: deflection parry + riposte ------------------------------------
@@ -789,6 +882,7 @@ func _tick_time_scale(real_ms: float) -> void:
 	_ink_cooldown_ms = maxf(0.0, _ink_cooldown_ms - real_ms)
 	_ink_popup_ms = maxf(0.0, _ink_popup_ms - real_ms)
 	_ink_remaining_ms = maxf(0.0, _ink_remaining_ms - real_ms)
+	time_arbiter.base_scale = clampf(tune("test_time_scale", 1.0), 0.1, 1.0)
 	time_arbiter.tick(real_ms)
 	if ink_was_active and not is_ink_cut_active():
 		_release_ink_audio(true)
@@ -1295,6 +1389,7 @@ func _break_posture(s: Dictionary, message: String) -> void:
 	s["combo_step"] = 0
 	s["feint_pending"] = false
 	s["feint_done"] = true
+	s["aura_flexed"] = false
 	last_combat_action = message
 	if player and player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_STAGGER_BREAK)
@@ -1591,7 +1686,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if touch_exclusion_rect.has_point(event.position):
+			if touch_exclusion_rect.has_point(event.position) or is_point_in_tuner(event.position):
 				return
 			# While Ink Cut is live the right side belongs to the cut stroke.
 			if is_ink_cut_active() and event.position.x >= get_viewport().get_visible_rect().size.x * 0.40:
@@ -1633,7 +1728,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_pc_guard(key.pressed)
 		KEY_J:
 			if key.pressed and _pc_can_act():
-				trigger_tap_attack()
+				# On a staggered rival the tap waits for the release, so holding J
+				# can become the Invitation without spending the finisher.
+				if can_aura_flex():
+					_j_deferred = true
+					begin_atk_hold()
+				else:
+					trigger_tap_attack()
+			elif not key.pressed and _j_deferred:
+				_j_deferred = false
+				if not end_atk_hold() and _pc_can_act():
+					trigger_tap_attack()
+		KEY_U:
+			if key.pressed:
+				trigger_aura_flex()
 		KEY_K:
 			if key.pressed:
 				trigger_heavy_attack()
@@ -1674,6 +1782,7 @@ func set_pc_guard(held: bool) -> void:
 		return
 	if not _pc_can_act() or player.state == PlayerController.MoveState.HITSTUN:
 		return
+	cancel_aura_flex()
 	pc_guard_held = true
 	parry_window_timer = tune("parry_window", 0.24)
 	player.state = PlayerController.MoveState.GUARD
@@ -1690,6 +1799,8 @@ func get_move_drag() -> Vector2:
 	return drag if _left_orb_moved else Vector2.ZERO
 
 func _start_right_orb(pos: Vector2) -> void:
+	cancel_aura_flex()
+	begin_atk_hold()
 	is_right_dot_active = true
 	right_touch_start = pos
 	right_touch_current = pos
@@ -1707,6 +1818,7 @@ func _drag_right_orb(pos: Vector2) -> void:
 	var dist := right_touch_start.distance_to(pos)
 	if dist >= CAST_STILL_PX:
 		_right_orb_moved = true
+		atk_hold_active = false
 	if dist >= 32.0:
 		sonic_sway_holding = false
 		var d2 := (pos - right_touch_start).normalized()
@@ -1722,6 +1834,9 @@ func _drag_right_orb(pos: Vector2) -> void:
 
 func _release_right_orb(pos: Vector2) -> void:
 	sonic_sway_holding = false
+	if end_atk_hold():
+		is_right_dot_active = right_dot_pinned
+		return
 	var dist := pos.distance_to(right_touch_start)
 	if dist < 26.0:
 		# A deflect already spent this press; a sway now would cut its animation.
@@ -1790,13 +1905,7 @@ func try_vanish_pursuit() -> bool:
 	dest.y = maxf(1.2, td.global_position.y)
 	player.global_position = dest
 	# Face the rival: the same yaw convention the lock-on camera writes.
-	var face: Vector3 = td.global_position - player.global_position
-	var flat := Vector2(face.x, face.z)
-	if flat.length_squared() > 0.01:
-		var yaw: float = rad_to_deg(atan2(-flat.x, -flat.y))
-		player.cam_rot_y = yaw
-		if player.visual_root:
-			player.visual_root.rotation.y = deg_to_rad(yaw)
+	player.snap_view_to(td.global_position)
 	player.trigger_air_hang(0.55)
 	player.whip_lag_timer = player.camera_whip_lag
 	if player.dash_vfx:
@@ -1818,7 +1927,7 @@ func _check_active_parry_against_enemies() -> bool:
 			var st: int = int(s["ai_state"])
 			if (st == AIState.TELEGRAPH or st == AIState.STRIKE_ACTIVE) and player.global_position.distance_to(td.global_position) <= 9.0:
 				player.global_position = td.global_position + td.global_transform.basis.z * 2.2
-				player.cam_rot_y += 180.0
+				player.snap_view_to(td.global_position)
 				player.whip_lag_timer = player.camera_whip_lag
 				player.trigger_air_hang(0.55)
 				player.mana = minf(player.max_mana, player.mana + 22.0)
@@ -2020,6 +2129,7 @@ func _trigger_feint() -> void:
 
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
+	cancel_aura_flex()
 	if is_ai_counter_glinting() and ai_pending_punish == "DEFLECT_RIPOSTE":
 		# The read deflects the mashed hit: zero damage to the rival, sparks and a
 		# parry shockwave, but the attack button is never taken away.
@@ -2153,9 +2263,20 @@ func _commit_strike(dir: Vector2) -> void:
 				duel_void_finishers += 1
 				if result_state.is_empty():
 					last_combat_action = "VOID FINISHER!!"
+			# The invited Heavy keeps its posture even as a stagger finisher, or
+			# the +35% would be thrown away with the rest of the broken bar.
+			var invited: bool = aura_heavy_ready and attack_kind == "HEAVY"
+			if invited:
+				posture_out *= AURA_POSTURE_MULT
+				s["stagger_immunity"] = 0.0
 			apply_damage(td, dmg_out, posture_out, fwd * float(data.get("knockback", 6.0)) + Vector3(0, float(data.get("launch_y", 0.0)), 0), mult > 1.0, attack_kind)
-			if staggered and float(s["hp"]) > 0.0:
+			if staggered and not invited and float(s["hp"]) > 0.0:
 				s["posture"] = 0.0
+			if invited:
+				aura_heavy_ready = false
+				aura_flash_frames = 1
+				if staggered:
+					s["stagger_immunity"] = STAGGER_CHAIN_LOCK
 
 	if not hit_any:
 		last_combat_action = slot_key + " (WHIFF)"
@@ -2314,6 +2435,10 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	cancel_aura_flex()
+	aura_heavy_ready = false
+	aura_flash_frames = 0
+	_j_deferred = false
 	if is_spell_weaving():
 		_end_dual_cast(false)
 	cast_hold_time = 0.0
@@ -2386,6 +2511,15 @@ func _play_player_combat_clip(preferred: String, fallback: String, lock_sec: flo
 	if player == null or not player.has_method("play_combat_clip"):
 		return ""
 	return str(player.call("play_combat_clip", preferred, fallback, lock_sec))
+
+# The rival is drawn on the same anime cadence as the hero.
+func _tick_rival_pose_steps(delta: float) -> void:
+	if player == null:
+		return
+	for t in target_stats.keys():
+		var ap = (target_stats[t] as Dictionary).get("anim", null)
+		if is_instance_valid(ap) and ap is AnimationPlayer:
+			player._step_anime_pose(ap as AnimationPlayer, delta)
 
 func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
@@ -2848,6 +2982,8 @@ func _physics_process(delta: float) -> void:
 			_end_dual_cast(false)
 		return
 	_tick_duel_metrics(delta)
+	_tick_aura(delta)
+	_tick_rival_pose_steps(delta)
 	_tick_dual_cast(delta)
 	_tick_riposte(delta)
 	# V9 Wave 1: the rhythm read, the counter-glint and the mana/Eclipse clocks
@@ -3156,6 +3292,7 @@ func _tick_dual_cast(delta: float) -> void:
 	player.set_dual_cast_pose(true, cast_charge, cast_thumb_spread, tilt)
 
 func _begin_dual_cast(from_keys: bool) -> void:
+	cancel_aura_flex()
 	spell_weave_state = SPELL_WEAVE_CHARGE
 	cast_from_keys = from_keys
 	cast_charge = 0.0

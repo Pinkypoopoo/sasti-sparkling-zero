@@ -78,6 +78,11 @@ const TUNING_SPEC: Dictionary = {
 	"camera_mode":           [0.0,  2.0,  1.0,   "Camera: 0 TPP / 1 FPP / 2 Hybrid"],
 	"fpp_enter_dist":        [2.0,  6.0,  0.1,   "Hybrid: Enter FPP Under (m)"],
 	"fpp_exit_dist":         [6.0,  12.0, 0.1,   "Hybrid: Return TPP Over (m)"],
+	# Block 6: anime pose stepping, ink look and the test clock.
+	"anime_step_fps":        [0.0,  24.0, 1.0,   "Anime Pose FPS (0 = Smooth)"],
+	"cel_shadow_cut":        [0.1,  0.8,  0.01,  "Cel Shadow Cut"],
+	"ink_outline_width":     [0.0,  0.05, 0.001, "Ink Outline Width"],
+	"test_time_scale":       [0.1,  1.0,  0.05,  "Test Time Scale"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -136,6 +141,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
 	"camera_mode": 0, "fpp_enter_dist": 4.2, "fpp_exit_dist": 7.5,
+	"anime_step_fps": 12.0, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
 	"hitstop_scale": 1.0, "shake_scale": 1.0,
 	"parry_window": 0.24, "super_parry_window": 0.09, "combo_grace": 1.4,
@@ -500,7 +506,7 @@ static func write_profile_atomic(payload: Dictionary, path: String = SAVE_PATH) 
 		DirAccess.copy_absolute(path, path + ".bak")
 	return DirAccess.rename_absolute(tmp_path, path) == OK
 
-func save_to_disk(player: Node, combat: Node = null) -> void:
+func save_to_disk(player: Node, combat: Node = null) -> bool:
 	ensure_tuning()
 	# Read the old file first: world_story.gd writes its own "story_state" section
 	# into the same profile, and a blind overwrite would delete every saved choice.
@@ -527,7 +533,7 @@ func save_to_disk(player: Node, combat: Node = null) -> void:
 			"afterimage_enabled", "char_height", "char_width", "weapon_scale", "jiggle_stiffness", "jiggle_damping", "jiggle_gravity", "slot_head", "slot_veil", "slot_upper", "slot_lower", "slot_weapon", "eye_shape", "eye_hue", "eye_pupil_scale", "eye_glow_strength", "ragdoll_bouncy"
 		]:
 			payload["player_tunables"][prop] = player.get(prop)
-	write_profile_atomic(payload)
+	return write_profile_atomic(payload)
 
 func load_from_disk(player: Node, combat: Node = null) -> void:
 	var parsed: Variant = read_profile()

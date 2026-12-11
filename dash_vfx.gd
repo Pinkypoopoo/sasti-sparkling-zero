@@ -520,7 +520,10 @@ const SFX_INK_CUT_CRACK: String = "ink_cut_crack"
 # inharmonic partials (2.76 / 3.41 read as a struck plate, not a sine), decays
 # are 0.06-0.16 s, and the heavy cues sit on 42-110 Hz fundamentals. Still one
 # table, one baker, one generator.
+# Block 6: the Aura Flex chime, a clean rising bell.
+const SFX_AURA_CHIME: String = "aura_chime"
 const SYNTH_CUES: Dictionary = {
+	SFX_AURA_CHIME: [0.55, [[1320.0, 1320.0, 0.30, 0.02, 2.0], [1980.0, 1985.0, 0.20, 0.02, 1.5], [660.0, 660.0, 0.14, 0.0, 2.76]]],
 	"slash": [0.10, [[1400.0, 620.0, 0.30, 0.55, 2.76], [2600.0, 1400.0, 0.14, 0.45, 3.41]]],
 	"hit": [0.12, [[120.0, 58.0, 0.42, 0.40, 2.2], [980.0, 520.0, 0.12, 0.50, 3.41]]],
 	"clash": [0.16, [[2760.0, 2410.0, 0.32, 0.55, 2.76], [3410.0, 3180.0, 0.20, 0.45, 3.41], [740.0, 520.0, 0.26, 0.35, 2.05]]],
@@ -748,6 +751,38 @@ func _setup_synth_audio() -> void:
 	add_child(sfx_player)
 	sfx_player.play()
 	sfx_playback = sfx_player.get_stream_playback() as AudioStreamGeneratorPlayback
+
+# "AURA +20 / INVITATION" anime callout. One reused billboard, so repeated
+# flexes allocate nothing.
+var aura_callout: Label3D = null
+var _aura_callout_tween: Tween = null
+
+func spawn_aura_callout(world_pos: Vector3) -> void:
+	if aura_callout == null:
+		aura_callout = Label3D.new()
+		aura_callout.name = "AuraCallout"
+		aura_callout.text = "AURA +20\nINVITATION"
+		aura_callout.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		aura_callout.no_depth_test = true
+		aura_callout.fixed_size = true
+		aura_callout.pixel_size = 0.0011
+		aura_callout.font_size = 44
+		aura_callout.outline_size = 14
+		aura_callout.modulate = Color(1.0, 0.84, 0.36)
+		aura_callout.outline_modulate = Color(0.03, 0.0, 0.03)
+		aura_callout.top_level = true
+		aura_callout.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(aura_callout)
+	if _aura_callout_tween:
+		_aura_callout_tween.kill()
+	aura_callout.global_position = world_pos + Vector3(0.0, 2.7, 0.0)
+	aura_callout.transparency = 0.0
+	aura_callout.visible = true
+	_aura_callout_tween = aura_callout.create_tween()
+	_aura_callout_tween.tween_property(aura_callout, "global_position:y", world_pos.y + 3.1, 0.7)
+	_aura_callout_tween.tween_property(aura_callout, "transparency", 1.0, 0.25)
+	_aura_callout_tween.tween_callback(aura_callout.hide)
+	spawn_step_sigil(world_pos + Vector3(0.0, 1.9, 0.0), Color(1.0, 0.8, 0.25), 1.2)
 
 func play_sfx(kind: String) -> void:
 	# Muted in Tab 8: no sound AND no bookkeeping, so a test can prove silence.

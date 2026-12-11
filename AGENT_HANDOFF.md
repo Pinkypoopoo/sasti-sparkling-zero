@@ -115,3 +115,6 @@ VERIFY_PASSED, combat_test 753 ok / 0 fail, not device-tested; in trailer mode [
 
 ### 2026-12-10 · Claude Code (Sonnet 5.5) — Block 5: `tools/auto_playtest.gd` GPU soak (run: `godot --path . --resolution 960x540 -s res://tools/auto_playtest.gd`, PNGs in /tmp/ssz_playtest/)
 PLAYTEST_PASS + VERIFY_PASSED (763 ok); fixed FPP framing/occlusion (cloak + torso culled in FPP), audio starving <43 fps, crack clipping, pause/victory/chevron HUD overlaps; trailer mode hides all HUD. Not tested on a phone.
+
+### 2026-12-11 · Claude Code (Sonnet 5.5) — Block 6: spin fixes (pillar colliders, forced 180 flips, lock-on singularity, emulated drag, TiltPivot), 12-FPS anime stepping, twin moons, Tab 8 accordions + `T` live tuner, Aura Flex (hold J/ATK or `U`)
+VERIFY_PASSED, combat_test 815 ok / 0 fail, GPU PLAYTEST_PASS (85 ok); not device-tested. Region 0 sky darkened so the moons read. OPEN: repo is still mid-`git am` (empty patch, user to resolve); `flame_p5_pvp.gd` PvP camera still lerps yaw in the old degree form (outside file lock).

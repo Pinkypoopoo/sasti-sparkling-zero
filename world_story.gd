@@ -581,9 +581,10 @@ func _shared_material(palette: String) -> StandardMaterial3D:
 		"bone":
 			# White-Temple reaching hands / gothic gate spires: a warm bone-white
 			# with a faint ash cool in the shadow so they read against the ink.
-			mat.albedo_color = Color(0.86, 0.84, 0.78)
+			# Held under the fighters' bone-white so their silhouettes win.
+			mat.albedo_color = Color(0.54, 0.53, 0.51)
 			mat.metallic = 0.0
-			mat.roughness = 0.82
+			mat.roughness = 0.92
 	_shared_materials[palette] = mat
 	return mat
 
@@ -867,7 +868,9 @@ func _add_floating_monolith(root: Node3D, entry_name: String, size: Vector3, ori
 # Runtime-only collision pass (called by the arena, NOT by build_region_landmarks,
 # so the story schema gate which counts physics bodies stays clean). Each
 # destructible_pillars MeshInstance3D gets a StaticBody3D + BoxShape3D at scale
-# (1,1,1) for Jolt Physics; the shape is authored so the body is real geometry.
+# (1,1,1) for Jolt Physics: the monolith's size goes into BoxShape3D.size only.
+# The body is top_level so the stretched mesh scale never reaches it, while
+# still being a child that is freed with its monolith.
 func ensure_pillar_collisions(root: Node3D) -> void:
 	if root == null:
 		return
@@ -875,19 +878,103 @@ func ensure_pillar_collisions(root: Node3D) -> void:
 		if not (child is MeshInstance3D):
 			continue
 		var mi := child as MeshInstance3D
-		if not mi.is_in_group("destructible_pillars"):
+		if not mi.is_in_group("destructible_pillars") or mi.has_node("PillarBody"):
 			continue
-		# One body per monolith, parented to the monolith so it follows it.
 		var body := StaticBody3D.new()
 		body.name = "PillarBody"
+		body.top_level = true
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = mi.scale * mi.mesh.get_aabb().size
+		var aabb: AABB = mi.mesh.get_aabb()
+		box.size = mi.scale.abs() * aabb.size
 		shape.shape = box
+		shape.position = aabb.get_center() * mi.scale
 		body.add_child(shape)
-		body.position = mi.position
-		body.rotation = mi.rotation
+		var world_xf: Transform3D = mi.global_transform if mi.is_inside_tree() else mi.transform
+		body.transform = Transform3D(world_xf.basis.orthonormalized(), world_xf.origin)
 		mi.add_child(body)
+
+# =============================================================================
+#  Twin Moons: Shukla (white Deva) and Krishna (black Asura)
+#  Two unshaded camera-facing quads on a slowly turning sky pivot. Two draw
+#  calls, no lights, no post-processing, and no physics.
+# =============================================================================
+const MOON_ORBIT_RADIUS: float = 160.0
+const MOON_ORBIT_PERIOD: float = 900.0
+const MOON_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec4 core : source_color = vec4(1.0);
+uniform vec4 limb : source_color = vec4(1.0);
+uniform vec4 corona_a : source_color = vec4(1.0);
+uniform vec4 corona_b : source_color = vec4(1.0);
+uniform float disc = 0.7;
+uniform float ring = 0.0;
+uniform float glow = 0.4;
+uniform float mottle = 0.0;
+
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0;
+	float d = length(p);
+	float inside = 1.0 - smoothstep(disc - 0.005, disc + 0.005, d);
+	vec3 body = mix(core.rgb, limb.rgb, smoothstep(disc * 0.7, disc, d));
+	// Two-tone ink maria, hard edged so it reads as drawn, not rendered.
+	float seas = step(1.15, sin(p.x * 9.0 + sin(p.y * 7.0) * 1.8) + sin(p.y * 11.0 - p.x * 4.0));
+	body *= 1.0 - seas * mottle;
+	vec3 flare = mix(corona_a.rgb, corona_b.rgb, 0.5 + 0.5 * sin(atan(p.y, p.x) * 2.0 + 0.8));
+	float line = ring > 0.0 ? 1.0 - smoothstep(ring * 0.5, ring, abs(d - disc)) : 0.0;
+	float halo = pow(clamp((1.0 - d) / (1.0 - disc), 0.0, 1.0), 2.0) * glow * (1.0 - inside);
+	ALBEDO = mix(mix(flare, body, inside), flare, line);
+	ALPHA = clamp(max(max(inside, line), halo), 0.0, 1.0);
+}
+"""
+var moon_pivot: Node3D = null
+
+# The host is the 3D scene root: this node keeps exactly one child, the region
+# landmark root, and the moons outlive every region switch.
+func ensure_twin_moons(host: Node) -> Node3D:
+	if moon_pivot != null and is_instance_valid(moon_pivot):
+		return moon_pivot
+	moon_pivot = Node3D.new()
+	moon_pivot.name = "TwinMoonPivot"
+	# Turned by a tween on the render tick, so physics interpolation stays off.
+	moon_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	host.add_child(moon_pivot)
+	var shader := Shader.new()
+	shader.code = MOON_SHADER
+	_add_moon(shader, "Shukla", -11.5, 74.0, 21.0, {
+		"core": Color(0.98, 0.95, 0.85), "limb": Color(0.80, 0.86, 0.96),
+		"corona_a": Color(0.72, 0.80, 0.95), "corona_b": Color(0.82, 0.86, 0.94),
+		"disc": 0.70, "ring": 0.0, "glow": 0.55, "mottle": 0.09})
+	_add_moon(shader, "Krishna", 13.5, 66.0, 14.0, {
+		"core": Color(0.006, 0.004, 0.010), "limb": Color(0.030, 0.008, 0.016),
+		"corona_a": Color(0.86, 0.06, 0.10), "corona_b": Color(1.0, 0.72, 0.22),
+		"disc": 0.76, "ring": 0.022, "glow": 0.34, "mottle": 0.0})
+	if moon_pivot.is_inside_tree():
+		moon_pivot.create_tween().set_loops().tween_property(moon_pivot, "rotation:y", TAU, MOON_ORBIT_PERIOD).from(0.0)
+	return moon_pivot
+
+# azimuth 0 is straight down -Z (the opening camera view).
+func _add_moon(shader: Shader, moon_name: String, azimuth_deg: float, height: float, disc_radius: float, params: Dictionary) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	for k in params.keys():
+		mat.set_shader_parameter(k, params[k])
+	var quad := QuadMesh.new()
+	var span: float = 2.0 * disc_radius / float(params["disc"])
+	quad.size = Vector2(span, span)
+	var mi := MeshInstance3D.new()
+	mi.name = moon_name
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var az: float = deg_to_rad(azimuth_deg)
+	mi.position = Vector3(sin(az) * MOON_ORBIT_RADIUS, height, -cos(az) * MOON_ORBIT_RADIUS)
+	moon_pivot.add_child(mi)
 
 func region_index_for_current_node() -> int:
 	var region_name := str(get_current_node().get("region", ""))
@@ -1085,14 +1172,14 @@ func _reachable_node_ids(start_node_id: String) -> Dictionary:
 # a hand edit can never push the renderer out of its tuned band.
 const REGION_ATMOSPHERE: Array = [
 	{
-		"sky_top": Color(0.06, 0.055, 0.07),
-		"sky_horizon": Color(0.52, 0.45, 0.35),
+		"sky_top": Color(0.025, 0.022, 0.045),
+		"sky_horizon": Color(0.27, 0.22, 0.27),
 		"sky_ground": Color(0.10, 0.095, 0.09),
 		"sun_color": Color(1.0, 0.89, 0.70),
 		"sun_energy": 1.02,
 		"ambient_color": Color(0.60, 0.55, 0.47),
 		"ambient_energy": 0.40,
-		"fog_color": Color(0.56, 0.51, 0.43),
+		"fog_color": Color(0.31, 0.27, 0.30),
 		"fog_density": 0.0085,
 		"hud_accent": Color(0.88, 0.77, 0.50),
 	},

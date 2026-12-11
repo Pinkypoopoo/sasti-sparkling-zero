@@ -152,6 +152,8 @@ func _main() -> void:
 	await _scenario_roam()
 	await _scenario_threats()
 	await _scenario_trailer_and_result()
+	await _scenario_spin()
+	await _scenario_moons_tuner_aura()
 	await _scenario_audio()
 	await _finish()
 
@@ -478,6 +480,114 @@ func _scenario_trailer_and_result() -> void:
 	check(not studio.drawn_hud_layers.has("touch_controls"), "touch controls clear away for the result card")
 	combat.reset_duel()
 	await wait(0.3)
+
+# --- 6. Spin regressions -----------------------------------------------------
+# Largest single-frame lens swing, in degrees, over `frames` rendered frames.
+func worst_swing(frames: int, each: Callable) -> float:
+	var worst: float = 0.0
+	for i in range(frames):
+		var before: float = player.camera_pivot.rotation.y
+		each.call(i)
+		await process_frame
+		worst = maxf(worst, absf(rad_to_deg(angle_difference(before, player.camera_pivot.rotation.y))))
+	return worst
+
+func _scenario_spin() -> void:
+	print("[6] camera spin regressions")
+	stage(6.0, false)
+	player.cam_rot_y = 160.0
+	await wait(0.8)
+	var view: Vector2 = root.get_visible_rect().size
+	var pad := Vector2(view.x * 0.62, view.y * 0.30)
+	touch(3, pad, true)
+	check(player.right_look_touch_id == 3, "a right-half finger owns camera look")
+	var start_yaw: float = player.cam_rot_y
+	var swing: float = await worst_swing(60, func(_i: int): drag(3, pad, Vector2(-4.0, 0.0)))
+	var travelled: float = rad_to_deg(angle_difference(deg_to_rad(start_yaw), deg_to_rad(player.cam_rot_y)))
+	check(travelled > 20.0 and player.cam_rot_y < 0.0, "the drag crosses +180 into negative yaw (%.1f deg)" % travelled)
+	check(swing < 45.0, "... with no snap spin (worst frame %.1f deg)" % swing)
+	var held: float = player.cam_rot_y
+	for i in range(10):
+		emulated_motion(pad + Vector2(i * 30.0, 0.0))
+		var ev := InputEventScreenDrag.new()
+		ev.device = InputEvent.DEVICE_ID_EMULATION
+		ev.index = 3
+		ev.position = to_window(pad)
+		ev.relative = Vector2(60.0, 0.0)
+		send(ev)
+		await process_frame
+	check(is_equal_approx(player.cam_rot_y, held), "emulated mouse motion is ignored during a camera drag")
+	touch(3, pad, false)
+	check(player.right_look_touch_id == -1, "lifting the finger frees the pointer")
+
+	# Circle the locked rival through the seam, then pass right over its head.
+	var rival := stage(5.0, true)
+	await wait(0.8)
+	swing = await worst_swing(90, func(i: int):
+		var a: float = TAU * float(i) / 90.0
+		player.global_position = rival.global_position + Vector3(sin(a) * 5.0, 0.6, cos(a) * 5.0)
+		player.velocity = Vector3.ZERO)
+	check(swing < 45.0, "a full lock-on orbit never snaps (worst frame %.1f deg)" % swing)
+	player.global_position = rival.global_position + Vector3(0.0, 0.6, 5.0)
+	await wait(0.8)
+	swing = await worst_swing(30, func(i: int):
+		player.global_position = rival.global_position + Vector3(0.02 * (1 if i % 2 == 0 else -1), 3.5, 0.02)
+		player.velocity = Vector3.ZERO)
+	check(swing < 5.0, "hovering over the rival does not whirl the view (worst frame %.1f deg)" % swing)
+
+# --- 7. Twin moons, live tuner, Aura Flex ------------------------------------
+func _scenario_moons_tuner_aura() -> void:
+	print("[7] twin moons, live tuner, aura flex")
+	studio.travel_to_region(0)
+	# A fresh pivot puts the orbit back at its opening angle for the framing shot.
+	studio.story_mgr.moon_pivot.free()
+	studio.story_mgr.ensure_twin_moons(scene_node)
+	var rival := stage(7.0, false)
+	player.cam_rot_x = 9.0
+	await wait(1.2)
+	var view: Vector2 = root.get_visible_rect().size
+	await shot("twin_moons")
+	var img: Image = Image.load_from_file("%s/twin_moons.png" % OUT_DIR)
+	for moon_name in ["Shukla", "Krishna"]:
+		var moon := studio.story_mgr.moon_pivot.get_node(moon_name) as Node3D
+		var on_screen: Vector2 = player.camera.unproject_position(moon.global_position)
+		var framed: bool = not player.camera.is_position_behind(moon.global_position) and Rect2(Vector2.ZERO, view).has_point(on_screen)
+		check(framed, "%s is framed by the opening view %s" % [moon_name, on_screen])
+		if framed:
+			# Read the pixel back: in frame is not the same as unobstructed.
+			var px: Vector2i = Vector2i(on_screen / view * Vector2(img.get_size()))
+			var lum: float = img.get_pixelv(px).get_luminance()
+			var reads: bool = lum > 0.7 if moon_name == "Shukla" else lum < 0.15
+			check(reads, "%s disc is visible at its centre (luminance %.2f)" % [moon_name, lum])
+
+	player.cam_rot_x = -16.0
+	key(KEY_T, true)
+	key(KEY_T, false)
+	await wait(0.5)
+	check(studio.tuner_panel.visible, "T opens the live tuner")
+	var rail: Rect2 = studio.tuner_panel.get_rect()
+	check(Rect2(Vector2.ZERO, view).encloses(rail), "the rail is fully on screen %s in %s" % [rail, view])
+	for other in [studio._mobile_atk_rect(), studio._mobile_jump_rect(), studio._mobile_lock_rect(), studio.btn_menu.get_rect()]:
+		check(not rail.intersects(other), "the rail clears the control at %s" % other)
+	check(not paused, "the duel keeps running under the rail")
+	await shot("live_tuner")
+	key(KEY_T, true)
+	key(KEY_T, false)
+
+	rival = stage(4.0, true)
+	await wait(0.8)
+	var s: Dictionary = combat.target_stats[rival]
+	s["ai_state"] = combat.AIState.STAGGERED
+	s["state_timer"] = 5.0
+	player.mana = 30.0
+	key(KEY_U, true)
+	key(KEY_U, false)
+	await wait(0.35)
+	check(player.aura_pose_active and player.mana >= 50.0, "U on a staggered rival plays the Invitation")
+	check(player.aura_ik != null and player.aura_ik.influence > 0.9 and player.halo_tilt != null, "hand extends and the Halo tilts")
+	await shot("aura_flex")
+	await wait(0.8)
+	check(not player.aura_pose_active, "the pose ends on its own")
 
 # --- 5. Audio ----------------------------------------------------------------
 func capture_peak(cap: AudioEffectCapture, seconds: float) -> float:
