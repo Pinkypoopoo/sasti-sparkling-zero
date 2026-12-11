@@ -216,6 +216,27 @@ grep -q 'PHYSICS_INTERPOLATION_MODE_OFF' character_body_3d.gd \
     || fail "character_body_3d.gd: the camera rig must opt out of physics interpolation or the Camera3D interpolation warning returns"
 ok "no shadowed built-ins, no bare int-to-enum cast, camera rig off interpolation"
 
+# Two agent toolchains read the same playbooks from two folders. Their YAML
+# frontmatter differs on purpose; everything below it must match. .claude/ is
+# gitignored, so CI and fresh clones have no mirrors to compare.
+rule_body() { awk 'NR==1 && $0=="---" {skip=1; next} skip && $0=="---" {skip=0; next} !skip' "$1"; }
+if [ -d .claude/rules ]; then
+    for src in .agents/rules/*.md; do
+        mirror=".claude/rules/$(basename "$src")"
+        [ -f "$mirror" ] || fail "rules drift: $mirror is missing (mirror of $src)"
+        if ! diff <(rule_body "$src") <(rule_body "$mirror") > "$TMP_DIR/rules.diff"; then
+            cat "$TMP_DIR/rules.diff"
+            fail "rules drift: $src and $mirror differ"
+        fi
+    done
+    for mirror in .claude/rules/*.md; do
+        [ -f ".agents/rules/$(basename "$mirror")" ] || fail "rules drift: $mirror has no source in .agents/rules/"
+    done
+    ok "rule playbooks match their .claude mirrors"
+else
+    echo "  skip rule mirror check (no local .claude/rules)"
+fi
+
 # Every agent must leave a handoff entry (protocol rule, enforced here so it
 # cannot be skipped by the next model in the chain).
 [ -f AGENT_HANDOFF.md ] || fail "AGENT_HANDOFF.md is missing, the AI handoff channel must exist"

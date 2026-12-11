@@ -27,3 +27,10 @@ description: "Dark Seinen Ink art bible, Godot 4.7 shader rules, 4-channel verte
 - NEVER place `.blend` files inside `models/` (aborts `verify.sh` headless import). All `.blend` sources live in `art/` with `art/.gdignore`.
 - Preserve 5-slot clothing (`HERO`/`VEIL`/`NONE`), 12-FPS stepped animation + SpringBone veil, 2D UV Eye Shader (`eye_shape` 0..4 incl. Celestial Constellation), and NO skeleton bones or Susanoo rings in Flame Awakening.
 - V5 VFX: 2D screen-space diagonal impact slash + singularity ring on crits/parries/KOs (`0.16s`, 0 3D fill-rate cost), 2-tone cel-smoke puffs, and toggleable 3-band anime water floor with `player_pos`/`boss_pos` contact ripples.
+
+## Blender 5.2+ / 5.3 Overrides
+- Run headless via: blender -b --factory-startup --python-exit-code 1 --python <script.py>
+- Start scripts with bpy.ops.wm.read_factory_settings(use_empty=True) and assert bpy.app.version >= (5, 2, 0).
+- NO action.fcurves (use anim_utils.action_ensure_channelbag_for_slot with id_type=OBJECT and ad.action_slot = slot).
+- Apply geometry modifiers + set_sharp_from_angle() + normals_split_custom_set() BEFORE creating shape keys.
+- Write Col (BYTE_COLOR, CORNER) via foreach_set("color", flat) # tested in Blender 5.3: color_srgb warps 0.5 to 0.216; export GLB with export_apply=False, export_morph=True, export_vertex_color="ACTIVE" and assert COLOR_0 in GLB JSON.
