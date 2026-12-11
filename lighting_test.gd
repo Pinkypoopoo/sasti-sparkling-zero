@@ -54,6 +54,12 @@ func _process(_delta: float) -> bool:
 			_check_data()
 			_check_save_round_trip()
 			_check_migration()
+			var studio: Node = scene_node.get_node("DevStudio")
+			var misfiled: Array = []
+			for key in player.data_store.TUNING_SPEC.keys() + player.data_store.TUNING_BOOLS.keys():
+				if (str(key).begins_with("light_") or str(key).begins_with("npr_")) and studio.tuning_section_of(str(key)) != 2:
+					misfiled.append(key)
+			check(misfiled.is_empty(), "lighting knobs sit under SHADERS & ANIME LOOK %s" % str(misfiled))
 			_check_wiring()
 			_check_key_math()
 			_check_tiers()
