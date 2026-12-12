@@ -589,7 +589,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
-	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "seinen_", "light_", "npr_"],
+	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "seinen_", "light_", "npr_", "fx_"],
 	3: ["sfx_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []

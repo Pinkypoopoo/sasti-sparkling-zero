@@ -749,6 +749,7 @@ func trigger_eclipse_awakening() -> bool:
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_BOSS_AWAKEN)
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 2.4)
+	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.2, 0.0), Color(0.95, 0.15, 0.25), 1.5, 0.25)
 	_play_player_combat_clip("awaken_roar", "guard_sway", 0.56)
 	return true
 
@@ -2054,6 +2055,7 @@ func _cast_matched_spell(seq_key: String) -> void:
 	player.velocity.y = float(sp_data.get("vertical_hop", 5.0))
 	player.trigger_air_hang(0.55)
 	player.trigger_weapon_swing(0.0, col)
+	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), col, 1.0, 0.08)
 	if player.dash_vfx:
 		player.dash_vfx.spawn_step_sigil(player.global_position, col, 1.6)
 
@@ -2105,6 +2107,7 @@ func _trigger_super_parry() -> void:
 		player.mana = minf(player.max_mana, player.mana + 30.0)
 		player.trigger_weapon_swing(0.0, Color(0.95, 0.15, 0.25))
 		player.trigger_hitstop(0.06, 0.65)
+		player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), Color(0.95, 0.15, 0.25), 1.2, 0.08)
 		trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.2 + Vector3(0, 1.2, 0), 42.0, 1.1)
 		if player.dash_vfx:
 			player.dash_vfx.play_sfx("clash")
@@ -2357,6 +2360,8 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 			player.dash_vfx.play_sfx("shatter")
 
 func _kill_rival(t: Node3D, s: Dictionary) -> void:
+	if player != null and is_instance_valid(t):
+		player.fx_hit_flash(_rival_model_root(t), "ko")
 	s["hp"] = 0.0
 	s["posture"] = 0.0
 	s["ai_state"] = AIState.DEAD
@@ -2504,6 +2509,8 @@ func simulate_clash(is_super: bool) -> void:
 		if impact_frame_cooldown <= 0.0:
 			impact_flash_timer = 0.055
 			impact_frame_cooldown = 1.5
+		if player != null:
+			player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), Color(1.0, 0.9, 0.55), 1.3, 0.1)
 
 # Every signature move routes through the hero's guarded clip picker, so a rig
 # that does not own Brave's newest bake silently falls back instead of erroring.
@@ -2915,6 +2922,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	var knock := (player.global_position - td.global_position).normalized() * 14.0 + Vector3(0, 3.5, 0)
 	var blow_dir: Vector3 = Vector3(knock.x, 0.0, knock.z).normalized()
 	player.apply_impact_dent(player.get_impact_point() - blow_dir * 0.18, blow_dir, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
+	player.fx_hit_flash(player.custom_model_root, "heavy_hit" if kind == BOSS_TELEGRAPH_UNBLOCKABLE else "light_hit")
 	if lethal:
 		player.trigger_ragdoll_ko(1.5, knock * 1.6 + Vector3(0, 6.0, 0))
 		result_state = "DEFEAT"
@@ -3150,10 +3158,15 @@ func _dent_rival(t: Node3D, is_heavy: bool) -> void:
 	dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
 	if t.has_method("apply_impact_dent"):
 		t.call("apply_impact_dent", t.global_position + Vector3(0.0, 1.0, 0.0) - dir * 0.18, dir, is_heavy)
+		player.fx_hit_flash(t, "heavy_hit" if is_heavy else "light_hit")
 		return
-	var model := t.get_node_or_null("BossVeilModel") as Node3D
-	var root_node: Node3D = model if model != null else t
+	var root_node: Node3D = _rival_model_root(t)
+	player.fx_hit_flash(root_node, "heavy_hit" if is_heavy else "light_hit")
 	player.apply_impact_dent(player.get_impact_point(root_node) - dir * 0.18, dir, is_heavy, root_node)
+
+func _rival_model_root(t: Node3D) -> Node3D:
+	var model := t.get_node_or_null("BossVeilModel") as Node3D
+	return model if model != null else t
 
 # Sword clips stay for armed loadouts; the gauntlets alternate their own pair so
 # two lights (or two heavies) in a row never look the same.

@@ -536,6 +536,7 @@ func toggle_flame_awakening() -> void:
 		player_ref.call("trigger_hitstop", 0.05, 0.65)
 		if is_flame_awakened:
 			trigger_flame_explosion(player_ref.global_position)
+			player_ref.call("fx_light_pulse", player_ref.global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.42, 0.05), 1.5, 0.25)
 			player_ref.call("update_cel_shader", float(player_ref.get("cel_cut_threshold")), float(player_ref.get("outline_width")), 1.6, Color(1.0, 0.42, 0.05))
 			player_ref.set("eye_awaken_boost", 2.4)
 		else:

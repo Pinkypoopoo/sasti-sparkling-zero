@@ -1476,6 +1476,9 @@ func trigger_parry_shockwave(world_pos: Vector3, power: float = 1.0) -> void:
 	spawn_step_sigil(world_pos + Vector3(0.0, 0.9, 0.0), IMPACT_BONE, 1.5 + 0.7 * p)
 	spawn_cel_smoke(world_pos, 3, Vector3.UP, 0.5)
 	play_sfx(SFX_PARRY)
+	var host: Node = get_parent()
+	if host != null and host.has_method("fx_light_pulse"):
+		host.call("fx_light_pulse", world_pos + Vector3(0.0, 0.3, 0.0), Color(1.0, 0.9, 0.55), 0.9 * p, 0.06)
 	if result_suppressed or not _vfx_enabled("vfx_comic_impact") or comic_layer == null:
 		return
 	var at: Vector2 = _screen_point(world_pos)

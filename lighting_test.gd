@@ -12,9 +12,16 @@ const SLIDERS: Array[String] = [
 	"npr_outline_px", "npr_outline_min_px", "npr_outline_max_px", "npr_outline_tint",
 ]
 const BOOLS: Array[String] = ["npr_terminator_enabled"]
+const FxRig := preload("res://fx_rig.gd")
+const FX_SLIDERS: Array[String] = [
+	"fx_light_strength", "fx_light_radius", "fx_light_attack_ms", "fx_light_decay_ms",
+	"fx_hit_flash_strength", "fx_blob_shadow_alpha", "fx_blob_shadow_size",
+]
+const FX_BOOLS: Array[String] = ["fx_lights_enabled", "fx_hit_flash_enabled", "fx_blob_shadow_enabled"]
 const GLOBALS: Array[String] = [
 	"anime_key_dir", "anime_key_color", "anime_shadow_tint", "anime_rim_color",
 	"anime_terminator_color", "anime_backlit", "npr_band", "npr_rim", "npr_outline",
+	"fx_light0_pos", "fx_light0_col", "fx_light1_pos", "fx_light1_col",
 ]
 const FORBIDDEN_EFFECTS: Array[String] = [
 	"glow_enabled", "ssao_enabled", "ssr_enabled", "ssil_enabled", "sdfgi_enabled", "volumetric_fog_enabled",
@@ -57,7 +64,7 @@ func _process(_delta: float) -> bool:
 			var studio: Node = scene_node.get_node("DevStudio")
 			var misfiled: Array = []
 			for key in player.data_store.TUNING_SPEC.keys() + player.data_store.TUNING_BOOLS.keys():
-				if (str(key).begins_with("light_") or str(key).begins_with("npr_")) and studio.tuning_section_of(str(key)) != 2:
+				if (str(key).begins_with("light_") or str(key).begins_with("npr_") or str(key).begins_with("fx_")) and studio.tuning_section_of(str(key)) != 2:
 					misfiled.append(key)
 			check(misfiled.is_empty(), "lighting knobs sit under SHADERS & ANIME LOOK %s" % str(misfiled))
 			_check_wiring()
@@ -65,6 +72,7 @@ func _process(_delta: float) -> bool:
 			_check_tiers()
 			_check_fighter_draws()
 			_check_rig_behaviour()
+			_check_fx_rig()
 			# One full tour first, so lazily built shared resources exist.
 			_tour_regions()
 	if frames == 8:
@@ -100,6 +108,18 @@ func _check_data() -> void:
 	for key in CombatData.TUNING_SPEC.keys():
 		if str(key).begins_with("light_") or str(key).begins_with("npr_"):
 			check(key in SLIDERS, "slider %s is covered by this test" % key)
+	for key in FX_SLIDERS:
+		var fx_ok: bool = CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key)
+		if fx_ok:
+			var fx_spec: Array = CombatData.TUNING_SPEC[key]
+			var fx_value: float = float(CombatData.TUNING_DEFAULTS[key])
+			fx_ok = fx_spec[0] < fx_spec[1] and fx_spec[2] > 0.0 and fx_value >= fx_spec[0] and fx_value <= fx_spec[1]
+		check(fx_ok, "slider %s exists with an in-range default" % key)
+	for key in FX_BOOLS:
+		check(CombatData.TUNING_BOOLS.has(key) and CombatData.TUNING_DEFAULTS.get(key) is bool, "toggle %s exists" % key)
+	for key in CombatData.TUNING_SPEC.keys():
+		if str(key).begins_with("fx_"):
+			check(key in FX_SLIDERS, "slider %s is covered by this test" % key)
 	for name in GLOBALS:
 		check(ProjectSettings.has_setting("shader_globals/" + name), "global shader parameter %s is registered" % name)
 
@@ -115,10 +135,13 @@ func _check_save_round_trip() -> void:
 	data.tuning["light_cam_follow"] = 0.35
 	data.tuning["npr_outline_px"] = 3.25
 	data.tuning["npr_terminator_enabled"] = false
+	data.tuning["fx_light_strength"] = 1.45
+	data.tuning["fx_blob_shadow_enabled"] = false
 	check(data.save_to_disk(player), "lighting values save")
 	data.reset_tuning()
 	data.load_from_disk(player)
 	check(is_equal_approx(data.tuning_get("light_cam_follow"), 0.35) and is_equal_approx(data.tuning_get("npr_outline_px"), 3.25) and not data.tuning_bool("npr_terminator_enabled", true), "lighting values load back")
+	check(is_equal_approx(data.tuning_get("fx_light_strength"), 1.45) and not data.tuning_bool("fx_blob_shadow_enabled", true), "fx values load back")
 	var saved: Variant = data.read_profile()
 	check(saved is Dictionary and str((saved as Dictionary).get("story_state", {}).get("active_origin_id", "")) == "KEEP_ME", "saving lighting keeps story_state")
 	if had:
@@ -314,6 +337,117 @@ func _check_rig_behaviour() -> void:
 	check(player.ragdoll_bones.size() == 5 and skel.get_bone_pose_rotation(spine_idx).angle_to(Quaternion.IDENTITY) > 0.05, "procedural ragdoll still drives 5 bones")
 	data.tuning = tuning_backup
 	player._sync_demo_fighter()
+
+# Block 0: fake VFX lights, hit flash, blob shadows. Looks cannot be judged on the
+# dummy renderer, so this locks the envelope math, slot rules, uniforms and pools.
+func _check_fx_rig() -> void:
+	var data: Node = player.data_store
+	var rig: Node = player.fx_rig
+	check(rig != null and is_instance_valid(rig), "fx rig is created by the player")
+	if rig == null:
+		return
+	var tuning_backup: Dictionary = data.tuning.duplicate(true)
+	# Envelope: continuous, bounded, ends at zero, and an interrupted pulse does not dip.
+	check(is_zero_approx(FxRig.level_at(0.0, 0.0, 1.0, 0.06, 0.06, 0.4)), "light envelope starts at its start level")
+	check(is_equal_approx(FxRig.level_at(0.06, 0.0, 1.0, 0.06, 0.06, 0.4), 1.0), "light envelope reaches its peak after the attack")
+	check(is_equal_approx(FxRig.level_at(0.09, 0.0, 1.0, 0.06, 0.06, 0.4), 1.0), "light envelope holds the peak")
+	check(is_zero_approx(FxRig.level_at(0.52, 0.0, 1.0, 0.06, 0.06, 0.4)), "light envelope ends at zero")
+	var worst_step: float = 0.0
+	var prev: float = FxRig.level_at(0.0, 0.3, 1.0, 0.06, 0.06, 0.4)
+	var monotone_decay: bool = true
+	var last_decay: float = 2.0
+	for i in range(1, 600):
+		var age: float = float(i) * 0.001
+		var v: float = FxRig.level_at(age, 0.3, 1.0, 0.06, 0.06, 0.4)
+		worst_step = maxf(worst_step, absf(v - prev))
+		if age > 0.12:
+			monotone_decay = monotone_decay and v <= last_decay + 1e-6
+			last_decay = v
+		prev = v
+	check(worst_step < 0.06, "light envelope never pops (largest 1 ms step %.3f)" % worst_step)
+	check(monotone_decay, "light envelope only falls after the hold")
+	check(FxRig.light_count_for_tier(0) == 1 and FxRig.light_count_for_tier(1) == 2 and FxRig.light_count_for_tier(3) == 2, "LOW uses 1 light, MID and up use 2")
+	# Slots obey the tier.
+	data.tuning["quality_tier"] = 0
+	data.tuning["fx_lights_enabled"] = true
+	rig.tick_lights(10.0)
+	var first: int = rig.pulse(Vector3(1, 1, 1), Color.WHITE, 1.0, 0.05)
+	var weaker: int = rig.pulse(Vector3(2, 1, 1), Color.RED, 0.2, 0.05)
+	check(first == 0 and weaker == -1 and rig.live_light_count() == 1, "LOW holds one light and drops a weak pulse")
+	var stronger: int = rig.pulse(Vector3(3, 1, 1), Color.GOLD, 2.5, 0.05)
+	check(stronger == 0 and rig.live_light_count() == 1, "LOW lets a stronger pulse take the only slot")
+	rig.tick_lights(10.0)
+	check(rig.live_light_count() == 0, "pulses end on their own")
+	data.tuning["quality_tier"] = 2
+	var a: int = rig.pulse(Vector3(1, 1, 1), Color.WHITE, 1.0, 0.05)
+	var b: int = rig.pulse(Vector3(2, 1, 1), Color.GOLD, 0.8, 0.05)
+	check(a == 0 and b == 1 and rig.live_light_count() == 2, "MID and up hold two lights")
+	rig.tick_lights(0.2)
+	var col0: Vector4 = rig.pushed_col[0]
+	var col1: Vector4 = rig.pushed_col[1]
+	check(col0.w > 0.0 and col1.w > 0.0, "live lights reach the global uniforms")
+	rig.tick_lights(10.0)
+	col0 = rig.pushed_col[0]
+	check(is_zero_approx(col0.w), "a finished light clears its uniform")
+	data.tuning["fx_lights_enabled"] = false
+	check(rig.pulse(Vector3.ZERO, Color.WHITE, 1.0, 0.05) == -1, "the fake lights toggle turns pulses off")
+	data.tuning["fx_lights_enabled"] = true
+	# Hit flash: flat colour by flash_kind, 2-3 frames, then fully cleared.
+	var root: Node3D = player.custom_model_root
+	var kids_before: int = rig.get_child_count()
+	check(root != null and rig.flash(root, "white", 2), "a white hit flashes the fighter")
+	check(rig.active_flash_count() == 1, "one flash is tracked")
+	var probe: MeshInstance3D = null
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		probe = mi
+		break
+	var flashed: Variant = probe.get_instance_shader_parameter("hit_flash") if probe != null else null
+	check(flashed is Vector4 and (flashed as Vector4).w > 0.0, "the flash reaches the mesh instance uniform")
+	rig.tick_flashes(0.2)
+	flashed = probe.get_instance_shader_parameter("hit_flash") if probe != null else null
+	check(rig.active_flash_count() == 0 and flashed is Vector4 and is_zero_approx((flashed as Vector4).w), "the flash clears itself")
+	check(not rig.flash(root, "none", 2), "flash_kind none does not flash")
+	check(FxRig.flash_color("red_white").is_equal_approx(FxRig.CRIMSON) and FxRig.flash_color("white").is_equal_approx(FxRig.BONE_WHITE), "flash colour follows flash_kind")
+	check(FxRig.flash_frames(1) == 2 and FxRig.flash_frames(4) == 3 and FxRig.flash_frames(2) == 2, "flash lasts 2-3 frames")
+	data.tuning["fx_hit_flash_enabled"] = false
+	check(not rig.flash(root, "white", 2), "the hit flash toggle turns flashes off")
+	data.tuning["fx_hit_flash_enabled"] = true
+	# Blob shadow.
+	var near: Vector2 = FxRig.blob_shape(0.0)
+	var high: Vector2 = FxRig.blob_shape(3.0)
+	check(is_equal_approx(near.x, 1.0) and is_equal_approx(near.y, 1.0) and high.x < near.x and high.y < near.y, "blob shadow shrinks and fades with height")
+	rig.tick_blobs()
+	check(rig.blobs.size() == FxRig.BLOB_POOL and rig.blobs[0].visible, "the player's blob shadow shows on the ground")
+	player.ragdoll_timer = 1.0
+	rig.tick_blobs()
+	check(not rig.blobs[0].visible, "the blob shadow hides during ragdoll")
+	player.ragdoll_timer = 0.0
+	player.is_defeated = true
+	rig.tick_blobs()
+	check(not rig.blobs[0].visible, "the blob shadow hides on KO")
+	player.is_defeated = false
+	data.tuning["fx_blob_shadow_enabled"] = false
+	rig.tick_blobs()
+	check(not rig.blobs[0].visible, "the blob shadow toggle hides it")
+	data.tuning["fx_blob_shadow_enabled"] = true
+	# Pools: nothing is allocated per effect.
+	for i in range(60):
+		rig.pulse(Vector3(i, 1, 0), Color.WHITE, 1.0, 0.02)
+		rig.flash(root, "red_white", 3)
+		rig.tick_lights(0.016)
+		rig.tick_flashes(0.016)
+		rig.tick_blobs()
+	check(rig.get_child_count() == kids_before and rig.blobs.size() == FxRig.BLOB_POOL, "60 effects add no nodes (pooled)")
+	rig.tick_lights(10.0)
+	rig.tick_flashes(10.0)
+	# Shader wiring, and no screen or depth reads.
+	var code: String = player.anime_mat.shader.code
+	check("fx_lights_total" in code and "hit_flash" in code, "the cel shader reads the fake lights and the hit flash")
+	var screen_free: bool = true
+	for banned in ["hint_screen_texture", "hint_depth_texture", "SCREEN_TEXTURE", "DEPTH_TEXTURE", "hint_normal_roughness_texture"]:
+		screen_free = screen_free and not (banned in code) and not (banned in FxRig.BLOB_SHADER) and not (banned in FxRig.LIGHT_GLSL)
+	check(screen_free, "fx shaders read no screen, depth or normal textures")
+	data.tuning = tuning_backup
 
 func _check_environment() -> void:
 	var env: Environment = studio.world_env.environment

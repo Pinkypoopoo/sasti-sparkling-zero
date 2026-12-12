@@ -191,6 +191,8 @@ var anime_mat: ShaderMaterial = null
 var outline_mat: ShaderMaterial = null
 const LightRigScript := preload("res://light_rig.gd")
 var light_rig: Node = null
+const FxRigScript := preload("res://fx_rig.gd")
+var fx_rig: Node = null
 var weapon_pivot: Node3D = null
 var offhand_halo: MeshInstance3D = null
 # Yaw lives on VisualRoot and nothing else; every bank/tumble rolls this child,
@@ -321,6 +323,11 @@ func _ready() -> void:
 	light_rig.name = "LightRig"
 	light_rig.player = self
 	add_child(light_rig)
+
+	fx_rig = FxRigScript.new()
+	fx_rig.name = "FxRig"
+	fx_rig.player = self
+	add_child(fx_rig)
 
 	dash_vfx = DashVFXScript.new()
 	dash_vfx.name = "DashVFX"
@@ -495,6 +502,7 @@ global uniform vec4 anime_terminator_color;
 global uniform float anime_backlit;
 global uniform vec4 npr_band; // x shadow floor, y band softness, z terminator width
 global uniform vec4 npr_rim;  // x width, y strength x, z backlit boost, w key energy
+//FX_LIGHT_GLSL
 
 // Vertex color packing (see build_models.py):
 //   R = shadow threshold bias, G = outline weight, B = spec/matcap mask,
@@ -525,6 +533,8 @@ varying flat float v_ink;
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
 instance uniform vec4 hit_local_dir_amp : instance_index(1);
 instance uniform vec4 hit_rim_params : instance_index(2);
+// Block 0 hit flash: rgb = flat flash colour, a = amount (0 = off). Cel shader only.
+instance uniform vec4 hit_flash : instance_index(3);
 
 void vertex() {
 	v_col = COLOR;
@@ -599,6 +609,11 @@ void fragment() {
 			}
 		}
 
+		// Block 0 fake VFX lights: two hard bands, world space, from fx_rig.gd.
+		vec3 fx_wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 fx_wn = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		color += fx_lights_total(fx_wp, fx_wn) * 0.8;
+
 		// B = metallic mask: stepped highlight on iron, gold and the visor only.
 		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * v_col.b;
 		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
@@ -610,6 +625,9 @@ void fragment() {
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
 		vec3 rim_tone = mix(anime_rim_color.rgb, rim_src, 0.55);
 		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
+	}
+	if (hit_flash.a > 0.001) {
+		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
 	}
 }
 """
@@ -657,7 +675,7 @@ void fragment() { ALBEDO = anime_shadow_tint.rgb * npr_outline.w; }
 	outline_mat.shader.code = outline_code
 	anime_mat = ShaderMaterial.new()
 	anime_mat.shader = Shader.new()
-	anime_mat.shader.code = base_code.replace("//EYE_GLSL", EYE_GLSL)
+	anime_mat.shader.code = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
 	anime_mat.next_pass = outline_mat
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n" + EYE_GLSL + "void fragment() { ALBEDO = eye_pattern(UV); }\n"
 	eye_mat = ShaderMaterial.new()
@@ -2911,6 +2929,24 @@ func _collect_mesh_instances(n: Node, out: Array[MeshInstance3D]) -> void:
 		out.append(n as MeshInstance3D)
 	for c in n.get_children():
 		_collect_mesh_instances(c, out)
+
+# =============================================================================
+#  BLOCK 0: FIGHT LOOK HOOKS (fx_rig.gd)
+#  Null-safe wrappers so combat, VFX and the flame module never need to know
+#  whether the rig exists (headless tests, partial scenes).
+# =============================================================================
+func fx_light_pulse(world_pos: Vector3, color: Color, intensity: float = 1.0, hold: float = 0.06) -> void:
+	if fx_rig != null and is_instance_valid(fx_rig):
+		fx_rig.pulse(world_pos, color, intensity, hold)
+
+# Flashes a fighter flat bone-white or crimson, as the FEEL_EVENTS entry asks.
+func fx_hit_flash(root_node: Node3D, event_id: String) -> void:
+	if fx_rig == null or not is_instance_valid(fx_rig):
+		return
+	var ev: Dictionary = CombatData.get_feel_event(event_id)
+	if ev.is_empty():
+		return
+	fx_rig.flash(root_node, str(ev.get("flash_kind", "white")), int(ev.get("flash_f", 2)))
 
 # =============================================================================
 #  BLOCK 2A: SPATIAL VERTEX DENT + BONE RECOIL

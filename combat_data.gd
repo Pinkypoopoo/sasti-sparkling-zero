@@ -106,6 +106,14 @@ const TUNING_SPEC: Dictionary = {
 	"npr_outline_min_px":    [0.0,   3.0,  0.25,  "Outline Min (px)"],
 	"npr_outline_max_px":    [1.0,   10.0, 0.25,  "Outline Max (px)"],
 	"npr_outline_tint":      [0.0,   0.3,  0.01,  "Outline Colour Tint"],
+	# Fight look (fx_rig.gd). fx_ = effects: fake VFX lights, hit flash, blob shadow.
+	"fx_light_strength":     [0.0,   2.0,  0.05,  "VFX Lights: Strength"],
+	"fx_light_radius":       [2.0,   20.0, 0.5,   "VFX Lights: Radius (m)"],
+	"fx_light_attack_ms":    [10.0,  300.0, 5.0,  "VFX Lights: Attack (ms)"],
+	"fx_light_decay_ms":     [60.0,  1500.0, 20.0, "VFX Lights: Decay (ms)"],
+	"fx_hit_flash_strength": [0.0,   1.0,  0.05,  "Hit Flash Strength"],
+	"fx_blob_shadow_alpha":  [0.0,   1.0,  0.05,  "Blob Shadow Opacity"],
+	"fx_blob_shadow_size":   [0.3,   1.6,  0.05,  "Blob Shadow Size"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -159,6 +167,9 @@ const TUNING_BOOLS: Dictionary = {
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
 	"npr_terminator_enabled":    "Anime Terminator Line",
+	"fx_lights_enabled":         "VFX Fake Lights (spells, clashes, parries)",
+	"fx_hit_flash_enabled":      "Hit Flash (2-3 frame flat colour)",
+	"fx_blob_shadow_enabled":    "Blob Shadows",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -222,6 +233,10 @@ const TUNING_DEFAULTS: Dictionary = {
 	"npr_rim_width": 0.22, "npr_rim_strength": 0.9,
 	"npr_outline_px": 2.0, "npr_outline_min_px": 1.0, "npr_outline_max_px": 4.0,
 	"npr_outline_tint": 0.03,
+	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
+	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,
+	"fx_hit_flash_enabled": true, "fx_hit_flash_strength": 0.85,
+	"fx_blob_shadow_enabled": true, "fx_blob_shadow_alpha": 0.55, "fx_blob_shadow_size": 1.0,
 	# Last tier whose look defaults were applied (hidden; no Tab 8 row).
 	"tier_stamp_npr": -1,
 }

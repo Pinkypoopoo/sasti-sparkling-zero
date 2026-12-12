@@ -73,3 +73,19 @@ npr_outline={
 "type": "vec4",
 "value": Vector4(2, 1, 4, 0.03)
 }
+fx_light0_pos={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 8)
+}
+fx_light0_col={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
+fx_light1_pos={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 8)
+}
+fx_light1_col={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
