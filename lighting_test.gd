@@ -73,6 +73,7 @@ func _process(_delta: float) -> bool:
 			_check_fighter_draws()
 			_check_rig_behaviour()
 			_check_fx_rig()
+			_check_damage_flash_paths()
 			# One full tour first, so lazily built shared resources exist.
 			_tour_regions()
 	if frames == 8:
@@ -337,6 +338,65 @@ func _check_rig_behaviour() -> void:
 	check(player.ragdoll_bones.size() == 5 and skel.get_bone_pose_rotation(spine_idx).angle_to(Quaternion.IDENTITY) > 0.05, "procedural ragdoll still drives 5 bones")
 	data.tuning = tuning_backup
 	player._sync_demo_fighter()
+
+# Block 1 fix: EVERY damage source must flash its victim. The player side funnels
+# through take_damage(), the rival side through apply_damage() -> _dent_rival().
+# Behaviour is tested live; a source scan fails if any new HP write appears in a
+# function that never reaches a flash, so a future damage path cannot skip it.
+func _check_damage_flash_paths() -> void:
+	var rig: Node = player.fx_rig
+	var data: Node = player.data_store
+	var tuning_backup: Dictionary = data.tuning.duplicate(true)
+	data.tuning["fx_hit_flash_enabled"] = true
+	data.tuning["immortal_mode"] = false
+	player.revive(player.global_position)
+	for event_id in ["light_hit", "heavy_hit"]:
+		check(FxRig.flash_wanted(str(CombatData.get_feel_event(event_id).get("flash_kind", "none"))), "%s has a flash_kind, so the flash can fire" % event_id)
+	rig.clear_flashes()
+	var lethal: bool = player.take_damage(10.0)
+	check(not lethal and rig.active_flash_count() > 0, "default take_damage flashes the player")
+	rig.clear_flashes()
+	player.take_damage(10.0, "heavy_hit")
+	check(rig.active_flash_count() > 0, "take_damage with an explicit event flashes the player")
+	rig.clear_flashes()
+	data.tuning["immortal_mode"] = true
+	player.take_damage(10.0)
+	check(rig.active_flash_count() > 0, "the immortal sandbox still flashes on a hit")
+	data.tuning["immortal_mode"] = false
+	rig.clear_flashes()
+	player.take_damage(0.0)
+	check(rig.active_flash_count() == 0, "a zero-damage call does not flash")
+	player.hp = 1.0
+	lethal = player.take_damage(50.0)
+	check(lethal and rig.active_flash_count() > 0, "a killing blow flashes the player")
+	player.revive(player.global_position)
+	rig.clear_flashes()
+	data.tuning = tuning_backup
+	# Source scan: every function that writes HP must reach a flash call.
+	var hp_site := RegEx.create_from_string("(\\bhp\\s*(-=|=\\s*maxf\\([^,]+,\\s*hp\\s*-)|\\[\"hp\"\\]\\s*(-=|=\\s*maxf\\([^,]+,\\s*[^)]*\\[\"hp\"\\]\\s*-))")
+	var sites := 0
+	var unflashed: Array = []
+	for file_name in DirAccess.get_files_at("res://"):
+		if not file_name.ends_with(".gd") or file_name.ends_with("_test.gd"):
+			continue
+		var fn_name := ""
+		var body := ""
+		var lines: PackedStringArray = FileAccess.get_file_as_string("res://" + file_name).split("\n")
+		lines.append("func __end__")
+		for line in lines:
+			if line.begins_with("func ") or line.begins_with("static func "):
+				if fn_name != "" and hp_site.search(body) != null:
+					sites += 1
+					if body.find("fx_hit_flash(") == -1 and body.find("_dent_rival(") == -1:
+						unflashed.append(file_name + ":" + fn_name)
+				fn_name = line.get_slice("(", 0).get_slice("func ", 1)
+				body = ""
+			body += line + "\n"
+	check(sites >= 2, "damage-path scan found the player and rival HP writes (%d)" % sites)
+	check(unflashed.is_empty(), "every HP-writing function reaches a hit flash %s" % str(unflashed))
+	var dent_src: String = FileAccess.get_file_as_string("res://gesture_combat.gd")
+	var dent_body: String = dent_src.substr(dent_src.find("func _dent_rival("), 900)
+	check(dent_body.count("fx_hit_flash(") >= 2, "_dent_rival flashes on both its model paths")
 
 # Block 0: fake VFX lights, hit flash, blob shadows. Looks cannot be judged on the
 # dummy renderer, so this locks the envelope math, slot rules, uniforms and pools.

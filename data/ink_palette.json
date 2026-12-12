@@ -31,6 +31,8 @@
 		{"name": "AshBladeEdge", "albedo": [0.18, 0.2, 0.26], "kind": "cel"},
 		{"name": "ObsidianIndigo", "albedo": [0.03, 0.026, 0.085], "kind": "cel"},
 		{"name": "AnimeFaceSkin", "albedo": [0.86, 0.74, 0.68], "kind": "cel"},
-		{"name": "DemoEye", "albedo": [1, 0.09, 0.13], "kind": "glow"}
+		{"name": "DemoEye", "albedo": [1, 0.09, 0.13], "kind": "glow"},
+		{"name": "WandererGlass", "albedo": [0.05, 0.055, 0.13], "kind": "cel"},
+		{"name": "HaloGold", "albedo": [1, 0.8, 0.3], "kind": "star"}
 	]
 }

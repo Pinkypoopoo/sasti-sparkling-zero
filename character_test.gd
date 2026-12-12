@@ -350,8 +350,51 @@ func check_all_models() -> void:
 	var duel := worst_hero + worst_boss
 	check(worst_hero > 0 and worst_boss > 0 and duel <= DUEL_TRI_BUDGET, "worst-case duel: hero %d + boss %d = %d tris <= %d" % [worst_hero, worst_boss, duel, DUEL_TRI_BUDGET])
 
+# Block 1: the Void Wanderer's accents must actually be DRAWN. A ..._Detail node is
+# never shown by the slot swapper, so hero.glb folds the star, halo, clasp and
+# wraps into each slot mesh and carries them as palette indices.
+func check_void_wanderer() -> void:
+	var rows: Array = (JSON.parse_string(FileAccess.get_file_as_string(INK_PALETTE_PATH)) as Dictionary)["materials"]
+	var index_of: Dictionary = {}
+	for i in range(rows.size()):
+		index_of[str(rows[i]["name"])] = i
+	var scene: Node = (load("res://models/hero.glb") as PackedScene).instantiate()
+	var meshes: Array = []
+	collect_meshes(scene, meshes)
+	var detail := 0
+	var counts: Dictionary = {}
+	var total_verts := 0
+	var head_has: Dictionary = {}
+	for node in meshes:
+		var mi := node as MeshInstance3D
+		if str(mi.name).ends_with("_Detail"):
+			detail += 1
+		var arrays: Array = mi.mesh.surface_get_arrays(0)
+		var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		for uv in uv2:
+			var idx: int = int(roundf(uv.x))
+			counts[idx] = int(counts.get(idx, 0)) + 1
+			total_verts += 1
+			if str(mi.name) == "Slot_HeadMask_HERO":
+				head_has[idx] = true
+	check(detail == 0, "hero.glb has no hidden ..._Detail meshes (%d)" % detail)
+	for name in ["StarlightCore", "HaloGold", "WandererGlass"]:
+		check(head_has.has(int(index_of.get(name, -1))), "hero head mesh carries palette entry %s" % name)
+	for name in ["GildedFiligree", "AshVestment"]:
+		check(int(counts.get(int(index_of.get(name, -1)), 0)) > 0, "hero.glb carries palette entry %s" % name)
+	var dark := 0
+	for name in ["ObsidianCloak", "WandererGlass", "VoidFace", "TarnishedIron"]:
+		dark += int(counts.get(int(index_of.get(name, -1)), 0))
+	var bone: int = int(counts.get(int(index_of["AshVestment"]), 0))
+	var gold: int = int(counts.get(int(index_of["GildedFiligree"]), 0)) + int(counts.get(int(index_of["HaloGold"]), 0)) + int(counts.get(int(index_of["StarlightCore"]), 0))
+	check(float(dark) / float(maxi(1, total_verts)) >= 0.60, "hero is mostly obsidian by vertex share (%.0f%%)" % (100.0 * dark / maxi(1, total_verts)))
+	check(bone > 0 and float(bone) / float(maxi(1, total_verts)) <= 0.25, "bone-white wraps stay an accent (%.0f%%)" % (100.0 * bone / maxi(1, total_verts)))
+	check(gold > 0 and float(gold) / float(maxi(1, total_verts)) <= 0.15, "gold stays an accent (%.0f%%)" % (100.0 * gold / maxi(1, total_verts)))
+	scene.free()
+
 func _initialize() -> void:
 	check_all_models()
+	check_void_wanderer()
 	var orphan_baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var i_path: int = 0
 	while i_path < MODELS.size():

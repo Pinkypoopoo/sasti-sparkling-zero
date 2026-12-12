@@ -2911,7 +2911,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 
 	var dmg_in := tune("enemy_damage", 55.0)
 	var hp_before: float = player.hp
-	var lethal := player.take_damage(dmg_in)
+	var lethal := player.take_damage(dmg_in, "heavy_hit" if kind == BOSS_TELEGRAPH_UNBLOCKABLE else "light_hit")
 	duel_damage_taken += maxf(0.0, hp_before - player.hp)
 	duel_hits_taken += 1
 	_parry_chain_ms = 0.0
@@ -2922,7 +2922,6 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	var knock := (player.global_position - td.global_position).normalized() * 14.0 + Vector3(0, 3.5, 0)
 	var blow_dir: Vector3 = Vector3(knock.x, 0.0, knock.z).normalized()
 	player.apply_impact_dent(player.get_impact_point() - blow_dir * 0.18, blow_dir, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
-	player.fx_hit_flash(player.custom_model_root, "heavy_hit" if kind == BOSS_TELEGRAPH_UNBLOCKABLE else "light_hit")
 	if lethal:
 		player.trigger_ragdoll_ko(1.5, knock * 1.6 + Vector3(0, 6.0, 0))
 		result_state = "DEFEAT"

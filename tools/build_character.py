@@ -43,7 +43,7 @@ with open(os.path.join(os.path.dirname(OUT_DIR), "data", "ink_palette.json")) as
     INK_INDEX = {m["name"].lower(): i for i, m in enumerate(json.load(_f)["materials"])}
 
 
-def merged_node_name(part_name):
+def merged_node_name(part_name, fold_details=False):
     """Slot_<Slot>_<STYLE> stays; its Slot_<Slot>_<STYLE>_<Extra> parts collapse
     into one ..._Detail node; everything else is Body.
 
@@ -54,7 +54,10 @@ def merged_node_name(part_name):
         return "Body"
     bits = part_name.split("_")
     base = "_".join(bits[:3])
-    return base if len(bits) == 3 else base + "_Detail"
+    # The Void Wanderer folds its accent parts (gold star, halo, clasp, white
+    # wraps) into the slot's own mesh: they ride the per-vertex palette index, so
+    # they cost no extra draw call and, unlike a ..._Detail node, they are shown.
+    return base if (len(bits) == 3 or fold_details) else base + "_Detail"
 
 # ---------------------------------------------------------------------------
 #  Palette. Keys are matched case-insensitively against the GLB material name.
@@ -96,6 +99,10 @@ PAL = {
     "onifiediron":    ((0.110, 0.110, 0.125, 1.0), (0.50, 1.00, 1.00, 0.0)),
     "oniskirtiron":   ((0.140, 0.145, 0.170, 1.0), (0.50, 1.00, 1.00, 0.0)),
     "ashbladeedge":   ((0.620, 0.600, 0.560, 1.0), (0.62, 0.85, 0.95, 0.0)),
+    # Void Wanderer: glossy obsidian orb helmet (sharp B spec glint, light outline)
+    # and the thin emissive gold halo ring.
+    "wandererglass":  ((0.050, 0.055, 0.130, 1.0), (0.66, 0.55, 1.00, 0.0)),
+    "halogold":       ((1.000, 0.800, 0.300, 1.0), (1.00, 0.00, 0.00, 0.0)),
 }
 
 # ---------------------------------------------------------------------------
@@ -601,7 +608,8 @@ def build_body(parts, style):
 
     # Shoulder yoke: flares out over the deltoids, which is what stops the
     # silhouette reading as a bell with no shoulders.
-    tube(parts(ash, "yoke"), (0, 1.55, 0.0), (0, 1.395, 0.0), 0.135, 0.245,
+    # The Void Wanderer's shoulders are plain dark cloak; the boss/oni/apex keep the ash yoke.
+    tube(parts(cloak if style == "HERO" else ash, "yoke"), (0, 1.55, 0.0), (0, 1.395, 0.0), 0.135, 0.245,
          w1("Chest"), w1("Chest"), seg=12, squash=0.72, cap0=False, cap1=False)
 
     # Arms (bind = T-pose).
@@ -631,6 +639,11 @@ def build_body(parts, style):
         # Boot: torso at the knee height, sole at y = 0.0.
         box(parts(iron, "boot_" + side), (sx * 0.13, 0.055, -0.035), (0.15, 0.11, 0.30), w1(foot))
 
+    # The Void Wanderer's head is the glossy orb in Slot_HeadMask_HERO; the shared
+    # skull, jaw and eye slit would poke out of it as a black cylinder.
+    if style == "HERO":
+        return
+
     # Head core: a faceless void, jaw slightly narrower than the cranium.
     tube(parts(dark, "skull"), (0, 1.60, 0.01), (0, 1.86, 0.005), 0.098, 0.092,
          w1("Head"), w1("Head"), seg=12, squash=0.90)
@@ -652,15 +665,16 @@ def slot_head(style):
         # outline (VoidFace R/G/B/A = 0), a white-gold four-point starlight
         # flare across the face and a flat matte-black halo hovering free above
         # the crown.
-        p = Part("Slot_HeadMask_HERO", "VoidFace")
-        ellipsoid(p, (0.0, 1.725, 0.004), (0.108, 0.146, 0.112), w1("Head"), lon=14, lat=6)
+        p = Part("Slot_HeadMask_HERO", "WandererGlass")
+        ellipsoid(p, (0.0, 1.725, 0.004), (0.108, 0.146, 0.112), w1("Head"), lon=18, lat=8)
         star = Part("Slot_HeadMask_HERO_Star", "StarlightCore")
         star4(star, (0.0, 1.716, -0.120), 0.086, 0.124, 0.019, w1("Head"))
         star4(star, (0.0, 1.716, -0.126), 0.040, 0.058, 0.030, w1("Head"))
-        halo = Part("Slot_HeadMask_HERO_Halo", "ObsidianCloak", vcol=(0.15, 0.95, 0.10, 0.0))
+        halo = Part("Slot_HeadMask_HERO_Halo", "HaloGold", vcol=(1.0, 0.0, 0.0, 0.0))
         # 100% weighted to the dedicated Halo bone (not Head) so the accessory
-        # overlay can spin and droop the ring around its own centre.
-        elliptical_ring(halo, 2.035, 0.265, 0.170, 0.205, 0.118, 0.011, w1(HERO_HALO_BONE), seg=20)
+        # overlay can spin and droop the ring around its own centre. Thin
+        # emissive gold, as on the sheet.
+        elliptical_ring(halo, 2.035, 0.275, 0.178, 0.250, 0.154, 0.007, w1(HERO_HALO_BONE), seg=24)
         return [(p.mat, p), (star.mat, star), (halo.mat, halo)]
     if style == "APEX":
         # The Eclipse Sovereign: faceless tall angular Gothic iron helm/visor
@@ -793,7 +807,7 @@ def slot_veil(style):
         p = Part("Slot_VeilCloak_HERO", "ObsidianCloak")
         # Tall structured upturned collar, open at the throat so the mask and
         # the starlight flare stay readable from the front.
-        collar_shell(p, 1.452, 1.745, 0.205, 0.258, w1("Chest"), seg=16, thick=0.016)
+        collar_shell(p, 1.452, 1.665, 0.200, 0.236, w1("Chest"), seg=16, thick=0.016)
         # Wide centre back cape (Veil_Back) in three ragged strips, then two
         # ragged side mantles on Veil_L / Veil_R kept behind the arms so the
         # limb silhouette never gets swallowed by the cloak.
@@ -811,11 +825,33 @@ def slot_veil(style):
                [0.10, 0.13, 0.12, 0.05], 0.016, "Chest", "Veil_R")
         ribbon(p, [(-0.30, 1.40, 0.11), (-0.36, 1.02, 0.14), (-0.38, 0.64, 0.16), (-0.40, 0.33, 0.18)],
                [0.07, 0.09, 0.08, 0.04], 0.014, "Chest", "Veil_R")
-        # Subtle tarnished-brass throat clasp holding the collar closed.
+        # Ragged hem: torn teeth along the back-cape hem and both side mantles.
+        hem = Part("Slot_VeilCloak_HERO_Tatters", "ObsidianCloak")
+        for i, (x, drop) in enumerate(((-0.25, 0.10), (-0.17, 0.15), (-0.09, 0.08), (0.0, 0.17),
+                                       (0.09, 0.09), (0.17, 0.14), (0.25, 0.10))):
+            spike(hem, (x, 0.16, 0.255), (0.075, 0.030), (x + 0.015 * (i % 3 - 1), 0.16 - drop, 0.262), w1("Veil_Back"))
+        for sx, vb in ((1.0, "Veil_L"), (-1.0, "Veil_R")):
+            for k, y in enumerate((1.12, 0.92, 0.74, 0.56, 0.40, 0.26)):
+                out = 0.33 + 0.012 * k
+                spike(hem, (sx * out, y, 0.150), (0.090, 0.030),
+                      (sx * (out + 0.075 + 0.014 * (k % 2)), y - 0.150 - 0.020 * (k % 3), 0.175), w1(vb))
+        # White cloth sash: a front tail hanging off the knot and a long tail that
+        # trails behind. Bone-white, on the Veil bones so it streams when he runs.
+        sash = Part("Slot_VeilCloak_HERO_Sash", "AshVestment")
+        ribbon(sash, [(0.115, 1.015, -0.150), (0.150, 0.760, -0.178), (0.130, 0.500, -0.190), (0.165, 0.300, -0.182)],
+               [0.050, 0.062, 0.058, 0.040], 0.012, "Hips", "Veil_L")
+        ribbon(sash, [(-0.060, 1.010, 0.165), (-0.115, 0.700, 0.290), (-0.070, 0.420, 0.400), (-0.150, 0.150, 0.470)],
+               [0.062, 0.074, 0.066, 0.040], 0.012, "Hips", "Veil_Back")
+        ribbon(sash, [(0.075, 1.010, 0.165), (0.140, 0.760, 0.280), (0.100, 0.540, 0.370)],
+               [0.045, 0.052, 0.034], 0.010, "Hips", "Veil_R")
+        # Gold knot clasp at the collar (the zip's end on the sheet): a small
+        # four-lobed knot, not a plate.
         clasp = Part("Slot_VeilCloak_HERO_Clasp", "GildedFiligree")
-        box(clasp, (0.0, 1.500, -0.170), (0.074, 0.042, 0.030), w1("Chest"))
-        box(clasp, (0.0, 1.545, -0.152), (0.034, 0.048, 0.024), w1("Chest"))
-        return [(p.mat, p), (clasp.mat, clasp)]
+        box(clasp, (0.0, 1.492, -0.172), (0.034, 0.034, 0.030), w1("Chest"))
+        box(clasp, (-0.030, 1.492, -0.166), (0.028, 0.020, 0.022), w1("Chest"))
+        box(clasp, (0.030, 1.492, -0.166), (0.028, 0.020, 0.022), w1("Chest"))
+        box(clasp, (0.0, 1.462, -0.166), (0.018, 0.034, 0.020), w1("Chest"))
+        return [(p.mat, p), (hem.mat, hem), (sash.mat, sash), (clasp.mat, clasp)]
     if style == "APEX":
         # Heavy cathedral paladin mantle with broad layered shoulder pauldrons and
         # 3 dramatic sweeping tattered royal cape ribbons weighted to Veil_Back,
@@ -872,28 +908,19 @@ def slot_upper(style):
              w1("Chest"), w1("Hips"), seg=12, squash=0.70, cap0=False, cap1=False)
         tube(p, (0.0, 1.53, 0.005), (0.0, 1.31, 0.010), 0.148, 0.216,
              w1("Chest"), w1("Chest"), seg=12, squash=0.68, cap0=False, cap1=False)
-        # Sharp anime shoulder trim.
-        trim = Part("Slot_UpperGarb_HERO_Trim", "TarnishedIron")
-        for sx in (-1.0, 1.0):
-            spike(trim, (sx * 0.215, 1.500, 0.0), (0.120, 0.080), (sx * 0.410, 1.585, 0.010), w1("Chest"))
-            spike(trim, (sx * 0.175, 1.555, 0.040), (0.090, 0.055), (sx * 0.300, 1.735, 0.055), w1("Chest"))
-        # Stark ash-white vertical inner chest stole: the high-contrast read.
-        stole = Part("Slot_UpperGarb_HERO_Stole", "AshVestment")
-        quad_face(stole, (-0.050, 1.500, -0.158), (0.050, 1.500, -0.158),
-                  (0.043, 1.270, -0.166), (-0.043, 1.270, -0.166), w1("Chest"))
-        quad_face(stole, (-0.043, 1.270, -0.166), (0.043, 1.270, -0.166),
-                  (0.036, 1.070, -0.172), (-0.036, 1.070, -0.172), w2("Chest", "Hips", 0.7))
-        # Wrapped forearm bindings + gauntlets on Arm/Elbow/Hand, both sides.
+        # Wrapped forearms: five bone-white cloth bands per arm, alternately wider,
+        # so the wrap reads as a spiral binding. Dark knuckle wraps on the hand.
+        wraps = Part("Slot_UpperGarb_HERO_Wraps", "AshVestment")
         binds = Part("Slot_UpperGarb_HERO_Bindings", "TarnishedIron")
         for sx, elb, hand in ((1.0, "Elbow_L", "Hand_L"), (-1.0, "Elbow_R", "Hand_R")):
-            tube(binds, (sx * 0.470, 1.48, 0.0), (sx * 0.545, 1.48, 0.0), 0.070, 0.068,
-                 w1(elb), w1(elb), seg=8, cap0=False, cap1=False)
-            tube(binds, (sx * 0.575, 1.48, 0.0), (sx * 0.650, 1.48, 0.0), 0.065, 0.058,
-                 w1(elb), w2(elb, hand, 0.4), seg=8, cap0=False, cap1=False)
-            tube(binds, (sx * 0.700, 1.48, 0.0), (sx * 0.782, 1.48, 0.0), 0.056, 0.050,
-                 w2(elb, hand, 0.6), w1(hand), seg=8, cap0=False, cap1=False)
+            for k in range(5):
+                x0 = 0.480 + 0.064 * k
+                r = 0.070 - 0.004 * k + (0.004 if k % 2 == 0 else 0.0)
+                wa = w1(elb) if k < 2 else w2(elb, hand, 0.3 + 0.15 * k)
+                tube(wraps, (sx * x0, 1.48, 0.0), (sx * (x0 + 0.056), 1.48, 0.0), r, r - 0.004,
+                     wa, wa, seg=8, cap0=False, cap1=False)
             box(binds, (sx * 0.845, 1.48, 0.0), (0.100, 0.116, 0.094), w1(hand))
-        return [(p.mat, p), (trim.mat, trim), (stole.mat, stole), (binds.mat, binds)]
+        return [(p.mat, p), (wraps.mat, wraps), (binds.mat, binds)]
     if style == "APEX":
         # Sculpted gothic ribbed breastplate with a tarnished-gold sacred cross/sigil
         # chest relief and sharp plated vambraces/gauntlets on Arm/Elbow/Hand_L/R.
@@ -1006,14 +1033,19 @@ def slot_lower(style):
                    [0.062, 0.070, 0.050], 0.014, "Hips", hip)
             ribbon(p, [(sx * 0.105, 0.995, 0.130), (sx * 0.125, 0.850, 0.140), (sx * 0.142, 0.700, 0.148)],
                    [0.072, 0.078, 0.055], 0.014, "Hips", hip)
-        # Wrapped shin greaves riding the Knee bones.
-        greaves = Part("Slot_LowerSkirt_HERO_Greaves", "TarnishedIron")
-        for sx, knee, foot in ((1.0, "Knee_L", "Foot_L"), (-1.0, "Knee_R", "Foot_R")):
+        # Dark hakama-style trousers: wide at the hip, gathered at the shin, and
+        # bone-white wraps binding the shin above each boot.
+        hakama = Part("Slot_LowerSkirt_HERO_Hakama", "ObsidianCloak")
+        greaves = Part("Slot_LowerSkirt_HERO_Wrap", "AshVestment")
+        for sx, hip, knee, foot in ((1.0, "Hip_L", "Knee_L", "Foot_L"), (-1.0, "Hip_R", "Knee_R", "Foot_R")):
+            tube(hakama, (sx * 0.120, 0.990, 0.0), (sx * 0.130, 0.500, 0.0), 0.128, 0.138,
+                 w1(hip), w1(knee), seg=10, squash=0.88, cap0=False, cap1=False)
+            tube(hakama, (sx * 0.130, 0.500, 0.0), (sx * 0.130, 0.250, 0.0), 0.132, 0.092,
+                 w1(knee), w1(knee), seg=10, squash=0.90, cap0=False, cap1=False)
             for k in range(3):
-                y0 = 0.430 - k * 0.098
-                r0 = 0.080 - k * 0.005
-                tube(greaves, (sx * 0.130, y0, 0.0), (sx * 0.130, y0 - 0.082, 0.0), r0, r0 - 0.006,
-                     w1(knee), w2(knee, foot, 0.55), seg=8, cap0=False, cap1=False)
+                y0 = 0.250 - k * 0.058
+                tube(greaves, (sx * 0.130, y0, 0.0), (sx * 0.130, y0 - 0.052, 0.0), 0.094 - 0.004 * k, 0.090 - 0.004 * k,
+                     w2(knee, foot, 0.5 + 0.2 * k), w2(knee, foot, 0.6 + 0.2 * k), seg=8, cap0=False, cap1=False)
         # Sleek gothic-armoured dark boots, soles planted on y = 0.0.
         boots = Part("Slot_LowerSkirt_HERO_Boots", "ObsidianCloak")
         for sx, foot in ((1.0, "Foot_L"), (-1.0, "Foot_R")):
@@ -1021,7 +1053,7 @@ def slot_lower(style):
                  w1(foot), w1(foot), seg=10, squash=0.90, cap0=False, cap1=False)
             box(boots, (sx * 0.130, 0.0575, -0.040), (0.172, 0.115, 0.322), w1(foot))
             spike(boots, (sx * 0.130, 0.042, -0.198), (0.104, 0.072), (sx * 0.130, 0.010, -0.322), w1(foot))
-        return [(p.mat, p), (greaves.mat, greaves), (boots.mat, boots)]
+        return [(p.mat, p), (hakama.mat, hakama), (greaves.mat, greaves), (boots.mat, boots)]
     if style == "APEX":
         # Layered gothic armoured faulds/split tabard over tall articulated leg greaves
         # (Hip_L/R, Knee_L/R) and sharp armored sabatons planted cleanly at y = 0.0.
@@ -1767,7 +1799,7 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
         else:
             colors = npr_vertex_colors(part, rule, pens)
         all_colors.extend(colors)
-        group = merged.setdefault(merged_node_name(part.name), {
+        group = merged.setdefault(merged_node_name(part.name, style == "HERO"), {
             "pos": [], "nor": [], "uv": [], "ink": [], "col": [], "joints": [], "weights": [], "idx": []})
         base = len(group["pos"])
         group["pos"] += part.pos

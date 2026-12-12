@@ -1027,17 +1027,25 @@ func trigger_hitstop(duration: float = 0.048, shake: float = 0.42) -> void:
 	if ss > 0.0:
 		cam_shake_trauma = minf(1.0, cam_shake_trauma + shake * ss)
 
-func take_damage(amount: float) -> bool:
+func take_damage(amount: float, flash_event: String = "") -> bool:
 	# Returns true when this hit killed the player. Sandbox immortal clamps at 1 HP.
+	# The hit flash lives HERE, the one choke point every damage source passes
+	# through (rival strikes, PvP hits, anything added later), so none can skip it.
 	if is_defeated: return false
 	var applied := maxf(0.0, amount)
+	var event_id: String = flash_event if flash_event != "" else ("heavy_hit" if applied >= 60.0 else "light_hit")
 	if data_store and data_store.tuning_bool("immortal_mode", false):
 		hp = maxf(1.0, hp - applied)
+		if applied > 0.0:
+			fx_hit_flash(custom_model_root, event_id)
 		return false
 	hp = maxf(0.0, hp - applied)
 	if hp <= 0.0:
 		is_defeated = true
+		fx_hit_flash(custom_model_root, "ko")
 		return true
+	if applied > 0.0:
+		fx_hit_flash(custom_model_root, event_id)
 	return false
 
 func revive(at_pos: Vector3 = Vector3.ZERO) -> void:

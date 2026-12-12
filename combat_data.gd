@@ -163,7 +163,7 @@ const TUNING_BOOLS: Dictionary = {
 	"lut_grading_enabled":       "LUT Colour Grading",
 	"trailer_minimal_hud":       "Trailer Mode: Hide All HUD (H)",
 	# Block 2A: Void Wanderer loadout.
-	"use_demo_fighter":          "Play as Void Wanderer",
+	"use_demo_fighter":          "Player model: ON = demo_fighter.glb, OFF = hero.glb",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
 	"npr_terminator_enabled":    "Anime Terminator Line",
