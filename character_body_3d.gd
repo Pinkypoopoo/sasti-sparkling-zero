@@ -2799,6 +2799,15 @@ func _reset_fpp_view() -> void:
 		spring_arm.spring_length = camera_distance
 		spring_arm.position = Vector3(camera_offset_x, 0.0, 0.0)
 
+const CAM_LAUNCH_HEIGHT: float = 4.0
+const CAM_LAUNCH_SPEED: float = 9.0
+const CAM_LOCK_NEAR: float = 7.0
+var cam_pull: float = 0.0
+var cam_big_spell_timer: float = 0.0
+
+func _cam_tune(key: String, fallback: float) -> float:
+	return data_store.tuning_get(key) if data_store != null and data_store.tuning.has(key) else fallback
+
 func _process(delta: float) -> void:
 	if p5_camera_override:
 		_reset_fpp_view()
@@ -2810,7 +2819,20 @@ func _process(delta: float) -> void:
 	var shake_mag := cam_shake_trauma * cam_shake_trauma * 0.48
 	var shake_offset := Vector3(randf_range(-shake_mag, shake_mag), randf_range(-shake_mag, shake_mag), 0.0)
 
-	var tpp_pivot := Vector3(0.0, camera_offset_y * char_height, 0.0)
+	# F1.5 combat framing: close on the fighter, pulling out only for launches,
+	# dashes and big spells; lock-on widens just enough to keep both in frame.
+	var pull_target: float = 0.0
+	cam_big_spell_timer = maxf(0.0, cam_big_spell_timer - delta)
+	if state == MoveState.DASH or cam_big_spell_timer > 0.0 or global_position.y > CAM_LAUNCH_HEIGHT or velocity.y > CAM_LAUNCH_SPEED:
+		pull_target = 1.0
+	cam_pull = lerpf(cam_pull, pull_target, minf(1.0, (7.0 if pull_target > cam_pull else 3.0) * delta))
+	var frame_dist: float = camera_distance * _cam_tune("cam_frame_distance", 0.78) * (1.0 + (_cam_tune("cam_pullout", 1.55) - 1.0) * cam_pull)
+	if is_locked_on and is_instance_valid(lock_target):
+		var apart: float = global_position.distance_to(lock_target.global_position)
+		frame_dist += clampf((apart - CAM_LOCK_NEAR) * _cam_tune("cam_lock_spread", 0.12), 0.0, 2.5)
+	var frame_height: float = camera_offset_y * lerpf(_cam_tune("cam_frame_height", 0.46), 1.0, cam_pull)
+
+	var tpp_pivot := Vector3(0.0, frame_height * char_height, 0.0)
 	if camera_pivot:
 		if fpp_w > 0.0:
 			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
@@ -2818,18 +2840,18 @@ func _process(delta: float) -> void:
 			camera_pivot.position = camera_pivot.position.lerp(tpp_pivot + shake_offset, 18.0 * delta)
 	if spring_arm and fpp_w > 0.0:
 		spring_arm.position = Vector3(camera_offset_x * (1.0 - fpp_w), 0.0, 0.0)
-		spring_arm.spring_length = camera_distance * (1.0 - fpp_w)
+		spring_arm.spring_length = frame_dist * (1.0 - fpp_w)
 		# The body faces where the eyes do, so both hands stay in frame.
 		if visual_root:
 			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, deg_to_rad(cam_rot_y), fpp_w)
 	elif spring_arm:
 		spring_arm.position = spring_arm.position.lerp(Vector3(camera_offset_x, 0.0, 0.0), 14.0 * delta)
-		spring_arm.spring_length = lerpf(spring_arm.spring_length, camera_distance, 10.0 * delta)
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, frame_dist, 10.0 * delta)
 
 	if is_locked_on and is_instance_valid(lock_target):
 		# Aim from wherever the lens really is: the eye sits a metre under the
 		# chase camera, and aiming from up there pins FPP at the floor.
-		var eye_height: float = camera_offset_y * char_height
+		var eye_height: float = frame_height * char_height
 		if fpp_w > 0.0:
 			eye_height = lerpf(eye_height, _fpp_eye_anchor().y, fpp_w)
 		var cam_eye := global_position + Vector3(0.0, eye_height, 0.0)
@@ -2848,7 +2870,8 @@ func _process(delta: float) -> void:
 	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
 	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
 	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x, minf(1.0, cam_lerp * delta))
-	var target_fov := dash_fov_kick if state == MoveState.DASH else base_fov
+	var combat_fov: float = lerpf(_cam_tune("cam_frame_fov", 62.0), base_fov, maxf(cam_pull, fpp_w))
+	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target, 9.0 * delta)

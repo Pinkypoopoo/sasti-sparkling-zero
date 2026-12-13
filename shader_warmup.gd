@@ -1,0 +1,111 @@
+extends Control
+
+# F1.5: draws every material, outline pass and pooled FX mesh once while a region
+# loads, behind a short ink curtain, so no first-use shader compile lands mid-fight.
+# It renders throwaway proxies that share the real resources; nothing in the game is
+# moved or shown.
+
+const WARM_FRAMES: int = 3
+const PROXY_DISTANCE: float = 3.0
+const PROXY_SCALE: float = 0.01
+
+var player: Node3D
+var frames_left: int = 0
+var warmed_total: int = 0
+var _seen: Dictionary = {}
+var _proxies: Array[GeometryInstance3D] = []
+var _pending: bool = false
+
+func setup(player_ref: Node3D) -> void:
+	player = player_ref
+	name = "ShaderWarmup"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+# Asks for a pass on the next frame, after the region has finished building.
+func request() -> void:
+	_pending = true
+
+func active() -> bool:
+	return frames_left > 0
+
+func proxy_count() -> int:
+	return _proxies.size()
+
+func _process(_delta: float) -> void:
+	if frames_left > 0:
+		frames_left -= 1
+		if frames_left == 0:
+			_clear()
+			queue_redraw()
+	elif _pending:
+		_pending = false
+		_start()
+
+func _start() -> void:
+	var cam: Camera3D = player.camera if player != null else null
+	if cam == null or not cam.is_inside_tree():
+		return
+	var at: Vector3 = cam.global_transform * Vector3(0.0, 0.0, -PROXY_DISTANCE)
+	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		_proxy(node as GeometryInstance3D, at)
+	if _proxies.is_empty():
+		return
+	warmed_total += _proxies.size()
+	frames_left = WARM_FRAMES
+	queue_redraw()
+
+# One proxy per distinct (mesh format, materials) pair not warmed yet.
+func _proxy(source: GeometryInstance3D, at: Vector3) -> void:
+	var copy: GeometryInstance3D = null
+	var key: Array = [source.get_class(), source.material_override, source.material_overlay]
+	if source is MultiMeshInstance3D:
+		var mmi := source as MultiMeshInstance3D
+		if mmi.multimesh == null or mmi.multimesh.mesh == null:
+			return
+		key.append(mmi.multimesh.mesh)
+		var multi := MultiMeshInstance3D.new()
+		multi.multimesh = mmi.multimesh
+		copy = multi
+	elif source is MeshInstance3D:
+		var mi := source as MeshInstance3D
+		if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+			return
+		var mats: Array = []
+		for s in range(mi.mesh.get_surface_count()):
+			mats.append(mi.get_active_material(s))
+		# Meshes sharing a material and vertex layout share a pipeline.
+		key.append(mats)
+		key.append(mi.mesh.get_class())
+		var single := MeshInstance3D.new()
+		single.mesh = mi.mesh
+		for s in range(mi.mesh.get_surface_count()):
+			single.set_surface_override_material(s, mi.get_surface_override_material(s))
+		copy = single
+	else:
+		return
+	var id: int = hash(key)
+	if _seen.has(id):
+		copy.free()
+		return
+	_seen[id] = true
+	copy.material_override = source.material_override
+	copy.material_overlay = source.material_overlay
+	copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	copy.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	player.get_parent().add_child(copy)
+	copy.global_transform = Transform3D(Basis().scaled(Vector3.ONE * PROXY_SCALE), at)
+	_proxies.append(copy)
+
+func _clear() -> void:
+	for p in _proxies:
+		if is_instance_valid(p):
+			p.free()
+	_proxies.clear()
+
+func _exit_tree() -> void:
+	_clear()
+
+func _draw() -> void:
+	if frames_left > 0:
+		draw_rect(get_viewport_rect(), Color(0.02, 0.015, 0.025))

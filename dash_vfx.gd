@@ -105,7 +105,15 @@ var _ink_blotch_mat: StandardMaterial3D = null
 var _ink_blotch_mesh: ArrayMesh = null
 
 const MAX_ACTIVE_SMOKE: int = 14
-const MAX_ACTIVE_SIGILS: int = 10
+# F1.5 clarity rules: never more than two rings on screen (the HUD telegraph ring
+# counts as one), thin with an ink border, the player's own dimmed, and no ring
+# taller than about 60% of the screen (~35% of its area).
+const MAX_ACTIVE_SIGILS: int = 2
+const OWN_RING_ALPHA: float = 0.4
+const OWN_RING_RADIUS: float = 1.6
+const RING_SCREEN_CAP: float = 0.35 # ring scale per metre of camera distance
+var ring_reserved: int = 0
+var sigil_alpha_mul: Array[float] = []
 const MAX_ACTIVE_BURSTS: int = 16
 # Bone-white leading edge + ink-crimson under-stroke: the two accents that keep a
 # hit legible on the pale nave, the black monoliths and the flooded eclipse floor.
@@ -1008,13 +1016,15 @@ func _setup_afterimage_pool() -> void:
 	# V8 Task 1A: hollow flattened torus. A solid disc with ALPHA_HASH stippled and
 	# flickered against the floor, and it could not read as a ring at all.
 	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 1.30
+	ring_mesh.inner_radius = 1.33
 	ring_mesh.outer_radius = 1.38
 	ring_mesh.rings = 24
 	ring_mesh.ring_segments = 8
 	sigil_timers.resize(SIGIL_POOL_SIZE)
 	sigil_bases.resize(SIGIL_POOL_SIZE)
 	sigil_base_cols.resize(SIGIL_POOL_SIZE)
+	sigil_alpha_mul.resize(SIGIL_POOL_SIZE)
+	sigil_alpha_mul.fill(1.0)
 	for i in range(SIGIL_POOL_SIZE):
 		var sm := MeshInstance3D.new()
 		sm.mesh = ring_mesh
@@ -1026,6 +1036,14 @@ func _setup_afterimage_pool() -> void:
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		rmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		rmat.albedo_color = Color(0.95, 0.15, 0.2, 0.0)
+		var edge := StandardMaterial3D.new()
+		edge.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
+		edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		edge.cull_mode = BaseMaterial3D.CULL_FRONT
+		edge.grow = true
+		edge.grow_amount = 0.035
+		edge.albedo_color = Color(0.015, 0.01, 0.025, 0.0)
+		rmat.next_pass = edge
 		sm.material_override = rmat
 		add_child(sm)
 		sigil_rings.append(sm)
@@ -1173,6 +1191,8 @@ uniform float ripple_str : hint_range(0.0, 2.0) = 1.0;
 uniform vec4 trough_col : source_color = vec4(0.03, 0.04, 0.07, 1.0);
 uniform vec4 mid_col : source_color = vec4(0.08, 0.13, 0.19, 1.0);
 uniform vec4 crest_col : source_color = vec4(0.58, 0.66, 0.72, 1.0);
+// F1.5: crests are thin drawn lines, never filled bands.
+const float CREST_WIDTH = 0.035;
 
 varying float v_h;
 varying vec3 v_wpos;
@@ -1198,10 +1218,16 @@ void vertex() {
 }
 
 void fragment() {
-	float t = clamp(v_h * 0.5 + 0.5, 0.0, 1.0);
+	// Per pixel: banding the interpolated vertex height painted whole 7.5 m
+	// triangles white (the floating flat quads of Gothic Eclipse).
+	vec2 p = v_wpos.xz;
+	float h = sin(p.x * 0.32 + sin(p.y * 0.21) * 1.7 + TIME * 1.35) * 0.62
+	        + sin(p.y * 0.24 + sin(p.x * 0.17) * 1.3 - TIME * 0.95) * 0.38;
+	float t = clamp(h * 0.5 + 0.5, 0.0, 1.0);
 	vec3 col = trough_col.rgb;
 	if (t >= 0.54) { col = mid_col.rgb; }
-	if (t >= 0.82) { col = crest_col.rgb; }
+	float dash = step(0.35, sin((p.x - p.y) * 0.9 + TIME * 0.4));
+	if (abs(t - 0.82) < min(CREST_WIDTH, fwidth(t) * 1.5)) { col = mix(col, crest_col.rgb, 0.3 * dash); }
 	col += crest_col.rgb * contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) * 0.22 * ripple_str;
 	col += crest_col.rgb * contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8) * 0.16 * ripple_str;
 	ALBEDO = col;
@@ -1600,7 +1626,8 @@ func _oldest_smoke_index() -> int:
 func _next_sigil_slot() -> int:
 	var count: int = sigil_rings.size()
 	var idx: int = sigil_idx
-	if active_sigil_count() >= mini(MAX_ACTIVE_SIGILS, count):
+	var budget: int = maxi(1, mini(MAX_ACTIVE_SIGILS - ring_reserved, count))
+	if active_sigil_count() >= budget:
 		var oldest := -1
 		var oldest_left := 1.0e9
 		for i in range(sigil_timers.size()):
@@ -1609,6 +1636,15 @@ func _next_sigil_slot() -> int:
 				oldest = i
 		if oldest >= 0:
 			idx = oldest
+		# Over budget by more than one (the telegraph just claimed a slot): drop extras.
+		var extra: int = active_sigil_count() - budget
+		for i in range(sigil_timers.size()):
+			if extra <= 0:
+				break
+			if i != idx and sigil_timers[i] > 0.0:
+				sigil_timers[i] = 0.0
+				sigil_rings[i].visible = false
+				extra -= 1
 	sigil_idx = (idx + 1) % count
 	return idx
 
@@ -2030,7 +2066,11 @@ func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void
 	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
 	sm.scale = Vector3(scale_mult, SIGIL_FLATTEN, scale_mult)
 	sm.visible = true
-	rmat.albedo_color = Color(col.r, col.g, col.b, SIGIL_ALPHA)
+	var host := get_parent() as Node3D
+	var own: bool = host != null and Vector2(pos.x - host.global_position.x, pos.z - host.global_position.z).length() < OWN_RING_RADIUS
+	sigil_alpha_mul[idx] = OWN_RING_ALPHA if own else 1.0
+	rmat.albedo_color = Color(col.r, col.g, col.b, SIGIL_ALPHA * sigil_alpha_mul[idx])
+	(rmat.next_pass as StandardMaterial3D).albedo_color.a = rmat.albedo_color.a
 	sigil_bases[idx] = maxf(0.2, scale_mult)
 	sigil_base_cols[idx] = col
 	sigil_timers[idx] = SIGIL_LIFE
@@ -2115,13 +2155,26 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 		sigil_timers[i] = maxf(0.0, sigil_timers[i] - delta)
 		var sk: float = sigil_timers[i] / SIGIL_LIFE
 		var sring: float = sigil_bases[i] + SIGIL_GROWTH * (1.0 - pow(sk, 2.6))
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		if cam != null:
+			sring = minf(sring, maxf(0.4, cam.global_position.distance_to(sigil_rings[i].global_position) * RING_SCREEN_CAP))
 		sigil_rings[i].scale = Vector3(sring, SIGIL_FLATTEN, sring)
 		var sflash: float = clampf((sk - 0.72) / 0.28, 0.0, 1.0) * 0.85
 		var scol: Color = sigil_base_cols[i].lerp(IMPACT_BONE, sflash)
-		scol.a = SIGIL_ALPHA * pow(sk, 1.35)
+		scol.a = SIGIL_ALPHA * pow(sk, 1.35) * sigil_alpha_mul[i]
 		sigil_mats[i].albedo_color = scol
+		(sigil_mats[i].next_pass as StandardMaterial3D).albedo_color.a = scol.a
 		if sigil_timers[i] <= 0.0:
 			sigil_rings[i].visible = false
+	# The telegraph can claim its place after the world rings already spawned.
+	var over: int = active_sigil_count() - maxi(1, MAX_ACTIVE_SIGILS - ring_reserved)
+	for i in range(sigil_timers.size()):
+		if over <= 0:
+			break
+		if sigil_timers[i] > 0.0:
+			sigil_timers[i] = 0.0
+			sigil_rings[i].visible = false
+			over -= 1
 
 	for i in range(slash_arcs.size()):
 		if slash_timers[i] <= 0.0:

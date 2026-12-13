@@ -37,6 +37,10 @@ renderer/rendering_method="mobile"
 
 [shader_globals]
 
+fx_ink_invert={
+"type": "float",
+"value": 0.0
+}
 anime_key_dir={
 "type": "vec3",
 "value": Vector3(0.45, 0.64, 0.62)

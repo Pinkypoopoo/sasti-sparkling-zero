@@ -3,6 +3,8 @@ extends Control
 
 const WorldStoryScript = preload("res://world_story.gd")
 const FlameP5PvPScript = preload("res://flame_p5_pvp.gd")
+const ArenaBatch := preload("res://arena_batch.gd")
+const ShaderWarmup := preload("res://shader_warmup.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
 var fp_mod: Node = null
 
@@ -110,12 +112,20 @@ func _ready() -> void:
 	perf_hud = PerfHudScript.new()
 	perf_hud.setup(player, combat, self)
 	add_child(perf_hud)
+	arena_batch = ArenaBatch.new()
+	arena_batch.setup(player, story_mgr)
+	get_parent().add_child.call_deferred(arena_batch)
+	shader_warmup = ShaderWarmup.new()
+	shader_warmup.setup(player)
+	add_child(shader_warmup)
 	# V8 Task 8/11: the initial arena boot runs the same region path as travel, so
 	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
 	call_deferred("_apply_region", region_idx)
 	# V11: the initial arena boot also picks up the region LUT the same way travel does.
 	_apply_region_lut(region_idx)
 
+var arena_batch: Node = null
+var shader_warmup: Control = null
 var perf_hud: Control = null
 
 # Tab 8 button: close the panel, unpause and let the bot fight.
@@ -610,7 +620,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # Key prefixes per section; anything unlisted is Movement & Combat, so a new
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
-	0: ["camera_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
+	0: ["camera_", "cam_", "hud_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
 	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "seinen_", "light_", "npr_", "fx_"],
 	3: ["sfx_", "perf_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
@@ -1075,7 +1085,7 @@ func _apply_region(idx: int) -> void:
 			if env:
 				env.background_color = Color(0.06, 0.06, 0.08)
 				env.fog_light_color = Color(0.12, 0.12, 0.14)
-			fmat.albedo_color = Color(0.78, 0.77, 0.75)
+			fmat.albedo_color = Color(0.56, 0.54, 0.53)
 			if player and player.dash_vfx and player.dash_vfx.stone_mat:
 				player.dash_vfx.stone_mat.albedo_color = Color(0.76, 0.75, 0.73)
 		1:
@@ -1112,6 +1122,10 @@ func _apply_region(idx: int) -> void:
 	_refresh_region_landmarks()
 	_apply_region_atmosphere()
 	_sync_dash_quality()
+	if arena_batch != null:
+		arena_batch.set_region(region_idx)
+	if shader_warmup != null:
+		shader_warmup.request()
 
 # V8 Task 8: the landmark root is rebuilt, never accumulated. build_region_landmarks()
 # frees the previous silhouette first, so a 0 -> 1 -> 2 -> 0 tour owns exactly one
@@ -2406,6 +2420,9 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		if st is Dictionary:
 			ic = st
 	var player_max_x: float = maxf(margin, vp.x - SEINEN_MENU_RESERVE)
+	# F1.5: Player HUD = HP, posture, mana and combo. Everything that reads as
+	# telemetry is Dev HUD only.
+	var dev: bool = _tune_bool("hud_dev", false)
 
 	# --- Player cluster (top-left): VITAL, GUARD, combo badge ----------------
 	# Narrow enough that the top-left cluster can never reach the centred boss
@@ -2421,12 +2438,12 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			style = sg
 	var slots: Dictionary = compute_left_hud_layout(vp, {
 		"combo": combo > 1,
-		"origin": not origin_title.is_empty(),
-		"gauntlet": bool(br["active"]),
-		"evade": not str(pstat.get("evade_callout", "")).is_empty(),
-		"chase": not str(pstat.get("pursuit_callout", "")).is_empty(),
-		"style": not style.is_empty(),
-		"rival": combat != null,
+		"origin": dev and not origin_title.is_empty(),
+		"gauntlet": dev and bool(br["active"]),
+		"evade": dev and not str(pstat.get("evade_callout", "")).is_empty(),
+		"chase": dev and not str(pstat.get("pursuit_callout", "")).is_empty(),
+		"style": dev and not style.is_empty(),
+		"rival": dev and combat != null,
 	})
 	var hp_slot: Rect2 = slots["hp"]
 	var guard_slot: Rect2 = slots["guard"]
@@ -2479,7 +2496,8 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		draw_string(font, Vector2(bx, by + 60.0), "LOCAL %d — %d REMOTE" % [int(pvp["local_wins"]), int(pvp["remote_wins"])], HORIZONTAL_ALIGNMENT_LEFT, bw, 12, SEINEN_INK_BONE)
 		callout_y = by + 70.0
 	else:
-		draw_string(font, Vector2(bx, by + 9.0), str(snap["world"]["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, bw, 10, SEINEN_INK_GOLD)
+		if dev:
+			draw_string(font, Vector2(bx, by + 9.0), str(snap["world"]["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, bw, 10, SEINEN_INK_GOLD)
 		callout_y = by + 66.0
 		if bool(bstat["present"]):
 			var phase: int = int(bstat["phase"])
@@ -2491,7 +2509,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 				var sr_w: float = 132.0
 				_draw_ink_panel(Vector2(bx + bw - sr_w, by + 13.0), Vector2(sr_w, 16.0), SEINEN_INK_GOLD)
 				draw_string(font, Vector2(bx + bw - sr_w, by + 25.0), "[ STORY RIVAL ]", HORIZONTAL_ALIGNMENT_CENTER, sr_w, 10, SEINEN_INK_CRIMSON)
-			else:
+			elif dev:
 				draw_string(font, Vector2(bx, by + 26.0), "[ %s ]" % str(bstat["archetype"]), HORIZONTAL_ALIGNMENT_RIGHT, bw, 10, SEINEN_INK_DIM)
 			_draw_ink_bar(Vector2(bx, by + 32.0), Vector2(bw, 18.0), float(bstat["hp_ratio"]), SEINEN_INK_CRIMSON.lerp(SEINEN_INK_GOLD, 0.3), accent)
 			_draw_ink_bar(Vector2(bx, by + 54.0), Vector2(bw, 8.0), float(bstat["posture_ratio"]), SEINEN_INK_GOLD, Color(accent.r, accent.g, accent.b, 0.55))
@@ -2528,7 +2546,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			label = "PARRIABLE"
 			label_border = SEINEN_INK_BONE
 			label_col = SEINEN_INK_GOLD
-	if not label.is_empty():
+	if dev and not label.is_empty():
 		var cw: float = minf(360.0, vp.x * 0.52)
 		var cx: float = clampf(vp.x * 0.5 - cw * 0.5, margin, maxf(margin, player_max_x - cw))
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
@@ -2582,7 +2600,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	# when merged into a build that lacks some of the newer combat accessors.
 	# Folded into the top-left cluster so it never collides with the centred
 	# boss bar or the [ MENU ] button.
-	if combat != null:
+	if dev and combat != null:
 		var rival_tier: int = 1
 		if combat.has_method("get_rival_ai_threat_tier"):
 			rival_tier = maxi(1, int(combat.call("get_rival_ai_threat_tier")))
@@ -2675,7 +2693,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(toast_x, toast_y), Vector2(toast_w, 22.0), SEINEN_INK_BORDER)
 		draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
 
-	if _tune_bool("hud_minimap_enabled", true):
+	if dev and _tune_bool("hud_minimap_enabled", true):
 		_draw_minimap(snap)
 
 # --- Wave 3: world-space cooldown/mana arc (20/50/100) ----------------------
@@ -2824,6 +2842,7 @@ func _draw() -> void:
 	if bool(hud["visible"]):
 		_draw_seinen_hud(hud)
 
+	var telegraph_rings: int = 0
 	for t in combat.target_stats.keys():
 		if is_instance_valid(t) and t is Node3D and not player.camera.is_position_behind(t.global_position):
 			drawn_hud_layers["nameplates"] = true
@@ -2833,12 +2852,14 @@ func _draw() -> void:
 			if bool(hud["visible"]):
 				sp.y = maxf(sp.y, NAMEPLATE_MIN_Y)
 			var s: Dictionary = combat.target_stats[td]
-			var thp := clampf(s["hp"] / s["max_hp"], 0.0, 1.0)
-			var tpo := clampf(s["posture"] / s["max_posture"], 0.0, 1.0)
-			draw_rect(Rect2(sp - Vector2(45, 0), Vector2(90, 8)), Color(0.05, 0.05, 0.07, 0.9))
-			draw_rect(Rect2(sp - Vector2(44, -1), Vector2(88 * thp, 6)), Color(0.9, 0.2, 0.22))
-			draw_rect(Rect2(sp - Vector2(45, -10), Vector2(90, 5)), Color(0.05, 0.05, 0.07, 0.9))
-			draw_rect(Rect2(sp - Vector2(44, -9), Vector2(88 * tpo, 3)), Color(1.0, 0.82, 0.15))
+			var dev: bool = _tune_bool("hud_dev", false)
+			if dev:
+				var thp := clampf(s["hp"] / s["max_hp"], 0.0, 1.0)
+				var tpo := clampf(s["posture"] / s["max_posture"], 0.0, 1.0)
+				draw_rect(Rect2(sp - Vector2(45, 0), Vector2(90, 8)), Color(0.05, 0.05, 0.07, 0.9))
+				draw_rect(Rect2(sp - Vector2(44, -1), Vector2(88 * thp, 6)), Color(0.9, 0.2, 0.22))
+				draw_rect(Rect2(sp - Vector2(45, -10), Vector2(90, 5)), Color(0.05, 0.05, 0.07, 0.9))
+				draw_rect(Rect2(sp - Vector2(44, -9), Vector2(88 * tpo, 3)), Color(1.0, 0.82, 0.15))
 
 			var st_txt: String = combat.ai_state_label(s)
 			var st_col := Color(1, 0.9, 0.4)
@@ -2847,11 +2868,15 @@ func _draw() -> void:
 				st_col = Color(1.0, 0.15, 0.2)
 				var body_sp := player.camera.unproject_position(td.global_position + Vector3(0, 1.0, 0))
 				var ring_r := clampf((s["state_timer"] / maxf(0.1, combat.ai_telegraph_time)) * 75.0, 18.0, 75.0)
-				draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(1.0, 0.15, 0.2, 0.95), 3.5)
-				draw_arc(body_sp, 22.0, 0.0, TAU, 32, Color(1.0, 0.9, 0.3, 0.8), 2.0)
+				# One thin ink-bordered ring; it closes onto the body as the hit lands.
+				draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(0.02, 0.01, 0.03, 0.9), 4.0)
+				draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(1.0, 0.15, 0.2, 0.95), 1.6)
+				telegraph_rings += 1
 			elif st_txt == "STRIKE_ACTIVE":
 				st_txt = ">> STRIKE! <<"
 				st_col = Color(1.0, 0.95, 0.3)
+			if not dev:
+				continue
 			draw_string(ThemeDB.fallback_font, sp + Vector2(-52, -14), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, st_col)
 			var b_title := str(s.get("boss_name", "RIVAL DUELIST"))
 			draw_string(ThemeDB.fallback_font, sp + Vector2(-58, -28), b_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.55))
@@ -2876,6 +2901,8 @@ func _draw() -> void:
 				draw_rect(Rect2(read_base, Vector2(read_w, 4.0)), Color(read_col.r, read_col.g, read_col.b, 0.55 + 0.45 * read_pulse))
 				draw_string(ThemeDB.fallback_font, read_base + Vector2(0.0, -4.0), "READ" if counter_glinting else "RATIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(read_col.r, read_col.g, read_col.b, 0.85 + 0.15 * read_pulse))
 
+	if player.dash_vfx:
+		player.dash_vfx.ring_reserved = mini(telegraph_rings, 1)
 	# --- Floating damage numbers, combo counter and hurt vignette ---
 	if player.camera and combat.result_state == "":
 		var dn_mult: float = combat.tune("dmg_number_size", 1.0)

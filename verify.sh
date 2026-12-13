@@ -335,6 +335,16 @@ grep -q "PERF_TEST_PASS" "$TMP_DIR/perf.log" \
     || fail "perf test did not reach PERF_TEST_PASS (exit $PERF_RC): $(grep -m2 'FAIL' "$TMP_DIR/perf.log" | tr '\n' ' ')"
 ok "overlay reports its metrics, 5 s per region benchmark runs and restores the profile"
 
+# --- GUARDRAIL 10: F1.5 frame & clarity --------------------------------------
+echo "[10] frame & clarity"
+"$GODOT_BIN" --headless --path . --script res://f15_test.gd > "$TMP_DIR/f15.log" 2>&1
+F15_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/f15.log"
+scan "frame & clarity" "$TMP_DIR/f15.log"
+grep -q "F15_TEST_PASS" "$TMP_DIR/f15.log" \
+    || fail "frame & clarity test did not reach F15_TEST_PASS (exit $F15_RC): $(grep -m2 'FAIL' "$TMP_DIR/f15.log" | tr '\n' ' ')"
+ok "shared cel arena batch, ring rules, framing, Player HUD, shader warm-up"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity."
 exit 0

@@ -115,6 +115,7 @@ const ARENA_MAX_RADIUS: float = 45.0
 const ARENA_DUEL_RING_RADIUS: float = 12.5
 const LANDMARK_INNER_RADIUS: float = 14.0
 const REGION_MESH_BUDGET: int = 48
+const ArenaCel := preload("res://arena_cel.gd")
 const LANDMARK_ROOT_NAME: String = "RegionLandmarks"
 
 # Per-region bests, persisted inside "story_state" next to the flags.
@@ -482,6 +483,7 @@ func build_region_landmarks(region_idx: int) -> Dictionary:
 		0: _build_ink_cathedral_landmarks(root)
 		1: _build_blame_megastructure_landmarks(root)
 		_: _build_gothic_eclipse_landmarks(root)
+	_apply_region_cel(root, idx)
 	add_child(root)
 	landmark_root = root
 	landmark_region = idx
@@ -492,6 +494,20 @@ func build_region_landmarks(region_idx: int) -> Dictionary:
 		"mesh_count": root.get_child_count(),
 		"max_radius": _landmark_max_radius(root),
 	}
+
+# F1.5: every landmark draws with the region's ONE shared cel material. The old
+# palette colour survives as a per-instance tint.
+func _apply_region_cel(root: Node3D, idx: int) -> void:
+	var cel: ShaderMaterial = ArenaCel.material(idx)
+	for child in root.get_children():
+		var mi := child as MeshInstance3D
+		if mi == null:
+			continue
+		var tint: Color = ArenaCel.tint_of(mi)
+		mi.set_meta("arena_tint", tint)
+		mi.material_override = cel
+		mi.set_instance_shader_parameter("arena_tint", tint)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # Drops the current silhouette only. Ownership is kept so the next
 # select_origin() rebuilds the new region's landmarks.

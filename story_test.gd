@@ -5,6 +5,7 @@ extends SceneTree
 # Prints STORY_SCHEMA_PASS only when every origin, node and choice is loadable
 # and every choice points at a node that actually exists.
 
+const ArenaCel := preload("res://arena_cel.gd")
 const STORY_PATH := "res://data/story_nodes.json"
 const PROFILE_PATH := "user://dev_profile.json"
 
@@ -513,8 +514,8 @@ func _check_arena_geometry() -> void:
 			if mesh_node.mesh == null:
 				failures.append("region %d spawned a MeshInstance3D without a mesh" % region)
 				continue
-			if not (mesh_node.material_override is StandardMaterial3D):
-				failures.append("region %d uses a non-StandardMaterial3D material (custom shaders are banned)" % region)
+			if not (mesh_node.material_override is ShaderMaterial) or mesh_node.material_override != ArenaCel.material(region):
+				failures.append("region %d landmark does not use the region's shared cel material (no unique per-mesh shaders)" % region)
 			else:
 				materials[mesh_node.material_override] = true
 			var flat_radius := Vector2(mesh_node.position.x, mesh_node.position.z).length()

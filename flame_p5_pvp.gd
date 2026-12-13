@@ -524,7 +524,7 @@ void fragment() {
 	player_ref.add_child(dome_inner)
 
 	shock_ring = MeshInstance3D.new()
-	var ring_mesh: TorusMesh = TorusMesh.new(); ring_mesh.inner_radius = 1.1; ring_mesh.outer_radius = 1.35
+	var ring_mesh: TorusMesh = TorusMesh.new(); ring_mesh.inner_radius = 1.28; ring_mesh.outer_radius = 1.35
 	shock_ring.mesh = ring_mesh; shock_ring.top_level = true; shock_ring.visible = false; shock_ring.material_override = mat_inner
 	player_ref.add_child(shock_ring)
 
@@ -991,9 +991,10 @@ func _process(delta: float) -> void:
 	if pvp_status_lbl: pvp_status_lbl.text = "Status: " + p2p_status
 	if dome_timer > 0.0:
 		dome_timer -= delta
-		dome_outer.scale += Vector3.ONE * (delta * 26.0)
-		dome_inner.scale += Vector3.ONE * (delta * 20.0)
-		shock_ring.scale += Vector3(delta * 38.0, 0.0, delta * 38.0)
+		# F1.5: capped so the awakening burst never swallows the screen.
+		dome_outer.scale = (dome_outer.scale + Vector3.ONE * (delta * 8.0)).minf(2.6)
+		dome_inner.scale = (dome_inner.scale + Vector3.ONE * (delta * 6.0)).minf(2.2)
+		shock_ring.scale = Vector3(minf(shock_ring.scale.x + delta * 10.0, 3.0), shock_ring.scale.y, minf(shock_ring.scale.z + delta * 10.0, 3.0))
 		if dome_timer <= 0.0:
 			dome_outer.visible = false; dome_inner.visible = false; shock_ring.visible = false
 

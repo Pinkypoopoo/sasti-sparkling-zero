@@ -1442,7 +1442,7 @@ func _run() -> void:
 	# Telegraph rings: hollow torus, alpha blended, never on the floor plane.
 	check(player.dash_vfx.sigil_rings[0].mesh is TorusMesh, "the telegraph ring is a hollow TorusMesh, not a solid disc")
 	var t16_ring_mesh: TorusMesh = player.dash_vfx.sigil_rings[0].mesh as TorusMesh
-	check(is_equal_approx(t16_ring_mesh.inner_radius, 1.30) and is_equal_approx(t16_ring_mesh.outer_radius, 1.38), "the torus keeps the slender 1.30 / 1.38 profile")
+	check(is_equal_approx(t16_ring_mesh.inner_radius, 1.33) and is_equal_approx(t16_ring_mesh.outer_radius, 1.38), "the torus keeps the thin 1.33 / 1.38 profile")
 	var t16_idx: int = int(player.dash_vfx.sigil_idx)
 	player.dash_vfx.spawn_step_sigil(Vector3(0.0, 0.0, 0.0), Color(1.0, 0.2, 0.2), 1.0)
 	check(player.dash_vfx.sigil_rings[t16_idx].global_position.y >= 0.15, "a ground-level sigil stays elevated above the floor and water")
@@ -3577,6 +3577,8 @@ func _t45_stage(trailer: bool) -> void:
 
 func _t45_hud_layers() -> void:
 	if frames == 5:
+		# F1.5: the minimap belongs to the Dev HUD.
+		player.data_store.tuning["hud_dev"] = true
 		_t45_stage(false)
 	elif frames == 8:
 		for layer in T45_LAYERS:

@@ -751,6 +751,7 @@ func trigger_eclipse_awakening() -> bool:
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 2.4)
 	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.2, 0.0), Color(0.95, 0.15, 0.25), 1.5, 0.25)
 	_play_player_combat_clip("awaken_roar", "guard_sway", 0.56)
+	player.cam_big_spell_timer = 1.6
 	return true
 
 func trigger_smart_art() -> bool:
@@ -2040,6 +2041,7 @@ func _release_left_orb(pos: Vector2) -> void:
 
 func _cast_matched_spell(seq_key: String) -> void:
 	if not player or not player.data_store: return
+	player.cam_big_spell_timer = 0.9
 	var spells: Dictionary = player.data_store.spell_slots
 	var chosen_key := "Spell_Slot_1"
 	for k in spells.keys():

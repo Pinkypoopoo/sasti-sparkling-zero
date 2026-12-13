@@ -114,6 +114,11 @@ const TUNING_SPEC: Dictionary = {
 	"fx_hit_flash_strength": [0.0,   1.0,  0.05,  "Hit Flash Strength"],
 	"fx_blob_shadow_alpha":  [0.0,   1.0,  0.05,  "Blob Shadow Opacity"],
 	"fx_blob_shadow_size":   [0.3,   1.6,  0.05,  "Blob Shadow Size"],
+	"cam_frame_distance":    [0.4,   1.4,  0.02,  "Combat Framing: Distance"],
+	"cam_frame_height":      [0.2,   1.2,  0.02,  "Combat Framing: Pivot Height"],
+	"cam_frame_fov":         [45.0,  85.0, 1.0,   "Combat Framing: FOV"],
+	"cam_pullout":           [1.0,   2.5,  0.05,  "Pull-out (dash / launch / spell)"],
+	"cam_lock_spread":       [0.0,   0.6,  0.02,  "Lock-on Spread"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -144,6 +149,7 @@ const TUNING_BOOLS: Dictionary = {
 	# V9 Wave 1: gameplay / HUD switches
 	"free_roam_enabled": "Free Roam (unlock camera + 96 m arena)",
 	"hud_minimap_enabled": "HUD Minimap",
+	"hud_dev": "Dev HUD (debug text, nameplates, minimap)",
 	"ai_anti_spam_enabled": "Rival Anti-Spam Attack Gate",
 	"tap_auto_combo_enabled": "Tap Auto-Combo Assist",
 	# V9 Wave 1: 9 independent VFX switches
@@ -204,7 +210,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ab_hud_lock_clustered": false, "ab_jump_air_step": false,
 	"ab_superdash_dedicated_btn": false, "ab_art_split_buttons": false,
 	# Gameplay / HUD
-	"free_roam_enabled": false, "hud_minimap_enabled": true,
+	"free_roam_enabled": false, "hud_minimap_enabled": true, "hud_dev": false,
 	"ai_anti_spam_enabled": true, "tap_auto_combo_enabled": true,
 	# 9 independent VFX switches (all on by default)
 	"vfx_comic_impact": true, "vfx_low_hp_break": true, "vfx_slash_arcs": true,
@@ -220,6 +226,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"buffer_window_ms": 130.0,
 	# Block 2A
 	"perf_overlay": false,
+	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": true, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,
@@ -364,9 +371,9 @@ static func get_feel_event(event_id: String) -> Dictionary:
 # =============================================================================
 const QUALITY_TIERS: Array = [
 	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": true,  "afterimage": false, "debris": 8},
-	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": true,  "fog": true,  "outline": true,  "afterimage": false, "debris": 16},
-	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": true,  "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
-	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": true,  "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
+	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": false, "fog": true,  "outline": true,  "afterimage": false, "debris": 16},
+	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
+	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
 ]
 
 func tier_profile(tier: int) -> Dictionary:

@@ -46,6 +46,7 @@ var bench_path: String = ""
 var card_visible: bool = false
 var _card_at_ms: int = 0
 var _bench_region: int = 0
+var _last_compiles: int = 0
 var _bench_time: float = 0.0
 var _bench_ms := PackedFloat32Array()
 var _bench_count: int = 0
@@ -221,6 +222,7 @@ func build_lines() -> PackedStringArray:
 	out.append("frame %.1f ms  cpu %.1f  phys %.1f  gpu %s" % [
 		last_ms, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, _or_na(gpu, "%.1f")])
+	_append_passes(out)
 	out.append("draws %d  objects %d  prims %d" % [
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
@@ -243,6 +245,140 @@ func build_lines() -> PackedStringArray:
 		out.append("BENCH region %d/%d  %.0f/%.0f s  (3-finger tap cancels)" % [
 			_bench_region + 1, BENCH_REGIONS, maxf(0.0, _bench_time - bench_warmup), bench_seconds])
 	return out
+
+# --- Draw-call breakdown ----------------------------------------------------------
+
+const TOP_SOURCES: int = 10
+
+# Exact per-pass numbers as the renderer counts them: [draws, objects].
+func pass_info(type: RenderingServer.ViewportRenderInfoType) -> Vector2i:
+	var vp: RID = get_viewport().get_viewport_rid()
+	return Vector2i(
+		RenderingServer.viewport_get_render_info(vp, type, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		RenderingServer.viewport_get_render_info(vp, type, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME))
+
+# The renderer does not split its 3D pass into opaque / transparent / outline, so
+# this part is an ESTIMATE: one walk over what the camera can see.
+func scene_breakdown() -> Dictionary:
+	var out: Dictionary = {"opaque": 0, "transparent": 0, "outline": 0, "invisible_alpha": 0, "sources": {}}
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return out
+	var frustum: Array[Plane] = cam.get_frustum()
+	var scene: Node = player.get_parent()
+	for node in scene.find_children("*", "GeometryInstance3D", true, false):
+		var geo := node as GeometryInstance3D
+		if geo.layers == 0 or not geo.is_visible_in_tree() or not _in_frustum(geo, frustum):
+			continue
+		var mats: Array[Material] = _surface_materials(geo)
+		var draws: int = 0
+		for mat in mats:
+			var see_through: bool = _is_transparent(mat)
+			out["transparent" if see_through else "opaque"] += 1
+			draws += 1
+			if see_through and mat is BaseMaterial3D and (mat as BaseMaterial3D).albedo_color.a <= 0.001:
+				out["invisible_alpha"] += 1
+			var extra: Material = mat.next_pass if mat != null else null
+			while extra != null:
+				out["outline"] += 1
+				draws += 1
+				extra = extra.next_pass
+		var source: String = _source_name(geo, scene)
+		out["sources"][source] = int(out["sources"].get(source, 0)) + draws
+	return out
+
+static func top_sources(sources: Dictionary, limit: int) -> Array:
+	var rows: Array = []
+	for key in sources:
+		rows.append([key, int(sources[key])])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	return rows.slice(0, limit)
+
+static func _in_frustum(geo: GeometryInstance3D, frustum: Array[Plane]) -> bool:
+	var box: AABB = geo.global_transform * geo.get_aabb()
+	var centre: Vector3 = box.get_center()
+	var radius: float = box.size.length() * 0.5
+	for plane in frustum:
+		if plane.distance_to(centre) > radius:
+			return false
+	return true
+
+static func _surface_materials(geo: GeometryInstance3D) -> Array[Material]:
+	var mats: Array[Material] = []
+	var mesh: Mesh = null
+	if geo is MeshInstance3D:
+		mesh = (geo as MeshInstance3D).mesh
+	elif geo is MultiMeshInstance3D and (geo as MultiMeshInstance3D).multimesh != null:
+		mesh = (geo as MultiMeshInstance3D).multimesh.mesh
+	if mesh == null:
+		return mats
+	for s in range(mesh.get_surface_count()):
+		if geo.material_override != null:
+			mats.append(geo.material_override)
+		elif geo is MeshInstance3D:
+			mats.append((geo as MeshInstance3D).get_active_material(s))
+		else:
+			mats.append(mesh.surface_get_material(s))
+	return mats
+
+static func _is_transparent(mat: Material) -> bool:
+	if mat is BaseMaterial3D:
+		var base := mat as BaseMaterial3D
+		return base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or base.blend_mode != BaseMaterial3D.BLEND_MODE_MIX
+	if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+		var code: String = (mat as ShaderMaterial).shader.code
+		return code.contains("ALPHA =") or code.contains("blend_add") or code.contains("blend_mix")
+	return false
+
+# The first two named ancestors: "Player/VisualRoot", "WorldStoryManager/RegionLandmarks".
+static func _source_name(geo: Node, scene: Node) -> String:
+	var parts := PackedStringArray()
+	var node: Node = geo
+	while node != null and node != scene:
+		var label: String = str(node.name)
+		if label.begins_with("@"):
+			label = node.get_class()
+			if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+				label = (node as MeshInstance3D).mesh.get_class()
+		parts.insert(0, label)
+		node = node.get_parent()
+	return "/".join(parts.slice(0, 3))
+
+func _append_passes(out: PackedStringArray) -> void:
+	var seen: Dictionary = scene_breakdown()
+	out.append("passes: 3D %d  shadow %d  2D/HUD %d" % [
+		pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE).x,
+		pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW).x,
+		pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS).x])
+	out.append("3D est: opaque %d  transparent/VFX %d  outline %d" % [seen["opaque"], seen["transparent"], seen["outline"]])
+	var rows: Array = top_sources(seen["sources"], TOP_SOURCES)
+	for i in range(rows.size()):
+		out.append("  %2d. %s  %d" % [i + 1, rows[i][0], rows[i][1]])
+
+# Sampled as each region finishes, mid-fight.
+func _region_passes() -> Dictionary:
+	var seen: Dictionary = scene_breakdown()
+	var top: Array = []
+	for row in top_sources(seen["sources"], TOP_SOURCES):
+		top.append("%s %d" % [row[0], row[1]])
+	return {
+		"draws_3d": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE).x,
+		"objects_3d": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE).y,
+		"draws_shadow": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW).x,
+		"objects_shadow": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW).y,
+		"draws_canvas": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS).x,
+		"objects_canvas": pass_info(RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS).y,
+		"est_opaque": seen["opaque"], "est_transparent": seen["transparent"], "est_outline": seen["outline"],
+		"top_sources": top,
+	}
+
+static func compile_count() -> int:
+	var n: int = 0
+	for monitor in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
+			Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW,
+			Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		n += int(Performance.get_monitor(monitor))
+	return n
 
 # --- Benchmark ------------------------------------------------------------------
 
@@ -267,6 +403,7 @@ func start_benchmark(seconds: float = 60.0, warmup: float = 2.0) -> bool:
 	_bench_ms.resize(BENCH_CAPACITY)
 	_bench_rows = []
 	_spikes = []
+	_last_compiles = compile_count()
 	card_visible = false
 	bench_running = true
 	_enter_region(0)
@@ -289,6 +426,9 @@ func _tick_benchmark(ms: float) -> void:
 	if get_tree().paused or (studio.dev_panel != null and studio.dev_panel.visible):
 		return
 	_bench_time += ms / 1000.0
+	var compiles: int = compile_count()
+	var new_compiles: int = compiles - _last_compiles
+	_last_compiles = compiles
 	if _bench_time < bench_warmup:
 		return
 	var t: float = _bench_time - bench_warmup
@@ -298,10 +438,11 @@ func _tick_benchmark(ms: float) -> void:
 	if _spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"]):
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
-			"doing": "%s / %s / %d vfx" % [_bot_label, str(combat.last_combat_action), active_vfx_count()]})
+			"doing": "%s / %s / %d vfx / %d compiles" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles]})
 	if t >= bench_seconds:
 		var row: Dictionary = summarize(_bench_ms, _bench_count)
 		row["region"] = studio.REGION_NAMES[_bench_region]
+		row.merge(_region_passes())
 		_bench_rows.append(row)
 		if _bench_region + 1 < BENCH_REGIONS:
 			_enter_region(_bench_region + 1)
@@ -425,6 +566,10 @@ func card_lines() -> PackedStringArray:
 		out.append("%s" % row["region"])
 		out.append("   avg %.0f   1%% low %.0f   min %.0f   worst %.1f ms" % [
 			float(row["avg_fps"]), float(row["low1_fps"]), float(row["min_fps"]), float(row["worst_ms"])])
+		out.append("   draws 3D %d  shadow %d  HUD %d  (est. opaque %d / transp %d / outline %d)" % [
+			int(row["draws_3d"]), int(row["draws_shadow"]), int(row["draws_canvas"]),
+			int(row["est_opaque"]), int(row["est_transparent"]), int(row["est_outline"])])
+		out.append("   top: %s" % ", ".join(PackedStringArray((row["top_sources"] as Array).slice(0, 3))))
 	out.append("")
 	out.append("TOP SPIKES")
 	for spike in bench_results["spikes"]:
@@ -438,6 +583,8 @@ func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var vp: Vector2 = get_viewport_rect().size
 	var px: int = maxi(11, int(vp.y / 48.0))
+	if card_visible or lines.size() > 12:
+		px = maxi(10, int(vp.y / 56.0))
 	var step: float = float(px) * 1.35
 	if card_visible:
 		var card: PackedStringArray = card_lines()
@@ -451,7 +598,7 @@ func _draw() -> void:
 	# The Dev Studio has its own FPS line; the overlay would cover its tabs.
 	if lines.is_empty() or (studio != null and studio.dev_panel != null and studio.dev_panel.visible):
 		return
-	var origin := Vector2(12.0, vp.y * 0.22)
+	var origin := Vector2(12.0, vp.y * 0.14)
 	draw_rect(Rect2(origin, Vector2(float(px) * 24.0, step * float(lines.size()) + 10.0)), Color(0.02, 0.02, 0.03, 0.72))
 	for i in range(lines.size()):
 		draw_string(font, origin + Vector2(6.0, step * float(i + 1)), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(0.25, 0.98, 0.75))
