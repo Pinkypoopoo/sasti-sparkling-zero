@@ -163,6 +163,7 @@ const TUNING_BOOLS: Dictionary = {
 	"lut_grading_enabled":       "LUT Colour Grading",
 	"trailer_minimal_hud":       "Trailer Mode: Hide All HUD (H)",
 	# Block 2A: Void Wanderer loadout.
+	"perf_overlay":              "Performance Overlay (also 3-finger tap)",
 	"use_demo_fighter":          "Player model: ON = demo_fighter.glb, OFF = hero.glb",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
@@ -218,6 +219,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"haptics_enabled": true, "lut_grading_enabled": true,
 	"buffer_window_ms": 130.0,
 	# Block 2A
+	"perf_overlay": false,
 	"use_demo_fighter": true, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,

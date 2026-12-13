@@ -3,6 +3,7 @@ extends Control
 
 const WorldStoryScript = preload("res://world_story.gd")
 const FlameP5PvPScript = preload("res://flame_p5_pvp.gd")
+const PerfHudScript = preload("res://perf_hud.gd")
 var fp_mod: Node = null
 
 @onready var player: PlayerController = get_node_or_null("../Player") as PlayerController
@@ -106,11 +107,25 @@ func _ready() -> void:
 	fp_mod.call("setup_module", player, combat, self)
 	_attach_pvp_rematch_button()
 	_sync_seinen_visibility()
+	perf_hud = PerfHudScript.new()
+	perf_hud.setup(player, combat, self)
+	add_child(perf_hud)
 	# V8 Task 8/11: the initial arena boot runs the same region path as travel, so
 	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
 	call_deferred("_apply_region", region_idx)
 	# V11: the initial arena boot also picks up the region LUT the same way travel does.
 	_apply_region_lut(region_idx)
+
+var perf_hud: Control = null
+
+# Tab 8 button: close the panel, unpause and let the bot fight.
+func run_benchmark() -> void:
+	if perf_hud == null:
+		return
+	if dev_panel.visible:
+		_toggle_dev_panel()
+	if not perf_hud.start_benchmark():
+		_show_toast("Benchmark unavailable (already running, or in a PvP match)")
 
 func _input(event: InputEvent) -> void:
 	if player and player.is_captured_mouse_touch(event):
@@ -502,6 +517,13 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(info)
 
+	var bench := Button.new()
+	bench.text = "RUN BENCHMARK (60 s per region, 3 regions)"
+	bench.focus_mode = Control.FOCUS_NONE
+	bench.custom_minimum_size = Vector2(0.0, 56.0)
+	bench.pressed.connect(run_benchmark)
+	vb.add_child(bench)
+
 	# Four collapsible categories, one open at a time, so a phone never faces
 	# eighty rows in one column.
 	var sections: Array[VBoxContainer] = []
@@ -590,7 +612,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
 	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "seinen_", "light_", "npr_", "fx_"],
-	3: ["sfx_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
+	3: ["sfx_", "perf_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []
 var tuning_section_bodies: Array[VBoxContainer] = []

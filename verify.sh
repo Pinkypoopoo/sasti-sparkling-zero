@@ -325,6 +325,16 @@ grep -q "LIGHTING_TEST_PASS" "$TMP_DIR/light.log" \
     || fail "lighting test did not reach LIGHTING_TEST_PASS (exit $LIGHT_RC): $(grep -m2 'FAIL' "$TMP_DIR/light.log" | tr '\n' ' ')"
 ok "key light math, shader wiring, tunables round-trip, no post effects"
 
+# --- GUARDRAIL 9: performance HUD + benchmark --------------------------------
+echo "[9] performance overlay + benchmark"
+"$GODOT_BIN" --headless --path . --script res://perf_test.gd > "$TMP_DIR/perf.log" 2>&1
+PERF_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/perf.log"
+scan "perf" "$TMP_DIR/perf.log"
+grep -q "PERF_TEST_PASS" "$TMP_DIR/perf.log" \
+    || fail "perf test did not reach PERF_TEST_PASS (exit $PERF_RC): $(grep -m2 'FAIL' "$TMP_DIR/perf.log" | tr '\n' ' ')"
+ok "overlay reports its metrics, 5 s per region benchmark runs and restores the profile"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf."
 exit 0
