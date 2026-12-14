@@ -625,6 +625,10 @@ const CURATED_REGION_LAYOUTS: Dictionary = {
 # never eat the player's build, and a saved build must never eat the region.
 var curated_region_props: Array[Dictionary] = []
 var curated_region_idx: int = 0
+const ArenaBounds := preload("res://arena_bounds.gd")
+# Wall radius: curated props spread outward to it and gates stand against it.
+var arena_radius: float = ArenaBounds.DEFAULT_RADIUS
+const GATE_WALL_INSET: float = 4.0
 
 # =============================================================================
 #  V6 TASK 2B - PHYSICAL SHORTCUT GATES
@@ -1742,7 +1746,7 @@ func load_curated_region(region_idx: int) -> int:
 	for spec in CURATED_REGION_LAYOUTS.get(region_idx, []):
 		var before: int = destructible_pillars.size()
 		var pos := Vector3(float(spec[1]), float(spec[2]), float(spec[3]))
-		spawn_arena_block(str(spec[0]), pos, float(spec[4]), false)
+		spawn_arena_block(str(spec[0]), ArenaBounds.spread(pos, arena_radius), float(spec[4]), false)
 		if destructible_pillars.size() > before:
 			destructible_pillars[before]["curated"] = true
 			curated_region_props.append(destructible_pillars[before])
@@ -1775,7 +1779,9 @@ func _spawn_shortcut_gates(region_idx: int) -> void:
 		root.name = "ShortcutGate"
 		root.top_level = true
 		add_child(root)
-		root.global_position = Vector3(float(spec[2]), 0.0, float(spec[3]))
+		# The layout gives the bearing; the gate itself stands against the wall.
+		var bearing := Vector2(float(spec[2]), float(spec[3])).normalized() * (arena_radius - GATE_WALL_INSET)
+		root.global_position = Vector3(bearing.x, 0.0, bearing.y)
 		root.rotation_degrees.y = float(spec[4])
 		var stone := StandardMaterial3D.new()
 		stone.albedo_color = Color(0.09, 0.09, 0.11)

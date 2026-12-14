@@ -111,7 +111,7 @@ const RANK_VALUE: Dictionary = {"S": 4, "A": 3, "B": 2, "C": 1}
 # REGION_NAMES, so a story node's authored region resolves to the same arena.
 const REGION_ORDER: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
 const REGION_LABELS: Array[String] = ["Ink Cathedral", "Blame! Megastructure", "Gothic Eclipse"]
-const ARENA_MAX_RADIUS: float = 45.0
+const ArenaBounds := preload("res://arena_bounds.gd")
 const ARENA_DUEL_RING_RADIUS: float = 12.5
 const LANDMARK_INNER_RADIUS: float = 14.0
 const REGION_MESH_BUDGET: int = 48
@@ -132,6 +132,8 @@ var boss_rush_mastery: Dictionary = {}
 var landmark_root: Node3D = null
 var landmark_region: int = -1
 var landmarks_owned: bool = false
+# Wall radius the next landmark build spreads out to fill.
+var arena_radius: float = ArenaBounds.DEFAULT_RADIUS
 var _shared_materials: Dictionary = {}
 var _shared_meshes: Dictionary = {}
 
@@ -539,9 +541,12 @@ func _landmark_max_radius(root: Node3D) -> float:
 			best = maxf(best, flat.length())
 	return best
 
-func _add_landmark(root: Node3D, palette: String, extent: Vector3, origin: Vector3, tilt_deg: Vector3 = Vector3.ZERO) -> void:
+# `anchor` groups the pieces of one structure so they move outward together.
+func _add_landmark(root: Node3D, palette: String, extent: Vector3, origin: Vector3, tilt_deg: Vector3 = Vector3.ZERO, anchor: Vector3 = Vector3.INF) -> void:
 	if root.get_child_count() >= REGION_MESH_BUDGET:
 		return
+	var at: Vector3 = origin if anchor == Vector3.INF else anchor
+	origin += ArenaBounds.spread(at, arena_radius) - at
 	# Hard contract, enforced at spawn time as well as in story_test.gd: a prop
 	# that can reach a fighter may never intrude on the duel ring, and no landmark
 	# origin may sit outside the arena boundary or inside the inner band.
@@ -550,7 +555,7 @@ func _add_landmark(root: Node3D, palette: String, extent: Vector3, origin: Vecto
 	var bottom := origin.y - extent.y * 0.5
 	if bottom < 6.0 and flat.length() - half_footprint < ARENA_DUEL_RING_RADIUS:
 		return
-	if flat.length() > ARENA_MAX_RADIUS:
+	if flat.length() > arena_radius:
 		return
 	if bottom < 6.0 and flat.length() < LANDMARK_INNER_RADIUS:
 		return
@@ -611,15 +616,15 @@ func _build_ink_cathedral_landmarks(root: Node3D) -> void:
 		var ang := TAU * float(i) / 6.0
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		_add_landmark(root, "bone", Vector3(1.7, 15.0, 1.7), dir * 20.0 + Vector3(0.0, 7.5, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0))
-		_add_landmark(root, "bone", Vector3(4.6, 1.0, 1.5), dir * 17.8 + Vector3(0.0, 14.6, 0.0), Vector3(0.0, rad_to_deg(-ang), 14.0))
+		_add_landmark(root, "bone", Vector3(4.6, 1.0, 1.5), dir * 17.8 + Vector3(0.0, 14.6, 0.0), Vector3(0.0, rad_to_deg(-ang), 14.0), dir * 20.0)
 	for i in range(8):
 		var ang := TAU * (float(i) + 0.5) / 8.0
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		_add_landmark(root, "bone", Vector3(4.4, 2.6, 4.4), dir * 26.0 + Vector3(0.0, 1.3, 0.0), Vector3(0.0, rad_to_deg(-ang), 6.0))
-	_add_landmark(root, "bone", Vector3(14.0, 1.2, 7.0), Vector3(0.0, 0.6, -34.0))
-	_add_landmark(root, "bone", Vector3(8.0, 4.2, 3.0), Vector3(0.0, 3.0, -35.0))
-	_add_landmark(root, "brass", Vector3(1.2, 9.0, 1.2), Vector3(-4.6, 7.5, -35.6), Vector3(0.0, 0.0, 8.0))
-	_add_landmark(root, "brass", Vector3(1.2, 7.0, 1.2), Vector3(4.6, 6.5, -35.6), Vector3(0.0, 0.0, -11.0))
+	_add_landmark(root, "bone", Vector3(14.0, 1.2, 7.0), Vector3(0.0, 0.6, -34.0), Vector3.ZERO, Vector3(0.0, 0.0, -34.0))
+	_add_landmark(root, "bone", Vector3(8.0, 4.2, 3.0), Vector3(0.0, 3.0, -35.0), Vector3.ZERO, Vector3(0.0, 0.0, -34.0))
+	_add_landmark(root, "brass", Vector3(1.2, 9.0, 1.2), Vector3(-4.6, 7.5, -35.6), Vector3(0.0, 0.0, 8.0), Vector3(0.0, 0.0, -34.0))
+	_add_landmark(root, "brass", Vector3(1.2, 7.0, 1.2), Vector3(4.6, 6.5, -35.6), Vector3(0.0, 0.0, -11.0), Vector3(0.0, 0.0, -34.0))
 	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(-17.0, 3.0, 9.0))
 	_add_landmark(root, "brass", Vector3(0.5, 6.0, 0.5), Vector3(17.0, 3.0, 9.0))
 	# White-Temple boss approach: the "Pit of Reaching Hands" (single draw call)
@@ -637,7 +642,7 @@ func _build_blame_megastructure_landmarks(root: Node3D) -> void:
 		var ang := TAU * (float(i) + 0.5) / 4.0
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		_add_landmark(root, "concrete", Vector3(24.0, 1.1, 3.0), dir * 24.0 + Vector3(0.0, 10.0, 0.0), Vector3(0.0, rad_to_deg(-ang) + 90.0, 0.0))
-		_add_landmark(root, "brass", Vector3(0.6, 1.6, 12.0), dir * 31.0 + Vector3(0.0, 8.8, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0))
+		_add_landmark(root, "brass", Vector3(0.6, 1.6, 12.0), dir * 31.0 + Vector3(0.0, 8.8, 0.0), Vector3(0.0, rad_to_deg(-ang), 0.0), dir * 24.0)
 	for i in range(6):
 		var ang := TAU * float(i) / 6.0
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
@@ -654,11 +659,11 @@ func _build_gothic_eclipse_landmarks(root: Node3D) -> void:
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
 		var tall := 18.0 + float(i % 3) * 2.4
 		_add_landmark(root, "obsidian", Vector3(2.6, tall, 2.6), dir * 28.0 + Vector3(0.0, tall * 0.5, 0.0), Vector3(rad_to_deg(dir.z) * 0.12, rad_to_deg(-ang), rad_to_deg(-dir.x) * 0.12))
-	_add_landmark(root, "obsidian", Vector3(3.0, 22.0, 3.0), Vector3(-7.0, 11.0, -40.0), Vector3(0.0, 0.0, 4.0))
-	_add_landmark(root, "obsidian", Vector3(3.0, 17.0, 3.0), Vector3(7.0, 8.5, -40.0), Vector3(0.0, 0.0, -5.0))
-	_add_landmark(root, "obsidian", Vector3(7.0, 2.0, 2.4), Vector3(-4.0, 22.0, -40.0), Vector3(0.0, 0.0, 10.0))
-	_add_landmark(root, "obsidian", Vector3(5.0, 2.0, 2.4), Vector3(1.0, 23.6, -40.0), Vector3(0.0, 0.0, -14.0))
-	_add_landmark(root, "brass", Vector3(0.8, 6.0, 0.8), Vector3(0.0, 19.0, -40.0), Vector3(0.0, 0.0, 6.0))
+	_add_landmark(root, "obsidian", Vector3(3.0, 22.0, 3.0), Vector3(-7.0, 11.0, -40.0), Vector3(0.0, 0.0, 4.0), Vector3(0.0, 0.0, -40.0))
+	_add_landmark(root, "obsidian", Vector3(3.0, 17.0, 3.0), Vector3(7.0, 8.5, -40.0), Vector3(0.0, 0.0, -5.0), Vector3(0.0, 0.0, -40.0))
+	_add_landmark(root, "obsidian", Vector3(7.0, 2.0, 2.4), Vector3(-4.0, 22.0, -40.0), Vector3(0.0, 0.0, 10.0), Vector3(0.0, 0.0, -40.0))
+	_add_landmark(root, "obsidian", Vector3(5.0, 2.0, 2.4), Vector3(1.0, 23.6, -40.0), Vector3(0.0, 0.0, -14.0), Vector3(0.0, 0.0, -40.0))
+	_add_landmark(root, "brass", Vector3(0.8, 6.0, 0.8), Vector3(0.0, 19.0, -40.0), Vector3(0.0, 0.0, 6.0), Vector3(0.0, 0.0, -40.0))
 	_add_landmark(root, "crimson", Vector3(1.4, 3.4, 1.4), Vector3(-24.0, 1.7, 16.0), Vector3(0.0, 0.0, -9.0))
 	_add_landmark(root, "crimson", Vector3(1.4, 3.0, 1.4), Vector3(24.0, 1.5, 16.0), Vector3(0.0, 0.0, 8.0))
 	_add_landmark(root, "brass", Vector3(1.0, 2.6, 1.0), Vector3(-18.0, 1.3, -20.0), Vector3(0.0, 0.0, 12.0))
@@ -763,7 +768,7 @@ func _add_reaching_hands(root: Node3D, count: int, anchor: Vector3, spread: floa
 	mi.name = "PitOfReachingHands"
 	mi.mesh = hands_mesh
 	mi.material_override = _shared_material("bone")
-	mi.position = anchor
+	mi.position = ArenaBounds.spread(anchor, arena_radius)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	# Jagged bone-white gothic gate spires flank the approach (perimeter radius).
@@ -874,7 +879,7 @@ func _add_floating_monolith(root: Node3D, entry_name: String, size: Vector3, ori
 	mi.mesh = _shared_box_mesh()
 	mi.material_override = _shared_material("obsidian")
 	mi.scale = size
-	mi.position = origin
+	mi.position = ArenaBounds.spread(origin, arena_radius)
 	mi.rotation_degrees = Vector3(0.0, rot_deg, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Tagged for Superdash Pierce; the visual lives in the single landmark root.

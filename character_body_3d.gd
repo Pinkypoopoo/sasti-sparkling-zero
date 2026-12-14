@@ -222,7 +222,7 @@ var _applied_tier: int = -99
 const SHORTCUT_GATE_RADIUS: float = 3.2
 const SHORTCUT_GATE_HOLD: float = 0.85
 const SHORTCUT_ARRIVAL_CD: float = 2.0
-const SHORTCUT_ARRIVAL_POINT: Vector3 = Vector3(0.0, 1.6, 6.0)
+const SHORTCUT_ARRIVAL_INSET: float = 6.0
 const SHORTCUT_RIVAL_SEPARATION: float = 7.0
 const SHORTCUT_SEALED_SFX_CD: float = 1.2
 const SHORTCUT_REGION_BANNERS: Array[String] = ["INK CATHEDRAL", "BLAME! MEGASTRUCTURE", "GOTHIC ECLIPSE"]
@@ -250,18 +250,15 @@ var thermal_status_timer: float = 0.0
 var thermal_steps_taken: int = 0
 var _thermal_guard_was_on: bool = false
 
-# --- V8 Task 3: Arena Bounds / Fall-Through Guard ---------------------------
-# Keeps both fighters inside a 46 m cylinder and rescues fall-throughs cleanly.
-const ARENA_MAX_RADIUS: float = 46.0
+# --- Arena edge + fall rescue ------------------------------------------------
+# The edge is the visible wall built by arena_bounds.gd. Nothing clamps the
+# player; only a real fall below the floor is rescued, to the nearest safe point.
+const ArenaBounds := preload("res://arena_bounds.gd")
 const ARENA_FALL_RESCUE_Y: float = 1.6
-const ARENA_FALL_RESCUE_XZ: float = 20.0
 const ARENA_FALL_THRESHOLD: float = -4.0
 
 # --- V9 Wave 1: free roam + superdash ---------------------------------------
-# Free roam keeps the fall rescue but opens the duel cylinder to 96 m and gives
-# the camera its full orbit. The superdash is a 20-mana, 1.25x piercing lunge.
-const ARENA_FREE_ROAM_RADIUS: float = 96.0
-const ARENA_FREE_ROAM_FALL: float = -6.0
+# Free roam gives the camera its full orbit and leaves the rival passive. The superdash is a 20-mana, 1.25x piercing lunge.
 const SUPERDASH_MANA_COST: float = 20.0
 const SUPERDASH_PIERCE_TIME: float = 0.28
 const SUPERDASH_SPEED_MULT: float = 1.25
@@ -278,22 +275,26 @@ const CAMERA_PITCH_DOWN_MAX: float = 42.0
 var camera_pitch_min: float = -CAMERA_PITCH_DOWN_MAX
 var camera_pitch_max: float = CAMERA_PITCH_UP_MAX
 
-# --- Block 3: hybrid first / third person camera -----------------------------
-enum CameraMode { TPP, FPP, HYBRID }
-const CAMERA_MODE_LABELS: Array[String] = ["TPP", "FPP", "HYBRID"]
+# --- First / third person ----------------------------------------------------
+# Only two things choose the view: the camera zone the player stands in, or the
+# lock on the HUD button. Lock-on, attacks, dashes, cut-ins and pause never do.
+enum ViewLock { AUTO, TPP, FPP }
+const VIEW_LOCK_LABELS: Array[String] = ["AUTO", "TPP", "FPP"]
+const CameraZone := preload("res://camera_zone.gd")
 const FPP_BLEND_TIME: float = 0.22
-const HYBRID_MIN_HOLD: float = 1.5
-const HYBRID_GROUNDED_HEIGHT: float = 0.3
-const HYBRID_AIRBORNE_HEIGHT: float = 1.5
-const HYBRID_CROWD_RADIUS: float = 8.0
 # Render layer carrying the player's own head mask, culled in first person.
 const HEAD_MASK_RENDER_LAYER: int = 2
-# Parts that share that layer: the cloak collar stands at eye height and the torso
-# fills the bottom of the frame. The wrapped hands (weapon slot) stay.
-const FPP_HIDDEN_SLOTS: Array[String] = ["Slot_HeadMask_", "Slot_VeilCloak_", "Slot_UpperGarb_"]
+# The head, mask and halo always leave the lens (layer 2). Torso and cloak sit on
+# their own layer: shown, they can fill the frame in a leaning pose, so they are
+# culled unless Tab 8 "fpp_show_torso" is on. Arms and weapon always stay.
+const FPP_HIDDEN_SLOTS: Array[String] = ["Slot_HeadMask_"]
+const FPP_TORSO_SLOTS: Array[String] = ["Slot_VeilCloak_", "Slot_UpperGarb_"]
+const TORSO_RENDER_LAYER: int = 3
 const FPP_EYE_LIFT: float = 0.05
-# Slightly behind the head's centre, so a jab has room to extend into frame.
+# Slightly behind the head's centre so a jab has room to extend into frame;
+# further forward when the torso is shown, to get ahead of the collar.
 const FPP_EYE_FORWARD: float = -0.02
+const FPP_EYE_FORWARD_TORSO: float = 0.2
 # Lock-on tilt in first person, in place of the third-person pitch bias.
 const FPP_PITCH_BIAS: float = -14.0
 # The cast pose is authored for a chase camera; first person raises and extends
@@ -302,8 +303,13 @@ const FPP_CAST_LIFT: float = 0.2
 const FPP_CAST_PUSH: float = 0.14
 var fpp_view_active: bool = false
 var fpp_blend: float = 0.0
-var camera_hold_timer: float = 0.0
-var _last_floor_y: float = 0.0
+var camera_zones: Node3D = null
+var active_zone: Variant = null
+var view_blend_time: float = FPP_BLEND_TIME
+# Counts down while the eyelids cross the screen.
+var blink_timer: float = 0.0
+var blink_duration: float = 0.35
+var _view_saved: Array = []
 
 func _ready() -> void:
 	# Never tilt the capsule. Wall-running rolls VisualRoot and the camera only;
@@ -359,7 +365,6 @@ func _ready() -> void:
 	# "[Physics interpolation] Interpolated Camera3D triggered from outside physics
 	# process". Opting the rig out keeps the 120 Hz smoothness (the parent capsule
 	# still interpolates the rig's base transform) and silences the warning.
-	_last_floor_y = global_position.y
 	for cam_node in [camera_pivot, spring_arm, camera]:
 		if cam_node:
 			(cam_node as Node).physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -861,36 +866,32 @@ func tick_thermal_guard(dt: float, measured_fps: float) -> bool:
 # subdivisions is not free on an Adreno 618), MID and up get the full 3-band
 # shader with both contact ripples. Toggle + height + ripple come from tab 8.
 
-# Clamps the player back inside the arena cylinder and rescues fall-throughs.
-# Returns true when a correction fired (so callers can log/assert it).
+# Radius of the current region's wall (Tab 8, one slider per region).
+func arena_radius() -> float:
+	var idx: int = dash_vfx.curated_region_idx if dash_vfx != null else 0
+	if data_store == null:
+		return ArenaBounds.DEFAULT_RADIUS
+	return data_store.tuning_get("world_arena_radius_%d" % idx, ArenaBounds.DEFAULT_RADIUS)
+
+# Destination of a move the player asked for (vanish, gap close): never past the wall.
+func keep_inside_arena(p: Vector3, margin: float = 1.0) -> Vector3:
+	return ArenaBounds.keep_inside(p, arena_radius(), margin)
+
+# Rescues a fall through the floor. Returns true when it fired.
 func clamp_arena_bounds() -> bool:
-	var corrected: bool = false
-	var max_radius: float = ARENA_FREE_ROAM_RADIUS if free_roam_active else ARENA_MAX_RADIUS
-	var fall_threshold: float = ARENA_FREE_ROAM_FALL if free_roam_active else ARENA_FALL_THRESHOLD
-	var hpos: Vector2 = Vector2(global_position.x, global_position.z)
-	var hdist: float = hpos.length()
-	if hdist > max_radius:
-		# Snap back onto the perimeter and kill the outward component.
-		var dir: Vector2 = hpos.normalized()
-		var rim: Vector3 = Vector3(dir.x, 0.0, dir.y) * max_radius
-		global_position = Vector3(rim.x, global_position.y, rim.y)
-		var hvel: Vector2 = Vector2(velocity.x, velocity.z)
-		var radial: float = hvel.dot(dir)
-		if radial > 0.0:
-			hvel = hvel - dir * radial
-		velocity.x = hvel.x
-		velocity.z = hvel.y
-		corrected = true
-	if global_position.y < fall_threshold:
-		# Clean rescue: keep XZ in a safe band, drop onto arena height, kill velocity.
-		global_position = Vector3(
-			clampf(global_position.x, -ARENA_FALL_RESCUE_XZ, ARENA_FALL_RESCUE_XZ),
-			ARENA_FALL_RESCUE_Y,
-			clampf(global_position.z, -ARENA_FALL_RESCUE_XZ, ARENA_FALL_RESCUE_XZ)
-		)
-		velocity = Vector3.ZERO
-		corrected = true
-	return corrected
+	if global_position.y >= ARENA_FALL_THRESHOLD:
+		return false
+	var safe: Vector3 = keep_inside_arena(global_position, 2.0)
+	global_position = Vector3(safe.x, ARENA_FALL_RESCUE_Y, safe.z)
+	velocity = Vector3.ZERO
+	return true
+
+func _touching_boundary() -> bool:
+	for i in range(get_slide_collision_count()):
+		var hit: Object = get_slide_collision(i).get_collider()
+		if hit is Node and (hit as Node).is_in_group(ArenaBounds.GROUP):
+			return true
+	return false
 
 func _push_water() -> void:
 	if not (data_store and dash_vfx):
@@ -904,8 +905,7 @@ func _push_water() -> void:
 		data_store.tuning_get("water_wave_height", 0.12),
 		data_store.tuning_get("water_ripple_strength", 1.0))
 
-# V9 Wave 1: free roam syncs the checkbox and widens the
-# arena cylinder. The fall rescue stays armed, one notch lower at -6 m.
+# V9 Wave 1: free roam syncs the checkbox and tells the rival to stand down.
 func set_free_roam(enabled: bool) -> void:
 	free_roam_active = enabled
 	if data_store:
@@ -1125,8 +1125,12 @@ func _is_lens_blocker(part: String) -> bool:
 	return false
 
 func _tag_head_mask_layer(n: Node) -> void:
-	if n is MeshInstance3D and _is_lens_blocker(n.name):
-		(n as MeshInstance3D).layers = 1 << (HEAD_MASK_RENDER_LAYER - 1)
+	if n is MeshInstance3D:
+		if _is_lens_blocker(n.name):
+			(n as MeshInstance3D).layers = 1 << (HEAD_MASK_RENDER_LAYER - 1)
+		for prefix in FPP_TORSO_SLOTS:
+			if str(n.name).begins_with(prefix):
+				(n as MeshInstance3D).layers = 1 << (TORSO_RENDER_LAYER - 1)
 	for c in n.get_children():
 		_tag_head_mask_layer(c)
 
@@ -1180,6 +1184,12 @@ func _tick_wall_run(delta: float, mv_vec: Vector2, sprint_held: bool) -> void:
 		wall_run_latch = maxf(0.0, wall_run_latch - delta)
 	var busy: bool = is_defeated or state == MoveState.HITSTUN or state == MoveState.DASH or state == MoveState.WINDUP
 	var wn := get_wall_normal()
+	# High on the arena wall there is nothing to hold, or chained kick-offs
+	# would walk the player over the edge of the world.
+	if global_position.y > ArenaBounds.CLIMB_CEILING and _touching_boundary():
+		if is_wall_running:
+			_end_wall_run(0.4)
+		return
 	if is_wall_running:
 		if busy or not is_on_wall() or not _wall_run_enabled():
 			_end_wall_run(0.22)
@@ -1281,6 +1291,9 @@ func _end_wall_run(latch: float = 0.25) -> void:
 # the first proves we are above the wall lip, the second proves there is air to
 # vault into rather than a ceiling. All physics layers, own body excluded.
 func _ledge_vault_clear() -> bool:
+	# The arena wall is the edge of the world, not a ledge.
+	if _touching_boundary():
+		return false
 	var fwd := wall_run_forward
 	fwd.y = 0.0
 	if fwd.length_squared() < 0.01:
@@ -1882,7 +1895,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position) or combat.is_point_in_tuner(event.position)):
+			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position) or combat.is_point_in_tuner(event.position) or combat.is_point_in_view_button(event.position)):
 				return
 			if combat and combat.build_mode_active and event.position.y > 68.0:
 				combat.handle_build_tap(event.position)
@@ -2090,7 +2103,7 @@ func trigger_dash(dir: Vector3) -> void:
 		var dist_to_t := global_position.distance_to(lock_target.global_position)
 		var to_target := (lock_target.global_position - global_position).normalized()
 		if dist_to_t < 8.5 and dash_dir.dot(Vector3(to_target.x, 0, to_target.z).normalized()) > 0.2:
-			global_position = lock_target.global_position + lock_target.global_transform.basis.z * 2.2
+			global_position = keep_inside_arena(lock_target.global_position + lock_target.global_transform.basis.z * 2.2)
 			dash_dir = (lock_target.global_position - global_position).normalized()
 			velocity = Vector3.ZERO
 			snap_view_to(lock_target.global_position)
@@ -2331,21 +2344,32 @@ func confirm_shortcut_gate_travel() -> bool:
 	_travel_through_shortcut(gate)
 	return true
 
+# Just inside the gate that leads back where we came from (or the first gate).
+func shortcut_arrival_point(source_region: int) -> Vector3:
+	var at := Vector3.ZERO
+	for g in dash_vfx.shortcut_gates:
+		if at == Vector3.ZERO or int(g.get("target_region", -1)) == source_region:
+			at = g.get("position", Vector3.ZERO)
+	at = keep_inside_arena(at, SHORTCUT_ARRIVAL_INSET + 3.0)
+	return Vector3(at.x, ARENA_FALL_RESCUE_Y, at.z)
+
 func _travel_through_shortcut(gate: Dictionary) -> void:
 	var target: int = int(gate.get("target_region", 0))
+	var source: int = dash_vfx.curated_region_idx
 	var studio: Node = get_node_or_null("../DevStudio")
 	if studio != null and studio.has_method("travel_to_region"):
 		studio.call("travel_to_region", target)
-	# Re-seat both fighters at the arena's open centre, never on the gate edge.
-	global_position = SHORTCUT_ARRIVAL_POINT
+	var arrival: Vector3 = shortcut_arrival_point(source)
+	global_position = arrival
 	velocity = Vector3.ZERO
+	var inward: Vector3 = Vector3(-arrival.x, 0.0, -arrival.z).normalized()
 	var combat_node: Node = get_node_or_null("../CombatManager")
 	if combat_node != null:
 		var stats = combat_node.get("target_stats")
 		if typeof(stats) == TYPE_DICTIONARY:
 			for t in (stats as Dictionary).keys():
 				if is_instance_valid(t) and t is Node3D:
-					(t as Node3D).global_position = SHORTCUT_ARRIVAL_POINT + Vector3(0.0, 0.0, -SHORTCUT_RIVAL_SEPARATION)
+					(t as Node3D).global_position = arrival + inward * SHORTCUT_RIVAL_SEPARATION
 	if dash_vfx:
 		dash_vfx.play_sfx(DashVFX.SFX_GATE_TRAVEL)
 	var banner_idx: int = clampi(target, 0, SHORTCUT_REGION_BANNERS.size() - 1)
@@ -2710,17 +2734,23 @@ func _update_stepped_animation(delta: float) -> void:
 					visual_root.position.y = sin(stepped_time * 3.5) * 0.04
 					visual_root.rotation.x = 0.0
 
-func camera_mode_index() -> int:
+func view_lock() -> int:
 	if data_store == null:
-		return CameraMode.TPP
-	return clampi(int(round(data_store.tuning_get("camera_mode", 0.0))), 0, CameraMode.HYBRID)
+		return ViewLock.AUTO
+	return clampi(int(round(data_store.tuning_get("cam_view_lock", 0.0))), 0, ViewLock.FPP)
+
+func set_view_lock(value: int) -> void:
+	if data_store:
+		data_store.tuning["cam_view_lock"] = clampi(value, 0, ViewLock.FPP)
+
+# The HUD button: a tap locks the view the player is not in.
+func tap_view_button() -> void:
+	set_view_lock(ViewLock.TPP if fpp_view_active else ViewLock.FPP)
 
 func cycle_camera_mode() -> int:
-	var next: int = (camera_mode_index() + 1) % CAMERA_MODE_LABELS.size()
-	if data_store:
-		data_store.tuning["camera_mode"] = next
-	camera_hold_timer = 0.0
-	shortcut_banner = "CAMERA: " + CAMERA_MODE_LABELS[next]
+	var next: int = (view_lock() + 1) % VIEW_LOCK_LABELS.size()
+	set_view_lock(next)
+	shortcut_banner = "CAMERA: " + VIEW_LOCK_LABELS[next]
 	shortcut_banner_timer = 1.2
 	return next
 
@@ -2728,53 +2758,40 @@ func cycle_camera_mode() -> int:
 func get_camera_pitch_deg() -> float:
 	return -cam_rot_x
 
-# Whether HYBRID should be in first person right now, given where it already is.
-# Between the two distances it keeps the current view.
-func _hybrid_wants_fpp() -> bool:
-	if combat == null or not combat.has_method("get_active_enemies"):
-		return false
-	if superdash_pierce_timer > 0.0 or combat.is_ink_cut_active():
-		return false
-	var height: float = 0.0 if is_on_floor() else global_position.y - _last_floor_y
-	if height > HYBRID_AIRBORNE_HEIGHT:
-		return false
-	var nearest: float = INF
-	var crowd: int = 0
-	for enemy in combat.get_active_enemies():
-		var d: float = global_position.distance_to((enemy as Node3D).global_position)
-		nearest = minf(nearest, d)
-		if d <= HYBRID_CROWD_RADIUS:
-			crowd += 1
-	if crowd >= 2:
-		return false
-	if combat.is_spell_weaving():
-		return true
-	var enter_d: float = data_store.tuning_get("fpp_enter_dist", 4.2)
-	var exit_d: float = maxf(enter_d, data_store.tuning_get("fpp_exit_dist", 7.5))
-	if fpp_view_active:
-		return nearest <= exit_d
-	return height <= HYBRID_GROUNDED_HEIGHT and nearest < enter_d
-
 func tick_camera_mode(real_delta: float) -> void:
-	if is_on_floor():
-		_last_floor_y = global_position.y
-	camera_hold_timer = maxf(0.0, camera_hold_timer - real_delta)
-	var mode: int = camera_mode_index()
-	if is_defeated:
-		fpp_view_active = false
-	elif mode != CameraMode.HYBRID:
-		fpp_view_active = mode == CameraMode.FPP
-		camera_hold_timer = 0.0
-	else:
-		var want: bool = _hybrid_wants_fpp()
-		# Ink Cut is shorter than the hold and needs the wide frame to draw on.
-		var urgent: bool = not want and combat != null and combat.has_method("is_ink_cut_active") and combat.is_ink_cut_active()
-		if want != fpp_view_active and (camera_hold_timer <= 0.0 or urgent):
-			fpp_view_active = want
-			camera_hold_timer = HYBRID_MIN_HOLD
-	fpp_blend = move_toward(fpp_blend, 1.0 if fpp_view_active else 0.0, real_delta / FPP_BLEND_TIME)
+	# A deleted or reloaded zone must not be held on to.
+	if not is_instance_valid(active_zone):
+		active_zone = null
+	var zone: CameraZone = null
+	if camera_zones != null:
+		zone = camera_zones.zone_at(global_position, active_zone, _cam_tune("cam_zone_hysteresis", 0.4))
+	var lock: int = view_lock()
+	var want: bool = lock == ViewLock.FPP
+	if lock == ViewLock.AUTO:
+		want = zone != null and zone.view == CameraZone.View.FPP
+	blink_timer = maxf(0.0, blink_timer - real_delta)
+	if want != fpp_view_active:
+		# Entering uses the new zone's blend, leaving uses the one just left.
+		var source: CameraZone = zone if zone != null else active_zone
+		view_blend_time = source.blend_time if lock == ViewLock.AUTO and source != null else FPP_BLEND_TIME
+		fpp_view_active = want
+		blink_duration = _cam_tune("cam_blink_s", 0.35)
+		blink_timer = blink_duration
+	active_zone = zone
+	fpp_blend = move_toward(fpp_blend, 1.0 if fpp_view_active else 0.0, real_delta / maxf(0.01, view_blend_time))
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, fpp_blend < 0.5)
+		camera.set_cull_mask_value(TORSO_RENDER_LAYER, fpp_blend < 0.5 or _shows_torso())
+
+func _shows_torso() -> bool:
+	return tune_bool("fpp_show_torso", false)
+
+# 0 open, 1 shut: the lids snap shut, then the eye opens.
+func blink_closure() -> float:
+	if blink_timer <= 0.0 or blink_duration <= 0.0:
+		return 0.0
+	var t: float = 1.0 - blink_timer / blink_duration
+	return t / 0.25 if t < 0.25 else 1.0 - (t - 0.25) / 0.75
 
 # Eye position in player space. It takes the Head bone's height only: following
 # the head forward through a punch swings the lens past the fists.
@@ -2784,20 +2801,29 @@ func _fpp_eye_anchor() -> Vector3:
 		var head_idx: int = active_skeleton.find_bone("Head")
 		if head_idx >= 0:
 			eye.y = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin).y + FPP_EYE_LIFT
-	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -FPP_EYE_FORWARD)
+	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -(FPP_EYE_FORWARD_TORSO if _shows_torso() else FPP_EYE_FORWARD))
 
-# The pause menu poses the camera itself, so it always starts from third person.
+# The pause menu poses the camera itself from third person. The view is set
+# aside here and put back exactly on the first frame after the menu closes.
 func _reset_fpp_view() -> void:
-	if fpp_blend <= 0.0 and not fpp_view_active:
+	if not _view_saved.is_empty():
 		return
-	fpp_view_active = false
+	_view_saved = [fpp_view_active, fpp_blend]
 	fpp_blend = 0.0
-	camera_hold_timer = 0.0
+	blink_timer = 0.0
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
+		camera.set_cull_mask_value(TORSO_RENDER_LAYER, true)
 	if spring_arm:
 		spring_arm.spring_length = camera_distance
 		spring_arm.position = Vector3(camera_offset_x, 0.0, 0.0)
+
+func _restore_view() -> void:
+	if _view_saved.is_empty():
+		return
+	fpp_view_active = _view_saved[0]
+	fpp_blend = _view_saved[1]
+	_view_saved = []
 
 const CAM_LAUNCH_HEIGHT: float = 4.0
 const CAM_LAUNCH_SPEED: float = 9.0
@@ -2812,6 +2838,7 @@ func _process(delta: float) -> void:
 	if p5_camera_override:
 		_reset_fpp_view()
 		return
+	_restore_view()
 	tick_camera_mode(delta / maxf(0.05, Engine.time_scale))
 	var fpp_w: float = smoothstep(0.0, 1.0, fpp_blend)
 	if cam_shake_trauma > 0.0:
@@ -2873,6 +2900,9 @@ func _process(delta: float) -> void:
 	var combat_fov: float = lerpf(_cam_tune("cam_frame_fov", 62.0), base_fov, maxf(cam_pull, fpp_w))
 	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
+	# A small breathe rides the blink.
+	if blink_timer > 0.0:
+		camera.fov += _cam_tune("cam_blink_fov", 3.0) * sin(PI * blink_timer / maxf(0.01, blink_duration)) * 12.0 * delta
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target, 9.0 * delta)
 

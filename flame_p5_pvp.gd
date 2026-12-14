@@ -839,7 +839,7 @@ func _start_next_round() -> bool:
 			if vis:
 				fwd = -vis.global_transform.basis.z
 			var rival: Node3D = td
-			rival.global_position = player_ref.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * 7.5
+			rival.global_position = player_ref.keep_inside_arena(player_ref.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * 7.5)
 			rival.global_position.y = 1.0
 		if player_ref.get("dash_vfx"):
 			player_ref.get("dash_vfx").call("play_sfx", "clash")

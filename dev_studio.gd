@@ -5,6 +5,9 @@ const WorldStoryScript = preload("res://world_story.gd")
 const FlameP5PvPScript = preload("res://flame_p5_pvp.gd")
 const ArenaBatch := preload("res://arena_batch.gd")
 const ShaderWarmup := preload("res://shader_warmup.gd")
+const ArenaBounds := preload("res://arena_bounds.gd")
+const CameraZones := preload("res://camera_zones.gd")
+const CameraZone := preload("res://camera_zone.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
 var fp_mod: Node = null
 
@@ -115,6 +118,14 @@ func _ready() -> void:
 	arena_batch = ArenaBatch.new()
 	arena_batch.setup(player, story_mgr)
 	get_parent().add_child.call_deferred(arena_batch)
+	arena_bounds = ArenaBounds.new()
+	arena_bounds.name = "ArenaBounds"
+	arena_batch.bounds = arena_bounds
+	get_parent().add_child.call_deferred(arena_bounds)
+	camera_zones = CameraZones.new()
+	camera_zones.name = "CameraZones"
+	player.camera_zones = camera_zones
+	get_parent().add_child.call_deferred(camera_zones)
 	shader_warmup = ShaderWarmup.new()
 	shader_warmup.setup(player)
 	add_child(shader_warmup)
@@ -125,6 +136,16 @@ func _ready() -> void:
 	_apply_region_lut(region_idx)
 
 var arena_batch: Node = null
+var arena_bounds: Node3D = null
+var camera_zones: Node3D = null
+var _zone_label: Label = null
+# Finger holding the FPP/TPP button, and since when.
+var _view_btn_down_ms: int = -1
+var _blink_was_drawn: bool = false
+# A dragged radius slider rebuilds the arena once it settles.
+const RADIUS_SETTLE_S: float = 0.35
+var _radius_pending: float = -1.0
+var _radius_settle_s: float = 0.0
 var shader_warmup: Control = null
 var perf_hud: Control = null
 
@@ -654,7 +675,7 @@ func _sync_tuning_sections() -> void:
 const TUNER_ROWS: Array = [
 	["move_run_speed", "RUN SPEED"], ["hitstop_scale", "HITSTOP"], ["anime_step_fps", "ANIME FPS"],
 	["dent_heavy_depth", "DENT DEPTH"], ["cel_shadow_cut", "CEL CUT"], ["ink_outline_width", "INK LINE"],
-	["test_time_scale", "TIME"], ["camera_mode", "CAMERA"],
+	["test_time_scale", "TIME"], ["cam_view_lock", "CAMERA"],
 ]
 const TUNER_WIDTH: float = 268.0
 const TUNER_ROW_H: float = 23.0
@@ -739,8 +760,8 @@ func _on_tuner_value(v: float, key: String) -> void:
 
 func _refresh_tuner_value(key: String, v: float) -> void:
 	var text: String = "%.2f" % v
-	if key == "camera_mode":
-		text = ["TPP", "FPP", "HYB"][clampi(int(round(v)), 0, 2)]
+	if key == "cam_view_lock":
+		text = ["AUTO", "TPP", "FPP"][clampi(int(round(v)), 0, 2)]
 	elif key == "anime_step_fps":
 		text = "SMOOTH" if v <= 0.0 else str(int(v))
 	elif key == "ink_outline_width" or key == "dent_heavy_depth":
@@ -1105,8 +1126,19 @@ func _apply_region(idx: int) -> void:
 	# V6 Task 2A: curated props ride the same switch as palette + floor. Region 2's
 	# obsidian sanctum is flooded through the existing anime water plane; the
 	# quality_tier >= 1 gate stays inside _push_water(), so LOW is always dry and fast.
+	var wall_radius: float = ArenaBounds.DEFAULT_RADIUS
+	if player and player.data_store:
+		wall_radius = player.data_store.tuning_get("world_arena_radius_%d" % region_idx, ArenaBounds.DEFAULT_RADIUS)
+	if story_mgr != null:
+		story_mgr.set("arena_radius", wall_radius)
 	if player and player.dash_vfx:
+		player.dash_vfx.arena_radius = wall_radius
 		player.dash_vfx.load_curated_region(region_idx)
+	if arena_bounds != null:
+		arena_bounds.build(region_idx, wall_radius)
+	if camera_zones != null:
+		camera_zones.load_region(region_idx)
+		_sync_zone_label()
 	# V6 Task 3: the rival hosting the arena changes with it. A story-authored
 	# name/scale/slots survives, because the profile only rewrites the name when
 	# no story override is active.
@@ -1146,6 +1178,21 @@ var _lut_strength_applied: float = LUT_STRENGTH
 const LUT_REBUILD_DELAY: float = 0.35
 var _lut_pending_strength: float = -1.0
 var _lut_settle_s: float = 0.0
+
+func _tick_radius_debounce(delta: float, pointer_held: bool) -> void:
+	if player == null or arena_bounds == null or arena_bounds.region < 0:
+		return
+	var want: float = player.arena_radius()
+	if is_equal_approx(want, arena_bounds.radius):
+		_radius_pending = -1.0
+		return
+	if pointer_held or not is_equal_approx(want, _radius_pending):
+		_radius_pending = want
+		_radius_settle_s = 0.0
+		return
+	_radius_settle_s += delta
+	if _radius_settle_s >= RADIUS_SETTLE_S:
+		_apply_region(region_idx)
 
 func _tick_lut_debounce(delta: float, pointer_held: bool) -> void:
 	var want: float = _lut_strength()
@@ -1928,6 +1975,74 @@ func _build_tab_world_and_char() -> void:
 	kind_row.add_child(k_opt)
 
 	_add_row(vb, combat, "build_rot_deg", 0.0, 270.0, 45.0)
+	_build_zone_editor(vb)
+
+# Place, move and resize camera zones. Outlines show while this tab is open.
+func _build_zone_editor(vb: VBoxContainer) -> void:
+	var title := Label.new()
+	title.text = "— CAMERA ZONES (inside FPP zone = first person) —"
+	vb.add_child(title)
+	_zone_label = Label.new()
+	vb.add_child(_zone_label)
+	_zone_buttons(vb, [["ADD SPHERE", func(): _add_zone(CameraZone.Kind.SPHERE)], ["ADD BOX", func(): _add_zone(CameraZone.Kind.BOX)], ["DELETE", func(): camera_zones.remove_current()]])
+	_zone_buttons(vb, [["< PREV", func(): camera_zones.select_next(-1)], ["NEXT >", func(): camera_zones.select_next(1)], ["MOVE HERE", func(): _edit_zone(func(z): z.position = player.global_position)]])
+	_zone_buttons(vb, [["FPP / TPP", func(): _edit_zone(func(z): z.view = 1 - z.view)], ["SPHERE / BOX", func(): _edit_zone(func(z): z.shape_kind = 1 - z.shape_kind)]])
+	_zone_buttons(vb, [["X -", func(): _nudge_zone(Vector3(-1, 0, 0))], ["X +", func(): _nudge_zone(Vector3(1, 0, 0))], ["Z -", func(): _nudge_zone(Vector3(0, 0, -1))], ["Z +", func(): _nudge_zone(Vector3(0, 0, 1))]])
+	_zone_buttons(vb, [["Y -", func(): _nudge_zone(Vector3(0, -1, 0))], ["Y +", func(): _nudge_zone(Vector3(0, 1, 0))], ["PRIORITY -", func(): _edit_zone(func(z): z.priority_rank -= 1)], ["PRIORITY +", func(): _edit_zone(func(z): z.priority_rank += 1)]])
+	_zone_buttons(vb, [["WIDTH -", func(): _size_zone(Vector3(-1, 0, 0))], ["WIDTH +", func(): _size_zone(Vector3(1, 0, 0))], ["DEPTH -", func(): _size_zone(Vector3(0, 0, -1))], ["DEPTH +", func(): _size_zone(Vector3(0, 0, 1))]])
+	_zone_buttons(vb, [["HEIGHT -", func(): _size_zone(Vector3(0, -1, 0))], ["HEIGHT +", func(): _size_zone(Vector3(0, 1, 0))], ["BLEND -", func(): _edit_zone(func(z): z.blend_time = maxf(0.0, z.blend_time - 0.05))], ["BLEND +", func(): _edit_zone(func(z): z.blend_time = minf(2.0, z.blend_time + 0.05))]])
+	_sync_zone_label()
+
+func _zone_buttons(vb: VBoxContainer, entries: Array) -> void:
+	var row := HBoxContainer.new()
+	vb.add_child(row)
+	for entry in entries:
+		var b := Button.new()
+		b.text = entry[0]
+		b.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.focus_mode = Control.FOCUS_NONE
+		var action: Callable = entry[1]
+		b.pressed.connect(func():
+			if camera_zones != null and player != null:
+				action.call()
+				_sync_zone_label()
+		)
+		row.add_child(b)
+
+func _add_zone(kind: int) -> void:
+	camera_zones.add_zone(kind, player.global_position,
+		player.data_store.tuning_get("cam_zone_default_size", 8.0),
+		player.data_store.tuning_get("cam_zone_default_blend", 0.22))
+
+func _edit_zone(edit: Callable) -> void:
+	var z = camera_zones.current()
+	if z == null:
+		return
+	edit.call(z)
+	camera_zones.changed()
+
+func _nudge_zone(by: Vector3) -> void:
+	_edit_zone(func(z): z.position += by)
+
+# A sphere has one size (the radius), so every size button drives it.
+func _size_zone(by: Vector3) -> void:
+	_edit_zone(func(z):
+		if z.shape_kind == CameraZone.Kind.SPHERE:
+			z.extent = Vector3.ONE * maxf(1.0, z.extent.x + by.x + by.y + by.z)
+		else:
+			z.extent = (z.extent + by).max(Vector3.ONE))
+
+func _sync_zone_label() -> void:
+	if _zone_label == null or camera_zones == null:
+		return
+	var z = camera_zones.current()
+	if z == null:
+		_zone_label.text = "No zones in this region: third person everywhere."
+		return
+	_zone_label.text = "Zone %d/%d  %s %s  pri %d  blend %.2fs\nat (%.0f, %.0f, %.0f)  size (%.0f, %.0f, %.0f)" % [camera_zones.selected + 1, camera_zones.zones.size(),
+		"FPP" if z.view == CameraZone.View.FPP else "TPP", "sphere" if z.shape_kind == CameraZone.Kind.SPHERE else "box",
+		z.priority_rank, z.blend_time, z.position.x, z.position.y, z.position.z, z.extent.x, z.extent.y, z.extent.z]
 
 func _reset_progression() -> void:
 	if story_mgr != null and story_mgr.has_method("reset_progression_flags"):
@@ -1959,6 +2074,7 @@ func _process(delta: float) -> void:
 	_sync_result_overlay()
 	if not player or not combat: return
 	_sync_live_tuner()
+	_tick_view_controls()
 	if combat.aura_flash_frames > 0:
 		_aura_flash_clear = true
 		queue_redraw()
@@ -1973,6 +2089,7 @@ func _process(delta: float) -> void:
 	if toast_label:
 		toast_label.modulate.a = 1.0 if hud_chrome_visible() else 0.0
 	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	_tick_radius_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
 		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
@@ -2807,6 +2924,7 @@ func _draw_trailer_overlay() -> void:
 func _draw() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
+	_draw_blink()
 	if combat.aura_flash_frames > 0:
 		combat.aura_flash_frames -= 1
 		_draw_aura_ink_flash()
@@ -2822,6 +2940,7 @@ func _draw() -> void:
 	var duel_live: bool = combat.result_state == ""
 	if duel_live:
 		_draw_gesture_pads()
+		_draw_view_button()
 
 	# The old bottom-left HP/TOUKI strip only draws while the cinematic HUD is
 	# off, so the same numbers never appear twice on screen.
@@ -3620,6 +3739,51 @@ func _mobile_jump_rect() -> Rect2:
 	var centre: Vector2 = atk_centre - Vector2(step, step)
 	return Rect2(centre - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter))
 
+# Long press returns to AUTO; the blink needs a redraw on every frame.
+func _tick_view_controls() -> void:
+	if _view_btn_down_ms >= 0 and Time.get_ticks_msec() - _view_btn_down_ms >= int(player.data_store.tuning_get("cam_btn_hold_s", 0.45) * 1000.0):
+		_view_btn_down_ms = -1
+		player.set_view_lock(0)
+		queue_redraw()
+	if camera_zones != null:
+		camera_zones.set_outlines(dev_panel != null and dev_panel.visible and tab_container.current_tab == 5)
+	if player.blink_timer > 0.0 or _blink_was_drawn:
+		_blink_was_drawn = player.blink_timer > 0.0
+		queue_redraw()
+
+func _draw_view_button() -> void:
+	if combat.is_left_dot_active or combat.left_dot_pinned:
+		return
+	var centre: Vector2 = combat.view_button_centre()
+	var radius: float = combat.VIEW_BUTTON_R
+	var bone := Color(0.96, 0.94, 0.88)
+	var locked: bool = player.view_lock() != 0
+	draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.7) if locked else Color(0.04, 0.03, 0.06, 0.58))
+	draw_arc(centre, radius, 0.0, TAU, 32, Color(bone, 0.95), 2.0, true)
+	draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 0.0), "FPP" if player.fpp_view_active else "TPP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, bone)
+	draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0), "LOCK" if locked else "AUTO", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 8, bone)
+
+# Two ink eyelids with curved lash lines.
+func _draw_blink() -> void:
+	var shut: float = player.blink_closure()
+	if shut <= 0.0:
+		return
+	var vp := get_viewport_rect().size
+	var ink := Color(0.012, 0.01, 0.018)
+	for side in [0.0, 1.0]:
+		var dir: float = 1.0 if side == 0.0 else -1.0
+		var edge := PackedVector2Array()
+		for i in range(25):
+			var u: float = float(i) / 24.0
+			# The lids bow: the middle trails the corners, like an opening eye.
+			var reach: float = vp.y * 0.56 * shut - sin(PI * u) * vp.y * 0.16 * (1.0 - shut)
+			edge.append(Vector2(u * vp.x, vp.y * side + dir * maxf(0.0, reach)))
+		for i in range(24):
+			var a: Vector2 = edge[i]
+			var b: Vector2 = edge[i + 1]
+			draw_rect(Rect2(a.x, 0.0 if side == 0.0 else minf(a.y, b.y), b.x - a.x + 1.0, maxf(a.y, b.y) if side == 0.0 else vp.y - minf(a.y, b.y)), ink)
+		draw_polyline(edge, Color(0.45, 0.06, 0.09), 3.0, true)
+
 func _draw_jump_orb() -> void:
 	var r: Rect2 = _mobile_jump_rect()
 	var centre: Vector2 = r.get_center()
@@ -3769,7 +3933,7 @@ func _draw_minimap(_snap: Dictionary) -> void:
 		free_roam = bool(player.get("free_roam"))
 	elif player and player.data_store:
 		free_roam = player.data_store.tuning_bool("free_roam", false)
-	var radius_m := 96.0 if free_roam else 46.0
+	var radius_m: float = player.arena_radius()
 	var scale_px := (size_px * 0.5 - 6.0) / radius_m
 	draw_arc(center, size_px * 0.5 - 4.0, 0.0, TAU, 48, Color(0.96, 0.94, 0.88, 0.5), 1.5)
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -8.0), center + Vector2(6.0, 6.0), center + Vector2(-6.0, 6.0)]), Color(0.96, 0.94, 0.88))
@@ -3814,6 +3978,9 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 		if player.has_method("confirm_shortcut_gate_travel"):
 			player.call("confirm_shortcut_gate_travel")
 		_gate_near = false
+		return
+	if combat and combat.is_point_in_view_button(pos):
+		_view_btn_down_ms = Time.get_ticks_msec()
 		return
 	if _mobile_jump_rect().has_point(pos):
 		_jump_flash_until_ms = Time.get_ticks_msec() + 140
@@ -3876,6 +4043,11 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 		return
 
 func _handle_mobile_touch_released(pos: Vector2) -> void:
+	if _view_btn_down_ms >= 0 and combat.is_point_in_view_button(pos):
+		_view_btn_down_ms = -1
+		player.tap_view_button()
+		queue_redraw()
+		return
 	if _dash_hold_start_ms >= 0:
 		var now := Time.get_ticks_msec()
 		var held := now - _dash_hold_start_ms

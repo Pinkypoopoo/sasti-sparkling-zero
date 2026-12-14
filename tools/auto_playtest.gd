@@ -291,7 +291,7 @@ func check_lens_clear(label: String) -> void:
 func _scenario_fpp() -> void:
 	print("[2] FPP hand framing")
 	stage(2.2, true)
-	player.data_store.tuning["camera_mode"] = 1
+	player.data_store.tuning["cam_view_lock"] = 2
 	player.active_skeleton.skeleton_updated.connect(_record_hands)
 	await wait(1.0)
 	var masks: Array[MeshInstance3D] = []
@@ -331,7 +331,7 @@ func _scenario_fpp() -> void:
 	key(KEY_E, false)
 	await wait(0.8)
 	player.active_skeleton.skeleton_updated.disconnect(_record_hands)
-	player.data_store.tuning["camera_mode"] = 0
+	player.data_store.tuning["cam_view_lock"] = 1
 	await wait(0.4)
 
 # --- 3. Free roam soak -------------------------------------------------------
@@ -443,7 +443,7 @@ func _scenario_threats() -> void:
 	for c in clones:
 		combat.target_stats.erase(c)
 		c.queue_free()
-	player.data_store.tuning["camera_mode"] = 0
+	player.data_store.tuning["cam_view_lock"] = 1
 
 # --- 4. Trailer mode + result card -------------------------------------------
 func _scenario_trailer_and_result() -> void:

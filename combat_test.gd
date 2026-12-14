@@ -608,7 +608,7 @@ func _run() -> void:
 	# Sealed gate: standing in it must not travel and must report why.
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	player._tick_shortcut_gates(1.0)
 	check(int(studio.region_idx) == 0 and player.shortcut_status.begins_with("SEALED"), "a sealed gate refuses travel and reports it without blocking input")
 	check(is_equal_approx(player.shortcut_dwell, 0.0), "a sealed gate never accumulates a dwell timer")
@@ -633,7 +633,7 @@ func _run() -> void:
 	studio.travel_to_region(0)
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	player._tick_shortcut_gates(0.4)
 	check(int(studio.region_idx) == 0, "a dwell shorter than 0.85 s does not travel")
 	player._tick_shortcut_gates(0.5)
@@ -649,7 +649,7 @@ func _run() -> void:
 	player.data_store.tuning["unlock_all_shortcuts"] = true
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[1]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	player._tick_shortcut_gates(1.0)
 	check(int(studio.region_idx) == 0, "unlock_all_shortcuts still never auto-teleports")
 	check(player.confirm_shortcut_gate_travel() and int(studio.region_idx) == 2 and player.shortcut_banner == "GOTHIC ECLIPSE", "unlock_all_shortcuts opens the eclipse gate for an explicit confirm")
@@ -717,7 +717,7 @@ func _run() -> void:
 	player._refresh_shortcut_visuals()
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	player._tick_shortcut_gates(1.0)
 	player.confirm_shortcut_gate_travel()
 	var t9_gap: float = player.global_position.distance_to(t9_rival.global_position)
@@ -841,7 +841,7 @@ func _run() -> void:
 	player._refresh_shortcut_visuals()
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	player._tick_shortcut_gates(0.4)
 	var t10_world: Dictionary = studio.get_hud_snapshot()["world"]
 	check(float(t10_world["gate_dwell_ratio"]) > 0.0 and float(t10_world["gate_dwell_ratio"]) < 1.0, "dwelling in an open gate reports a partial travel bar")
@@ -965,7 +965,7 @@ func _run() -> void:
 	player.shortcut_sealed_sfx_cd = 0.0
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	var t11_sealed: int = t11_vfx.sfx_play_count
 	player._tick_shortcut_gates(1.0 / 60.0)
 	check(t11_vfx.sfx_play_count == t11_sealed + 1 and t11_vfx.last_sfx_cue == "gate_sealed", "bumping a sealed gate fires GATE_SEALED once")
@@ -980,7 +980,7 @@ func _run() -> void:
 	player._refresh_shortcut_visuals()
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	t11_vfx.sfx_history.clear()
 	player._tick_shortcut_gates(1.0)
 	check(int(studio.region_idx) == 0, "arming an open gate fires no travel chime on its own")
@@ -1691,14 +1691,13 @@ func _run() -> void:
 	check(float(player.mana) == 50.0, "... and grants zero bonus mana")
 	player.data_store.tuning["perfect_dodge_enabled"] = true
 
-	# 33f. clamp_arena_bounds() keeps the player inside ARENA_MAX_RADIUS and rescues fall-throughs.
+	# 33f. No invisible clamp: only a fall through the floor is rescued.
 	var _t18_pos: Vector3 = player.global_position
-	player.global_position = Vector3(50.0, 1.6, 0.0)
+	var t18_radius: float = player.arena_radius()
+	player.global_position = Vector3(t18_radius - 1.0, 1.6, 0.0)
 	player.velocity = Vector3(5.0, 0.0, 0.0)
-	var t18_clamped: bool = player.clamp_arena_bounds()
-	check(t18_clamped, "clamp_arena_bounds() returns true when it clamps an out-of-bounds player")
-	check(is_equal_approx(float(Vector2(player.global_position.x, player.global_position.z).length()), 46.0), "... and clamps XZ back onto the 46.0 m perimeter")
-	check(is_equal_approx(float(Vector2(player.velocity.x, player.velocity.z).length()), 0.0), "... and strips outward radial velocity")
+	check(not player.clamp_arena_bounds() and is_equal_approx(player.global_position.x, t18_radius - 1.0), "clamp_arena_bounds() never moves a player who is not falling")
+	check(is_equal_approx(player.velocity.x, 5.0), "... and leaves their velocity alone")
 
 	# A fall-through is rescued cleanly back to arena height.
 	player.global_position = Vector3(0.0, -10.0, 0.0)
@@ -1711,11 +1710,11 @@ func _run() -> void:
 
 	# 33g. clamp_rival_bounds() keeps every active rival inside the arena.
 	var t18_rival: Node3D = combat.primary_rival()
-	t18_rival.global_position = Vector3(50.0, 1.0, 0.0)
+	t18_rival.global_position = Vector3(t18_radius + 10.0, 1.0, 0.0)
 	combat.target_stats[t18_rival]["vel"] = Vector3(4.0, 0.0, 0.0)
 	var t18_rival_clamped: bool = combat.clamp_rival_bounds(t18_rival, combat.target_stats[t18_rival])
 	check(t18_rival_clamped, "clamp_rival_bounds() returns true when it clamps an out-of-bounds rival")
-	check(is_equal_approx(float(Vector2(t18_rival.global_position.x, t18_rival.global_position.z).length()), 46.0), "... and clamps the rival back onto the 46.0 m perimeter")
+	check(is_equal_approx(float(Vector2(t18_rival.global_position.x, t18_rival.global_position.z).length()), t18_radius - 0.6), "... and puts the rival back inside the visible wall")
 
 	# A rival fall-through is rescued.
 	t18_rival.global_position = Vector3(0.0, -10.0, 0.0)
@@ -2077,21 +2076,17 @@ func _run() -> void:
 	player.data_store.tuning["thermal_guard_enabled"] = false
 	player.data_store.tuning["quality_user_locked"] = false
 
-	# 36d. Free roam: 96 m radius, open camera, fall rescue still armed.
+	# 36d. Free roam: open camera, rival passive, same wall, fall rescue armed.
 	var t36_saved_pos: Vector3 = player.global_position
 	player.set_free_roam(true)
 	check(bool(player.data_store.tuning["free_roam_enabled"]) and player.free_roam_active, "set_free_roam(true) syncs the tuning key and the live flag")
 	check(is_equal_approx(player.camera_pitch_min, -42.0) and is_equal_approx(player.camera_pitch_max, 12.0), "... and keeps the camera pitch clamp (Block 3)")
 	player.global_position = Vector3(60.0, 1.6, 0.0)
 	player.velocity = Vector3.ZERO
-	check(not player.clamp_arena_bounds(), "free roam lets the player stand 60 m out, past the 46 m duel ring")
-	player.global_position = Vector3(120.0, 1.6, 0.0)
-	check(player.clamp_arena_bounds() and is_equal_approx(Vector2(player.global_position.x, player.global_position.z).length(), 96.0), "... and clamps at the 96 m free-roam radius")
+	check(not player.clamp_arena_bounds(), "free roam lets the player stand 60 m out")
 	player.global_position = Vector3(0.0, -7.0, 0.0)
-	check(player.clamp_arena_bounds() and is_equal_approx(player.global_position.y, 1.6), "... and still rescues a fall below -6 m")
+	check(player.clamp_arena_bounds() and is_equal_approx(player.global_position.y, 1.6), "... and still rescues a fall through the floor")
 	player.set_free_roam(false)
-	player.global_position = Vector3(60.0, 1.6, 0.0)
-	check(player.clamp_arena_bounds() and is_equal_approx(Vector2(player.global_position.x, player.global_position.z).length(), 46.0), "set_free_roam(false) restores the 46 m duel ring")
 	check(not bool(player.data_store.tuning["free_roam_enabled"]), "... and clears the saved flag")
 	player.global_position = t36_saved_pos
 	player.velocity = Vector3.ZERO
@@ -2157,7 +2152,7 @@ func _run() -> void:
 	studio.travel_to_region(0)
 	player.shortcut_arrival_cd = 0.0
 	player.shortcut_dwell = 0.0
-	player.global_position = Vector3(-36.0, 1.6, -2.0)
+	player.global_position = (player.dash_vfx.shortcut_gates[0]["position"] as Vector3) + Vector3(0.0, 1.6, 0.0)
 	for t36_i in range(4):
 		player._tick_shortcut_gates(1.0)
 	check(int(studio.region_idx) == 0, "standing on an open gate for 4 s never auto-teleports")
@@ -3126,57 +3121,31 @@ func _run_block_3() -> void:
 			spare[t] = combat.target_stats[t]
 	for t in spare.keys():
 		combat.target_stats.erase(t)
-	player._last_floor_y = player.global_position.y
 	player.superdash_pierce_timer = 0.0
 	var here: Vector3 = player.global_position
-	var place := func(d: float) -> void: rival.global_position = here + Vector3(0.0, 0.0, -d)
 	var home: Vector3 = rival.global_position
-	player.data_store.tuning["camera_mode"] = 0
-	place.call(2.0)
+	# 43d. Only zones and the button choose the view.
+	player.set_view_lock(0)
+	rival.global_position = here + Vector3(0.0, 0.0, -2.0)
 	_t43_camera(0.5)
-	check(not player.fpp_view_active, "43d. TPP mode stays third person in a close duel")
-	player.data_store.tuning["camera_mode"] = 2
-	place.call(5.5)
-	_t43_camera(0.5)
-	check(not player.fpp_view_active, "43d. HYBRID stays TPP at 5.5 m")
-	place.call(3.0)
-	_t43_camera(0.25)
-	check(player.fpp_view_active and is_equal_approx(player.fpp_blend, 1.0), "43d. ... enters FPP under 4.2 m within 250 ms")
-	check(not player.camera.get_cull_mask_value(2), "43d. ... and culls the head mask layer")
-	place.call(9.0)
-	_t43_camera(0.5)
-	check(player.fpp_view_active, "43d. the 1.5 s hold blocks an immediate flip back")
-	_t43_camera(1.2)
-	check(not player.fpp_view_active and player.camera.get_cull_mask_value(2), "43d. ... then returns to TPP above 7.5 m with the mask visible")
-	_t43_camera(1.6)
-	place.call(5.5)
-	var flips: int = 0
-	for i in range(240):
-		var before: bool = player.fpp_view_active
-		place.call(4.0 if i % 2 == 0 else 5.5)
-		player.tick_camera_mode(1.0 / 60.0)
-		if player.fpp_view_active != before:
-			flips += 1
-	check(flips <= 1, "43d. jitter around the threshold never ping-pongs (%d flips)" % flips)
-	_t43_camera(1.6)
-	place.call(9.0)
-	_t43_camera(1.6)
+	check(not player.fpp_view_active, "43d. with no zone a close duel stays third person")
 	combat.spell_weave_state = combat.SPELL_WEAVE_CHARGE
-	_t43_camera(0.1)
-	check(player.fpp_view_active, "43d. a dual-thumb cast enters FPP even at 9 m")
+	_t43_camera(0.5)
+	check(not player.fpp_view_active, "43d. a dual-thumb cast does not change the view")
 	combat.spell_weave_state = ""
-	_t43_camera(1.6)
-	place.call(3.0)
-	_t43_camera(1.6)
+	player.set_view_lock(2)
+	_t43_camera(0.5)
+	check(player.fpp_view_active and is_equal_approx(player.fpp_blend, 1.0) and not player.camera.get_cull_mask_value(2), "43d. the FPP lock enters first person and culls the head mask layer")
+	player.tap_view_button()
+	_t43_camera(0.5)
+	check(player.view_lock() == 1 and not player.fpp_view_active and player.camera.get_cull_mask_value(2), "43d. a button tap locks the other view")
+	player.set_view_lock(0)
+	check(player.cycle_camera_mode() == 1 and player.cycle_camera_mode() == 2 and player.cycle_camera_mode() == 0, "43d. cycle_camera_mode() walks AUTO -> TPP -> FPP -> AUTO")
+	_t43_camera(0.5)
 	var second := Node3D.new()
 	scene_node.add_child(second)
 	second.global_position = here + Vector3(5.0, 0.0, 0.0)
 	combat.target_stats[second] = (combat.target_stats[rival] as Dictionary).duplicate()
-	_t43_camera(1.6)
-	check(not player.fpp_view_active, "43d. two enemies within 8 m pull back to TPP")
-	check(player.cycle_camera_mode() == 0 and player.cycle_camera_mode() == 1 and player.cycle_camera_mode() == 2, "43d. cycle_camera_mode() walks TPP -> FPP -> HYBRID")
-	player.data_store.tuning["camera_mode"] = 0
-	_t43_camera(0.3)
 
 	# 43e. Threat sectors, then the live markers.
 	check(studio.classify_threat_sector(Vector3(5.0, 0.0, -1.0)) == "right", "43e. an enemy to the right marks the right edge")
@@ -3403,9 +3372,9 @@ func _run_block_6() -> void:
 	studio.toggle_live_tuner()
 	check(studio.tuner_panel.visible and studio.tuner_sliders.size() == 8, "46c. the rail opens with 8 live controls")
 	(studio.tuner_sliders["move_run_speed"] as HSlider).value = 21.5
-	(studio.tuner_sliders["camera_mode"] as HSlider).value = 2.0
-	check(is_equal_approx(player.data_store.tuning_get("move_run_speed"), 21.5) and player.camera_mode_index() == 2, "46c. sliders write straight into live tuning")
-	(studio.tuner_sliders["camera_mode"] as HSlider).value = 0.0
+	(studio.tuner_sliders["cam_view_lock"] as HSlider).value = 2.0
+	check(is_equal_approx(player.data_store.tuning_get("move_run_speed"), 21.5) and player.view_lock() == 2, "46c. sliders write straight into live tuning")
+	(studio.tuner_sliders["cam_view_lock"] as HSlider).value = 0.0
 	(studio.tuner_sliders["cel_shadow_cut"] as HSlider).value = 0.55
 	player._sync_live_look()
 	check(is_equal_approx(float(player.anime_mat.get_shader_parameter("cel_cut")), 0.55), "46c. cel_shadow_cut reaches the shader")

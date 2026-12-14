@@ -147,7 +147,6 @@ const VANISH_PURSUIT_DAMAGE_MULT: float = 1.35
 const VANISH_PURSUIT_BONUS_TIME: float = 1.25
 const VANISH_PURSUIT_BANNER_TIME: float = 0.9
 const VANISH_PURSUIT_OFFSET: float = 2.4
-const VANISH_PURSUIT_ARENA_RADIUS: float = 46.0
 var ai_attack_cooldown: float = 1.25
 var ai_adaptation_rate: float = 0.30
 
@@ -217,6 +216,7 @@ const RIVAL_POSTURE_REGEN_UNPRESSURED: float = 60.0
 const RIVAL_UNPRESSURED_DIST: float = 6.0
 const RIVAL_GAP_CLOSE_DIST: float = 4.2
 const RIVAL_GAP_CLOSE_SPEED: float = 27.0
+const RIVAL_WALL_MARGIN: float = 0.6
 const RIVAL_GAP_CLOSE_COOLDOWN: float = 1.8
 const RIVAL_STRAFE_SPEED: float = 10.5
 const RIVAL_SETTLE_SPEED: float = 6.0
@@ -618,11 +618,7 @@ func _resolve_counter_glint() -> void:
 			if behind.length_squared() < 0.01:
 				behind = Vector3.BACK
 			var dest: Vector3 = player.global_position + behind.normalized() * AI_SHADOW_STEP_OFFSET
-			td.global_position = Vector3(
-				clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
-				td.global_position.y,
-				clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
-			)
+			td.global_position = player.keep_inside_arena(Vector3(dest.x, td.global_position.y, dest.z))
 			if player.dash_vfx:
 				player.dash_vfx.play_sfx("vanish")
 				player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 4, Vector3.UP, 0.9)
@@ -1669,6 +1665,17 @@ func is_point_in_right_dot(pos: Vector2) -> bool:
 	var r := right_dot_expanded_r if (is_right_dot_active or right_dot_pinned) else right_dot_collapsed_r * 1.45
 	return pos.distance_to(right_dot_pos) <= r
 
+# The FPP/TPP button hangs under the WEAVE orb and gives way to the open pad.
+const VIEW_BUTTON_R: float = 30.0
+
+func view_button_centre() -> Vector2:
+	return left_dot_pos + Vector2(0.0, left_dot_collapsed_r * 1.45 + VIEW_BUTTON_R + 4.0)
+
+func is_point_in_view_button(pos: Vector2) -> bool:
+	if is_left_dot_active or left_dot_pinned:
+		return false
+	return pos.distance_to(view_button_centre()) <= VIEW_BUTTON_R
+
 func is_point_in_left_dot(pos: Vector2) -> bool:
 	var r := left_dot_expanded_r if (is_left_dot_active or left_dot_pinned) else left_dot_collapsed_r * 1.45
 	return pos.distance_to(left_dot_pos) <= r
@@ -1902,8 +1909,7 @@ func try_vanish_pursuit() -> bool:
 		behind.y = 0.0
 	behind = behind.normalized()
 	var dest: Vector3 = td.global_position + behind * VANISH_PURSUIT_OFFSET
-	dest.x = clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
-	dest.z = clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
+	dest = player.keep_inside_arena(dest)
 	dest.y = maxf(1.2, td.global_position.y)
 	player.global_position = dest
 	# Face the rival: the same yaw convention the lock-on camera writes.
@@ -1928,7 +1934,7 @@ func _check_active_parry_against_enemies() -> bool:
 			var s: Dictionary = target_stats[td]
 			var st: int = int(s["ai_state"])
 			if (st == AIState.TELEGRAPH or st == AIState.STRIKE_ACTIVE) and player.global_position.distance_to(td.global_position) <= 9.0:
-				player.global_position = td.global_position + td.global_transform.basis.z * 2.2
+				player.global_position = player.keep_inside_arena(td.global_position + td.global_transform.basis.z * 2.2)
 				player.snap_view_to(td.global_position)
 				player.whip_lag_timer = player.camera_whip_lag
 				player.trigger_air_hang(0.55)
@@ -2649,11 +2655,7 @@ func _rival_feint_cancel(td: Node3D, s: Dictionary, to_p: Vector3) -> void:
 	if int(s.get("telegraph_seq", 0)) % 2 == 0:
 		side = -side
 	var dest: Vector3 = td.global_position + side * 1.6 + flat_dir * 0.6
-	td.global_position = Vector3(
-		clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
-		td.global_position.y,
-		clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
-	)
+	td.global_position = player.keep_inside_arena(Vector3(dest.x, td.global_position.y, dest.z))
 	s["ai_state"] = AIState.STRIKE_ACTIVE
 	s["state_timer"] = RIVAL_FEINT_TIME
 	s["strike_hit_done"] = false
@@ -2702,11 +2704,7 @@ func _on_player_whiff() -> void:
 	if int(s.get("telegraph_seq", 0)) % 2 == 0:
 		side = -side
 	var dest: Vector3 = td.global_position + side * RIVAL_EVADE_DIST - away * 0.6
-	td.global_position = Vector3(
-		clampf(dest.x, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS),
-		td.global_position.y,
-		clampf(dest.z, -VANISH_PURSUIT_ARENA_RADIUS, VANISH_PURSUIT_ARENA_RADIUS)
-	)
+	td.global_position = player.keep_inside_arena(Vector3(dest.x, td.global_position.y, dest.z))
 	s["gap_cd"] = 0.0
 	s["guard_timer"] = _rival_guard_clock(RIVAL_GUARD_TIME)
 	s["ai_state"] = AIState.PURSUIT
@@ -2778,7 +2776,9 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 	s["state_timer"] -= delta
 	match int(s["ai_state"]):
 		AIState.IDLE, AIState.PURSUIT:
-			if ai_mode == AIMode.ADAPTIVE_RIVAL:
+			if _rival_leash(td, s, delta):
+				pass
+			elif ai_mode == AIMode.ADAPTIVE_RIVAL:
 				_rival_neutral_tick(td, s, delta, dist, to_p)
 			elif dist > 4.2 and dist < 38.0:
 				s["ai_state"] = AIState.PURSUIT
@@ -3063,31 +3063,42 @@ func _physics_process(delta: float) -> void:
 			s["vel"] = v
 
 
-# Clamps every active rival back inside ARENA_MAX_RADIUS and rescues fall-throughs.
-# Returns true when a correction fired.
+# Rivals move by writing positions, so the wall is applied to them by radius,
+# and fall-throughs go to the nearest safe floor point. Returns true on a fix.
 func clamp_rival_bounds(td: Node3D, s: Dictionary) -> bool:
+	if player == null:
+		return false
 	var corrected: bool = false
-	var hpos: Vector2 = Vector2(td.global_position.x, td.global_position.z)
-	var hdist: float = hpos.length()
-	if hdist > 46.0:
-		var dir: Vector2 = hpos.normalized()
-		td.global_position = Vector3(dir.x * 46.0, td.global_position.y, dir.y * 46.0)
-		var hvel: Vector2 = Vector2(s["vel"].x, s["vel"].z)
-		var radial: float = hvel.dot(dir)
-		if radial > 0.0:
-			hvel = hvel - dir * radial
+	var inside: Vector3 = player.keep_inside_arena(td.global_position, RIVAL_WALL_MARGIN)
+	if not inside.is_equal_approx(td.global_position):
+		var dir := Vector2(inside.x, inside.z).normalized()
+		td.global_position = inside
+		var hvel := Vector2(s["vel"].x, s["vel"].z)
+		hvel -= dir * maxf(0.0, hvel.dot(dir))
 		s["vel"].x = hvel.x
 		s["vel"].z = hvel.y
 		corrected = true
 	if td.global_position.y < -4.0:
-		td.global_position = Vector3(
-			clampf(td.global_position.x, -20.0, 20.0),
-			1.0,
-			clampf(td.global_position.z, -20.0, 20.0)
-		)
+		var safe: Vector3 = player.keep_inside_arena(td.global_position, 2.0)
+		td.global_position = Vector3(safe.x, 1.0, safe.z)
 		s["vel"] = Vector3.ZERO
 		corrected = true
 	return corrected
+
+# A rival that strays too far walks back toward the duel ring before it engages
+# again. Returns true while it is on the way back.
+func _rival_leash(td: Node3D, s: Dictionary, delta: float) -> bool:
+	var home := Vector3(-td.global_position.x, 0.0, -td.global_position.z)
+	var leash: float = tune("ai_leash_radius", 40.0)
+	if home.length() > leash:
+		s["leashing"] = true
+	elif home.length() < leash * 0.5:
+		s["leashing"] = false
+	if not bool(s.get("leashing", false)):
+		return false
+	s["ai_state"] = AIState.PURSUIT
+	_move_body(td, home.normalized() * RIVAL_GAP_CLOSE_SPEED * 0.6, delta)
+	return true
 
 func spawn_story_rival(nd: Dictionary) -> void:
 	if target_stats.is_empty() or not player: return

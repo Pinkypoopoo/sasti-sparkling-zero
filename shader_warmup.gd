@@ -103,8 +103,12 @@ func _clear() -> void:
 			p.free()
 	_proxies.clear()
 
+# The parent is mid-teardown here, so the proxies cannot be removed right now.
 func _exit_tree() -> void:
-	_clear()
+	for p in _proxies:
+		if is_instance_valid(p):
+			p.queue_free()
+	_proxies.clear()
 
 func _draw() -> void:
 	if frames_left > 0:

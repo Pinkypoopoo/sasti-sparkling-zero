@@ -345,6 +345,16 @@ grep -q "F15_TEST_PASS" "$TMP_DIR/f15.log" \
     || fail "frame & clarity test did not reach F15_TEST_PASS (exit $F15_RC): $(grep -m2 'FAIL' "$TMP_DIR/f15.log" | tr '\n' ' ')"
 ok "shared cel arena batch, ring rules, framing, Player HUD, shader warm-up"
 
+# --- GUARDRAIL 11: arena walls + camera zones --------------------------------
+echo "[11] arena walls + camera zones"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://arena_test.gd > "$TMP_DIR/arena.log" 2>&1
+ARENA_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/arena.log"
+scan "arena" "$TMP_DIR/arena.log"
+grep -q "ARENA_TEST_PASS" "$TMP_DIR/arena.log" \
+    || fail "arena test did not reach ARENA_TEST_PASS (exit $ARENA_RC): $(grep -m2 'FAIL' "$TMP_DIR/arena.log" | tr '\n' ' ')"
+ok "visible walls hold in 8 directions, nothing moves the player, zones own the camera"
+
 echo
 echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity."
 exit 0

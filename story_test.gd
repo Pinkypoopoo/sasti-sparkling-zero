@@ -521,7 +521,7 @@ func _check_arena_geometry() -> void:
 			var flat_radius := Vector2(mesh_node.position.x, mesh_node.position.z).length()
 			min_radius = minf(min_radius, flat_radius)
 			max_radius = maxf(max_radius, flat_radius)
-			if flat_radius > 46.0:
+			if flat_radius > mgr.arena_radius:
 				outside += 1
 			var prop_aabb: AABB = mesh_node.mesh.get_aabb()
 			var footprint := Vector2(prop_aabb.size.x * absf(mesh_node.scale.x), prop_aabb.size.z * absf(mesh_node.scale.z)) * 0.5
@@ -536,17 +536,17 @@ func _check_arena_geometry() -> void:
 		if low_intruders != 0:
 			failures.append("region %d has %d low landmark(s) inside the 12.0 m duel ring" % [region, low_intruders])
 		if outside != 0:
-			failures.append("region %d has %d landmark origin(s) past the 46.0 m boundary" % [region, outside])
+			failures.append("region %d has %d landmark origin(s) past the arena wall" % [region, outside])
 		if min_radius < 14.0:
 			failures.append("region %d places a landmark origin at %.2f m, inside the 14.0 m outer band" % [region, min_radius])
-		if max_radius > 45.0:
-			failures.append("region %d places a landmark origin at %.2f m, past ARENA_MAX_RADIUS" % [region, max_radius])
+		if max_radius > mgr.arena_radius:
+			failures.append("region %d places a landmark origin at %.2f m, past the arena wall" % [region, max_radius])
 		if materials.size() > 6:
 			failures.append("region %d uses %d distinct materials, expected the shared palette set" % [region, materials.size()])
 		if int(stats.get("mesh_count", -1)) != mesh_count:
 			failures.append("region %d build stats disagree with the spawned mesh count" % region)
-		if float(stats.get("max_radius", -1.0)) > 45.0:
-			failures.append("region %d build stats report a radius past ARENA_MAX_RADIUS" % region)
+		if float(stats.get("max_radius", -1.0)) > mgr.arena_radius:
+			failures.append("region %d build stats report a radius past the arena wall" % region)
 		built_regions[str(stats.get("region_name", ""))] = true
 		if _count_physics_bodies(mgr) != 0:
 			failures.append("region %d added PhysicsBody3D collision traps" % region)

@@ -83,9 +83,19 @@ const TUNING_SPEC: Dictionary = {
 	# Block 3: grading, Ink Cut window and the hybrid camera.
 	"lut_strength":          [0.0,  1.0,  0.05,  "LUT Strength"],
 	"ink_cut_duration_ms":   [350.0, 1200.0, 10.0, "Ink Cut Window (ms)"],
-	"camera_mode":           [0.0,  2.0,  1.0,   "Camera: 0 TPP / 1 FPP / 2 Hybrid"],
-	"fpp_enter_dist":        [2.0,  6.0,  0.1,   "Hybrid: Enter FPP Under (m)"],
-	"fpp_exit_dist":         [6.0,  12.0, 0.1,   "Hybrid: Return TPP Over (m)"],
+	# Camera view: zones decide while the lock is AUTO.
+	"cam_view_lock":         [0.0,  2.0,  1.0,   "View Lock: 0 Auto / 1 TPP / 2 FPP"],
+	"cam_blink_s":           [0.1,  0.8,  0.01,  "View Switch: Blink (s)"],
+	"cam_blink_fov":         [0.0,  12.0, 0.5,   "View Switch: FOV Breathe"],
+	"cam_btn_hold_s":        [0.2,  1.2,  0.05,  "View Button: Hold for Auto (s)"],
+	"cam_zone_hysteresis":   [0.0,  2.0,  0.1,   "Camera Zone: Edge Slack (m)"],
+	"cam_zone_default_size": [2.0,  30.0, 0.5,   "New Camera Zone: Size (m)"],
+	"cam_zone_default_blend":[0.0,  1.0,  0.02,  "New Camera Zone: Blend (s)"],
+	# Arena edge: one visible wall per region, and how far a rival will roam.
+	"world_arena_radius_0":  [46.0, 140.0, 2.0,  "Arena Radius: Ink Cathedral (m)"],
+	"world_arena_radius_1":  [46.0, 140.0, 2.0,  "Arena Radius: Blame! (m)"],
+	"world_arena_radius_2":  [46.0, 140.0, 2.0,  "Arena Radius: Gothic Eclipse (m)"],
+	"ai_leash_radius":       [14.0, 90.0,  1.0,  "Rival Leash Radius (m)"],
 	# Block 6: anime pose stepping, ink look and the test clock.
 	"anime_step_fps":        [0.0,  24.0, 1.0,   "Anime Pose FPS (0 = Smooth)"],
 	"cel_shadow_cut":        [0.1,  0.8,  0.01,  "Cel Shadow Cut"],
@@ -122,6 +132,7 @@ const TUNING_SPEC: Dictionary = {
 }
 
 const TUNING_BOOLS: Dictionary = {
+	"fpp_show_torso":            "First Person: show torso + cloak (can block the view)",
 	"immortal_mode":       "Sandbox Immortal (cannot die)",
 	"show_damage_numbers": "Floating Damage Numbers",
 	"show_combo_counter":  "Combo Counter",
@@ -147,7 +158,7 @@ const TUNING_BOOLS: Dictionary = {
 	"ab_superdash_dedicated_btn": "A/B: Dedicated Superdash Button",
 	"ab_art_split_buttons": "A/B: Split Art Buttons",
 	# V9 Wave 1: gameplay / HUD switches
-	"free_roam_enabled": "Free Roam (unlock camera + 96 m arena)",
+	"free_roam_enabled": "Free Roam (rival passive)",
 	"hud_minimap_enabled": "HUD Minimap",
 	"hud_dev": "Dev HUD (debug text, nameplates, minimap)",
 	"ai_anti_spam_enabled": "Rival Anti-Spam Attack Gate",
@@ -182,7 +193,9 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"camera_mode": 0, "fpp_enter_dist": 4.2, "fpp_exit_dist": 7.5,
+	"fpp_show_torso": false, "cam_view_lock": 0, "cam_blink_s": 0.35, "cam_blink_fov": 3.0, "cam_btn_hold_s": 0.45,
+	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
+	"world_arena_radius_0": 92.0, "world_arena_radius_1": 92.0, "world_arena_radius_2": 92.0, "ai_leash_radius": 40.0,
 	"anime_step_fps": 12.0, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
 	"hitstop_scale": 1.0, "shake_scale": 1.0,

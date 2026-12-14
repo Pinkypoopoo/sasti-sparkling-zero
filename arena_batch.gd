@@ -11,6 +11,7 @@ const SCENE_PROPS: Array[String] = ["Floor", "AbyssalSpire", "SpireSummitPlatfor
 
 var player: Node
 var story: Node
+var bounds: Node = null
 var region: int = 0
 var batch: MeshInstance3D = null
 var rebuild_count: int = 0
@@ -73,6 +74,8 @@ func _collect() -> void:
 				_walk(root)
 	if story != null and is_instance_valid(story.landmark_root):
 		_walk(story.landmark_root)
+	if is_instance_valid(bounds):
+		_walk(bounds)
 
 func _walk(node: Node) -> void:
 	if node is MeshInstance3D:
