@@ -365,6 +365,16 @@ grep -q "LOOK_TEST_PASS" "$TMP_DIR/look.log" \
     || fail "look test did not reach LOOK_TEST_PASS (exit $LOOK_RC): $(grep -m2 'FAIL' "$TMP_DIR/look.log" | tr '\n' ' ')"
 ok "valid looks, shared materials, painted shadows, effects under 35% of the screen"
 
+# --- GUARDRAIL 13: hand-drawn punches ----------------------------------------
+echo "[13] hand-drawn punches"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://punch_test.gd > "$TMP_DIR/punch.log" 2>&1
+PUNCH_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/punch.log"
+scan "punch" "$TMP_DIR/punch.log"
+grep -q "PUNCH_TEST_PASS" "$TMP_DIR/punch.log" \
+    || fail "punch test did not reach PUNCH_TEST_PASS (exit $PUNCH_RC): $(grep -m2 'FAIL' "$TMP_DIR/punch.log" | tr '\n' ' ')"
+ok "fists, smears, pooled copies, cloak clamp, hero.glb budget"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches."
 exit 0

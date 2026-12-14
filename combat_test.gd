@@ -1412,7 +1412,7 @@ func _run() -> void:
 	var t16_shader: String = str(t16_vfx.WATER_SHADER)
 	check(t16_shader.contains("1.0, 2.2)") and t16_shader.contains("0.7, 2.8)"), "the contact rings are tightened to 2.2 m (player) / 2.8 m (boss)")
 	check(t16_shader.contains("step(0.84, band)") and t16_shader.contains("max(h * wave_height, -0.10)"), "crisp ring bands over a clamped trough")
-	check(t16_shader.contains("vec4(0.03, 0.04, 0.07, 1.0)") and t16_shader.contains("vec4(0.58, 0.66, 0.72, 1.0)"), "the water uses the Dark Seinen 3-band cel palette")
+	check(t16_shader.contains("blend_mix") and t16_shader.contains("clear_alpha : hint_range(0.0, 1.0) = 0.14"), "the water is a shallow sheet with thin bands, so the floor reads through")
 
 	# Region 0/1 dry, region 2 floods on MID, region 0 dries again on the way back.
 	player.data_store.tuning["auto_quality"] = false
@@ -2615,6 +2615,9 @@ func _run_block_2a() -> void:
 	player.data_store.tuning["auto_quality"] = false
 
 	# 40a. Loading, palette, exclusive slots, morphs, clip parity.
+	# hero.glb is the default since Block C; this section covers the demo toggle.
+	check(not player.data_store.tuning_bool("use_demo_fighter", true), "40a. hero.glb is the default player model")
+	player.data_store.tuning["use_demo_fighter"] = true
 	player.swap_custom_model("res://models/hero.glb")
 	check(player.is_demo_fighter_active() and player.active_model_path == "res://models/demo_fighter.glb", "40a. use_demo_fighter serves demo_fighter.glb for a hero request")
 	check(player.CEL_ALBEDO.has("obsidianindigo") and player.CEL_ALBEDO.has("animefaceskin"), "40a. ObsidianIndigo + AnimeFaceSkin have cel colours")

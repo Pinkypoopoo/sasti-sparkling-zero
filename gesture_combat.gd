@@ -3171,6 +3171,8 @@ func _dent_rival(t: Node3D, is_heavy: bool) -> void:
 	var dir: Vector3 = t.global_position - player.global_position
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	if player.is_unarmed() and player.punch_fx != null:
+		player.punch_fx.contact(t.global_position + Vector3(0.0, 1.35, 0.0) - dir * 0.35, is_heavy)
 	if t.has_method("apply_impact_dent"):
 		t.call("apply_impact_dent", t.global_position + Vector3(0.0, 1.0, 0.0) - dir * 0.18, dir, is_heavy)
 		player.fx_hit_flash(t, "heavy_hit" if is_heavy else "light_hit")
@@ -3186,15 +3188,27 @@ func _rival_model_root(t: Node3D) -> Node3D:
 # Sword clips stay for armed loadouts; the gauntlets alternate their own pair so
 # two lights (or two heavies) in a row never look the same.
 func _play_melee_clip(is_heavy: bool) -> String:
-	if player == null or not player.is_demo_fighter_active() or not tune_bool("demo_unarmed_gauntlets", true):
+	if player == null or not player.is_unarmed():
 		return ""
 	if is_heavy:
 		var heavy_clip: String = MELEE_HEAVY_CLIPS[melee_heavy_step % MELEE_HEAVY_CLIPS.size()]
 		melee_heavy_step += 1
-		return _play_player_combat_clip(heavy_clip, "slash_down", 0.6)
+		return _punch_started(_play_player_combat_clip(_punch_clip(heavy_clip), "slash_down", 0.6))
 	var light_clip: String = MELEE_LIGHT_CLIPS[melee_light_step % MELEE_LIGHT_CLIPS.size()]
 	melee_light_step += 1
-	return _play_player_combat_clip(light_clip, "slash_side", 0.4)
+	return _punch_started(_play_player_combat_clip(_punch_clip(light_clip), "slash_side", 0.4))
+
+# The first-person version of a punch clip, when the model has one.
+func _punch_clip(clip: String) -> String:
+	var variant: String = clip + "_fpp"
+	if player.fpp_view_active and player.active_anim_player != null and player.active_anim_player.has_animation(variant):
+		return variant
+	return clip
+
+func _punch_started(clip: String) -> String:
+	if not clip.is_empty() and player.punch_fx != null:
+		player.punch_fx.punch(clip)
+	return clip
 
 # =============================================================================
 #  BLOCK 2A: DEFLECTION PARRY + RIPOSTE

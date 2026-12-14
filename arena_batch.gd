@@ -7,6 +7,10 @@ extends Node
 
 const ArenaCel := preload("res://arena_cel.gd")
 const ArenaPaint := preload("res://arena_paint.gd")
+# Merged meshes by content, so a region and look are baked only once a session.
+const CACHE_MAX: int = 8
+static var _cache: Dictionary = {}
+var cache_hits: int = 0
 const SCENE_PROPS: Array[String] = ["Floor", "AbyssalSpire", "SpireSummitPlatform", "RuinedGreatArchLeft",
 	"RuinedGreatArchRight", "SkySanctumLow", "SkySanctumHigh"]
 
@@ -28,8 +32,9 @@ func set_paint(p_to_sun: Vector3, p_pattern: int) -> void:
 		return
 	to_sun = p_to_sun
 	floor_pattern = p_pattern
+	# Baked on the next frame, so a region change that also changes the look
+	# bakes once, after the old landmarks are gone.
 	_signature = 0
-	refresh()
 
 func setup(p_player: Node, p_story: Node) -> void:
 	player = p_player
@@ -41,7 +46,6 @@ func set_region(idx: int) -> void:
 	region = clampi(idx, 0, 2)
 	batch.material_override = ArenaCel.material(region)
 	_signature = 0
-	refresh()
 
 func _process(_delta: float) -> void:
 	refresh()
@@ -59,10 +63,29 @@ func refresh() -> void:
 	_signature = sig
 	for mi in _sources:
 		mi.layers = 0
-	batch.mesh = ArenaCel.merge(_sources, _bake_paint())
+	var key: int = _content_key()
+	if _cache.has(key):
+		cache_hits += 1
+		batch.mesh = _cache[key][0]
+		shadow_count = _cache[key][1]
+	else:
+		var baked: ArrayMesh = ArenaCel.merge(_sources, _bake_paint())
+		batch.mesh = baked
+		if _cache.size() >= CACHE_MAX:
+			_cache.erase(_cache.keys()[0])
+		_cache[key] = [baked, shadow_count]
 	batch.global_transform = Transform3D.IDENTITY
 	source_count = _sources.size()
 	rebuild_count += 1
+
+# Everything the merged mesh depends on: each prop's shape, place and colour, plus
+# the sun, floor pattern and wall radius. Node identity changes on every region
+# load, so it is deliberately not part of this.
+func _content_key() -> int:
+	var parts: Array = [to_sun, floor_pattern, bounds.radius if is_instance_valid(bounds) else 46.0]
+	for mi in _sources:
+		parts.append_array([mi.mesh.get_class(), mi.mesh.get_aabb(), mi.global_transform, ArenaCel.tint_of(mi)])
+	return hash(parts)
 
 func _bake_paint() -> RefCounted:
 	var casters: Array = []

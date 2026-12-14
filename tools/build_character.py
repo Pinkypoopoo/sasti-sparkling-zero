@@ -592,6 +592,32 @@ def crease_at_angle(body_y, body_z, knee_side, foot_y, foot_z, head_y, normal):
 # ---------------------------------------------------------------------------
 #  Body. Shared by both characters; the slots carry the identity.
 # ---------------------------------------------------------------------------
+def build_fist(parts, side, sx, hand, elb):
+    """A closed fist that reads close up: cuff, wrapped palm, knuckle ridge, curled
+    finger block and thumb. Bind pose is palm down, knuckles leading along X, so
+    the thumb sits on the front (-Z) face and ends up inboard when punching."""
+    w = w1(hand)
+    glove = parts("TarnishedIron", "fist_" + side)
+    wrap = parts("AshVestment", "fistwrap_" + side)
+    cuff = parts("GildedFiligree", "cuff_" + side)
+    tube(cuff, (sx * 0.785, 1.48, 0), (sx * 0.822, 1.48, 0), 0.058, 0.054, w1(elb), w, seg=8)
+    tube(wrap, (sx * 0.820, 1.48, 0), (sx * 0.842, 1.48, 0), 0.047, 0.050, w, w, seg=8, cap0=False, cap1=False)
+    # Palm, then the finger block curled under its front edge.
+    box(glove, (sx * 0.872, 1.487, 0.004), (0.066, 0.094, 0.112), w)
+    box(glove, (sx * 0.918, 1.463, 0.008), (0.038, 0.062, 0.106), w)
+    # Two bandage bands across the palm.
+    box(wrap, (sx * 0.858, 1.488, 0.004), (0.017, 0.101, 0.119), w)
+    box(wrap, (sx * 0.886, 1.488, 0.004), (0.014, 0.101, 0.119), w)
+    # Knuckle ridge: four rounded caps with gaps the outline can draw between.
+    for k in range(4):
+        z = -0.036 + 0.028 * k
+        drop = 0.004 * abs(k - 1)
+        box(glove, (sx * 0.915, 1.512 - drop, z + 0.008), (0.040, 0.030, 0.022), w)
+    # Thumb: base on the front face, tip folded over the fingers.
+    tube(glove, (sx * 0.853, 1.466, -0.052), (sx * 0.900, 1.452, -0.066), 0.024, 0.019, w, w, seg=6)
+    tube(glove, (sx * 0.900, 1.452, -0.066), (sx * 0.930, 1.452, -0.038), 0.019, 0.015, w, w, seg=6)
+
+
 def build_body(parts, style):
     cloak = "ObsidianCloak"
     ash = "AshVestment"
@@ -620,7 +646,10 @@ def build_body(parts, style):
              0.078, 0.062, w1(arm), w1(elb), seg=8)
         tube(parts(iron, "forearm_" + side), (sx * 0.52, 1.48, 0), (sx * 0.80, 1.48, 0),
              0.062, 0.046, w1(elb), w1(hand), seg=8)
-        box(parts(dark, "hand_" + side), (sx * 0.865, 1.48, 0), (0.085, 0.10, 0.075), w1(hand))
+        if style == "HERO":
+            build_fist(parts, side, sx, hand, elb)
+        else:
+            box(parts(dark, "hand_" + side), (sx * 0.865, 1.48, 0), (0.085, 0.10, 0.075), w1(hand))
 
     # Legs: articulated — thigh plates (Hip_L/R), knee guards + shin greaves
     # (Knee_L/R), and planted armored boots (Foot_L/R, soles at y = 0.0 in rest pose).
@@ -919,8 +948,7 @@ def slot_upper(style):
                 wa = w1(elb) if k < 2 else w2(elb, hand, 0.3 + 0.15 * k)
                 tube(wraps, (sx * x0, 1.48, 0.0), (sx * (x0 + 0.056), 1.48, 0.0), r, r - 0.004,
                      wa, wa, seg=8, cap0=False, cap1=False)
-            box(binds, (sx * 0.845, 1.48, 0.0), (0.100, 0.116, 0.094), w1(hand))
-        return [(p.mat, p), (wraps.mat, wraps), (binds.mat, binds)]
+        return [(p.mat, p), (wraps.mat, wraps)]
     if style == "APEX":
         # Sculpted gothic ribbed breastplate with a tarnished-gold sacred cross/sigil
         # chest relief and sharp plated vambraces/gauntlets on Arm/Elbow/Hand_L/R.
@@ -1688,6 +1716,147 @@ def euler_to_quat(deg):
 
 
 # ---------------------------------------------------------------------------
+#  Hero punch clips. Posed by where each fist should be (model space, facing -Z)
+#  rather than by hand-typed angles: a two-bone solve turns that into rotations.
+#  Keys sit on 1/12 s so the stepped playback shows exactly these drawings.
+# ---------------------------------------------------------------------------
+def qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz)
+
+
+def qinv(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def qrot(q, v):
+    out = qmul(qmul(q, (v[0], v[1], v[2], 0.0)), qinv(q))
+    return (out[0], out[1], out[2])
+
+
+def qarc(a, b):
+    """Shortest rotation taking direction a onto direction b."""
+    a, b = vnorm(a), vnorm(b)
+    c = vcross(a, b)
+    w = 1.0 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    n = math.sqrt(c[0] ** 2 + c[1] ** 2 + c[2] ** 2 + w * w) or 1.0
+    return (c[0] / n, c[1] / n, c[2] / n, w / n)
+
+
+def joint_pos(name):
+    return JOINTS[JIDX[name]][2]
+
+
+def solve_arm(side, fist, pole, chain):
+    """Local rotations for Arm/Elbow so the fist centre lands on `fist`.
+    `chain` is the world rotation of the chest (the arm's parent)."""
+    shoulder = joint_pos("Arm_" + side)
+    chest = joint_pos("Chest")
+    hips = joint_pos("Hips")
+    root_off = qrot(chain, vsub(shoulder, chest))
+    start = vadd(chest, root_off)
+    upper = 0.32
+    lower = 0.32 + 0.06
+    to = vsub(fist, start)
+    dist = max(0.08, min(vlen(to), upper + lower - 0.002))
+    axis = vnorm(to)
+    along = (upper * upper - lower * lower + dist * dist) / (2.0 * dist)
+    out = math.sqrt(max(0.0, upper * upper - along * along))
+    bend = vsub(pole, vmul(axis, pole[0] * axis[0] + pole[1] * axis[1] + pole[2] * axis[2]))
+    elbow = vadd(vadd(start, vmul(axis, along)), vmul(vnorm(bend), out))
+    rest = (1.0 if side == "L" else -1.0, 0.0, 0.0)
+    arm_world = qarc(rest, vsub(elbow, start))
+    fore_world = qmul(qarc(qrot(arm_world, rest), vsub(vadd(start, vmul(axis, dist)), elbow)), arm_world)
+    return qmul(qinv(chain), arm_world), qmul(qinv(arm_world), fore_world)
+
+
+# Legs and torso of a boxing stance; `twist` turns the chest (+ = left shoulder back).
+def punch_pose(left, right, twist=0.0, lean=-8.0, sink=0.0):
+    pose = {
+        "Hips": (0.0, twist * 0.3, 0.0),
+        "Spine": (lean * 0.6, twist * 0.3, 0.0),
+        "Chest": (lean * 0.4, twist * 0.4, 0.0),
+        "Head": (-lean * 0.7, -twist * 0.8, 0.0),
+        "Hip_L": (22.0 + sink, 0.0, -5.0), "Knee_L": (-24.0 - sink, 0.0, 0.0), "Foot_L": (2.0, 0.0, 3.0),
+        "Hip_R": (-14.0 + sink, 0.0, 5.0), "Knee_R": (-18.0 - sink, 0.0, 0.0), "Foot_R": (32.0, 0.0, -3.0),
+        "Hand_L": (0.0, 0.0, 0.0), "Hand_R": (0.0, 0.0, 0.0),
+    }
+    chain = (0.0, 0.0, 0.0, 1.0)
+    for bone in ("Hips", "Spine", "Chest"):
+        chain = qmul(chain, euler_to_quat(pose[bone]))
+    for side, target in (("L", left), ("R", right)):
+        sx = 1.0 if side == "L" else -1.0
+        arm, elbow = solve_arm(side, target, (sx * 0.8, -1.0, 0.15), chain)
+        pose["Arm_" + side] = arm
+        pose["Elbow_" + side] = elbow
+    return pose
+
+
+def punch_clips():
+    step = 1.0 / 12.0
+    # Boxing guard in third person. First person has its own, held further out so
+    # the fists frame the view and only the shoulders sit near the lens.
+    guard_l, guard_r = (0.17, 1.49, -0.40), (-0.16, 1.46, -0.33)
+    guard = punch_pose(guard_l, guard_r)
+    fpp_guard = punch_pose((0.22, 1.47, -0.57), (-0.22, 1.45, -0.53))
+    fpp_breathe = punch_pose((0.22, 1.455, -0.56), (-0.22, 1.435, -0.52), sink=2.0)
+    breathe = punch_pose((0.17, 1.485, -0.39), (-0.16, 1.455, -0.32), sink=2.0)
+    jab_load = punch_pose((0.21, 1.47, -0.24), guard_r, twist=10.0, sink=3.0)
+    jab_hit = punch_pose((0.04, 1.55, -0.80), (-0.15, 1.46, -0.28), twist=-22.0, lean=-12.0)
+    cross_load = punch_pose(guard_l, (-0.30, 1.42, -0.06), twist=-24.0, sink=6.0)
+    cross_hit = punch_pose((0.19, 1.46, -0.26), (0.00, 1.55, -0.82), twist=34.0, lean=-18.0, sink=8.0)
+    hook_load = punch_pose(guard_l, (-0.52, 1.44, -0.04), twist=-34.0, sink=10.0)
+    hook_hit = punch_pose((0.18, 1.45, -0.24), (0.20, 1.55, -0.50), twist=38.0, lean=-12.0, sink=6.0)
+    upper_load = punch_pose(guard_l, (-0.22, 1.04, -0.22), twist=-16.0, lean=-20.0, sink=18.0)
+    upper_hit = punch_pose((0.18, 1.44, -0.26), (-0.03, 1.82, -0.56), twist=24.0, lean=2.0)
+
+    def clip(*keys):
+        bones = keys[0][1].keys()
+        return {b: [(frame * step, pose[b]) for frame, pose in keys] for b in bones}
+
+    # First-person punches: the same timing, wound up in front of the eye so the
+    # arm never drops behind the lens.
+    f_l, f_r = (0.22, 1.47, -0.57), (-0.22, 1.45, -0.53)
+    f_jab_load = punch_pose((0.25, 1.47, -0.46), f_r, twist=4.0, sink=2.0)
+    f_jab_hit = punch_pose((0.05, 1.55, -0.82), f_r, twist=-10.0, lean=-10.0)
+    f_cross_load = punch_pose(f_l, (-0.30, 1.43, -0.42), twist=-8.0, sink=3.0)
+    f_cross_hit = punch_pose(f_l, (-0.01, 1.55, -0.84), twist=16.0, lean=-12.0, sink=3.0)
+    f_hook_load = punch_pose(f_l, (-0.50, 1.46, -0.40), twist=-10.0, sink=4.0)
+    f_hook_hit = punch_pose(f_l, (0.16, 1.55, -0.60), twist=18.0, lean=-10.0, sink=3.0)
+    f_upper_load = punch_pose(f_l, (-0.24, 1.24, -0.48), twist=-6.0, lean=-14.0, sink=8.0)
+    f_upper_hit = punch_pose(f_l, (-0.03, 1.80, -0.60), twist=10.0, lean=0.0)
+
+    # Anticipation held for a step, then one snap to full extension, held, recover.
+    def strikes(suffix, home, poses):
+        jab_l0, jab_h, cross_l, cross_h, hook_l, hook_h, up_l, up_h = poses
+        return {
+            "jab_l" + suffix: clip((0, jab_l0), (1, jab_h), (3, jab_h), (5, home)),
+            "cross_r" + suffix: clip((0, cross_l), (1, cross_h), (3, cross_h), (5, home)),
+            "hook_heavy" + suffix: clip((0, hook_l), (2, hook_l), (3, hook_h), (5, hook_h), (8, home)),
+            "uppercut_launch" + suffix: clip((0, up_l), (2, up_l), (3, up_h), (5, up_h), (8, home)),
+        }
+
+    out = {
+        "fist_idle": clip((0, guard), (6, breathe), (12, guard)),
+        "fist_idle_fpp": clip((0, fpp_guard), (6, fpp_breathe), (12, fpp_guard)),
+    }
+    out.update(strikes("", guard, (jab_load, jab_hit, cross_load, cross_hit, hook_load, hook_hit, upper_load, upper_hit)))
+    out.update(strikes("_fpp", fpp_guard, (f_jab_load, f_jab_hit, f_cross_load, f_cross_hit, f_hook_load, f_hook_hit, f_upper_load, f_upper_hit)))
+    return out
+
+
+def clips_for(style):
+    out = dict(ANIMS)
+    if style == "HERO":
+        out.update(punch_clips())
+    return out
+
+
+# ---------------------------------------------------------------------------
 #  glTF/GLB writer
 # ---------------------------------------------------------------------------
 class Glb:
@@ -1897,12 +2066,12 @@ def build_glb(path, parts, style, grease_pens_map, joint_list=None):
 
     # Animations.
     animations = []
-    for name, tracks in ANIMS.items():
+    for name, tracks in clips_for(style).items():
         samplers = []
         channels = []
         for jname, keys in tracks.items():
             times = [k[0] for k in keys]
-            quats = [euler_to_quat(k[1]) for k in keys]
+            quats = [k[1] if len(k[1]) == 4 else euler_to_quat(k[1]) for k in keys]
             t_acc = g.accessor(b"".join(struct.pack("<f", t) for t in times), FLOAT, len(times), "SCALAR")
             q_acc = g.accessor(b"".join(struct.pack("<4f", *q) for q in quats),
                                FLOAT, len(quats), "VEC4")

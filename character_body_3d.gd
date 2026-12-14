@@ -253,6 +253,7 @@ var _thermal_guard_was_on: bool = false
 # --- Arena edge + fall rescue ------------------------------------------------
 # The edge is the visible wall built by arena_bounds.gd. Nothing clamps the
 # player; only a real fall below the floor is rescued, to the nearest safe point.
+const PunchFx := preload("res://punch_fx.gd")
 const ArenaBounds := preload("res://arena_bounds.gd")
 const ARENA_FALL_RESCUE_Y: float = 1.6
 const ARENA_FALL_THRESHOLD: float = -4.0
@@ -338,6 +339,10 @@ func _ready() -> void:
 	dash_vfx = DashVFXScript.new()
 	dash_vfx.name = "DashVFX"
 	add_child(dash_vfx)
+
+	punch_fx = PunchFx.new()
+	punch_fx.setup(self)
+	add_child(punch_fx)
 
 	_setup_materials()
 	_setup_weapon_rig()
@@ -538,6 +543,11 @@ varying flat float v_ink;
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
 instance uniform vec4 hit_local_dir_amp : instance_index(1);
 instance uniform vec4 hit_rim_params : instance_index(2);
+// Block C smear: fist position (w = reach, 0 = off) and motion (w = outline boil).
+instance uniform vec4 smear_point : instance_index(6) = vec4(0.0);
+instance uniform vec4 smear_vec : instance_index(7) = vec4(0.0);
+// First person: own pixels nearer the lens than this are not drawn.
+instance uniform float fpp_near : instance_index(8) = 0.0;
 // Block 0 hit flash: rgb = flat flash colour, a = amount (0 = off). Cel shader only.
 instance uniform vec4 hit_flash : instance_index(3);
 // Character look: rgb + mix weight. Zero (unset) leaves the material's own rim.
@@ -548,6 +558,12 @@ void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
 	v_ink = UV2.x;
+	if (smear_point.w > 0.0) {
+		vec3 rel = VERTEX - smear_point.xyz;
+		float near = 1.0 - smoothstep(smear_point.w * 0.6, smear_point.w, length(rel));
+		float back = smoothstep(0.04, -0.05, dot(rel, normalize(smear_vec.xyz + vec3(0.00001))));
+		VERTEX -= smear_vec.xyz * near * back;
+	}
 	if (hit_local_dir_amp.w != 0.0) {
 		float rad = max(hit_local_pos_rad.w, 0.001);
 		float dist = distance(VERTEX, hit_local_pos_rad.xyz);
@@ -559,6 +575,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (length(VERTEX) < fpp_near) {
+		discard;
+	}
 	vec3 base = albedo.rgb;
 	vec3 rim_src = rim_color.rgb;
 	int kind = 0;
@@ -653,6 +672,11 @@ uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
 instance uniform vec4 hit_local_dir_amp : instance_index(1);
 instance uniform vec4 hit_rim_params : instance_index(2);
+// Block C smear: fist position (w = reach, 0 = off) and motion (w = outline boil).
+instance uniform vec4 smear_point : instance_index(6) = vec4(0.0);
+instance uniform vec4 smear_vec : instance_index(7) = vec4(0.0);
+// First person: own pixels nearer the lens than this are not drawn.
+instance uniform float fpp_near : instance_index(8) = 0.0;
 void vertex() {
 	if (hit_local_dir_amp.w != 0.0) {
 		float rad = max(hit_local_pos_rad.w, 0.001);
@@ -661,6 +685,13 @@ void vertex() {
 		float rim_ring = smoothstep(rad * 0.55, rad, dist) * (1.0 - smoothstep(rad, rad * max(hit_rim_params.y, 1.01), dist));
 		VERTEX += hit_local_dir_amp.xyz * hit_local_dir_amp.w * push;
 		VERTEX += normalize(NORMAL) * rim_ring * hit_local_dir_amp.w * hit_rim_params.x;
+	}
+	if (smear_point.w > 0.0) {
+		vec3 rel = VERTEX - smear_point.xyz;
+		float near = 1.0 - smoothstep(smear_point.w * 0.6, smear_point.w, length(rel));
+		float back = smoothstep(0.04, -0.05, dot(rel, normalize(smear_vec.xyz + vec3(0.00001))));
+		VERTEX -= smear_vec.xyz * near * back;
+		VERTEX += NORMAL * sin(dot(VERTEX, vec3(91.0, 57.0, 73.0)) + floor(TIME * 24.0) * 2.1) * smear_vec.w * near;
 	}
 	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
@@ -678,7 +709,7 @@ void vertex() {
 	}
 	POSITION = clip;
 }
-void fragment() { ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0); }
+void fragment() { if (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; } ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0); }
 """
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()
@@ -1105,6 +1136,8 @@ func apply_modular_clothing_slots(root_node: Node = null) -> void:
 			"Slot_LowerSkirt_": "HERO",
 			"Slot_Weapon_": "GAUNTLET" if tune_bool("demo_unarmed_gauntlets", true) else "HERO",
 		}
+	elif target_root == custom_model_root and is_unarmed():
+		slot_map["Slot_Weapon_"] = "NONE"
 	_set_slot_visibility_recursive(target_root, slot_map)
 	if target_root == custom_model_root:
 		_tag_head_mask_layer(target_root)
@@ -1139,6 +1172,24 @@ func _tag_head_mask_layer(n: Node) -> void:
 	for c in n.get_children():
 		_tag_head_mask_layer(c)
 
+const CLOAK_MAX_ROLL: float = 30.0
+var _cloak_last_pos: Vector3 = Vector3.INF
+var cloak_reset_count: int = 0
+
+# A teleport or rescue must not whip the cloth: put it back at rest.
+func reset_cloak() -> void:
+	veil_spring_rot = Vector3(12.0 + jiggle_gravity * 18.0, 0.0, 0.0)
+	veil_spring_vel = Vector3.ZERO
+	prev_player_vel = velocity
+	cloak_reset_count += 1
+	if active_skeleton and veil_bone_idx >= 0:
+		active_skeleton.set_bone_pose_rotation(veil_bone_idx, Quaternion.from_euler(veil_spring_rot * (PI / 180.0)))
+
+func _check_cloak_snap() -> void:
+	if _cloak_last_pos != Vector3.INF and global_position.distance_to(_cloak_last_pos) > (data_store.tuning_get("cloak_snap_m", 1.5) if data_store else 1.5):
+		reset_cloak()
+	_cloak_last_pos = global_position
+
 func _update_spring_bone_jiggle(dt: float) -> void:
 	if not active_skeleton: return
 	if veil_bone_idx == -1:
@@ -1146,7 +1197,7 @@ func _update_spring_bone_jiggle(dt: float) -> void:
 	if veil_bone_idx == -1: return
 
 	# Convert world acceleration and movement into local cape/veil whip
-	var accel := (velocity - prev_player_vel) / maxf(0.004, dt)
+	var accel := ((velocity - prev_player_vel) / maxf(0.004, dt)).limit_length(60.0)
 	prev_player_vel = velocity
 	var fwd := -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z
 	var right := visual_root.global_transform.basis.x if visual_root else global_transform.basis.x
@@ -1155,13 +1206,21 @@ func _update_spring_bone_jiggle(dt: float) -> void:
 	var swing_impulse := 28.0 if swing_anim_timer > 0.0 else 0.0
 
 	# Target angle in degrees: billow back on forward run/dash, lift on fall, whip on slash
-	var target_pitch := clampf(12.0 + fwd_speed * 1.45 - velocity.y * 1.8 + jiggle_gravity * 18.0 + swing_impulse, -35.0, 78.0)
-	var target_roll := clampf(-side_speed * 1.35 - accel.dot(right) * 0.12, -48.0, 48.0)
+	var lift: float = data_store.tuning_get("cloak_max_lift", 48.0) if data_store else 48.0
+	var fall: float = 0.0 if is_on_floor() else velocity.y
+	var target_pitch := clampf(12.0 + fwd_speed * 1.45 - fall * 1.8 + jiggle_gravity * 18.0 + swing_impulse, -35.0, lift)
+	var target_roll := clampf(-side_speed * 1.35 - accel.dot(right) * 0.12, -CLOAK_MAX_ROLL, CLOAK_MAX_ROLL)
 	var target_vec := Vector3(target_pitch, 0.0, target_roll)
 
-	var spring_force := (target_vec - veil_spring_rot) * jiggle_stiffness
-	veil_spring_vel = (veil_spring_vel + spring_force * dt) * maxf(0.0, 1.0 - jiggle_damping * dt)
-	veil_spring_rot += veil_spring_vel * dt
+	# Small sub-steps and a hard clamp: a long frame can never stretch the cloth.
+	var slices: int = clampi(int(ceil(dt * 60.0)), 1, 8)
+	var h: float = minf(dt, 8.0 / 60.0) / float(slices)
+	for i in range(slices):
+		var spring_force := (target_vec - veil_spring_rot) * jiggle_stiffness
+		veil_spring_vel = (veil_spring_vel + spring_force * h) * maxf(0.0, 1.0 - jiggle_damping * h)
+		veil_spring_rot += veil_spring_vel * h
+		veil_spring_rot.x = clampf(veil_spring_rot.x, -35.0, lift)
+		veil_spring_rot.z = clampf(veil_spring_rot.z, -CLOAK_MAX_ROLL, CLOAK_MAX_ROLL)
 
 	var q := Quaternion.from_euler(Vector3(deg_to_rad(veil_spring_rot.x), deg_to_rad(veil_spring_rot.y), deg_to_rad(veil_spring_rot.z)))
 	active_skeleton.set_bone_pose_rotation(veil_bone_idx, q)
@@ -1362,7 +1421,7 @@ func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0
 	swing_target_rot = Vector3(-95.0, deg_to_rad(roll_deg) * 25.0, roll_deg * 0.65)
 	if weapon_pivot:
 		weapon_pivot.rotation_degrees = swing_target_rot
-	if dash_vfx:
+	if dash_vfx and not is_unarmed():
 		var fwd := -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z
 		dash_vfx.spawn_slash_arc(global_position + Vector3(0, 1.2 * char_height, 0) + fwd * 0.8, fwd, roll_deg, core_col)
 
@@ -1818,6 +1877,12 @@ func _update_locomotion_clips() -> void:
 	var h_speed: float = Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and h_speed > 1.5:
 		play_locomotion_clip("run_stride", 0.14, clampf(h_speed / maxf(1.0, run_speed), 0.85, 1.45))
+		return
+	if is_unarmed() and active_anim_player.has_animation("fist_idle"):
+		var guard_clip: String = "fist_idle"
+		if fpp_view_active and active_anim_player.has_animation("fist_idle_fpp"):
+			guard_clip = "fist_idle_fpp"
+		play_locomotion_clip(guard_clip, 0.18)
 		return
 	play_locomotion_clip("idle", 0.18)
 
@@ -2700,6 +2765,7 @@ func _physics_process(delta: float) -> void:
 	if dash_vfx:
 		var cam_p := camera.global_position if camera else Vector3.ZERO
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
+	_check_cloak_snap()
 	_update_stepped_animation(delta)
 	_step_anime_pose(active_anim_player, delta)
 	_sync_live_look()
@@ -2910,6 +2976,8 @@ func _process(delta: float) -> void:
 		camera.fov += _cam_tune("cam_blink_fov", 3.0) * sin(PI * blink_timer / maxf(0.01, blink_duration)) * 12.0 * delta
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target, 9.0 * delta)
+	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
+	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else 0.0
 
 # Where the water shader draws its second ripple ring.
 func _water_focus_pos() -> Vector3:
@@ -2942,6 +3010,18 @@ func _accent_material_for(key: String, albedo: Color, rim: Color) -> ShaderMater
 		_accent_mats[key] = m
 	return _accent_mats[key] as ShaderMaterial
 
+# Fists instead of the sword: either player model, unless the toggle is off.
+func is_unarmed() -> bool:
+	return (active_model_path == HERO_MODEL_PATH or active_model_path == DEMO_MODEL_PATH) and tune_bool("demo_unarmed_gauntlets", true)
+
+# Degrees of camera nod that a landed punch adds in first person.
+var punch_kick: float = 0.0
+var punch_fx: Node = null
+
+func add_punch_kick(deg: float) -> void:
+	if fpp_view_active:
+		punch_kick = minf(4.0, punch_kick + deg * data_store.tuning_get("fpp_punch_kick", 1.0))
+
 func _resolve_model_path(path: String) -> String:
 	if path == HERO_MODEL_PATH and tune_bool("use_demo_fighter", true) and ResourceLoader.exists(DEMO_MODEL_PATH):
 		return DEMO_MODEL_PATH
@@ -2962,7 +3042,11 @@ func _sync_demo_fighter() -> void:
 	if _resolve_model_path(requested_model_path) != active_model_path:
 		swap_custom_model(requested_model_path)
 		return
-	_apply_demo_loadout()
+	if is_demo_fighter_active():
+		_apply_demo_loadout()
+	else:
+		_slots_dirty = true
+		apply_modular_clothing_slots()
 
 func _apply_demo_loadout() -> void:
 	if data_store == null or not is_demo_fighter_active():
@@ -3002,6 +3086,9 @@ func _collect_mesh_instances(n: Node, out: Array[MeshInstance3D]) -> void:
 #  whether the rig exists (headless tests, partial scenes).
 # =============================================================================
 func fx_light_pulse(world_pos: Vector3, color: Color, intensity: float = 1.0, hold: float = 0.06) -> void:
+	# A hit light between two fighters would wash the puncher white.
+	if punch_fx != null and punch_fx.punching():
+		intensity *= data_store.tuning_get("punch_light_mult", 0.15)
 	if fx_rig != null and is_instance_valid(fx_rig):
 		fx_rig.pulse(world_pos, color, intensity, hold)
 

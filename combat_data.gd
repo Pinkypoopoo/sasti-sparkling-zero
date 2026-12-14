@@ -4,11 +4,12 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 2
+const PROFILE_SCHEMA_VERSION: int = 3
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
 	2: {"vertex_shadow_bias": [0.0, 1.0]},
+	3: {"use_demo_fighter": [true, false]},
 }
 
 # =============================================================================
@@ -118,6 +119,22 @@ const TUNING_SPEC: Dictionary = {
 	"npr_outline_tint":      [0.0,   0.3,  0.01,  "Outline Colour Tint"],
 	"fx_max_screen":         [0.10,  0.35, 0.01,  "FX: max screen share per effect"],
 	"fx_step_fps":           [6.0,   30.0, 1.0,   "FX: animation steps per second"],
+	"punch_smear_frames":    [0.0,   2.0,  0.5,   "Punch: smear length (drawn frames)"],
+	"punch_smear_len":       [0.0,   1.5,  0.05,  "Punch: smear stretch"],
+	"punch_boil":            [0.0,   0.03, 0.001, "Punch: outline boil (m)"],
+	"punch_ghosts":          [2.0,   4.0,  1.0,   "Punch: fist copies in a chain"],
+	"punch_ghost_size":      [0.5,   2.0,  0.05,  "Punch: fist copy size"],
+	"punch_ghost_fade":      [0.05,  0.4,  0.01,  "Punch: fist copy fade (s)"],
+	"punch_chain_s":         [0.2,   1.0,  0.05,  "Punch: rapid chain window (s)"],
+	"punch_burst_size":      [0.0,   2.5,  0.05,  "Punch: starburst size (m)"],
+	"punch_line_mult":       [0.0,   2.0,  0.1,   "Punch: speed line count x"],
+	"punch_smoke_size":      [0.0,   1.0,  0.05,  "Punch: smoke size while punching x"],
+	"punch_light_mult":      [0.0,   1.0,  0.05,  "Punch: hit light on fighters x"],
+	"fpp_near_cut":          [0.0,   0.8,  0.01,  "First Person: hide own parts nearer than (m)"],
+	"fpp_punch_kick":        [0.0,   3.0,  0.1,   "First Person: camera kick per hit x"],
+	"fpp_outline_mult":      [1.0,   2.5,  0.05,  "First Person: outline width x"],
+	"cloak_max_lift":        [20.0,  78.0, 1.0,   "Cloak: max lift (degrees)"],
+	"cloak_snap_m":          [0.5,   5.0,  0.1,   "Cloak: reset on a jump of (m)"],
 	# Fight look (fx_rig.gd). fx_ = effects: fake VFX lights, hit flash, blob shadow.
 	"fx_light_strength":     [0.0,   2.0,  0.05,  "VFX Lights: Strength"],
 	"fx_light_radius":       [2.0,   20.0, 0.5,   "VFX Lights: Radius (m)"],
@@ -185,7 +202,7 @@ const TUNING_BOOLS: Dictionary = {
 	"perf_overlay":              "Performance Overlay (also 3-finger tap)",
 	"use_demo_fighter":          "Player model: ON = demo_fighter.glb, OFF = hero.glb",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
-	"demo_unarmed_gauntlets":    "Void Wanderer: Unarmed Gauntlets",
+	"demo_unarmed_gauntlets":    "Unarmed: punches and fists (OFF = sword)",
 	"npr_terminator_enabled":    "Anime Terminator Line",
 	"fx_lights_enabled":         "VFX Fake Lights (spells, clashes, parries)",
 	"fx_hit_flash_enabled":      "Hit Flash (2-3 frame flat colour)",
@@ -242,7 +259,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	# Block 2A
 	"perf_overlay": false,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
-	"use_demo_fighter": true, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
+	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,
 	"dent_light_depth": 0.055, "dent_heavy_depth": 0.14, "dent_radius": 0.35, "dent_rebound_ms": 180.0,
@@ -257,6 +274,10 @@ const TUNING_DEFAULTS: Dictionary = {
 	"npr_rim_width": 0.22, "npr_rim_strength": 0.9,
 	"npr_outline_px": 2.0, "npr_outline_min_px": 1.0, "npr_outline_max_px": 4.0,
 	"npr_outline_tint": 0.03, "fx_max_screen": 0.3, "fx_step_fps": 12.0,
+	"punch_smear_frames": 1.0, "punch_smear_len": 0.8, "punch_boil": 0.008,
+	"punch_ghosts": 3.0, "punch_ghost_size": 1.0, "punch_ghost_fade": 0.14, "punch_chain_s": 0.45,
+	"punch_burst_size": 1.1, "punch_smoke_size": 0.25, "punch_light_mult": 0.15, "punch_line_mult": 1.0, "fpp_punch_kick": 1.0, "fpp_near_cut": 0.47, "fpp_outline_mult": 1.5,
+	"cloak_max_lift": 48.0, "cloak_snap_m": 1.5,
 	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
 	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,
 	"fx_hit_flash_enabled": true, "fx_hit_flash_strength": 0.85,
@@ -279,13 +300,13 @@ const TUNING_DEFAULTS: Dictionary = {
 # "ink_cut_crack" is the 3f / 50 ms razor anticipation freeze that opens it.
 const FEEL_EVENTS: Dictionary = {
 	"light_hit": {
-		"hitstop_f": 3, "shake_frac": 0.004, "shake_f": 6, "flash_f": 1, "flash_kind": "white",
+		"hitstop_f": 3, "shake_frac": 0.004, "shake_f": 6, "flash_f": 1, "flash_kind": "white", "burst": 1.0, "lines": 8, "kick_deg": 0.9,
 		"cam_zoom": 0.0, "zoom_f": 0, "slow_scale": 1.0, "slow_ms": 0,
 		"sfx_cue": "hit_light", "sfx_slow_variant": "hit_light_slow",
 		"haptic_ms": 18, "haptic_strength": 0.25,
 	},
 	"heavy_hit": {
-		"hitstop_f": 5, "shake_frac": 0.010, "shake_f": 10, "flash_f": 2, "flash_kind": "white",
+		"hitstop_f": 5, "shake_frac": 0.010, "shake_f": 10, "flash_f": 2, "flash_kind": "white", "burst": 1.45, "lines": 12, "kick_deg": 2.0,
 		"cam_zoom": 0.02, "zoom_f": 6, "slow_scale": 1.0, "slow_ms": 0,
 		"sfx_cue": "hit_heavy", "sfx_slow_variant": "hit_heavy_slow",
 		"haptic_ms": 32, "haptic_strength": 0.45,
@@ -590,7 +611,10 @@ static func migrate_profile(doc: Dictionary) -> Dictionary:
 		for key in DEFAULT_MIGRATIONS[version]:
 			var change: Array = DEFAULT_MIGRATIONS[version][key]
 			var value: Variant = (saved as Dictionary).get(key, null)
-			if typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_equal_approx(float(value), float(change[0])):
+			var still_default: bool = typeof(value) == TYPE_BOOL and typeof(change[0]) == TYPE_BOOL and value == change[0]
+			if typeof(value) in [TYPE_INT, TYPE_FLOAT] and typeof(change[0]) != TYPE_BOOL:
+				still_default = is_equal_approx(float(value), float(change[0]))
+			if still_default:
 				(saved as Dictionary)[key] = change[1]
 	out["schema_version"] = maxi(from_version, PROFILE_SCHEMA_VERSION)
 	return out

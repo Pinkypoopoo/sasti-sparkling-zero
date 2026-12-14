@@ -315,6 +315,8 @@ func _scenario_fpp() -> void:
 					await shot(swing)
 		check(seen >= 3 and captured, "%s: a hand is framed during the swing (%d frames)" % [swing, seen])
 		await wait(0.15)
+	# Punch recovery plus the blend back to guard outlasts the swing loop above.
+	await wait(0.35)
 	await check_lens_clear("guard after punches")
 
 	stage(4.0, true)

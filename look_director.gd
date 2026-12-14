@@ -20,6 +20,7 @@ var sky_material: ShaderMaterial = null
 var fx_guard: Node = null
 var _applied: Dictionary = {}
 var _fighter_timer: float = 0.0
+var _was_fpp: bool = false
 
 func setup(p_studio: Node, p_player: Node) -> void:
 	studio = p_studio
@@ -79,6 +80,8 @@ func apply() -> void:
 	if player.light_rig != null:
 		player.light_rig.set_region_look(atmo)
 	if player.dash_vfx != null:
+		if player.dash_vfx.comic_layer != null:
+			player.dash_vfx.comic_layer.max_share = player.data_store.tuning_get("fx_max_screen", 0.3)
 		player.dash_vfx.set_fx_palette(LookLibrary.color(data, "fx_core"), LookLibrary.color(data, "fx_edge"))
 	apply_characters()
 
@@ -99,6 +102,13 @@ func _paint_fighter(root: Node, data: Dictionary) -> void:
 	rim.a = LookLibrary.num(data, "char_rim_mix")
 	var ink: Color = LookLibrary.color(data, "char_outline_color", Color.BLACK)
 	ink.a = LookLibrary.num(data, "char_outline_mult", 1.0)
+	if root == player.custom_model_root and player.fpp_view_active:
+		ink.a *= player.data_store.tuning_get("fpp_outline_mult", 1.5)
+	var near_cut: float = 0.0
+	if root == player.custom_model_root and player.fpp_view_active and player.active_model_path == player.HERO_MODEL_PATH:
+		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		mi.set_instance_shader_parameter("char_rim", Vector4(rim.r, rim.g, rim.b, rim.a))
@@ -142,6 +152,9 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(phase_blend, target):
 		phase_blend = move_toward(phase_blend, target, delta / PHASE_BLEND_S)
 		apply()
+	if player.fpp_view_active != _was_fpp:
+		_was_fpp = player.fpp_view_active
+		_fighter_timer = 0.0
 	_fighter_timer -= delta
 	if _fighter_timer <= 0.0:
 		_fighter_timer = CHARACTER_REFRESH_S
@@ -156,6 +169,17 @@ func watch_effects() -> void:
 	if player.dash_vfx != null:
 		for p in player.dash_vfx.cel_smoke_pool:
 			fx_guard.watch(p["mi"])
+		# Rings and arcs are hollow, so bounding them is stricter than the rule asks.
+		for mesh in player.dash_vfx.sigil_rings:
+			fx_guard.watch(mesh)
+		for mesh in player.dash_vfx.slash_arcs:
+			for part in mesh.find_children("*", "MeshInstance3D", true, false):
+				fx_guard.watch(part)
+			if mesh is MeshInstance3D:
+				fx_guard.watch(mesh)
+	if player.punch_fx != null:
+		for mesh in player.punch_fx.meshes():
+			fx_guard.watch(mesh)
 	if studio.fp_mod != null:
 		for mesh in studio.fp_mod.fx_meshes():
 			fx_guard.watch(mesh)

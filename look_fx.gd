@@ -6,11 +6,15 @@ extends Node
 var player: Node = null
 var watched: Array[MeshInstance3D] = []
 var shrink_count: int = 0
+# Mesh -> [scale we set, scale it had], so a shrink never sticks to a pooled mesh.
+var _held: Dictionary = {}
 
 func setup(p_player: Node) -> void:
 	player = p_player
 	# After the effects have scaled themselves for this frame.
 	process_priority = 900
+	# Tweens run after every _process, so measure again just before the draw.
+	RenderingServer.frame_pre_draw.connect(apply)
 
 func watch(mesh: MeshInstance3D) -> void:
 	if mesh != null and not watched.has(mesh):
@@ -40,15 +44,35 @@ static func coverage(cam: Camera3D, mesh: MeshInstance3D) -> float:
 	return clipped.get_area() / maxf(1.0, view.x * view.y)
 
 func _process(_delta: float) -> void:
+	apply()
+
+func apply() -> void:
+	if not is_inside_tree():
+		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null or player == null or player.data_store == null:
 		return
 	var cap: float = player.data_store.tuning_get("fx_max_screen", 0.3)
 	for mesh in watched:
-		if not is_instance_valid(mesh) or not mesh.is_visible_in_tree():
+		if not is_instance_valid(mesh):
+			continue
+		if _held.has(mesh):
+			if mesh.scale.is_equal_approx(_held[mesh][0]):
+				mesh.scale = _held[mesh][1]
+				mesh.force_update_transform()
+			_held.erase(mesh)
+		if not mesh.is_visible_in_tree():
 			continue
 		var share: float = coverage(cam, mesh)
-		if share > cap:
-			# A camera inside the shell cannot be shrunk out of the way in one step.
-			mesh.scale *= maxf(0.25, sqrt(cap / share))
-			shrink_count += 1
+		if share <= cap:
+			continue
+		var before: Vector3 = mesh.scale
+		# A box is not linear in scale up close, so step until it fits.
+		for i in range(6):
+			mesh.scale *= maxf(0.25, sqrt(cap / share) * 0.98)
+			mesh.force_update_transform()
+			share = coverage(cam, mesh)
+			if share <= cap:
+				break
+		_held[mesh] = [mesh.scale, before]
+		shrink_count += 1

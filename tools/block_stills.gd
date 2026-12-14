@@ -128,3 +128,19 @@ func _first_person(player: Node3D, combat: Node, studio: Control) -> void:
 	combat.trigger_tap_attack()
 	await _wait(0.12)
 	await _shot("fpp_punch")
+	await _spam(player, combat, "fpp")
+	player.data_store.tuning["cam_view_lock"] = 1
+	await _wait(1.0)
+	await _spam(player, combat, "tpp")
+
+# Rapid jabs, one still per drawn frame, so smears and fist copies are visible.
+# The chain window is wall-clock, so it is widened while frames are being saved.
+func _spam(player: Node3D, combat: Node, label: String) -> void:
+	player.data_store.tuning["punch_chain_s"] = 30.0
+	for i in range(24):
+		if i % 5 == 0:
+			combat.trigger_tap_attack()
+		await process_frame
+		await _shot("%s_spam_%02d" % [label, i])
+		if i == 7:
+			_count("%s mid punch spam" % label)

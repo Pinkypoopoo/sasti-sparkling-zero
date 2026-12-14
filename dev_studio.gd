@@ -2893,12 +2893,25 @@ func _draw_trailer_overlay() -> void:
 	var vp := get_viewport_rect().size
 	if combat.hurt_vignette_timer > 0.0 and combat.result_state == "":
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
-		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
+		_draw_hurt_frame(v_strength)
 	if fp_mod and bool(fp_mod.get("p5_pause_active")):
 		_draw_p5_menu()
 		return
 	_draw_threat_markers(vp)
 	_draw_ink_cut_guide(vp, combat.get_ink_cut_state())
+
+# A red frame, not a full-screen wash: only the impact flash may fill the view.
+const HURT_EDGE: float = 0.07
+
+func _draw_hurt_frame(strength: float) -> void:
+	var view: Vector2 = get_viewport_rect().size
+	var col := Color(0.6, 0.02, 0.04, strength * 0.5)
+	var side: float = view.x * HURT_EDGE
+	var cap: float = view.y * HURT_EDGE
+	draw_rect(Rect2(0.0, 0.0, view.x, cap), col)
+	draw_rect(Rect2(0.0, view.y - cap, view.x, cap), col)
+	draw_rect(Rect2(0.0, cap, side, view.y - cap * 2.0), col)
+	draw_rect(Rect2(view.x - side, cap, side, view.y - cap * 2.0), col)
 
 func _draw() -> void:
 	drawn_hud_layers.clear()
@@ -3025,7 +3038,7 @@ func _draw() -> void:
 
 	if combat.hurt_vignette_timer > 0.0 and combat.result_state == "":
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
-		draw_rect(get_viewport_rect(), Color(0.6, 0.02, 0.04, v_strength * 0.22))
+		_draw_hurt_frame(v_strength)
 
 	if duel_live:
 		_draw_mobile_controls()

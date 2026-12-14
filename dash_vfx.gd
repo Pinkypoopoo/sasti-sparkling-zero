@@ -258,6 +258,9 @@ class ComicImpactLayer extends Control:
 
 	# Baked once: frame_polys[step] is a list of [PackedVector2Array, Color].
 	var frame_polys: Array = []
+	# Box of the unscaled burst, and the share of the screen both slots may cover.
+	var unit_box: Vector2 = Vector2.ZERO
+	var max_share: float = 0.3
 	var cracks: Array[PackedVector2Array] = []
 
 	func _ready() -> void:
@@ -314,12 +317,6 @@ class ComicImpactLayer extends Control:
 				var col: Color = P5_GOLD if i % 2 == 0 else P5_BONE
 				list.append([_spark_poly(ang, float(cut[2]), reach, 4.0), Color(col.r, col.g, col.b, alpha)])
 			frame_polys[step] = list
-
-	func burst_scale(vp: Vector2, power: float) -> float:
-		return vp.y * BURST_REACH / BURST_UNIT * power
-
-	# Share of the screen covered by the bounding box of the largest burst.
-	func burst_area_ratio(vp: Vector2) -> float:
 		var lo := Vector2.ZERO
 		var hi := Vector2.ZERO
 		for step_polys in frame_polys:
@@ -327,7 +324,17 @@ class ComicImpactLayer extends Control:
 				for pt in (entry[0] as PackedVector2Array):
 					lo = lo.min(pt)
 					hi = hi.max(pt)
-		var box: Vector2 = (hi - lo) * burst_scale(vp, BURST_MAX_POWER)
+		unit_box = hi - lo
+
+	func burst_scale(vp: Vector2, power: float) -> float:
+		var s: float = vp.y * BURST_REACH / BURST_UNIT * power
+		var share: float = unit_box.x * unit_box.y * s * s / maxf(1.0, vp.x * vp.y)
+		var limit: float = max_share / float(BURST_SLOTS)
+		return s * sqrt(limit / share) if share > limit else s
+
+	# Share of the screen covered by the bounding box of the largest burst.
+	func burst_area_ratio(vp: Vector2) -> float:
+		var box: Vector2 = unit_box * burst_scale(vp, BURST_MAX_POWER)
 		return box.x * box.y / maxf(1.0, vp.x * vp.y)
 
 	# Deterministic (seeded) so headless and phone bake the identical fracture.
@@ -1186,15 +1193,18 @@ void fragment() {
 # =============================================================================
 const WATER_SHADER: String = """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
 
 uniform float wave_height : hint_range(0.0, 0.65) = 0.12;
 uniform vec3 player_pos = vec3(0.0);
 uniform vec3 boss_pos = vec3(9999.0);
 uniform float ripple_str : hint_range(0.0, 2.0) = 1.0;
-uniform vec4 trough_col : source_color = vec4(0.03, 0.04, 0.07, 1.0);
-uniform vec4 mid_col : source_color = vec4(0.08, 0.13, 0.19, 1.0);
-uniform vec4 crest_col : source_color = vec4(0.58, 0.66, 0.72, 1.0);
+uniform vec4 trough_col : source_color = vec4(0.22, 0.26, 0.40, 1.0);
+uniform vec4 mid_col : source_color = vec4(0.42, 0.50, 0.66, 1.0);
+uniform vec4 crest_col : source_color = vec4(0.84, 0.90, 0.96, 1.0);
+// Shallow water: an almost clear tint with thin drawn bands over it.
+uniform float clear_alpha : hint_range(0.0, 1.0) = 0.14;
+uniform float band_alpha : hint_range(0.0, 1.0) = 0.55;
 // F1.5: crests are thin drawn lines, never filled bands.
 const float CREST_WIDTH = 0.035;
 
@@ -1229,12 +1239,15 @@ void fragment() {
 	        + sin(p.y * 0.24 + sin(p.x * 0.17) * 1.3 - TIME * 0.95) * 0.38;
 	float t = clamp(h * 0.5 + 0.5, 0.0, 1.0);
 	vec3 col = trough_col.rgb;
-	if (t >= 0.54) { col = mid_col.rgb; }
+	float ink = clear_alpha;
+	if (abs(t - 0.54) < min(CREST_WIDTH * 0.7, fwidth(t) * 1.2)) { col = mid_col.rgb; ink = band_alpha; }
 	float dash = step(0.35, sin((p.x - p.y) * 0.9 + TIME * 0.4));
-	if (abs(t - 0.82) < min(CREST_WIDTH, fwidth(t) * 1.5)) { col = mix(col, crest_col.rgb, 0.3 * dash); }
+	if (abs(t - 0.82) < min(CREST_WIDTH, fwidth(t) * 1.5)) { col = mix(col, crest_col.rgb, dash); ink = mix(ink, band_alpha, dash); }
 	col += crest_col.rgb * contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) * 0.22 * ripple_str;
 	col += crest_col.rgb * contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8) * 0.16 * ripple_str;
+	float rings = contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) + contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8);
 	ALBEDO = col;
+	ALPHA = clamp(ink + rings * ripple_str, 0.0, 0.8);
 }
 """
 # --- V10 Ink Blotch single-draw-call MultiMesh pool ----------------------
@@ -1677,6 +1690,12 @@ func _evict_oldest_burst() -> void:
 func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, scale_mult: float = 1.0) -> void:
 	if not _vfx_enabled("vfx_cel_smoke") or not smoke_enabled or fx_cap <= 0:
 		return
+	# Big puffs would bury the fists, so smoke stays small while punching.
+	var host: Node = get_parent()
+	if host != null and host.get("punch_fx") != null and host.punch_fx.punching():
+		scale_mult *= host.data_store.tuning_get("punch_smoke_size", 0.25)
+		if scale_mult <= 0.01:
+			return
 	_spawn_smoke_slots(pos, count, dir, scale_mult, fx_core_color, fx_edge_color)
 
 # V10: pooled Void Ink Aura wisps drifting off the hero's head/collar during

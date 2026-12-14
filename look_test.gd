@@ -103,6 +103,8 @@ func _check_editor() -> void:
 	editor.current()["sun_azimuth"] = -120.0
 	studio.look_director.apply()
 	studio.look_director.rebake()
+	# The bake lands on the next frame.
+	await _frames(2)
 	var verts_after: PackedVector3Array = studio.arena_batch.batch.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	check(verts_after != verts_before, "changing the sun angle re-bakes the painted shadows")
 	var copy: String = LookLibrary.duplicate_look(editor.current_name(), "gate copy")
@@ -159,6 +161,8 @@ func _check_fight() -> void:
 		await process_frame
 		# Let the guard (which runs last) finish, then measure what would be drawn.
 		if tick % 3 == 2:
+			# Headless never draws, so run the pre-draw pass by hand.
+			guard.apply()
 			for mesh in guard.watched:
 				if is_instance_valid(mesh) and mesh.is_visible_in_tree():
 					shown += 1
