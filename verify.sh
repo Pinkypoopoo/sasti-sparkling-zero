@@ -294,7 +294,7 @@ ok "touch input + dev panel"
 
 # --- GUARDRAIL 6: combat loop (damage, KO, retry, tuning, save/load) ---------
 echo "[6/7] combat loop"
-"$GODOT_BIN" --headless --path . --script res://combat_test.gd > "$TMP_DIR/combat.log" 2>&1
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://combat_test.gd > "$TMP_DIR/combat.log" 2>&1
 COMBAT_RC=$?
 # The dummy renderer (servers/rendering/dummy) logs a null theme/font material when
 # fontconfig is missing in CI. That file only exists in --headless builds, so the
@@ -355,6 +355,16 @@ grep -q "ARENA_TEST_PASS" "$TMP_DIR/arena.log" \
     || fail "arena test did not reach ARENA_TEST_PASS (exit $ARENA_RC): $(grep -m2 'FAIL' "$TMP_DIR/arena.log" | tr '\n' ' ')"
 ok "visible walls hold in 8 directions, nothing moves the player, zones own the camera"
 
+# --- GUARDRAIL 12: anime look kit ---------------------------------------------
+echo "[12] anime look kit"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://look_test.gd > "$TMP_DIR/look.log" 2>&1
+LOOK_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/look.log"
+scan "look" "$TMP_DIR/look.log"
+grep -q "LOOK_TEST_PASS" "$TMP_DIR/look.log" \
+    || fail "look test did not reach LOOK_TEST_PASS (exit $LOOK_RC): $(grep -m2 'FAIL' "$TMP_DIR/look.log" | tr '\n' ' ')"
+ok "valid looks, shared materials, painted shadows, effects under 35% of the screen"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks."
 exit 0

@@ -6,6 +6,7 @@ extends Node
 # gets hidden, freed or recoloured changes the signature and rebuilds the batch.
 
 const ArenaCel := preload("res://arena_cel.gd")
+const ArenaPaint := preload("res://arena_paint.gd")
 const SCENE_PROPS: Array[String] = ["Floor", "AbyssalSpire", "SpireSummitPlatform", "RuinedGreatArchLeft",
 	"RuinedGreatArchRight", "SkySanctumLow", "SkySanctumHigh"]
 
@@ -18,6 +19,17 @@ var rebuild_count: int = 0
 var source_count: int = 0
 var _signature: int = 0
 var _sources: Array[MeshInstance3D] = []
+var to_sun: Vector3 = Vector3(0.45, 0.75, 0.48).normalized()
+var floor_pattern: int = 0
+var shadow_count: int = 0
+
+func set_paint(p_to_sun: Vector3, p_pattern: int) -> void:
+	if p_to_sun.is_equal_approx(to_sun) and p_pattern == floor_pattern:
+		return
+	to_sun = p_to_sun
+	floor_pattern = p_pattern
+	_signature = 0
+	refresh()
 
 func setup(p_player: Node, p_story: Node) -> void:
 	player = p_player
@@ -39,7 +51,7 @@ func refresh() -> void:
 	if batch == null:
 		return
 	_collect()
-	var sig: int = 17
+	var sig: int = hash([to_sun, floor_pattern])
 	for mi in _sources:
 		sig = hash([sig, mi.get_instance_id(), ArenaCel.tint_of(mi)])
 	if sig == _signature:
@@ -47,10 +59,27 @@ func refresh() -> void:
 	_signature = sig
 	for mi in _sources:
 		mi.layers = 0
-	batch.mesh = ArenaCel.merge(_sources)
+	batch.mesh = ArenaCel.merge(_sources, _bake_paint())
 	batch.global_transform = Transform3D.IDENTITY
 	source_count = _sources.size()
 	rebuild_count += 1
+
+func _bake_paint() -> RefCounted:
+	var casters: Array = []
+	var walls: Array = []
+	var floor_tint := Color(0.3, 0.3, 0.3)
+	for mi in _sources:
+		if mi.has_meta("arena_no_ao"):
+			floor_tint = ArenaCel.tint_of(mi)
+		elif is_instance_valid(bounds) and bounds.is_ancestor_of(mi):
+			walls.append(mi)
+		else:
+			casters.append(mi)
+	var paint: RefCounted = ArenaPaint.new()
+	var radius: float = bounds.radius if is_instance_valid(bounds) else 46.0
+	paint.build(casters, walls, to_sun, floor_tint, floor_pattern, radius)
+	shadow_count = paint.shadow_count
+	return paint
 
 func _collect() -> void:
 	_sources.clear()

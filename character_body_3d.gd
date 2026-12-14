@@ -540,6 +540,9 @@ instance uniform vec4 hit_local_dir_amp : instance_index(1);
 instance uniform vec4 hit_rim_params : instance_index(2);
 // Block 0 hit flash: rgb = flat flash colour, a = amount (0 = off). Cel shader only.
 instance uniform vec4 hit_flash : instance_index(3);
+// Character look: rgb + mix weight. Zero (unset) leaves the material's own rim.
+instance uniform vec4 char_rim : instance_index(4) = vec4(0.0);
+global uniform vec4 anime_hatch; // x density, yz direction
 
 void vertex() {
 	v_col = COLOR;
@@ -604,7 +607,7 @@ void fragment() {
 			float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
 			float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
 			float soft = max(npr_band.y, 0.0001);
-			float hatch = step(0.0, sin((FRAGCOORD.x + FRAGCOORD.y) * 0.95));
+			float hatch = step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x));
 			float edge = cel_cut + hatch_width;
 			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
 			color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
@@ -628,7 +631,7 @@ void fragment() {
 		float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 		float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5), fres);
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
-		vec3 rim_tone = mix(anime_rim_color.rgb, rim_src, 0.55);
+		vec3 rim_tone = mix(mix(anime_rim_color.rgb, rim_src, 0.55), pow(char_rim.rgb, vec3(2.2)), char_rim.a);
 		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
 	}
 	if (hit_flash.a > 0.001) {
@@ -640,7 +643,9 @@ void fragment() {
 shader_type spatial;
 render_mode cull_front, unshaded;
 global uniform vec4 npr_outline; // x px, y min px, z max px (at 1080p), w tint
-global uniform vec4 anime_shadow_tint;
+global uniform vec4 anime_outline_color;
+// Character look: rgb ink colour, a = width multiplier. Zero = region default.
+instance uniform vec4 char_outline : instance_index(5) = vec4(0.0);
 uniform float width_mult = 1.0;
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
@@ -667,13 +672,13 @@ void vertex() {
 	float len = length(dir);
 	if (len > 0.0001 && width_mult > 0.0) {
 		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
-		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g;
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0);
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
 	POSITION = clip;
 }
-void fragment() { ALBEDO = anime_shadow_tint.rgb * npr_outline.w; }
+void fragment() { ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0); }
 """
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()

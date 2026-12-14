@@ -6,6 +6,8 @@ const FlameP5PvPScript = preload("res://flame_p5_pvp.gd")
 const ArenaBatch := preload("res://arena_batch.gd")
 const ShaderWarmup := preload("res://shader_warmup.gd")
 const ArenaBounds := preload("res://arena_bounds.gd")
+const LookDirector := preload("res://look_director.gd")
+const LookEditor := preload("res://look_editor.gd")
 const CameraZones := preload("res://camera_zones.gd")
 const CameraZone := preload("res://camera_zone.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
@@ -137,6 +139,8 @@ func _ready() -> void:
 
 var arena_batch: Node = null
 var arena_bounds: Node3D = null
+var look_director: Node = null
+var look_editor: Control = null
 var camera_zones: Node3D = null
 var _zone_label: Label = null
 # Finger holding the FPP/TPP button, and since when.
@@ -1297,44 +1301,12 @@ func _refresh_region_landmarks() -> void:
 	if story_mgr.has_method("ensure_pillar_collisions"):
 		story_mgr.call("ensure_pillar_collisions", story_mgr.get("landmark_root"))
 
-# V8 Task 8/11: Dark Seinen atmosphere. The preset is read once per switch and
-# pushed onto the live Environment + DirectionalLight3D: sky gradient, sun colour
-# and energy, ambient fill, fog colour at a safely clamped density, plus the HUD
-# accent cached for the Tab 7 Seinen labels.
+# The region's look is data; look_director.gd is the one place that applies it.
 func _apply_region_atmosphere() -> void:
-	if story_mgr == null or not story_mgr.has_method("get_region_atmosphere"):
+	if look_director == null:
 		return
-	var raw = story_mgr.call("get_region_atmosphere", region_idx)
-	if typeof(raw) != TYPE_DICTIONARY:
-		return
-	var atmo: Dictionary = raw
-	var env: Environment = world_env.environment if world_env else null
-	if env != null:
-		if env.sky != null:
-			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
-			if sky_mat != null:
-				if atmo.has("sky_top"):
-					sky_mat.sky_top_color = atmo["sky_top"]
-				if atmo.has("sky_horizon"):
-					sky_mat.sky_horizon_color = atmo["sky_horizon"]
-				# Godot 4 names the ground band ground_bottom_color; the preset's
-				# sky_ground is that band, so it still paints the lower hemisphere.
-				if atmo.has("sky_ground"):
-					sky_mat.ground_bottom_color = atmo["sky_ground"]
-		if atmo.has("ambient_color"):
-			env.ambient_light_color = atmo["ambient_color"]
-		env.ambient_light_energy = clampf(float(atmo.get("ambient_energy", env.ambient_light_energy)), 0.25, 0.65)
-		if atmo.has("fog_color"):
-			env.fog_light_color = atmo["fog_color"]
-		env.fog_density = clampf(float(atmo.get("fog_density", env.fog_density)), 0.002, 0.020)
-	if sun_light != null:
-		if atmo.has("sun_color"):
-			sun_light.light_color = atmo["sun_color"]
-		sun_light.light_energy = clampf(float(atmo.get("sun_energy", sun_light.light_energy)), 0.65, 1.55)
-	if atmo.has("hud_accent"):
-		region_hud_accent = atmo["hud_accent"]
-	if player != null and player.light_rig != null:
-		player.light_rig.set_region_look(atmo)
+	look_director.apply_region(region_idx)
+	look_director.rebake()
 
 # V8 Task 6: one forwarder for every path here that can move the tier - the P5
 # blade, the render-scale step, a region quality sync and the player's own
@@ -1835,6 +1807,13 @@ func _deferred_init_spells(cb: Callable) -> void:
 
 func _build_tab_visuals() -> void:
 	var vb := _make_scroll_tab("5. Shaders & AI")
+	if look_director == null:
+		look_director = LookDirector.new()
+		look_director.setup(self, player)
+		add_child(look_director)
+	look_editor = LookEditor.new()
+	look_editor.setup(look_director)
+	vb.add_child(look_editor)
 	_add_row(vb, player, "anim_step_fps", 6.0, 60.0, 1.0)
 	_add_row(vb, player, "cel_cut_threshold", 0.05, 0.95, 0.02)
 	_add_row(vb, player, "hatch_width", 0.0, 0.25, 0.01)

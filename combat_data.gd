@@ -116,6 +116,8 @@ const TUNING_SPEC: Dictionary = {
 	"npr_outline_min_px":    [0.0,   3.0,  0.25,  "Outline Min (px)"],
 	"npr_outline_max_px":    [1.0,   10.0, 0.25,  "Outline Max (px)"],
 	"npr_outline_tint":      [0.0,   0.3,  0.01,  "Outline Colour Tint"],
+	"fx_max_screen":         [0.10,  0.35, 0.01,  "FX: max screen share per effect"],
+	"fx_step_fps":           [6.0,   30.0, 1.0,   "FX: animation steps per second"],
 	# Fight look (fx_rig.gd). fx_ = effects: fake VFX lights, hit flash, blob shadow.
 	"fx_light_strength":     [0.0,   2.0,  0.05,  "VFX Lights: Strength"],
 	"fx_light_radius":       [2.0,   20.0, 0.5,   "VFX Lights: Radius (m)"],
@@ -254,7 +256,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"npr_terminator_enabled": true, "npr_terminator_width": 0.05,
 	"npr_rim_width": 0.22, "npr_rim_strength": 0.9,
 	"npr_outline_px": 2.0, "npr_outline_min_px": 1.0, "npr_outline_max_px": 4.0,
-	"npr_outline_tint": 0.03,
+	"npr_outline_tint": 0.03, "fx_max_screen": 0.3, "fx_step_fps": 12.0,
 	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
 	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,
 	"fx_hit_flash_enabled": true, "fx_hit_flash_strength": 0.85,

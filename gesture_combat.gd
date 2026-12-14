@@ -1000,16 +1000,17 @@ func handle_build_tap(screen_pos: Vector2) -> void:
 
 func _setup_projectile_pool() -> void:
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.45
-	sphere.height = 0.9
+	sphere.radius = 0.3
+	sphere.height = 0.6
+	sphere.radial_segments = 16
+	sphere.rings = 8
 	for i in range(6):
 		var mi := MeshInstance3D.new()
 		mi.mesh = sphere
 		mi.top_level = true
 		mi.visible = false
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(0.95, 0.15, 0.2)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://cel_fx.gdshader")
 		mi.material_override = mat
 		add_child(mi)
 		projectiles.append({"mesh": mi, "mat": mat, "vel": Vector3.ZERO, "timer": 0.0, "dmg": 150.0, "posture": 60.0})
@@ -2075,7 +2076,7 @@ func _spawn_spell_projectile(col: Color, spd: float, dmg: float, post: float) ->
 	for p in projectiles:
 		if p["timer"] <= 0.0:
 			var mi: MeshInstance3D = p["mesh"]
-			var mat: StandardMaterial3D = p["mat"]
+			var mat: ShaderMaterial = p["mat"]
 			mi.global_position = player.global_position + Vector3(0, 1.2 * player.char_height, 0)
 			var aim_dir := -player.camera.global_transform.basis.z
 			if player.is_locked_on and is_instance_valid(player.lock_target):
@@ -2084,7 +2085,9 @@ func _spawn_spell_projectile(col: Color, spd: float, dmg: float, post: float) ->
 			p["timer"] = 2.0
 			p["dmg"] = dmg
 			p["posture"] = post
-			mat.albedo_color = col
+			mat.set_shader_parameter("core_color", col.lerp(Color.WHITE, 0.65))
+			mat.set_shader_parameter("edge_color", col)
+			mi.scale = Vector3.ONE
 			mi.visible = true
 			break
 

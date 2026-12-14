@@ -1401,18 +1401,27 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p) + 0.09 * sin(UV.x * 11.0 + UV.y * 8.0) + 0.05 * sin(UV.y * 17.0);
-	float body = 1.0 - smoothstep(0.72, 0.98, r);
-	if (body <= 0.01) { discard; }
+	// Hard silhouette, redrawn 12 times a second like a painted frame.
+	r += 0.05 * sin(floor(TIME * 12.0) * 2.4 + atan(p.y, p.x) * 6.0);
+	if (r > 0.88) { discard; }
 	// Hard 2-band split, no interpolation between them.
 	float lit = step(0.0, dot(p, normalize(vec2(-0.62, 0.78))) + 0.12);
-	ALBEDO = mix(shadow_col.rgb, lit_col.rgb, lit);
-	ALPHA = body * alpha;
+	ALBEDO = r > 0.74 ? vec3(0.02, 0.01, 0.03) : mix(shadow_col.rgb, lit_col.rgb, lit);
+	ALPHA = step(0.3, alpha);
 }
 """
 
+# The region look's effect palette.
+var fx_core_color: Color = Color(0.949, 0.941, 1.0)
+var fx_edge_color: Color = Color(0.431, 0.353, 0.902)
+
+func set_fx_palette(core: Color, edge: Color) -> void:
+	fx_core_color = core
+	fx_edge_color = edge
+
 func _setup_cel_smoke_pool() -> void:
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.6, 1.6)
+	quad.size = Vector2(1.1, 1.1)
 	for i in range(CEL_SMOKE_POOL_SIZE):
 		var mi := MeshInstance3D.new()
 		mi.mesh = quad
@@ -1668,7 +1677,7 @@ func _evict_oldest_burst() -> void:
 func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, scale_mult: float = 1.0) -> void:
 	if not _vfx_enabled("vfx_cel_smoke") or not smoke_enabled or fx_cap <= 0:
 		return
-	_spawn_smoke_slots(pos, count, dir, scale_mult, Color(0.949, 0.941, 1.0), Color(0.431, 0.353, 0.902))
+	_spawn_smoke_slots(pos, count, dir, scale_mult, fx_core_color, fx_edge_color)
 
 # V10: pooled Void Ink Aura wisps drifting off the hero's head/collar during
 # combat and Eclipse Awakening. Reuses the SAME cel-smoke pool (so there is no
@@ -1730,7 +1739,7 @@ func _update_cel_smoke(delta: float) -> void:
 		v.x = lerpf(v.x, 0.0, 2.4 * delta)
 		v.z = lerpf(v.z, 0.0, 2.4 * delta)
 		p["vel"] = v
-		mi.scale += Vector3.ONE * (delta * 1.5)
+		mi.scale += Vector3.ONE * (delta * 0.8)
 		var k: float = float(p["timer"]) / maxf(0.01, float(p["life"]))
 		(p["mat"] as ShaderMaterial).set_shader_parameter("alpha", clampf(k, 0.0, 1.0) * 0.95)
 		if float(p["timer"]) <= 0.0:

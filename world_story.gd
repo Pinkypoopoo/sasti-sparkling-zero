@@ -111,6 +111,7 @@ const RANK_VALUE: Dictionary = {"S": 4, "A": 3, "B": 2, "C": 1}
 # REGION_NAMES, so a story node's authored region resolves to the same arena.
 const REGION_ORDER: Array[String] = ["INK_CATHEDRAL", "BLAME_MEGASTRUC", "GOTHIC_ECLIPSE"]
 const REGION_LABELS: Array[String] = ["Ink Cathedral", "Blame! Megastructure", "Gothic Eclipse"]
+const LookLibrary := preload("res://look_library.gd")
 const ArenaBounds := preload("res://arena_bounds.gd")
 const ARENA_DUEL_RING_RADIUS: float = 12.5
 const LANDMARK_INNER_RADIUS: float = 14.0
@@ -1186,90 +1187,16 @@ func _reachable_node_ids(start_node_id: String) -> Dictionary:
 	return reached
 
 # --- V8 Task 11: Dark Seinen arena atmosphere presets -----------------------
-# Single source of truth for each arena's sky, sun, ambient, fog and HUD accent.
-# Plain authored values only, so travel_to_region() can copy them onto its
-# Environment without a shader, a material or any per-frame allocation. Values
-# are already inside the documented clamps; get_region_atmosphere() re-clamps so
-# a hand edit can never push the renderer out of its tuned band.
-const REGION_ATMOSPHERE: Array = [
-	{
-		"sky_top": Color(0.025, 0.022, 0.045),
-		"sky_horizon": Color(0.27, 0.22, 0.27),
-		"sky_ground": Color(0.10, 0.095, 0.09),
-		"sun_color": Color(1.0, 0.89, 0.70),
-		"light_shadow_tint": Color(0.50, 0.48, 0.72),
-		"light_rim_color": Color(0.95, 0.82, 0.55),
-		"npr_terminator_color": Color(1.0, 0.45, 0.30),
-		"sun_energy": 1.02,
-		"ambient_color": Color(0.60, 0.55, 0.47),
-		"ambient_energy": 0.40,
-		"fog_color": Color(0.31, 0.27, 0.30),
-		"fog_density": 0.0085,
-		"hud_accent": Color(0.88, 0.77, 0.50),
-	},
-	{
-		"sky_top": Color(0.09, 0.12, 0.14),
-		"sky_horizon": Color(0.42, 0.50, 0.54),
-		"sky_ground": Color(0.08, 0.10, 0.11),
-		"sun_color": Color(0.93, 0.94, 0.80),
-		"light_shadow_tint": Color(0.44, 0.56, 0.68),
-		"light_rim_color": Color(1.0, 0.66, 0.24),
-		"npr_terminator_color": Color(0.95, 0.58, 0.28),
-		"sun_energy": 0.86,
-		"ambient_color": Color(0.44, 0.52, 0.56),
-		"ambient_energy": 0.34,
-		"fog_color": Color(0.48, 0.55, 0.58),
-		"fog_density": 0.0140,
-		"hud_accent": Color(0.72, 0.82, 0.84),
-	},
-	{
-		"sky_top": Color(0.03, 0.025, 0.045),
-		"sky_horizon": Color(0.30, 0.11, 0.14),
-		"sky_ground": Color(0.05, 0.045, 0.06),
-		"sun_color": Color(1.0, 0.55, 0.42),
-		"light_shadow_tint": Color(0.48, 0.38, 0.70),
-		"light_rim_color": Color(1.0, 0.30, 0.30),
-		"npr_terminator_color": Color(1.0, 0.28, 0.36),
-		"sun_energy": 0.78,
-		"ambient_color": Color(0.36, 0.30, 0.38),
-		"ambient_energy": 0.30,
-		"fog_color": Color(0.22, 0.15, 0.19),
-		"fog_density": 0.0175,
-		"hud_accent": Color(0.86, 0.26, 0.30),
-	},
-]
-
-# Out-of-range requests fall back to region 0 (the Ink Cathedral hub) instead of
-# silently landing on the last preset.
+# Sky, sun, ambient, fog and HUD accent come from the region's look file
+# (data/looks/<name>.json, edited in Tab 5), so nothing about them lives in code.
 func get_region_atmosphere(region_idx: int) -> Dictionary:
 	var idx := region_idx
-	if idx < 0 or idx >= REGION_ATMOSPHERE.size():
+	if idx < 0 or idx >= REGION_ORDER.size():
 		idx = 0
-	var preset: Dictionary = REGION_ATMOSPHERE[idx]
-	var sky_top: Color = preset["sky_top"]
-	var sky_horizon: Color = preset["sky_horizon"]
-	var sky_ground: Color = preset["sky_ground"]
-	var sun_color: Color = preset["sun_color"]
-	var ambient_color: Color = preset["ambient_color"]
-	var fog_color: Color = preset["fog_color"]
-	var hud_accent: Color = preset["hud_accent"]
-	return {
-		"region_idx": idx,
-		"region_name": REGION_ORDER[idx],
-		"sky_top": sky_top,
-		"sky_horizon": sky_horizon,
-		"sky_ground": sky_ground,
-		"sun_color": sun_color,
-		"light_shadow_tint": preset["light_shadow_tint"],
-		"light_rim_color": preset["light_rim_color"],
-		"npr_terminator_color": preset["npr_terminator_color"],
-		"sun_energy": clampf(float(preset["sun_energy"]), 0.65, 1.55),
-		"ambient_color": ambient_color,
-		"ambient_energy": clampf(float(preset["ambient_energy"]), 0.25, 0.65),
-		"fog_color": fog_color,
-		"fog_density": clampf(float(preset["fog_density"]), 0.002, 0.020),
-		"hud_accent": hud_accent,
-	}
+	var out: Dictionary = LookLibrary.atmosphere(LookLibrary.region_look(idx))
+	out["region_idx"] = idx
+	out["region_name"] = REGION_ORDER[idx]
+	return out
 
 # The authored apex climax of one arena, as a full campaign brief. Out-of-range
 # regions return {} instead of guessing at a neighbour's boss.

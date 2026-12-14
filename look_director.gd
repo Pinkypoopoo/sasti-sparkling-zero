@@ -1,0 +1,166 @@
+extends Node
+
+# Applies the assigned looks to the live scene: environment, sky, sun, global
+# shader values, lighting tunables, the arena batch and each fighter. Looks are
+# data, so this is the only place that knows what a key drives.
+
+const LookLibrary := preload("res://look_library.gd")
+const SKY_SHADER := preload("res://look_sky.gdshader")
+const LookFx := preload("res://look_fx.gd")
+const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_horizon",
+	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
+const PHASE_BLEND_S: float = 1.4
+const CHARACTER_REFRESH_S: float = 0.5
+
+var studio: Node = null
+var player: Node = null
+var region: int = 0
+var phase_blend: float = 0.0
+var sky_material: ShaderMaterial = null
+var fx_guard: Node = null
+var _applied: Dictionary = {}
+var _fighter_timer: float = 0.0
+
+func setup(p_studio: Node, p_player: Node) -> void:
+	studio = p_studio
+	player = p_player
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if DisplayServer.get_name() == "headless":
+		LookLibrary.use_scratch_dir()
+	fx_guard = LookFx.new()
+	fx_guard.setup(player)
+	add_child(fx_guard)
+
+func look() -> Dictionary:
+	return LookLibrary.region_look(region)
+
+func apply_region(idx: int) -> void:
+	region = clampi(idx, 0, 2)
+	phase_blend = 0.0
+	apply()
+
+# Full push of the region look. Cheap enough to run on every editor drag.
+func apply() -> void:
+	var data: Dictionary = _blended()
+	_write_shared(data)
+	var atmo: Dictionary = LookLibrary.atmosphere(data)
+	var env: Environment = studio.world_env.environment if studio.world_env else null
+	if env != null:
+		if env.sky != null:
+			if sky_material == null or env.sky.sky_material != sky_material:
+				sky_material = ShaderMaterial.new()
+				sky_material.shader = SKY_SHADER
+				env.sky.sky_material = sky_material
+			for key in ["sky_top", "sky_horizon", "sky_ground"]:
+				sky_material.set_shader_parameter(key, atmo[key])
+			sky_material.set_shader_parameter("cloud_color", LookLibrary.color(data, "cloud_color"))
+			sky_material.set_shader_parameter("cloud_amount", LookLibrary.num(data, "cloud_amount", 0.5))
+			sky_material.set_shader_parameter("sun_color", atmo["sun_color"])
+			sky_material.set_shader_parameter("sun_dir", LookLibrary.sun_vector(data))
+		env.ambient_light_color = atmo["ambient_color"]
+		env.ambient_light_energy = atmo["ambient_energy"]
+		env.fog_light_color = atmo["fog_color"]
+		env.fog_density = atmo["fog_density"]
+		env.fog_height = LookLibrary.num(data, "fog_height", 0.0)
+		env.fog_height_density = LookLibrary.num(data, "fog_height_density", 0.0)
+		env.fog_sky_affect = 0.2
+	var sun: DirectionalLight3D = studio.sun_light
+	if sun != null:
+		var to_sun: Vector3 = LookLibrary.sun_vector(data)
+		sun.global_basis = Basis.looking_at(-to_sun, Vector3.UP)
+		sun.light_color = atmo["sun_color"]
+		sun.light_energy = atmo["sun_energy"]
+	studio.region_hud_accent = atmo["hud_accent"]
+	var angle: float = deg_to_rad(LookLibrary.num(data, "hatch_angle", 45.0))
+	RenderingServer.global_shader_parameter_set(&"anime_hatch", Vector4(LookLibrary.num(data, "hatch_density", 1.0), cos(angle), sin(angle), 0.0))
+	RenderingServer.global_shader_parameter_set(&"anime_outline_color", LookLibrary.color(data, "outline_color", Color.BLACK))
+	RenderingServer.global_shader_parameter_set(&"arena_style", Vector4(LookLibrary.num(data, "wall_gradient"),
+		LookLibrary.num(data, "edge_ink"), LookLibrary.num(data, "edge_rim"), LookLibrary.num(data, "edge_rim_gain")))
+	if player.light_rig != null:
+		player.light_rig.set_region_look(atmo)
+	if player.dash_vfx != null:
+		player.dash_vfx.set_fx_palette(LookLibrary.color(data, "fx_core"), LookLibrary.color(data, "fx_edge"))
+	apply_characters()
+
+# Painted shadows and floor patterns are baked, so they follow on demand.
+func rebake() -> void:
+	if studio.arena_batch != null:
+		studio.arena_batch.set_paint(LookLibrary.sun_vector(look()), int(LookLibrary.num(look(), "floor_pattern")))
+
+func apply_characters() -> void:
+	_paint_fighter(player.custom_model_root, LookLibrary.load_look(LookLibrary.assigned("hero")))
+	var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
+	_paint_fighter(model, LookLibrary.load_look(LookLibrary.assigned("rival")))
+
+func _paint_fighter(root: Node, data: Dictionary) -> void:
+	if root == null:
+		return
+	var rim: Color = LookLibrary.color(data, "char_rim_color")
+	rim.a = LookLibrary.num(data, "char_rim_mix")
+	var ink: Color = LookLibrary.color(data, "char_outline_color", Color.BLACK)
+	ink.a = LookLibrary.num(data, "char_outline_mult", 1.0)
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.set_instance_shader_parameter("char_rim", Vector4(rim.r, rim.g, rim.b, rim.a))
+		mi.set_instance_shader_parameter("char_outline", Vector4(ink.r, ink.g, ink.b, ink.a))
+
+func _blended() -> Dictionary:
+	var data: Dictionary = look()
+	if phase_blend <= 0.0:
+		return data
+	var out: Dictionary = data.duplicate()
+	for key in PHASE_KEYS:
+		if data.has(PHASE_KEYS[key]):
+			out[key] = "#" + LookLibrary.color(data, key).lerp(LookLibrary.color(data, PHASE_KEYS[key]), phase_blend).to_html(false)
+	return out
+
+# The look owns the shared lighting values; remember what was written so a later
+# difference can only mean a Tab 8 edit.
+func _write_shared(data: Dictionary) -> void:
+	for key in LookLibrary.SHARED_KEYS:
+		if data.has(key):
+			player.data_store.tuning[key] = float(data[key])
+			_applied[key] = float(data[key])
+
+func pull_tuning() -> void:
+	var changed: Dictionary = {}
+	for key in _applied:
+		var now: float = player.data_store.tuning_get(key, _applied[key])
+		if not is_equal_approx(now, _applied[key]):
+			_applied[key] = now
+			look()[key] = now
+			changed[key] = now
+	if not changed.is_empty():
+		LookLibrary.save_keys(LookLibrary.assigned("region_%d" % region), changed)
+
+func _process(delta: float) -> void:
+	if player == null or player.data_store == null or _applied.is_empty():
+		return
+	pull_tuning()
+	var combat: Node = studio.combat
+	var target: float = 1.0 if combat != null and int(combat.get("boss_phase")) >= 2 else 0.0
+	if not is_equal_approx(phase_blend, target):
+		phase_blend = move_toward(phase_blend, target, delta / PHASE_BLEND_S)
+		apply()
+	_fighter_timer -= delta
+	if _fighter_timer <= 0.0:
+		_fighter_timer = CHARACTER_REFRESH_S
+		apply_characters()
+		watch_effects()
+
+# Every solid effect shape that could fill the frame goes under the coverage cap.
+func watch_effects() -> void:
+	if studio.combat != null:
+		for p in studio.combat.projectiles:
+			fx_guard.watch(p["mesh"])
+	if player.dash_vfx != null:
+		for p in player.dash_vfx.cel_smoke_pool:
+			fx_guard.watch(p["mi"])
+	if studio.fp_mod != null:
+		for mesh in studio.fp_mod.fx_meshes():
+			fx_guard.watch(mesh)
+	var fps: float = player.data_store.tuning_get("fx_step_fps", 12.0)
+	for mesh in fx_guard.watched:
+		var mat := mesh.material_override as ShaderMaterial
+		if mat != null:
+			mat.set_shader_parameter("step_fps", fps)

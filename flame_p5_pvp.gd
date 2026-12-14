@@ -459,6 +459,17 @@ func _detect_local_ip() -> void:
 		default_room_code = "SZ" + parts[3]
 		active_room_code = default_room_code
 
+func _cel_fx(core: Color, edge: Color, hollow: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://cel_fx.gdshader")
+	mat.set_shader_parameter("core_color", core)
+	mat.set_shader_parameter("edge_color", edge)
+	mat.set_shader_parameter("hollow", hollow)
+	return mat
+
+func fx_meshes() -> Array[MeshInstance3D]:
+	return [dome_outer, dome_inner, flame_aura_mesh]
+
 func _build_flame_and_explosion_nodes() -> void:
 	if not player_ref: return
 	var vis: Node3D = player_ref.get("visual_root") as Node3D
@@ -503,15 +514,8 @@ void fragment() {
 		vis.add_child(em)
 		flame_embers.append(em)
 
-	var mat_outer: StandardMaterial3D = StandardMaterial3D.new()
-	mat_outer.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
-	mat_outer.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat_outer.albedo_color = Color(1.0, 0.32, 0.02, 0.88)
-
-	var mat_inner: StandardMaterial3D = StandardMaterial3D.new()
-	mat_inner.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
-	mat_inner.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat_inner.albedo_color = Color(1.0, 0.92, 0.45, 0.95)
+	var mat_outer := _cel_fx(Color(1.0, 0.75, 0.3), Color(1.0, 0.32, 0.02), 1.0)
+	var mat_inner := _cel_fx(Color(1.0, 0.96, 0.75), Color(1.0, 0.75, 0.2), 1.0)
 
 	dome_outer = MeshInstance3D.new()
 	var s1: SphereMesh = SphereMesh.new(); s1.radius = 1.0; s1.height = 1.0; s1.is_hemisphere = true

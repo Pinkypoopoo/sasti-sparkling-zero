@@ -184,6 +184,10 @@ func _check_zones() -> void:
 		farthest = maxf(farthest, player.global_position.distance_to(zone.position))
 	check(held, "10 s of lock-on, attack and dash spam never leaves first person (at most %.1f m from the zone centre)" % farthest)
 	zone.extent = Vector3.ONE * 8.0
+	# The spam leaves the hero wherever the last dash ended; stand in the zone again.
+	player.global_position = zone.position
+	player.velocity = Vector3.ZERO
+	await _frames(0.5)
 	check(not player.camera.get_cull_mask_value(2), "first person culls the head and mask")
 	check(not player.camera.get_cull_mask_value(3), "the torso is out of the lens by default")
 	player.data_store.tuning["fpp_show_torso"] = true

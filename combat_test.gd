@@ -1937,16 +1937,16 @@ func _run() -> void:
 		if not is_equal_approx(t35_env.fog_density, float(atmo["fog_density"])):
 			t35_atmo_ok = false
 		if t35_env.sky != null:
-			var sky_mat := t35_env.sky.sky_material as ProceduralSkyMaterial
+			var sky_mat := t35_env.sky.sky_material as ShaderMaterial
 			if sky_mat != null:
 				t35_sky_count += 1
 				var want_top: Color = atmo["sky_top"]
-				if not sky_mat.sky_top_color.is_equal_approx(want_top):
+				if not (sky_mat.get_shader_parameter("sky_top") as Color).is_equal_approx(want_top):
 					t35_atmo_ok = false
 		t35_accents.append(studio.region_hud_accent)
 	check(t35_landmarks_ok, "travel 0 -> 1 -> 2 -> 0 rebuilds exactly one landmark root with meshes per region")
 	check(t35_atmo_ok, "every region switch applies sky / sun / fog from get_region_atmosphere()")
-	check(t35_sky_count >= 3, "the arena's ProceduralSkyMaterial receives the region gradient")
+	check(t35_sky_count >= 3, "the arena's sky shader receives the region gradient")
 	check(t35_accents.size() == 4 and t35_accents[0].is_equal_approx(t35_accents[3]) and not t35_accents[0].is_equal_approx(t35_accents[1]), "the cached Seinen HUD accent follows the region and returns on the loop back")
 
 	# 35c. V8 Tasks 7 & 9: Tab 7 telemetry, apex target, choice badges, taunt.
