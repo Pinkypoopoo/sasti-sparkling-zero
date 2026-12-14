@@ -56,7 +56,7 @@ func _main() -> void:
 	for region in range(3):
 		studio.travel_to_region(region)
 		await ticks(5)
-		await _check_walls(region)
+		_check_walls(region)
 		await _check_walk(region)
 	await _check_rival_leash()
 	await _check_zones()

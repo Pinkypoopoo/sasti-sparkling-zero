@@ -176,4 +176,7 @@ func _check_fight() -> void:
 	shot.scale = Vector3.ONE * 3.0
 	shot.visible = true
 	await _frames(20)
+	# Nothing is drawn headless, so the per-draw hook is called by hand here.
+	check(RenderingServer.frame_pre_draw.is_connected(guard.apply), "the coverage guard runs before every drawn frame")
+	guard.apply()
 	check(LookFx.coverage(cam, shot) <= COVER_LIMIT, "an oversized shot at the lens is shrunk (%.0f%%)" % (LookFx.coverage(cam, shot) * 100.0))

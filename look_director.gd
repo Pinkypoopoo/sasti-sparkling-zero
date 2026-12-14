@@ -11,6 +11,10 @@ const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_
 	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
 const PHASE_BLEND_S: float = 1.4
 const CHARACTER_REFRESH_S: float = 0.5
+# Fighters are re-painted on a change; this often regardless, in case a slot or
+# weapon swap added a mesh.
+const CHARACTER_FORCE_S: float = 3.0
+const PHASE_STEPS: float = 4.0
 
 var studio: Node = null
 var player: Node = null
@@ -20,7 +24,9 @@ var sky_material: ShaderMaterial = null
 var fx_guard: Node = null
 var _applied: Dictionary = {}
 var _fighter_timer: float = 0.0
-var _was_fpp: bool = false
+var ab_off: String = "" # benchmark A/B only: "clouds", "hatch" or "near_cut"
+var _fighter_state: Array = []
+var _force_left: float = 0.0
 
 func setup(p_studio: Node, p_player: Node) -> void:
 	studio = p_studio
@@ -53,11 +59,11 @@ func apply() -> void:
 				sky_material.shader = SKY_SHADER
 				env.sky.sky_material = sky_material
 			for key in ["sky_top", "sky_horizon", "sky_ground"]:
-				sky_material.set_shader_parameter(key, atmo[key])
-			sky_material.set_shader_parameter("cloud_color", LookLibrary.color(data, "cloud_color"))
-			sky_material.set_shader_parameter("cloud_amount", LookLibrary.num(data, "cloud_amount", 0.5))
-			sky_material.set_shader_parameter("sun_color", atmo["sun_color"])
-			sky_material.set_shader_parameter("sun_dir", LookLibrary.sun_vector(data))
+				_sky(key, atmo[key])
+			_sky("cloud_color", LookLibrary.color(data, "cloud_color"))
+			_sky("cloud_amount", 0.0 if ab_off == "clouds" else LookLibrary.num(data, "cloud_amount", 0.5))
+			_sky("sun_color", atmo["sun_color"])
+			_sky("sun_dir", LookLibrary.sun_vector(data))
 		env.ambient_light_color = atmo["ambient_color"]
 		env.ambient_light_energy = atmo["ambient_energy"]
 		env.fog_light_color = atmo["fog_color"]
@@ -73,7 +79,8 @@ func apply() -> void:
 		sun.light_energy = atmo["sun_energy"]
 	studio.region_hud_accent = atmo["hud_accent"]
 	var angle: float = deg_to_rad(LookLibrary.num(data, "hatch_angle", 45.0))
-	RenderingServer.global_shader_parameter_set(&"anime_hatch", Vector4(LookLibrary.num(data, "hatch_density", 1.0), cos(angle), sin(angle), 0.0))
+	var hatch: float = 0.0 if ab_off == "hatch" else LookLibrary.num(data, "hatch_density", 1.0)
+	RenderingServer.global_shader_parameter_set(&"anime_hatch", Vector4(hatch, cos(angle), sin(angle), 0.0))
 	RenderingServer.global_shader_parameter_set(&"anime_outline_color", LookLibrary.color(data, "outline_color", Color.BLACK))
 	RenderingServer.global_shader_parameter_set(&"arena_style", Vector4(LookLibrary.num(data, "wall_gradient"),
 		LookLibrary.num(data, "edge_ink"), LookLibrary.num(data, "edge_rim"), LookLibrary.num(data, "edge_rim_gain")))
@@ -84,6 +91,11 @@ func apply() -> void:
 			player.dash_vfx.comic_layer.max_share = player.data_store.tuning_get("fx_max_screen", 0.3)
 		player.dash_vfx.set_fx_palette(LookLibrary.color(data, "fx_core"), LookLibrary.color(data, "fx_edge"))
 	apply_characters()
+
+# Any change to a sky value redraws its radiance map, so only real changes go in.
+func _sky(param: String, value: Variant) -> void:
+	if sky_material.get_shader_parameter(param) != value:
+		sky_material.set_shader_parameter(param, value)
 
 # Painted shadows and floor patterns are baked, so they follow on demand.
 func rebake() -> void:
@@ -107,6 +119,8 @@ func _paint_fighter(root: Node, data: Dictionary) -> void:
 	var near_cut: float = 0.0
 	if root == player.custom_model_root and player.fpp_view_active and player.active_model_path == player.HERO_MODEL_PATH:
 		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
+	if root == player.custom_model_root:
+		player.set_near_cut(root, near_cut > 0.0 or ab_off == "near_cut")
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
@@ -118,10 +132,11 @@ func _blended() -> Dictionary:
 	var data: Dictionary = look()
 	if phase_blend <= 0.0:
 		return data
+	var blend: float = _phase_step()
 	var out: Dictionary = data.duplicate()
 	for key in PHASE_KEYS:
 		if data.has(PHASE_KEYS[key]):
-			out[key] = "#" + LookLibrary.color(data, key).lerp(LookLibrary.color(data, PHASE_KEYS[key]), phase_blend).to_html(false)
+			out[key] = "#" + LookLibrary.color(data, key).lerp(LookLibrary.color(data, PHASE_KEYS[key]), blend).to_html(false)
 	return out
 
 # The look owns the shared lighting values; remember what was written so a later
@@ -150,16 +165,29 @@ func _process(delta: float) -> void:
 	var combat: Node = studio.combat
 	var target: float = 1.0 if combat != null and int(combat.get("boss_phase")) >= 2 else 0.0
 	if not is_equal_approx(phase_blend, target):
+		# A few hard steps, so the phase change is not a full re-push every frame.
+		var before: float = _phase_step()
 		phase_blend = move_toward(phase_blend, target, delta / PHASE_BLEND_S)
-		apply()
-	if player.fpp_view_active != _was_fpp:
-		_was_fpp = player.fpp_view_active
-		_fighter_timer = 0.0
+		if not is_equal_approx(before, _phase_step()):
+			apply()
 	_fighter_timer -= delta
-	if _fighter_timer <= 0.0:
+	_force_left -= delta
+	var fpp: bool = player.fpp_view_active
+	if _fighter_timer <= 0.0 or (not _fighter_state.is_empty() and _fighter_state[0] != fpp):
 		_fighter_timer = CHARACTER_REFRESH_S
-		apply_characters()
+		var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
+		var state: Array = [fpp,
+			player.custom_model_root.get_instance_id() if player.custom_model_root != null else 0,
+			model.get_instance_id() if model != null else 0,
+			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5)]
+		if state != _fighter_state or _force_left <= 0.0 or fpp:
+			_fighter_state = state
+			_force_left = CHARACTER_FORCE_S
+			apply_characters()
 		watch_effects()
+
+func _phase_step() -> float:
+	return roundf(phase_blend * PHASE_STEPS) / PHASE_STEPS
 
 # Every solid effect shape that could fill the frame goes under the coverage cap.
 func watch_effects() -> void:

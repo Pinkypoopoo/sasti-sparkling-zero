@@ -44,8 +44,16 @@ How the game gets its drawn look, and how to make more of it without new code.
 4. The model uses the shared ink palette (`data/ink_palette.json`); never add a material per mesh.
 5. **SAVE**, **COPY JSON**, run `bash verify.sh`.
 
+## After changing a look, a layout or the arena code: re-bake
+Arenas are baked on the PC so the phone only loads them:
+
+    godot --headless --path . -s res://tools/bake_arenas.gd
+
+Commit `data/baked/` with the change. `verify.sh` fails while the bakes are stale. A look edited on
+the phone re-paints there once, a few ms per frame, and is kept in `user://`.
+
 ## Known limits
 - Painted shadows fall from props onto the floor and the boundary wall. They do not fall from one prop
   onto another, and each shadow is the prop's outline (convex), so concave shapes read as solid.
-- Water sheets cover the floor paint.
+- Water is painted by the floor shader itself, over the floor paint. Never add a second surface for it.
 - Fighters share the region's key light and shadow tint; their own look sets rim and outline only.

@@ -182,7 +182,7 @@ func _grab() -> Image:
 	var img: Image = get_viewport().get_texture().get_image()
 	img.convert(Image.FORMAT_RGB8)
 	var width: int = int(img.get_height() * float(TILE.x) / float(TILE.y))
-	var crop: Image = img.get_region(Rect2i((img.get_width() - width) / 2, 0, width, img.get_height()))
+	var crop: Image = img.get_region(Rect2i(int((img.get_width() - width) / 2.0), 0, width, img.get_height()))
 	crop.resize(TILE.x, TILE.y)
 	return crop
 

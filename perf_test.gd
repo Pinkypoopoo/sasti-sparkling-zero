@@ -58,6 +58,9 @@ func _main() -> void:
 	_check_tap()
 	await _check_overlay()
 	await _check_benchmark()
+	await _check_ab()
+	await _check_near_cut()
+	await _check_baked()
 	_finish()
 
 func _check_math() -> void:
@@ -113,7 +116,7 @@ func _check_benchmark() -> void:
 	check(not hud.start_benchmark(SECONDS, 0.5), "a second start is refused")
 	var regions_seen: Dictionary = {}
 	var actions: Dictionary = {}
-	var until: int = Time.get_ticks_msec() + 60000
+	var until: int = Time.get_ticks_msec() + 90000
 	while hud.bench_running and Time.get_ticks_msec() < until:
 		regions_seen[studio.region_idx] = true
 		actions[str(hud._bot_label).get_slice(" (", 0)] = true
@@ -126,6 +129,7 @@ func _check_benchmark() -> void:
 	check(rows.size() == 3, "one result row per region")
 	for row in rows:
 		check(int(row["frames"]) > 0 and float(row["avg_fps"]) > 0.0 and float(row["min_fps"]) <= float(row["avg_fps"]), "%s has a sane result" % row["region"])
+		check(float(row["load_ms"]) > 0.0 and float(row["cpu_ms"]) > 0.0 and (row["load_parts"] as Dictionary).has("props"), "%s reports its load (%.0f ms) and script time (%.2f ms)" % [row["region"], row["load_ms"], row["cpu_ms"]])
 	var spikes: Array = hud.bench_results.get("spikes", [])
 	check(spikes.size() == 3 and not str(spikes[0]["doing"]).is_empty(), "three spikes, each saying what was happening")
 	check(FileAccess.file_exists(hud.bench_path), "the run is saved as " + hud.bench_path)
@@ -147,6 +151,76 @@ func _check_benchmark() -> void:
 	await wait(1.0)
 	var orphans_after: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	check(orphans_after <= orphans_before, "no new orphan nodes (%d -> %d)" % [orphans_before, orphans_after])
+
+# Every switch must come back off: the card is worthless if one leaks into the next.
+func _check_ab() -> void:
+	var tuning_before: int = player.data_store.tuning.hash()
+	var scale_before: float = root.scaling_3d_scale
+	check(hud.start_ab(0.3, 0.1), "the A/B run starts")
+	var until: int = Time.get_ticks_msec() + 90000
+	while hud.bench_running and Time.get_ticks_msec() < until:
+		await process_frame
+	var rows: Array = hud.bench_results.get("regions", [])
+	var per_region: int = PerfHud.AB_FEATURES.size() + 2
+	check(hud.bench_results.get("mode", "") == "ab" and rows.size() == per_region * 3 - 2, "one window per feature per region, baselines first and last (%d)" % rows.size())
+	var card: String = "\n".join(hud.card_lines())
+	for feature in PerfHud.AB_FEATURES:
+		check(card.contains(feature[1]), "the card prices: %s" % feature[1])
+	DirAccess.remove_absolute(hud.bench_path)
+	hud.close_card()
+	var mat: ShaderMaterial = preload("res://arena_cel.gd").material(studio.region_idx)
+	check(player.data_store.tuning.hash() == tuning_before and is_equal_approx(root.scaling_3d_scale, scale_before), "tuning and render scale are restored")
+	check(mat.next_pass != null and player.anime_mat.next_pass != null and studio.arena_batch.batch.visible, "outlines and the arena are back")
+	check(studio.look_director.is_processing() and studio.look_director.fx_guard.enabled and player.punch_fx.enabled and studio.look_director.ab_off == "", "look director, guard and punch FX are back")
+
+func _check_near_cut() -> void:
+	var has_discard := func() -> bool:
+		for node in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			for s in range(mi.get_surface_override_material_count()):
+				var mat := mi.get_surface_override_material(s) as ShaderMaterial
+				while mat != null:
+					if mat.shader.code.contains("discard"):
+						return true
+					mat = mat.next_pass as ShaderMaterial
+		return false
+	check(not has_discard.call(), "third person: no fighter material contains discard")
+	player.data_store.tuning["cam_view_lock"] = 2
+	await wait(1.5)
+	check(player.fpp_view_active and has_discard.call(), "first person swaps in the near-cut materials")
+	player.data_store.tuning["cam_view_lock"] = 1
+	await wait(1.5)
+	check(not player.fpp_view_active and not has_discard.call(), "and third person swaps them back out")
+
+func _check_baked() -> void:
+	var arena: Node = studio.arena_batch
+	for region in range(3):
+		studio.travel_to_region(region)
+		await wait(0.2)
+		check(arena.bake_origin in ["file", "memory"] and arena.settled(), "region %d loads its committed bake (%s)" % [region, arena.bake_origin])
+	# Blocks you build are merged apart, so the committed bakes stay valid.
+	var key: int = arena.current_key()
+	var rebuilt: int = arena.rebuild_count
+	player.dash_vfx.spawn_arena_block("GOTHIC_PILLAR", Vector3(6.0, 0.0, 6.0), 0.0, true)
+	await wait(0.2)
+	check(arena.current_key() == key and arena.rebuild_count == rebuilt and arena.user_batch.mesh != null, "a player-built block draws in its own small batch and re-bakes nothing")
+	player.dash_vfx.remove_nearest_block(Vector3(6.0, 0.0, 6.0), 1.5)
+	await wait(0.2)
+	# A look edit is the one thing that may re-bake, in slices.
+	var baked: int = arena.bake_count
+	arena.sliced = true
+	arena.use_files = false
+	arena.set_paint(Vector3(0.3, 0.8, 0.2).normalized(), arena.floor_pattern)
+	await process_frame
+	await process_frame
+	var spread: bool = arena.baking()
+	var frames: int = 0
+	while arena.baking() and frames < 2000:
+		await process_frame
+		frames += 1
+	check(spread and arena.bake_count == baked + 1 and arena.bake_origin == "runtime", "a new sun re-paints over several frames (%d more)" % frames)
+	arena.sliced = false
+	arena.use_files = true
 
 func _finish() -> void:
 	Engine.time_scale = 1.0

@@ -82,14 +82,22 @@ func _check_arena() -> void:
 	await frames(3)
 	var before: int = arena.source_count
 	var rebuilt: int = arena.rebuild_count
+	var walked: int = arena.walk_count
 	await frames(5)
-	check(arena.rebuild_count == rebuilt, "an unchanged arena is never re-merged")
-	(vfx.destructible_pillars[0]["upper"] as Node3D).visible = false
+	check(arena.rebuild_count == rebuilt and arena.walk_count == walked, "an unchanged arena is neither re-read nor re-merged")
+	var baked: int = arena.bake_count
+	var breakable: int = 0
+	for entry in vfx.destructible_pillars:
+		if not (entry["upper"] as Node3D).find_children("*", "MeshInstance3D", true, false).is_empty():
+			breakable += 1
+		(entry["upper"] as Node3D).visible = false
 	await frames(3)
-	check(arena.source_count < before, "a shattered block leaves the batch")
+	var smashed: int = arena.hidden_pieces()
+	check(smashed == breakable and smashed > 0, "smashed blocks are hidden by the shader (%d pieces)" % smashed)
+	check(arena.bake_count == baked and arena.rebuild_count == rebuilt and arena.source_count == before, "smashing every block never re-bakes the arena")
 	vfx.reset_destructibles()
 	await frames(3)
-	check(arena.source_count == before, "a reset block returns to it")
+	check(arena.hidden_pieces() == 0, "a reset shows every block again")
 
 func _check_rings() -> void:
 	var vfx: Node = player.dash_vfx

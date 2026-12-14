@@ -1,5 +1,7 @@
 extends SceneTree
 
+const ArenaCel := preload("res://arena_cel.gd")
+
 # Headless regression test for the V3 combat layer.
 # Drives: damage -> combo + damage numbers, KO -> VICTORY, RETRY -> reset,
 # Sandbox Immortal, lethal damage -> DEFEAT, tuning save/load order,
@@ -228,14 +230,14 @@ func _run() -> void:
 	player.data_store.tuning["water_floor_enabled"] = true
 	player.data_store.tuning["water_wave_height"] = 0.3
 	player.apply_quality_tier()
-	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "water floor switches on from tab 8")
-	check(is_equal_approx(float(player.dash_vfx.water_mat.get_shader_parameter("wave_height")), 0.3), "water wave height reaches the shader")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "water floor switches on from tab 8")
+	check(is_equal_approx(float(ArenaCel.material(2).get_shader_parameter("water_wave")), 0.3), "water wave height reaches the shader")
 	player.dash_vfx.update_vfx(0.016, false, 0, player.visual_root, false, Vector3.ZERO, Vector3(2, 0, 0), Vector3(9, 0, 9))
-	var ripple_p = player.dash_vfx.water_mat.get_shader_parameter("player_pos")
+	var ripple_p = ArenaCel.material(2).get_shader_parameter("water_player")
 	check(typeof(ripple_p) == TYPE_VECTOR3 and (ripple_p as Vector3).is_equal_approx(Vector3(2, 0, 0)), "foot contact ripple origin is fed every physics tick")
 	player.data_store.tuning["water_floor_enabled"] = false
 	player.apply_quality_tier()
-	check(not player.dash_vfx.water_mesh.visible, "water floor switches back off")
+	check(not player.dash_vfx.water_shown(), "water floor switches back off")
 
 	player.eye_shape = 4
 	player.update_eye_shader()
@@ -323,17 +325,17 @@ func _run() -> void:
 	player.data_store.tuning["quality_tier"] = 1
 	player.data_store.tuning["water_floor_enabled"] = true
 	player.apply_quality_tier()
-	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "MID tier renders the water floor when the toggle is on")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "MID tier renders the water floor when the toggle is on")
 	player.dash_vfx._update_water_floor(Vector3(3.0, 0.0, -7.0))
-	var pp = player.dash_vfx.water_mat.get_shader_parameter("player_pos")
+	var pp = ArenaCel.material(2).get_shader_parameter("water_player")
 	check(pp is Vector3 and (pp as Vector3).distance_to(Vector3(3.0, 0.0, -7.0)) < 0.001, "player_pos reaches the water shader")
 	player.dash_vfx.water_boss_pos = Vector3(-4.0, 0.0, 9.0)
 	player.dash_vfx._update_water_floor(Vector3(3.0, 0.0, -7.0))
-	var bp = player.dash_vfx.water_mat.get_shader_parameter("boss_pos")
+	var bp = ArenaCel.material(2).get_shader_parameter("water_boss")
 	check(bp is Vector3 and (bp as Vector3).distance_to(Vector3(-4.0, 0.0, 9.0)) < 0.001, "boss_pos reaches the water shader")
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "V9: LOW tier still renders the water floor while vfx_water_floor is on")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "V9: LOW tier still renders the water floor while vfx_water_floor is on")
 	player.data_store.reset_tuning()
 	player.apply_quality_tier()
 
@@ -554,10 +556,10 @@ func _run() -> void:
 	player.data_store.tuning["auto_quality"] = false
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "V9: GOTHIC_ECLIPSE on LOW still shows the water floor while vfx_water_floor is on")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "V9: GOTHIC_ECLIPSE on LOW still shows the water floor while vfx_water_floor is on")
 	player.data_store.tuning["quality_tier"] = 2
 	player.apply_quality_tier()
-	check(player.dash_vfx.water_enabled and player.dash_vfx.water_mesh.visible, "GOTHIC_ECLIPSE on MID+ floods the sanctum")
+	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "GOTHIC_ECLIPSE on MID+ floods the sanctum")
 	var t7_before: int = player.dash_vfx.destructible_pillars.size()
 	player.dash_vfx.spawn_arena_block("BLAME_MONOLITH", Vector3(-60, 0, 60), 0.0, true)
 	check(player.dash_vfx.destructible_pillars.size() == t7_before + 1, "Tab 6 blocks still place on top of a curated region")
@@ -1407,29 +1409,27 @@ func _run() -> void:
 	combat.reset_duel()
 
 	# --- 31. V8 Task 1A: raised water, Seinen palette, hollow telegraph rings ---
-	var t16_vfx = player.dash_vfx
-	check(float(t16_vfx.water_mesh.position.y) >= 0.10, "the water plane sits above the floor (>= 0.10 m) so it cannot z-fight")
-	var t16_shader: String = str(t16_vfx.WATER_SHADER)
+	var t16_shader: String = ArenaCel.CEL_CODE
 	check(t16_shader.contains("1.0, 2.2)") and t16_shader.contains("0.7, 2.8)"), "the contact rings are tightened to 2.2 m (player) / 2.8 m (boss)")
-	check(t16_shader.contains("step(0.84, band)") and t16_shader.contains("max(h * wave_height, -0.10)"), "crisp ring bands over a clamped trough")
-	check(t16_shader.contains("blend_mix") and t16_shader.contains("clear_alpha : hint_range(0.0, 1.0) = 0.14"), "the water is a shallow sheet with thin bands, so the floor reads through")
+	check(t16_shader.contains("step(0.92, band)") and t16_shader.contains("water_clear : hint_range(0.0, 1.0) = 0.14"), "shallow water: crisp ring bands over a clear tint, so the floor reads through")
+	check(t16_shader.contains("n.y > 0.9 && v_wpos.y < 0.05"), "water is painted by the floor itself: no second full-screen surface")
 
 	# Region 0/1 dry, region 2 floods on MID, region 0 dries again on the way back.
 	player.data_store.tuning["auto_quality"] = false
 	player.data_store.tuning["quality_tier"] = 2
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
-	check(not bool(player.dash_vfx.water_enabled) and not player.dash_vfx.water_mesh.visible, "region 0 boots and travels dry")
+	check(not bool(player.dash_vfx.water_enabled) and not player.dash_vfx.water_shown(), "region 0 boots and travels dry")
 	studio.travel_to_region(1)
 	check(not bool(player.dash_vfx.water_enabled), "region 1 travels dry too")
 	studio.travel_to_region(2)
-	check(bool(player.dash_vfx.water_enabled) and player.dash_vfx.water_mesh.visible, "region 2 floods automatically on the MID tier")
+	check(bool(player.dash_vfx.water_enabled) and player.dash_vfx.water_shown(), "region 2 floods automatically on the MID tier")
 	studio.travel_to_region(0)
-	check(not bool(player.dash_vfx.water_enabled) and not player.dash_vfx.water_mesh.visible, "returning to region 0 dries the sanctum again")
+	check(not bool(player.dash_vfx.water_enabled) and not player.dash_vfx.water_shown(), "returning to region 0 dries the sanctum again")
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
 	studio.travel_to_region(2)
-	check(bool(player.dash_vfx.water_enabled) and player.dash_vfx.water_mesh.visible, "V9: LOW tier now renders the water floor when vfx_water_floor is on")
+	check(bool(player.dash_vfx.water_enabled) and player.dash_vfx.water_shown(), "V9: LOW tier now renders the water floor when vfx_water_floor is on")
 	player.data_store.tuning["vfx_water_floor"] = false
 	player.apply_quality_tier()
 	check(not player.dash_vfx.water_enabled, "... and the vfx_water_floor switch can still dry region 2")

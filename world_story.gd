@@ -132,6 +132,8 @@ var boss_rush_mastery: Dictionary = {}
 # this manager to own the arena, so select_origin() only rebuilds when it should.
 var landmark_root: Node3D = null
 var landmark_region: int = -1
+# Counts landmark rebuilds, for arena_batch.gd.
+var landmark_revision: int = 0
 var landmarks_owned: bool = false
 # Wall radius the next landmark build spreads out to fill.
 var arena_radius: float = ArenaBounds.DEFAULT_RADIUS
@@ -457,6 +459,7 @@ func teardown_region_children() -> int:
 	var freed := 0
 	if landmark_root != null and is_instance_valid(landmark_root):
 		freed += _free_landmark_root(landmark_root)
+		landmark_revision += 1
 		landmark_root = null
 		landmark_region = -1
 	landmarks_owned = false
@@ -479,6 +482,7 @@ func teardown_region_children() -> int:
 # in through build_region_landmarks().
 func build_region_landmarks(region_idx: int) -> Dictionary:
 	clear_region_landmarks()
+	landmark_revision += 1
 	var idx: int = clampi(region_idx, 0, REGION_ORDER.size() - 1)
 	var root := Node3D.new()
 	root.name = LANDMARK_ROOT_NAME

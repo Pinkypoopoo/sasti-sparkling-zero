@@ -6,14 +6,13 @@ extends Node
 var player: Node = null
 var watched: Array[MeshInstance3D] = []
 var shrink_count: int = 0
+var enabled: bool = true # off only for the benchmark's A/B
 # Mesh -> [scale we set, scale it had], so a shrink never sticks to a pooled mesh.
 var _held: Dictionary = {}
 
 func setup(p_player: Node) -> void:
 	player = p_player
-	# After the effects have scaled themselves for this frame.
-	process_priority = 900
-	# Tweens run after every _process, so measure again just before the draw.
+	# Once per frame, just before the draw: effects and their tweens are done.
 	RenderingServer.frame_pre_draw.connect(apply)
 
 func watch(mesh: MeshInstance3D) -> void:
@@ -43,11 +42,8 @@ static func coverage(cam: Camera3D, mesh: MeshInstance3D) -> float:
 	var clipped: Rect2 = rect.intersection(Rect2(Vector2.ZERO, view))
 	return clipped.get_area() / maxf(1.0, view.x * view.y)
 
-func _process(_delta: float) -> void:
-	apply()
-
 func apply() -> void:
-	if not is_inside_tree():
+	if not enabled or not is_inside_tree():
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null or player == null or player.data_store == null:

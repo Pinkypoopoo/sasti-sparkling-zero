@@ -29,6 +29,10 @@ func request() -> void:
 func active() -> bool:
 	return frames_left > 0
 
+# Also true while a pass is still waiting to start.
+func busy() -> bool:
+	return _pending or frames_left > 0
+
 func proxy_count() -> int:
 	return _proxies.size()
 
@@ -49,6 +53,12 @@ func _start() -> void:
 	var at: Vector3 = cam.global_transform * Vector3(0.0, 0.0, -PROXY_DISTANCE)
 	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 		_proxy(node as GeometryInstance3D, at)
+	# The first-person near-cut materials are not on any mesh until the view
+	# changes, which would compile them mid-fight.
+	for extra in player.near_cut_proxies():
+		extra.position = at
+		_proxy(extra, at)
+		extra.free()
 	if _proxies.is_empty():
 		return
 	warmed_total += _proxies.size()

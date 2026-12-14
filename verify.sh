@@ -10,7 +10,8 @@ set -uo pipefail
 REQUIRED_GODOT="4.7"
 GODOT_BIN="${GODOT_BIN:-godot}"
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+# override.cfg is written by the warnings gate and must never outlive the run.
+trap 'rm -rf "$TMP_DIR"; [ -z "${ARMED_OVERRIDE:-}" ] || rm -f override.cfg' EXIT
 
 # Environment noise that is not a project defect.
 BENIGN='Unable to load fontconfig|Blender path is invalid'
@@ -375,6 +376,27 @@ grep -q "PUNCH_TEST_PASS" "$TMP_DIR/punch.log" \
     || fail "punch test did not reach PUNCH_TEST_PASS (exit $PUNCH_RC): $(grep -m2 'FAIL' "$TMP_DIR/punch.log" | tr '\n' ' ')"
 ok "fists, smears, pooled copies, cloak clamp, hero.glb budget"
 
+# --- GUARDRAIL 14: baked arenas ----------------------------------------------
+echo "[14] baked arenas"
+"$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
+BAKE_RC=$?
+scan "bake check" "$TMP_DIR/bake.log"
+grep -q "BAKE_PASS" "$TMP_DIR/bake.log" \
+    || fail "committed arena bakes are stale (exit $BAKE_RC): $(grep -m1 'BAKE_FAIL' "$TMP_DIR/bake.log")"
+ok "data/baked matches the layouts and looks, so phones never bake"
+
+# --- GUARDRAIL 15: GDScript warnings -----------------------------------------
+echo "[15] GDScript warnings"
+[ ! -e override.cfg ] || fail "override.cfg exists: the warnings gate needs to write its own"
+ARMED_OVERRIDE=1
+"$GODOT_BIN" --headless --path . -s res://tools/check_warnings.gd -- --arm > "$TMP_DIR/arm.log" 2>&1
+grep -q "^ARMED" "$TMP_DIR/arm.log" || fail "could not arm the warnings gate"
+"$GODOT_BIN" --headless --path . -s res://tools/check_warnings.gd > "$TMP_DIR/warn.log" 2>&1
+rm -f override.cfg
+grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
+    || { grep -A1 'SCRIPT ERROR' "$TMP_DIR/warn.log" | head -20; fail "a script reload reports GDScript warnings"; }
+ok "no script reports a warning on reload"
+
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, bakes, warnings."
 exit 0

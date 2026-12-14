@@ -553,9 +553,9 @@ func _scenario_moons_tuner_aura() -> void:
 	for moon_name in ["Shukla", "Krishna"]:
 		var moon := studio.story_mgr.moon_pivot.get_node(moon_name) as Node3D
 		var on_screen: Vector2 = player.camera.unproject_position(moon.global_position)
-		var framed: bool = not player.camera.is_position_behind(moon.global_position) and Rect2(Vector2.ZERO, view).has_point(on_screen)
-		check(framed, "%s is framed by the opening view %s" % [moon_name, on_screen])
-		if framed:
+		var on_view: bool = not player.camera.is_position_behind(moon.global_position) and Rect2(Vector2.ZERO, view).has_point(on_screen)
+		check(on_view, "%s is framed by the opening view %s" % [moon_name, on_screen])
+		if on_view:
 			# Read the pixel back: in frame is not the same as unobstructed.
 			var px: Vector2i = Vector2i(on_screen / view * Vector2(img.get_size()))
 			var lum: float = img.get_pixelv(px).get_luminance()

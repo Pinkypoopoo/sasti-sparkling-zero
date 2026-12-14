@@ -15,6 +15,7 @@ const AO_REACH: float = 1.4
 const AO_DARK: float = 0.5
 const MAX_CASTER_SPAN: float = 60.0
 const WALL_SHADOW_RANGE: float = 45.0
+const LINES_PER_UNIT: int = 40
 
 var verts := PackedVector3Array()
 var norms := PackedVector3Array()
@@ -22,34 +23,62 @@ var cols := PackedColorArray()
 var idx := PackedInt32Array()
 var shadow_count: int = 0
 
-# casters: props. walls: boundary pieces that only receive.
-func build(casters: Array, walls: Array, to_sun: Vector3, floor_tint: Color, pattern: int, radius: float) -> void:
-	var light: Vector3 = -to_sun.normalized()
-	for mi in casters:
-		var points: PackedVector3Array = _points(mi)
-		if points.is_empty():
-			continue
-		var box: AABB = mi.global_transform * mi.get_aabb()
-		if box.size.x > MAX_CASTER_SPAN or box.size.z > MAX_CASTER_SPAN or box.end.y < 0.5:
-			continue
-		if box.position.y < 0.6:
-			_ao(points, floor_tint)
-		var flat := PackedVector2Array()
-		for p in points:
-			var lifted: float = maxf(p.y, 0.0)
-			var hit: Vector3 = p + light * (lifted / maxf(0.05, -light.y))
-			flat.append(Vector2(hit.x, hit.z))
-		_floor_poly(Geometry2D.convex_hull(flat), SHADOW_Y, Color(floor_tint.r, floor_tint.g, floor_tint.b, SHADOW_A))
-		shadow_count += 1
-		for wall in walls:
-			_wall_shadow(wall, points, box.get_center(), light)
-	_pattern(pattern, radius, Color(floor_tint.r * 0.45, floor_tint.g * 0.45, floor_tint.b * 0.45, FLAT_A))
+# Which smashable piece each painted vertex belongs to (0 = permanent).
+var ids := PackedInt32Array()
 
-func _points(mi: MeshInstance3D) -> PackedVector3Array:
+# The paint as a list of small steps, so a bake can be spread over frames.
+# records: what arena_batch.gd collected, one per source mesh.
+func units(records: Array, to_sun: Vector3, floor_tint: Color, pattern: int, radius: float) -> Array[Callable]:
+	var light: Vector3 = -to_sun.normalized()
+	var walls: Array = []
+	for rec in records:
+		if rec["wall"]:
+			walls.append(rec)
+	var out: Array[Callable] = []
+	for rec in records:
+		if not rec["wall"] and not rec["no_ao"]:
+			out.append(_caster.bind(rec, walls, light, floor_tint))
+	var lines: Array = _pattern(pattern, radius)
+	var col := Color(floor_tint.r * 0.45, floor_tint.g * 0.45, floor_tint.b * 0.45, FLAT_A)
+	for from in range(0, lines.size(), LINES_PER_UNIT):
+		out.append(_lines.bind(lines.slice(from, from + LINES_PER_UNIT), col))
+	return out
+
+# Every step at once (the bake tool and headless tests).
+func build(records: Array, to_sun: Vector3, floor_tint: Color, pattern: int, radius: float) -> void:
+	for unit in units(records, to_sun, floor_tint, pattern, radius):
+		unit.call()
+
+func _caster(rec: Dictionary, walls: Array, light: Vector3, floor_tint: Color) -> void:
+	var points: PackedVector3Array = _points(rec)
+	if points.is_empty():
+		return
+	var box: AABB = (rec["xf"] as Transform3D) * (rec["mesh"] as Mesh).get_aabb()
+	if box.size.x > MAX_CASTER_SPAN or box.size.z > MAX_CASTER_SPAN or box.end.y < 0.5:
+		return
+	if box.position.y < 0.6:
+		_ao(points, floor_tint)
+	var flat := PackedVector2Array()
+	for p in points:
+		var lifted: float = maxf(p.y, 0.0)
+		var hit: Vector3 = p + light * (lifted / maxf(0.05, -light.y))
+		flat.append(Vector2(hit.x, hit.z))
+	_floor_poly(Geometry2D.convex_hull(flat), SHADOW_Y, Color(floor_tint.r, floor_tint.g, floor_tint.b, SHADOW_A))
+	shadow_count += 1
+	for wall in walls:
+		_wall_shadow(wall, points, box.get_center(), light)
+	_tag(rec["piece"])
+
+func _tag(piece: int) -> void:
+	while ids.size() < verts.size():
+		ids.append(piece)
+
+func _points(rec: Dictionary) -> PackedVector3Array:
 	var out := PackedVector3Array()
-	var xf: Transform3D = mi.global_transform
-	for s in range(mi.mesh.get_surface_count()):
-		for v in (mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+	var xf: Transform3D = rec["xf"]
+	var mesh: Mesh = rec["mesh"]
+	for s in range(mesh.get_surface_count()):
+		for v in (mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
 			out.append(xf * v)
 	return out
 
@@ -98,11 +127,11 @@ func _ao(points: PackedVector3Array, floor_tint: Color) -> void:
 		_tri(a3, ob, oa, Vector3.UP, inner, outer, outer)
 
 # Projects a prop along the light onto the inner face of one wall box.
-func _wall_shadow(wall: MeshInstance3D, points: PackedVector3Array, centre: Vector3, light: Vector3) -> void:
-	var box := wall.mesh as BoxMesh
+func _wall_shadow(wall: Dictionary, points: PackedVector3Array, centre: Vector3, light: Vector3) -> void:
+	var box := wall["mesh"] as BoxMesh
 	if box == null:
 		return
-	var xf: Transform3D = wall.global_transform
+	var xf: Transform3D = wall["xf"]
 	var normal := Vector3(-xf.origin.x, 0.0, -xf.origin.z).normalized()
 	var axis: Vector3 = xf.basis.x.normalized()
 	var half_w: float = box.size.x * 0.5
@@ -127,9 +156,7 @@ func _wall_shadow(wall: MeshInstance3D, points: PackedVector3Array, centre: Vect
 	hull.remove_at(hull.size() - 1)
 	var top: float = xf.origin.y + box.size.y * 0.5
 	var rect := PackedVector2Array([Vector2(-half_w, 0.0), Vector2(half_w, 0.0), Vector2(half_w, top), Vector2(-half_w, top)])
-	var tint: Color = wall.get_meta("arena_tint", Color(0.25, 0.24, 0.23))
-	if wall.material_override is BaseMaterial3D:
-		tint = (wall.material_override as BaseMaterial3D).albedo_color.srgb_to_linear()
+	var tint: Color = wall["tint"]
 	var col := Color(tint.r, tint.g, tint.b, SHADOW_A)
 	for piece in Geometry2D.intersect_polygons(hull, rect):
 		var tris: PackedInt32Array = Geometry2D.triangulate_polygon(piece)
@@ -151,8 +178,17 @@ func _line(a: Vector2, b: Vector2, width: float, col: Color) -> void:
 	_tri(p0, p1, p2, Vector3.UP, col, col, col)
 	_tri(p0, p2, p3, Vector3.UP, col, col, col)
 
-# 0 flagstone tiles, 1 cracks, 2 ring mosaic.
-func _pattern(kind: int, radius: float, col: Color) -> void:
+func _lines(lines: Array, col: Color) -> void:
+	for l in lines:
+		_line(l[0], l[1], l[2], col)
+	_tag(0)
+
+# 0 flagstone tiles, 1 cracks, 2 ring mosaic, below 0 none. Returns [from, to,
+# width] per line.
+func _pattern(kind: int, radius: float) -> Array:
+	var out: Array = []
+	if kind < 0:
+		return out
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + kind
 	if kind == 1:
@@ -162,28 +198,29 @@ func _pattern(kind: int, radius: float, col: Color) -> void:
 			for s in range(5):
 				heading += rng.randf_range(-0.8, 0.8)
 				var next: Vector2 = at + Vector2.from_angle(heading) * rng.randf_range(0.8, 2.2)
-				_line(at, next, 0.14 - 0.022 * s, col)
+				out.append([at, next, 0.14 - 0.022 * s])
 				at = next
-		return
+		return out
 	if kind == 2:
 		var ring: float = 8.0
 		while ring < radius - 2.0:
 			for i in range(72):
-				_line(Vector2.from_angle(TAU * i / 72.0) * ring, Vector2.from_angle(TAU * (i + 1) / 72.0) * ring, 0.16, col)
+				out.append([Vector2.from_angle(TAU * i / 72.0) * ring, Vector2.from_angle(TAU * (i + 1) / 72.0) * ring, 0.16])
 			for i in range(24):
 				var dir := Vector2.from_angle(TAU * (i + (0.5 if int(ring / 9.0) % 2 == 1 else 0.0)) / 24.0)
-				_line(dir * ring, dir * minf(ring + 9.0, radius - 2.0), 0.1, col)
+				out.append([dir * ring, dir * minf(ring + 9.0, radius - 2.0), 0.1])
 			ring += 9.0
-		return
+		return out
 	var cell: float = 6.0
 	var row: int = -int(radius / cell)
 	while row * cell < radius:
 		var z: float = row * cell
 		var half: float = sqrt(maxf(0.0, radius * radius - z * z))
-		_line(Vector2(-half, z), Vector2(half, z), 0.09, col)
+		out.append([Vector2(-half, z), Vector2(half, z), 0.09])
 		var x: float = -half + (cell * 0.5 if row % 2 == 0 else 0.0)
 		while x < half:
 			if rng.randf() < 0.85:
-				_line(Vector2(x, z), Vector2(x, z + cell), 0.09, col)
+				out.append([Vector2(x, z), Vector2(x, z + cell), 0.09])
 			x += cell
 		row += 1
+	return out

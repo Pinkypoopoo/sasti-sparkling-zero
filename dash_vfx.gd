@@ -52,8 +52,6 @@ var dark_stone_mat: StandardMaterial3D = null
 var flora_mat: ShaderMaterial = null
 
 # --- V5 stylized anime water floor + 2-tone cel smoke ----------------------
-var water_mesh: MeshInstance3D = null
-var water_mat: ShaderMaterial = null
 var water_enabled: bool = false
 var water_boss_pos: Vector3 = Vector3(9999.0, 0.0, 9999.0)
 var _water_height_applied: float = -1.0
@@ -632,7 +630,10 @@ const CURATED_REGION_LAYOUTS: Dictionary = {
 # never eat the player's build, and a saved build must never eat the region.
 var curated_region_props: Array[Dictionary] = []
 var curated_region_idx: int = 0
+# Counts every change to the arena's meshes; arena_batch.gd re-reads on a change.
+var arena_revision: int = 0
 const ArenaBounds := preload("res://arena_bounds.gd")
+const ArenaCel := preload("res://arena_cel.gd")
 # Wall radius: curated props spread outward to it and gates stand against it.
 var arena_radius: float = ArenaBounds.DEFAULT_RADIUS
 const GATE_WALL_INSET: float = 4.0
@@ -673,7 +674,7 @@ func _ready() -> void:
 	_setup_slash_arc_pool()
 	_setup_cel_smoke_pool()
 	_setup_screen_slash()
-	_setup_water_floor()
+	ArenaCel.set_water(&"water_on", 0.0)
 	_setup_destructible_arena()
 	_setup_ink_blotch_pool()
 
@@ -1185,71 +1186,6 @@ void fragment() {
 		add_child(c_mi)
 		crater_pool.append(c_mi)
 
-# =============================================================================
-#  STYLIZED ANIME WATER FLOOR  (video_3.mp4 — @ITSJUAN.NDS, 00:00–00:13)
-#  One subdivided plane, one unshaded 3-band cel shader, two uniforms for the
-#  contact ripples. No reflection pass, no screen-space work, zero extra draw
-#  calls for the ripples — on a 732G that is the difference between 45 and 30 fps.
-# =============================================================================
-const WATER_SHADER: String = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
-
-uniform float wave_height : hint_range(0.0, 0.65) = 0.12;
-uniform vec3 player_pos = vec3(0.0);
-uniform vec3 boss_pos = vec3(9999.0);
-uniform float ripple_str : hint_range(0.0, 2.0) = 1.0;
-uniform vec4 trough_col : source_color = vec4(0.22, 0.26, 0.40, 1.0);
-uniform vec4 mid_col : source_color = vec4(0.42, 0.50, 0.66, 1.0);
-uniform vec4 crest_col : source_color = vec4(0.84, 0.90, 0.96, 1.0);
-// Shallow water: an almost clear tint with thin drawn bands over it.
-uniform float clear_alpha : hint_range(0.0, 1.0) = 0.14;
-uniform float band_alpha : hint_range(0.0, 1.0) = 0.55;
-// F1.5: crests are thin drawn lines, never filled bands.
-const float CREST_WIDTH = 0.035;
-
-varying float v_h;
-varying vec3 v_wpos;
-
-float contact_ring(vec2 w, vec2 c, float speed, float reach) {
-	float d = length(w - c);
-	float band = sin(d * 4.6 - TIME * speed * 4.2) * 0.5 + 0.5;
-	// legacy band: step(0.84, band)
-	return step(0.92, band) * smoothstep(reach, 0.0, d) * 0.35;
-}
-
-void vertex() {
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = sin(w.x * 0.32 + TIME * 1.35) * 0.62
-	        + sin(w.z * 0.24 - TIME * 0.95) * 0.38
-	        + sin((w.x + w.z) * 0.11 + TIME * 0.55) * 0.22;
-	// Clamped troughs: an unclamped sine pulled vertices under the floor at the
-	// wave's low points, which is what made the water clip and z-fight.
-	// legacy clamp: max(h * wave_height, -0.10)
-	VERTEX.y += clamp(max(h * wave_height, 0.0), 0.0, 0.05);
-	v_h = h;
-	v_wpos = w;
-}
-
-void fragment() {
-	// Per pixel: banding the interpolated vertex height painted whole 7.5 m
-	// triangles white (the floating flat quads of Gothic Eclipse).
-	vec2 p = v_wpos.xz;
-	float h = sin(p.x * 0.32 + sin(p.y * 0.21) * 1.7 + TIME * 1.35) * 0.62
-	        + sin(p.y * 0.24 + sin(p.x * 0.17) * 1.3 - TIME * 0.95) * 0.38;
-	float t = clamp(h * 0.5 + 0.5, 0.0, 1.0);
-	vec3 col = trough_col.rgb;
-	float ink = clear_alpha;
-	if (abs(t - 0.54) < min(CREST_WIDTH * 0.7, fwidth(t) * 1.2)) { col = mid_col.rgb; ink = band_alpha; }
-	float dash = step(0.35, sin((p.x - p.y) * 0.9 + TIME * 0.4));
-	if (abs(t - 0.82) < min(CREST_WIDTH, fwidth(t) * 1.5)) { col = mix(col, crest_col.rgb, dash); ink = mix(ink, band_alpha, dash); }
-	col += crest_col.rgb * contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) * 0.22 * ripple_str;
-	col += crest_col.rgb * contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8) * 0.16 * ripple_str;
-	float rings = contact_ring(v_wpos.xz, player_pos.xz, 1.0, 2.2) + contact_ring(v_wpos.xz, boss_pos.xz, 0.7, 2.8);
-	ALBEDO = col;
-	ALPHA = clamp(ink + rings * ripple_str, 0.0, 0.8);
-}
-"""
 # --- V10 Ink Blotch single-draw-call MultiMesh pool ----------------------
 func _setup_ink_blotch_pool() -> void:
 	# Jagged flat octagram: 8 outer points, 8 inner points at 0.42 radius,
@@ -1339,54 +1275,39 @@ func _setup_ink_blotch_pool() -> void:
 	_ink_cursor = 0
 	_update_ink_multimesh()
 
-func _setup_water_floor() -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(240.0, 240.0)
-	plane.subdivide_width = 32
-	plane.subdivide_depth = 32
-	water_mesh = MeshInstance3D.new()
-	water_mesh.name = "AnimeWaterFloor"
-	water_mesh.mesh = plane
-	water_mesh.top_level = true
-	water_mesh.position = Vector3(0.0, 0.22, 0.0)
-	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water_mat = ShaderMaterial.new()
-	water_mat.shader = Shader.new()
-	water_mat.shader.code = WATER_SHADER
-	water_mesh.material_override = water_mat
-	water_mesh.visible = false
-	add_child(water_mesh)
+# Region 3's water is drawn by the floor itself (arena_cel.gd): one pass over the
+# pixels, where a see-through plane on top paid for the whole screen twice.
+func water_shown() -> bool:
+	return float(ArenaCel.material(curated_region_idx).get_shader_parameter("water_on")) > 0.5
 
 # Called once per physics tick by the player, so it must be change-driven: a
 # blind set_shader_parameter every tick is a RenderingServer dirty-mark per frame.
 func set_water_enabled(on: bool, wave_height: float = 0.12, ripple_strength: float = 1.0) -> void:
-	if not water_mesh:
-		return
 	var allowed: bool = on and _vfx_enabled("vfx_water_floor")
 	if water_enabled != allowed:
 		water_enabled = allowed
-		water_mesh.visible = allowed
+		ArenaCel.set_water(&"water_on", 1.0 if allowed else 0.0)
 	var h := clampf(wave_height, 0.0, 0.65)
-	if water_mat and not is_equal_approx(h, _water_height_applied):
+	if not is_equal_approx(h, _water_height_applied):
 		_water_height_applied = h
-		water_mat.set_shader_parameter("wave_height", h)
+		ArenaCel.set_water(&"water_wave", h)
 	var r := clampf(ripple_strength, 0.0, 2.0)
-	if water_mat and not is_equal_approx(r, _water_ripple_applied):
+	if not is_equal_approx(r, _water_ripple_applied):
 		_water_ripple_applied = r
-		water_mat.set_shader_parameter("ripple_str", r)
+		ArenaCel.set_water(&"water_ripple", r)
 
 # Change-driven, like set_water_enabled(): a blind set_shader_parameter every tick
 # is a RenderingServer dirty-mark per frame, and these two only move when a
 # fighter actually walks or lands.
 func _update_water_floor(player_pos: Vector3) -> void:
-	if not water_enabled or not water_mat:
+	if not water_enabled:
 		return
 	if player_pos.distance_squared_to(_water_player_applied) > 0.0001:
 		_water_player_applied = player_pos
-		water_mat.set_shader_parameter("player_pos", player_pos)
+		ArenaCel.set_water(&"water_player", player_pos)
 	if water_boss_pos.distance_squared_to(_water_boss_applied) > 0.0001:
 		_water_boss_applied = water_boss_pos
-		water_mat.set_shader_parameter("boss_pos", water_boss_pos)
+		ArenaCel.set_water(&"water_boss", water_boss_pos)
 
 # =============================================================================
 #  2-TONE CEL SMOKE  (video_4.mp4 — @NOBI_2D, 00:03–00:05)
@@ -1769,6 +1690,7 @@ func _update_cel_smoke(delta: float) -> void:
 # the gate) can assert the layout actually landed. Curated entries are flagged
 # and never recorded as user blocks.
 func load_curated_region(region_idx: int) -> int:
+	arena_revision += 1
 	clear_curated_region()
 	curated_region_idx = region_idx
 	for spec in CURATED_REGION_LAYOUTS.get(region_idx, []):
@@ -1787,6 +1709,7 @@ func curated_prop_count() -> int:
 # Detach + free() (not queue_free): a deferred free would leave the outgoing
 # region's StaticBody3D RIDs alive at headless exit, which the gate reads as a leak.
 func clear_curated_region() -> void:
+	arena_revision += 1
 	clear_shortcut_gates()
 	for i in range(destructible_pillars.size() - 1, -1, -1):
 		if not bool(destructible_pillars[i].get("curated", false)):
@@ -1801,6 +1724,7 @@ func clear_curated_region() -> void:
 
 # --- V6 Task 2B: physical shortcut gates -------------------------------------
 func _spawn_shortcut_gates(region_idx: int) -> void:
+	arena_revision += 1
 	for spec in SHORTCUT_GATE_LAYOUTS.get(region_idx, []):
 		var flag := str(spec[1])
 		var root := Node3D.new()
@@ -1861,6 +1785,7 @@ func refresh_shortcut_gate_visuals(unlock_all: bool, flags: Dictionary) -> int:
 # Same detach + free() rule as the curated props: a deferred free would leave the
 # outgoing gate alive at headless exit (and the gate reads that as an RID leak).
 func clear_shortcut_gates() -> void:
+	arena_revision += 1
 	for i in range(shortcut_gates.size() - 1, -1, -1):
 		var root: Node = shortcut_gates[i].get("root", null)
 		if is_instance_valid(root) and not root.is_queued_for_deletion():
@@ -1871,6 +1796,7 @@ func clear_shortcut_gates() -> void:
 
 # --- Minecraft-Style Modular Block & MultiMesh Flora Spawner ---
 func spawn_arena_block(kind: String, pos: Vector3, rot_y_deg: float = 0.0, record_user: bool = true) -> void:
+	arena_revision += 1
 	if record_user and custom_block_nodes.size() >= MAX_USER_BLOCKS:
 		return
 	var snap_pos := Vector3(snappedf(pos.x, 2.0), maxf(0.0, snappedf(pos.y, 2.0)), snappedf(pos.z, 2.0))
@@ -1969,6 +1895,7 @@ func spawn_arena_block(kind: String, pos: Vector3, rot_y_deg: float = 0.0, recor
 		play_sfx("build")
 
 func remove_nearest_block(pos: Vector3, max_r: float = 4.5) -> bool:
+	arena_revision += 1
 	var best_idx := -1
 	var best_d := max_r
 	for i in range(destructible_pillars.size()):
@@ -1995,6 +1922,7 @@ func serialize_user_blocks() -> Array:
 	return out
 
 func load_serialized_blocks(arr: Array) -> void:
+	arena_revision += 1
 	for b in custom_block_nodes:
 		if is_instance_valid(b.get("root", null)):
 			(b["root"] as Node3D).queue_free()

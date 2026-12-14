@@ -291,9 +291,9 @@ func mesh_tris(am: Mesh) -> int:
 		var arrays := am.surface_get_arrays(s_idx)
 		var indices: Variant = arrays[Mesh.ARRAY_INDEX]
 		if indices is PackedInt32Array and not (indices as PackedInt32Array).is_empty():
-			total += (indices as PackedInt32Array).size() / 3
+			total += int((indices as PackedInt32Array).size() / 3.0)
 		else:
-			total += (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+			total += int((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3.0)
 	return total
 
 # Every shipped GLB, including the demo hero the MODELS list does not cover:

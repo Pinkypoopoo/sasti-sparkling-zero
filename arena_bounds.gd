@@ -20,6 +20,7 @@ const GROUP: String = "arena_boundary"
 
 var region: int = -1
 var radius: float = 0.0
+var revision: int = 0
 var pieces: Array[MeshInstance3D] = []
 var body: StaticBody3D = null
 var _unit: BoxMesh = null
@@ -45,6 +46,7 @@ static func keep_inside(p: Vector3, arena_radius: float, margin: float) -> Vecto
 
 func build(region_idx: int, arena_radius: float) -> void:
 	clear()
+	revision += 1
 	region = region_idx
 	radius = arena_radius
 	if _unit == null:

@@ -575,9 +575,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (length(VERTEX) < fpp_near) {
-		discard;
-	}
+//NEAR_CUT
 	vec3 base = albedo.rgb;
 	vec3 rim_src = rim_color.rgb;
 	int kind = 0;
@@ -626,7 +624,7 @@ void fragment() {
 			float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
 			float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
 			float soft = max(npr_band.y, 0.0001);
-			float hatch = step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x));
+			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cel_cut + hatch_width;
 			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
 			color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
@@ -709,15 +707,26 @@ void vertex() {
 	}
 	POSITION = clip;
 }
-void fragment() { if (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; } ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0); }
+void fragment() {
+//NEAR_CUT
+	ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0);
+}
 """
+	# `discard` costs phones their early depth test even when the branch is never
+	# taken, so only the first-person variants contain it.
+	base_code = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()
-	outline_mat.shader.code = outline_code
+	outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "")
 	anime_mat = ShaderMaterial.new()
 	anime_mat.shader = Shader.new()
-	anime_mat.shader.code = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
+	anime_mat.shader.code = base_code.replace("//NEAR_CUT", "")
 	anime_mat.next_pass = outline_mat
+	_cut_shader = Shader.new()
+	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif (length(VERTEX) < fpp_near) { discard; }")
+	_cut_outline_shader = Shader.new()
+	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; }")
+	_cut_mats.clear()
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n" + EYE_GLSL + "void fragment() { ALBEDO = eye_pattern(UV); }\n"
 	eye_mat = ShaderMaterial.new()
 	eye_mat.shader = Shader.new()
@@ -1662,6 +1671,64 @@ const CEL_ALBEDO: Dictionary = {
 	"animefaceskin": Color(0.86, 0.74, 0.68),
 }
 var _cel_mat_cache: Dictionary = {}
+var _cut_shader: Shader = null
+var _cut_outline_shader: Shader = null
+var _cut_mats: Dictionary = {} # ordinary material -> its near-cut copy
+
+# Swaps a fighter between the ordinary materials and the copies that drop pixels
+# closer than fpp_near (an instance uniform).
+func set_near_cut(root: Node, on: bool) -> void:
+	if root == null or anime_mat == null:
+		return
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for s in range(mi.get_surface_override_material_count()):
+			var mat := mi.get_surface_override_material(s) as ShaderMaterial
+			if mat == null:
+				continue
+			if mat.has_meta("cut_of"):
+				if on and _cut_mats.get(mat.get_meta("cut_of")) == mat:
+					continue
+				mat = mat.get_meta("cut_of")
+				mi.set_surface_override_material(s, mat)
+			if on and mat.shader == anime_mat.shader:
+				mi.set_surface_override_material(s, _cut_material(mat))
+
+func _cut_material(mat: ShaderMaterial) -> ShaderMaterial:
+	if not _cut_mats.has(mat):
+		var copy := mat.duplicate() as ShaderMaterial
+		copy.shader = _cut_shader
+		if mat.next_pass is ShaderMaterial:
+			var ink := mat.next_pass.duplicate() as ShaderMaterial
+			ink.shader = _cut_outline_shader
+			copy.next_pass = ink
+		copy.set_meta("cut_of", mat)
+		_cut_mats[mat] = copy
+	return _cut_mats[mat]
+
+# Throwaway copies of your fighter's meshes wearing the near-cut materials, for
+# the shader warm-up to draw.
+func near_cut_proxies() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if custom_model_root == null or anime_mat == null:
+		return out
+	for node in custom_model_root.find_children("*", "MeshInstance3D", true, false):
+		var source := node as MeshInstance3D
+		if source.mesh == null:
+			continue
+		var proxy := MeshInstance3D.new()
+		proxy.mesh = source.mesh
+		for s in range(source.mesh.get_surface_count()):
+			var mat := source.get_surface_override_material(s) as ShaderMaterial
+			if mat != null and mat.shader == anime_mat.shader:
+				proxy.set_surface_override_material(s, _cut_material(mat))
+		out.append(proxy)
+	return out
+
+func set_outlines(on: bool) -> void:
+	if anime_mat:
+		anime_mat.next_pass = outline_mat if on else null
+		_sync_cel_materials()
 
 # Opaque cel with no ink pass: the alpha-hashed veil it replaces shimmered as
 # noise at every angle. No next_pass, so it costs no extra draw call.
@@ -1734,6 +1801,7 @@ func _cel_material_for(mat_name: String) -> ShaderMaterial:
 func _sync_cel_materials() -> void:
 	if not anime_mat:
 		return
+	_cut_mats.clear() # rebuilt from the current values on the next near-cut pass
 	if _veil_mat != null:
 		for p in CEL_SHARED_PARAMS:
 			_veil_mat.set_shader_parameter(p, anime_mat.get_shader_parameter(p))

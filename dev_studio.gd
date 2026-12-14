@@ -135,9 +135,14 @@ func _ready() -> void:
 	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
 	call_deferred("_apply_region", region_idx)
 	# V11: the initial arena boot also picks up the region LUT the same way travel does.
+	# All three are built here: the first visit to a region used to pay for it.
+	for r in range(3):
+		_apply_region_lut(r)
 	_apply_region_lut(region_idx)
 
 var arena_batch: Node = null
+# Milliseconds each part of the last region load took, for the benchmark card.
+var load_parts: Dictionary = {}
 var arena_bounds: Node3D = null
 var look_director: Node = null
 var look_editor: Control = null
@@ -154,12 +159,12 @@ var shader_warmup: Control = null
 var perf_hud: Control = null
 
 # Tab 8 button: close the panel, unpause and let the bot fight.
-func run_benchmark() -> void:
+func run_benchmark(ab: bool = false) -> void:
 	if perf_hud == null:
 		return
 	if dev_panel.visible:
 		_toggle_dev_panel()
-	if not perf_hud.start_benchmark():
+	if not (perf_hud.start_ab() if ab else perf_hud.start_benchmark()):
 		_show_toast("Benchmark unavailable (already running, or in a PvP match)")
 
 func _input(event: InputEvent) -> void:
@@ -558,6 +563,12 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	bench.custom_minimum_size = Vector2(0.0, 56.0)
 	bench.pressed.connect(run_benchmark)
 	vb.add_child(bench)
+	var ab := Button.new()
+	ab.text = "A/B FEATURE COST (about 15 min: each feature off in turn)"
+	ab.focus_mode = Control.FOCUS_NONE
+	ab.custom_minimum_size = Vector2(0.0, 56.0)
+	ab.pressed.connect(run_benchmark.bind(true))
+	vb.add_child(ab)
 
 	# Four collapsible categories, one open at a time, so a phone never faces
 	# eighty rows in one column.
@@ -1135,9 +1146,11 @@ func _apply_region(idx: int) -> void:
 		wall_radius = player.data_store.tuning_get("world_arena_radius_%d" % region_idx, ArenaBounds.DEFAULT_RADIUS)
 	if story_mgr != null:
 		story_mgr.set("arena_radius", wall_radius)
+	var mark: int = Time.get_ticks_usec()
 	if player and player.dash_vfx:
 		player.dash_vfx.arena_radius = wall_radius
 		player.dash_vfx.load_curated_region(region_idx)
+	mark = _lap("props", mark)
 	if arena_bounds != null:
 		arena_bounds.build(region_idx, wall_radius)
 	if camera_zones != null:
@@ -1155,13 +1168,21 @@ func _apply_region(idx: int) -> void:
 		floor_mesh.material_override = fmat
 	# V8 Task 8/11: one switch also rebuilds the arena silhouette and pushes this
 	# region's atmosphere. Both read the preset ONCE, never from _process/_draw.
+	mark = _lap("walls+rival", mark)
 	_refresh_region_landmarks()
+	mark = _lap("landmarks+lut", mark)
 	_apply_region_atmosphere()
+	mark = _lap("sky+look", mark)
 	_sync_dash_quality()
 	if arena_batch != null:
 		arena_batch.set_region(region_idx)
 	if shader_warmup != null:
 		shader_warmup.request()
+
+func _lap(part: String, since: int) -> int:
+	var now: int = Time.get_ticks_usec()
+	load_parts[part] = snappedf(float(now - since) / 1000.0, 0.1)
+	return now
 
 # V8 Task 8: the landmark root is rebuilt, never accumulated. build_region_landmarks()
 # frees the previous silhouette first, so a 0 -> 1 -> 2 -> 0 tour owns exactly one
@@ -2917,6 +2938,8 @@ func _draw() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
 	_draw_blink()
+	if arena_batch != null and arena_batch.baking():
+		draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
 	if combat.aura_flash_frames > 0:
 		combat.aura_flash_frames -= 1
 		_draw_aura_ink_flash()
@@ -3920,11 +3943,6 @@ func _draw_minimap(_snap: Dictionary) -> void:
 	var center := origin + Vector2(size_px * 0.5, size_px * 0.5)
 	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
 	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
-	var free_roam := false
-	if player and player.get("free_roam") != null:
-		free_roam = bool(player.get("free_roam"))
-	elif player and player.data_store:
-		free_roam = player.data_store.tuning_bool("free_roam", false)
 	var radius_m: float = player.arena_radius()
 	var scale_px := (size_px * 0.5 - 6.0) / radius_m
 	draw_arc(center, size_px * 0.5 - 4.0, 0.0, TAU, 48, Color(0.96, 0.94, 0.88, 0.5), 1.5)

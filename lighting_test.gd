@@ -62,10 +62,10 @@ func _process(_delta: float) -> bool:
 			_check_data()
 			_check_save_round_trip()
 			_check_migration()
-			var studio: Node = scene_node.get_node("DevStudio")
+			var dev: Node = scene_node.get_node("DevStudio")
 			var misfiled: Array = []
 			for key in player.data_store.TUNING_SPEC.keys() + player.data_store.TUNING_BOOLS.keys():
-				if (str(key).begins_with("light_") or str(key).begins_with("npr_") or str(key).begins_with("fx_")) and studio.tuning_section_of(str(key)) != 2:
+				if (str(key).begins_with("light_") or str(key).begins_with("npr_") or str(key).begins_with("fx_")) and dev.tuning_section_of(str(key)) != 2:
 					misfiled.append(key)
 			check(misfiled.is_empty(), "lighting knobs sit under SHADERS & ANIME LOOK %s" % str(misfiled))
 			_check_wiring()
@@ -454,12 +454,12 @@ func _check_fx_rig() -> void:
 	check(rig.pulse(Vector3.ZERO, Color.WHITE, 1.0, 0.05) == -1, "the fake lights toggle turns pulses off")
 	data.tuning["fx_lights_enabled"] = true
 	# Hit flash: flat colour by flash_kind, 2-3 frames, then fully cleared.
-	var root: Node3D = player.custom_model_root
+	var model: Node3D = player.custom_model_root
 	var kids_before: int = rig.get_child_count()
-	check(root != null and rig.flash(root, "white", 2), "a white hit flashes the fighter")
+	check(model != null and rig.flash(model, "white", 2), "a white hit flashes the fighter")
 	check(rig.active_flash_count() == 1, "one flash is tracked")
 	var probe: MeshInstance3D = null
-	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		probe = mi
 		break
 	var flashed: Variant = probe.get_instance_shader_parameter("hit_flash") if probe != null else null
@@ -467,11 +467,11 @@ func _check_fx_rig() -> void:
 	rig.tick_flashes(0.2)
 	flashed = probe.get_instance_shader_parameter("hit_flash") if probe != null else null
 	check(rig.active_flash_count() == 0 and flashed is Vector4 and is_zero_approx((flashed as Vector4).w), "the flash clears itself")
-	check(not rig.flash(root, "none", 2), "flash_kind none does not flash")
+	check(not rig.flash(model, "none", 2), "flash_kind none does not flash")
 	check(FxRig.flash_color("red_white").is_equal_approx(FxRig.CRIMSON) and FxRig.flash_color("white").is_equal_approx(FxRig.BONE_WHITE), "flash colour follows flash_kind")
 	check(FxRig.flash_frames(1) == 2 and FxRig.flash_frames(4) == 3 and FxRig.flash_frames(2) == 2, "flash lasts 2-3 frames")
 	data.tuning["fx_hit_flash_enabled"] = false
-	check(not rig.flash(root, "white", 2), "the hit flash toggle turns flashes off")
+	check(not rig.flash(model, "white", 2), "the hit flash toggle turns flashes off")
 	data.tuning["fx_hit_flash_enabled"] = true
 	# Blob shadow.
 	var near: Vector2 = FxRig.blob_shape(0.0)
@@ -494,7 +494,7 @@ func _check_fx_rig() -> void:
 	# Pools: nothing is allocated per effect.
 	for i in range(60):
 		rig.pulse(Vector3(i, 1, 0), Color.WHITE, 1.0, 0.02)
-		rig.flash(root, "red_white", 3)
+		rig.flash(model, "red_white", 3)
 		rig.tick_lights(0.016)
 		rig.tick_flashes(0.016)
 		rig.tick_blobs()

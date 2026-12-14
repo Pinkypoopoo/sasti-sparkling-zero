@@ -47,6 +47,7 @@ void fragment() {
 """
 
 var player: Node = null
+var enabled: bool = true # off only for the benchmark's A/B
 var ghosts: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
 var chain: int = 0
@@ -120,6 +121,8 @@ func punching() -> bool:
 
 # A punch connected at `at`; the burst waits for the drawing that reaches it.
 func contact(at: Vector3, heavy: bool) -> void:
+	if not enabled:
+		return
 	_pending.append({"at": at, "heavy": heavy, "wait": PENDING_S})
 
 func _fist_world() -> Vector3:
@@ -173,9 +176,11 @@ func _snap(from: Vector3, to: Vector3) -> void:
 		return
 	smear_count += 1
 	var rate: float = maxf(1.0, player.anime_step_rate()) if player.anime_step_rate() > 0.0 else 12.0
-	smear_left = _tune("punch_smear_frames", 1.0) / rate
-	_set_smear(motion.limit_length(1.0) * _tune("punch_smear_len", 0.8))
-	if chain >= 2:
+	var frames: float = _tune("punch_smear_frames", 1.0)
+	if frames > 0.0:
+		smear_left = frames / rate
+		_set_smear(motion.limit_length(1.0) * _tune("punch_smear_len", 0.8))
+	if chain >= 2 and enabled:
 		var count: int = int(_tune("punch_ghosts", 3.0))
 		for i in range(count):
 			var k: float = float(i + 1) / float(count + 1)
