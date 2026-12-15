@@ -1123,6 +1123,8 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 			fx_hit_flash(custom_model_root, event_id)
 		return false
 	hp = maxf(0.0, hp - applied)
+	if applied > 0.0 and fight_director != null:
+		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
 	if hp <= 0.0:
 		is_defeated = true
 		fx_hit_flash(custom_model_root, "ko")

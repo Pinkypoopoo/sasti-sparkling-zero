@@ -9,6 +9,7 @@ extends Control
 # framing, so nothing has to be saved or restored when one ends.
 
 const Grade := preload("res://grade.gd")
+const ImpactFx := preload("res://impact_fx.gd")
 
 const GRAIN_FPS: float = 12.0
 const GRAIN_ALPHA: float = 0.16
@@ -17,6 +18,8 @@ const GRAIN_PX: int = 192
 const DASH_STEP_S: float = 1.0 / 12.0
 
 var player: Node3D = null
+# Wall slams and blood.
+var impacts: Node3D = null
 var studio: Control = null
 var combat: Node = null
 
@@ -86,6 +89,9 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	_current = Grade.globals_of({})
 	_push(_current)
 	_build_tunnel()
+	impacts = ImpactFx.new()
+	impacts.setup(player)
+	add_child(impacts)
 
 func _exit_tree() -> void:
 	# The globals outlive this scene: never leave a grade behind.
@@ -197,6 +203,8 @@ func reset_beat() -> void:
 	cancel_shot()
 	_shot_gap_left = 0.0
 	clear_grade()
+	if impacts != null:
+		impacts.clear()
 
 func _pose_shot() -> void:
 	var spec: Dictionary = Grade.shots()[shot_name]

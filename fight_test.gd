@@ -8,6 +8,7 @@ const Grade := preload("res://grade.gd")
 const SHADER_FILES: Array[String] = [
 	"arena_cel.gd", "character_body_3d.gd", "dash_vfx.gd", "flame_p5_pvp.gd", "fpp_ring.gd",
 	"fx_rig.gd", "punch_fx.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader", "speed_tunnel.gdshader",
+	"wall_crack.gdshader", "blood.gdshader",
 ]
 
 class ErrorTrap extends Logger:
@@ -57,6 +58,8 @@ func _main() -> void:
 	await _check_hooks()
 	await _check_camera()
 	await _check_speed()
+	await _check_slam()
+	await _check_blood()
 	_finish()
 
 func _check_shaders() -> void:
@@ -276,6 +279,69 @@ func _check_speed() -> void:
 	player.data_store.tuning["quality_tier"] = tier
 	player.velocity = Vector3.ZERO
 	director.advance(0.5)
+	await _frames(2)
+
+# A rival thrown at the arena edge must stick, crack it and stay capped.
+func _check_slam() -> void:
+	combat.reset_duel()
+	await _frames(5)
+	var impacts: Node3D = director.impacts
+	var rival: Node3D = combat.primary_rival()
+	var radius: float = player.arena_radius()
+	rival.global_position = Vector3(radius - 1.6, 1.0, 0.0)
+	director.clear_cooldowns()
+	player.hitstop_timer = 0.0
+	combat.apply_damage(rival, 1.0, 0.0, Vector3(18.0, 3.0, 0.0))
+	var s: Dictionary = combat.target_stats[rival]
+	var model_scale: Vector3 = combat._rival_model_root(rival).scale
+	var before: int = impacts.slam_count
+	for i in range(60):
+		await physics_frame
+		if impacts.slam_count > before:
+			break
+	check(impacts.slam_count == before + 1 and director.last_moment == "wall_slam", "a rival knocked into the arena edge slams into it")
+	check(float(s.get("slam_hold", 0.0)) >= 0.25 and float(s.get("slam_hold", 0.0)) <= 0.5, "pinned 0.3-0.5 s (%.2f)" % float(s.get("slam_hold", 0.0)))
+	check(impacts.live_count(impacts.cracks) == 1 and combat._rival_model_root(rival).scale != model_scale, "cracked wall, flattened victim")
+	var held: Vector3 = rival.global_position
+	for i in range(10):
+		await physics_frame
+	check(rival.global_position.distance_to(held) < 0.01, "stays stuck while pinned")
+	for i in range(60):
+		await physics_frame
+	check(float(s.get("slam_hold", 0.0)) <= 0.0 and combat._rival_model_root(rival).scale.is_equal_approx(model_scale), "then lets go in its own shape")
+	for i in range(20):
+		impacts.slam(Vector3(radius, 2.0, 0.0), Vector3.LEFT)
+	var chunks: int = 0
+	for d in player.dash_vfx.debris_pool:
+		if d["timer"] > 0.0:
+			chunks += 1
+	check(impacts.live_count(impacts.cracks) == impacts.CRACK_POOL and chunks <= player.dash_vfx.MAX_ACTIVE_SHARDS, "slam caps: %d cracks, %d chunks" % [impacts.live_count(impacts.cracks), chunks])
+	impacts.advance(player.data_store.tuning_get("fx_slam_crack_s") + 0.1)
+	check(impacts.live_count(impacts.cracks) == 0, "cracks fade away")
+	director.reset_beat()
+
+func _check_blood() -> void:
+	var impacts: Node3D = director.impacts
+	player.data_store.tuning["fx_blood_level"] = 0.0
+	impacts.hit(Vector3(0, 1.2, 0), Vector3.RIGHT, true, true)
+	check(impacts.live_count(impacts.drops) == 0 and impacts.live_count(impacts.splats) == 0, "blood level 0: none at all")
+	player.data_store.tuning["fx_blood_level"] = 1.0
+	impacts.hit(Vector3(0, 1.2, 0), Vector3.RIGHT, true)
+	var normal: int = impacts.live_count(impacts.drops)
+	impacts.clear()
+	player.data_store.tuning["fx_blood_level"] = 2.0
+	impacts.hit(Vector3(0, 1.2, 0), Vector3.RIGHT, true)
+	check(normal > 0 and impacts.live_count(impacts.drops) > normal and impacts.live_count(impacts.splats) == 1, "level 2 throws more than level 1 (%d, %d), heavy hits pool" % [impacts.live_count(impacts.drops), normal])
+	for i in range(80):
+		impacts.hit(Vector3(0, 1.2, 0), Vector3.RIGHT, true, true)
+	check(impacts.live_count(impacts.splats) <= impacts.SPLAT_POOL and impacts.live_count(impacts.drops) <= impacts.DROP_POOL and impacts.get_child_count() == 3, "blood pools are capped, three draws")
+	for i in range(60):
+		impacts.advance(1.0 / 60.0)
+	check(impacts.live_count(impacts.drops) == 0, "drops land")
+	impacts.advance(player.data_store.tuning_get("fx_blood_pool_s") + 0.1)
+	check(impacts.live_count(impacts.splats) == 0, "pools dry up")
+	player.data_store.tuning["fx_blood_level"] = 1.0
+	director.reset_beat()
 	await _frames(2)
 
 func _finish() -> void:

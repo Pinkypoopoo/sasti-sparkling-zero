@@ -15,6 +15,8 @@ const BOOLS: Array[String] = ["npr_terminator_enabled"]
 const FxRig := preload("res://fx_rig.gd")
 const FX_SLIDERS: Array[String] = [
 	"fx_max_screen", "fx_step_fps", "fx_speed_strength", "fx_speed_threshold",
+	"fx_blood_level", "fx_blood_pool_s",
+	"fx_slam_speed", "fx_slam_hold", "fx_slam_crack_s", "fx_slam_crack_size", "fx_slam_chunks",
 	"fx_light_strength", "fx_light_radius", "fx_light_attack_ms", "fx_light_decay_ms",
 	"fx_hit_flash_strength", "fx_blob_shadow_alpha", "fx_blob_shadow_size",
 ]

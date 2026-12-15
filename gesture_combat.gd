@@ -2349,6 +2349,9 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	s["vel"] = launch_vec
 	var heavy_blow: bool = crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM"
 	_dent_rival(t, heavy_blow)
+	if player != null and player.get("fight_director") != null:
+		var away: Vector3 = launch_vec if launch_vec.length_squared() > 0.1 else t.global_position - player.global_position
+		player.fight_director.impacts.hit(t.global_position + Vector3(0, 1.2, 0), away, heavy_blow, s["hp"] <= 0.0)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
 		player.trigger_hitstop(clampf(0.038 + dmg * 0.00016, 0.038, 0.11), 0.36 + minf(0.4, dmg * 0.0012))
@@ -3060,6 +3063,13 @@ func _physics_process(delta: float) -> void:
 			if s["hit_flash"] > 0.0: s["hit_flash"] -= delta
 			if s["whiff_timer"] > 0.0: s["whiff_timer"] -= delta
 			if s["stagger_immunity"] > 0.0: s["stagger_immunity"] -= delta
+			if s.get("slam_wait", 0.0) > 0.0: s["slam_wait"] -= delta
+			# Splatted on a wall: pinned there, no thinking and no falling.
+			if s.get("slam_hold", 0.0) > 0.0:
+				s["slam_hold"] -= delta
+				if s["slam_hold"] <= 0.0:
+					_squash_rival(td, s, false)
+				continue
 
 			if td == primary_duelist:
 				_tick_rival_phase(td, s, delta)
@@ -3068,6 +3078,8 @@ func _physics_process(delta: float) -> void:
 			var v: Vector3 = s["vel"]
 			if (v.length_squared() > 0.1 or td.global_position.y > 1.05) and (not player or player.hitstop_timer <= 0.0):
 				_move_body(td, v, delta)
+				if _try_wall_slam(td, s, v):
+					continue
 				if player and player.dash_vfx and v.length_squared() > 25.0:
 					player.dash_vfx.check_destruction(td.global_position, 3.5, v, false)
 				v.x = lerpf(v.x, 0.0, 6.0 * delta)
@@ -3088,6 +3100,59 @@ func _physics_process(delta: float) -> void:
 			clamp_rival_bounds(td, s)
 			s["vel"] = v
 
+
+# A rival knocked hard into a wall (a prop or the arena edge) sticks to it for
+# a moment, cracking it.
+const SLAM_REPEAT_S: float = 1.0
+
+func _try_wall_slam(td: Node3D, s: Dictionary, v: Vector3) -> bool:
+	if player == null or player.get("fight_director") == null or s.get("slam_wait", 0.0) > 0.0:
+		return false
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() < tune("fx_slam_speed", 7.0):
+		return false
+	var dir: Vector3 = flat.normalized()
+	var point := Vector3.ZERO
+	var normal := Vector3.ZERO
+	var body := td as CharacterBody3D
+	if body != null:
+		for i in range(body.get_slide_collision_count()):
+			var hit: KinematicCollision3D = body.get_slide_collision(i)
+			var n: Vector3 = hit.get_normal()
+			# Head-on into something upright that is not another fighter.
+			if absf(n.y) < 0.4 and n.dot(dir) < -0.4 and not (hit.get_collider() is CharacterBody3D):
+				point = hit.get_position()
+				normal = n
+				break
+	if normal == Vector3.ZERO:
+		var inside: Vector3 = player.keep_inside_arena(td.global_position, RIVAL_WALL_MARGIN)
+		var out := Vector3(td.global_position.x, 0.0, td.global_position.z)
+		if inside.is_equal_approx(td.global_position) or out.normalized().dot(dir) < 0.4:
+			return false
+		td.global_position = inside
+		normal = -out.normalized()
+		point = inside - normal * RIVAL_WALL_MARGIN
+	# The web is centred on the chest, wherever the body first touched.
+	point.y = maxf(point.y, td.global_position.y + 0.7)
+	s["slam_wait"] = SLAM_REPEAT_S
+	s["slam_hold"] = tune("fx_slam_hold", 0.4)
+	s["vel"] = Vector3.ZERO
+	_squash_rival(td, s, true)
+	_boss_anim(s, "guard_sway")
+	player.fight_director.impacts.slam(point, normal)
+	player.fight_director.impacts.hit(td.global_position + Vector3(0, 1.0, 0), normal, true)
+	player.moment("wall_slam")
+	return true
+
+func _squash_rival(td: Node3D, s: Dictionary, flat: bool) -> void:
+	var model: Node3D = _rival_model_root(td)
+	if flat:
+		if not s.has("slam_scale"):
+			s["slam_scale"] = model.scale
+		model.scale = (s["slam_scale"] as Vector3) * Vector3(1.18, 0.96, 0.6)
+	elif s.has("slam_scale"):
+		model.scale = s["slam_scale"]
+		s.erase("slam_scale")
 
 # Rivals move by writing positions, so the wall is applied to them by radius,
 # and fall-throughs go to the nearest safe floor point. Returns true on a fix.

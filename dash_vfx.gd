@@ -1961,6 +1961,10 @@ func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3,
 				spawn_step_sigil(p_pos + Vector3(0, 2.0, 0), Color(0.95, 0.92, 0.88), 2.4)
 				play_sfx("shatter")
 
+# Concrete thrown out of a wall slam: the pillar rubble pool and its caps.
+func burst_chunks(origin: Vector3, dir: Vector3, count: int) -> void:
+	_burst_debris(origin, dir, count)
+
 func _burst_debris(origin: Vector3, dir: Vector3, count: int) -> void:
 	if not _vfx_enabled("vfx_pillar_debris"):
 		return
