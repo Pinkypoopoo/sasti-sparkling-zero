@@ -18,6 +18,7 @@
 - Shaders, Blender, NPR, VFX, Water -> `.agents/rules/art-npr-blender.md`
 - Story JSON, Regions, Arenas -> `.agents/rules/world-story.md`
 - Pause Menu, 4-Tier GPU Perf, PvP, CI -> `.agents/rules/ui-pvp-perf.md`
+- Working the backlog ("continue") -> `.agents/rules/work-loop.md`, queue in `docs/BACKLOG.md`, one-page state in `docs/PROJECT_STATE.md`
 - Rolling state (last 3–5 verified commits) -> `AGENT_HANDOFF.md` (archive older entries to `docs/archive/` once >150 lines).
 
 ## 4. Start of every block: phone numbers
