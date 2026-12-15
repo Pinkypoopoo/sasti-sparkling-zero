@@ -13,6 +13,8 @@ const VrmMap = preload("res://vrm_map.gd")
 const MODEL_DIR: String = "res://models/vrm"
 const CLIP_SOURCES: Array[String] = ["res://models/demo_fighter.glb", "res://models/hero.glb"]
 const PALETTE_SIZE: int = 48
+# A VRM faces +Z in its own frame; our fighters face -Z (the hero GLB has a turned armature).
+const FACING_TURN: float = PI
 
 const FACE_GLSL: String = """
 shader_type spatial;

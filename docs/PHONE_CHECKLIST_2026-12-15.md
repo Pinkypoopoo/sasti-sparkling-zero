@@ -78,6 +78,15 @@ Same rest and settings as above.
 | Elements too weak / strong | Magic: damage, mana, size and speed per element |
 | Beats cost too much | `fx_beat_grades` off, or shorter beats in Tab 5 (moments.json seconds) |
 
+## 4b. Anime fighter (VRM), Block V
+Tab 8, section Look: **Fighter model** 0 procedural / 1 VRM (default 0). The test model is a CC0 VRoid sample.
+- [ ] Flip to 1 on the iQOO: the player becomes the anime girl at once (rivals change at the next duel reset or region change). Idle, run, dash, jab, guard, hit, KO: do the moves read right?
+- [ ] First person (stand close to the rival): hands are the model's sleeves, not fists. Acceptable or too messy?
+- [ ] Hair and skirt sway: walk, stop, dash, teleport through a gate. No whipping after a teleport.
+- [ ] Redmi (LOW tier, 6k-triangle model, rigid hair): run **BENCHMARK** once with Fighter model 0 and once with 1, send both cards. PC cost was +0.1 to +0.3 ms GPU, so a drop of more than 2 fps on the Redmi is worth reporting.
+- [ ] A/B row: **VRM hair/cloth spring joints** 24 vs 0 on the iQOO MID/HIGH tier. Any fps change?
+- [ ] Hair rim (Tab 8 VRM hair rim, 1.8): too bright or too faint?
+
 ## 5. What to send back
 Screenshots of: the tuning toast, the benchmark cards, the sustained card, the A/B cards (both
 phones), plus one line on how the view switch, the grades and the element casts felt.

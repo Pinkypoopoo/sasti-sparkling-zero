@@ -1694,7 +1694,7 @@ func swap_custom_model(path: String) -> bool:
 	if vrm_fit != 1.0:
 		# The converted rig is a different height: keep it as tall as the procedural fighter.
 		custom_model_root.set_meta("vrm_fit_scale", vrm_fit)
-	custom_model_root.rotation.y = deg_to_rad(model_rot_offset)
+	custom_model_root.rotation.y = deg_to_rad(model_rot_offset) + (VrmFighter.FACING_TURN if VrmFighter.is_fighter(custom_model_root) else 0.0)
 	if body_mesh: body_mesh.visible = false
 	if visor_mesh: visor_mesh.visible = false
 	if weapon_pivot: weapon_pivot.visible = false
