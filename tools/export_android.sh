@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Builds the debug APK: build/ssz-debug.apk
+#   bash tools/export_android.sh
+# Needs the Godot 4.7.1 Android export templates, the Android SDK and JDK 17
+# (paths are set in Godot's editor settings).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+GODOT_BIN="${GODOT_BIN:-godot}"
+PRESET="Android 144Hz Standalone"
+APK="build/ssz-debug.apk"
+PACK="build/check.pck"
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+mkdir -p build
+
+fail() { grep -E 'ERROR|error' "$LOG" | head -20; echo "EXPORT_FAILED: $*"; exit 1; }
+
+"$GODOT_BIN" --headless --path . --import >"$LOG" 2>&1 || fail "asset import"
+
+# A pack boots from somewhere else, so a file that only works in the editor shows.
+"$GODOT_BIN" --headless --path . --export-pack "$PRESET" "$PACK" >"$LOG" 2>&1 || fail "pack export"
+EMPTY="$(mktemp -d)"
+(cd "$EMPTY" && timeout 180 "$GODOT_BIN" --headless --main-pack "$ROOT/$PACK" --quit-after 600 >"$LOG" 2>&1)
+rmdir "$EMPTY" 2>/dev/null || true
+if grep -qE 'SCRIPT ERROR|^ERROR: (Failed|Cannot|Resource file not found|No loader)' "$LOG"; then
+	fail "the exported pack does not boot cleanly"
+fi
+echo "  ok   the exported pack boots"
+
+rm -f "$APK"
+"$GODOT_BIN" --headless --path . --export-debug "$PRESET" "$APK" >"$LOG" 2>&1
+[ -s "$APK" ] || fail "no APK was written"
+echo "  ok   $APK ($(du -h "$APK" | cut -f1))"
+echo "Install: adb install -r $APK   (or copy it to the phone and tap it)"

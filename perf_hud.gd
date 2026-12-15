@@ -8,6 +8,7 @@ extends Control
 # puts the saved profile back exactly as it found it.
 
 const ArenaCel := preload("res://arena_cel.gd")
+const Calibration := preload("res://calibration.gd")
 # Frame stamps: the time between these two nodes is what the scripts cost.
 class Stamp extends Node:
 	var hud: Control = null
@@ -28,7 +29,16 @@ class Stamp extends Node:
 const REFRESH_SEC: float = 0.25
 # The overlay's draw breakdown walks the whole scene, so it refreshes slowly.
 const PASSES_REFRESH_SEC: float = 2.0
-const AB_SECONDS: float = 20.0
+const AB_SECONDS: float = 5.0
+const AB_REPEATS: int = 3
+const AB_COOLDOWN: float = 20.0
+# A/B numbers are not to be trusted past these.
+const AB_SPREAD: float = 0.15     # repeats differ by this share of their median
+const AB_DRIFT: float = 0.10      # first and last "everything on" windows differ
+const SUSTAINED_MINUTES: int = 15
+const TOAST_SEC: float = 6.0
+# Time the game must sit loaded before first-launch tuning starts.
+const CALIB_SETTLE_SEC: float = 1.5
 # A/B switches: [key, what it says on the card].
 const AB_FEATURES: Array = [
 	["paint", "painted floor + shadows"], ["clouds", "sky clouds"], ["hatch", "hatching"],
@@ -88,6 +98,15 @@ var _tuning_backup: Dictionary = {}
 var _profile_backup := PackedByteArray()
 var _had_profile: bool = false
 var ab_mode: bool = false
+# "bench", "ab", "sustained" or "calib".
+var mode: String = "bench"
+var calib_pending: bool = false
+var calib_result: Dictionary = {}
+var toast_text: String = ""
+var _toast_left: float = 0.0
+var _settled_for: float = 0.0
+var _cooldown_sec: float = AB_COOLDOWN
+var _fps_backup: int = 0
 # [region, feature key] per measured window; "" is a normal window.
 var _segments: Array = []
 var _segment: int = 0
@@ -147,7 +166,7 @@ func toggle_overlay() -> void:
 static func summarize(frame_ms: PackedFloat32Array, count: int) -> Dictionary:
 	var n: int = mini(count, frame_ms.size())
 	if n <= 0:
-		return {"frames": 0, "avg_fps": 0.0, "low1_fps": 0.0, "min_fps": 0.0, "worst_ms": 0.0}
+		return {"frames": 0, "avg_fps": 0.0, "low1_fps": 0.0, "min_fps": 0.0, "worst_ms": 0.0, "sd_ms": 0.0, "late_pct": 0.0}
 	var sorted: PackedFloat32Array = frame_ms.slice(0, n)
 	sorted.sort()
 	var total: float = 0.0
@@ -158,12 +177,22 @@ static func summarize(frame_ms: PackedFloat32Array, count: int) -> Dictionary:
 	for i in range(n - slow_n, n):
 		slow += sorted[i]
 	var worst: float = sorted[n - 1]
+	# Pacing: how uneven the frames are, and how many ran half again over the usual.
+	var mean: float = total / float(n)
+	var median_ms: float = sorted[n >> 1]
+	var spread: float = 0.0
+	var late: int = 0
+	for v in sorted:
+		spread += (v - mean) * (v - mean)
+		late += 1 if v > median_ms * 1.5 else 0
 	return {
 		"frames": n,
 		"avg_fps": 1000.0 * float(n) / maxf(0.001, total),
 		"low1_fps": 1000.0 * float(slow_n) / maxf(0.001, slow),
 		"min_fps": 1000.0 / maxf(0.001, worst),
 		"worst_ms": worst,
+		"sd_ms": sqrt(spread / float(n)),
+		"late_pct": 100.0 * float(late) / float(n),
 	}
 
 # Keeps the slowest frames, at most one per SPIKE_GAP_SEC so a single hitch
@@ -205,6 +234,10 @@ func feed_touch(index: int, pressed: bool, pos: Vector2, now_ms: int) -> bool:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		if bench_running and mode == "calib" and touch.pressed and Time.get_ticks_msec() - _card_at_ms > 600:
+			skip_calibration()
+			get_viewport().set_input_as_handled()
+			return
 		if card_visible and touch.pressed and Time.get_ticks_msec() - _card_at_ms > 600:
 			close_card()
 			get_viewport().set_input_as_handled()
@@ -232,9 +265,16 @@ func _process(_delta: float) -> void:
 	_history_count = mini(_history_count + 1, HISTORY)
 	if bench_running:
 		_tick_benchmark(ms)
+	elif calib_pending:
+		_tick_calibration_wait(ms)
+	if _toast_left > 0.0:
+		_toast_left -= ms / 1000.0
+		if _toast_left <= 0.0:
+			toast_text = ""
+			queue_redraw()
 	script_usec = 0
 	_passes_left -= ms / 1000.0
-	if not (overlay_on() or bench_running):
+	if not (overlay_on() or (bench_running and mode != "calib")):
 		if not lines.is_empty():
 			lines = PackedStringArray()
 			queue_redraw()
@@ -276,8 +316,14 @@ func build_lines() -> PackedStringArray:
 	if bench_running:
 		var seg: Array = _segments[_segment]
 		var doing: String = "loading" if _loading else "%.0f/%.0f s" % [maxf(0.0, _bench_time - bench_warmup), bench_seconds]
-		out.append("BENCH %d/%d  %s%s  %s  (3-finger tap cancels)" % [_segment + 1, _segments.size(),
-			studio.REGION_NAMES[seg[0]], "" if seg[1] == "" else "  off: " + seg[1], doing])
+		var what: String = "" if seg[1] in ["", "minute", "cooldown"] else "  off: " + str(seg[1])
+		if seg[1] == "cooldown":
+			doing = "cooling %.0f s" % maxf(0.0, _cooldown_sec - _bench_time)
+		var title: String = "SUSTAINED min" if mode == "sustained" else "BENCH"
+		out.append("%s %d/%d  %s%s  %s  (3-finger tap cancels)" % [title, _segment + 1, _segments.size(),
+			studio.REGION_NAMES[seg[0]], what, doing])
+		if mode == "sustained":
+			out.append("fps %.0f  %s" % [_recent_fps(1000.0), studio.governor.overlay_text()])
 		return out
 	var last_ms: float = _history[(_history_head - 1 + HISTORY) % HISTORY]
 	var recent: Dictionary = summarize(_history, _history_count)
@@ -308,7 +354,8 @@ func build_lines() -> PackedStringArray:
 	if ds.tuning_bool("thermal_guard_enabled", false):
 		thermal = "on, %d step(s)" % int(player.thermal_steps_taken)
 	out.append("tier %s  scale %.2f  thermal %s" % [ds.tier_label(tier), get_viewport().scaling_3d_scale, thermal])
-	out.append("display %s" % _or_na(DisplayServer.screen_get_refresh_rate(), "%.0f Hz"))
+	out.append("display %s  cap %d  %s" % [_or_na(DisplayServer.screen_get_refresh_rate(), "%.0f Hz"), Engine.max_fps,
+		studio.governor.overlay_text()])
 	if player != null:
 		out.append(player.view_status_text())
 	return out
@@ -454,27 +501,61 @@ func start_benchmark(seconds: float = 60.0, warmup: float = 1.0) -> bool:
 	var segments: Array = []
 	for region in range(BENCH_REGIONS):
 		segments.append([region, ""])
-	return _begin(segments, seconds, warmup, false)
+	return _begin(segments, seconds, warmup, "bench")
 
-# Every feature switched off in turn, with a normal window first and last so
-# heat drift shows.
-func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0) -> bool:
+# Every feature off in turn: several short windows each, in a random order, with
+# "everything on" mixed in and at both ends, and a rest between regions so one
+# region's heat is not billed to the next.
+func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0, cooldown: float = AB_COOLDOWN, repeats: int = AB_REPEATS) -> bool:
+	_cooldown_sec = cooldown
+	return _begin(ab_segments(repeats, randi()), seconds, warmup, "ab")
+
+static func ab_segments(repeats: int, order_seed: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = order_seed
 	var segments: Array = []
 	for region in range(BENCH_REGIONS):
 		segments.append([region, ""])
-		for feature in AB_FEATURES:
-			if feature[0] != "water" or region == 2:
-				segments.append([region, feature[0]])
+		for _rep in range(repeats):
+			var variants: Array[String] = [""]
+			for feature in AB_FEATURES:
+				if feature[0] != "water" or region == 2:
+					variants.append(str(feature[0]))
+			for i in range(variants.size() - 1, 0, -1):
+				var j: int = rng.randi_range(0, i)
+				var held: String = variants[i]
+				variants[i] = variants[j]
+				variants[j] = held
+			for key in variants:
+				segments.append([region, key])
 		segments.append([region, ""])
-	return _begin(segments, seconds, warmup, true)
+		if region < BENCH_REGIONS - 1:
+			segments.append([region, "cooldown"])
+	return segments
 
-func _begin(segments: Array, seconds: float, warmup: float, ab: bool) -> bool:
+# The heaviest region for a long while with the governor on: one row a minute.
+func start_sustained(minutes: int = SUSTAINED_MINUTES, seconds: float = 60.0) -> bool:
+	var segments: Array = []
+	for _minute in range(maxi(1, minutes)):
+		segments.append([Calibration.REGION, "minute"])
+	return _begin(segments, seconds, 0.0, "sustained")
+
+func start_calibration(seconds: float = Calibration.SECONDS) -> bool:
+	calib_pending = false
+	return _begin([[Calibration.REGION, ""]], seconds, 1.0, "calib")
+
+# True while a run measures fixed settings, so the governor must keep its hands off.
+func holds_settings() -> bool:
+	return bench_running and mode != "sustained"
+
+func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) -> bool:
 	if bench_running or player == null or combat == null or studio == null:
 		return false
 	var pvp: Node = studio.fp_mod
 	if pvp != null and bool(pvp.get("is_p2p_connected")):
 		return false
-	ab_mode = ab
+	mode = run_mode
+	ab_mode = run_mode == "ab"
 	_segments = segments
 	bench_seconds = seconds
 	bench_warmup = warmup
@@ -495,8 +576,19 @@ func _begin(segments: Array, seconds: float, warmup: float, ab: bool) -> bool:
 	_spikes = []
 	_last_compiles = compile_count()
 	card_visible = false
+	_card_at_ms = Time.get_ticks_msec()
 	bench_running = true
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_fps_backup = Engine.max_fps
+	if mode == "sustained":
+		studio.governor.forced = true
+	else:
+		studio.governor.release()
+		Engine.max_fps = studio.panel_hz_cached
+	if mode == "calib":
+		ds.tuning["quality_tier"] = Calibration.probe_tier(ds.detect_quality_tier())
+		ds.tuning["render_scale"] = 1.0
+		player.apply_quality_tier()
 	_enter_segment(0)
 	return true
 
@@ -546,6 +638,10 @@ func _tick_benchmark(ms: float) -> void:
 			_apply_feature()
 		return
 	_bench_time += ms / 1000.0
+	if str(_segments[_segment][1]) == "cooldown":
+		if _bench_time >= _cooldown_sec:
+			_advance()
+		return
 	if _bench_time < bench_warmup:
 		return
 	var t: float = _bench_time - bench_warmup
@@ -555,7 +651,7 @@ func _tick_benchmark(ms: float) -> void:
 		_cpu_sum += float(script_usec) / 1000.0
 		_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 		_fpp_frames += 1 if player.fpp_view_active else 0
-	if not ab_mode and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
+	if mode == "bench" and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
 			"doing": "%s / %s / %d vfx / %d compiles" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles]})
@@ -573,9 +669,17 @@ func _close_segment() -> void:
 	row["load_parts"] = _load_parts
 	row["bake"] = studio.arena_batch.bake_origin
 	# The draw breakdown is taken here, after the window, never inside it.
-	if not ab_mode:
+	if mode == "bench":
 		row.merge(_region_passes())
+	if mode == "sustained":
+		row["cap"] = studio.governor.target_cap()
+		row["scale"] = studio.governor.scale_now
+		row["cheap"] = studio.governor.cheap_lod
+		row["screen_hz"] = DisplayServer.screen_get_refresh_rate()
 	_bench_rows.append(row)
+	_advance()
+
+func _advance() -> void:
 	if _segment + 1 < _segments.size():
 		_enter_segment(_segment + 1)
 	else:
@@ -615,6 +719,14 @@ func _set_feature(key: String, off: bool) -> void:
 		"water":
 			ds.tuning["vfx_water_floor"] = false if off else bool(_tuning_backup.get("vfx_water_floor", true))
 			player._push_water()
+		"cooldown":
+			if off:
+				_off_backup = get_viewport().scaling_3d_scale
+				get_viewport().scaling_3d_scale = 0.5
+				Engine.max_fps = 30
+			else:
+				get_viewport().scaling_3d_scale = float(_off_backup)
+				Engine.max_fps = studio.panel_hz_cached
 		"outlines":
 			if off:
 				_off_backup = mat.next_pass
@@ -637,7 +749,7 @@ func _set_feature(key: String, off: bool) -> void:
 			studio.arena_batch.batch.visible = not off
 
 func _physics_process(delta: float) -> void:
-	if not bench_running or get_tree().paused:
+	if not bench_running or get_tree().paused or str(_segments[_segment][1]) == "cooldown":
 		return
 	# A duel that ended (or a rival near death) is restarted so FX keep firing.
 	if str(combat.result_state) != "":
@@ -697,7 +809,10 @@ func _toggle_flame() -> void:
 func cancel_benchmark() -> void:
 	if not bench_running:
 		return
+	var was_calibrating: bool = mode == "calib"
 	_restore_after_benchmark()
+	if was_calibrating:
+		player.apply_quality_tier()
 	queue_redraw()
 
 func _restore_after_benchmark() -> void:
@@ -718,12 +833,19 @@ func _restore_after_benchmark() -> void:
 		file.close()
 	elif FileAccess.file_exists(CombatData.SAVE_PATH):
 		DirAccess.remove_absolute(CombatData.SAVE_PATH)
+	Engine.max_fps = _fps_backup
+	if studio.governor.forced:
+		studio.governor.forced = false
+		studio.governor.release()
 
 func _finish_benchmark() -> void:
+	if mode == "calib":
+		_finish_calibration()
+		return
 	var ds: Node = player.data_store
 	var tier: int = ds.quality_tier_index()
 	bench_results = {
-		"mode": "ab" if ab_mode else "bench",
+		"mode": mode,
 		"date": Time.get_datetime_string_from_system(),
 		"device": OS.get_model_name(),
 		"tier": ds.tier_label(tier),
@@ -734,7 +856,7 @@ func _finish_benchmark() -> void:
 		"spikes": _spikes,
 	}
 	_restore_after_benchmark()
-	bench_path = "user://%s_%s.json" % ["ab" if ab_mode else "bench", Time.get_datetime_string_from_system().replace(":", "-")]
+	bench_path = "user://%s_%s.json" % [mode, Time.get_datetime_string_from_system().replace(":", "-")]
 	var out := FileAccess.open(bench_path, FileAccess.WRITE)
 	if out != null:
 		out.store_string(JSON.stringify(bench_results, "\t"))
@@ -743,12 +865,73 @@ func _finish_benchmark() -> void:
 	_card_at_ms = Time.get_ticks_msec()
 	queue_redraw()
 
+# --- First-launch tuning --------------------------------------------------------
+
+func _tick_calibration_wait(ms: float) -> void:
+	if get_tree().paused or studio.arena_loading():
+		_settled_for = 0.0
+		return
+	_settled_for += ms / 1000.0
+	if _settled_for >= CALIB_SETTLE_SEC:
+		start_calibration()
+
+func _finish_calibration() -> void:
+	var row: Dictionary = _bench_rows[0]
+	_restore_after_benchmark()
+	var ds: Node = player.data_store
+	var hz: float = float(studio.panel_hz_cached)
+	calib_result = Calibration.decide(float(row["gpu_ms"]), float(row["avg_fps"]), hz, ds.detect_quality_tier())
+	if ds.tuning_bool("quality_user_locked", false):
+		calib_result["tier"] = ds.quality_tier_index()
+	else:
+		ds.tuning["quality_tier"] = int(calib_result["tier"])
+	ds.tuning["render_scale"] = float(calib_result["scale"])
+	ds.tuning["auto_quality"] = false
+	player.apply_quality_tier()
+	ds.save_to_disk(player, combat)
+	var record: Dictionary = calib_result.duplicate()
+	record["gpu_ms"] = snappedf(float(row["gpu_ms"]), 0.01)
+	record["avg_fps"] = snappedf(float(row["avg_fps"]), 0.1)
+	record["date"] = Time.get_datetime_string_from_system()
+	Calibration.save_record(OS.get_model_name(), record)
+	studio.apply_frame_cap()
+	toast("Tuned for %s: %s, %.2f, %.0f Hz" % [OS.get_model_name(), ds.tier_label(int(calib_result["tier"])),
+		float(calib_result["scale"]), float(calib_result["cap"])])
+
+# A tap during tuning: put everything back and do not ask again on this phone.
+func skip_calibration() -> void:
+	if not (bench_running and mode == "calib"):
+		return
+	cancel_benchmark()
+	Calibration.save_record(OS.get_model_name(), {"skipped": true})
+	toast("Tuning skipped. Tab 8 can run it later.")
+
+func toast(text: String, seconds: float = TOAST_SEC) -> void:
+	toast_text = text
+	_toast_left = seconds
+	queue_redraw()
+
 func close_card() -> void:
 	card_visible = false
 	queue_redraw()
 
-# One line per feature: what switching it off gained in each region, against the
-# average of that region's first and last normal windows.
+static func median(values: Array) -> float:
+	if values.is_empty():
+		return 0.0
+	var sorted: Array = values.duplicate()
+	sorted.sort()
+	var n: int = sorted.size()
+	var mid: int = n >> 1
+	return float(sorted[mid]) if n % 2 == 1 else (float(sorted[mid - 1]) + float(sorted[mid])) * 0.5
+
+# The milliseconds a window is judged on: GPU time, or the frame time on a phone
+# that cannot time its GPU.
+static func _cost(row: Dictionary) -> float:
+	var gpu: float = float(row["gpu_ms"])
+	return gpu if gpu > 0.05 else 1000.0 / maxf(1.0, float(row["avg_fps"]))
+
+# One line per feature: the median milliseconds switching it off saved in each
+# region, marked "?" when the repeats or the region itself cannot be trusted.
 static func ab_lines(rows: Array) -> PackedStringArray:
 	var base: Dictionary = {}
 	var off: Dictionary = {}
@@ -757,53 +940,84 @@ static func ab_lines(rows: Array) -> PackedStringArray:
 		var region: String = row["region"]
 		if not regions.has(region):
 			regions.append(region)
+			base[region] = []
 		if row["feature"] == "":
-			if not base.has(region):
-				base[region] = []
 			base[region].append(row)
 		else:
-			off["%s/%s" % [row["feature"], region]] = row
-	var mean := func(region: String, key: String) -> float:
-		var total: float = 0.0
-		for row in base[region]:
-			total += float(row[key])
-		return total / float(base[region].size())
+			var key: String = "%s/%s" % [row["feature"], region]
+			if not off.has(key):
+				off[key] = []
+			off[key].append(row)
+	var column := func(list: Array, key: String) -> Array:
+		var values: Array = []
+		for row in list:
+			values.append(_cost(row) if key == "cost" else float(row[key]))
+		return values
+	var drifted: Dictionary = {}
 	var out := PackedStringArray()
-	out.append("regions: %s" % " / ".join(PackedStringArray(regions)))
-	out.append("everything on (first then last window):")
+	out.append("everything on (median ms, fps, first vs last window):")
 	for region in regions:
-		out.append("   %s:  %.0f then %.0f fps,  cpu %.1f  gpu %.1f ms" % [region, float(base[region][0]["avg_fps"]),
-			float(base[region][-1]["avg_fps"]), mean.call(region, "cpu_ms"), mean.call(region, "gpu_ms")])
-	out.append("at the screen's refresh rate fps cannot rise: read the ms columns")
-	out.append("switched off:  fps gained  /  cpu ms saved  /  gpu ms saved")
+		var first: float = _cost(base[region][0])
+		var drift: float = absf(_cost(base[region][-1]) - first) / maxf(0.01, first)
+		drifted[region] = drift > AB_DRIFT
+		out.append("   %s:  %.1f ms  %.0f fps  drift %.0f%%%s" % [region, median(column.call(base[region], "cost")),
+			median(column.call(base[region], "avg_fps")), drift * 100.0, "  UNRELIABLE" if drifted[region] else ""])
+	out.append("switched off:  gpu ms saved  |  cpu ms saved  (? unreliable)")
 	for feature in AB_FEATURES:
-		var fps := PackedStringArray()
-		var cpu := PackedStringArray()
 		var gpu := PackedStringArray()
+		var cpu := PackedStringArray()
 		for region in regions:
-			var row: Variant = off.get("%s/%s" % [feature[0], region])
-			fps.append("-" if row == null else "%+.0f" % (float(row["avg_fps"]) - mean.call(region, "avg_fps")))
-			cpu.append("-" if row == null else "%+.1f" % (mean.call(region, "cpu_ms") - float(row["cpu_ms"])))
-			gpu.append("-" if row == null else "%+.1f" % (mean.call(region, "gpu_ms") - float(row["gpu_ms"])))
-		out.append("   %s:  %s  /  %s  /  %s" % [feature[1], " ".join(fps), " ".join(cpu), " ".join(gpu)])
+			var list: Variant = off.get("%s/%s" % [feature[0], region])
+			if list == null:
+				gpu.append("-")
+				cpu.append("-")
+				continue
+			var costs: Array = column.call(list, "cost")
+			var mid: float = median(costs)
+			var noisy: bool = drifted[region] or (float(costs.max()) - float(costs.min())) / maxf(0.01, mid) > AB_SPREAD
+			gpu.append("%+.1f%s" % [median(column.call(base[region], "cost")) - mid, "?" if noisy else ""])
+			cpu.append("%+.1f" % (median(column.call(base[region], "cpu_ms")) - median(column.call(list, "cpu_ms"))))
+		out.append("   %s:  %s  |  %s" % [feature[1], " ".join(gpu), " ".join(cpu)])
+	return out
+
+static func sustained_lines(rows: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	var lowest: float = 100000.0
+	var changes: int = 0
+	var last_cap: float = -1.0
+	for i in range(rows.size()):
+		var row: Dictionary = rows[i]
+		var cap: float = float(row["cap"])
+		if last_cap > 0.0 and not is_equal_approx(cap, last_cap):
+			changes += 1
+		last_cap = cap
+		lowest = minf(lowest, cap)
+		out.append("min %2d:  fps %.0f  (1%% %.0f)  cap %.0f  scale %.2f%s  gpu %.1f  screen %.0f Hz" % [i + 1,
+			float(row["avg_fps"]), float(row["low1_fps"]), cap, float(row["scale"]),
+			"  cheap" if bool(row["cheap"]) else "", float(row["gpu_ms"]), float(row["screen_hz"])])
+	out.append("lowest cap %.0f, cap changes %d" % [0.0 if rows.is_empty() else lowest, changes])
 	return out
 
 func card_lines() -> PackedStringArray:
 	var out := PackedStringArray()
 	if bench_results.is_empty():
 		return out
-	var ab: bool = bench_results.get("mode", "") == "ab"
-	out.append("%s  %s  tier %s  scale %.2f  %.0f Hz" % ["A/B FEATURE COST" if ab else "BENCHMARK", bench_results["device"],
+	var kind: String = bench_results.get("mode", "")
+	var titles: Dictionary = {"ab": "A/B FEATURE COST", "sustained": "SUSTAINED", "bench": "BENCHMARK"}
+	out.append("%s  %s  tier %s  scale %.2f  %.0f Hz" % [titles.get(kind, "BENCHMARK"), bench_results["device"],
 		bench_results["tier"], float(bench_results["render_scale"]), float(bench_results["refresh_hz"])])
 	out.append("")
-	if ab:
+	if kind == "ab":
 		out.append_array(ab_lines(bench_results["regions"]))
+	elif kind == "sustained":
+		out.append_array(sustained_lines(bench_results["regions"]))
 	else:
 		for row in bench_results["regions"]:
 			out.append("%s   region load %.0f ms  (arena from %s)  first person %.0f%%" % [row["region"], float(row["load_ms"]), row["bake"], float(row["fpp_pct"])])
 			out.append("   avg %.0f   1%% low %.0f   min %.0f   worst %.1f ms   cpu %.1f  gpu %.1f" % [
 				float(row["avg_fps"]), float(row["low1_fps"]), float(row["min_fps"]), float(row["worst_ms"]),
 				float(row["cpu_ms"]), float(row["gpu_ms"])])
+			out.append("   pacing: frame time varies %.1f ms, %.1f%% of frames late" % [float(row["sd_ms"]), float(row["late_pct"])])
 			out.append("   draws 3D %d  shadow %d  HUD %d  (est. opaque %d / transp %d / outline %d)" % [
 				int(row["draws_3d"]), int(row["draws_shadow"]), int(row["draws_canvas"]),
 				int(row["est_opaque"]), int(row["est_transparent"]), int(row["est_outline"])])
@@ -824,6 +1038,10 @@ func _draw() -> void:
 	if card_visible or lines.size() > 12:
 		px = maxi(10, int(vp.y / 56.0))
 	var step: float = float(px) * 1.35
+	if bench_running and mode == "calib":
+		_draw_tag(font, px, "tuning...  tap to skip", vp.y * 0.18)
+	elif toast_text != "":
+		_draw_tag(font, px, toast_text, vp.y * 0.18)
 	if card_visible:
 		var card: PackedStringArray = card_lines()
 		var card_size := Vector2(minf(vp.x - 40.0, float(px) * 36.0), minf(vp.y - 20.0, step * float(card.size() + 2)))
@@ -840,3 +1058,10 @@ func _draw() -> void:
 	draw_rect(Rect2(origin, Vector2(float(px) * 24.0, step * float(lines.size()) + 10.0)), Color(0.02, 0.02, 0.03, 0.72))
 	for i in range(lines.size()):
 		draw_string(font, origin + Vector2(6.0, step * float(i + 1)), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(0.25, 0.98, 0.75))
+
+# A small centred label near the top, clear of the health bars.
+func _draw_tag(font: Font, px: int, text: String, top: float) -> void:
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + float(px) * 2.0
+	var at := Vector2((get_viewport_rect().size.x - width) * 0.5, top)
+	draw_rect(Rect2(at, Vector2(width, float(px) * 2.0)), Color(0.03, 0.03, 0.04, 0.85))
+	draw_string(font, at + Vector2(float(px), float(px) * 1.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(0.96, 0.94, 0.88))

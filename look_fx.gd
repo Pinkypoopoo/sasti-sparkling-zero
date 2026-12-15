@@ -71,5 +71,9 @@ func apply() -> void:
 			share = coverage(cam, mesh)
 			if share <= cap:
 				break
+		# Centred on the lens: no shrink fits it, so it sits out this frame.
+		if share > cap:
+			mesh.scale = before * 0.001
+			mesh.force_update_transform()
 		_held[mesh] = [mesh.scale, before]
 		shrink_count += 1

@@ -214,6 +214,10 @@ var _head_right_applied: Vector3 = Vector3(1e9, 1e9, 1e9)
 var afterimage_profile: bool = false
 var _quality_afterimage_ok: bool = true
 var _applied_tier: int = -99
+# Set by perf_governor.gd while it runs: the render scale it wants (0 = none)
+# and whether sky and floor use their cheap shading.
+var scale_override: float = 0.0
+var lod_override: bool = false
 
 # --- V6 Task 2B: physical shortcut gates -------------------------------------
 # A gate only opens travel after 0.85 s of standing inside it, and every arrival
@@ -816,6 +820,8 @@ func apply_quality_tier() -> void:
 		data_store.tuning["npr_terminator_enabled"] = tier > 0
 	# NOT `var scale`: that shadows Node3D.scale (SHADOWED_VARIABLE_BASE_CLASS).
 	var render_scale_applied: float = clampf(data_store.tuning_get("render_scale", float(prof["scale"])), 0.5, 1.0)
+	if scale_override > 0.0:
+		render_scale_applied = scale_override
 	var vp := get_viewport()
 	if vp:
 		vp.scaling_3d_scale = render_scale_applied
@@ -839,7 +845,14 @@ func apply_quality_tier() -> void:
 		_push_water()
 	_push_fx_budget()
 	_applied_tier = tier
+	push_perf_lod()
 	print("QUALITY_TIER_APPLIED: %s scale=%.2f debris=%d" % [str(prof["label"]), render_scale_applied, int(prof["debris"])])
+
+# Simple clouds and lighter floor hatching: always on LOW, and on any tier when
+# the governor is shedding heat.
+func push_perf_lod() -> void:
+	var cheap: bool = lod_override or (data_store != null and data_store.quality_tier_index() == 0)
+	RenderingServer.global_shader_parameter_set("perf_cheap", 1.0 if cheap else 0.0)
 
 # V9 Wave 1: the user picks a tier and OWNS it. Locking the choice disarms the
 # thermal guard (otherwise the next 4 s dip would silently undo the pick) and
@@ -2712,7 +2725,7 @@ func _physics_process(delta: float) -> void:
 	if face_sdf_active:
 		_push_head_basis()
 	# V8 Task 2: sustained low FPS steps one tier down (never up) on a live tick.
-	if not p5_camera_override:
+	if not p5_camera_override and scale_override <= 0.0:
 		tick_thermal_guard(delta, Engine.get_frames_per_second())
 	if p5_camera_override: return
 	clamp_arena_bounds()

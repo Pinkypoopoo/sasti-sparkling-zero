@@ -18,6 +18,7 @@ global uniform float fx_ink_invert;
 global uniform vec4 anime_hatch;          // x density, yz direction
 global uniform vec4 anime_outline_color;
 global uniform vec4 arena_style;          // x wall gradient, y edge ink m, z edge rim m, w rim gain
+global uniform float perf_cheap;          // 1: flat half-tone, no lit edge lip
 //FX_LIGHT_GLSL
 
 // Smashed pieces collapse to nothing, so the merged mesh never has to be rebuilt.
@@ -90,7 +91,10 @@ void fragment() {
 	vec3 lit = base * anime_key_color.rgb;
 	float ndl = dot(n, normalize(anime_key_dir));
 	// Two hard bands, with screen-space ink hatching on the half-lit one.
-	float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.13 * anime_hatch.x)) : 1.0;
+	float hatch = 0.5;
+	if (perf_cheap < 0.5) {
+		hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.13 * anime_hatch.x)) : 1.0;
+	}
 	vec3 color = mix(shade, mix(shade, lit, hatch * 0.55), step(0.08, ndl));
 	color = mix(color, lit, step(0.34, ndl));
 	// Painted cast shadow: hard edged, tinted, hatched.
@@ -107,7 +111,7 @@ void fragment() {
 		vec3 grad = dFdx(VERTEX) * dFdx(along) + dFdy(VERTEX) * dFdy(along);
 		if (d < arena_style.y) {
 			color = anime_outline_color.rgb;
-		} else if (d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0) {
+		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
 			if (dot(out_dir, normalize(anime_key_dir)) > 0.25) {
 				color = mix(color, lit * 1.8 + 0.04, arena_style.w);

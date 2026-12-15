@@ -56,6 +56,9 @@ const TUNING_SPEC: Dictionary = {
 	"sfx_volume":          [0.0,  1.0,   0.05, "SFX Volume"],
 	# V7 Task 3: sustained low-FPS thermal guard floor
 	"thermal_fps_floor":   [45.0, 110.0, 5.0,  "Thermal FPS Floor"],
+	# Block O: the range the automatic render scale moves in.
+	"perf_scale_min":      [0.4,  1.0,  0.05, "Auto Scale: Lowest"],
+	"perf_scale_max":      [0.5,  1.0,  0.05, "Auto Scale: Highest"],
 	# V9 Wave 3: 12-FPS stepped pose quantization (character_body_3d animates
 	# this, not a shader) + rival habit learning (gesture_combat.gd brain).
 	"anim_stepped_12fps":         [0, 1, 1, "12-FPS Stepped Anime Pose"],
@@ -208,6 +211,7 @@ const TUNING_BOOLS: Dictionary = {
 	"trailer_minimal_hud":       "Trailer Mode: Hide All HUD (H)",
 	# Block 2A: Void Wanderer loadout.
 	"perf_overlay":              "Performance Overlay (also 3-finger tap)",
+	"perf_governor_enabled":     "Adapt To Phone + Heat (scale, shading, cap)",
 	"use_demo_fighter":          "Player model: ON = demo_fighter.glb, OFF = hero.glb",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Unarmed: punches and fists (OFF = sword)",
@@ -268,6 +272,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"buffer_window_ms": 130.0,
 	# Block 2A
 	"perf_overlay": false,
+	"perf_governor_enabled": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,

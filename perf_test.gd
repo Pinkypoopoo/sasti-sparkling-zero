@@ -7,6 +7,8 @@ extends SceneTree
 #   godot --headless --path . -s res://perf_test.gd
 
 const PerfHud := preload("res://perf_hud.gd")
+const Governor := preload("res://perf_governor.gd")
+const Calibration := preload("res://calibration.gd")
 const SECONDS: float = 5.0
 
 class ErrorTrap extends Logger:
@@ -55,10 +57,15 @@ func _main() -> void:
 		_finish()
 		return
 	_check_math()
+	_check_governor()
+	_check_calibration_math()
+	_check_ab_math()
 	_check_tap()
 	await _check_overlay()
 	await _check_benchmark()
 	await _check_ab()
+	await _check_sustained()
+	await _check_calibration()
 	await _check_near_cut()
 	await _check_baked()
 	_finish()
@@ -79,6 +86,83 @@ func _check_math() -> void:
 	PerfHud.keep_spike(spikes, {"ms": 99.0, "t": 7.1, "region": "A", "doing": ""})
 	check(spikes.size() == 3 and is_equal_approx(spikes[0]["ms"], 99.0), "the three slowest spikes are kept, worst first")
 	check(is_equal_approx(spikes[1]["ms"], 26.0), "one hitch cannot take two places")
+
+# Feeds `seconds` of identical frames.
+func _run(gov: Node, seconds: float, frame_ms: float, gpu_ms: float) -> void:
+	for i in range(int(seconds * 1000.0 / frame_ms)):
+		gov.feed(frame_ms, gpu_ms)
+
+func _check_governor() -> void:
+	var gov: Node = Governor.new()
+	gov.reset(1.0, 120.0)
+	_run(gov, 1.05, 8.3, 7.0)
+	check(gov.scale_now >= 0.999, "frames on time and the GPU near its budget: nothing moves")
+	_run(gov, 3.1, 11.0, 10.0)
+	check(gov.scale_now < 0.96 and gov.scale_now >= 0.849, "late frames lower the scale, one 0.05 step a second (%.2f)" % gov.scale_now)
+	_run(gov, 30.0, 11.0, 10.0)
+	check(is_equal_approx(gov.scale_now, gov.scale_min), "and it stops at the floor (%.2f)" % gov.scale_now)
+	_run(gov, 40.0, 17.0, 5.0)
+	check(gov.cheap_lod and is_equal_approx(gov.target_cap(), 120.0), "a hot minute at the floor switches to cheap shading first")
+	_run(gov, 60.5, 17.0, 5.0)
+	check(is_equal_approx(gov.target_cap(), 90.0), "the next hot minute lowers the cap to 90")
+	check(not gov.confirm_mode(120.0) and is_equal_approx(gov.target_cap(), 60.0), "a screen that stays at 120 Hz gets 60 instead")
+	check(is_equal_approx(gov.cap_below(120.0), 60.0), "... and 90 is not offered again")
+	var scale_low: float = gov.scale_now
+	_run(gov, 4.0, 16.6, 4.0)
+	check(gov.scale_now <= scale_low + 0.001, "a step up waits for %d calm seconds" % Governor.CALM_TICKS_UP)
+	_run(gov, 4.0, 16.6, 4.0)
+	check(gov.scale_now > scale_low + 0.04, "then the scale climbs (%.2f)" % gov.scale_now)
+	_run(gov, 185.0, 16.6, 4.0)
+	check(is_equal_approx(gov.target_cap(), 120.0), "three calm minutes give the cap back")
+	_run(gov, 61.0, 17.0, 5.0)
+	check(int(gov.get("_windows_to_climb")) > Governor.CALM_WINDOWS_BACK, "heating up again right after makes the next climb wait longer")
+	gov.reset(1.0, 120.0)
+	_run(gov, 90.0, 8.3, 7.0)
+	check(is_equal_approx(gov.scale_now, 1.0) and not gov.cheap_lod and is_equal_approx(gov.target_cap(), 120.0), "a phone that keeps up is left alone")
+	gov.free()
+
+func _check_calibration_math() -> void:
+	var fast: Dictionary = Calibration.decide(5.3, 119.0, 120.0, 2)
+	check(int(fast["tier"]) == 3 and is_equal_approx(fast["scale"], 1.0) and is_equal_approx(fast["cap"], 120.0), "5.3 ms on a 120 Hz flagship: ULTRA, 1.0, 120 (%s)" % str(fast))
+	var mid: Dictionary = Calibration.decide(13.0, 70.0, 120.0, 2)
+	check(int(mid["tier"]) == 2 and is_equal_approx(mid["cap"], 90.0) and float(mid["scale"]) >= 0.75, "13 ms: HIGH at 90 (%s)" % str(mid))
+	var low: Dictionary = Calibration.decide(16.0, 52.0, 120.0, 0)
+	check(int(low["tier"]) == 0 and is_equal_approx(low["cap"], 60.0) and float(low["scale"]) >= 0.65 and float(low["scale"]) <= 0.85, "a LOW-class GPU stays on LOW (%s)" % str(low))
+	var heavy: Dictionary = Calibration.decide(60.0, 16.0, 120.0, 2)
+	check(int(heavy["tier"]) == 0 and is_equal_approx(heavy["cap"], 60.0), "hopelessly slow: LOW at 60")
+	var blind: Dictionary = Calibration.decide(0.0, 59.0, 120.0, 1)
+	check(is_equal_approx(blind["cap"], 60.0), "with no GPU timer the frame rate decides (%s)" % str(blind))
+	var cpu: Dictionary = Calibration.decide(3.0, 62.0, 120.0, 2)
+	check(is_equal_approx(cpu["cap"], 60.0), "slow frames with an idle GPU cap to what is reached (%s)" % str(cpu))
+	var path: String = "user://device_tune_test.json"
+	Calibration.save_record("Test Phone", {"cap": 90.0}, path)
+	Calibration.save_record("Other Phone", {"cap": 60.0}, path)
+	check(is_equal_approx(float(Calibration.record_for("Test Phone", path).get("cap", 0.0)), 90.0) and Calibration.record_for("None", path).is_empty(), "one tuning record per device model")
+	DirAccess.remove_absolute(path)
+
+func _check_ab_math() -> void:
+	var order_a: Array = PerfHud.ab_segments(3, 11)
+	var order_b: Array = PerfHud.ab_segments(3, 12)
+	check(order_a != order_b and order_a.size() == order_b.size(), "the A/B order is random")
+	var counts: Dictionary = {}
+	for seg in order_a:
+		if int(seg[0]) == 0:
+			counts[seg[1]] = int(counts.get(seg[1], 0)) + 1
+	check(int(counts["clouds"]) == 3 and int(counts[""]) == 5 and int(counts["cooldown"]) == 1, "each feature three times, baselines mixed in and at both ends, a rest after")
+	var rows: Array = []
+	var row := func(feature: String, gpu: float) -> Dictionary:
+		return {"region": "A", "feature": feature, "gpu_ms": gpu, "cpu_ms": 1.0, "avg_fps": 100.0}
+	rows.append(row.call("", 5.0))
+	for gpu in [4.0, 4.1, 4.0]:
+		rows.append(row.call("hatch", gpu))
+	for gpu in [3.0, 4.6, 4.0]:
+		rows.append(row.call("clouds", gpu))
+	rows.append(row.call("", 5.0))
+	var text: String = "\n".join(PerfHud.ab_lines(rows))
+	check(text.contains("hatching:  +1.0  |"), "steady repeats report the median saving")
+	check(text.contains("sky clouds:  +1.0?"), "scattered repeats are marked unreliable")
+	rows[-1]["gpu_ms"] = 6.0
+	check("\n".join(PerfHud.ab_lines(rows)).contains("UNRELIABLE"), "a region that drifted over 10% is marked too")
 
 func _check_tap() -> void:
 	var fire := func(times: Array, lift: int, drag_px: float) -> bool:
@@ -156,13 +240,13 @@ func _check_benchmark() -> void:
 func _check_ab() -> void:
 	var tuning_before: int = player.data_store.tuning.hash()
 	var scale_before: float = root.scaling_3d_scale
-	check(hud.start_ab(0.3, 0.1), "the A/B run starts")
+	check(hud.start_ab(0.3, 0.1, 0.2, 1), "the A/B run starts")
 	var until: int = Time.get_ticks_msec() + 90000
 	while hud.bench_running and Time.get_ticks_msec() < until:
 		await process_frame
 	var rows: Array = hud.bench_results.get("regions", [])
 	var per_region: int = PerfHud.AB_FEATURES.size() + 2
-	check(hud.bench_results.get("mode", "") == "ab" and rows.size() == per_region * 3 - 2, "one window per feature per region, baselines first and last (%d)" % rows.size())
+	check(hud.bench_results.get("mode", "") == "ab" and rows.size() == per_region * 3 + 1, "one window per feature per region, baselines mixed in and at both ends (%d)" % rows.size())
 	var card: String = "\n".join(hud.card_lines())
 	for feature in PerfHud.AB_FEATURES:
 		check(card.contains(feature[1]), "the card prices: %s" % feature[1])
@@ -173,7 +257,62 @@ func _check_ab() -> void:
 	check(mat.next_pass != null and player.anime_mat.next_pass != null and studio.arena_batch.batch.visible, "outlines and the arena are back")
 	check(studio.look_director.is_processing() and studio.look_director.fx_guard.enabled and player.punch_fx.enabled and studio.look_director.ab_off == "", "look director, guard and punch FX are back")
 
+func _check_sustained() -> void:
+	var tuning_before: int = player.data_store.tuning.hash()
+	var cap_before: int = Engine.max_fps
+	check(hud.start_sustained(2, 1.5), "the sustained test starts")
+	await wait(1.0)
+	check(studio.governor.active and player.scale_override > 0.0, "with the governor running")
+	var until: int = Time.get_ticks_msec() + 60000
+	while hud.bench_running and Time.get_ticks_msec() < until:
+		await process_frame
+	var card: String = "\n".join(hud.card_lines())
+	check(card.contains("min  1:") and card.contains("min  2:") and card.contains("lowest cap"), "one line a minute on its card")
+	DirAccess.remove_absolute(hud.bench_path)
+	hud.close_card()
+	await wait(0.2)
+	check(not studio.governor.active and player.scale_override == 0.0 and Engine.max_fps == cap_before, "the governor lets go afterwards")
+	check(player.data_store.tuning.hash() == tuning_before, "and tuning is untouched")
+
+func _check_calibration() -> void:
+	var profile := FileAccess.get_file_as_bytes(CombatData.SAVE_PATH) if FileAccess.file_exists(CombatData.SAVE_PATH) else PackedByteArray()
+	var had_tune: bool = FileAccess.file_exists(Calibration.PATH)
+	var tune_bytes := FileAccess.get_file_as_bytes(Calibration.PATH) if had_tune else PackedByteArray()
+	var tuning: Dictionary = player.data_store.tuning.duplicate(true)
+	check(hud.start_calibration(1.0), "the tuning fight starts")
+	await wait(0.5)
+	check(hud.mode == "calib" and hud.lines.is_empty(), "it shows only its own small tag")
+	var until: int = Time.get_ticks_msec() + 30000
+	while hud.bench_running and Time.get_ticks_msec() < until:
+		await process_frame
+	var model: String = OS.get_model_name()
+	check(not Calibration.record_for(model).is_empty() and hud.toast_text.begins_with("Tuned for "), "a result is saved for this model and announced (%s)" % hud.toast_text)
+	check(not hud.card_visible, "without a results card")
+	check(is_equal_approx(player.data_store.tuning_get("render_scale"), float(hud.calib_result["scale"])), "the chosen scale is applied")
+	check(hud.start_calibration(5.0), "it can run again")
+	await wait(0.8)
+	hud.skip_calibration()
+	check(not hud.bench_running and bool(Calibration.record_for(model).get("skipped", false)), "a tap skips it and it does not ask again")
+	# Put this PC's own settings back.
+	player.data_store.tuning = tuning
+	player.apply_quality_tier()
+	if had_tune:
+		var file := FileAccess.open(Calibration.PATH, FileAccess.WRITE)
+		file.store_buffer(tune_bytes)
+		file.close()
+	else:
+		DirAccess.remove_absolute(Calibration.PATH)
+	if not profile.is_empty():
+		var out := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
+		out.store_buffer(profile)
+		out.close()
+	studio.apply_frame_cap()
+	hud.toast("")
+
 func _check_near_cut() -> void:
+	# Earlier runs can end with the rival close enough for first person.
+	player.data_store.tuning["cam_view_lock"] = 1
+	await wait(1.5)
 	var has_discard := func() -> bool:
 		for node in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D

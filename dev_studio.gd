@@ -11,6 +11,9 @@ const LookEditor := preload("res://look_editor.gd")
 const CameraZones := preload("res://camera_zones.gd")
 const CameraZone := preload("res://camera_zone.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
+const PerfGovernor = preload("res://perf_governor.gd")
+const DisplayRefresh = preload("res://display_refresh.gd")
+const Calibration = preload("res://calibration.gd")
 var fp_mod: Node = null
 
 @onready var player: PlayerController = get_node_or_null("../Player") as PlayerController
@@ -117,6 +120,14 @@ func _ready() -> void:
 	perf_hud = PerfHudScript.new()
 	perf_hud.setup(player, combat, self)
 	add_child(perf_hud)
+	governor = PerfGovernor.new()
+	governor.name = "PerfGovernor"
+	governor.player = player
+	governor.studio = self
+	add_child(governor)
+	apply_frame_cap()
+	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+		perf_hud.calib_pending = Calibration.record_for(OS.get_model_name()).is_empty()
 	arena_batch = ArenaBatch.new()
 	arena_batch.setup(player, story_mgr)
 	get_parent().add_child.call_deferred(arena_batch)
@@ -157,6 +168,25 @@ var _radius_pending: float = -1.0
 var _radius_settle_s: float = 0.0
 var shader_warmup: Control = null
 var perf_hud: Control = null
+var governor: Node = null
+# The frame cap first-launch tuning chose for this phone (0 = none).
+var tuned_cap: float = 0.0
+
+func run_sustained() -> void:
+	if perf_hud == null:
+		return
+	if dev_panel.visible:
+		_toggle_dev_panel()
+	if not perf_hud.start_sustained():
+		_show_toast("Sustained test unavailable (already running, or in a PvP match)")
+
+func run_calibration() -> void:
+	if perf_hud == null:
+		return
+	if dev_panel.visible:
+		_toggle_dev_panel()
+	if not perf_hud.start_calibration():
+		_show_toast("Tuning unavailable (already running, or in a PvP match)")
 
 # Tab 8 button: close the panel, unpause and let the bot fight.
 func run_benchmark(ab: bool = false) -> void:
@@ -564,11 +594,23 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	bench.pressed.connect(run_benchmark)
 	vb.add_child(bench)
 	var ab := Button.new()
-	ab.text = "A/B FEATURE COST (about 15 min: each feature off in turn)"
+	ab.text = "A/B FEATURE COST (about 13 min, random order, rests between regions)"
 	ab.focus_mode = Control.FOCUS_NONE
 	ab.custom_minimum_size = Vector2(0.0, 56.0)
 	ab.pressed.connect(run_benchmark.bind(true))
 	vb.add_child(ab)
+	var long_run := Button.new()
+	long_run.text = "15 MIN SUSTAINED (heat test, adapting on)"
+	long_run.focus_mode = Control.FOCUS_NONE
+	long_run.custom_minimum_size = Vector2(0.0, 56.0)
+	long_run.pressed.connect(run_sustained)
+	vb.add_child(long_run)
+	var tune := Button.new()
+	tune.text = "TUNE FOR THIS PHONE (12 s test fight)"
+	tune.focus_mode = Control.FOCUS_NONE
+	tune.custom_minimum_size = Vector2(0.0, 56.0)
+	tune.pressed.connect(run_calibration)
+	vb.add_child(tune)
 
 	# Four collapsible categories, one open at a time, so a phone never faces
 	# eighty rows in one column.
@@ -1350,6 +1392,8 @@ func _screen_max_hz() -> int:
 func _apply_display_mode() -> int:
 	var target: int = FPS_CAPS[fps_mode_idx]
 	var cap: int = panel_hz_cached if target == 0 else target
+	if target == 0 and tuned_cap > 0.0:
+		cap = mini(cap, int(tuned_cap))
 	Engine.max_fps = cap
 	# Render at the panel's native rate, simulate at a fixed 60 Hz: same feel, ~1/3 of the CPU.
 	# physics/common/physics_interpolation=true keeps 60 Hz movement smooth at 120-165 Hz.
@@ -1357,6 +1401,39 @@ func _apply_display_mode() -> int:
 	if not (DisplayServer.get_name() in ["Android", "iOS", "Web"]):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if cap >= panel_hz_cached else DisplayServer.VSYNC_DISABLED)
 	return cap
+
+# The cap the player (or first-launch tuning) asks for; the governor may go lower.
+func user_cap_hz() -> float:
+	# A phone that booted in its slow mode reports the fast one a moment later.
+	panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
+	var target: int = FPS_CAPS[fps_mode_idx]
+	if target > 0:
+		return float(target)
+	return minf(float(panel_hz_cached), tuned_cap) if tuned_cap > 0.0 else float(panel_hz_cached)
+
+# Caps the frame rate and asks Android for the screen mode that matches it.
+func apply_frame_cap() -> void:
+	tuned_cap = float(Calibration.record_for(OS.get_model_name()).get("cap", 0.0))
+	panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
+	var cap: int = _apply_display_mode()
+	if not OS.has_feature("mobile"):
+		return
+	DisplayRefresh.request(float(cap) if cap < panel_hz_cached else DisplayRefresh.HIGHEST)
+	if is_inside_tree():
+		get_tree().create_timer(2.0).timeout.connect(_confirm_screen_mode.bind(cap))
+
+# 90 only if the screen really switched; otherwise 60, which a 120 Hz panel can pace.
+func _confirm_screen_mode(cap: int) -> void:
+	if cap == 90 and absf(DisplayRefresh.current_hz() - 90.0) > 5.0:
+		tuned_cap = 60.0
+		_apply_display_mode()
+		DisplayRefresh.request(60.0)
+	elif cap >= panel_hz_cached:
+		panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
+		_apply_display_mode()
+
+func arena_loading() -> bool:
+	return arena_batch == null or not arena_batch.settled() or shader_warmup == null or shader_warmup.busy()
 
 func _cycle_fps() -> void:
 	fps_mode_idx = (fps_mode_idx + 1) % FPS_CAPS.size()

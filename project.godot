@@ -34,9 +34,14 @@ common/physics_interpolation=true
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+perf_cheap={
+"type": "float",
+"value": 0.0
+}
 anime_hatch={
 "type": "vec4",
 "value": Vector4(1, 0.707, 0.707, 0)
