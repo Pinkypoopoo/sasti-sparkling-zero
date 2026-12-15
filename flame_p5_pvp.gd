@@ -487,6 +487,7 @@ func _build_flame_and_explosion_nodes() -> void:
 	fmat.shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add;
+#include "res://grade.gdshaderinc"
 void vertex() {
 	float w1 = sin(TIME * 16.0 - VERTEX.y * 6.0 + VERTEX.x * 8.0) * 0.18;
 	float w2 = cos(TIME * 22.0 - VERTEX.y * 9.0 + VERTEX.z * 8.0) * 0.14;
@@ -497,7 +498,7 @@ void fragment() {
 	float flk = sin(TIME * 28.0 - UV.y * 18.0 + UV.x * 12.0) * 0.5 + 0.5;
 	float m = (1.0 - h) * smoothstep(0.15, 0.65, flk + (1.0 - h) * 0.4);
 	vec3 col = mix(vec3(1.0, 0.14, 0.02), vec3(1.0, 0.86, 0.18), (1.0 - h) * 0.7 + flk * 0.3);
-	ALBEDO = col * m * 2.2;
+	ALBEDO = grade_glow(col * m * 2.2);
 	ALPHA = clamp(m * 0.85, 0.0, 1.0);
 }
 """
@@ -540,6 +541,7 @@ func toggle_flame_awakening() -> void:
 		player_ref.call("trigger_hitstop", 0.05, 0.65)
 		if is_flame_awakened:
 			trigger_flame_explosion(player_ref.global_position)
+			player_ref.call("moment", "flame")
 			player_ref.call("fx_light_pulse", player_ref.global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.42, 0.05), 1.5, 0.25)
 			player_ref.call("update_cel_shader", float(player_ref.get("cel_cut_threshold")), float(player_ref.get("outline_width")), 1.6, Color(1.0, 0.42, 0.05))
 			player_ref.set("eye_awaken_boost", 2.4)

@@ -1145,12 +1145,13 @@ shader_type spatial;
 render_mode cull_disabled, unshaded;
 uniform vec4 top_col : source_color = vec4(0.25, 0.85, 0.65, 1.0);
 uniform vec4 bot_col : source_color = vec4(0.02, 0.05, 0.08, 1.0);
+#include "res://grade.gdshaderinc"
 void vertex() {
 	float sway = sin(TIME * 3.2 + NODE_POSITION_WORLD.x * 0.8 + VERTEX.x * 2.0) * 0.18;
 	VERTEX.x += sway * max(0.0, VERTEX.y);
 }
 void fragment() {
-	ALBEDO = mix(bot_col.rgb, top_col.rgb, clamp(VERTEX.y, 0.0, 1.0));
+	ALBEDO = grade_apply(mix(bot_col.rgb, top_col.rgb, clamp(VERTEX.y, 0.0, 1.0)));
 }
 """
 
@@ -1321,6 +1322,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 uniform vec4 lit_col : source_color = vec4(0.949, 0.941, 1.0, 1.0);
 uniform vec4 shadow_col : source_color = vec4(0.431, 0.353, 0.902, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 0.95;
+#include "res://grade.gdshaderinc"
 
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
@@ -1340,7 +1342,7 @@ void fragment() {
 	if (r > 0.88) { discard; }
 	// Hard 2-band split, no interpolation between them.
 	float lit = step(0.0, dot(p, normalize(vec2(-0.62, 0.78))) + 0.12);
-	ALBEDO = r > 0.74 ? vec3(0.02, 0.01, 0.03) : mix(shadow_col.rgb, lit_col.rgb, lit);
+	ALBEDO = grade_apply(r > 0.74 ? vec3(0.02, 0.01, 0.03) : mix(shadow_col.rgb, lit_col.rgb, lit));
 	ALPHA = step(0.3, alpha);
 }
 """

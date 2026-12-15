@@ -38,6 +38,46 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+grade_strength={
+"type": "float",
+"value": 0.0
+}
+grade_mono={
+"type": "float",
+"value": 0.0
+}
+grade_contrast={
+"type": "float",
+"value": 0.0
+}
+grade_shadow_crush={
+"type": "float",
+"value": 0.0
+}
+grade_rim_boost={
+"type": "float",
+"value": 0.0
+}
+grade_tint={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0.2)
+}
+grade_lo={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+grade_mid={
+"type": "vec4",
+"value": Vector4(0.5, 0.5, 0.5, 0.35)
+}
+grade_hi={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0.85)
+}
+grade_rim={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
 perf_cheap={
 "type": "float",
 "value": 0.0

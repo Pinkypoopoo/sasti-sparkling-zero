@@ -12,6 +12,8 @@ const CameraZones := preload("res://camera_zones.gd")
 const CameraZone := preload("res://camera_zone.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
 const PerfGovernor = preload("res://perf_governor.gd")
+const FightDirector = preload("res://fight_director.gd")
+const GradeEditor = preload("res://grade_editor.gd")
 const DisplayRefresh = preload("res://display_refresh.gd")
 const Calibration = preload("res://calibration.gd")
 var fp_mod: Node = null
@@ -125,6 +127,10 @@ func _ready() -> void:
 	governor.player = player
 	governor.studio = self
 	add_child(governor)
+	director = FightDirector.new()
+	director.setup(player, combat, self)
+	add_child(director)
+	player.fight_director = director
 	apply_frame_cap()
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
 		perf_hud.calib_pending = Calibration.record_for(OS.get_model_name()).is_empty()
@@ -169,6 +175,7 @@ var _radius_settle_s: float = 0.0
 var shader_warmup: Control = null
 var perf_hud: Control = null
 var governor: Node = null
+var director: Control = null
 # The frame cap first-launch tuning chose for this phone (0 = none).
 var tuned_cap: float = 0.0
 
@@ -1154,6 +1161,9 @@ func _finish_boss_rush() -> void:
 	_show_toast("GAUNTLET COMPLETE — RANK %s" % boss_rush_rank)
 
 func _apply_region(idx: int) -> void:
+	# A beat grade never crosses a region change: the new palette is written clean.
+	if director != null:
+		director.clear_grade()
 	region_idx = idx
 	var env := world_env.environment if world_env else null
 	var fmat := StandardMaterial3D.new()
@@ -1349,6 +1359,9 @@ func _apply_region_lut(target_region_idx: int) -> void:
 		env.adjustment_color_correction = lut_tex
 		env.adjustment_enabled = lut_tex != null and player != null and player.tune_bool("lut_grading_enabled", true)
 		break
+	# A beat grade on screen keeps the LUT out of its way.
+	if director != null and director.grade_name != "":
+		director.refresh()
 
 func _refresh_region_landmarks() -> void:
 	if story_mgr == null or not story_mgr.has_method("build_region_landmarks"):
@@ -1912,6 +1925,9 @@ func _build_tab_visuals() -> void:
 	look_editor = LookEditor.new()
 	look_editor.setup(look_director)
 	vb.add_child(look_editor)
+	var grade_editor := GradeEditor.new()
+	grade_editor.setup(self)
+	vb.add_child(grade_editor)
 	_add_row(vb, player, "anim_step_fps", 6.0, 60.0, 1.0)
 	_add_row(vb, player, "cel_cut_threshold", 0.05, 0.95, 0.02)
 	_add_row(vb, player, "hatch_width", 0.0, 0.25, 0.01)

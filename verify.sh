@@ -376,6 +376,16 @@ grep -q "PUNCH_TEST_PASS" "$TMP_DIR/punch.log" \
     || fail "punch test did not reach PUNCH_TEST_PASS (exit $PUNCH_RC): $(grep -m2 'FAIL' "$TMP_DIR/punch.log" | tr '\n' ' ')"
 ok "fists, smears, pooled copies, cloak clamp, hero.glb budget"
 
+# --- GUARDRAIL 16: fight direction -------------------------------------------
+echo "[16] fight direction"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://fight_test.gd > "$TMP_DIR/fight.log" 2>&1
+FIGHT_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/fight.log"
+scan "fight direction" "$TMP_DIR/fight.log"
+grep -q "FIGHT_TEST_PASS" "$TMP_DIR/fight.log" \
+    || fail "fight direction test did not reach FIGHT_TEST_PASS (exit $FIGHT_RC): $(grep -m2 'FAIL' "$TMP_DIR/fight.log" | tr '\n' ' ')"
+ok "every shader graded, grades cut and restore cleanly"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -398,5 +408,5 @@ grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
 ok "no script reports a warning on reload"
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, bakes, warnings."
 exit 0

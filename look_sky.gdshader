@@ -11,6 +11,7 @@ uniform vec3 sun_color : source_color = vec3(1.0, 0.9, 0.7);
 uniform vec3 sun_dir = vec3(0.5, 0.6, 0.6);
 
 global uniform float perf_cheap; // 1: one cloud band instead of three
+#include "res://grade.gdshaderinc"
 
 float band(float az, float h, float height, float thickness, float k, float phase) {
 	// Integer frequencies around the horizon, so there is no seam.
@@ -34,5 +35,5 @@ void sky() {
 	col = mix(col, sun_color, step(0.9985, s));
 	col = mix(col, sun_color, (step(0.9968, s) - step(0.9976, s)) * 0.8);
 	col += sun_color * step(0.99, s) * 0.08;
-	COLOR = col;
+	COLOR = grade_apply(col);
 }

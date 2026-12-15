@@ -51,11 +51,12 @@ const BLOB_SHADER: String = """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 global uniform vec4 anime_shadow_tint;
+#include "res://grade.gdshaderinc"
 instance uniform float blob_alpha : instance_index(0) = 0.0;
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	// Hard edge on purpose: a drawn ink ellipse, not a soft contact shadow.
-	ALBEDO = anime_shadow_tint.rgb * 0.1;
+	ALBEDO = grade_apply(anime_shadow_tint.rgb * 0.1);
 	ALPHA = step(dot(p, p), 1.0) * blob_alpha;
 }
 """

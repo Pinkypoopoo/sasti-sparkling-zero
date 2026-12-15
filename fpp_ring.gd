@@ -15,9 +15,10 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform float hot = 0.0;
 uniform vec4 hot_color : source_color = vec4(0.9, 0.07, 0.15, 1.0);
+#include "res://grade.gdshaderinc"
 
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, hot_color.rgb, hot);
+	ALBEDO = grade_apply(mix(COLOR.rgb, hot_color.rgb, hot));
 	ALPHA = COLOR.a;
 }
 """

@@ -19,6 +19,7 @@ global uniform vec4 anime_hatch;          // x density, yz direction
 global uniform vec4 anime_outline_color;
 global uniform vec4 arena_style;          // x wall gradient, y edge ink m, z edge rim m, w rim gain
 global uniform float perf_cheap;          // 1: flat half-tone, no lit edge lip
+#include "res://grade.gdshaderinc"
 //FX_LIGHT_GLSL
 
 // Smashed pieces collapse to nothing, so the merged mesh never has to be rebuilt.
@@ -95,8 +96,9 @@ void fragment() {
 	if (perf_cheap < 0.5) {
 		hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.13 * anime_hatch.x)) : 1.0;
 	}
-	vec3 color = mix(shade, mix(shade, lit, hatch * 0.55), step(0.08, ndl));
-	color = mix(color, lit, step(0.34, ndl));
+	// A grade's crush makes the shadow shapes bigger.
+	vec3 color = mix(shade, mix(shade, lit, hatch * 0.55), step(0.08 + grade_shadow_crush, ndl));
+	color = mix(color, lit, step(0.34 + grade_shadow_crush * 1.5, ndl));
 	// Painted cast shadow: hard edged, tinted, hatched.
 	if (v_kind < 0.6) {
 		color = mix(shade, lit, hatch * 0.18);
@@ -114,7 +116,7 @@ void fragment() {
 		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
 			if (dot(out_dir, normalize(anime_key_dir)) > 0.25) {
-				color = mix(color, lit * 1.8 + 0.04, arena_style.w);
+				color = mix(color, lit * 1.8 + 0.04, min(1.0, arena_style.w * (1.0 + grade_rim_boost)));
 			}
 		}
 	}
@@ -125,7 +127,7 @@ void fragment() {
 		color = water_over(color, v_wpos.xz);
 	}
 	float ink = step(dot(color, vec3(0.299, 0.587, 0.114)), 0.12);
-	ALBEDO = mix(color, vec3(ink), fx_ink_invert);
+	ALBEDO = grade_apply(mix(color, vec3(ink), fx_ink_invert));
 }
 """
 
@@ -135,6 +137,7 @@ render_mode unshaded, cull_front;
 
 global uniform float fx_ink_invert;
 global uniform vec4 anime_outline_color;
+#include "res://grade.gdshaderinc"
 uniform float width_px = 3.0; // at 1080p
 uniform float piece_gone[64];
 
@@ -145,14 +148,14 @@ void vertex() {
 	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 view_dir = normalize(mat3(MODELVIEW_MATRIX) * dir);
 	float per_px = max(-view_pos.z, 0.1) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * 1080.0);
-	view_pos.xyz += view_dir * per_px * width_px;
+	view_pos.xyz += view_dir * per_px * width_px * (1.0 + 0.6 * grade_strength);
 	// Baked paint (shadows, patterns) is flat decal geometry: no hull.
 	bool gone = piece_gone[clamp(int(UV2.y - 0.5), 0, 63)] > 0.5;
 	POSITION = COLOR.a < 0.9 || gone ? vec4(2.0, 2.0, 2.0, 1.0) : PROJECTION_MATRIX * view_pos;
 }
 
 void fragment() {
-	ALBEDO = mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert);
+	ALBEDO = grade_apply(mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert));
 }
 """
 

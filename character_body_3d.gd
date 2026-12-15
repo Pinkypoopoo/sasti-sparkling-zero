@@ -217,6 +217,8 @@ var _applied_tier: int = -99
 # Set by perf_governor.gd while it runs: the render scale it wants (0 = none)
 # and whether sky and floor use their cheap shading.
 var scale_override: float = 0.0
+# fight_director.gd, set by the studio; moment() is safe without it.
+var fight_director: Control = null
 var lod_override: bool = false
 # What the floor and sky were last told (the shader global cannot be read back).
 var perf_cheap_on: bool = false
@@ -532,6 +534,7 @@ global uniform vec4 anime_terminator_color;
 global uniform float anime_backlit;
 global uniform vec4 npr_band; // x shadow floor, y band softness, z terminator width
 global uniform vec4 npr_rim;  // x width, y strength x, z backlit boost, w key energy
+#include "res://grade.gdshaderinc"
 //FX_LIGHT_GLSL
 
 // Vertex color packing (see build_models.py):
@@ -643,10 +646,12 @@ void fragment() {
 			// Armor / cloth / masked head: 2-band cel with diagonal ink hatch.
 			float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
 			float ndl = clamp(dot(n, l) * bias, 0.0, 1.0);
-			float soft = max(npr_band.y, 0.0001);
+			// Under a grade: harder edge, bigger shadow.
+			float soft = max(npr_band.y * (1.0 - grade_strength), 0.0001);
+			float cut = cel_cut + grade_shadow_crush * 1.5;
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
-			float edge = cel_cut + hatch_width;
-			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cel_cut - soft, cel_cut + soft, ndl));
+			float edge = cut + hatch_width;
+			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cut - soft, cut + soft, ndl));
 			color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
 			// Terminator: the warm sub-surface line on the lit side of the edge.
 			if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
@@ -666,14 +671,17 @@ void fragment() {
 		// Rim reads as a back light: only on the side away from the key, unless the
 		// camera is staring into the sun, when the whole silhouette glows.
 		float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-		float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5), fres);
+		// A grade's rim is thinner and brighter.
+		float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5) * (1.0 - 0.45 * grade_rim_boost), fres);
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
 		vec3 rim_tone = mix(mix(anime_rim_color.rgb, rim_src, 0.55), pow(char_rim.rgb, vec3(2.2)), char_rim.a);
-		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45);
+		rim_tone = mix(rim_tone, grade_rim.rgb * grade_rim.rgb, grade_strength);
+		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost));
 	}
 	if (hit_flash.a > 0.001) {
 		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
 	}
+	ALBEDO = grade_apply(ALBEDO);
 }
 """
 	var outline_code := """
@@ -681,6 +689,7 @@ shader_type spatial;
 render_mode cull_front, unshaded;
 global uniform vec4 npr_outline; // x px, y min px, z max px (at 1080p), w tint
 global uniform vec4 anime_outline_color;
+#include "res://grade.gdshaderinc"
 // Character look: rgb ink colour, a = width multiplier. Zero = region default.
 instance uniform vec4 char_outline : instance_index(5) = vec4(0.0);
 uniform float width_mult = 1.0;
@@ -721,7 +730,7 @@ void vertex() {
 	float len = length(dir);
 	if (len > 0.0001 && width_mult > 0.0) {
 		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
-		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0);
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength);
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -729,7 +738,7 @@ void vertex() {
 }
 void fragment() {
 //NEAR_CUT
-	ALBEDO = (char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0);
+	ALBEDO = grade_apply((char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0));
 }
 """
 	# `discard` costs phones their early depth test even when the branch is never
@@ -747,7 +756,7 @@ void fragment() {
 	_cut_outline_shader = Shader.new()
 	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; }")
 	_cut_mats.clear()
-	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n" + EYE_GLSL + "void fragment() { ALBEDO = eye_pattern(UV); }\n"
+	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = grade_apply(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
 	eye_mat.shader = Shader.new()
 	eye_mat.shader.code = eye_code
@@ -2319,6 +2328,7 @@ func trigger_superdash_pierce() -> bool:
 	dash_timer = maxf(dash_duration, SUPERDASH_PIERCE_TIME)
 	dash_cd_timer = dash_cooldown
 	superdash_pierce_timer = SUPERDASH_PIERCE_TIME
+	moment("dash")
 	whip_lag_timer = camera_whip_lag
 	velocity = dash_dir * dash_speed * step_mult * SUPERDASH_SPEED_MULT
 	play_locomotion_clip("dash_lunge", 0.04)
@@ -3279,6 +3289,11 @@ func fx_light_pulse(world_pos: Vector3, color: Color, intensity: float = 1.0, ho
 		intensity *= data_store.tuning_get("punch_light_mult", 0.15)
 	if fx_rig != null and is_instance_valid(fx_rig):
 		fx_rig.pulse(world_pos, color, intensity, hold)
+
+# A fight moment for the director: colour grade, camera shot, effects.
+func moment(id: String) -> void:
+	if fight_director != null and is_instance_valid(fight_director):
+		fight_director.moment(id)
 
 # Flashes a fighter flat bone-white or crimson, as the FEEL_EVENTS entry asks.
 func fx_hit_flash(root_node: Node3D, event_id: String) -> void:

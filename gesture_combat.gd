@@ -739,6 +739,7 @@ func trigger_eclipse_awakening() -> bool:
 	if not tune_bool("eclipse_awakening_enabled", true): return false
 	if not spend_mana(ECLIPSE_AWAKENING_COST): return false
 	eclipse_awakening_timer = ECLIPSE_AWAKENING_TIME
+	player.moment("ultimate")
 	if result_state.is_empty():
 		last_combat_action = "ECLIPSE AWAKENING!!"
 	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.4 + Vector3(0.0, 1.4, 0.0), -52.0, 1.6)
@@ -913,6 +914,8 @@ func start_ink_cut() -> bool:
 	_ink_cooldown_ms = INK_CUT_COOLDOWN_MS
 	_ink_popup_ms = 0.0
 	time_arbiter.request(TimePriority.INK_CUT, INK_CUT_SCALE, _ink_window_ms)
+	if player != null:
+		player.moment("ink_cut")
 	if player and player.dash_vfx:
 		player.dash_vfx.begin_ink_duck()
 	return true
@@ -1365,6 +1368,8 @@ func _awaken_phase_two(t: Node3D, s: Dictionary) -> void:
 	s["state_timer"] = maxf(float(s.get("state_timer", 0.0)), 0.35)
 	boss_phase = 2
 	phase2_awakenings += 1
+	if player != null:
+		player.moment("boss_phase2")
 	last_combat_action = "PHASE 2 — %s AWAKENS!" % str(s.get("boss_name", "RIVAL"))
 	# Reuses the V5 impact slash + pooled cel smoke, so the cue respects the
 	# active GPU tier budget and allocates nothing new.
@@ -1595,6 +1600,8 @@ func _tick_rival_phase(td: Node3D, s: Dictionary, delta: float) -> void:
 	s["boss_phase"] = 2
 	s["stagger_immunity"] = maxf(float(s.get("stagger_immunity", 0.0)), RIVAL_OVERDRIVE_ARMOR_TIME)
 	boss_phase = 2
+	if player != null:
+		player.moment("boss_phase2")
 	var ap = s.get("anim", null)
 	if ap is AnimationPlayer:
 		var ap_typed := ap as AnimationPlayer
@@ -2109,6 +2116,8 @@ func _trigger_sonic_sway() -> void:
 
 func _trigger_super_parry() -> void:
 	last_combat_action = "SUPER PARRY BREAKER!"
+	if player != null:
+		player.moment("super_parry")
 	duel_parries_landed += 1
 	if player and player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
@@ -2356,6 +2365,13 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT)
 		player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
 		player.dash_vfx.check_destruction(t.global_position, 4.5, launch_vec, launch_vec.y < -6.0)
+	if player != null:
+		if attack_kind == "AIR_SLAM":
+			player.moment("air_slam")
+		elif launch_vec.y > 8.0:
+			player.moment("launch")
+		elif heavy_blow:
+			player.moment("heavy_hit")
 	var below_half: bool = s["hp"] <= float(s["max_hp"]) * BOSS_PHASE2_HP_RATIO
 	if s["hp"] <= 0.0:
 		_kill_rival(t, s)
@@ -2373,6 +2389,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	if player != null and is_instance_valid(t):
 		player.fx_hit_flash(_rival_model_root(t), "ko")
+		player.moment("ko")
 	s["hp"] = 0.0
 	s["posture"] = 0.0
 	s["ai_state"] = AIState.DEAD
@@ -2451,6 +2468,8 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	if player != null and player.get("fight_director") != null:
+		player.fight_director.clear_grade()
 	cancel_aura_flex()
 	aura_heavy_ready = false
 	aura_flash_frames = 0
@@ -2517,6 +2536,8 @@ func simulate_clash(is_super: bool) -> void:
 	clash_tension += 1
 	if is_super or clash_tension >= 3:
 		clash_tension = 0
+		if player != null:
+			player.moment("clash")
 		if impact_frame_cooldown <= 0.0:
 			impact_flash_timer = 0.055
 			impact_frame_cooldown = 1.5
@@ -2930,6 +2951,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	if lethal:
 		player.trigger_ragdoll_ko(1.5, knock * 1.6 + Vector3(0, 6.0, 0))
 		result_state = "DEFEAT"
+		player.moment("defeat")
 		_start_slowmo()
 		last_combat_action = "K.O. — YOU WERE DEFEATED"
 	else:
@@ -2984,6 +3006,7 @@ func _process(delta: float) -> void:
 	# Defeat can also arrive from PvP damage, so poll it once per frame.
 	if player and player.is_defeated and result_state == "":
 		result_state = "DEFEAT"
+		player.moment("defeat")
 		_start_slowmo()
 
 func _physics_process(delta: float) -> void:
@@ -3237,6 +3260,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	parry_window_timer = 0.0
 	sonic_sway_holding = false
 	deflect_recovery_timer = DEFLECT_RECOVERY_TIME
+	if is_heavy:
+		player.moment("super_parry")
 	duel_parries_landed += 1
 	var side_basis: Node3D = player.visual_root if player.visual_root else player
 	var from_left: bool = (side_basis.global_transform.affine_inverse() * td.global_position).x < 0.0

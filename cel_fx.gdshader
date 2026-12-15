@@ -10,6 +10,7 @@ uniform float wobble = 0.12;
 uniform float step_fps = 12.0;
 // 1 = only the rim is drawn, so a big shell never fills the screen.
 uniform float hollow = 0.0;
+#include "res://grade.gdshaderinc"
 
 void vertex() {
 	float frame = floor(TIME * step_fps);
@@ -23,5 +24,5 @@ void fragment() {
 		discard;
 	}
 	vec3 col = facing > 0.72 ? core_color : edge_color;
-	ALBEDO = facing < 0.34 ? ink_color : col;
+	ALBEDO = grade_apply(facing < 0.34 ? ink_color : col);
 }

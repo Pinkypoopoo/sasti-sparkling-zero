@@ -1,0 +1,106 @@
+{
+	"super_parry": {
+		"grade": "ice_blue",
+		"seconds": 0.5,
+		"blend": 0.0,
+		"camera": "push_in",
+		"cooldown": 4.0,
+		"priority": 3
+	},
+	"clash": {
+		"grade": "mono_grey",
+		"seconds": 0.9,
+		"blend": 0.0,
+		"camera": "dutch_close",
+		"cooldown": 6.0,
+		"priority": 2
+	},
+	"heavy_hit": {
+		"grade": "",
+		"seconds": 0.0,
+		"blend": 0.0,
+		"camera": "push_in",
+		"cooldown": 7.0,
+		"priority": 0
+	},
+	"launch": {
+		"grade": "",
+		"seconds": 0.0,
+		"blend": 0.0,
+		"camera": "low_heroic",
+		"cooldown": 8.0,
+		"priority": 1
+	},
+	"air_slam": {
+		"grade": "violet_night",
+		"seconds": 1.0,
+		"blend": 0.0,
+		"camera": "top_down_drop",
+		"cooldown": 6.0,
+		"priority": 2
+	},
+	"dash": {
+		"grade": "",
+		"seconds": 0.0,
+		"blend": 0.0,
+		"camera": "whip_follow",
+		"cooldown": 5.0,
+		"priority": 0
+	},
+	"wall_slam": {
+		"grade": "drab_green",
+		"seconds": 0.8,
+		"blend": 0.0,
+		"camera": "dutch_close",
+		"cooldown": 3.0,
+		"priority": 2
+	},
+	"ink_cut": {
+		"grade": "ink_night",
+		"seconds": 1.2,
+		"blend": 0.0,
+		"camera": "push_in",
+		"cooldown": 2.0,
+		"priority": 4
+	},
+	"ko": {
+		"grade": "crimson_drench",
+		"seconds": 1.6,
+		"blend": 0.0,
+		"camera": "low_heroic",
+		"cooldown": 2.0,
+		"priority": 5
+	},
+	"defeat": {
+		"grade": "drab_green",
+		"seconds": 2.5,
+		"blend": 0.6,
+		"camera": "top_down_drop",
+		"cooldown": 2.0,
+		"priority": 5
+	},
+	"ultimate": {
+		"grade": "violet_night",
+		"seconds": 2.0,
+		"blend": 0.25,
+		"camera": "low_heroic",
+		"cooldown": 4.0,
+		"priority": 4
+	},
+	"flame": {
+		"grade": "crimson_drench",
+		"seconds": 2.0,
+		"blend": 0.0,
+		"camera": "push_in",
+		"cooldown": 6.0,
+		"priority": 2
+	},
+	"boss_phase2": {
+		"grade": "sickly_yellow",
+		"seconds": 4.0,
+		"blend": 0.3,
+		"camera": "low_heroic",
+		"cooldown": 8.0,
+		"priority": 4
+	}
+}

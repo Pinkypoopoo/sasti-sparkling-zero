@@ -1,0 +1,17 @@
+{
+	"lo": "#0e0f05",
+	"mid": "#3d3b13",
+	"hi": "#d7c853",
+	"rim": "#c9b84a",
+	"tint": "#ffffff",
+	"strength": 1.0,
+	"pivot": 0.095,
+	"white": 0.277,
+	"contrast": 0.0,
+	"crush": 0.106,
+	"mono": 0.0,
+	"accent_keep": 0.2,
+	"rim_boost": 0.17,
+	"vignette": 0.45,
+	"grain": 0.0
+}

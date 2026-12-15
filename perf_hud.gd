@@ -44,7 +44,7 @@ const AB_FEATURES: Array = [
 	["paint", "painted floor + shadows"], ["clouds", "sky clouds"], ["hatch", "hatching"],
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
-	["outlines", "outlines"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
+	["outlines", "outlines"], ["grade", "beat grades"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
 ]
 const HISTORY: int = 600
 const BENCH_CAPACITY: int = 40000
@@ -719,6 +719,10 @@ func _set_feature(key: String, off: bool) -> void:
 		"water":
 			ds.tuning["vfx_water_floor"] = false if off else bool(_tuning_backup.get("vfx_water_floor", true))
 			player._push_water()
+		"grade":
+			ds.tuning["fx_beat_grades"] = false if off else bool(_tuning_backup.get("fx_beat_grades", true))
+			if off:
+				studio.director.clear_grade()
 		"cooldown":
 			if off:
 				_off_backup = get_viewport().scaling_3d_scale

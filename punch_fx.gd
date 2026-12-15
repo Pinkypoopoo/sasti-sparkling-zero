@@ -22,6 +22,7 @@ uniform vec3 edge_color : source_color = vec3(0.9, 0.2, 0.2);
 uniform float lines = 8.0;
 uniform float grow = 0.0;
 uniform float seed = 0.0;
+#include "res://grade.gdshaderinc"
 
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * length(MODEL_MATRIX[0].xyz),
@@ -41,7 +42,7 @@ void fragment() {
 	if (body + line < 0.5) {
 		discard;
 	}
-	ALBEDO = r < star * 0.6 ? core_color : (line > 0.5 ? core_color : edge_color);
+	ALBEDO = grade_apply(r < star * 0.6 ? core_color : (line > 0.5 ? core_color : edge_color));
 	ALPHA = 1.0 - grow * grow;
 }
 """

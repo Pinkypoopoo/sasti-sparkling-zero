@@ -219,6 +219,7 @@ const TUNING_BOOLS: Dictionary = {
 	"fx_lights_enabled":         "VFX Fake Lights (spells, clashes, parries)",
 	"fx_hit_flash_enabled":      "Hit Flash (2-3 frame flat colour)",
 	"fx_blob_shadow_enabled":    "Blob Shadows",
+	"fx_beat_grades":            "Beat Grades (colour cuts on big moments)",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -272,6 +273,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"buffer_window_ms": 130.0,
 	# Block 2A
 	"perf_overlay": false,
+	"fx_beat_grades": true,
 	"perf_governor_enabled": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
