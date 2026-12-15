@@ -1,0 +1,38 @@
+extends SceneTree
+
+# godot --headless --path . -s res://tools/vrm_convert.gd -- <name> [--face-blend 1.0] [--high 20000] [--low 6000]
+# Converts models/vrm/<name>.vrm into models/vrm/<name>.fighter.scn (+ <name>.face.png).
+# Run `godot --headless --path . --import` once first so the .vrm is imported.
+
+const Converter = preload("res://vrm_converter.gd")
+
+func _initialize() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.is_empty():
+		print("usage: -- <name> [--face-blend 1.0] [--high 20000] [--low 6000]")
+		quit(2)
+		return
+	var vrm_name: String = args[0]
+	var face_blend: float = 1.0
+	var high: int = Converter.BUDGET_HIGH
+	var low: int = Converter.BUDGET_LOW
+	var i: int = 1
+	while i < args.size() - 1:
+		match args[i]:
+			"--face-blend":
+				face_blend = float(args[i + 1])
+			"--high":
+				high = int(args[i + 1])
+			"--low":
+				low = int(args[i + 1])
+		i += 2
+	var conv: RefCounted = Converter.new()
+	var t0: int = Time.get_ticks_msec()
+	var ok: bool = conv.convert(vrm_name, face_blend, high, low)
+	for e in conv.errors:
+		print("VRM_CONVERT_ERROR: ", e)
+	if ok:
+		print("VRM_CONVERT_OK ", JSON.stringify(conv.report), " in ", Time.get_ticks_msec() - t0, " ms")
+	else:
+		print("VRM_CONVERT_FAIL")
+	quit(0 if ok else 1)

@@ -1,0 +1,772 @@
+extends RefCounted
+
+const VrmMap = preload("res://vrm_map.gd")
+
+# Turns an imported .vrm (godot-vrm addon) into OUR fighter scene:
+#   models/vrm/<name>.fighter.scn   skeleton with our bone names, one mesh per body region
+#   models/vrm/<name>.face.png      the small texture atlas for eyes, brows and mouth
+# The scene keeps the VRM's own root (licence metadata, spring-bone data) and carries the
+# palette, the atlas path and the LOW-tier meshes as metadata ("vrm_fighter").
+# Colours become palette indices per vertex (the fighter shader's merged path), the face
+# gets a baked sphere normal so its shadow edge stays clean from every angle, and each
+# region mesh is decimated to the tri budget with meshoptimizer LODs.
+# Run: godot --headless --path . -s res://tools/vrm_convert.gd -- <name>
+
+const OUT_DIR: String = "res://models/vrm/"
+const MAX_PALETTE: int = 48
+const BUDGET_HIGH: int = 20000
+const BUDGET_LOW: int = 6000
+const ATLAS_SIZE: int = 1024
+const PALETTE_GROUPS: Dictionary = {"skin": 3, "hair": 5, "cloth": 16}
+const SAMPLE_CAP: int = 3000
+
+var errors: PackedStringArray = PackedStringArray()
+var report: Dictionary = {}
+
+# ---- source model, flattened ------------------------------------------------
+var _skel: Skeleton3D = null
+var _pos: PackedVector3Array = PackedVector3Array()
+var _nor: PackedVector3Array = PackedVector3Array()
+var _uv: PackedVector2Array = PackedVector2Array()
+var _bones: PackedInt32Array = PackedInt32Array()    # 4 skeleton bone ids per vertex
+var _weights: PackedFloat32Array = PackedFloat32Array() # 4 per vertex
+var _vertex_group: PackedInt32Array = PackedInt32Array() # 0 skin 1 hair 2 cloth 3 faceskin 4 detail
+var _vertex_color: PackedColorArray = PackedColorArray()
+var _vertex_palette: PackedInt32Array = PackedInt32Array()
+var _vertex_region: PackedInt32Array = PackedInt32Array()
+var _tris: Array = []   # of Dictionary {i: Vector3i, detail: bool, rank: int, tex: int}
+var _bind_pose: Dictionary = {} # skeleton bone id -> Transform3D
+var _detail_tex: Array = []     # Image per unique face-detail texture
+var _detail_tex_ids: Dictionary = {}
+var _vertex_tex: PackedInt32Array = PackedInt32Array()
+
+func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW) -> bool:
+	var src: String = "%s%s.vrm" % [OUT_DIR, vrm_name]
+	var packed: PackedScene = load(src) as PackedScene
+	if packed == null:
+		errors.append("cannot load %s (is it imported? run godot --headless --path . --import)" % src)
+		return false
+	var root: Node3D = packed.instantiate() as Node3D
+	var skels: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		errors.append("no Skeleton3D in %s" % src)
+		root.free()
+		return false
+	_skel = skels[0] as Skeleton3D
+	if not _collect(root):
+		root.free()
+		return false
+	_rename_bones(root)
+	for need in VrmMap.REQUIRED_BONES:
+		if _skel.find_bone(need) < 0:
+			errors.append("the model has no humanoid bone that maps to %s" % need)
+	if not errors.is_empty():
+		root.free()
+		return false
+	_classify_regions()
+	var palette: PackedColorArray = _quantise()
+	_face_normals(face_blend)
+	var atlas_path: String = "%s%s.face.png" % [OUT_DIR, vrm_name]
+	var rects: Array = _build_atlas(atlas_path)
+	var built: Dictionary = _build_meshes(rects)
+	var picked_high: Dictionary = _pick_lods(built, budget_high)
+	var picked_low: Dictionary = _pick_lods(built, budget_low)
+	if picked_high.is_empty() or picked_low.is_empty():
+		root.free()
+		return false
+	_assemble(root, vrm_name, palette, built, picked_high, picked_low, atlas_path)
+	root.free()
+	return errors.is_empty()
+
+# ---- 1. flatten every surface into one vertex pool ----------------------------
+func _collect(root: Node3D) -> bool:
+	var meshes: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
+	var tex_cache: Dictionary = {}
+	for node in meshes:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var skin: Skin = mi.skin
+		var bind_bone: PackedInt32Array = PackedInt32Array()
+		if skin != null:
+			for i in range(skin.get_bind_count()):
+				var b: int = skin.get_bind_bone(i)
+				if b < 0:
+					b = _skel.find_bone(skin.get_bind_name(i))
+				bind_bone.append(b)
+				if b >= 0 and not _bind_pose.has(b):
+					_bind_pose[b] = skin.get_bind_pose(i)
+		var to_skel: Transform3D = _relative_to_skeleton(mi)
+		for s in range(mi.mesh.get_surface_count()):
+			var arrays: Array = mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			if verts.is_empty() or idx.is_empty():
+				continue
+			var mat: Material = mi.get_active_material(s)
+			var mat_name: String = mat.resource_name if mat != null else ""
+			var role: String = VrmMap.material_role(mat_name)
+			var group: int = {"skin": 0, "hair": 1, "cloth": 2, "faceskin": 3, "detail": 4}[role]
+			var tint: Color = Color.WHITE
+			var tex: Texture2D = null
+			if mat is ShaderMaterial:
+				var sm: ShaderMaterial = mat as ShaderMaterial
+				var c: Variant = sm.get_shader_parameter("_Color")
+				if c is Color:
+					tint = c
+				var t: Variant = sm.get_shader_parameter("_MainTex")
+				if t is Texture2D:
+					tex = t
+			elif mat is BaseMaterial3D:
+				tint = (mat as BaseMaterial3D).albedo_color
+				tex = (mat as BaseMaterial3D).albedo_texture
+			var img: Image = null
+			if tex != null:
+				if not tex_cache.has(tex):
+					tex_cache[tex] = _image_of(tex)
+				img = tex_cache[tex]
+			var tex_id: int = -1
+			if group == 4 and img != null:
+				if not _detail_tex_ids.has(tex):
+					_detail_tex_ids[tex] = _detail_tex.size()
+					_detail_tex.append(img)
+				tex_id = _detail_tex_ids[tex]
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+			var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			var bones_in: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+			var weights_in: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+			var per: int = _idiv(bones_in.size(), verts.size()) if verts.size() > 0 and not bones_in.is_empty() else 0
+			var base: int = _pos.size()
+			for v in range(verts.size()):
+				_pos.append(to_skel * verts[v])
+				_nor.append((to_skel.basis * norms[v]).normalized() if v < norms.size() else Vector3.UP)
+				var uv: Vector2 = uvs[v] if v < uvs.size() else Vector2.ZERO
+				_uv.append(uv)
+				_vertex_group.append(group)
+				_vertex_tex.append(tex_id)
+				var col: Color = Color.WHITE
+				if group != 4:
+					col = (_sample(img, uv) if img != null else Color.WHITE) * tint
+					col.a = 1.0
+				_vertex_color.append(col)
+				# Four strongest influences, mapped to skeleton bone ids.
+				var best_b: Array[int] = [0, 0, 0, 0]
+				var best_w: Array[float] = [0.0, 0.0, 0.0, 0.0]
+				for k in range(per):
+					var w: float = weights_in[v * per + k] if (v * per + k) < weights_in.size() else 0.0
+					if w <= 0.0:
+						continue
+					var bi: int = bones_in[v * per + k]
+					var sb: int = bind_bone[bi] if bi < bind_bone.size() else 0
+					var slot: int = 0
+					for j in range(1, 4):
+						if best_w[j] < best_w[slot]:
+							slot = j
+					if w > best_w[slot]:
+						best_w[slot] = w
+						best_b[slot] = maxi(sb, 0)
+				var total: float = best_w[0] + best_w[1] + best_w[2] + best_w[3]
+				for j in range(4):
+					_bones.append(best_b[j])
+					_weights.append(best_w[j] / total if total > 0.0 else (1.0 if j == 0 else 0.0))
+			var rank: int = VrmMap.detail_rank(mat_name)
+			for t in range(0, idx.size() - 2, 3):
+				_tris.append({"i": Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base), "detail": group == 4, "rank": rank})
+	if _pos.is_empty():
+		errors.append("the model has no geometry")
+		return false
+	return true
+
+# The scene is not in a tree here, so chain the local transforms by hand.
+func _relative_to_skeleton(node: Node3D) -> Transform3D:
+	var xf: Transform3D = Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != _skel:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+func _image_of(tex: Texture2D) -> Image:
+	var img: Image = tex.get_image()
+	if img == null:
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+func _sample(img: Image, uv: Vector2) -> Color:
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var x: float = fposmod(uv.x, 1.0) * float(w) - 0.5
+	var y: float = fposmod(uv.y, 1.0) * float(h) - 0.5
+	var x0: int = floori(x)
+	var y0: int = floori(y)
+	var fx: float = x - float(x0)
+	var fy: float = y - float(y0)
+	var c00: Color = img.get_pixel(posmod(x0, w), posmod(y0, h))
+	var c10: Color = img.get_pixel(posmod(x0 + 1, w), posmod(y0, h))
+	var c01: Color = img.get_pixel(posmod(x0, w), posmod(y0 + 1, h))
+	var c11: Color = img.get_pixel(posmod(x0 + 1, w), posmod(y0 + 1, h))
+	return c00.lerp(c10, fx).lerp(c01.lerp(c11, fx), fy)
+
+# ---- 2. our bone names ---------------------------------------------------------
+func _rename_bones(root: Node3D) -> void:
+	var renames: Dictionary = {}
+	var has_upper: bool = _skel.find_bone("UpperChest") >= 0
+	for i in range(_skel.get_bone_count()):
+		var n: String = _skel.get_bone_name(i)
+		if VrmMap.TO_OURS.has(n):
+			renames[n] = VrmMap.TO_OURS[n]
+	if has_upper:
+		renames["Chest"] = VrmMap.CHEST_LOW
+		renames["UpperChest"] = "Chest"
+	for old in renames.keys():
+		var idx: int = _skel.find_bone(old)
+		if idx >= 0:
+			_skel.set_bone_name(idx, renames[old])
+	# Spring chains name their joints, so they follow the renames.
+	var renamed: Dictionary = {}
+	var secondary: Node = root.get_node_or_null("secondary")
+	if secondary != null:
+		var chains: Array = secondary.get("spring_bones")
+		for chain in chains:
+			var joints: PackedStringArray = chain.joint_nodes
+			for j in range(joints.size()):
+				if renames.has(joints[j]):
+					joints[j] = renames[joints[j]]
+			chain.joint_nodes = joints
+			if renames.has(chain.center_bone):
+				chain.center_bone = renames[chain.center_bone]
+			for group in chain.collider_groups:
+				_rename_colliders(group, renames, renamed)
+		for group in (secondary.get("collider_groups") as Array):
+			_rename_colliders(group, renames, renamed)
+		for collider in (secondary.get("collider_library") as Array):
+			_rename_collider(collider, renames, renamed)
+	# The humanoid map (profile bone -> skeleton bone) follows too.
+	var vrm_meta: Variant = root.get("vrm_meta")
+	if vrm_meta is Resource and (vrm_meta as Resource).get("humanoid_bone_mapping") is BoneMap:
+		var bone_map: BoneMap = (vrm_meta as Resource).get("humanoid_bone_mapping")
+		if bone_map.profile != null:
+			for i in range(bone_map.profile.bone_size):
+				var profile_bone: StringName = bone_map.profile.get_bone_name(i)
+				var current: String = bone_map.get_skeleton_bone_name(profile_bone)
+				if renames.has(current):
+					bone_map.set_skeleton_bone_name(profile_bone, renames[current])
+
+func _rename_colliders(group: Resource, renames: Dictionary, renamed: Dictionary) -> void:
+	if group == null:
+		return
+	for collider in (group.get("colliders") as Array):
+		_rename_collider(collider, renames, renamed)
+
+func _rename_collider(collider: Resource, renames: Dictionary, renamed: Dictionary) -> void:
+	# Chest and UpperChest swap names, so each collider is renamed exactly once.
+	if collider == null or renamed.has(collider):
+		return
+	renamed[collider] = true
+	var current: String = collider.get("bone")
+	if renames.has(current):
+		collider.set("bone", renames[current])
+
+# ---- 3. regions ------------------------------------------------------------------
+func _classify_regions() -> void:
+	var bone_region: PackedInt32Array = PackedInt32Array()
+	for b in range(_skel.get_bone_count()):
+		bone_region.append(VrmMap.region_of_bone(_skel, b))
+	for v in range(_pos.size()):
+		var sums: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+		for j in range(4):
+			sums[bone_region[_bones[v * 4 + j]]] += _weights[v * 4 + j]
+		var best: int = 0
+		for r in range(1, VrmMap.REGION_COUNT):
+			if sums[r] > sums[best]:
+				best = r
+		_vertex_region.append(best)
+	for t in _tris:
+		var tri: Vector3i = t["i"]
+		var votes: Array[int] = [0, 0, 0, 0, 0]
+		votes[_vertex_region[tri.x]] += 1
+		votes[_vertex_region[tri.y]] += 1
+		votes[_vertex_region[tri.z]] += 1
+		var winner: int = _vertex_region[tri.x]
+		for r in range(VrmMap.REGION_COUNT):
+			if votes[r] >= 2:
+				winner = r
+		t["region"] = VrmMap.REGION_HEAD if t["detail"] else winner
+
+# ---- 4. palette -------------------------------------------------------------------
+func _quantise() -> PackedColorArray:
+	var palette: PackedColorArray = PackedColorArray()
+	var group_range: Dictionary = {}
+	for key in ["skin", "hair", "cloth"]:
+		var group: int = {"skin": 0, "hair": 1, "cloth": 2}[key]
+		var samples: PackedColorArray = PackedColorArray()
+		var stride: int = 1
+		var count: int = 0
+		for v in range(_pos.size()):
+			if _vertex_group[v] == group or (group == 0 and _vertex_group[v] == 3):
+				count += 1
+		stride = maxi(1, _idiv(count, SAMPLE_CAP))
+		var n: int = 0
+		for v in range(_pos.size()):
+			if _vertex_group[v] == group or (group == 0 and _vertex_group[v] == 3):
+				if n % stride == 0:
+					samples.append(_vertex_color[v])
+				n += 1
+		var start: int = palette.size()
+		if not samples.is_empty():
+			palette.append_array(_median_cut(samples, int(PALETTE_GROUPS[key])))
+		group_range[group] = Vector2i(start, palette.size())
+	group_range[3] = group_range[0]
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 4:
+			_vertex_palette.append(0)
+			continue
+		var span: Vector2i = group_range[_vertex_group[v]]
+		var best: int = span.x
+		var best_d: float = 1.0e9
+		var c: Color = _vertex_color[v]
+		for p in range(span.x, span.y):
+			var q: Color = palette[p]
+			var d: float = (c.r - q.r) * (c.r - q.r) * 0.3 + (c.g - q.g) * (c.g - q.g) * 0.59 + (c.b - q.b) * (c.b - q.b) * 0.11
+			if d < best_d:
+				best_d = d
+				best = p
+		_vertex_palette.append(best)
+	if palette.size() > MAX_PALETTE:
+		errors.append("palette has %d colours, the shader holds %d" % [palette.size(), MAX_PALETTE])
+	return palette
+
+func _median_cut(samples: PackedColorArray, k: int) -> PackedColorArray:
+	var boxes: Array = [Array(samples)]
+	while boxes.size() < k:
+		var pick: int = -1
+		var pick_score: float = 0.0
+		var pick_axis: int = 0
+		for bi in range(boxes.size()):
+			var box: Array = boxes[bi]
+			if box.size() < 2:
+				continue
+			var lo: Vector3 = Vector3(9.0, 9.0, 9.0)
+			var hi: Vector3 = Vector3(-9.0, -9.0, -9.0)
+			for c in box:
+				var col: Color = c
+				lo = lo.min(Vector3(col.r, col.g, col.b))
+				hi = hi.max(Vector3(col.r, col.g, col.b))
+			var spread: Vector3 = hi - lo
+			var axis: int = 0
+			if spread.y > spread[axis]:
+				axis = 1
+			if spread.z > spread[axis]:
+				axis = 2
+			var score: float = spread[axis] * sqrt(float(box.size()))
+			if score > pick_score:
+				pick_score = score
+				pick = bi
+				pick_axis = axis
+		if pick < 0 or pick_score < 0.004:
+			break
+		var chosen: Array = boxes[pick]
+		chosen.sort_custom(func(a: Color, b: Color) -> bool: return a[pick_axis] < b[pick_axis])
+		var mid: int = _idiv(chosen.size(), 2)
+		boxes[pick] = chosen.slice(0, mid)
+		boxes.append(chosen.slice(mid))
+	var out: PackedColorArray = PackedColorArray()
+	for box in boxes:
+		var sum: Vector3 = Vector3.ZERO
+		for c in box:
+			var col: Color = c
+			sum += Vector3(col.r, col.g, col.b)
+		sum /= float(maxi(box.size(), 1))
+		out.append(Color(sum.x, sum.y, sum.z))
+	return out
+
+# ---- 5. the anime-face normal trick ---------------------------------------------------
+# Face-skin normals follow a sphere around the head, so the two-band shadow edge is a
+# clean curve from every light angle instead of following the nose and brow topology.
+func _face_normals(blend: float) -> void:
+	var centre: Vector3 = Vector3.ZERO
+	var n: int = 0
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			centre += _pos[v]
+			n += 1
+	if n == 0 or blend <= 0.0:
+		return
+	centre /= float(n)
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			var sphere: Vector3 = (_pos[v] - centre).normalized()
+			_nor[v] = _nor[v].lerp(sphere, clampf(blend, 0.0, 1.0)).normalized()
+
+# ---- 6. the face-detail atlas ----------------------------------------------------------
+func _build_atlas(path: String) -> Array:
+	var rects: Array = []
+	if _detail_tex.is_empty():
+		return rects
+	var divisor: int = 1
+	while divisor <= 16:
+		var placed: Array = []
+		var cursor_x: int = 0
+		var cursor_y: int = 0
+		var row_h: int = 0
+		var fits: bool = true
+		for img in _detail_tex:
+			var tex_img: Image = img
+			var w: int = maxi(16, _idiv(tex_img.get_width(), divisor))
+			var h: int = maxi(16, _idiv(tex_img.get_height(), divisor))
+			if cursor_x + w + 2 > ATLAS_SIZE:
+				cursor_x = 0
+				cursor_y += row_h + 2
+				row_h = 0
+			if w > ATLAS_SIZE or cursor_y + h > ATLAS_SIZE:
+				fits = false
+				break
+			placed.append(Rect2i(cursor_x, cursor_y, w, h))
+			cursor_x += w + 2
+			row_h = maxi(row_h, h)
+		if fits:
+			rects = placed
+			break
+		divisor *= 2
+	if rects.is_empty():
+		errors.append("the face textures do not fit a %d atlas" % ATLAS_SIZE)
+		return rects
+	var atlas: Image = Image.create(ATLAS_SIZE, ATLAS_SIZE, false, Image.FORMAT_RGBA8)
+	for i in range(_detail_tex.size()):
+		var piece: Image = (_detail_tex[i] as Image).duplicate()
+		var r: Rect2i = rects[i]
+		piece.resize(r.size.x, r.size.y, Image.INTERPOLATE_BILINEAR)
+		atlas.blit_rect(piece, Rect2i(0, 0, r.size.x, r.size.y), r.position)
+	var absolute: String = ProjectSettings.globalize_path(path)
+	atlas.save_png(absolute)
+	return rects
+
+# ---- 7. per-region meshes ---------------------------------------------------------------
+# Returns {units: Array of {region, detail, arrays(full), lods: Array of PackedInt32Array, skin: Skin}}.
+func _build_meshes(rects: Array) -> Dictionary:
+	var units: Array = []
+	for region in range(VrmMap.REGION_COUNT):
+		for detail in [false, true]:
+			var tris: Array = []
+			for t in _tris:
+				if int(t["region"]) == region and bool(t["detail"]) == detail:
+					tris.append(t)
+			if tris.is_empty():
+				continue
+			if detail:
+				tris.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) < int(b["rank"]))
+			units.append(_make_unit(region, detail, tris, rects))
+	return {"units": units}
+
+func _make_unit(region: int, detail: bool, tris: Array, rects: Array) -> Dictionary:
+	var reindex: Dictionary = {}
+	var order: PackedInt32Array = PackedInt32Array()
+	var index: PackedInt32Array = PackedInt32Array()
+	for t in tris:
+		var tri: Vector3i = t["i"]
+		for old in [tri.x, tri.y, tri.z]:
+			if not reindex.has(old):
+				reindex[old] = order.size()
+				order.append(old)
+			index.append(reindex[old])
+	var skin: Skin = Skin.new()
+	var bind_of: Dictionary = {}
+	var vertices: PackedVector3Array = PackedVector3Array()
+	var normals: PackedVector3Array = PackedVector3Array()
+	var colors: PackedColorArray = PackedColorArray()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var uv2: PackedVector2Array = PackedVector2Array()
+	var bone_ids: PackedInt32Array = PackedInt32Array()
+	var weights: PackedFloat32Array = PackedFloat32Array()
+	for old in order:
+		vertices.append(_pos[old])
+		normals.append(_nor[old])
+		var uv: Vector2 = _uv[old]
+		if detail and _vertex_tex[old] >= 0:
+			var r: Rect2i = rects[_vertex_tex[old]]
+			uv = Vector2((float(r.position.x) + clampf(uv.x, 0.002, 0.998) * float(r.size.x)) / float(ATLAS_SIZE), (float(r.position.y) + clampf(uv.y, 0.002, 0.998) * float(r.size.y)) / float(ATLAS_SIZE))
+		uvs.append(uv)
+		colors.append(Color(0.5, 1.0 if not detail else 0.0, 0.0, 0.0))
+		uv2.append(Vector2(float(_vertex_palette[old]), 0.0))
+		for j in range(4):
+			var sb: int = _bones[old * 4 + j]
+			var w: float = _weights[old * 4 + j]
+			if not bind_of.has(sb):
+				bind_of[sb] = bind_of.size()
+				var pose: Transform3D = _bind_pose.get(sb, _skel.get_bone_global_rest(sb).affine_inverse())
+				skin.add_named_bind(_skel.get_bone_name(sb), pose)
+			bone_ids.append(bind_of[sb] if w > 0.0 else 0)
+			weights.append(w)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_BONES] = bone_ids
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index
+	# meshoptimizer LODs: halving steps per unit. Detail is never decimated (it is tiny).
+	var lods: Array = [index]
+	if not detail:
+		var im: ImporterMesh = ImporterMesh.new()
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, "u")
+		var bone_xf: Array = []
+		for i in range(skin.get_bind_count()):
+			bone_xf.append(_skel.get_bone_global_rest(_skel.find_bone(skin.get_bind_name(i))))
+		im.generate_lods(25.0, 60.0, bone_xf)
+		for l in range(im.get_surface_lod_count(0)):
+			lods.append(im.get_surface_lod_indices(0, l))
+	return {"region": region, "detail": detail, "arrays": arrays, "lods": lods, "skin": skin}
+
+static func _idiv(a: int, b: int) -> int:
+	@warning_ignore("integer_division")
+	return a / b
+
+static func _tri_count(indices: PackedInt32Array) -> int:
+	return _idiv(indices.size(), 3)
+
+# Step the least-protected unit down one LOD at a time until the total fits.
+func _pick_lods(built: Dictionary, budget: int) -> Dictionary:
+	var units: Array = built["units"]
+	var level: Array[int] = []
+	for u in units:
+		level.append(0)
+	while true:
+		var total: int = 0
+		for i in range(units.size()):
+			total += _tri_count((units[i]["lods"] as Array)[level[i]])
+		if total <= budget:
+			return {"level": level, "tris": total}
+		var pick: int = -1
+		var pick_score: float = 0.0
+		for i in range(units.size()):
+			var lods: Array = units[i]["lods"]
+			if level[i] + 1 >= lods.size() or bool(units[i]["detail"]):
+				continue
+			var weight: float = VrmMap.REGION_LOD_WEIGHT[int(units[i]["region"])]
+			var score: float = float(_tri_count(lods[level[i]])) / weight
+			if score > pick_score:
+				pick_score = score
+				pick = i
+		if pick < 0:
+			errors.append("cannot reach %d tris: the smallest LODs still total %d" % [budget, total])
+			return {}
+		level[pick] += 1
+	return {}
+
+# Only the vertices a LOD still uses, so a decimated mesh does not drag the full buffer.
+func _compact(arrays: Array, indices: PackedInt32Array) -> Array:
+	var count: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var map: PackedInt32Array = PackedInt32Array()
+	map.resize(count)
+	map.fill(-1)
+	var used: PackedInt32Array = PackedInt32Array()
+	var out_index: PackedInt32Array = PackedInt32Array()
+	for old in indices:
+		if map[old] < 0:
+			map[old] = used.size()
+			used.append(old)
+		out_index.append(map[old])
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		var src: Variant = arrays[slot]
+		if src is PackedVector3Array:
+			var a3: PackedVector3Array = PackedVector3Array()
+			for old in used:
+				a3.append((src as PackedVector3Array)[old])
+			out[slot] = a3
+		elif src is PackedColorArray:
+			var ac: PackedColorArray = PackedColorArray()
+			for old in used:
+				ac.append((src as PackedColorArray)[old])
+			out[slot] = ac
+		elif src is PackedVector2Array:
+			var a2: PackedVector2Array = PackedVector2Array()
+			for old in used:
+				a2.append((src as PackedVector2Array)[old])
+			out[slot] = a2
+	var bone_src: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weight_src: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var bone_out: PackedInt32Array = PackedInt32Array()
+	var weight_out: PackedFloat32Array = PackedFloat32Array()
+	for old in used:
+		for j in range(4):
+			bone_out.append(bone_src[old * 4 + j])
+			weight_out.append(weight_src[old * 4 + j])
+	out[Mesh.ARRAY_BONES] = bone_out
+	out[Mesh.ARRAY_WEIGHTS] = weight_out
+	out[Mesh.ARRAY_INDEX] = out_index
+	return out
+
+# ---- 8. the scene -----------------------------------------------------------------------
+func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built: Dictionary, high: Dictionary, low: Dictionary, atlas_path: String) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		node.get_parent().remove_child(node)
+		node.free()
+	var units: Array = built["units"]
+	var nodes: Dictionary = {}   # node name -> MeshInstance3D
+	var low_meshes: Dictionary = {}
+	var tris_high: int = 0
+	var tris_low: int = 0
+	var surfaces: int = 0
+	var draw_calls: int = 0
+	for i in range(units.size()):
+		var unit: Dictionary = units[i]
+		var node_name: String = VrmMap.SLOT_NODES[int(unit["region"])]
+		var mi: MeshInstance3D = nodes.get(node_name, null)
+		var high_mesh: ArrayMesh = null
+		var low_mesh: ArrayMesh = null
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.name = node_name
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_skel.add_child(mi)
+			mi.owner = root
+			mi.skeleton = NodePath("..")
+			mi.skin = unit["skin"]
+			high_mesh = ArrayMesh.new()
+			low_mesh = ArrayMesh.new()
+			mi.mesh = high_mesh
+			nodes[node_name] = mi
+			low_meshes[node_name] = low_mesh
+		else:
+			high_mesh = mi.mesh as ArrayMesh
+			low_mesh = low_meshes[node_name]
+			# One Skin per node: bind the extra unit's bones into it.
+			mi.skin = _merge_skin(mi.skin, unit)
+		var lods: Array = unit["lods"]
+		var surface_name: String = VrmMap.SURFACE_FACE if bool(unit["detail"]) else VrmMap.SURFACE_CEL
+		for pair in [[high_mesh, int((high["level"] as Array)[i])], [low_mesh, int((low["level"] as Array)[i])]]:
+			var target: ArrayMesh = pair[0]
+			var arrays: Array = _compact(unit["arrays"], lods[pair[1]])
+			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			target.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			var placeholder: StandardMaterial3D = StandardMaterial3D.new()
+			placeholder.resource_name = surface_name
+			target.surface_set_material(target.get_surface_count() - 1, placeholder)
+			target.surface_set_name(target.get_surface_count() - 1, surface_name)
+			if target == high_mesh:
+				tris_high += _tri_count(idx)
+			else:
+				tris_low += _tri_count(idx)
+		surfaces += 1
+		draw_calls += 1 if bool(unit["detail"]) else 2
+	var kinds: PackedFloat32Array = PackedFloat32Array()
+	kinds.resize(palette.size())
+	for p in range(palette.size()):
+		kinds[p] = VrmMap.KIND_CEL
+	# Hair colours are the second palette group (skin first), see _quantise.
+	var skin_n: int = mini(int(PALETTE_GROUPS["skin"]), palette.size())
+	var hair_n: int = 0
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 1:
+			hair_n += 1
+	if hair_n > 0:
+		var hair_set: Dictionary = {}
+		for v in range(_pos.size()):
+			if _vertex_group[v] == 1:
+				hair_set[_vertex_palette[v]] = true
+		for p in hair_set.keys():
+			kinds[p] = VrmMap.KIND_HAIR
+	var skin_hint: int = skin_n
+	var ap: AnimationPlayer = root.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if ap == null:
+		ap = AnimationPlayer.new()
+		ap.name = "AnimationPlayer"
+		root.add_child(ap)
+		ap.owner = root
+	var spring_joints: int = 0
+	var secondary: Node = root.get_node_or_null("secondary")
+	if secondary != null:
+		for chain in (secondary.get("spring_bones") as Array):
+			spring_joints += (chain.joint_nodes as PackedStringArray).size()
+	root.set_meta("vrm_fighter", {
+		"version": 1,
+		"name": vrm_name,
+		"palette": palette,
+		"kinds": kinds,
+		"face_atlas": atlas_path,
+		"low_meshes": low_meshes,
+		"palette_skin_count": skin_hint,
+	})
+	# The VRM's licence data stays; its thumbnail picture does not ship.
+	var vrm_meta: Variant = root.get("vrm_meta")
+	if vrm_meta is Resource:
+		for prop in (vrm_meta as Resource).get_property_list():
+			if (vrm_meta as Resource).get(prop["name"]) is Texture2D:
+				(vrm_meta as Resource).set(prop["name"], null)
+	_embed_resources(root)
+	var out_path: String = "%s%s.fighter.scn" % [OUT_DIR, vrm_name]
+	var packed: PackedScene = PackedScene.new()
+	var pack_err: int = packed.pack(root)
+	if pack_err != OK:
+		errors.append("PackedScene.pack failed (%d)" % pack_err)
+		return
+	var save_err: int = ResourceSaver.save(packed, out_path)
+	if save_err != OK:
+		errors.append("saving %s failed (%d)" % [out_path, save_err])
+		return
+	report = {
+		"scene": out_path,
+		"bones": _skel.get_bone_count(),
+		"surfaces": surfaces,
+		"draw_calls": draw_calls,
+		"tris_source": _tris.size(),
+		"tris_high": tris_high,
+		"tris_low": tris_low,
+		"palette": palette.size(),
+		"spring_joints": spring_joints,
+		"atlas": atlas_path,
+	}
+
+func _merge_skin(existing: Skin, unit: Dictionary) -> Skin:
+	var extra: Skin = unit["skin"]
+	var have: Dictionary = {}
+	for i in range(existing.get_bind_count()):
+		have[existing.get_bind_name(i)] = true
+	for i in range(extra.get_bind_count()):
+		if not have.has(extra.get_bind_name(i)):
+			existing.add_named_bind(extra.get_bind_name(i), extra.get_bind_pose(i))
+	return existing
+
+# Imported sub-resources carry paths like "res://x.vrm::Resource_1" that cannot be
+# referenced from a saved scene; give them to the scene instead.
+func _embed_resources(node: Node) -> void:
+	var seen: Dictionary = {}
+	_embed_value(node, seen)
+	for child in node.get_children():
+		_embed_resources(child)
+
+func _embed_value(holder: Object, seen: Dictionary) -> void:
+	for prop in holder.get_property_list():
+		if not (int(prop["usage"]) & PROPERTY_USAGE_STORAGE):
+			continue
+		var value: Variant = holder.get(prop["name"])
+		_embed_variant(value, seen)
+	for key in holder.get_meta_list():
+		_embed_variant(holder.get_meta(key), seen)
+
+func _embed_variant(value: Variant, seen: Dictionary) -> void:
+	if value is Resource:
+		var res: Resource = value
+		if seen.has(res):
+			return
+		seen[res] = true
+		if res.resource_path.contains("::") or res.resource_path.ends_with(".vrm"):
+			res.resource_path = ""
+		if not (res is ArrayMesh or res is Skin or res is Texture2D):
+			_embed_value(res, seen)
+	elif value is Array:
+		for item in (value as Array):
+			_embed_variant(item, seen)
+	elif value is Dictionary:
+		for key in (value as Dictionary).keys():
+			_embed_variant((value as Dictionary)[key], seen)

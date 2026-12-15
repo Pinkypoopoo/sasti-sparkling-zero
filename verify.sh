@@ -396,6 +396,16 @@ grep -q "MAGIC_TEST_PASS" "$TMP_DIR/magic.log" \
     || fail "magic test did not reach MAGIC_TEST_PASS (exit $MAGIC_RC): $(grep -m2 'FAIL' "$TMP_DIR/magic.log" | tr '\n' ' ')"
 ok "4 elements x 3 intensities: size, speed, mana, effects, no orphans"
 
+# --- GUARDRAIL 18: VRM fighters -------------------------------------------
+echo "[18] VRM fighters"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://vrm_test.gd > "$TMP_DIR/vrm.log" 2>&1
+VRM_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/vrm.log"
+scan "VRM fighters" "$TMP_DIR/vrm.log"
+grep -q "VRM_TEST_PASS" "$TMP_DIR/vrm.log" \
+    || fail "VRM test did not reach VRM_TEST_PASS (exit $VRM_RC): $(grep -m2 'FAIL' "$TMP_DIR/vrm.log" | tr '\n' ' ')"
+ok "converted VRM fighters: budgets (20k / 6k tris, 12 draw calls), rig names, slots, palette, springs"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -426,5 +436,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, bakes, warnings."
 exit 0
