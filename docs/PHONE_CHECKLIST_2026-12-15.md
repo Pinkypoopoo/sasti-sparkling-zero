@@ -1,0 +1,92 @@
+# Phone checklist: everything built on 2026-12-15 (Blocks X, O, G, D)
+
+Nothing below has run on a phone yet. Every item is PENDING PHONE in `AGENT_HANDOFF.md`.
+Build: `Pinkypoopoo-patch-1` at the commit that added this file; APK `build/ssz-debug.apk` (30 MB).
+
+## 0. Install the APK
+1. **PC to phone with USB debugging:** `~/Android/Sdk/platform-tools/adb install -r build/ssz-debug.apk`
+   (`adb devices` first; allow the prompt on the phone). Or **copy the file** to the phone and tap it
+   (allow "install unknown apps" for your file manager).
+2. The app is "Sasti Sparkling Zero" (`com.pinkypoopoo.sastisparklingzero`). It has its **own save
+   folder**: tuning, calibration and presets from the Godot editor app do not carry over.
+3. It is a debug-signed build. Installing over a previous copy of itself keeps its data.
+4. Open it once, **leave it alone on the first launch**: a small "tuning... tap to skip" tag shows
+   for about 12 s while it picks tier, scale and frame cap for the phone (do not tap it).
+   A toast "Tuned for <model>: ..." says what it chose. **Write that line down.**
+
+## 1. Both phones: 5-minute smoke test (Block X + G + D)
+Do these in any region, rival ON.
+- [ ] **View (X):** walk toward the rival: view turns first person at about 4 m (floor rings show),
+      third person again past about 5.5 m. No switch in the middle of an attack or dash.
+      Tap the view button = locks FPP/TPP; long-press = back to AUTO. Overlay line `view: ...` agrees.
+- [ ] **Grades (G):** a clash goes grey with grain, a knockout goes crimson, an ultimate goes violet,
+      a super parry goes ice blue. Each cut is instant, lasts 1-2 s, then the normal colours return
+      (also after changing region). Tab 5 > "GRADES": pick one, tick "Show this grade", move a slider.
+- [ ] **Camera shots (G):** big moments give a short push-in / dutch tilt / low angle / top-down.
+      Tab 8 "Camera drama" 0 = none; first person never leaves the eyes (it only tilts/zooms).
+- [ ] **Speed tunnel (G):** white streaks at the screen edges while dashing; none on LOW.
+- [ ] **Wall slam (G):** knock the rival into the arena edge (stone ball at full charge does it):
+      crack in the wall, dust and rubble, rival pinned about 0.4 s. Cracks fade in about 10 s.
+- [ ] **Blood (G):** ink drops and floor pools on hits; Tab 8 "Blood: crimson" toggles the colour,
+      "Blood level" 0/1/2.
+- [ ] **Elements (D):** left WEAVE orb, thumb down then flick: UP fire, DOWN stone, LEFT water,
+      RIGHT air. Quick flick = small fast shot. Hold longer (before or after the flick) = bigger,
+      faster, costs more mana; the charge orb at your left hand grows (check first person too).
+      Three visible form changes while holding. Fire burns and explodes when charged, water slows,
+      air staggers (and pulls when charged), stone breaks guard and throws. Tab 8 "Magic: 0 Runic
+      weave / 1 Elements" = 0 brings the old weave back.
+
+## 2. iQOO 12 (the fast phone): the numbers that matter
+Phone cool, battery above 50 %, brightness fixed, Do Not Disturb, run each test after a 10 min rest.
+
+**A. Refresh rate and normal play (Block O)**
+- [ ] Settings > Display > refresh rate = 120 Hz (or "highest"). Open the app, turn on Tab 8
+      "Performance Overlay" (or 3-finger tap). Note the Hz the overlay shows and the `adapt` line.
+- [ ] Play a fight for 2 minutes in Gothic. Screenshot the overlay (fps, gpu ms, scale, cap).
+
+**B. Benchmark (once in the APK, once in the Godot editor app)**
+- [ ] Tab 8 > **RUN BENCHMARK (60 s per region, 3 regions)**. Do not touch the phone. ~3.5 min.
+      Screenshot the results card. **Acceptance: ULTRA avg >= 110 fps, 1% low >= 50 fps.**
+
+**C. Heat test (Block O)**
+- [ ] Tab 8 > **15 MIN SUSTAINED (heat test, adapting on)**. Screenshot the card (one row a minute).
+      **Acceptance: never below a stable 90 fps for 15 minutes** (60 fps is the fallback if Android
+      refuses 90 Hz; it counts as a miss and must be reported).
+
+**D. What each new effect costs (Block G regression, over 5 % limit on the PC bot run)**
+- [ ] Tab 8 > **A/B FEATURE COST (about 13 min ...)**. Screenshot the card. Look at the rows
+      **beat grades, speed tunnel, blood + wall slams, camera shots**: median GPU ms saved.
+      If *beat grades* saves more than about 5 % of GPU time, tell me; the options are default-off
+      on LOW or shorter beats.
+
+## 3. Redmi Note 10 Pro (the slow phone)
+Same rest and settings as above.
+- [ ] First launch tuning toast: write down the tier and scale it chose (expect LOW, scale about 0.65).
+- [ ] **RUN BENCHMARK** (APK and editor app). **Acceptance: LOW at 0.65 scale avg >= 55 fps,
+      1% low >= 40 fps.** Screenshot the card.
+- [ ] **A/B FEATURE COST**, same four new rows as above. The sky and floor should look flatter
+      (cheap shading) but not broken.
+- [ ] Play 5 minutes: it should stay playable, grain absent, no streaks, grades still cut.
+- [ ] Optional: **15 MIN SUSTAINED** (the governor lowers scale, then cheap look, then the frame cap).
+
+## 4. Settings you might want to change after playing
+| Feels wrong | Tab 8 slider |
+|---|---|
+| Camera shots too wild | Camera drama (0.8 now) |
+| Slams too rare / too common | Wall slam: from knockback speed (7 m/s) |
+| Casts too slow to charge | Magic: hold for full intensity (1.6 s) |
+| Elements too weak / strong | Magic: damage, mana, size and speed per element |
+| Beats cost too much | `fx_beat_grades` off, or shorter beats in Tab 5 (moments.json seconds) |
+
+## 5. What to send back
+Screenshots of: the tuning toast, the benchmark cards, the sustained card, the A/B cards (both
+phones), plus one line on how the view switch, the grades and the element casts felt.
+
+## Notes
+- The Android command-line tool I installed sends usage metrics by default; I never called it
+  directly. If you do, add `--no-metrics`.
+- The reference frames (`art/reference/tunnel_fight/`) stay private on the PC. The APK was checked
+  for them: none are inside. Style Match sheets live in the same ignored folder.
+- Not built: Block G-d (road-tunnel arena). The PC benchmark left no room (see the handoff).
+- Known open items: pillar see-through squash does nothing since F1.5; Redmi numbers for Blocks P/X
+  are still the old ones.
