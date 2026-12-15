@@ -1,0 +1,20 @@
+# VRM sources and credits
+
+Raw `.vrm` files are git-ignored (large). Download them again from the source below; the converted fighter scenes
+(`*.fighter.tscn`) are what the game ships.
+
+## AvatarSample_D_Darkness.vrm (test character)
+- Author: VRoid Project (pixiv). Released by VRoid under **CC0** (public domain dedication).
+- Source: https://opengameart.org/content/vroid-studio-cc0-models (file `avatarsample_d_darkness.zip`, entry
+  `AvatarSample_D_Darkness.vrm`), exported from VRoid Studio 0.14.0. Their note: these models come from alpha versions of VRoid
+  Studio and were explicitly released by VRoid under CC0
+  (https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use).
+- SHA-256 of the file we used: `037951ea624ff5ab8ef302e00abe74edfe823f381f009a8455f962e62357d42a` (21,043,628 bytes).
+- The model's own embedded VRM metadata, read by the importer on 2026-12-15: `license_name = CC0`, `allowed_user_name = Everyone`,
+  `commercial_usage_type = AllowCorporation`, `modification = AllowModificationRedistribution`, `allow_redistribution = Allow`,
+  `violent_usage = Allow`, `sexual_usage = Allow`, `credit_notation` = not required (hub licence URL says `credit=unnecessary`).
+- Use here: pipeline test and comparison stills only. It is not a Sasti Sparkling Zero character; our own characters come from the
+  VRoid guide (`docs/VRM_CHARACTER_GUIDE.md`).
+
+## Other candidates checked and rejected
+- godot-vrm samples: Alicia Solid (Nikoniko/DWANGO licence, restricted) and Godette (CC-BY 3.0, low-poly, no anime character).

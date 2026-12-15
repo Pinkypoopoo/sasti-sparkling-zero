@@ -24,6 +24,10 @@ func _initialize() -> void:
 	var count: int = 0
 	for path in _scripts("res://"):
 		count += 1
+		# Reloading the running script crashes Godot 4.7.1 once the VRM plugins are enabled; it was
+		# already compiled under the armed rules to be run at all.
+		if path == (get_script() as Script).resource_path:
+			continue
 		var script := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
 		if script == null or not script.can_instantiate():
 			bad.append(path)
@@ -52,6 +56,7 @@ func _scripts(dir: String) -> PackedStringArray:
 		if name.ends_with(".gd"):
 			out.append(dir.path_join(name))
 	for sub in DirAccess.get_directories_at(dir):
-		if not sub.begins_with("."):
+		# Third-party addons (addons/VERSIONS.md) are not held to our warning rule.
+		if not sub.begins_with(".") and not (dir == "res://" and sub == "addons"):
 			out.append_array(_scripts(dir.path_join(sub)))
 	return out

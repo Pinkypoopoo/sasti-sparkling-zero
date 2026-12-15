@@ -28,3 +28,8 @@ build_id.json
 
 # Gemini worker answers
 ai_out/
+
+# Raw VRM sources are large (tens of MB) and may be private; the converted
+# models/vrm/*.fighter.tscn is what ships. See models/vrm/CREDITS.md.
+models/vrm/*.vrm
+models/vrm/*.vrm.import
