@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const CombatDataScript = preload("res://combat_data.gd")
 const DashVFXScript = preload("res://dash_vfx.gd")
+const VrmFighter = preload("res://vrm_fighter.gd")
 
 enum MoveState { GROUND, SPRINT, AIR, STEP, DASH, WINDUP, GUARD, HITSTUN }
 enum DashStyle { DBZ_VANISH_RUSH, BLEACH_SONIDO, SANDEVISTAN_ECHO, MACH_CONE_BURST, SHADOW_ABYSS_SINK, TOUKI_HORIZON_FLASH }
@@ -549,10 +550,11 @@ uniform vec3 head_right = vec3(1.0, 0.0, 0.0);
 
 // Merged fighters: one material per model, colour picked per vertex by the
 // palette index in UV2.x (data/ink_palette.json). Kinds: 0 cel, 1 gilded rim,
-// 2 ash rim, 3 void black, 4 starlight, 5 procedural iris, 6 flat eye glow.
+// 2 ash rim, 3 void black, 4 starlight, 5 procedural iris, 6 flat eye glow, 7 hair.
 uniform float use_palette = 0.0;
 uniform vec4 ink_palette[48] : source_color;
 uniform float ink_kind[48];
+uniform float hair_rim_boost = 1.0; // kind 7 (VRM hair): stronger rim
 uniform vec4 gilded_rim : source_color = vec4(1.0, 0.92, 0.55, 1.0);
 uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
 //EYE_GLSL
@@ -676,7 +678,8 @@ void fragment() {
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
 		vec3 rim_tone = mix(mix(anime_rim_color.rgb, rim_src, 0.55), pow(char_rim.rgb, vec3(2.2)), char_rim.a);
 		rim_tone = mix(rim_tone, grade_rim.rgb * grade_rim.rgb, grade_strength);
-		ALBEDO = color + rim_tone * (rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost));
+		float kind_rim = (kind == 7) ? hair_rim_boost : 1.0;
+		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost));
 	}
 	if (hit_flash.a > 0.001) {
 		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
@@ -1151,7 +1154,7 @@ func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
 
 func apply_character_proportions() -> void:
 	if custom_model_root and is_instance_valid(custom_model_root):
-		custom_model_root.scale = Vector3(char_width, char_height, char_width) * model_scale
+		custom_model_root.scale = Vector3(char_width, char_height, char_width) * model_scale * float(custom_model_root.get_meta("vrm_fit_scale", 1.0))
 	elif visual_root:
 		visual_root.scale = Vector3(char_width, char_height, char_width)
 	if active_skeleton:
@@ -1201,7 +1204,11 @@ func _set_slot_visibility_recursive(n: Node, slot_map: Dictionary) -> void:
 		for prefix in slot_map.keys():
 			if n.name.begins_with(prefix):
 				var active_style: String = str(slot_map[prefix])
-				n.visible = (n.name == prefix + active_style)
+				# A VRM fighter has one mesh per slot (named *_HERO): every style shows it except NONE.
+				if n.has_meta("vrm_slot"):
+					n.visible = active_style != "NONE"
+				else:
+					n.visible = (n.name == prefix + active_style)
 	for c in n.get_children():
 		_set_slot_visibility_recursive(c, slot_map)
 
@@ -1231,6 +1238,7 @@ func reset_cloak() -> void:
 	veil_spring_vel = Vector3.ZERO
 	prev_player_vel = velocity
 	cloak_reset_count += 1
+	VrmFighter.reset_springs(custom_model_root)
 	if active_skeleton and veil_bone_idx >= 0:
 		active_skeleton.set_bone_pose_rotation(veil_bone_idx, Quaternion.from_euler(veil_spring_rot * (PI / 180.0)))
 
@@ -1657,7 +1665,7 @@ func apply_race_by_name(r_name: String) -> void:
 func swap_custom_model(path: String) -> bool:
 	if path.is_empty(): return false
 	var requested := path
-	path = _resolve_model_path(path)
+	path = _resolve_model_path(VrmFighter.override_path(path, data_store))
 	var new_node: Node3D = null
 	if ResourceLoader.exists(path):
 		var res = ResourceLoader.load(path)
@@ -1675,10 +1683,17 @@ func swap_custom_model(path: String) -> bool:
 	active_model_path = path
 	# Overrides BEFORE the model enters the tree: a GLB surface with no material makes
 	# the renderer log "Parameter material is null" for a frame otherwise.
-	_apply_seinen_shader_to_glb(custom_model_root)
+	var vrm_fit: float = 1.0
+	if VrmFighter.is_fighter(custom_model_root):
+		vrm_fit = VrmFighter.prepare(self, custom_model_root)
+	else:
+		_apply_seinen_shader_to_glb(custom_model_root)
 	if is_demo_fighter_active():
 		_apply_demo_eyes(custom_model_root)
 	tilt_pivot.add_child(custom_model_root)
+	if vrm_fit != 1.0:
+		# The converted rig is a different height: keep it as tall as the procedural fighter.
+		custom_model_root.set_meta("vrm_fit_scale", vrm_fit)
 	custom_model_root.rotation.y = deg_to_rad(model_rot_offset)
 	if body_mesh: body_mesh.visible = false
 	if visor_mesh: visor_mesh.visible = false
@@ -3251,14 +3266,17 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:
 		return
 	_demo_signature = sig
-	if _resolve_model_path(requested_model_path) != active_model_path:
+	if _resolve_model_path(VrmFighter.override_path(requested_model_path, data_store)) != active_model_path:
 		swap_custom_model(requested_model_path)
+		return
+	if VrmFighter.is_fighter(custom_model_root):
+		VrmFighter.refresh(self)
 		return
 	if is_demo_fighter_active():
 		_apply_demo_loadout()

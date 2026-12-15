@@ -628,6 +628,9 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			mi = MeshInstance3D.new()
 			mi.name = node_name
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# Slot nodes of a VRM are visible unless their slot is NONE (the HERO/VEIL names do not apply).
+			if node_name.begins_with("Slot_"):
+				mi.set_meta("vrm_slot", true)
 			_skel.add_child(mi)
 			mi.owner = root
 			mi.skeleton = NodePath("..")

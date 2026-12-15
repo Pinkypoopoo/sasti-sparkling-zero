@@ -1040,6 +1040,8 @@ func _attach_dummy_weapon(td: Node3D) -> Node3D:
 	if existing_boss: return existing_boss as Node3D
 	var boss_node: Node3D = null
 	var b_path := "res://models/boss_veil.glb"
+	if player != null:
+		b_path = player.VrmFighter.override_path(b_path, player.data_store)
 	if ResourceLoader.exists(b_path):
 		var res = ResourceLoader.load(b_path)
 		if res is PackedScene: boss_node = res.instantiate() as Node3D
@@ -1052,7 +1054,7 @@ func _attach_dummy_weapon(td: Node3D) -> Node3D:
 		# Material overrides BEFORE add_child: a GLB surface with no material makes the
 		# renderer log "Parameter material is null" for a frame otherwise.
 		if player:
-			player._apply_seinen_shader_to_glb(boss_node)
+			_dress_rival(boss_node)
 		td.add_child(boss_node)
 		var orig_mi := _find_mesh_instance(td)
 		if orig_mi and orig_mi.get_parent() == td:
@@ -1633,6 +1635,15 @@ func get_duel_style_grade() -> Dictionary:
 		"hits_taken": maxi(0, duel_hits_taken),
 	})
 
+# Materials for a rival model: a converted VRM fighter brings its own palette, anything else
+# gets the seinen look. Both run before the model enters the tree.
+func _dress_rival(boss_node: Node3D) -> void:
+	if player.VrmFighter.is_fighter(boss_node):
+		var fit: float = player.VrmFighter.prepare(player, boss_node)
+		boss_node.scale = Vector3.ONE * fit
+	else:
+		player._apply_seinen_shader_to_glb(boss_node)
+
 # 3-boss roster: Boss Rush stage 0/1/2 -> veil / oni / apex. A missing GLB falls
 # back to the veil silhouette instead of seating an invisible rival.
 func resolve_rival_model_path(stage_index: int) -> String:
@@ -1653,6 +1664,7 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 	var existing := td.get_node_or_null("BossVeilModel")
 	if existing != null and str(existing.get_meta("v10_model_path", "")) == model_path:
 		return
+	model_path = player.VrmFighter.override_path(model_path, player.data_store)
 	var res = ResourceLoader.load(model_path)
 	if not (res is PackedScene):
 		return
@@ -1666,7 +1678,7 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 	boss_node.position = Vector3(0, -1.0, 0)
 	boss_node.set_meta("v10_model_path", model_path)
 	# Material override BEFORE add_child, same reason as _attach_dummy_weapon().
-	player._apply_seinen_shader_to_glb(boss_node)
+	_dress_rival(boss_node)
 	td.add_child(boss_node)
 	var new_ap := player._find_anim_player(boss_node)
 	# The stats dict cached the old silhouette as both "weapon" and "anim" owner.

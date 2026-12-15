@@ -406,6 +406,16 @@ grep -q "VRM_TEST_PASS" "$TMP_DIR/vrm.log" \
     || fail "VRM test did not reach VRM_TEST_PASS (exit $VRM_RC): $(grep -m2 'FAIL' "$TMP_DIR/vrm.log" | tr '\n' ' ')"
 ok "converted VRM fighters: budgets (20k / 6k tris, 12 draw calls), rig names, slots, palette, springs"
 
+# --- GUARDRAIL 19: VRM fighter in the live player ------------------------------
+echo "[19] VRM runtime"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://vrm_runtime_test.gd > "$TMP_DIR/vrm_rt.log" 2>&1
+VRMRT_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/vrm_rt.log"
+scan "VRM runtime" "$TMP_DIR/vrm_rt.log"
+grep -q "VRM_RUNTIME_TEST_PASS" "$TMP_DIR/vrm_rt.log" \
+    || fail "VRM runtime test did not reach VRM_RUNTIME_TEST_PASS (exit $VRMRT_RC): $(grep -m2 'FAIL' "$TMP_DIR/vrm_rt.log" | tr '\n' ' ')"
+ok "VRM fighter live: toggle, retargeted clips (<=12 deg), palette cel + face materials, near-cut, LOW LOD, spring cap, slots"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
