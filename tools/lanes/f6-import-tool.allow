@@ -1,4 +1,4 @@
-# lane/f6-import-tool: an import tool that lives beside the game, never inside it.
-tools/f6/*
-docs/f6/*
+# lane/f6-import-tool: the AI-mesh import pipeline (Blender headless). Tool, its doc and its tests only.
+art/import_ai_mesh.py
+art/IMPORT_AI_MESH.md
 tests/f6/*

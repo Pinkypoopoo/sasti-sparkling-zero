@@ -15,7 +15,7 @@ One writer to the main line, many writers to side lanes.
 
 | Lane | Branch | Allowed files |
 |---|---|---|
-| F6 import tool | `lane/f6-import-tool` | `tools/f6/*`, `docs/f6/*`, `tests/f6/*` |
+| F6 import tool (AI-mesh pipeline) | `lane/f6-import-tool` | `art/import_ai_mesh.py`, `art/IMPORT_AI_MESH.md`, `tests/f6/*` |
 | Story content | `lane/story-content` | `data/story_nodes.json`, `data/story/*`, `docs/story/*` |
 | Roster data | `lane/roster-data` | `data/roster/*`, `data/frame_data.json`, `docs/roster/*` |
 
@@ -37,10 +37,19 @@ message (the `merge --no-edit` behaviour). If anything is wrong it undoes the me
 ```
 You work on ONE lane of the repo Pinkypoopoo/sasti-sparkling-zero: branch lane/f6-import-tool.
 First: git fetch origin && git checkout -B lane/f6-import-tool origin/Pinkypoopoo-patch-1
-Read AGENTS.md and docs/AGENT_LANES.md completely before doing anything.
-Task: build the F6 import tool (the pipeline that turns an exported fighter model plus its data
-into the game's fighter format). Write it as standalone scripts and docs only.
-You may create or change ONLY: tools/f6/*, docs/f6/*, tests/f6/*. Nothing else, no game .gd files.
+Read AGENTS.md, art/MODELING_CONTRACT.md, character_test.gd and docs/AGENT_LANES.md completely first.
+Task: Build art/import_ai_mesh.py: blender -b -P art/import_ai_mesh.py -- <in.glb> <name>.
+Decimate to <=5,500 tris keeping the silhouette, fit our 21-22 bone rig with cleaned automatic
+weights (cloak -> Veil_* bones), strip baked lighting and quantise colours to the data/ink_palette.json
+palette indices + COLOR_0 r/g/b/a, split into the 5 Slot_* meshes (write a mask preview PNG if
+unsure), output models/<name>.glb that passes character_test.gd + the deformity audit.
+Test with a free CC0 humanoid GLB. No deformity audit exists in the repo yet: write one as
+tests/f6/ (pose the rig in a few extreme poses headless, flag stretched or inverted triangles and
+weight spikes) and run it on your output.
+You may create or change ONLY: art/import_ai_mesh.py, art/IMPORT_AI_MESH.md, tests/f6/*.
+Nothing else: no game .gd files, and do NOT commit anything under models/ (test output goes to a
+scratch folder outside the repo; the user places finished models). Read-only use of models/,
+character_test.gd and data/ink_palette.json is fine.
 When done: commit, run `bash verify.sh` until VERIFY_PASSED (paste the last line in your report),
 then `git push origin lane/f6-import-tool`. NEVER push to Pinkypoopoo-patch-1 or main. No history
 rewriting. Do not ask me to merge; Claude Code merges. Report: files changed, how to run the tool.

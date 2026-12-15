@@ -68,6 +68,27 @@ a helper (not in a URL or argument), and only ever writes the orphan branch `ben
 separate clone `~/.ssz-bench-repo`. A fine-grained token cannot be limited to one branch, so it could in principle push
 elsewhere; if you want a hard stop, add a branch rule on GitHub (Settings > Rules > Rulesets) that blocks pushes to
 `Pinkypoopoo-patch-1` and `main` for everyone except you.
+**GitHub ruleset (do this once; it is the hard stop the local hook cannot give you).**
+GitHub > repo `sasti-sparkling-zero` > Settings > Rules > Rulesets > New ruleset > **New branch ruleset**.
+1. Ruleset for `main`:
+   - Name `protect-main`, Enforcement status **Active**.
+   - Bypass list: leave it **empty** (so nobody, including you, can push by accident; to change main later, edit the ruleset).
+   - Target branches > Add target > **Include by pattern** > `main`.
+   - Branch rules: tick **Restrict updates** (blocks every push) and **Restrict deletions**; also tick **Block force pushes**.
+     (Merging through a pull request still needs the ruleset off or a bypass, which is the point.)
+   - Create.
+2. Ruleset for `Pinkypoopoo-patch-1`:
+   - Name `protect-patch-1`, Enforcement **Active**, bypass list empty.
+   - Target branches > Include by pattern > `Pinkypoopoo-patch-1`.
+   - Branch rules: tick **Restrict deletions** and **Block force pushes**. Leave "Restrict updates" and
+     "Require a pull request" **off**, or Claude Code and you could not push normal commits.
+   - Create.
+3. The phone token needs no change: it only needs to push `bench-results`, which no rule covers. If you ever add a rule for
+   `bench-results`, do not enable "Restrict updates" on it.
+4. Test (safe): `git push origin HEAD:refs/heads/main` should now be rejected by GitHub with "Repository rule violations".
+   Only run it on a clone whose local hook you have not installed, or the hook will answer first (also a pass).
+   Fine-grained token pushes to `main` are blocked by the same rule, so a leaked token cannot change main.
+
 `ssz-watch` calls it every cycle; run it by hand with `bash ~/sasti-sparkling-zero/tools/termux/ssz-report.sh`.
 Claude Code now reads the newest file from `origin/bench-results` at the start of every block (AGENTS.md section 4).
 
