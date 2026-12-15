@@ -1,7 +1,7 @@
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `8eea465` Block V3 (docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-64b5e0d (V2; the V3 face-atlas APK is not rebuilt yet).
+**HEAD:** `83cc7c3` (backlog, work-loop, state docs; includes V3) on `Pinkypoopoo-patch-1`, pushed.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-83cc7c3 (36 MB, includes the compressed face atlas).
 
 ## Built
 - Combat/movement: lock-on, Z-vanish, wall-run, guard/punch/kick, hitstop, 60 Hz physics tick, bot fights.
