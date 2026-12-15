@@ -2469,7 +2469,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 
 func reset_duel() -> void:
 	if player != null and player.get("fight_director") != null:
-		player.fight_director.clear_grade()
+		player.fight_director.reset_beat()
 	cancel_aura_flex()
 	aura_heavy_ready = false
 	aura_flash_frames = 0

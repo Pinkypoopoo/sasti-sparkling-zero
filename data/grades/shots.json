@@ -1,0 +1,7 @@
+{
+	"push_in": {"seconds": 0.55, "ease_in": 0.08, "ease_out": 0.2, "roll": 0, "fov": 52, "dist": 0.62, "height": 1.0, "pitch": 0, "lag": 0},
+	"dutch_close": {"seconds": 0.9, "ease_in": 0.06, "ease_out": 0.25, "roll": 22, "fov": 95, "dist": 0.55, "height": 1.0, "pitch": 0, "lag": 0},
+	"low_heroic": {"seconds": 1.2, "ease_in": 0.12, "ease_out": 0.35, "roll": -4, "fov": 82, "dist": 0.8, "height": 0.3, "pitch": 16, "lag": 0},
+	"top_down_drop": {"seconds": 1.4, "ease_in": 0.18, "ease_out": 0.4, "roll": 0, "fov": 66, "dist": 1.35, "height": 1.6, "pitch": -42, "lag": 0},
+	"whip_follow": {"seconds": 0.45, "ease_in": 0.04, "ease_out": 0.25, "roll": 8, "fov": 90, "dist": 1.15, "height": 1.0, "pitch": 0, "lag": 0.25}
+}

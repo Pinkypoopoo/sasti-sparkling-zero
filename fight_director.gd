@@ -5,12 +5,16 @@ extends Control
 # it. The grade is a handful of global shader values, so a hard cut is free. The
 # dark screen edges and grain are two quads on the existing HUD canvas, drawn
 # behind the HUD: no post-processing pass and no new CanvasLayer.
+# Camera shots are only offsets (shot_*) that the player camera adds to its own
+# framing, so nothing has to be saved or restored when one ends.
 
 const Grade := preload("res://grade.gd")
 
 const GRAIN_FPS: float = 12.0
 const GRAIN_ALPHA: float = 0.16
 const GRAIN_PX: int = 192
+# Ink copies left behind a dash, per second.
+const DASH_STEP_S: float = 1.0 / 12.0
 
 var player: Node3D = null
 var studio: Control = null
@@ -23,6 +27,26 @@ var vignette: float = 0.0
 var grain: float = 0.0
 # What the last moment() asked for, for the camera and the tests.
 var last_moment: String = ""
+
+# Camera offsets the player camera reads. shot_weight 0 = no shot.
+var shot_name: String = ""
+var shot_weight: float = 0.0
+var shot_roll: float = 0.0      # degrees
+var shot_fov: float = 0.0       # target field of view, 0 = unchanged
+var shot_dist: float = 1.0      # spring arm length multiplier
+var shot_height: float = 1.0    # pivot height multiplier
+var shot_pitch: float = 0.0     # degrees added
+var shot_lag: float = 0.0       # seconds of whip lag
+
+# Speed tunnel strength right now, 0..1.
+var speed_amount: float = 0.0
+
+var _shot_time: float = 0.0
+var _shot_rank: int = 0
+var _shot_gap_left: float = 0.0
+var _tunnel: MeshInstance3D = null
+var _tunnel_mat: ShaderMaterial = null
+var _dash_clock: float = 0.0
 
 var _current: Dictionary = {}
 var _from: Dictionary = {}
@@ -61,6 +85,7 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	_build_textures()
 	_current = Grade.globals_of({})
 	_push(_current)
+	_build_tunnel()
 
 func _exit_tree() -> void:
 	# The globals outlive this scene: never leave a grade behind.
@@ -85,6 +110,37 @@ func _build_textures() -> void:
 			image.set_pixel(x, y, Color(v, v, v, _rng.randf()))
 	_grain_tex = ImageTexture.create_from_image(image)
 
+# One open tube hung on the camera; hidden (and free) while there is no speed.
+func _build_tunnel() -> void:
+	if player == null or player.camera == null:
+		return
+	var tube := CylinderMesh.new()
+	tube.top_radius = 1.7
+	tube.bottom_radius = 1.7
+	tube.height = 7.0
+	tube.radial_segments = 24
+	tube.rings = 0
+	tube.cap_top = false
+	tube.cap_bottom = false
+	_tunnel_mat = ShaderMaterial.new()
+	_tunnel_mat.shader = load("res://speed_tunnel.gdshader")
+	_tunnel_mat.render_priority = 3
+	_tunnel = MeshInstance3D.new()
+	_tunnel.name = "SpeedTunnel"
+	_tunnel.mesh = tube
+	_tunnel.material_override = _tunnel_mat
+	_tunnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_tunnel.position = Vector3(0.0, 0.0, -4.2)
+	_tunnel.rotation.x = -PI * 0.5
+	_tunnel.visible = false
+	player.camera.add_child(_tunnel)
+
+func _tune(key: String, fallback: float) -> float:
+	if player == null or player.data_store == null:
+		return fallback
+	return player.data_store.tuning_get(key, fallback)
+
 func enabled() -> bool:
 	return player != null and player.data_store != null and player.data_store.tuning_bool("fx_beat_grades", true)
 
@@ -98,6 +154,9 @@ func moment(id: String) -> bool:
 		return false
 	_cooldowns[id] = now + int(float(spec.get("cooldown", 0.0)) * 1000.0)
 	last_moment = id
+	var camera_shot: String = str(spec.get("camera", ""))
+	if camera_shot != "":
+		start_shot(camera_shot, int(spec.get("priority", 0)))
 	var wanted: String = str(spec.get("grade", ""))
 	var rank: int = int(spec.get("priority", 0))
 	if wanted != "" and enabled() and preview_name == "" and (grade_name == "" or rank >= _priority):
@@ -108,6 +167,82 @@ func moment(id: String) -> bool:
 
 func clear_cooldowns() -> void:
 	_cooldowns.clear()
+	_shot_gap_left = 0.0
+
+# Starts a camera shot. A shot already running, or the pause after one, only
+# gives way to a bigger beat. forced is the Tab 5 TEST button.
+func start_shot(wanted: String, rank: int = 0, forced: bool = false) -> bool:
+	if not Grade.shots().has(wanted) or _tune("cam_drama", 0.8) <= 0.0:
+		return false
+	if not forced and (shot_name != "" or _shot_gap_left > 0.0) and rank <= _shot_rank:
+		return false
+	shot_name = wanted
+	_shot_rank = rank
+	_shot_time = 0.0
+	_pose_shot()
+	return true
+
+func cancel_shot() -> void:
+	shot_name = ""
+	shot_weight = 0.0
+	shot_roll = 0.0
+	shot_fov = 0.0
+	shot_dist = 1.0
+	shot_height = 1.0
+	shot_pitch = 0.0
+	shot_lag = 0.0
+
+# A region change or duel reset ends the whole beat.
+func reset_beat() -> void:
+	cancel_shot()
+	_shot_gap_left = 0.0
+	clear_grade()
+
+func _pose_shot() -> void:
+	var spec: Dictionary = Grade.shots()[shot_name]
+	var seconds: float = float(spec.get("seconds", 1.0))
+	var rise: float = clampf(_shot_time / maxf(0.001, float(spec.get("ease_in", 0.1))), 0.0, 1.0)
+	var fall: float = clampf((seconds - _shot_time) / maxf(0.001, float(spec.get("ease_out", 0.25))), 0.0, 1.0)
+	var drama: float = clampf(_tune("cam_drama", 0.8), 0.0, 1.0)
+	# A shot reads from its first frame; the camera's own smoothing softens it.
+	var w: float = drama * (1.0 if _shot_time <= 0.0 else minf(rise, fall))
+	shot_weight = w
+	shot_roll = float(spec.get("roll", 0.0)) * w
+	shot_fov = float(spec.get("fov", 0.0))
+	shot_dist = lerpf(1.0, float(spec.get("dist", 1.0)), w)
+	shot_height = lerpf(1.0, float(spec.get("height", 1.0)), w)
+	shot_pitch = float(spec.get("pitch", 0.0)) * w
+	shot_lag = float(spec.get("lag", 0.0)) * w
+
+func _advance_shot(dt: float) -> void:
+	_shot_gap_left = maxf(0.0, _shot_gap_left - dt)
+	if shot_name == "":
+		if _shot_gap_left <= 0.0:
+			_shot_rank = 0
+		return
+	_shot_time += dt
+	if _shot_time >= float(Grade.shots()[shot_name].get("seconds", 1.0)):
+		cancel_shot()
+		_shot_gap_left = _tune("cam_shot_gap", 2.0)
+		return
+	_pose_shot()
+
+# Streaks and dash ink copies while the fighter is dashing or flying.
+func _advance_speed(dt: float) -> void:
+	if _tunnel == null or player.data_store == null:
+		return
+	var dashing: bool = int(player.state) == int(player.MoveState.DASH)
+	var fast: bool = dashing or player.velocity.length() > _tune("fx_speed_threshold", 16.0)
+	var on: bool = fast and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() > 0
+	speed_amount = move_toward(speed_amount, 1.0 if on else 0.0, dt * (12.0 if on else 5.0))
+	_tunnel.visible = speed_amount > 0.01
+	if _tunnel.visible:
+		_tunnel_mat.set_shader_parameter("intensity", speed_amount * _tune("fx_speed_strength", 0.7))
+	_dash_clock += dt
+	if dashing and _dash_clock >= DASH_STEP_S and player.punch_fx != null:
+		_dash_clock = 0.0
+		player.punch_fx.dash_multiples(player.global_position, player.velocity)
+
 
 # Cuts (blend 0) or blends to a grade; seconds 0 holds it until cleared.
 func show_grade(wanted: String, seconds: float, blend: float = 0.0) -> bool:
@@ -245,6 +380,8 @@ func advance(dt: float, paused: bool = false) -> void:
 		_push(_current)
 	if paused:
 		return
+	_advance_shot(dt)
+	_advance_speed(dt)
 	# The editor's preview comes back after a region change cleared it.
 	if preview_name != "" and grade_name == "":
 		show_grade(preview_name, 0.0)

@@ -226,6 +226,16 @@ func _ghost(at: Vector3, along: Vector3, alpha: float) -> void:
 	(slot["mat"] as StandardMaterial3D).albedo_color = Color(0.05, 0.03, 0.09, alpha)
 	slot["alpha"] = alpha
 
+# A dash leaves the same ink copies a punch does, stretched along the path.
+func dash_multiples(at: Vector3, motion: Vector3) -> void:
+	if not enabled or motion.length_squared() < 1.0:
+		return
+	var along: Vector3 = motion.normalized()
+	for i in range(int(_tune("punch_dash_ghosts", 2.0))):
+		var back: Vector3 = at - along * (0.5 + 0.3 * float(i)) + Vector3.UP * (0.55 + 0.6 * float(i % 3))
+		_ghost(back, motion, 0.55 - 0.1 * float(i))
+		(ghosts[(ghost_count - 1) % GHOST_POOL]["mi"] as MeshInstance3D).scale.z *= 4.0
+
 func _burst(at: Vector3, heavy: bool) -> void:
 	var ev: Dictionary = CombatData.get_feel_event("heavy_hit" if heavy else "light_hit")
 	var slot: Dictionary = bursts[burst_count % BURST_POOL]

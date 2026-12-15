@@ -1163,7 +1163,7 @@ func _finish_boss_rush() -> void:
 func _apply_region(idx: int) -> void:
 	# A beat grade never crosses a region change: the new palette is written clean.
 	if director != null:
-		director.clear_grade()
+		director.reset_beat()
 	region_idx = idx
 	var env := world_env.environment if world_env else null
 	var fmat := StandardMaterial3D.new()

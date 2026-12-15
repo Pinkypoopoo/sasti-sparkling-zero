@@ -138,6 +138,11 @@ const TUNING_SPEC: Dictionary = {
 	"punch_burst_size":      [0.0,   2.5,  0.05,  "Punch: starburst size (m)"],
 	"punch_line_mult":       [0.0,   2.0,  0.1,   "Punch: speed line count x"],
 	"punch_smoke_size":      [0.0,   1.0,  0.05,  "Punch: smoke size while punching x"],
+	"punch_dash_ghosts":     [0.0,   3.0,  1.0,   "Dash: ink copies per step"],
+	"cam_drama":             [0.0,   1.0,  0.05,  "Camera drama (0 = no shots)"],
+	"cam_shot_gap":          [0.0,   6.0,  0.25,  "Camera drama: pause between shots (s)"],
+	"fx_speed_strength":     [0.0,   1.0,  0.05,  "Speed tunnel: strength"],
+	"fx_speed_threshold":    [6.0,   40.0, 1.0,   "Speed tunnel: from this speed (m/s)"],
 	"punch_light_mult":      [0.0,   1.0,  0.05,  "Punch: hit light on fighters x"],
 	"fpp_near_cut":          [0.0,   0.8,  0.01,  "First Person: hide own parts nearer than (m)"],
 	"fpp_punch_kick":        [0.0,   3.0,  0.1,   "First Person: camera kick per hit x"],
@@ -220,6 +225,7 @@ const TUNING_BOOLS: Dictionary = {
 	"fx_hit_flash_enabled":      "Hit Flash (2-3 frame flat colour)",
 	"fx_blob_shadow_enabled":    "Blob Shadows",
 	"fx_beat_grades":            "Beat Grades (colour cuts on big moments)",
+	"fx_speed_lines":            "Speed Tunnel (streaks when dashing and flying)",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -274,6 +280,8 @@ const TUNING_DEFAULTS: Dictionary = {
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true,
+	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_threshold": 16.0,
+	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"perf_governor_enabled": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,

@@ -44,7 +44,7 @@ const AB_FEATURES: Array = [
 	["paint", "painted floor + shadows"], ["clouds", "sky clouds"], ["hatch", "hatching"],
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
-	["outlines", "outlines"], ["grade", "beat grades"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
+	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
 ]
 const HISTORY: int = 600
 const BENCH_CAPACITY: int = 40000

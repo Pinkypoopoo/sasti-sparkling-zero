@@ -3128,7 +3128,23 @@ func _process(delta: float) -> void:
 		frame_dist += clampf((apart - CAM_LOCK_NEAR) * _cam_tune("cam_lock_spread", 0.12), 0.0, 2.5)
 	var frame_height: float = camera_offset_y * lerpf(_cam_tune("cam_frame_height", 0.46), 1.0, cam_pull)
 
-	var tpp_pivot := Vector3(0.0, frame_height * char_height, 0.0)
+	# A camera shot adds to the framing; in first person it may only roll and
+	# change the lens, so the view never leaves the eyes.
+	var shot_w: float = 0.0
+	var shot_fov: float = 0.0
+	var shot_roll: float = 0.0
+	var shot_pitch: float = 0.0
+	var shot_height: float = 1.0
+	if fight_director != null and fight_director.shot_weight > 0.0:
+		shot_w = fight_director.shot_weight
+		shot_fov = fight_director.shot_fov
+		shot_roll = deg_to_rad(fight_director.shot_roll) * (1.0 - 0.5 * fpp_w)
+		shot_pitch = fight_director.shot_pitch * (1.0 - fpp_w)
+		shot_height = fight_director.shot_height
+		frame_dist *= fight_director.shot_dist
+		whip_lag_timer = maxf(whip_lag_timer, fight_director.shot_lag)
+
+	var tpp_pivot := Vector3(0.0, frame_height * shot_height * char_height, 0.0)
 	if camera_pivot:
 		if fpp_w > 0.0:
 			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
@@ -3165,15 +3181,17 @@ func _process(delta: float) -> void:
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
 	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
 	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
-	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x, minf(1.0, cam_lerp * delta))
+	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x + shot_pitch, minf(1.0, cam_lerp * delta))
 	var combat_fov: float = lerpf(_cam_tune("cam_frame_fov", 62.0), base_fov, maxf(cam_pull, fpp_w))
 	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
+	if shot_fov > 0.0:
+		target_fov = lerpf(target_fov, shot_fov, shot_w)
 	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
 	# A small breathe rides the blink.
 	if blink_timer > 0.0:
 		camera.fov += _cam_tune("cam_blink_fov", 3.0) * sin(PI * blink_timer / maxf(0.01, blink_duration)) * 12.0 * delta
 	# The capsule never rolls; only the camera does, and only on a wall.
-	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target, 9.0 * delta)
+	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
 	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else 0.0
 

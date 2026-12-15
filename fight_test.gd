@@ -7,7 +7,7 @@ extends SceneTree
 const Grade := preload("res://grade.gd")
 const SHADER_FILES: Array[String] = [
 	"arena_cel.gd", "character_body_3d.gd", "dash_vfx.gd", "flame_p5_pvp.gd", "fpp_ring.gd",
-	"fx_rig.gd", "punch_fx.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader",
+	"fx_rig.gd", "punch_fx.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader", "speed_tunnel.gdshader",
 ]
 
 class ErrorTrap extends Logger:
@@ -55,6 +55,8 @@ func _main() -> void:
 	_check_data()
 	await _check_grade_cut()
 	await _check_hooks()
+	await _check_camera()
+	await _check_speed()
 	_finish()
 
 func _check_shaders() -> void:
@@ -206,6 +208,74 @@ func _check_hooks() -> void:
 	check(director.grade_name == "crimson_drench", "a knockout cuts to crimson and keeps it through the flourish")
 	director.clear_grade()
 	combat.reset_duel()
+	await _frames(2)
+
+func _check_camera() -> void:
+	var shots: Dictionary = Grade.shots()
+	var missing: Array[String] = []
+	for id in Grade.moments():
+		if not shots.has(str(Grade.moments()[id].get("camera", ""))):
+			missing.append(id)
+	check(shots.size() == 5 and missing.is_empty() and not Grade.names().has("shots"), "five shots, every moment names one %s" % str(missing))
+	director.reset_beat()
+	director.clear_cooldowns()
+	player.set_view_lock(1)
+	# No pull-out left over from the ultimate above.
+	player.cam_big_spell_timer = 0.0
+	player.cam_pull = 0.0
+	await _frames(150)
+	var fov0: float = player.camera.fov
+	var roll0: float = player.camera.rotation.z
+	var len0: float = player.spring_arm.spring_length
+	check(director.moment("clash") and director.shot_name == "dutch_close", "a clash starts the dutch close shot")
+	check(director.shot_roll >= 15.0 and director.shot_roll <= 25.0, "rolled 15-25 degrees (%.1f)" % director.shot_roll)
+	var lens: float = lerpf(62.0, director.shot_fov, director.shot_weight)
+	check(lens >= 85.0 and lens <= 95.0, "with an 85-95 degree lens (%.1f)" % lens)
+	check(not director.start_shot("push_in", 0), "a smaller shot cannot cut in")
+	check(director.start_shot("low_heroic", 5), "a bigger one can")
+	director.advance(0.5)
+	await _frames(30)
+	director.advance(10.0)
+	check(director.shot_name == "" and director.shot_weight == 0.0 and director.shot_dist == 1.0, "a shot ends by itself")
+	check(not director.start_shot("push_in", 0), "and leaves a pause before the next")
+	await _frames(120)
+	check(absf(player.camera.fov - fov0) < 1.0 and absf(player.camera.rotation.z - roll0) < 0.02 and absf(player.spring_arm.spring_length - len0) < 0.3,
+		"the camera is back where it was (fov %.1f/%.1f, arm %.2f/%.2f)" % [player.camera.fov, fov0, player.spring_arm.spring_length, len0])
+	# In a first-person view a shot may roll and change the lens, never leave the eyes.
+	player.set_view_lock(2)
+	await _frames(90)
+	director.clear_cooldowns()
+	director.start_shot("top_down_drop", 9, true)
+	var eye: Vector3 = player.camera.global_position - player.global_position
+	await _frames(20)
+	var moved: float = eye.distance_to(player.camera.global_position - player.global_position)
+	check(player.fpp_view_active and player.spring_arm.spring_length < 0.05 and moved < 0.15, "first person stays at the eyes under a shot (%.2f m)" % moved)
+	director.reset_beat()
+	player.set_view_lock(0)
+	var drama: float = player.data_store.tuning_get("cam_drama")
+	player.data_store.tuning["cam_drama"] = 0.0
+	director.clear_cooldowns()
+	director.moment("clash")
+	check(director.shot_name == "" and director.grade_name == "mono_grey", "camera drama 0 means no shots, grades still cut")
+	player.data_store.tuning["cam_drama"] = drama
+	director.reset_beat()
+
+func _check_speed() -> void:
+	var tunnel: MeshInstance3D = player.camera.get_node_or_null("SpeedTunnel")
+	check(tunnel != null and not tunnel.visible, "the speed tunnel is hidden at rest")
+	var ghosts_before: int = player.punch_fx.ghost_count
+	player.velocity = Vector3(30.0, 0.0, 0.0)
+	director.advance(0.2)
+	check(tunnel.visible and director.speed_amount > 0.9, "and shows at speed")
+	player.punch_fx.dash_multiples(player.global_position, player.velocity)
+	check(player.punch_fx.ghost_count > ghosts_before, "a dash leaves ink copies from the punch pool")
+	var tier: float = player.data_store.tuning_get("quality_tier")
+	player.data_store.tuning["quality_tier"] = 0
+	director.advance(0.5)
+	check(not tunnel.visible, "no tunnel on LOW")
+	player.data_store.tuning["quality_tier"] = tier
+	player.velocity = Vector3.ZERO
+	director.advance(0.5)
 	await _frames(2)
 
 func _finish() -> void:

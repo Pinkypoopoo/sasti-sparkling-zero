@@ -23,6 +23,7 @@ const DEFAULTS: Dictionary = {
 static var user_dir: String = "user://grades"
 static var _cache: Dictionary = {}
 static var _moments: Dictionary = {}
+static var _shots: Dictionary = {}
 
 static func _read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -38,6 +39,7 @@ static func use_scratch_dir() -> void:
 			dir.remove(file)
 	_cache.clear()
 	_moments.clear()
+	_shots.clear()
 
 static func names() -> Array[String]:
 	var found: Array[String] = []
@@ -47,7 +49,7 @@ static func names() -> Array[String]:
 			continue
 		for file in dir.get_files():
 			var grade_name: String = file.get_basename()
-			if file.ends_with(".json") and grade_name != "moments" and not found.has(grade_name):
+			if file.ends_with(".json") and grade_name != "moments" and grade_name != "shots" and not found.has(grade_name):
 				found.append(grade_name)
 	found.sort()
 	return found
@@ -76,6 +78,22 @@ static func moments() -> Dictionary:
 		_moments = _read(RES_DIR + "/moments.json")
 		_moments.merge(_read(user_dir + "/moments.json"), true)
 	return _moments
+
+# Camera shots (data/grades/shots.json), the live dictionary like a grade.
+static func shots() -> Dictionary:
+	if _shots.is_empty():
+		_shots = _read(RES_DIR + "/shots.json")
+		_shots.merge(_read(user_dir + "/shots.json"), true)
+	return _shots
+
+static func save_shots() -> bool:
+	DirAccess.make_dir_recursive_absolute(user_dir)
+	var file := FileAccess.open(user_dir + "/shots.json", FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(shots(), "\t"))
+	file.close()
+	return true
 
 static func color(grade: Dictionary, key: String) -> Color:
 	return Color.from_string(str(grade.get(key, DEFAULTS.get(key, "#ffffff"))), Color.WHITE)
