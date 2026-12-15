@@ -24,5 +24,5 @@ void fragment() {
 		discard;
 	}
 	vec3 col = facing > 0.72 ? core_color : edge_color;
-	ALBEDO = grade_apply(facing < 0.34 ? ink_color : col);
+	ALBEDO = GRADE_VIEW(facing < 0.34 ? ink_color : col);
 }

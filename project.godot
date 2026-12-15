@@ -58,6 +58,18 @@ grade_rim_boost={
 "type": "float",
 "value": 0.0
 }
+grade_vignette={
+"type": "float",
+"value": 0.0
+}
+grade_grain={
+"type": "float",
+"value": 0.0
+}
+grade_seed={
+"type": "float",
+"value": 0.0
+}
 grade_tint={
 "type": "vec4",
 "value": Vector4(1, 1, 1, 0.2)

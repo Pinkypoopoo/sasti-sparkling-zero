@@ -12,6 +12,9 @@ global uniform vec4 grade_lo;    // shadow colour
 global uniform vec4 grade_mid;   // mid colour, a: the brightness it sits at
 global uniform vec4 grade_hi;    // highlight colour, a: the brightness it sits at
 global uniform vec4 grade_rim;
+global uniform float grade_vignette; // dark screen edges
+global uniform float grade_grain;    // film grain amount
+global uniform float grade_seed;     // changes 12 times a second
 
 // Graded as the screen shows it (gamma 2 stands in for sRGB).
 vec3 grade_apply(vec3 lin) {
@@ -32,6 +35,25 @@ vec3 grade_apply(vec3 lin) {
 	}
 	return result;
 }
+
+// The same grade plus the dark screen edges and the film grain, for everything drawn
+// in the scene. They are computed here, per pixel, because a separate full-screen
+// draw costs a pass of its own on a phone GPU. GRADE_VIEW needs FRAGCOORD, so it
+// only works inside fragment().
+vec3 grade_view(vec3 lin, vec2 uv) {
+	vec3 result = grade_apply(lin);
+	if (grade_strength > 0.0) {
+		float away = length((uv - 0.5) / vec2(0.54, 0.41));
+		result = mix(result, grade_lo.rgb * grade_lo.rgb * 0.16, smoothstep(0.5, 1.0, away) * grade_vignette);
+		if (grade_grain > 0.0) {
+			float n = fract(sin(dot(floor(uv * vec2(480.0, 270.0)) + grade_seed, vec2(12.9898, 78.233))) * 43758.5453);
+			result = max(result + (n - 0.5) * grade_grain * 0.12, vec3(0.0));
+		}
+	}
+	return result;
+}
+
+#define GRADE_VIEW(c) grade_view((c), FRAGCOORD.xy / VIEWPORT_SIZE)
 
 // Additive effects: black must stay black, so only their light is recoloured.
 vec3 grade_glow(vec3 lin) {

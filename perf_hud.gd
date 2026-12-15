@@ -44,7 +44,7 @@ const AB_FEATURES: Array = [
 	["paint", "painted floor + shadows"], ["clouds", "sky clouds"], ["hatch", "hatching"],
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
-	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
+	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["blood", "blood + wall slams"], ["drama", "camera shots"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
 ]
 const HISTORY: int = 600
 const BENCH_CAPACITY: int = 40000
@@ -723,6 +723,17 @@ func _set_feature(key: String, off: bool) -> void:
 			ds.tuning["fx_beat_grades"] = false if off else bool(_tuning_backup.get("fx_beat_grades", true))
 			if off:
 				studio.director.clear_grade()
+		"speed":
+			ds.tuning["fx_speed_lines"] = false if off else bool(_tuning_backup.get("fx_speed_lines", true))
+		"blood":
+			ds.tuning["fx_blood_level"] = 0.0 if off else float(_tuning_backup.get("fx_blood_level", 1.0))
+			ds.tuning["fx_slam_chunks"] = 0.0 if off else float(_tuning_backup.get("fx_slam_chunks", 8.0))
+			if off:
+				studio.director.impacts.clear()
+		"drama":
+			ds.tuning["cam_drama"] = 0.0 if off else float(_tuning_backup.get("cam_drama", 0.8))
+			if off:
+				studio.director.cancel_shot()
 		"cooldown":
 			if off:
 				_off_backup = get_viewport().scaling_3d_scale

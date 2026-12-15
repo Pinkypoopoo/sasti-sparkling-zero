@@ -51,6 +51,6 @@ void fragment() {
 	float mask = max(max(spoke, ring), hole);
 	float edge = step(r, 0.19 + 0.05 * hash(floor(turns * 24.0) + seed));
 	float pale = max(max(spoke_lip, ring_lip), edge) * (1.0 - mask);
-	ALBEDO = grade_apply(mix(ink, lip, pale));
+	ALBEDO = GRADE_VIEW(mix(ink, lip, pale));
 	ALPHA = max(mask, pale) * fade;
 }

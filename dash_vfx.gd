@@ -1151,7 +1151,7 @@ void vertex() {
 	VERTEX.x += sway * max(0.0, VERTEX.y);
 }
 void fragment() {
-	ALBEDO = grade_apply(mix(bot_col.rgb, top_col.rgb, clamp(VERTEX.y, 0.0, 1.0)));
+	ALBEDO = GRADE_VIEW(mix(bot_col.rgb, top_col.rgb, clamp(VERTEX.y, 0.0, 1.0)));
 }
 """
 
@@ -1342,7 +1342,7 @@ void fragment() {
 	if (r > 0.88) { discard; }
 	// Hard 2-band split, no interpolation between them.
 	float lit = step(0.0, dot(p, normalize(vec2(-0.62, 0.78))) + 0.12);
-	ALBEDO = grade_apply(r > 0.74 ? vec3(0.02, 0.01, 0.03) : mix(shadow_col.rgb, lit_col.rgb, lit));
+	ALBEDO = GRADE_VIEW(r > 0.74 ? vec3(0.02, 0.01, 0.03) : mix(shadow_col.rgb, lit_col.rgb, lit));
 	ALPHA = step(0.3, alpha);
 }
 """

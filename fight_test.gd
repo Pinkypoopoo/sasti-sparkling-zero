@@ -70,7 +70,7 @@ func _check_shaders() -> void:
 		var shaders: int = code.count("shader_type ")
 		var graded: int = code.count("res://grade.gdshaderinc") - code.count("preload(\"res://grade.gdshaderinc")
 		seen += shaders
-		if graded < shaders or not (code.contains("grade_apply(") or code.contains("grade_glow(")):
+		if graded < shaders or not (code.contains("grade_apply(") or code.contains("GRADE_VIEW(") or code.contains("grade_glow(")):
 			missing.append("%s %d/%d" % [file, graded, shaders])
 	check(missing.is_empty() and seen >= 12, "all %d shader sources include the grade %s" % [seen, str(missing)])
 	# Nothing new may slip past the list above.

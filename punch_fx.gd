@@ -42,7 +42,7 @@ void fragment() {
 	if (body + line < 0.5) {
 		discard;
 	}
-	ALBEDO = grade_apply(r < star * 0.6 ? core_color : (line > 0.5 ? core_color : edge_color));
+	ALBEDO = GRADE_VIEW(r < star * 0.6 ? core_color : (line > 0.5 ? core_color : edge_color));
 	ALPHA = 1.0 - grow * grow;
 }
 """

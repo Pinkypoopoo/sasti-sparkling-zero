@@ -955,7 +955,7 @@ void fragment() {
 	vec3 flare = mix(corona_a.rgb, corona_b.rgb, 0.5 + 0.5 * sin(atan(p.y, p.x) * 2.0 + 0.8));
 	float line = ring > 0.0 ? 1.0 - smoothstep(ring * 0.5, ring, abs(d - disc)) : 0.0;
 	float halo = pow(clamp((1.0 - d) / (1.0 - disc), 0.0, 1.0), 2.0) * glow * (1.0 - inside);
-	ALBEDO = grade_apply(mix(mix(flare, body, inside), flare, line));
+	ALBEDO = GRADE_VIEW(mix(mix(flare, body, inside), flare, line));
 	ALPHA = clamp(max(max(inside, line), halo), 0.0, 1.0);
 }
 """

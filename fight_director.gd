@@ -3,8 +3,8 @@ extends Control
 # Fight direction. Combat calls moment(id); data/grades/moments.json says which
 # colour grade that moment cuts to, for how long, and which camera shot goes with
 # it. The grade is a handful of global shader values, so a hard cut is free. The
-# dark screen edges and grain are two quads on the existing HUD canvas, drawn
-# behind the HUD: no post-processing pass and no new CanvasLayer.
+# dark screen edges and film grain are part of the grade each shader already runs
+# (grade_view), so there is no extra pass, quad or CanvasLayer.
 # Camera shots are only offsets (shot_*) that the player camera adds to its own
 # framing, so nothing has to be saved or restored when one ends.
 
@@ -12,8 +12,6 @@ const Grade := preload("res://grade.gd")
 const ImpactFx := preload("res://impact_fx.gd")
 
 const GRAIN_FPS: float = 12.0
-const GRAIN_ALPHA: float = 0.16
-const GRAIN_PX: int = 192
 # Ink copies left behind a dash, per second.
 const DASH_STEP_S: float = 1.0 / 12.0
 
@@ -61,15 +59,15 @@ var _blend_out: float = 0.0
 var _cooldowns: Dictionary = {}
 # Rank of the grade on screen: a smaller beat never cuts over a bigger one.
 var _priority: int = 0
+const MATERIAL_CACHE_MS: int = 6000
+var _mat_cache: Array = []
+var _mat_cache_at: int = 0
 var _recoloured: Array = []     # [material, original, graded]
 var _fog_saved: Variant = null
 var _fog_graded: Color = Color.BLACK
 # The region's colour LUT is off while a grade shows: it would tint the grade.
 var _lut_saved: Variant = null
-var _vignette_tex: GradientTexture2D = null
-var _grain_tex: ImageTexture = null
 var _grain_clock: float = 0.0
-var _grain_offset: Vector2 = Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
 var _last_usec: int = 0
 
@@ -85,7 +83,6 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	_rng.seed = 12
 	if DisplayServer.get_name() == "headless":
 		Grade.use_scratch_dir()
-	_build_textures()
 	_current = Grade.globals_of({})
 	_push(_current)
 	_build_tunnel()
@@ -98,25 +95,6 @@ func _exit_tree() -> void:
 	_push(Grade.globals_of({}))
 	_restore_materials()
 
-func _build_textures() -> void:
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.05), Color(1, 1, 1, 1)])
-	_vignette_tex = GradientTexture2D.new()
-	_vignette_tex.gradient = ramp
-	_vignette_tex.fill = GradientTexture2D.FILL_RADIAL
-	_vignette_tex.fill_from = Vector2(0.5, 0.5)
-	_vignette_tex.fill_to = Vector2(1.08, 0.82)
-	_vignette_tex.width = 256
-	_vignette_tex.height = 144
-	var image := Image.create(GRAIN_PX, GRAIN_PX, false, Image.FORMAT_RGBA8)
-	for y in range(GRAIN_PX):
-		for x in range(GRAIN_PX):
-			var v: float = 1.0 if _rng.randf() < 0.5 else 0.0
-			image.set_pixel(x, y, Color(v, v, v, _rng.randf()))
-	_grain_tex = ImageTexture.create_from_image(image)
-
-# One open tube hung on the camera; hidden (and free) while there is no speed.
 func _build_tunnel() -> void:
 	if player == null or player.camera == null:
 		return
@@ -203,6 +181,7 @@ func reset_beat() -> void:
 	cancel_shot()
 	_shot_gap_left = 0.0
 	clear_grade()
+	_mat_cache = []
 	if impacts != null:
 		impacts.clear()
 
@@ -259,13 +238,12 @@ func show_grade(wanted: String, seconds: float, blend: float = 0.0) -> bool:
 		return false
 	grade_name = wanted
 	time_left = seconds
-	_start_blend(Grade.globals_of(grade), blend)
+	_start_blend(Grade.globals_of(grade, player.data_store.quality_tier_index() > 0), blend)
 	vignette = Grade.num(grade, "vignette")
 	grain = Grade.num(grade, "grain")
 	if player.data_store.quality_tier_index() == 0:
 		grain = 0.0
 	_recolour(grade)
-	queue_redraw()
 	return true
 
 func clear_grade(blend: float = 0.0) -> void:
@@ -276,7 +254,6 @@ func clear_grade(blend: float = 0.0) -> void:
 	grain = 0.0
 	_start_blend(Grade.globals_of({}), blend)
 	_restore_materials()
-	queue_redraw()
 
 # The Tab 5 editor: hold a grade while its sliders move ("" lets go).
 func set_preview(wanted: String) -> void:
@@ -324,25 +301,11 @@ func _recolour(grade: Dictionary) -> void:
 	if studio == null or not is_inside_tree():
 		return
 	var scene: Node = studio.get_parent()
-	var seen: Dictionary = {}
-	for node in scene.find_children("*", "GeometryInstance3D", true, false):
-		var geo := node as GeometryInstance3D
-		var list: Array = [geo.material_override]
-		if geo is MeshInstance3D and (geo as MeshInstance3D).mesh != null:
-			var mi := geo as MeshInstance3D
-			for s in range(mi.mesh.get_surface_count()):
-				list.append(mi.get_active_material(s))
-		for entry in list:
-			var mat := entry as Material
-			while mat != null:
-				if mat is BaseMaterial3D and not seen.has(mat):
-					seen[mat] = true
-					var base := mat as BaseMaterial3D
-					var original: Color = base.albedo_color
-					var graded: Color = Grade.apply_to(original, grade)
-					base.albedo_color = graded
-					_recoloured.append([base, original, graded])
-				mat = mat.next_pass
+	for base in _engine_materials(scene):
+		var original: Color = base.albedo_color
+		var graded: Color = Grade.apply_to(original, grade)
+		base.albedo_color = graded
+		_recoloured.append([base, original, graded])
 	var world := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world != null and world.environment != null:
 		_fog_saved = world.environment.fog_light_color
@@ -350,6 +313,30 @@ func _recolour(grade: Dictionary) -> void:
 		world.environment.fog_light_color = _fog_graded
 		_lut_saved = world.environment.adjustment_enabled
 		world.environment.adjustment_enabled = false
+
+# Every StandardMaterial3D the scene draws with. Walking the whole tree costs a
+# frame, so the list is kept and rebuilt only after a region change or a while.
+func _engine_materials(scene: Node) -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _mat_cache.is_empty() or now - _mat_cache_at > MATERIAL_CACHE_MS:
+		_mat_cache_at = now
+		_mat_cache = []
+		var seen: Dictionary = {}
+		for node in scene.find_children("*", "GeometryInstance3D", true, false):
+			var geo := node as GeometryInstance3D
+			var list: Array = [geo.material_override]
+			if geo is MeshInstance3D and (geo as MeshInstance3D).mesh != null:
+				var mi := geo as MeshInstance3D
+				for surface in range(mi.mesh.get_surface_count()):
+					list.append(mi.get_active_material(surface))
+			for entry in list:
+				var mat := entry as Material
+				while mat != null:
+					if mat is BaseMaterial3D and not seen.has(mat):
+						seen[mat] = true
+						_mat_cache.append(mat)
+					mat = mat.next_pass
+	return _mat_cache.filter(func(m: Variant) -> bool: return is_instance_valid(m))
 
 func _restore_materials() -> void:
 	for entry in _recoloured:
@@ -401,13 +388,4 @@ func advance(dt: float, paused: bool = false) -> void:
 		_grain_clock += dt
 		if _grain_clock >= 1.0 / GRAIN_FPS:
 			_grain_clock = fmod(_grain_clock, 1.0 / GRAIN_FPS)
-			_grain_offset = Vector2(_rng.randi_range(0, GRAIN_PX - 1), _rng.randi_range(0, GRAIN_PX - 1))
-			queue_redraw()
-
-func _draw() -> void:
-	var view: Vector2 = get_viewport_rect().size
-	if vignette > 0.0 and grade_name != "":
-		var lo: Color = Grade.color(Grade.load_grade(grade_name), "lo")
-		draw_texture_rect(_vignette_tex, Rect2(Vector2.ZERO, view), false, Color(lo.r * 0.4, lo.g * 0.4, lo.b * 0.4, vignette))
-	if grain > 0.0:
-		draw_texture_rect(_grain_tex, Rect2(-_grain_offset, view + _grain_offset), true, Color(1, 1, 1, grain * GRAIN_ALPHA))
+			RenderingServer.global_shader_parameter_set("grade_seed", float(_rng.randi_range(0, 9999)))

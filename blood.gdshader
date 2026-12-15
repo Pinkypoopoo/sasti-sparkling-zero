@@ -35,6 +35,6 @@ void fragment() {
 		float drop = step(length(vec2(abs(fract(turns) - 0.5) * r * 0.48, r - drop_r)), 0.07 * hash(floor(turns) + seed * 3.0));
 		mask = max(step(r, edge), drop);
 	}
-	ALBEDO = grade_apply(blood);
+	ALBEDO = GRADE_VIEW(blood);
 	ALPHA = mask * fade * 0.94;
 }

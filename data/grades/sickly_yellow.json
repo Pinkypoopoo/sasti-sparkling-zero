@@ -5,13 +5,13 @@
 	"rim": "#c9b84a",
 	"tint": "#ffffff",
 	"strength": 1.0,
-	"pivot": 0.095,
-	"white": 0.277,
+	"pivot": 0.092,
+	"white": 0.275,
 	"contrast": 0.0,
-	"crush": 0.106,
+	"crush": 0.102,
 	"mono": 0.0,
 	"accent_keep": 0.2,
-	"rim_boost": 0.17,
+	"rim_boost": 0.1,
 	"vignette": 0.45,
 	"grain": 0.0
 }

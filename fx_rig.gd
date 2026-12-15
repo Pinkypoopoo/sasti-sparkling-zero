@@ -56,7 +56,7 @@ instance uniform float blob_alpha : instance_index(0) = 0.0;
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	// Hard edge on purpose: a drawn ink ellipse, not a soft contact shadow.
-	ALBEDO = grade_apply(anime_shadow_tint.rgb * 0.1);
+	ALBEDO = GRADE_VIEW(anime_shadow_tint.rgb * 0.1);
 	ALPHA = step(dot(p, p), 1.0) * blob_alpha;
 }
 """

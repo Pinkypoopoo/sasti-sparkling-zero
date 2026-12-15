@@ -21,6 +21,6 @@ void fragment() {
 	float along = fract(UV.y * 3.0 - TIME * 6.0 + h * 3.0);
 	float streak = step(across, (h - 0.6) * 1.1) * smoothstep(0.0, 0.5, along) * (1.0 - smoothstep(0.75, 1.0, along));
 	// UV.y runs 0 (far) to 0.5 (beside the lens) on a cylinder's side.
-	ALBEDO = grade_apply(ink);
+	ALBEDO = GRADE_VIEW(ink);
 	ALPHA = streak * intensity * smoothstep(0.24, 0.4, UV.y);
 }

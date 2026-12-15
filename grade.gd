@@ -102,9 +102,9 @@ static func num(grade: Dictionary, key: String) -> float:
 	return float(grade.get(key, DEFAULTS.get(key, 0.0)))
 
 # Every global the shaders read, for one grade ({} = no grade).
-static func globals_of(grade: Dictionary) -> Dictionary:
+static func globals_of(grade: Dictionary, grain_ok: bool = true) -> Dictionary:
 	if grade.is_empty():
-		return {"grade_strength": 0.0, "grade_shadow_crush": 0.0, "grade_rim_boost": 0.0}
+		return {"grade_strength": 0.0, "grade_shadow_crush": 0.0, "grade_rim_boost": 0.0, "grade_vignette": 0.0, "grade_grain": 0.0}
 	var mid: Color = color(grade, "mid")
 	var hi: Color = color(grade, "hi")
 	var tint: Color = color(grade, "tint")
@@ -115,6 +115,7 @@ static func globals_of(grade: Dictionary) -> Dictionary:
 		"grade_strength": num(grade, "strength"), "grade_mono": num(grade, "mono"),
 		"grade_contrast": num(grade, "contrast"), "grade_shadow_crush": num(grade, "crush"),
 		"grade_rim_boost": num(grade, "rim_boost"),
+		"grade_vignette": num(grade, "vignette"), "grade_grain": num(grade, "grain") if grain_ok else 0.0,
 		"grade_tint": Vector4(tint.r, tint.g, tint.b, num(grade, "accent_keep")),
 		"grade_lo": Vector4(lo.r, lo.g, lo.b, 0.0),
 		"grade_mid": Vector4(mid.r, mid.g, mid.b, pivot),

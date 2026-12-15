@@ -6,12 +6,12 @@
 	"tint": "#ffffff",
 	"strength": 1.0,
 	"pivot": 0.106,
-	"white": 0.663,
+	"white": 0.678,
 	"contrast": 0.35,
 	"crush": 0.078,
 	"mono": 0.0,
 	"accent_keep": 0.3,
-	"rim_boost": 0.77,
+	"rim_boost": 0.8,
 	"vignette": 0.2,
 	"grain": 0.0
 }

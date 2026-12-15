@@ -127,7 +127,7 @@ void fragment() {
 		color = water_over(color, v_wpos.xz);
 	}
 	float ink = step(dot(color, vec3(0.299, 0.587, 0.114)), 0.12);
-	ALBEDO = grade_apply(mix(color, vec3(ink), fx_ink_invert));
+	ALBEDO = GRADE_VIEW(mix(color, vec3(ink), fx_ink_invert));
 }
 """
 
@@ -155,7 +155,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = grade_apply(mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert));
+	ALBEDO = GRADE_VIEW(mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert));
 }
 """
 

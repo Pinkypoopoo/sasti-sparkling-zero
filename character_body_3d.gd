@@ -681,7 +681,7 @@ void fragment() {
 	if (hit_flash.a > 0.001) {
 		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
 	}
-	ALBEDO = grade_apply(ALBEDO);
+	ALBEDO = GRADE_VIEW(ALBEDO);
 }
 """
 	var outline_code := """
@@ -738,7 +738,7 @@ void vertex() {
 }
 void fragment() {
 //NEAR_CUT
-	ALBEDO = grade_apply((char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0));
+	ALBEDO = GRADE_VIEW((char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0));
 }
 """
 	# `discard` costs phones their early depth test even when the branch is never
@@ -756,7 +756,7 @@ void fragment() {
 	_cut_outline_shader = Shader.new()
 	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; }")
 	_cut_mats.clear()
-	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = grade_apply(eye_pattern(UV)); }\n"
+	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = GRADE_VIEW(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
 	eye_mat.shader = Shader.new()
 	eye_mat.shader.code = eye_code

@@ -18,7 +18,7 @@ uniform vec4 hot_color : source_color = vec4(0.9, 0.07, 0.15, 1.0);
 #include "res://grade.gdshaderinc"
 
 void fragment() {
-	ALBEDO = grade_apply(mix(COLOR.rgb, hot_color.rgb, hot));
+	ALBEDO = GRADE_VIEW(mix(COLOR.rgb, hot_color.rgb, hot));
 	ALPHA = COLOR.a;
 }
 """
