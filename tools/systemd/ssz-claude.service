@@ -1,0 +1,16 @@
+[Unit]
+Description=Claude Code remote-control session for Sasti Sparkling Zero (tmux "ssz")
+After=default.target
+
+[Service]
+Type=forking
+WorkingDirectory=%h/sasti-sparkling-zero
+# Starts (or reuses) the tmux session; the inhibitor keeps the laptop awake with the lid closed.
+ExecStart=/usr/bin/tmux new-session -d -s ssz -c %h/sasti-sparkling-zero 'systemd-inhibit --what=idle:sleep:handle-lid-switch --why="SSZ Claude session" claude --remote-control "SSZ"'
+ExecStop=/usr/bin/tmux kill-session -t ssz
+# tmux exits with status 0 even when claude crashes, so "on-failure" would never fire.
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

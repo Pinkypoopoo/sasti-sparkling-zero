@@ -57,6 +57,7 @@ func _main() -> void:
 		_finish()
 		return
 	_check_math()
+	_check_auto_bench()
 	_check_governor()
 	_check_calibration_math()
 	_check_ab_math()
@@ -120,6 +121,19 @@ func _check_governor() -> void:
 	_run(gov, 90.0, 8.3, 7.0)
 	check(is_equal_approx(gov.scale_now, 1.0) and not gov.cheap_lod and is_equal_approx(gov.target_cap(), 120.0), "a phone that keeps up is left alone")
 	gov.free()
+
+func _check_auto_bench() -> void:
+	var auto: Node = studio.auto_bench
+	check(auto != null and auto.get_parent() == studio, "the auto benchmark lives under DevStudio")
+	check(auto.should_run(true, "abc1234", "old9999", 5.0, false), "a new build, idle 5 s: it runs")
+	check(not auto.should_run(true, "abc1234", "abc1234", 60.0, false), "a build already measured: it does not")
+	check(not auto.should_run(true, "abc1234", "", 4.0, false), "not before 5 s of idle")
+	check(not auto.should_run(true, "abc1234", "", 9.0, true), "not while something else is measuring or loading")
+	check(not auto.should_run(false, "abc1234", "", 9.0, false), "not with the Tab 8 toggle off")
+	check(not auto.should_run(true, "", "", 9.0, false), "not without a build id")
+	check(auto.file_name("Redmi Note 10/Pro", "ab c") == "Redmi-Note-10-Pro_ab-c.json", "the file name is safe: %s" % auto.file_name("Redmi Note 10/Pro", "ab c"))
+	check(CombatData.TUNING_BOOLS.has("perf_auto_bench") and studio.tuning_section_of("perf_auto_bench") == 3, "the toggle sits under AUDIO & PERF")
+	check(not auto._enabled(), "nothing starts on a PC without SSZ_AUTO_BENCH")
 
 func _check_calibration_math() -> void:
 	var fast: Dictionary = Calibration.decide(5.3, 119.0, 120.0, 2)

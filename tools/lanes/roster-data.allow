@@ -1,0 +1,4 @@
+# lane/roster-data: fighter roster data and its docs.
+data/roster/*
+data/frame_data.json
+docs/roster/*

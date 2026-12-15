@@ -1,0 +1,4 @@
+# lane/f6-import-tool: an import tool that lives beside the game, never inside it.
+tools/f6/*
+docs/f6/*
+tests/f6/*

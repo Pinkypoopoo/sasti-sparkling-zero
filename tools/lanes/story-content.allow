@@ -1,0 +1,4 @@
+# lane/story-content: narrative data and story-only docs.
+data/story_nodes.json
+data/story/*
+docs/story/*

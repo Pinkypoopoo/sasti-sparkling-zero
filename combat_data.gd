@@ -259,6 +259,7 @@ const TUNING_BOOLS: Dictionary = {
 	# Block 2A: Void Wanderer loadout.
 	"perf_overlay":              "Performance Overlay (also 3-finger tap)",
 	"perf_governor_enabled":     "Adapt To Phone + Heat (scale, shading, cap)",
+	"perf_auto_bench":           "Auto benchmark a new build once the phone is idle (saves to Documents/ssz_bench)",
 	"use_demo_fighter":          "Player model: ON = demo_fighter.glb, OFF = hero.glb",
 	"demo_maskless_head":        "Void Wanderer: Maskless Head",
 	"demo_unarmed_gauntlets":    "Unarmed: punches and fists (OFF = sword)",
@@ -334,7 +335,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"fx_blood_level": 1.0, "fx_blood_crimson": false, "fx_blood_pool_s": 14.0,
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
-	"perf_governor_enabled": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
+	"perf_governor_enabled": true, "perf_auto_bench": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,

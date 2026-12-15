@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Installed by tools/install_hooks.sh as .git/hooks/pre-push.
+#   main                    : always blocked (push, delete, any ref that ends there).
+#   Pinkypoopoo-patch-1     : only if verify.sh passed on exactly this tree in the last 12 hours.
+#   lane/*                  : same verify rule (lane agents run verify.sh before pushing).
+# verify.sh records "<tree> <epoch>" lines in .git/ssz_verify_stamps when it passes.
+set -u
+STAMPS="$(git rev-parse --git-dir)/ssz_verify_stamps"
+MAX_AGE=$((12 * 3600))
+zero="0000000000000000000000000000000000000000"
+rc=0
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+	case "$remote_ref" in
+	refs/heads/main | refs/heads/master)
+		echo "pre-push: BLOCKED. Pushing to ${remote_ref#refs/heads/} is never allowed (AGENTS.md section 1)." >&2
+		rc=1
+		;;
+	refs/heads/Pinkypoopoo-patch-1 | refs/heads/lane/*)
+		[ "$local_sha" = "$zero" ] && continue # deleting a branch needs no verify
+		tree="$(git rev-parse "$local_sha^{tree}" 2>/dev/null)"
+		now="$(date +%s)"
+		ok=0
+		if [ -f "$STAMPS" ]; then
+			while read -r stamp_tree stamp_time; do
+				if [ "$stamp_tree" = "$tree" ] && [ $((now - stamp_time)) -le "$MAX_AGE" ]; then ok=1; fi
+			done <"$STAMPS"
+		fi
+		if [ "$ok" -ne 1 ]; then
+			echo "pre-push: BLOCKED. No verify.sh pass for this exact tree (${tree:0:10}) in the last 12 h." >&2
+			echo "          Commit everything, run 'bash verify.sh' until VERIFY_PASSED, then push again." >&2
+			rc=1
+		fi
+		;;
+	esac
+done
+exit $rc

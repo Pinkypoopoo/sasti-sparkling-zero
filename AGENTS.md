@@ -20,6 +20,26 @@
 - Pause Menu, 4-Tier GPU Perf, PvP, CI -> `.agents/rules/ui-pvp-perf.md`
 - Rolling state (last 3–5 verified commits) -> `AGENT_HANDOFF.md` (archive older entries to `docs/archive/` once >150 lines).
 
-## 4. Mandatory Handoff Protocol
+## 4. Start of every block: phone numbers
+- First step of every block: `git fetch origin bench-results` and read the newest `results/*.json`
+  (`git show origin/bench-results:results/<file>`). Put a 3-line summary in the plan: device, build hash,
+  avg fps / 1% low / GPU ms per region, and whether it meets or misses the last acceptance numbers.
+  No branch or no file yet = say so in one line. Only the phone writes that branch (`tools/termux/ssz-report.sh`).
+
+## 5. Agent lanes
+- Only Claude Code commits or pushes `Pinkypoopoo-patch-1`. Other agents use `lane/*` branches and their allowed
+  files only. Rules, the "merge lane X" routine (`bash tools/merge_lane.sh <lane>`) and kickoff prompts:
+  `docs/AGENT_LANES.md`. Install the pre-push hook once per clone: `bash tools/install_hooks.sh`.
+
+## 6. Gemini worker (read-only helper)
+- Run it with `fish tools/ask_gemini.fish "prompt" [files]`; the answer lands in `ai_out/gemini_<time>.md` (git-ignored).
+- Delegate: story/lore drafts, art/FX briefs, second-opinion plan reviews, reading long logs, describing stills or
+  screenshots. Do not delegate code edits, git, or decisions.
+- Summarise what it returned in <= 5 lines. Gemini never edits files and never runs git. Its output is never pasted
+  blindly into code or data: read it, check it against the repo, then write the change yourself.
+- `art/reference/` frames are private study material: send only the few stills a question needs, and only when the
+  user has asked for that.
+
+## 7. Mandatory Handoff Protocol
 - Append verified changes + gate status to `AGENT_HANDOFF.md §4` when committing.
 - End every chat turn with a compact `=== MANDATORY AI HANDOFF PACKET ===`.

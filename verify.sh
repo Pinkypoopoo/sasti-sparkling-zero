@@ -417,6 +417,14 @@ grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
     || { grep -A1 'SCRIPT ERROR' "$TMP_DIR/warn.log" | head -20; fail "a script reload reports GDScript warnings"; }
 ok "no script reports a warning on reload"
 
+# Record this tree as verified, for the pre-push hook (tools/hooks/pre-push).
+if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git read-tree HEAD 2>/dev/null; git add -A >/dev/null 2>&1; git write-tree; rm -f "$GIT_INDEX_FILE"' 2>/dev/null)"; then
+    STAMPS="$(git rev-parse --git-dir 2>/dev/null)/ssz_verify_stamps"
+    if [ -n "$STAMP_TREE" ] && [ -d "$(dirname "$STAMPS")" ]; then
+        { tail -n 19 "$STAMPS" 2>/dev/null; echo "$STAMP_TREE $(date +%s)"; } > "$STAMPS.new" && mv "$STAMPS.new" "$STAMPS"
+    fi
+fi
+
 echo
 echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, bakes, warnings."
 exit 0

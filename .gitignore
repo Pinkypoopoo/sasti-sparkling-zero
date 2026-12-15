@@ -22,3 +22,9 @@ art/reference/
 
 # Built APKs and export checks
 build/
+
+# Per-build id written by the phone sync / export (game reads it for auto benchmark)
+build_id.json
+
+# Gemini worker answers
+ai_out/

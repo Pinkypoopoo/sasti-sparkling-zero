@@ -13,6 +13,7 @@ const CameraZone := preload("res://camera_zone.gd")
 const PerfHudScript = preload("res://perf_hud.gd")
 const PerfGovernor = preload("res://perf_governor.gd")
 const FightDirector = preload("res://fight_director.gd")
+const AutoBench = preload("res://auto_bench.gd")
 const GradeEditor = preload("res://grade_editor.gd")
 const DisplayRefresh = preload("res://display_refresh.gd")
 const Calibration = preload("res://calibration.gd")
@@ -130,6 +131,9 @@ func _ready() -> void:
 	director = FightDirector.new()
 	director.setup(player, combat, self)
 	add_child(director)
+	auto_bench = AutoBench.new()
+	auto_bench.setup(self, perf_hud)
+	add_child(auto_bench)
 	player.fight_director = director
 	apply_frame_cap()
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
@@ -174,6 +178,7 @@ var _radius_pending: float = -1.0
 var _radius_settle_s: float = 0.0
 var shader_warmup: Control = null
 var perf_hud: Control = null
+var auto_bench: Node = null
 var governor: Node = null
 var director: Control = null
 # The frame cap first-launch tuning chose for this phone (0 = none).

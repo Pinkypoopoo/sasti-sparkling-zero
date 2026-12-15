@@ -4,7 +4,7 @@
 # Needs the Godot 4.7.1 Android export templates, the Android SDK and JDK 17
 # (paths are set in Godot's editor settings).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
 GODOT_BIN="${GODOT_BIN:-godot}"
 PRESET="Android 144Hz Standalone"
@@ -15,6 +15,9 @@ trap 'rm -f "$LOG"' EXIT
 mkdir -p build
 
 fail() { grep -E 'ERROR|error' "$LOG" | head -20; echo "EXPORT_FAILED: $*"; exit 1; }
+
+# The build id the game uses to name its auto benchmark file.
+printf '{"hash": "%s", "subject": "%s"}\n' "$(git rev-parse --short HEAD)" "$(git log -1 --format=%s | tr -d '"\134')" > build_id.json
 
 "$GODOT_BIN" --headless --path . --import >"$LOG" 2>&1 || fail "asset import"
 
