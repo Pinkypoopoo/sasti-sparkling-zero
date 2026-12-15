@@ -616,12 +616,12 @@ func _build_albedo_atlas(vrm_name: String) -> Array:
 # Godot imports a PNG as lossless unless told otherwise, and only an editor session would flip it
 # to VRAM compression. A .import file we write first makes the headless import do it: VRAM
 # compressed (ETC2/ASTC for phones, BC on desktop) with mipmaps. An existing file is left alone.
-func _write_compressed_import(res_path: String) -> void:
+func _write_compressed_import(res_path: String, overwrite: bool = false, has_alpha: bool = false) -> void:
 	var import_path: String = ProjectSettings.globalize_path(res_path) + ".import"
-	if FileAccess.file_exists(import_path):
+	if FileAccess.file_exists(import_path) and not overwrite:
 		return
 	var f: FileAccess = FileAccess.open(import_path, FileAccess.WRITE)
-	f.store_string('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[deps]\n\nsource_file="%s"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=false\ncompress/lossy_quality=0.8\ncompress/hdr_compression=1\ncompress/normal_map=0\ncompress/channel_pack=0\nmipmaps/generate=true\nmipmaps/limit=-1\nprocess/fix_alpha_border=false\nprocess/premult_alpha=false\ndetect_3d/compress_to=0\n' % res_path)
+	f.store_string('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[deps]\n\nsource_file="%s"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=false\ncompress/lossy_quality=0.8\ncompress/hdr_compression=1\ncompress/normal_map=0\ncompress/channel_pack=0\nmipmaps/generate=true\nmipmaps/limit=-1\nprocess/fix_alpha_border=%s\nprocess/premult_alpha=false\ndetect_3d/compress_to=0\n' % [res_path, "true" if has_alpha else "false"])
 	f.close()
 
 # ---- 6. the face-detail atlas ----------------------------------------------------------
@@ -665,6 +665,13 @@ func _build_atlas(path: String) -> Array:
 		atlas.blit_rect(piece, Rect2i(0, 0, r.size.x, r.size.y), r.position)
 	var absolute: String = ProjectSettings.globalize_path(path)
 	atlas.save_png(absolute)
+	# Half-size twin for the LOW tier, and both VRAM compressed with mipmaps like the albedo atlases.
+	var low_path: String = path.replace(".face.png", ".face_low.png")
+	var low_face: Image = atlas.duplicate()
+	low_face.resize(_idiv(ATLAS_SIZE, 2), _idiv(ATLAS_SIZE, 2), Image.INTERPOLATE_LANCZOS)
+	low_face.save_png(ProjectSettings.globalize_path(low_path))
+	_write_compressed_import(path, true, true)
+	_write_compressed_import(low_path, true, true)
 	return rects
 
 # ---- 7. per-region meshes ---------------------------------------------------------------
@@ -924,6 +931,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"palette": palette,
 		"kinds": kinds,
 		"face_atlas": atlas_path,
+		"face_atlas_low": atlas_path.replace(".face.png", ".face_low.png"),
 		"albedo_mode": albedo_mode,
 		"albedo_atlas": "%s%s.albedo.png" % [OUT_DIR, vrm_name],
 		"albedo_atlas_low": "%s%s.albedo_low.png" % [OUT_DIR, vrm_name],

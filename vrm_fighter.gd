@@ -22,7 +22,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "res://grade.gdshaderinc"
 // Eyes, brows and mouth of a VRM fighter: one small atlas, never lit, no ink pass.
-uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 instance uniform vec4 hit_flash : instance_index(3);
 instance uniform float fpp_near : instance_index(8) = 0.0;
 void fragment() {
@@ -126,7 +126,7 @@ static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary)
 		elif sname == VrmMap.SURFACE_FLAT:
 			mi.set_surface_override_material(s, flat)
 		elif sname == VrmMap.SURFACE_FACE:
-			mi.set_surface_override_material(s, _face_material(meta))
+			mi.set_surface_override_material(s, _face_material(meta, player))
 
 # Texture mode needs the atlas; Tab 8 "vrm_albedo" can force palette (1) or texture (2) over the model's own default.
 static func texture_mode(player: Node, meta: Dictionary) -> bool:
@@ -176,8 +176,11 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> Shad
 		mat.set_shader_parameter("use_albedo_tex", 0.0)
 	return mat
 
-static func _face_material(meta: Dictionary) -> ShaderMaterial:
+static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
 	var path: String = str(meta.get("face_atlas", ""))
+	var low: String = str(meta.get("face_atlas_low", ""))
+	if _tier(player) == 0 and ResourceLoader.exists(low):
+		path = low
 	if _face_materials.has(path):
 		return _face_materials[path]
 	if _face_shader == null:

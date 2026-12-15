@@ -167,7 +167,7 @@ func _check_scene(path: String) -> void:
 	check(not bad_palette, "every vertex palette index is inside the palette")
 	check(kinds.has(VrmMap.KIND_HAIR), "hair colours carry the hair kind (stronger rim)")
 	check(ResourceLoader.exists(str(meta.get("face_atlas", ""))), "the face atlas image exists")
-	for key in ["albedo_atlas", "albedo_atlas_low"]:
+	for key in ["face_atlas", "face_atlas_low", "albedo_atlas", "albedo_atlas_low"]:
 		var apath: String = str(meta.get(key, ""))
 		check(ResourceLoader.exists(apath), "%s exists (%s)" % [key, apath])
 		if ResourceLoader.exists(apath):
