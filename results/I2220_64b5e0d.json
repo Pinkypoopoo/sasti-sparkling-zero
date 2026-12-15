@@ -1,0 +1,166 @@
+{
+	"build": {
+		"hash": "64b5e0d",
+		"subject": "Block V2: textured VRM fighters, finger-bone fists, silhouette-only outline, retarget side fix"
+	},
+	"result": {
+		"date": "2026-12-15T22:06:56",
+		"device": "I2220",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"regions": [
+			{
+				"avg_fps": 104.492597274335,
+				"bake": "memory",
+				"cpu_ms": 1.86739244741874,
+				"draws_3d": 41,
+				"draws_canvas": 91,
+				"draws_shadow": 0,
+				"est_opaque": 20,
+				"est_outline": 18,
+				"est_transparent": 25,
+				"feature": "",
+				"fpp_pct": 43.4034416826004,
+				"frames": 2092,
+				"gpu_ms": 5.9505325031554,
+				"late_pct": 10.5162523900574,
+				"load_ms": 148.473,
+				"load_parts": {
+					"landmarks+lut": 16.5,
+					"props": 21.6,
+					"sky+look": 1.3,
+					"walls+rival": 18.4
+				},
+				"low1_fps": 44.4817245369023,
+				"min_fps": 35.7832974513901,
+				"objects_3d": 41,
+				"objects_canvas": 418,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 3.94207761376111,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/ApexRig 22",
+					"Player/DashVFX/PrismMesh 11",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/CylinderMesh 6",
+					"Player/DashVFX/QuadMesh 4",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Node/ArenaBatch 2",
+					"Player/VisualRoot/CylinderMesh 1",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 27.9459991455078
+			},
+			{
+				"avg_fps": 102.954669147147,
+				"bake": "memory",
+				"cpu_ms": 1.81587093643862,
+				"draws_3d": 27,
+				"draws_canvas": 104,
+				"draws_shadow": 0,
+				"est_opaque": 18,
+				"est_outline": 19,
+				"est_transparent": 9,
+				"feature": "",
+				"fpp_pct": 45.9970887918486,
+				"frames": 2061,
+				"gpu_ms": 6.11203590924736,
+				"late_pct": 11.2566715186803,
+				"load_ms": 83.099,
+				"load_parts": {
+					"landmarks+lut": 4.6,
+					"props": 6.5,
+					"sky+look": 1.1,
+					"walls+rival": 10.6
+				},
+				"low1_fps": 43.9520881055006,
+				"min_fps": 36.2818369506892,
+				"objects_3d": 27,
+				"objects_canvas": 426,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 3.91856103133674,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/ApexRig 22",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/TorusMesh 4",
+					"Player/DashVFX/CylinderMesh 2",
+					"Node/ArenaBatch 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow0 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/ShortcutGate 1",
+					"Player/Node/QuadMesh 1"
+				],
+				"worst_ms": 27.5620002746582
+			},
+			{
+				"avg_fps": 76.6333646230979,
+				"bake": "memory",
+				"cpu_ms": 1.72461930883159,
+				"draws_3d": 49,
+				"draws_canvas": 91,
+				"draws_shadow": 0,
+				"est_opaque": 27,
+				"est_outline": 19,
+				"est_transparent": 22,
+				"feature": "",
+				"fpp_pct": 42.0735052111903,
+				"frames": 1823,
+				"gpu_ms": 5.79898903046868,
+				"late_pct": 9.05101481075151,
+				"load_ms": 70.29,
+				"load_parts": {
+					"landmarks+lut": 4.0,
+					"props": 4.5,
+					"sky+look": 0.8,
+					"walls+rival": 8.1
+				},
+				"low1_fps": 2.65097252739377,
+				"min_fps": 0.148680025557283,
+				"objects_3d": 49,
+				"objects_canvas": 382,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 157.308289740671,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/ApexRig 22",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/VisualRoot/BoxMesh 8",
+					"Player/DashVFX/PrismMesh 7",
+					"Player/DashVFX/QuadMesh 5",
+					"Player/DashVFX/TorusMesh 4",
+					"Player/Node/BoxMesh 3",
+					"Node/ArenaBatch 2",
+					"Player/VisualRoot/CylinderMesh 1",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 6725.85302734375
+			}
+		],
+		"render_scale": 0.920000016689301,
+		"seconds_per_region": 20.0,
+		"spikes": [
+			{
+				"doing": "swipe / HYPER-ARMOR SWING!! / 11 vfx / 0 compiles",
+				"ms": 6725.853,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 23.785135
+			},
+			{
+				"doing": "tap attack / Slot_1_Up (WHIFF) / 21 vfx / 0 compiles",
+				"ms": 34.034,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 16.456529
+			},
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 1 vfx / 0 compiles",
+				"ms": 28.228,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 7.99194599999999
+			}
+		],
+		"tier": "HIGH"
+	}
+}
