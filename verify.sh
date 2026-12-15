@@ -386,6 +386,16 @@ grep -q "FIGHT_TEST_PASS" "$TMP_DIR/fight.log" \
     || fail "fight direction test did not reach FIGHT_TEST_PASS (exit $FIGHT_RC): $(grep -m2 'FAIL' "$TMP_DIR/fight.log" | tr '\n' ' ')"
 ok "every shader graded, grades cut and restore cleanly"
 
+# --- GUARDRAIL 17: elemental magic -------------------------------------------
+echo "[17] elemental magic"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://magic_test.gd > "$TMP_DIR/magic.log" 2>&1
+MAGIC_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/magic.log"
+scan "elemental magic" "$TMP_DIR/magic.log"
+grep -q "MAGIC_TEST_PASS" "$TMP_DIR/magic.log" \
+    || fail "magic test did not reach MAGIC_TEST_PASS (exit $MAGIC_RC): $(grep -m2 'FAIL' "$TMP_DIR/magic.log" | tr '\n' ' ')"
+ok "4 elements x 3 intensities: size, speed, mana, effects, no orphans"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -408,5 +418,5 @@ grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
 ok "no script reports a warning on reload"
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, bakes, warnings."
 exit 0

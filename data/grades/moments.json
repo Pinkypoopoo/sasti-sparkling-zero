@@ -102,5 +102,37 @@
 		"camera": "low_heroic",
 		"cooldown": 8.0,
 		"priority": 4
+	},
+	"magic_fire": {
+		"grade": "crimson_drench",
+		"seconds": 1.2,
+		"blend": 0.0,
+		"camera": "push_in",
+		"cooldown": 5.0,
+		"priority": 3
+	},
+	"magic_water": {
+		"grade": "ice_blue",
+		"seconds": 1.2,
+		"blend": 0.0,
+		"camera": "whip_follow",
+		"cooldown": 5.0,
+		"priority": 3
+	},
+	"magic_air": {
+		"grade": "sickly_yellow",
+		"seconds": 1.2,
+		"blend": 0.0,
+		"camera": "whip_follow",
+		"cooldown": 5.0,
+		"priority": 3
+	},
+	"magic_stone": {
+		"grade": "drab_green",
+		"seconds": 1.2,
+		"blend": 0.0,
+		"camera": "dutch_close",
+		"cooldown": 5.0,
+		"priority": 3
 	}
 }

@@ -83,6 +83,8 @@ var build_rot_deg: float = 0.0
 var delete_mode_active: bool = false
 
 var projectiles: Array[Dictionary] = []
+const ElementalMagic := preload("res://elemental_magic.gd")
+var magic: Node3D = null
 
 var target_stats: Dictionary = {}
 # V8 Task 1B: one regional boss at a time.
@@ -477,6 +479,9 @@ func _ready() -> void:
 	_setup_damage_numbers()
 	_init_targets()
 	_setup_projectile_pool()
+	magic = ElementalMagic.new()
+	magic.setup(self, player)
+	add_child(magic)
 	# V9 Wave 1: live play boots with a real ADAPTIVE_RIVAL opponent. Headless
 	# harnesses (combat_test.gd) keep the scene's declaration untouched so the
 	# 449 asserts stay deterministic.
@@ -1302,11 +1307,12 @@ func compute_duel_rank() -> Dictionary:
 	}
 
 func _phase_speed(s: Dictionary) -> float:
+	var slow: float = magic.slow_factor(s) if magic != null else 1.0
 	if int(s.get("boss_phase", 1)) < 2:
-		return 1.0
+		return slow
 	if not tune_bool("boss_phase2_enabled", true):
-		return 1.0
-	return clampf(tune("boss_phase2_speed_mult", 1.22), 1.0, 1.6)
+		return slow
+	return clampf(tune("boss_phase2_speed_mult", 1.22), 1.0, 1.6) * slow
 
 # One number drives wind-up AND recovery, so phase 2 never shortens only one
 # half of the cadence and turns the rival into an unreadable machine gun.
@@ -2014,6 +2020,10 @@ func _register_weave_step(delta: Vector2, now: int) -> void:
 	if double_flick and player and player.trigger_superdash_pierce():
 		_weave_flick_dir = ""
 		return
+	# Elemental magic: the flick only picks the element; the cast waits for the lift.
+	if magic != null and magic.active():
+		magic.pick(dir_str)
+		return
 	_execute_swipe_step(dir_str)
 
 func _vec_to_cardinal(d: Vector2) -> String:
@@ -2051,7 +2061,11 @@ func _release_left_orb(pos: Vector2) -> void:
 
 	is_left_dot_active = left_dot_pinned
 	if _left_touch_stepped and not current_swipe_chain.is_empty():
-		_cast_matched_spell(",".join(current_swipe_chain))
+		if magic != null and magic.active():
+			magic.release()
+			current_swipe_chain.clear()
+		else:
+			_cast_matched_spell(",".join(current_swipe_chain))
 
 func _cast_matched_spell(seq_key: String) -> void:
 	if not player or not player.data_store: return
@@ -2573,6 +2587,11 @@ func _move_body(td: Node3D, vel: Vector3, delta: float) -> void:
 	# pillars because the code wrote global_position directly).
 	if td is CharacterBody3D:
 		var cb := td as CharacterBody3D
+		# A water-slowed rival walks slowly; a knocked-back one still flies.
+		if magic != null and target_stats.has(td):
+			var st: Dictionary = target_stats[td]
+			if int(st.get("ai_state", 0)) != AIState.LAUNCHED and int(st.get("ai_state", 0)) != AIState.RAGDOLL_KO:
+				vel *= magic.slow_factor(st)
 		cb.velocity = vel
 		cb.move_and_slide()
 	else:
@@ -3045,12 +3064,20 @@ func _physics_process(delta: float) -> void:
 			p["timer"] -= delta
 			var mi: MeshInstance3D = p["mesh"]
 			mi.global_position += p["vel"] * delta
+			if str(p.get("element", "")) != "":
+				magic.fly(p, delta)
 			if player and player.dash_vfx:
 				player.dash_vfx.check_destruction(mi.global_position, 2.8, p["vel"], false)
 			for t in target_stats.keys():
-				if is_instance_valid(t) and mi.global_position.distance_to((t as Node3D).global_position + Vector3(0, 1.0, 0)) <= 2.4:
-					apply_damage(t as Node3D, p["dmg"], p["posture"], p["vel"].normalized() * 8.0 + Vector3(0, 4.0, 0))
+				if is_instance_valid(t) and mi.global_position.distance_to((t as Node3D).global_position + Vector3(0, 1.0, 0)) <= float(p.get("radius", 2.4)):
+					if str(p.get("element", "")) != "":
+						p["hit"] = t
+						magic.on_hit(p, t as Node3D)
+						p["element"] = ""
+					else:
+						apply_damage(t as Node3D, p["dmg"], p["posture"], p["vel"].normalized() * 8.0 + Vector3(0, 4.0, 0))
 					p["timer"] = 0.0
+					break
 			if p["timer"] <= 0.0:
 				mi.visible = false
 
@@ -3063,6 +3090,7 @@ func _physics_process(delta: float) -> void:
 			if s["hit_flash"] > 0.0: s["hit_flash"] -= delta
 			if s["whiff_timer"] > 0.0: s["whiff_timer"] -= delta
 			if s["stagger_immunity"] > 0.0: s["stagger_immunity"] -= delta
+			magic.tick_status(td, s, delta)
 			if s.get("slam_wait", 0.0) > 0.0: s["slam_wait"] -= delta
 			# Splatted on a wall: pinned there, no thinking and no falling.
 			if s.get("slam_hold", 0.0) > 0.0:
