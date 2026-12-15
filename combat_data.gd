@@ -419,12 +419,14 @@ static func get_feel_event(event_id: String) -> Dictionary:
 #  complete preset; render_scale is what the tier stamps and what the viewport
 #  actually uses, so a user can pick a tier and then fine-tune the one number
 #  that matters. msaa: 0 = off, 1 = 2x. debris = simultaneous rubble chunks.
+#  cheap = one cloud band, flat floor half-tone, no lit edge lip (painted floor
+#  and ink outlines stay). Provisional until the phone A/B runs are in.
 # =============================================================================
 const QUALITY_TIERS: Array = [
-	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": true,  "afterimage": false, "debris": 8},
-	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": false, "fog": true,  "outline": true,  "afterimage": false, "debris": 16},
-	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
-	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28},
+	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": true,  "afterimage": false, "debris": 8,  "cheap": true},
+	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": false, "fog": true,  "outline": true,  "afterimage": false, "debris": 16, "cheap": false},
+	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
+	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
 ]
 
 func tier_profile(tier: int) -> Dictionary:

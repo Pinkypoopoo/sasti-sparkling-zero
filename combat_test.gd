@@ -147,11 +147,13 @@ func _run() -> void:
 	player.data_store.tuning["render_scale"] = 0.65
 	player.apply_quality_tier()
 	check(is_equal_approx(player.get_viewport().scaling_3d_scale, 0.65), "LOW tier applies 0.65 render scale")
+	check(player.perf_cheap_on, "LOW tier draws the simple sky and flat floor hatching")
 	check(int(player.get_viewport().msaa_3d) == Viewport.MSAA_DISABLED, "LOW tier disables MSAA")
 	check(int(player.dash_vfx.debris_cap) == 8, "LOW tier caps debris at 8")
 	player.data_store.tuning["quality_tier"] = 3
 	player.data_store.tuning["render_scale"] = 1.0
 	player.apply_quality_tier()
+	check(not player.perf_cheap_on, "ULTRA draws the full ones")
 	check(is_equal_approx(player.get_viewport().scaling_3d_scale, 1.0), "ULTRA tier applies full render scale")
 	check(player.anime_mat.next_pass != null, "ULTRA tier keeps the ink outline pass")
 	check(not player.face_sdf_active, "masked characters stay off the SDF face path")

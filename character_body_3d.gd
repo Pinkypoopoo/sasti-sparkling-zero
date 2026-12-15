@@ -218,6 +218,8 @@ var _applied_tier: int = -99
 # and whether sky and floor use their cheap shading.
 var scale_override: float = 0.0
 var lod_override: bool = false
+# What the floor and sky were last told (the shader global cannot be read back).
+var perf_cheap_on: bool = false
 
 # --- V6 Task 2B: physical shortcut gates -------------------------------------
 # A gate only opens travel after 0.85 s of standing inside it, and every arrival
@@ -851,8 +853,8 @@ func apply_quality_tier() -> void:
 # Simple clouds and lighter floor hatching: always on LOW, and on any tier when
 # the governor is shedding heat.
 func push_perf_lod() -> void:
-	var cheap: bool = lod_override or (data_store != null and data_store.quality_tier_index() == 0)
-	RenderingServer.global_shader_parameter_set("perf_cheap", 1.0 if cheap else 0.0)
+	perf_cheap_on = lod_override or (data_store != null and bool(data_store.tier_profile(data_store.quality_tier_index())["cheap"]))
+	RenderingServer.global_shader_parameter_set("perf_cheap", 1.0 if perf_cheap_on else 0.0)
 
 # V9 Wave 1: the user picks a tier and OWNS it. Locking the choice disarms the
 # thermal guard (otherwise the next 4 s dip would silently undo the pick) and
