@@ -277,11 +277,13 @@ var camera_pitch_min: float = -CAMERA_PITCH_DOWN_MAX
 var camera_pitch_max: float = CAMERA_PITCH_UP_MAX
 
 # --- First / third person ----------------------------------------------------
-# Only two things choose the view: the camera zone the player stands in, or the
-# lock on the HUD button. Lock-on, attacks, dashes, cut-ins and pause never do.
+# Three things choose the view, in this order: the lock on the HUD button, the
+# camera zone the player stands in, and how close the opponent is. Lock-on,
+# cut-ins and pause never do, and attacks and dashes hold it where it is.
 enum ViewLock { AUTO, TPP, FPP }
 const VIEW_LOCK_LABELS: Array[String] = ["AUTO", "TPP", "FPP"]
 const CameraZone := preload("res://camera_zone.gd")
+const FppRing := preload("res://fpp_ring.gd")
 const FPP_BLEND_TIME: float = 0.22
 # Render layer carrying the player's own head mask, culled in first person.
 const HEAD_MASK_RENDER_LAYER: int = 2
@@ -306,6 +308,14 @@ var fpp_view_active: bool = false
 var fpp_blend: float = 0.0
 var camera_zones: Node3D = null
 var active_zone: Variant = null
+var fpp_ring: Node3D = null
+var view_source: String = "proximity" # lock, zone or proximity
+var view_rival: Node3D = null
+var view_rival_dist: float = -1.0
+var view_rival_height: float = 0.0
+var view_hold_left: float = 0.0
+var _face_pending: bool = false
+var _view_logged: String = ""
 var view_blend_time: float = FPP_BLEND_TIME
 # Counts down while the eyelids cross the screen.
 var blink_timer: float = 0.0
@@ -331,6 +341,10 @@ func _ready() -> void:
 	light_rig.player = self
 	add_child(light_rig)
 
+	fpp_ring = FppRing.new()
+	fpp_ring.name = "FppRing"
+	fpp_ring.player = self
+	add_child(fpp_ring)
 	fx_rig = FxRigScript.new()
 	fx_rig.name = "FxRig"
 	fx_rig.player = self
@@ -2897,6 +2911,52 @@ func cycle_camera_mode() -> int:
 func get_camera_pitch_deg() -> float:
 	return -cam_rot_x
 
+func fpp_enter_radius() -> float:
+	return _cam_tune("cam_fpp_enter_radius", 4.0)
+
+# Always outside the enter radius, or the two would fight every frame.
+func fpp_exit_radius() -> float:
+	return maxf(_cam_tune("cam_fpp_exit_radius", 5.5), fpp_enter_radius() + 0.5)
+
+# The locked target, else the nearest rival still fighting.
+func view_opponent() -> Node3D:
+	if combat == null:
+		return null
+	var enemies: Array = combat.get_active_enemies()
+	if is_locked_on and is_instance_valid(lock_target) and enemies.has(lock_target):
+		return lock_target
+	var best: Node3D = null
+	var best_dist: float = INF
+	for enemy: Node3D in enemies:
+		var off: Vector3 = enemy.global_position - global_position
+		var dist: float = Vector2(off.x, off.z).length_squared()
+		if dist < best_dist:
+			best = enemy
+			best_dist = dist
+	return best
+
+func _measure_rival() -> void:
+	view_rival = view_opponent()
+	if view_rival == null:
+		view_rival_dist = -1.0
+		view_rival_height = 0.0
+		return
+	var off: Vector3 = view_rival.global_position - global_position
+	view_rival_dist = Vector2(off.x, off.z).length()
+	view_rival_height = absf(off.y)
+
+# A rival overhead (launched or flying) is not "close".
+func _rival_within(radius: float) -> bool:
+	return view_rival_dist >= 0.0 and view_rival_height <= _cam_tune("cam_fpp_max_height_diff", 3.0) and view_rival_dist <= radius
+
+func rival_inside_ring() -> bool:
+	return _rival_within(fpp_enter_radius())
+
+# Mid-swing, mid-dash or mid-dive: the view waits.
+func view_busy() -> bool:
+	return state == MoveState.DASH or state == MoveState.WINDUP or state == MoveState.STEP \
+		or swing_anim_timer > 0.0 or superdash_pierce_timer > 0.0 or air_slam_active
+
 func tick_camera_mode(real_delta: float) -> void:
 	# A deleted or reloaded zone must not be held on to.
 	if not is_instance_valid(active_zone):
@@ -2905,22 +2965,67 @@ func tick_camera_mode(real_delta: float) -> void:
 	if camera_zones != null:
 		zone = camera_zones.zone_at(global_position, active_zone, _cam_tune("cam_zone_hysteresis", 0.4))
 	var lock: int = view_lock()
+	_measure_rival()
+	view_hold_left = maxf(0.0, view_hold_left - real_delta)
+	var source: String = "lock" if lock != ViewLock.AUTO else ("zone" if zone != null else "proximity")
 	var want: bool = lock == ViewLock.FPP
-	if lock == ViewLock.AUTO:
-		want = zone != null and zone.view == CameraZone.View.FPP
+	if source == "zone":
+		want = zone.view == CameraZone.View.FPP
+	elif source == "proximity":
+		# Hysteresis: enter at the inner circle, stay until past the outer one.
+		want = _rival_within(fpp_enter_radius()) or (fpp_view_active and _rival_within(fpp_exit_radius()))
+		# Right after a lock or a zone lets go the rule applies at once. Between
+		# its own switches it waits out the hold and your attack or dash.
+		if view_source == "proximity" and (view_hold_left > 0.0 or view_busy()):
+			want = fpp_view_active
+	view_source = source
 	blink_timer = maxf(0.0, blink_timer - real_delta)
 	if want != fpp_view_active:
 		# Entering uses the new zone's blend, leaving uses the one just left.
-		var source: CameraZone = zone if zone != null else active_zone
-		view_blend_time = source.blend_time if lock == ViewLock.AUTO and source != null else FPP_BLEND_TIME
+		var from_zone: CameraZone = zone if zone != null else active_zone
+		view_blend_time = from_zone.blend_time if lock == ViewLock.AUTO and from_zone != null else FPP_BLEND_TIME
 		fpp_view_active = want
+		view_hold_left = _cam_tune("cam_fpp_min_hold", 0.8)
 		blink_duration = _cam_tune("cam_blink_s", 0.35)
 		blink_timer = blink_duration
+		_face_pending = want and source == "proximity" and not is_locked_on and tune_bool("cam_fpp_face_rival", true)
 	active_zone = zone
+	_tick_face_rival()
+	_log_view(lock)
 	fpp_blend = move_toward(fpp_blend, 1.0 if fpp_view_active else 0.0, real_delta / maxf(0.01, view_blend_time))
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, fpp_blend < 0.5)
 		camera.set_cull_mask_value(TORSO_RENDER_LAYER, fpp_blend < 0.5 or _shows_torso())
+
+# Proximity can switch with the rival behind you: turn to them while the lids
+# are shut, so first person never opens on a blank wall.
+func _tick_face_rival() -> void:
+	if not _face_pending or blink_timer > blink_duration * 0.75:
+		return
+	_face_pending = false
+	if not fpp_view_active or is_locked_on or not is_instance_valid(view_rival):
+		return
+	var off: Vector3 = view_rival.global_position - global_position
+	if Vector2(off.x, off.z).length_squared() <= LOCK_YAW_MIN_DIST_SQ:
+		return
+	cam_rot_y = rad_to_deg(atan2(-off.x, -off.z))
+	if camera_pivot:
+		camera_pivot.rotation.y = deg_to_rad(cam_rot_y)
+
+func view_status_text() -> String:
+	var how: String = "LOCK " if view_source == "lock" else ("AUTO-zone " if view_source == "zone" else "AUTO-prox ")
+	var far: String = "none" if view_rival_dist < 0.0 else "%.1f m" % view_rival_dist
+	return "view: %s%s, rival %s" % [how, "FPP" if fpp_view_active else "TPP", far]
+
+# One line per change, so a phone's output shows why the view is what it is.
+func _log_view(lock: int) -> void:
+	var key: String = "%d %s %s" % [lock, view_source, fpp_view_active]
+	if key == _view_logged:
+		return
+	_view_logged = key
+	var zone_count: int = camera_zones.zones.size() if camera_zones != null else 0
+	print("VIEW: lock=%s zones=%d %s -> %s (%s)" % [VIEW_LOCK_LABELS[lock], zone_count,
+		"no rival" if view_rival_dist < 0.0 else "rival=%.1f m" % view_rival_dist, "FPP" if fpp_view_active else "TPP", view_source])
 
 func _shows_torso() -> bool:
 	return tune_bool("fpp_show_torso", false)

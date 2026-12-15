@@ -36,8 +36,9 @@ static func coverage(cam: Camera3D, mesh: MeshInstance3D) -> float:
 		seen += 1
 	if seen == 0:
 		return 0.0
-	# Straddling the lens: the effect is around or against the camera.
-	if behind > 0 and box.grow(0.5).has_point(cam.global_position):
+	# Straddling the lens: the effect is around or against the camera. The margin
+	# follows the mesh's size, so a tiny particle beside the eye is not "100%".
+	if behind > 0 and box.grow(minf(0.5, box.get_longest_axis_size())).has_point(cam.global_position):
 		return 1.0
 	var clipped: Rect2 = rect.intersection(Rect2(Vector2.ZERO, view))
 	return clipped.get_area() / maxf(1.0, view.x * view.y)

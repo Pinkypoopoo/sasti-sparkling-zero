@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 3
+const PROFILE_SCHEMA_VERSION: int = 4
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -86,6 +86,11 @@ const TUNING_SPEC: Dictionary = {
 	"ink_cut_duration_ms":   [350.0, 1200.0, 10.0, "Ink Cut Window (ms)"],
 	# Camera view: zones decide while the lock is AUTO.
 	"cam_view_lock":         [0.0,  2.0,  1.0,   "View Lock: 0 Auto / 1 TPP / 2 FPP"],
+	# Proximity view: first person when the opponent is close.
+	"cam_fpp_enter_radius":  [1.0,  12.0, 0.25,  "Auto FPP: Enter Radius (m)"],
+	"cam_fpp_exit_radius":   [1.5,  15.0, 0.25,  "Auto FPP: Leave Radius (m, past enter)"],
+	"cam_fpp_min_hold":      [0.0,  3.0,  0.1,   "Auto FPP: Min Time Between Switches (s)"],
+	"cam_fpp_max_height_diff":[0.5, 12.0, 0.5,   "Auto FPP: Max Height Difference (m)"],
 	"cam_blink_s":           [0.1,  0.8,  0.01,  "View Switch: Blink (s)"],
 	"cam_blink_fov":         [0.0,  12.0, 0.5,   "View Switch: FOV Breathe"],
 	"cam_btn_hold_s":        [0.2,  1.2,  0.05,  "View Button: Hold for Auto (s)"],
@@ -153,6 +158,8 @@ const TUNING_SPEC: Dictionary = {
 
 const TUNING_BOOLS: Dictionary = {
 	"fpp_show_torso":            "First Person: show torso + cloak (can block the view)",
+	"cam_show_fpp_ring":         "Auto FPP: show the radius rings",
+	"cam_fpp_face_rival":        "Auto FPP: turn to the rival on entry (no lock-on)",
 	"immortal_mode":       "Sandbox Immortal (cannot die)",
 	"show_damage_numbers": "Floating Damage Numbers",
 	"show_combo_counter":  "Combo Counter",
@@ -215,6 +222,8 @@ const TUNING_DEFAULTS: Dictionary = {
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
 	"fpp_show_torso": false, "cam_view_lock": 0, "cam_blink_s": 0.35, "cam_blink_fov": 3.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
+	"cam_fpp_enter_radius": 4.0, "cam_fpp_exit_radius": 5.5, "cam_fpp_min_hold": 0.8, "cam_fpp_max_height_diff": 3.0,
+	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
 	"world_arena_radius_0": 92.0, "world_arena_radius_1": 92.0, "world_arena_radius_2": 92.0, "ai_leash_radius": 40.0,
 	"anime_step_fps": 12.0, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
@@ -617,6 +626,9 @@ static func migrate_profile(doc: Dictionary) -> Dictionary:
 				still_default = is_equal_approx(float(value), float(change[0]))
 			if still_default:
 				(saved as Dictionary)[key] = change[1]
+	# Schema 4: AUTO now means proximity. A view locked by an old tap would hide it.
+	if from_version < 4 and saved is Dictionary:
+		(saved as Dictionary)["cam_view_lock"] = 0
 	out["schema_version"] = maxi(from_version, PROFILE_SCHEMA_VERSION)
 	return out
 

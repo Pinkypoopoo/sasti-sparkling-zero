@@ -103,6 +103,7 @@ var process_start: int = 0
 var physics_start: int = 0
 var _cpu_sum: float = 0.0
 var _gpu_sum: float = 0.0
+var _fpp_frames: int = 0
 var _passes_left: float = 0.0
 var _passes := PackedStringArray()
 var _region_backup: int = 0
@@ -308,6 +309,8 @@ func build_lines() -> PackedStringArray:
 		thermal = "on, %d step(s)" % int(player.thermal_steps_taken)
 	out.append("tier %s  scale %.2f  thermal %s" % [ds.tier_label(tier), get_viewport().scaling_3d_scale, thermal])
 	out.append("display %s" % _or_na(DisplayServer.screen_get_refresh_rate(), "%.0f Hz"))
+	if player != null:
+		out.append(player.view_status_text())
 	return out
 
 # --- Draw-call breakdown ----------------------------------------------------------
@@ -483,6 +486,8 @@ func _begin(segments: Array, seconds: float, warmup: float, ab: bool) -> bool:
 	ds.tuning["immortal_mode"] = true
 	ds.tuning["auto_quality"] = false
 	ds.tuning["thermal_guard_enabled"] = false
+	# Measure the view the player actually gets.
+	ds.tuning["cam_view_lock"] = 0
 	_region_backup = studio.region_idx
 	_ai_mode_backup = combat.ai_mode
 	_bench_ms.resize(BENCH_CAPACITY)
@@ -506,6 +511,7 @@ func _enter_segment(idx: int) -> void:
 	_bench_count = 0
 	_cpu_sum = 0.0
 	_gpu_sum = 0.0
+	_fpp_frames = 0
 	_bot_left = 0.0
 	_bot_step = 0
 	_bot_label = "region start"
@@ -548,6 +554,7 @@ func _tick_benchmark(ms: float) -> void:
 		_bench_count += 1
 		_cpu_sum += float(script_usec) / 1000.0
 		_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		_fpp_frames += 1 if player.fpp_view_active else 0
 	if not ab_mode and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
@@ -561,6 +568,7 @@ func _close_segment() -> void:
 	row["feature"] = str(_segments[_segment][1])
 	row["cpu_ms"] = _cpu_sum / maxf(1.0, float(_bench_count))
 	row["gpu_ms"] = _gpu_sum / maxf(1.0, float(_bench_count))
+	row["fpp_pct"] = 100.0 * float(_fpp_frames) / maxf(1.0, float(_bench_count))
 	row["load_ms"] = _load_ms
 	row["load_parts"] = _load_parts
 	row["bake"] = studio.arena_batch.bake_origin
@@ -792,7 +800,7 @@ func card_lines() -> PackedStringArray:
 		out.append_array(ab_lines(bench_results["regions"]))
 	else:
 		for row in bench_results["regions"]:
-			out.append("%s   region load %.0f ms  (arena from %s)" % [row["region"], float(row["load_ms"]), row["bake"]])
+			out.append("%s   region load %.0f ms  (arena from %s)  first person %.0f%%" % [row["region"], float(row["load_ms"]), row["bake"], float(row["fpp_pct"])])
 			out.append("   avg %.0f   1%% low %.0f   min %.0f   worst %.1f ms   cpu %.1f  gpu %.1f" % [
 				float(row["avg_fps"]), float(row["low1_fps"]), float(row["min_fps"]), float(row["worst_ms"]),
 				float(row["cpu_ms"]), float(row["gpu_ms"])])

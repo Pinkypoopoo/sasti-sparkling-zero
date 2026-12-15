@@ -60,6 +60,7 @@ func _main() -> void:
 		await _check_walk(region)
 	await _check_rival_leash()
 	await _check_zones()
+	await _check_proximity()
 	_release()
 	if _had_profile:
 		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -157,8 +158,9 @@ func _check_zones() -> void:
 	store.load_region(0)
 	player.set_view_lock(0)
 	player.global_position = Vector3(0.0, 1.0, 30.0)
+	combat.primary_rival().global_position = Vector3(30.0, 1.0, 30.0)
 	await _frames(0.5)
-	check(store.zones.is_empty() and not player.fpp_view_active, "no zones means third person")
+	check(store.zones.is_empty() and not player.fpp_view_active, "no zones and a distant rival means third person")
 
 	var zone: CameraZone = store.add_zone(CameraZone.Kind.SPHERE, Vector3(0.0, 1.0, 30.0), 8.0, 0.22)
 	await _frames(0.5)
@@ -227,6 +229,143 @@ func _check_zones() -> void:
 	for z in store.zones:
 		after.append(z.to_dict())
 	check(JSON.stringify(after) == JSON.stringify(before), "zones round-trip through JSON")
+	DirAccess.remove_absolute(store.save_path)
+	store.save_path = CameraZones.SAVE_PATH
+	store.load_region(0)
+
+const HERE := Vector3(0.0, 1.0, 30.0)
+
+# Holds the rival `dist` metres east of the player (and `up` above) for a while;
+# returns how many times the view switched.
+func _hold_rival(rival: Node3D, dist: float, seconds: float, up: float = 0.0) -> int:
+	var switches: int = 0
+	var was: bool = player.fpp_view_active
+	for i in range(int(ceil(seconds * 60.0))):
+		rival.global_position = player.global_position + Vector3(dist, up, 0.0)
+		await process_frame
+		if player.fpp_view_active != was:
+			was = player.fpp_view_active
+			switches += 1
+	return switches
+
+# Walks the rival between two distances at `speed`; returns the distance at which
+# the view switched and how long the blend then took.
+func _walk_rival(rival: Node3D, from: float, to: float, speed: float) -> Array:
+	var was: bool = player.fpp_view_active
+	var flipped_at: float = -1.0
+	var blend_frames: int = -1
+	var since: int = 0
+	var dist: float = from
+	while not is_equal_approx(dist, to) or since < 30:
+		dist = move_toward(dist, to, speed / 60.0)
+		rival.global_position = player.global_position + Vector3(dist, 0.0, 0.0)
+		await process_frame
+		if flipped_at < 0.0 and player.fpp_view_active != was:
+			flipped_at = player.view_rival_dist
+		if flipped_at >= 0.0 and blend_frames < 0 and is_equal_approx(player.fpp_blend, 1.0 if player.fpp_view_active else 0.0):
+			blend_frames = since
+		if is_equal_approx(dist, to) or flipped_at >= 0.0:
+			since += 1
+	return [flipped_at, blend_frames / 60.0]
+
+func _check_proximity() -> void:
+	studio.travel_to_region(0)
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	combat.reset_duel()
+	var store: Node3D = studio.camera_zones
+	store.save_path = "user://camera_zones_test.json"
+	DirAccess.remove_absolute(store.save_path)
+	store.load_region(0)
+	player.data_store.tuning["auto_lock_on"] = false
+	combat.auto_lock_enabled = false
+	if player.is_locked_on:
+		player.toggle_lock_on()
+	player.set_view_lock(0)
+	player.global_position = HERE
+	player.velocity = Vector3.ZERO
+	var rival: Node3D = combat.primary_rival()
+	await _hold_rival(rival, 10.0, 1.5)
+	check(not player.fpp_view_active, "prox: a rival 10 m away is third person")
+
+	# 1. Walk in, walk out. Looking away as they arrive.
+	player.cam_rot_y = 90.0
+	var walked: Array = await _walk_rival(rival, 10.0, 3.0, 4.0)
+	check(player.fpp_view_active and walked[0] > 3.7 and walked[0] <= 4.0 and walked[1] >= 0.0 and walked[1] <= player.view_blend_time + 0.05,
+		"prox 1: first person at the enter radius (%.2f m), blended in %.2f s" % [walked[0], walked[1]])
+	check(not player.camera.is_position_behind(rival.global_position), "prox: without lock-on, entry turns the view to the rival")
+	await _hold_rival(rival, 3.0, 1.0)
+	walked = await _walk_rival(rival, 3.0, 8.0, 4.0)
+	check(not player.fpp_view_active and walked[0] >= 5.5 and walked[0] < 5.8, "prox 1: third person past the leave radius (%.2f m)" % walked[0])
+
+	# 2. Hover in the band, from both sides.
+	var switches: int = 0
+	for start_dist in [8.0, 3.0]:
+		await _hold_rival(rival, start_dist, 1.5)
+		var was: bool = player.fpp_view_active
+		for i in range(600):
+			rival.global_position = player.global_position + Vector3(4.75 + 0.25 * sin(i * 0.21), 0.0, 0.0)
+			await process_frame
+			if player.fpp_view_active != was:
+				was = player.fpp_view_active
+				switches += 1
+	check(switches == 0, "prox 2: a rival wavering at 4.5-5 m switches nothing in 10 s either way (%d)" % switches)
+
+	# 3. Launched overhead.
+	await _hold_rival(rival, 8.0, 1.5)
+	switches = await _hold_rival(rival, 1.0, 2.0, 6.0)
+	check(switches == 0 and not player.fpp_view_active, "prox 3: a rival 6 m overhead stays third person")
+
+	# 4. A third-person zone beats proximity.
+	await _hold_rival(rival, 8.0, 1.0)
+	var zone: CameraZone = store.add_zone(CameraZone.Kind.SPHERE, HERE, 8.0, 0.2)
+	zone.view = CameraZone.View.TPP
+	store.changed()
+	switches = await _hold_rival(rival, 2.0, 2.0)
+	check(switches == 0 and not player.fpp_view_active, "prox 4: inside a TPP zone a rival at 2 m stays third person")
+	store.remove_current()
+
+	# 5. The button lock beats proximity; long-press hands it back.
+	player.set_view_lock(2)
+	await _hold_rival(rival, 20.0, 1.5)
+	check(player.fpp_view_active, "prox 5: locked first person holds with the rival 20 m out")
+	studio._view_btn_down_ms = Time.get_ticks_msec() - 2000
+	await _hold_rival(rival, 20.0, 1.5)
+	check(player.view_lock() == 0 and not player.fpp_view_active, "prox 5: a long press returns to AUTO")
+
+	# 6. The ring.
+	var ring: Node3D = player.fpp_ring
+	await _hold_rival(rival, 8.0, 0.3)
+	var cold: float = float(ring.material.get_shader_parameter("hot"))
+	await _hold_rival(rival, 2.0, 0.3)
+	var warm: float = float(ring.material.get_shader_parameter("hot"))
+	check(ring.visible and ring.mesh_node.mesh != null and ring.mesh_node.mesh.get_surface_count() == 1 and cold == 0.0 and warm == 1.0,
+		"prox 6: one ring mesh that turns crimson when the rival is inside")
+	player.global_position = HERE + Vector3(6.0, 0.0, -4.0)
+	await _frames(0.3)
+	check(_flat(ring.global_position - player.global_position) < 0.2 and ring.global_position.y < 0.2, "prox 6: the ring follows the player on the floor")
+
+	# Attacks and dashes hold the view; so does the minimum time between switches.
+	player.global_position = HERE
+	await _hold_rival(rival, 8.0, 1.5)
+	var held: bool = true
+	for i in range(90):
+		player.swing_anim_timer = 0.2
+		rival.global_position = player.global_position + Vector3(2.0, 0.0, 0.0)
+		await process_frame
+		held = held and not player.fpp_view_active
+	player.swing_anim_timer = 0.0
+	await _hold_rival(rival, 2.0, 0.2)
+	check(held and player.fpp_view_active, "prox: no switch mid-swing, then the rule applies")
+	switches = await _hold_rival(rival, 8.0, 0.4)
+	check(switches == 0, "prox: a switch is held for the minimum time")
+	await _hold_rival(rival, 8.0, 1.0)
+	await _hold_rival(rival, 2.0, 1.5)
+	combat.target_stats[rival]["ai_state"] = combat.AIState.DEAD
+	await _hold_rival(rival, 2.0, 1.5)
+	check(not player.fpp_view_active, "prox: a fallen rival gives third person back")
+
+	combat.reset_duel()
+	combat.auto_lock_enabled = true
 	DirAccess.remove_absolute(store.save_path)
 	store.save_path = CameraZones.SAVE_PATH
 	store.load_region(0)
