@@ -14,6 +14,7 @@ const VIEWS: Array = [
 	["side", 90.0, 3.4, 1.0, 0.95, 38.0],
 	["back", 180.0, 3.4, 1.1, 0.95, 38.0],
 	["face", 15.0, 1.05, 1.5, 1.5, 32.0],
+	["fists", 20.0, 1.5, 1.25, 1.15, 34.0],
 ]
 
 var scene_node: Node = null
@@ -93,8 +94,9 @@ func _main() -> void:
 	var cam := Camera3D.new()
 	cam.far = 300.0
 	root.add_child(cam)
-	for mode in [["procedural", 0.0], ["vrm", 1.0]]:
+	for mode in [["procedural", 0.0, 0.0], ["vrm", 1.0, 2.0], ["vrm_palette", 1.0, 1.0]]:
 		ds.tuning["fighter_model"] = mode[1]
+		ds.tuning["vrm_albedo"] = mode[2]
 		player.swap_custom_model("res://models/hero.glb")
 		await _wait(1.0)
 		studio.visible = false
@@ -115,6 +117,21 @@ func _main() -> void:
 			await _wait(0.3)
 			_count("%s %s" % [mode[0], view[0]])
 			await _shot("%s_%s" % [mode[0], view[0]])
+		# A punch seen from the side while it lands.
+		combat.primary_rival().visible = true
+		combat.trigger_tap_attack()
+		await _wait(0.14)
+		var punch_forward: Vector3 = -player.tilt_pivot.global_basis.z
+		punch_forward.y = 0.0
+		punch_forward = punch_forward.normalized().rotated(Vector3.UP, deg_to_rad(70.0))
+		var punch_feet: Vector3 = player.global_position
+		punch_feet.y = player.custom_model_root.global_position.y
+		cam.global_position = punch_feet + punch_forward * 2.6 + Vector3.UP * 1.2
+		cam.look_at(punch_feet + Vector3.UP * 1.1, Vector3.UP)
+		cam.fov = 38.0
+		free_cam = cam
+		await _shot("%s_tpp_punch" % mode[0])
+		combat.primary_rival().visible = false
 		studio.visible = true
 		free_cam = null
 		combat.primary_rival().visible = true

@@ -15,6 +15,7 @@ const CLIP_SOURCES: Array[String] = ["res://models/demo_fighter.glb", "res://mod
 const PALETTE_SIZE: int = 48
 # A VRM faces +Z in its own frame; our fighters face -Z (the hero GLB has a turned armature).
 const FACING_TURN: float = PI
+const FRAME_TURN: Quaternion = Quaternion(0.0, 1.0, 0.0, 0.0) # 180 degrees about Y
 
 const FACE_GLSL: String = """
 shader_type spatial;
@@ -102,6 +103,7 @@ static func refresh(player: Node) -> void:
 		return
 	apply_lod(player, root)
 	_setup_springs(player, root, _skeleton(root))
+	retarget(player, root, _skeleton(root))
 
 static func apply_lod(player: Node, root: Node3D) -> void:
 	var meta: Dictionary = root.get_meta("vrm_fighter")
@@ -115,18 +117,33 @@ static func apply_lod(player: Node, root: Node3D) -> void:
 		_apply_materials(player, mi, meta)
 
 static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary) -> void:
-	var cel: ShaderMaterial = _cel_material(player, meta)
+	var cel: ShaderMaterial = _cel_material(player, meta, true)
+	var flat: ShaderMaterial = _cel_material(player, meta, false)
 	for s in range(mi.mesh.get_surface_count()):
 		var sname: String = mi.mesh.surface_get_name(s)
 		if sname == VrmMap.SURFACE_CEL:
 			mi.set_surface_override_material(s, cel)
+		elif sname == VrmMap.SURFACE_FLAT:
+			mi.set_surface_override_material(s, flat)
 		elif sname == VrmMap.SURFACE_FACE:
 			mi.set_surface_override_material(s, _face_material(meta))
 
+# Texture mode needs the atlas; Tab 8 "vrm_albedo" can force palette (1) or texture (2) over the model's own default.
+static func texture_mode(player: Node, meta: Dictionary) -> bool:
+	var forced: int = int(player.data_store.tuning_get("vrm_albedo", 0.0)) if player.data_store != null else 0
+	var wanted: bool = forced == 2 or (forced == 0 and str(meta.get("albedo_mode", "palette")) == "texture")
+	return wanted and ResourceLoader.exists(str(meta.get("albedo_atlas", "")))
+
+static func albedo_path(player: Node, meta: Dictionary) -> String:
+	var low: String = str(meta.get("albedo_atlas_low", ""))
+	if _tier(player) == 0 and ResourceLoader.exists(low):
+		return low
+	return str(meta.get("albedo_atlas", ""))
+
 # One palette material per model, registered with the player's cel-material cache so every
 # Tab 8 slider and tier change reaches it (character_body_3d.gd: _sync_cel_materials).
-static func _cel_material(player: Node, meta: Dictionary) -> ShaderMaterial:
-	var key: String = "vrm:" + str(meta.get("name", ""))
+static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> ShaderMaterial:
+	var key: String = "vrm:%s:%s" % [str(meta.get("name", "")), "ink" if outline else "flat"]
 	var cache: Dictionary = player._cel_mat_cache
 	var mat: ShaderMaterial = cache.get(key, null)
 	if mat == null or not is_instance_valid(mat):
@@ -143,11 +160,20 @@ static func _cel_material(player: Node, meta: Dictionary) -> ShaderMaterial:
 		mat.set_shader_parameter("use_palette", 1.0)
 		mat.set_shader_parameter("ink_palette", colors)
 		mat.set_shader_parameter("ink_kind", kinds)
+		if not outline:
+			mat.set_meta("no_outline", true)
 		cache[key] = mat
 		player._sync_cel_materials()
-	mat.next_pass = player.anime_mat.next_pass
+	mat.next_pass = player.anime_mat.next_pass if outline else null
 	if player.data_store != null:
 		mat.set_shader_parameter("hair_rim_boost", player.data_store.tuning_get("vrm_hair_rim", 1.8))
+		var hands: float = player.data_store.tuning_get("vrm_hand_outline", 1.4)
+		player.outline_mat.set_shader_parameter("hand_boost", hands)
+	if texture_mode(player, meta):
+		mat.set_shader_parameter("use_albedo_tex", 1.0)
+		mat.set_shader_parameter("albedo_tex", load(albedo_path(player, meta)))
+	else:
+		mat.set_shader_parameter("use_albedo_tex", 0.0)
 	return mat
 
 static func _face_material(meta: Dictionary) -> ShaderMaterial:
@@ -185,16 +211,22 @@ static func retarget(player: Node, root: Node3D, skel: Skeleton3D) -> float:
 	if source_path == "" or ap == null:
 		return 1.0
 	var meta: Dictionary = root.get_meta("vrm_fighter")
-	var key: String = "%s|%s" % [source_path, str(meta.get("name", ""))]
+	# First-person clips put the fists where the procedural gauntlets are: drop and spread the arms.
+	var drop: float = player.data_store.tuning_get("vrm_fpp_arm_drop", 28.0) if player.data_store != null else 28.0
+	var spread: float = player.data_store.tuning_get("vrm_fpp_arm_spread", 14.0) if player.data_store != null else 14.0
+	var key: String = "%s|%s|%d|%d" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread))]
+	if root.get_meta("vrm_clip_key", "") == key and ap.has_animation_library(""):
+		return float(root.get_meta("vrm_fit", 1.0))
+	root.set_meta("vrm_clip_key", key)
 	if not _libraries.has(key):
-		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel)
+		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread})
 	var built: Dictionary = _libraries[key]
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
 	ap.add_animation_library("", built["library"])
 	return float(built["fit"])
 
-static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D) -> Dictionary:
+static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D, fpp: Dictionary) -> Dictionary:
 	var packed: PackedScene = load(source_path) as PackedScene
 	var src_root: Node = packed.instantiate()
 	var src_skel: Skeleton3D = _skeleton(src_root)
@@ -209,11 +241,11 @@ static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D) 
 			fit = src_skel.get_bone_global_rest(head_s).origin.y / h_t
 	var skel_path: String = str(anchor.get_path_to(skel))
 	for clip_name in src_ap.get_animation_list():
-		lib.add_animation(clip_name, _retarget_clip(src_ap.get_animation(clip_name), src_skel, skel, skel_path, fit))
+		lib.add_animation(clip_name, _retarget_clip(src_ap.get_animation(clip_name), src_skel, skel, skel_path, fit, fpp if String(clip_name).ends_with("_fpp") else {}))
 	src_root.free()
 	return {"library": lib, "fit": fit}
 
-static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skeleton3D, skel_path: String, fit: float) -> Animation:
+static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skeleton3D, skel_path: String, fit: float, fpp: Dictionary) -> Animation:
 	var out: Animation = Animation.new()
 	out.length = src.length
 	out.loop_mode = src.loop_mode
@@ -238,6 +270,11 @@ static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skele
 		var parent_t: int = dst_skel.get_bone_parent(bt)
 		var p_s: Quaternion = src_skel.get_bone_global_rest(parent_s).basis.get_rotation_quaternion() if parent_s >= 0 else Quaternion.IDENTITY
 		var p_t: Quaternion = dst_skel.get_bone_global_rest(parent_t).basis.get_rotation_quaternion() if parent_t >= 0 else Quaternion.IDENTITY
+		# Whole-arm offset for the first-person clips, in the VRM's frame (+Z forward, Arm_L on -X).
+		var arm_extra: Quaternion = Quaternion.IDENTITY
+		if not fpp.is_empty() and (bone == "Arm_L" or bone == "Arm_R"):
+			var side_sign: float = -1.0 if bone == "Arm_L" else 1.0
+			arm_extra = Quaternion(Vector3.UP, deg_to_rad(float(fpp["spread"])) * side_sign) * Quaternion(Vector3.RIGHT, deg_to_rad(float(fpp["drop"])))
 		var rest_origin_s: Vector3 = src_skel.get_bone_rest(bs).origin
 		var rest_origin_t: Vector3 = dst_skel.get_bone_rest(bt).origin
 		for k in range(src.track_get_key_count(t)):
@@ -246,11 +283,13 @@ static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skele
 				var q: Quaternion = src.track_get_key_value(t, k)
 				var delta: Quaternion = r_s.inverse() * q
 				var world: Quaternion = g_s * delta * g_s.inverse()
-				var mapped: Quaternion = g_t.inverse() * world * g_t
+				# The VRM faces +Z in its own frame, the procedural rig -Z: turn the pose half way round.
+				var turned: Quaternion = arm_extra * (FRAME_TURN * world * FRAME_TURN.inverse())
+				var mapped: Quaternion = g_t.inverse() * turned * g_t
 				out.rotation_track_insert_key(track, time, (r_t * mapped).normalized())
 			else:
 				var pos: Vector3 = src.track_get_key_value(t, k)
-				var moved: Vector3 = p_t.inverse() * (p_s * (pos - rest_origin_s)) / fit
+				var moved: Vector3 = p_t.inverse() * (FRAME_TURN * (p_s * (pos - rest_origin_s))) / fit
 				out.position_track_insert_key(track, time, rest_origin_t + moved)
 	return out
 
@@ -307,3 +346,107 @@ static func reset_springs(root: Node) -> void:
 			var world_tail: Vector3 = verlet.get_global_pose(skel) * (verlet.bone_axis * verlet.length)
 			verlet.current_tail = center_inv * world_tail
 			verlet.prev_tail = verlet.current_tail
+
+# ---- hands ------------------------------------------------------------------------------------
+# Our clips move the 21 body bones only; the fingers are posed here. A hand is a fist unless the
+# fighter is casting (open hand). The pose is written once per change, not per frame.
+const FIST_DEG: Dictionary = {"Metacarpal": 8.0, "Proximal": 78.0, "Intermediate": 88.0, "Distal": 58.0}
+const THUMB_DEG: Dictionary = {"Metacarpal": 12.0, "Proximal": 30.0, "Intermediate": 38.0, "Distal": 36.0}
+const OPEN_CURL: float = 0.1
+const HAND_BLEND_RATE: float = 12.0
+
+# One entry per finger joint: {bone, rest (local rotation), axis (in the bone's own frame), deg}.
+static func _hand_rig(skel: Skeleton3D) -> Array:
+	var rig: Array = []
+	var palm: Vector3 = Vector3.DOWN
+	for our_side in ["L", "R"]:
+		var hand: int = skel.find_bone("Hand_" + our_side)
+		if hand < 0:
+			continue
+		var chains: Array = VrmMap.finger_chains(skel, VrmMap.finger_side_of(our_side))
+		var middle_base: Vector3 = skel.get_bone_global_rest(hand).origin
+		for chain in chains:
+			if chain["finger"] == "Middle" and not (chain["bones"] as Array).is_empty():
+				middle_base = skel.get_bone_global_rest((chain["bones"] as Array)[0]).origin
+		for chain in chains:
+			var bones: Array = chain["bones"]
+			var thumb: bool = chain["finger"] == "Thumb"
+			for i in range(bones.size()):
+				var b: int = bones[i]
+				var here: Vector3 = skel.get_bone_global_rest(b).origin
+				var along: Vector3
+				if i + 1 < bones.size():
+					along = skel.get_bone_global_rest(bones[i + 1]).origin - here
+				else:
+					along = here - skel.get_bone_global_rest(skel.get_bone_parent(b)).origin
+				if along.length() < 0.0001:
+					continue
+				along = along.normalized()
+				var toward: Vector3 = palm
+				if thumb:
+					# The thumb folds across the palm toward the middle finger.
+					toward = (palm * 0.45 + (middle_base - here).normalized() * 0.9).normalized()
+				var axis_world: Vector3 = along.cross(toward)
+				if axis_world.length() < 0.0001:
+					continue
+				var joint_name: String = skel.get_bone_name(b)
+				var deg: float = 0.0
+				var table: Dictionary = THUMB_DEG if thumb else FIST_DEG
+				for key in table.keys():
+					if joint_name.ends_with(key):
+						deg = table[key]
+				rig.append({
+					"bone": b,
+					"rest": skel.get_bone_rest(b).basis.get_rotation_quaternion(),
+					"axis": (skel.get_bone_global_rest(b).basis.inverse() * axis_world.normalized()).normalized(),
+					"deg": deg,
+				})
+	return rig
+
+static func _pose_hands(skel: Skeleton3D, rig: Array, curl: float) -> void:
+	for joint in rig:
+		var delta: Quaternion = Quaternion(joint["axis"], deg_to_rad(float(joint["deg"])) * curl)
+		skel.set_bone_pose_rotation(int(joint["bone"]), (joint["rest"] as Quaternion) * delta)
+
+# Fixed fists for a model that has no player logic (rivals).
+static func set_fists(root: Node, curl: float = 1.0) -> void:
+	var skel: Skeleton3D = _skeleton(root)
+	if skel == null:
+		return
+	if not root.has_meta("vrm_hand_rig"):
+		root.set_meta("vrm_hand_rig", _hand_rig(skel))
+	_pose_hands(skel, root.get_meta("vrm_hand_rig"), curl)
+
+# First person: anime hands are small and sit at the far end of the sleeves, so the hand bones are
+# scaled up (fingers and palm follow) to read like the procedural gauntlets.
+static func _scale_hands(player: Node, root: Node, skel: Skeleton3D) -> void:
+	var want: float = 1.0
+	if player.fpp_view_active and player.data_store != null:
+		want = player.data_store.tuning_get("vrm_fpp_hand_scale", 2.2)
+	if is_equal_approx(float(root.get_meta("vrm_hand_scale", 1.0)), want):
+		return
+	root.set_meta("vrm_hand_scale", want)
+	for our_side in ["L", "R"]:
+		var hand: int = skel.find_bone("Hand_" + our_side)
+		if hand >= 0:
+			skel.set_bone_pose_scale(hand, Vector3.ONE * want)
+
+static func tick_hands(player: Node, root: Node, dt: float) -> void:
+	var skel: Skeleton3D = _skeleton(root)
+	if skel == null:
+		return
+	_scale_hands(player, root, skel)
+	if not root.has_meta("vrm_hand_rig"):
+		root.set_meta("vrm_hand_rig", _hand_rig(skel))
+		root.set_meta("vrm_hand_blend", -1.0)
+	var casting: bool = player._cast_active or player._cast_blend > 0.05
+	var strength: float = player.data_store.tuning_get("vrm_fist_curl", 1.0) if player.data_store != null else 1.0
+	var target: float = OPEN_CURL if casting else 1.0
+	var blend: float = root.get_meta("vrm_hand_blend", -1.0)
+	var next: float = target if blend < 0.0 else move_toward(blend, target, dt * HAND_BLEND_RATE)
+	var shown: float = next * strength
+	if next == blend and absf(shown - float(root.get_meta("vrm_hand_shown", -1.0))) < 0.0001:
+		return
+	root.set_meta("vrm_hand_blend", next)
+	root.set_meta("vrm_hand_shown", shown)
+	_pose_hands(skel, root.get_meta("vrm_hand_rig"), shown)

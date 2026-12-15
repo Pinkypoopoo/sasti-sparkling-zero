@@ -1642,6 +1642,7 @@ func _dress_rival(boss_node: Node3D) -> void:
 		var fit: float = player.VrmFighter.prepare(player, boss_node)
 		boss_node.scale = Vector3.ONE * fit
 		boss_node.rotation.y = player.VrmFighter.FACING_TURN
+		player.VrmFighter.set_fists(boss_node)
 	else:
 		player._apply_seinen_shader_to_glb(boss_node)
 

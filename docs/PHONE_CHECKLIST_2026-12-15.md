@@ -86,6 +86,10 @@ Tab 8, section Look: **Fighter model** 0 procedural / 1 VRM (default 0). The tes
 - [ ] Redmi (LOW tier, 6k-triangle model, rigid hair): run **BENCHMARK** once with Fighter model 0 and once with 1, send both cards. PC cost was +0.1 to +0.3 ms GPU, so a drop of more than 2 fps on the Redmi is worth reporting.
 - [ ] A/B row: **VRM hair/cloth spring joints** 24 vs 0 on the iQOO MID/HIGH tier. Any fps change?
 - [ ] Hair rim (Tab 8 VRM hair rim, 1.8): too bright or too faint?
+- [ ] Block V2: **VRM colour** 0/1/2 (default texture vs palette): which do you prefer? On the Redmi (LOW tier, 1024 atlas) any texture shimmer or a visible fps drop between 1 and 2? (PC: +0.67 MB VRAM, no GPU change.)
+- [ ] Fists: guard, jab, hook, uppercut and the smears should show closed fists, casting should open the hands. First person: both fists low in the corners; adjust **VRM first person: arms down / arms out / hand size** and **VRM fists: finger curl** if they sit wrong.
+- [ ] Outline: look at the hair and sleeves, is the ink line still unbroken where it matters? (Inner hair strands and small accessories no longer have one.)
+- [ ] Do not make VRM the default yet: send the numbers first, then it can become the default.
 
 ## 5. What to send back
 Screenshots of: the tuning toast, the benchmark cards, the sustained card, the A/B cards (both

@@ -117,7 +117,7 @@ func _paint_fighter(root: Node, data: Dictionary) -> void:
 	if root == player.custom_model_root and player.fpp_view_active:
 		ink.a *= player.data_store.tuning_get("fpp_outline_mult", 1.5)
 	var near_cut: float = 0.0
-	if root == player.custom_model_root and player.fpp_view_active and player.active_model_path == player.HERO_MODEL_PATH:
+	if root == player.custom_model_root and player.fpp_view_active and (player.active_model_path == player.HERO_MODEL_PATH or player.VrmFighter.is_fighter(root)):
 		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
 	if root == player.custom_model_root:
 		player.set_near_cut(root, near_cut > 0.0 or ab_off == "near_cut")

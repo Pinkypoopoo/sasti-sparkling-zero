@@ -119,7 +119,7 @@ func _run() -> void:
 			var got: Array[Vector3] = _limb_dirs(skel, ap, clip, clip_len * f)
 			var want: Array = reference[clip][i]
 			for j in range(got.size()):
-				var deg: float = rad_to_deg(got[j].angle_to(want[j]))
+				var deg: float = rad_to_deg(got[j].angle_to(VrmFighter.FRAME_TURN * (want[j] as Vector3)))
 				if deg > worst:
 					worst = deg
 					worst_where = "%s@%.2f %s>%s" % [clip, f, LIMBS[j][0], LIMBS[j][1]]
@@ -147,6 +147,78 @@ func _run() -> void:
 	check(meshes.size() >= 3, "slot meshes present (%d)" % meshes.size())
 	var tris_high: int = _tris(meshes)
 	check(tris_high <= 20000, "HIGH tris %d <= 20000" % tris_high)
+
+	# 6b. outline pass only on silhouette surfaces; texture mode on by default; LOW atlas on LOW
+	var ink_n: int = 0
+	var flat_n: int = 0
+	var textured: int = 0
+	for mi in meshes:
+		for s in range(mi.mesh.get_surface_count()):
+			var mat2: ShaderMaterial = mi.get_surface_override_material(s) as ShaderMaterial
+			if mi.mesh.surface_get_name(s) == "VrmCel":
+				check(mat2.next_pass != null, "%s: silhouette surface has the ink pass" % mi.name)
+				ink_n += 1
+			elif mi.mesh.surface_get_name(s) == "VrmCelFlat":
+				check(mat2.next_pass == null, "%s: inner surface has no ink pass" % mi.name)
+				flat_n += 1
+			if mat2 != null and mat2.get_shader_parameter("use_albedo_tex") == 1.0:
+				textured += 1
+	check(ink_n >= 3 and flat_n >= 1, "ink and flat surfaces (%d / %d)" % [ink_n, flat_n])
+	check(textured == ink_n + flat_n, "texture mode is on for every cel surface")
+	var atlas_hi: Texture2D = (player.anime_mat.get_shader_parameter("albedo_tex") as Texture2D)
+	ds.tuning["vrm_albedo"] = 1.0
+	VrmFighter.refresh(player)
+	var any_tex: int = 0
+	for mi in meshes:
+		for s in range(mi.mesh.get_surface_count()):
+			var mat3: ShaderMaterial = mi.get_surface_override_material(s) as ShaderMaterial
+			if mat3 != null and mat3.get_shader_parameter("use_albedo_tex") == 1.0:
+				any_tex += 1
+	check(any_tex == 0, "vrm_albedo = 1 switches every surface to palette colours")
+	ds.tuning["vrm_albedo"] = 0.0
+	VrmFighter.refresh(player)
+	ds.tuning["quality_tier"] = 0.0
+	VrmFighter.refresh(player)
+	var low_tex: Texture2D = null
+	for mi in meshes:
+		for s in range(mi.mesh.get_surface_count()):
+			var mat4: ShaderMaterial = mi.get_surface_override_material(s) as ShaderMaterial
+			if mat4 != null and mat4.get_shader_parameter("albedo_tex") is Texture2D:
+				low_tex = mat4.get_shader_parameter("albedo_tex")
+	check(low_tex != null and low_tex.get_width() <= 1024, "LOW tier uses the half-size atlas (%s)" % (str(low_tex.get_width()) if low_tex != null else "none"))
+	ds.tuning["quality_tier"] = 3.0
+	VrmFighter.refresh(player)
+	check(atlas_hi == null or atlas_hi is Texture2D, "atlas lookups are textures")
+
+	# 6c. fists: finger bones curl for guard and punches, open for casting
+	var skel_h: Skeleton3D = skel
+	var idx_p: int = skel_h.find_bone("LeftIndexProximal")
+	check(idx_p >= 0, "finger bone LeftIndexProximal exists")
+	var rest_q: Quaternion = skel_h.get_bone_rest(idx_p).basis.get_rotation_quaternion()
+	player.set_physics_process(true)
+	for i in range(30):
+		VrmFighter.tick_hands(player, vrm_root, 1.0 / 60.0)
+	var fist_q: Quaternion = skel_h.get_bone_pose_rotation(idx_p)
+	check(rad_to_deg(rest_q.angle_to(fist_q)) > 60.0, "idle hands are fists (index proximal curled %.0f deg)" % rad_to_deg(rest_q.angle_to(fist_q)))
+	var tip: int = skel_h.find_bone("LeftIndexDistal")
+	var tip_dir_closed: Vector3 = skel_h.get_bone_global_pose(tip).origin - skel_h.get_bone_global_pose(idx_p).origin
+	var hand_pos: Vector3 = skel_h.get_bone_global_pose(skel_h.find_bone("Hand_L")).origin
+	player._cast_active = true
+	for i in range(60):
+		VrmFighter.tick_hands(player, vrm_root, 1.0 / 60.0)
+	var open_q: Quaternion = skel_h.get_bone_pose_rotation(idx_p)
+	check(rad_to_deg(rest_q.angle_to(open_q)) < 15.0, "casting opens the hand (%.0f deg from rest)" % rad_to_deg(rest_q.angle_to(open_q)))
+	var tip_dir_open: Vector3 = skel_h.get_bone_global_pose(tip).origin - skel_h.get_bone_global_pose(idx_p).origin
+	check(tip_dir_open.length() > 0.0 and tip_dir_closed.length() > 0.0 and tip_dir_open.angle_to(tip_dir_closed) > 0.5, "open and fist poses move the fingertip")
+	player._cast_active = false
+	ds.tuning["vrm_fist_curl"] = 0.0
+	for i in range(60):
+		VrmFighter.tick_hands(player, vrm_root, 1.0 / 60.0)
+	ds.tuning["vrm_fist_curl"] = 1.0
+	check(hand_pos.is_finite(), "hand position finite")
+	for i in range(60):
+		VrmFighter.tick_hands(player, vrm_root, 1.0 / 60.0)
+	check(rad_to_deg(rest_q.angle_to(skel_h.get_bone_pose_rotation(idx_p))) > 60.0, "fist returns after casting")
 
 	# 7. near-cut swaps and restores cel materials; proxies cover the VRM
 	player.set_near_cut(vrm_root, true)

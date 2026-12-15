@@ -17,6 +17,17 @@ const MAX_PALETTE: int = 48
 const BUDGET_HIGH: int = 20000
 const BUDGET_LOW: int = 6000
 const ATLAS_SIZE: int = 1024
+# The albedo atlas: HIGH/MID/ULTRA use ALBEDO_SIZE, LOW uses the half-size twin (same layout).
+const ALBEDO_SIZE: int = 2048
+const ALBEDO_PAD: int = 4
+# Surfaces smaller than this (bounding box diagonal, metres) are accessories: no ink pass.
+const ACCESSORY_SIZE: float = 0.12
+const HAIR_STRAND_SIZE: float = 0.06
+# A hair triangle is on the outer shell when it reaches this share of the farthest hair in its direction.
+const OUTER_SHELL: float = 0.8
+# The face skin keeps more of its resolution than clothes or hair (the face is what you look at).
+const FACE_BOOST: float = 1.6
+const ROLE_NAMES: Array[String] = ["skin", "hair", "cloth", "faceskin", "detail"]
 const PALETTE_GROUPS: Dictionary = {"skin": 3, "hair": 5, "cloth": 16}
 const SAMPLE_CAP: int = 3000
 
@@ -39,8 +50,18 @@ var _bind_pose: Dictionary = {} # skeleton bone id -> Transform3D
 var _detail_tex: Array = []     # Image per unique face-detail texture
 var _detail_tex_ids: Dictionary = {}
 var _vertex_tex: PackedInt32Array = PackedInt32Array()
+var _vertex_btex: PackedInt32Array = PackedInt32Array()   # albedo tile per vertex (-1 on detail)
+var _vertex_hand: PackedFloat32Array = PackedFloat32Array()
+var _tiles: Array = []              # {img: Image or null, tint: Color}
+var _tile_ids: Dictionary = {}
+var _surf_size: Array[float] = []
+var albedo_mode: String = "texture"
+var albedo_size: int = ALBEDO_SIZE
+var tint_notes: PackedStringArray = PackedStringArray()
 
-func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW) -> bool:
+func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW, mode: String = "texture", atlas_px: int = ALBEDO_SIZE) -> bool:
+	albedo_mode = mode
+	albedo_size = atlas_px
 	var src: String = "%s%s.vrm" % [OUT_DIR, vrm_name]
 	var packed: PackedScene = load(src) as PackedScene
 	if packed == null:
@@ -68,7 +89,13 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 	_face_normals(face_blend)
 	var atlas_path: String = "%s%s.face.png" % [OUT_DIR, vrm_name]
 	var rects: Array = _build_atlas(atlas_path)
-	var built: Dictionary = _build_meshes(rects)
+	_classify_hands()
+	_classify_outline()
+	var tile_rects: Array = _build_albedo_atlas(vrm_name)
+	if not errors.is_empty():
+		root.free()
+		return false
+	var built: Dictionary = _build_meshes(rects, tile_rects)
 	var picked_high: Dictionary = _pick_lods(built, budget_high)
 	var picked_low: Dictionary = _pick_lods(built, budget_low)
 	if picked_high.is_empty() or picked_low.is_empty():
@@ -131,6 +158,20 @@ func _collect(root: Node3D) -> bool:
 					_detail_tex_ids[tex] = _detail_tex.size()
 					_detail_tex.append(img)
 				tex_id = _detail_tex_ids[tex]
+			var tile_id: int = -1
+			if group != 4:
+				var tile_key: String = "%d|%s" % [tex.get_instance_id() if tex != null else 0, tint.to_html()]
+				if not _tile_ids.has(tile_key):
+					_tile_ids[tile_key] = _tiles.size()
+					_tiles.append({"img": img, "tint": tint, "boost": FACE_BOOST if group == 3 else 1.0})
+					if tint.get_luminance() < 0.97 or absf(tint.r - tint.b) > 0.03:
+						tint_notes.append("%s tint %s" % [mat_name, tint.to_html(false)])
+				tile_id = _tile_ids[tile_key]
+			var surf_box: AABB = AABB(to_skel * verts[0], Vector3.ZERO)
+			for pv in verts:
+				surf_box = surf_box.expand(to_skel * pv)
+			_surf_size.append(surf_box.size.length())
+			var surf_id: int = _surf_size.size() - 1
 			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 			var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
 			var bones_in: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
@@ -144,6 +185,7 @@ func _collect(root: Node3D) -> bool:
 				_uv.append(uv)
 				_vertex_group.append(group)
 				_vertex_tex.append(tex_id)
+				_vertex_btex.append(tile_id)
 				var col: Color = Color.WHITE
 				if group != 4:
 					col = (_sample(img, uv) if img != null else Color.WHITE) * tint
@@ -171,7 +213,7 @@ func _collect(root: Node3D) -> bool:
 					_weights.append(best_w[j] / total if total > 0.0 else (1.0 if j == 0 else 0.0))
 			var rank: int = VrmMap.detail_rank(mat_name)
 			for t in range(0, idx.size() - 2, 3):
-				_tris.append({"i": Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base), "detail": group == 4, "rank": rank})
+				_tris.append({"i": Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base), "detail": group == 4, "rank": rank, "surf": surf_id, "group": group})
 	if _pos.is_empty():
 		errors.append("the model has no geometry")
 		return false
@@ -298,6 +340,90 @@ func _classify_regions() -> void:
 				winner = r
 		t["region"] = VrmMap.REGION_HEAD if t["detail"] else winner
 
+# A vertex belongs to the hand when its strongest influence is a hand or finger bone (skin = 1, cloth = 2).
+# Cloth within reach of a wrist and not behind it (a sleeve's bell cuff), whatever bone it is weighted to.
+const CUFF_BEHIND: float = 0.08
+const CUFF_RADIUS: float = 0.2
+
+func _is_cuff(v: int, wrists: Array) -> bool:
+	for w in wrists:
+		var rel: Vector3 = _pos[v] - (w["origin"] as Vector3)
+		if rel.length() < CUFF_RADIUS and rel.dot(w["forward"] as Vector3) > -CUFF_BEHIND:
+			return true
+	return false
+
+func _classify_hands() -> void:
+	var wrists: Array = []
+	for side in ["L", "R"]:
+		var hand: int = _skel.find_bone("Hand_" + side)
+		var elbow: int = _skel.find_bone("Elbow_" + side)
+		if hand >= 0 and elbow >= 0:
+			var origin: Vector3 = _skel.get_bone_global_rest(hand).origin
+			wrists.append({"origin": origin, "forward": (origin - _skel.get_bone_global_rest(elbow).origin).normalized()})
+	var hand_bone: PackedByteArray = PackedByteArray()
+	for b in range(_skel.get_bone_count()):
+		hand_bone.append(1 if VrmMap.is_hand_bone(_skel.get_bone_name(b)) else 0)
+	_vertex_hand.resize(_pos.size())
+	for v in range(_pos.size()):
+		var best: int = 0
+		for j in range(1, 4):
+			if _weights[v * 4 + j] > _weights[v * 4 + best]:
+				best = j
+		# Skin only: a sleeve cuff weighted to the hand is cloth and is cut with the forearm.
+		var on_hand: bool = hand_bone[_bones[v * 4 + best]] == 1
+		# 1 = bare hand (spared by the near-cut, thicker ink), 2 = cloth worn on the hand (a cuff: hidden in first person).
+		_vertex_hand[v] = 0.0
+		if on_hand and _vertex_group[v] == 0:
+			_vertex_hand[v] = 1.0
+		elif _vertex_group[v] == 2 and _is_cuff(v, wrists):
+			_vertex_hand[v] = 2.0
+
+func _face_centre() -> Vector3:
+	var centre: Vector3 = Vector3.ZERO
+	var n: int = 0
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			centre += _pos[v]
+			n += 1
+	return centre / float(n) if n > 0 else Vector3.ZERO
+
+# Which triangles get the ink pass: the silhouette (body, face, outer hair shell, outfit) yes,
+# inner hair strands, eyes and small accessories no.
+func _classify_outline() -> void:
+	var centre: Vector3 = _face_centre()
+	var az_bins: int = 16
+	var el_bins: int = 8
+	var rmax: PackedFloat32Array = PackedFloat32Array()
+	rmax.resize(az_bins * el_bins)
+	var tri_bin: PackedInt32Array = PackedInt32Array()
+	var tri_r: PackedFloat32Array = PackedFloat32Array()
+	for t in _tris:
+		var bin: int = -1
+		var r: float = 0.0
+		if int(t["group"]) == 1:
+			var tri: Vector3i = t["i"]
+			var c: Vector3 = (_pos[tri.x] + _pos[tri.y] + _pos[tri.z]) / 3.0 - centre
+			r = c.length()
+			if r > 0.0001:
+				var d: Vector3 = c / r
+				var az: int = clampi(int((atan2(d.x, d.z) / TAU + 0.5) * float(az_bins)), 0, az_bins - 1)
+				var el: int = clampi(int((asin(clampf(d.y, -1.0, 1.0)) / PI + 0.5) * float(el_bins)), 0, el_bins - 1)
+				bin = az * el_bins + el
+				rmax[bin] = maxf(rmax[bin], r)
+		tri_bin.append(bin)
+		tri_r.append(r)
+	for i in range(_tris.size()):
+		var t: Dictionary = _tris[i]
+		var surf_diag: float = _surf_size[int(t["surf"])]
+		var outline: bool = true
+		if bool(t["detail"]):
+			outline = false
+		elif int(t["group"]) == 1:
+			outline = surf_diag >= HAIR_STRAND_SIZE and (tri_bin[i] < 0 or tri_r[i] >= rmax[tri_bin[i]] * OUTER_SHELL)
+		else:
+			outline = surf_diag >= ACCESSORY_SIZE
+		t["outline"] = outline
+
 # ---- 4. palette -------------------------------------------------------------------
 func _quantise() -> PackedColorArray:
 	var palette: PackedColorArray = PackedColorArray()
@@ -403,6 +529,101 @@ func _face_normals(blend: float) -> void:
 			var sphere: Vector3 = (_pos[v] - centre).normalized()
 			_nor[v] = _nor[v].lerp(sphere, clampf(blend, 0.0, 1.0)).normalized()
 
+# ---- 5b. the albedo atlas ---------------------------------------------------------------
+# One atlas for every body texture (face skin, body skin, clothes, hair), shelf packed with a common
+# scale so it fits albedo_size. Saves <name>.albedo.png and the half-size <name>.albedo_low.png, and
+# writes their import files so Godot compresses them (ETC2/ASTC on Android) and makes mipmaps.
+# Returns one normalised Rect2 per tile.
+func _build_albedo_atlas(vrm_name: String) -> Array:
+	var rects: Array = []
+	if _tiles.is_empty():
+		return rects
+	var scale_f: float = 1.0
+	var placed: Array = []
+	while scale_f > 0.05:
+		placed.clear()
+		var cursor_x: int = 0
+		var cursor_y: int = 0
+		var row_h: int = 0
+		var fits: bool = true
+		for tile in _tiles:
+			var img: Image = tile["img"]
+			var sw: int = img.get_width() if img != null else 8
+			var sh: int = img.get_height() if img != null else 8
+			var tile_scale: float = minf(1.0, scale_f * float(tile["boost"]))
+			var w: int = maxi(8, int(sw * tile_scale) & ~3) if img != null else 8
+			var h: int = maxi(8, int(sh * tile_scale) & ~3) if img != null else 8
+			var cell_w: int = w + ALBEDO_PAD * 2
+			var cell_h: int = h + ALBEDO_PAD * 2
+			if cursor_x + cell_w > albedo_size:
+				cursor_x = 0
+				cursor_y += row_h
+				row_h = 0
+			if cell_w > albedo_size or cursor_y + cell_h > albedo_size:
+				fits = false
+				break
+			placed.append(Rect2i(cursor_x + ALBEDO_PAD, cursor_y + ALBEDO_PAD, w, h))
+			cursor_x += cell_w
+			row_h = maxi(row_h, cell_h)
+		if fits:
+			break
+		scale_f *= 0.9
+	if placed.size() != _tiles.size():
+		errors.append("the body textures do not fit a %d atlas" % albedo_size)
+		return rects
+	var atlas: Image = Image.create(albedo_size, albedo_size, false, Image.FORMAT_RGBA8)
+	atlas.fill(Color(0.5, 0.5, 0.5, 1.0))
+	for i in range(_tiles.size()):
+		var tile: Dictionary = _tiles[i]
+		var r: Rect2i = placed[i]
+		var piece: Image
+		if tile["img"] != null:
+			piece = (tile["img"] as Image).duplicate()
+			if piece.is_compressed():
+				piece.decompress()
+			piece.convert(Image.FORMAT_RGBA8)
+			piece.resize(r.size.x, r.size.y, Image.INTERPOLATE_LANCZOS)
+		else:
+			piece = Image.create(r.size.x, r.size.y, false, Image.FORMAT_RGBA8)
+			piece.fill(Color.WHITE)
+		var tint: Color = tile["tint"]
+		if absf(tint.r - 1.0) + absf(tint.g - 1.0) + absf(tint.b - 1.0) > 0.03:
+			for y in range(r.size.y):
+				for x in range(r.size.x):
+					var p: Color = piece.get_pixel(x, y)
+					piece.set_pixel(x, y, Color(p.r * tint.r, p.g * tint.g, p.b * tint.b, 1.0))
+		atlas.blit_rect(piece, Rect2i(0, 0, r.size.x, r.size.y), r.position)
+		# Edge padding, so mipmaps and filtering never pull in a neighbour tile.
+		for k in range(1, ALBEDO_PAD + 1):
+			atlas.blit_rect(piece, Rect2i(0, 0, 1, r.size.y), r.position + Vector2i(-k, 0))
+			atlas.blit_rect(piece, Rect2i(r.size.x - 1, 0, 1, r.size.y), r.position + Vector2i(r.size.x - 1 + k, 0))
+		for k in range(1, ALBEDO_PAD + 1):
+			atlas.blit_rect(atlas, Rect2i(r.position.x - ALBEDO_PAD, r.position.y, r.size.x + ALBEDO_PAD * 2, 1), Vector2i(r.position.x - ALBEDO_PAD, r.position.y - k))
+			atlas.blit_rect(atlas, Rect2i(r.position.x - ALBEDO_PAD, r.position.y + r.size.y - 1, r.size.x + ALBEDO_PAD * 2, 1), Vector2i(r.position.x - ALBEDO_PAD, r.position.y + r.size.y - 1 + k))
+		rects.append(Rect2(Vector2(r.position) / float(albedo_size), Vector2(r.size) / float(albedo_size)))
+	atlas.convert(Image.FORMAT_RGB8)
+	var full_path: String = "%s%s.albedo.png" % [OUT_DIR, vrm_name]
+	var low_path: String = "%s%s.albedo_low.png" % [OUT_DIR, vrm_name]
+	atlas.save_png(ProjectSettings.globalize_path(full_path))
+	var low: Image = atlas.duplicate()
+	low.resize(maxi(256, _idiv(albedo_size, 2)), maxi(256, _idiv(albedo_size, 2)), Image.INTERPOLATE_LANCZOS)
+	low.save_png(ProjectSettings.globalize_path(low_path))
+	_write_compressed_import(full_path)
+	_write_compressed_import(low_path)
+	report["albedo_scale"] = snappedf(scale_f, 0.01)
+	return rects
+
+# Godot imports a PNG as lossless unless told otherwise, and only an editor session would flip it
+# to VRAM compression. A .import file we write first makes the headless import do it: VRAM
+# compressed (ETC2/ASTC for phones, BC on desktop) with mipmaps. An existing file is left alone.
+func _write_compressed_import(res_path: String) -> void:
+	var import_path: String = ProjectSettings.globalize_path(res_path) + ".import"
+	if FileAccess.file_exists(import_path):
+		return
+	var f: FileAccess = FileAccess.open(import_path, FileAccess.WRITE)
+	f.store_string('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[deps]\n\nsource_file="%s"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=false\ncompress/lossy_quality=0.8\ncompress/hdr_compression=1\ncompress/normal_map=0\ncompress/channel_pack=0\nmipmaps/generate=true\nmipmaps/limit=-1\nprocess/fix_alpha_border=false\nprocess/premult_alpha=false\ndetect_3d/compress_to=0\n' % res_path)
+	f.close()
+
 # ---- 6. the face-detail atlas ----------------------------------------------------------
 func _build_atlas(path: String) -> Array:
 	var rects: Array = []
@@ -448,22 +669,24 @@ func _build_atlas(path: String) -> Array:
 
 # ---- 7. per-region meshes ---------------------------------------------------------------
 # Returns {units: Array of {region, detail, arrays(full), lods: Array of PackedInt32Array, skin: Skin}}.
-func _build_meshes(rects: Array) -> Dictionary:
+func _build_meshes(rects: Array, tile_rects: Array) -> Dictionary:
 	var units: Array = []
 	for region in range(VrmMap.REGION_COUNT):
-		for detail in [false, true]:
+		for kind in [[false, true], [false, false], [true, false]]:
+			var detail: bool = kind[0]
+			var outline: bool = kind[1]
 			var tris: Array = []
 			for t in _tris:
-				if int(t["region"]) == region and bool(t["detail"]) == detail:
+				if int(t["region"]) == region and bool(t["detail"]) == detail and (detail or bool(t["outline"]) == outline):
 					tris.append(t)
 			if tris.is_empty():
 				continue
 			if detail:
 				tris.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) < int(b["rank"]))
-			units.append(_make_unit(region, detail, tris, rects))
+			units.append(_make_unit(region, detail, outline, tris, rects, tile_rects))
 	return {"units": units}
 
-func _make_unit(region: int, detail: bool, tris: Array, rects: Array) -> Dictionary:
+func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Array, tile_rects: Array) -> Dictionary:
 	var reindex: Dictionary = {}
 	var order: PackedInt32Array = PackedInt32Array()
 	var index: PackedInt32Array = PackedInt32Array()
@@ -490,9 +713,13 @@ func _make_unit(region: int, detail: bool, tris: Array, rects: Array) -> Diction
 		if detail and _vertex_tex[old] >= 0:
 			var r: Rect2i = rects[_vertex_tex[old]]
 			uv = Vector2((float(r.position.x) + clampf(uv.x, 0.002, 0.998) * float(r.size.x)) / float(ATLAS_SIZE), (float(r.position.y) + clampf(uv.y, 0.002, 0.998) * float(r.size.y)) / float(ATLAS_SIZE))
+		elif not detail and _vertex_btex[old] >= 0 and _vertex_btex[old] < tile_rects.size():
+			# Body vertex: its texture's tile in the albedo atlas (UVs past 1.0 clamp: no wrap in an atlas).
+			var tile_rect: Rect2 = tile_rects[_vertex_btex[old]]
+			uv = tile_rect.position + Vector2(clampf(uv.x, 0.002, 0.998), clampf(uv.y, 0.002, 0.998)) * tile_rect.size
 		uvs.append(uv)
 		colors.append(Color(0.5, 1.0 if not detail else 0.0, 0.0, 0.0))
-		uv2.append(Vector2(float(_vertex_palette[old]), 0.0))
+		uv2.append(Vector2(float(_vertex_palette[old]), _vertex_hand[old]))
 		for j in range(4):
 			var sb: int = _bones[old * 4 + j]
 			var w: float = _weights[old * 4 + j]
@@ -523,7 +750,7 @@ func _make_unit(region: int, detail: bool, tris: Array, rects: Array) -> Diction
 		im.generate_lods(25.0, 60.0, bone_xf)
 		for l in range(im.get_surface_lod_count(0)):
 			lods.append(im.get_surface_lod_indices(0, l))
-	return {"region": region, "detail": detail, "arrays": arrays, "lods": lods, "skin": skin}
+	return {"region": region, "detail": detail, "outline": outline, "arrays": arrays, "lods": lods, "skin": skin}
 
 static func _idiv(a: int, b: int) -> int:
 	@warning_ignore("integer_division")
@@ -646,7 +873,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			# One Skin per node: bind the extra unit's bones into it.
 			mi.skin = _merge_skin(mi.skin, unit)
 		var lods: Array = unit["lods"]
-		var surface_name: String = VrmMap.SURFACE_FACE if bool(unit["detail"]) else VrmMap.SURFACE_CEL
+		var surface_name: String = VrmMap.SURFACE_FACE if bool(unit["detail"]) else (VrmMap.SURFACE_CEL if bool(unit["outline"]) else VrmMap.SURFACE_FLAT)
 		for pair in [[high_mesh, int((high["level"] as Array)[i])], [low_mesh, int((low["level"] as Array)[i])]]:
 			var target: ArrayMesh = pair[0]
 			var arrays: Array = _compact(unit["arrays"], lods[pair[1]])
@@ -661,7 +888,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			else:
 				tris_low += _tri_count(idx)
 		surfaces += 1
-		draw_calls += 1 if bool(unit["detail"]) else 2
+		draw_calls += 2 if (not bool(unit["detail"]) and bool(unit["outline"])) else 1
 	var kinds: PackedFloat32Array = PackedFloat32Array()
 	kinds.resize(palette.size())
 	for p in range(palette.size()):
@@ -697,6 +924,9 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"palette": palette,
 		"kinds": kinds,
 		"face_atlas": atlas_path,
+		"albedo_mode": albedo_mode,
+		"albedo_atlas": "%s%s.albedo.png" % [OUT_DIR, vrm_name],
+		"albedo_atlas_low": "%s%s.albedo_low.png" % [OUT_DIR, vrm_name],
 		"low_meshes": low_meshes,
 		"palette_skin_count": skin_hint,
 	})
@@ -717,7 +947,23 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 	if save_err != OK:
 		errors.append("saving %s failed (%d)" % [out_path, save_err])
 		return
+	var outline_tris: int = 0
+	var flat_tris: int = 0
+	for i2 in range(units.size()):
+		if bool(units[i2]["detail"]):
+			continue
+		var n2: int = _tri_count(_compact(units[i2]["arrays"], (units[i2]["lods"] as Array)[int((high["level"] as Array)[i2])])[Mesh.ARRAY_INDEX])
+		if bool(units[i2]["outline"]):
+			outline_tris += n2
+		else:
+			flat_tris += n2
+	var atlas_scale: Variant = report.get("albedo_scale", 1.0)
 	report = {
+		"albedo_scale": atlas_scale,
+		"tiles": _tiles.size(),
+		"tints": ", ".join(tint_notes),
+		"outline_tris": outline_tris,
+		"flat_tris": flat_tris,
 		"scene": out_path,
 		"bones": _skel.get_bone_count(),
 		"surfaces": surfaces,

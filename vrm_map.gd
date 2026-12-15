@@ -3,12 +3,16 @@ extends RefCounted
 # Tables shared by the VRM converter (vrm_converter.gd) and the game's loader.
 # VRM humanoid bone names (as the VRM importer leaves them) -> the rig names the
 # game looks bones up by (hitbox, IK, ragdoll, aura, head/chest code).
+# The procedural rig names its sides from the model's own point of view of the SKELETON axes, not the
+# character: with the fighter facing -Z, its "_L" bones sit on +X, the character's anatomical right.
+# Our clips, punch smears and hit boxes all key on those names, so a VRM's Left bones become "_R" and
+# its Right bones "_L"; the retarget then turns poses 180 degrees about Y (see vrm_fighter.gd).
 const TO_OURS: Dictionary = {
 	"Hips": "Hips", "Spine": "Spine", "Neck": "Neck", "Head": "Head",
-	"LeftUpperArm": "Arm_L", "LeftLowerArm": "Elbow_L", "LeftHand": "Hand_L",
-	"RightUpperArm": "Arm_R", "RightLowerArm": "Elbow_R", "RightHand": "Hand_R",
-	"LeftUpperLeg": "Hip_L", "LeftLowerLeg": "Knee_L", "LeftFoot": "Foot_L",
-	"RightUpperLeg": "Hip_R", "RightLowerLeg": "Knee_R", "RightFoot": "Foot_R",
+	"LeftUpperArm": "Arm_R", "LeftLowerArm": "Elbow_R", "LeftHand": "Hand_R",
+	"RightUpperArm": "Arm_L", "RightLowerArm": "Elbow_L", "RightHand": "Hand_L",
+	"LeftUpperLeg": "Hip_R", "LeftLowerLeg": "Knee_R", "LeftFoot": "Foot_R",
+	"RightUpperLeg": "Hip_L", "RightLowerLeg": "Knee_L", "RightFoot": "Foot_L",
 }
 # Our rig has one Chest. A VRM with an UpperChest gives that name to the UpperChest
 # (the arms hang from it) and the lower VRM Chest becomes CHEST_LOW.
@@ -33,6 +37,8 @@ const KIND_CEL: float = 0.0
 const KIND_HAIR: float = 7.0
 
 const SURFACE_CEL: String = "VrmCel"
+# Cel surface WITHOUT the ink pass: inner hair strands and small accessories.
+const SURFACE_FLAT: String = "VrmCelFlat"
 const SURFACE_FACE: String = "VrmFace"
 
 # Which region a bone belongs to, found by walking up to the first bone that says.
@@ -77,3 +83,33 @@ static func detail_rank(material_name: String) -> int:
 		if l.contains(order[i]):
 			return i
 	return order.size()
+
+# Finger and hand bones (after the humanoid rename): their vertices are flagged so the first-person
+# near-cut spares the hands and the ink line is thicker there.
+const FINGER_WORDS: Array[String] = ["Thumb", "Index", "Middle", "Ring", "Little"]
+
+static func is_hand_bone(bone_name: String) -> bool:
+	if bone_name.begins_with("Hand_"):
+		return true
+	if bone_name.begins_with("Left") or bone_name.begins_with("Right"):
+		for word in FINGER_WORDS:
+			if bone_name.contains(word):
+				return true
+	return false
+
+# VRM side prefix of the fingers that belong to our "Hand_<x>" bone (the sides are swapped, see TO_OURS).
+static func finger_side_of(our_side: String) -> String:
+	return "Right" if our_side == "L" else "Left"
+
+# Sides and joints of every finger the model has, thumbs last: [bone name, ...] per chain.
+static func finger_chains(skel: Skeleton3D, side: String) -> Array:
+	var chains: Array = []
+	for word in FINGER_WORDS:
+		var chain: Array[int] = []
+		for joint in ["Metacarpal", "Proximal", "Intermediate", "Distal"]:
+			var idx: int = skel.find_bone("%s%s%s" % [side, word, joint])
+			if idx >= 0:
+				chain.append(idx)
+		if not chain.is_empty():
+			chains.append({"finger": word, "bones": chain})
+	return chains

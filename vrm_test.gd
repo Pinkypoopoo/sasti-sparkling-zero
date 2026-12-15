@@ -87,7 +87,12 @@ func _check_scene(path: String) -> void:
 	var bad_palette: bool = false
 	var bad_normals: bool = false
 	var cel_surfaces: int = 0
+	var flat_surfaces: int = 0
 	var face_surfaces: int = 0
+	var bad_uv: bool = false
+	var hand_verts: int = 0
+	var cuff_verts: int = 0
+	var flat_hand: bool = false
 	var low_meshes: Dictionary = meta.get("low_meshes", {})
 	var palette: PackedColorArray = meta.get("palette", PackedColorArray())
 	var kinds: PackedFloat32Array = meta.get("kinds", PackedFloat32Array())
@@ -110,6 +115,9 @@ func _check_scene(path: String) -> void:
 			if sname == VrmMap.SURFACE_CEL:
 				cel_surfaces += 1
 				draw_calls += 2
+			elif sname == VrmMap.SURFACE_FLAT:
+				flat_surfaces += 1
+				draw_calls += 1
 			elif sname == VrmMap.SURFACE_FACE:
 				face_surfaces += 1
 				draw_calls += 1
@@ -127,10 +135,19 @@ func _check_scene(path: String) -> void:
 			for n in normals:
 				if not is_finite(n.x) or absf(n.length() - 1.0) > 0.05:
 					bad_normals = true
-			if sname == VrmMap.SURFACE_CEL:
+			if sname == VrmMap.SURFACE_CEL or sname == VrmMap.SURFACE_FLAT:
 				for p in uv2:
 					if int(p.x) < 0 or int(p.x) >= palette.size():
 						bad_palette = true
+					if p.y > 0.5 and p.y < 1.5:
+						hand_verts += 1
+						if sname == VrmMap.SURFACE_FLAT:
+							flat_hand = true
+					if p.y > 1.5:
+						cuff_verts += 1
+				for uv in (arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array):
+					if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+						bad_uv = true
 	check(slot_nodes >= 2, "region meshes are named for the slot swapper (%d Slot_* nodes)" % slot_nodes)
 	check(fighter.find_children("VRM_Arms", "MeshInstance3D", true, false).size() == 1, "the arms are a separate, always-visible mesh (hands show in first person)")
 	check(not bad_skin, "every vertex bone index resolves to a skin bind")
@@ -141,11 +158,30 @@ func _check_scene(path: String) -> void:
 	check(low_ok, "every slot mesh has a LOW twin with the same surfaces")
 	check(tris_low < tris_high, "LOW is lighter than HIGH")
 	check(draw_calls > 0 and draw_calls <= MAX_DRAW_CALLS, "%d draw calls (cel + ink pass, face detail) <= %d" % [draw_calls, MAX_DRAW_CALLS])
+	check(cel_surfaces >= 1 and flat_surfaces >= 1, "outline surfaces and outline-free surfaces both exist (%d ink, %d flat)" % [cel_surfaces, flat_surfaces])
+	check(not bad_uv, "atlas UVs stay inside 0..1")
+	print("  info cuff vertices hidden in first person: %d" % cuff_verts)
+	check(hand_verts > 0 and not flat_hand, "hand vertices are flagged (%d) and always on an outlined surface" % hand_verts)
 	check(cel_surfaces >= 1 and face_surfaces <= 1, "one face-detail surface at most (%d cel, %d face)" % [cel_surfaces, face_surfaces])
 	check(palette.size() >= 1 and palette.size() <= Converter.MAX_PALETTE and kinds.size() == palette.size(), "palette: %d colours, kinds match" % palette.size())
 	check(not bad_palette, "every vertex palette index is inside the palette")
 	check(kinds.has(VrmMap.KIND_HAIR), "hair colours carry the hair kind (stronger rim)")
 	check(ResourceLoader.exists(str(meta.get("face_atlas", ""))), "the face atlas image exists")
+	for key in ["albedo_atlas", "albedo_atlas_low"]:
+		var apath: String = str(meta.get(key, ""))
+		check(ResourceLoader.exists(apath), "%s exists (%s)" % [key, apath])
+		if ResourceLoader.exists(apath):
+			var tex: Texture2D = load(apath)
+			var img: Image = tex.get_image()
+			check(img != null and img.is_compressed() and img.has_mipmaps(), "%s is VRAM compressed with mipmaps" % key)
+			check(maxi(tex.get_width(), tex.get_height()) <= 2048, "%s <= 2048 (%dx%d)" % [key, tex.get_width(), tex.get_height()])
+	check(str(meta.get("albedo_mode", "")) in ["texture", "palette"], "albedo mode recorded: " + str(meta.get("albedo_mode", "")))
+	check(VrmMap.is_hand_bone("Hand_L") and VrmMap.is_hand_bone("RightIndexProximal") and not VrmMap.is_hand_bone("Head"), "hand bone names")
+	var fingers: int = 0
+	for side in ["Left", "Right"]:
+		for chain in VrmMap.finger_chains(skel, side):
+			fingers += (chain["bones"] as Array).size()
+	check(fingers >= 20, "the model has finger bones to curl (%d joints)" % fingers)
 	# Spring bones: every named joint still exists after the renames.
 	var secondary: Node = fighter.get_node_or_null("secondary")
 	var joints: int = 0

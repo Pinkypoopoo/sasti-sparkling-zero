@@ -555,6 +555,9 @@ uniform float use_palette = 0.0;
 uniform vec4 ink_palette[48] : source_color;
 uniform float ink_kind[48];
 uniform float hair_rim_boost = 1.0; // kind 7 (VRM hair): stronger rim
+// VRM fighters in texture mode: the merged albedo atlas replaces the palette colour (UV = atlas).
+uniform float use_albedo_tex = 0.0;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 gilded_rim : source_color = vec4(1.0, 0.92, 0.55, 1.0);
 uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
 //EYE_GLSL
@@ -562,6 +565,7 @@ uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
 varying vec4 v_col;
 varying vec2 v_uv;
 varying flat float v_ink;
+varying flat float v_hand; // VRM hands (UV2.y): 1 bare hand (spared by the near-cut), 2 cuff (hidden in first person)
 
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
@@ -583,6 +587,7 @@ void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
 	v_ink = UV2.x;
+	v_hand = UV2.y;
 	if (smear_point.w > 0.0) {
 		vec3 rel = VERTEX - smear_point.xyz;
 		float near = 1.0 - smoothstep(smear_point.w * 0.6, smear_point.w, length(rel));
@@ -608,6 +613,9 @@ void fragment() {
 		int slot = clamp(int(v_ink + 0.5), 0, 47);
 		base = ink_palette[slot].rgb;
 		kind = int(ink_kind[slot] + 0.5);
+		if (use_albedo_tex > 0.5) {
+			base = texture(albedo_tex, v_uv).rgb;
+		}
 	}
 	if (kind == 1) {
 		rim_src = gilded_rim.rgb;
@@ -696,6 +704,9 @@ global uniform vec4 anime_outline_color;
 // Character look: rgb ink colour, a = width multiplier. Zero = region default.
 instance uniform vec4 char_outline : instance_index(5) = vec4(0.0);
 uniform float width_mult = 1.0;
+// VRM hands (UV2.y) in first person: thicker ink, and never near-cut.
+uniform float hand_boost = 1.0;
+varying flat float v_hand;
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
@@ -708,6 +719,7 @@ instance uniform vec4 smear_vec : instance_index(7) = vec4(0.0);
 // First person: own pixels nearer the lens than this are not drawn.
 instance uniform float fpp_near : instance_index(8) = 0.0;
 void vertex() {
+	v_hand = UV2.y;
 	if (hit_local_dir_amp.w != 0.0) {
 		float rad = max(hit_local_pos_rad.w, 0.001);
 		float dist = distance(VERTEX, hit_local_pos_rad.xyz);
@@ -733,7 +745,7 @@ void vertex() {
 	float len = length(dir);
 	if (len > 0.0001 && width_mult > 0.0) {
 		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
-		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength);
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + min(v_hand, 1.0) * (fpp_near > 0.0 ? hand_boost - 1.0 : 0.0));
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -755,9 +767,9 @@ void fragment() {
 	anime_mat.shader.code = base_code.replace("//NEAR_CUT", "")
 	anime_mat.next_pass = outline_mat
 	_cut_shader = Shader.new()
-	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif (length(VERTEX) < fpp_near) { discard; }")
+	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif (v_hand > 1.5 || (v_hand < 0.5 && length(VERTEX) < fpp_near)) { discard; }")
 	_cut_outline_shader = Shader.new()
-	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && length(VERTEX) < fpp_near + 0.16) { discard; }")
+	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && (v_hand > 1.5 || (v_hand < 0.5 && length(VERTEX) < fpp_near + 0.16))) { discard; }")
 	_cut_mats.clear()
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = GRADE_VIEW(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
@@ -1877,7 +1889,8 @@ func _sync_cel_materials() -> void:
 		var m = _cel_mat_cache[k]
 		if not (m is ShaderMaterial) or not is_instance_valid(m):
 			continue
-		(m as ShaderMaterial).next_pass = anime_mat.next_pass
+		if not (m as ShaderMaterial).has_meta("no_outline"):
+			(m as ShaderMaterial).next_pass = anime_mat.next_pass
 		(m as ShaderMaterial).set_shader_parameter("rim_color", anime_mat.get_shader_parameter("rim_color"))
 		for p in CEL_SHARED_PARAMS:
 			(m as ShaderMaterial).set_shader_parameter(p, anime_mat.get_shader_parameter(p))
@@ -2744,6 +2757,8 @@ func _physics_process(delta: float) -> void:
 	_sync_demo_fighter()
 	_tick_dents(delta)
 	_tick_cast_ik(delta)
+	if custom_model_root != null and VrmFighter.is_fighter(custom_model_root):
+		VrmFighter.tick_hands(self, custom_model_root, delta)
 	# Live tier switching: the Tab 8 slider re-applies on the next physics tick.
 	if data_store and int(round(data_store.tuning_get("quality_tier", 2.0))) != _applied_tier:
 		apply_quality_tier()
@@ -3245,6 +3260,9 @@ func _accent_material_for(key: String, albedo: Color, rim: Color) -> ShaderMater
 
 # Fists instead of the sword: either player model, unless the toggle is off.
 func is_unarmed() -> bool:
+	# A VRM fighter fights with its fists too (its finger bones curl, see vrm_fighter.gd).
+	if custom_model_root != null and VrmFighter.is_fighter(custom_model_root):
+		return true
 	return (active_model_path == HERO_MODEL_PATH or active_model_path == DEMO_MODEL_PATH) and tune_bool("demo_unarmed_gauntlets", true)
 
 # Degrees of camera nod that a landed punch adds in first person.
@@ -3266,7 +3284,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

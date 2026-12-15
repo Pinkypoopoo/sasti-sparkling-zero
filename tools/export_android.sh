@@ -36,3 +36,6 @@ rm -f "$APK"
 [ -s "$APK" ] || fail "no APK was written"
 echo "  ok   $APK ($(du -h "$APK" | cut -f1))"
 echo "Install: adb install -r $APK   (or copy it to the phone and tap it)"
+
+# Every rebuilt APK also goes to a GitHub pre-release (newest 3 kept); a failure here never fails the build.
+bash tools/publish_apk.sh || echo "  note: publishing the pre-release failed, the APK is still in $APK"
