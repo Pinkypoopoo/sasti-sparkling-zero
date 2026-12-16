@@ -1,6 +1,7 @@
+As of 2026-12-16 · block X2 item 2 + backlog/docs · base 5ffcad2
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `2db33c9` Block P2 (state-docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**HEAD:** `e7cb441` (X2 item 2; docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-2db33c9
 
 ## Built
@@ -11,6 +12,9 @@
 - Camera shots, speed tunnel, dash copies (G-b); wall slams, ink blood (G-c).
 - Elemental WEAVE magic (D): fire / stone / water / air, 4 elements x 3 intensities, gate [17].
 - VRM anime fighters (V, V2, V3): converter, textured atlas (VRAM compressed), finger-bone fists, silhouette-only ink, Tab 8 toggle `fighter_model` (default 0 = procedural).
+- PvP / lobby / netcode: `flame_p5_pvp.gd` (`FlameP5PvPModule`, 1123 lines): raw `PacketPeerUDP` on port 7778 (not ENet), Custom Room code + password, LAN broadcast beacon to 255.255.255.255, `PvpMatchState` inner class (rounds/rematch), 30 Hz sync, 2 players only; regression under investigation (Block M).
+- Split-screen / shared-screen: NOT in the repo (no SubViewport, no split code; searched 2026-12-16).
+- Camera: proximity FPP with 3.5/6.5 m hysteresis, 2 s hold, action calm, lock dwell (X2 item 1); hero skirt/cloak/torso culled in FPP, lens share <= 20% (X2 item 2).
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress

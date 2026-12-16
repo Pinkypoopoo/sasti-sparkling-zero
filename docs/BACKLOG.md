@@ -24,15 +24,12 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    5. Phone checklist, two phones (iQOO host, Redmi join): exact steps, how to find the host IP, what to do if they do not see each other
       (same Wi-Fi band, router AP/client isolation off, hotspot fallback).
    Commit, push, publish APK, update PROJECT_STATE.md.
-3. **Block N1 "Local multiplayer (LAN + hotspot)"** (PLAN FIRST, shown to the user before building; inserted by the user after X2 item 2, to run after Block M).
-   2 players, 1v1, two Android phones (or PC + phone) on one Wi-Fi or one phone's hotspot; no internet, no accounts. Rules: Godot high-level multiplayer +
-   ENetMultiplayerPeer, host-authoritative (clients send tick-stamped input frames, host sends snapshots; client prediction for own movement, interpolation for the remote;
-   rates/buffers/interp delay are Tab 8 sliders, no 9th tab). Discovery: host UDP beacon on the LAN, join list + manual IP field, Android MulticastLock, only
-   INTERNET/ACCESS_WIFI_STATE/CHANGE_WIFI_MULTICAST_STATE permissions. Scale-ready: player count, team ids, spawn sets are data (nothing assumes exactly 2; document how 5v5 and
-   5-player co-op labyrinth plug in; do not build them). Lobby UI reuses existing layers (no new CanvasLayers), no post-processing, pooled net objects/projectiles, every number a slider.
-   Report bytes/s per peer and net script ms/frame (PC) for Redmi Note 10 Pro LOW. Tests: headless arena_test case with 2 local peers in one process (loopback), scripted inputs,
-   hit/damage parity and no desync over 60 s, plus a simulated 80 ms latency + 2% loss run; wired into verify.sh. Must reuse/extend the existing PvP lobby + `PvpMatchState` (see Block M).
-   Out of scope (logged below): Wi-Fi Direct, online, ranked, matchmaking, 5v5 content.
+3. **Block N1 "Extend the existing PvP"** (PLAN FIRST; runs after Block M passes; user correction: NO second netcode stack). The existing stack is
+   `flame_p5_pvp.gd` (PacketPeerUDP, port 7778, room code/password, beacon, `PvpMatchState`). Steps: (1) make `PvpMatchState`, the lobby and spawns N-player/team-aware
+   (data, not hardcoded 2; no 5v5 content; document how 5v5 and 5-player co-op labyrinth plug in); (2) add a mobile-hotspot join path + UDP LAN discovery next to the room code
+   if not present; (3) split-screen (same device): report what exists (nothing: searched), then write a PLAN ONLY (2 SubViewports sharing one World3D, per-player camera/HUD on
+   existing UI layers, no new CanvasLayers, per-viewport render scale slider, Redmi LOW cost estimate ~2x draws) and do not build until the user approves; (4) N2-N4 are
+   backlog only. Every number a slider, no 9th tab, no post-processing. Plans before code for N1 and split-screen.
 4. **Block X2 "FPP & UI fixes"** (IN PROGRESS: items 1-2 DONE on PC, 3-9 TODO, directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
    1. DONE (PC; feel PENDING PHONE) Proximity FPP thrash (flipped ~11x in 50 s, even mid-clash). New defaults, all sliders: enter <= 3.5 m, exit >= 6.5 m,
       min hold 2.0 s, never switch during an attack/combo/parry/hitstop or within 1 s after; while locked on, switch only after the
@@ -70,9 +67,9 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    Original designs only. Replaces the Python-primitive heroes. Prerequisite: a 1-character spike benchmarked on Redmi LOW
    before any roster work.
 
-- **N2** (optional, TODO later): Wi-Fi Direct plugin for phone-to-phone play without a router or hotspot.
-- **N3** (TODO later): 5v5 + 5-player co-op labyrinth on top of N1's data-driven players/teams/spawns.
-- **N4** (TODO later): online play / ranked, dedicated server, anti-cheat.
+- **N2** (backlog only, optional): Wi-Fi Direct plugin for phone-to-phone play without a router or hotspot.
+- **N3** (backlog only): 5v5 + 5-player co-op labyrinth on top of N1's data-driven players/teams/spawns.
+- **N4** (backlog only): online play / ranked with a dedicated server, anti-cheat.
 
 ## PENDING PHONE (built, verified on PC)
 

@@ -43,4 +43,9 @@
 
 ## 7. Mandatory Handoff Protocol
 - Append verified changes + gate status to `AGENT_HANDOFF.md §4` when committing.
-- End every chat turn with a compact `=== MANDATORY AI HANDOFF PACKET ===`.
+- End every chat turn with a compact `=== MANDATORY AI HANDOFF PACKET ===` that includes the "Built" section of `docs/PROJECT_STATE.md` (one line per system).
+
+=== CROSS-AI PROVENANCE RULE ===
+When you reference an existing SSZ system, file, metric or past decision that shaped your answer, end with === CONTEXT FOR BRAIN === (max 10 one-line bullets, omit if none): - [item] | [source + SHA/date] | VERIFIED or UNVERIFIED.
+VERIFIED only if read from the live repo this turn, docs/PROJECT_STATE.md current with HEAD, or user-pasted logs/footage this turn. Everything else is UNVERIFIED. Never invent paths, line numbers or fps numbers.
+Before building any new system, search the repo for an existing one and report it first.
