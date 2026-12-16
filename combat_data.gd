@@ -279,6 +279,8 @@ const TUNING_BOOLS: Dictionary = {
 	"fx_beat_grades":            "Beat Grades (colour cuts on big moments)",
 	"fx_blood_crimson":          "Blood: crimson (OFF = ink black)",
 	"fx_speed_lines":            "Speed Tunnel (streaks when dashing and flying)",
+	"display_request_max":       "Ask Android for the highest screen refresh rate (fps cap unchanged)",
+	"low_scale_055":             "LOW tier: render scale 0.55 (softer, cheaper)",
 }
 
 const TUNING_DEFAULTS: Dictionary = {
@@ -332,7 +334,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"buffer_window_ms": 130.0,
 	# Block 2A
 	"perf_overlay": false,
-	"fx_beat_grades": true,
+	"fx_beat_grades": true, "display_request_max": true, "low_scale_055": false,
 	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_threshold": 16.0,
 	"fighter_model": 0.0, "vrm_hair_rim": 1.8, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
 	"magic_mana_growth": 1.6, "magic_blast_radius": 3.2, "magic_fire_burn_s": 3.0, "magic_water_slow_s": 3.0, "magic_fire_size": 0.8,
@@ -495,7 +497,7 @@ static func get_feel_event(event_id: String) -> Dictionary:
 #  and ink outlines stay). Provisional until the phone A/B runs are in.
 # =============================================================================
 const QUALITY_TIERS: Array = [
-	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": true,  "afterimage": false, "debris": 8,  "cheap": true},
+	{"label": "LOW",   "scale": 0.65, "msaa": 0, "shadow": false, "fog": false, "outline": false,  "afterimage": false, "debris": 8,  "cheap": true},
 	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": false, "fog": true,  "outline": true,  "afterimage": false, "debris": 16, "cheap": false},
 	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
 	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},

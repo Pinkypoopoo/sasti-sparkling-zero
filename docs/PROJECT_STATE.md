@@ -4,6 +4,7 @@
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-83cc7c3 (36 MB, includes the compressed face atlas).
 
 ## Built
+- P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
 - Combat/movement: lock-on, Z-vanish, wall-run, guard/punch/kick, hitstop, 60 Hz physics tick, bot fights.
 - Perf (O): 4-tier quality, perf governor, baked arenas (gate [14]); phone acceptance numbers pending.
 - Beat grades + Style Match (G-a): `fight_director.gd`, `data/grades/moments.json`, `tools/style_match.py`.
@@ -13,10 +14,10 @@
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress
-- **P2 performance** (user priority, from phone results of apk-64b5e0d): freeze on HYPER-ARMOR, HUD draws, LOW outlines/shaders, Adreno GPU cost, refresh rate, GLES3 experiment.
+- Nothing running: P2 built and verified on PC, waiting for the phone numbers (see the P2 rows in the phone checklist).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. P2 performance  2. Gemini QA items  3. G-d road-tunnel arena  4. Phone numbers (user)  5. VRM as default (blocked by 4)
+1. X2 FPP & UI fixes  2. Gemini QA items  (P2 waits on the phone)  3. Gemini QA items  4. G-d road-tunnel arena  5. Phone numbers (user), then VRM default
 
 ## Known bugs / flaws
 - VRM first-person hands are pale fists with long forearms (wide bell sleeves of the test model).

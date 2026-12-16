@@ -4,6 +4,7 @@ extends CharacterBody3D
 const CombatDataScript = preload("res://combat_data.gd")
 const DashVFXScript = preload("res://dash_vfx.gd")
 const VrmFighter = preload("res://vrm_fighter.gd")
+const ArenaCelScript = preload("res://arena_cel.gd")
 
 enum MoveState { GROUND, SPRINT, AIR, STEP, DASH, WINDUP, GUARD, HITSTUN }
 enum DashStyle { DBZ_VANISH_RUSH, BLEACH_SONIDO, SANDEVISTAN_ECHO, MACH_CONE_BURST, SHADOW_ABYSS_SINK, TOUKI_HORIZON_FLASH }
@@ -846,6 +847,8 @@ func apply_quality_tier() -> void:
 		data_store.tuning["npr_terminator_enabled"] = tier > 0
 	# NOT `var scale`: that shadows Node3D.scale (SHADOWED_VARIABLE_BASE_CLASS).
 	var render_scale_applied: float = clampf(data_store.tuning_get("render_scale", float(prof["scale"])), 0.5, 1.0)
+	if tier == 0 and data_store.tuning_bool("low_scale_055", false):
+		render_scale_applied = minf(render_scale_applied, 0.55)
 	if scale_override > 0.0:
 		render_scale_applied = scale_override
 	var vp := get_viewport()
@@ -861,6 +864,7 @@ func apply_quality_tier() -> void:
 		we.environment.fog_enabled = bool(prof["fog"])
 	if anime_mat:
 		anime_mat.next_pass = outline_mat if bool(prof["outline"]) else null
+	ArenaCelScript.set_outlines(bool(prof["outline"]))
 	_quality_afterimage_ok = bool(prof["afterimage"])
 	afterimage_enabled = afterimage_profile and _quality_afterimage_ok
 	_sync_cel_materials()
@@ -1771,7 +1775,15 @@ func _cut_material(mat: ShaderMaterial) -> ShaderMaterial:
 			copy.next_pass = ink
 		copy.set_meta("cut_of", mat)
 		_cut_mats[mat] = copy
-	return _cut_mats[mat]
+	# The ink pass follows the source material (a tier change may have removed it).
+	var cut: ShaderMaterial = _cut_mats[mat]
+	if mat.next_pass == null:
+		cut.next_pass = null
+	elif cut.next_pass == null and mat.next_pass is ShaderMaterial:
+		var again := mat.next_pass.duplicate() as ShaderMaterial
+		again.shader = _cut_outline_shader
+		cut.next_pass = again
+	return cut
 
 # Throwaway copies of your fighter's meshes wearing the near-cut materials, for
 # the shader warm-up to draw.

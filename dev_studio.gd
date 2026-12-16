@@ -1439,7 +1439,7 @@ func apply_frame_cap() -> void:
 	var cap: int = _apply_display_mode()
 	if not OS.has_feature("mobile"):
 		return
-	DisplayRefresh.request(float(cap) if cap < panel_hz_cached else DisplayRefresh.HIGHEST)
+	DisplayRefresh.request(DisplayRefresh.HIGHEST if ((_tune_bool("display_request_max", true) and cap != 90) or cap >= panel_hz_cached) else float(cap))
 	if is_inside_tree():
 		get_tree().create_timer(2.0).timeout.connect(_confirm_screen_mode.bind(cap))
 

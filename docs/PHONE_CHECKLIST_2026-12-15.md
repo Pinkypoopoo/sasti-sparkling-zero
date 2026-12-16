@@ -103,3 +103,11 @@ phones), plus one line on how the view switch, the grades and the element casts 
 - Not built: Block G-d (road-tunnel arena). The PC benchmark left no room (see the handoff).
 - Known open items: pillar see-through squash does nothing since F1.5; Redmi numbers for Blocks P/X
   are still the old ones.
+
+## Block P2 (performance) - rows for the new APK
+- [ ] Redmi LOW benchmark: targets avg >= 55 @60Hz, 1% low >= 40, worst < 70 ms (was 54/43/39 avg, 16-19 1% low). Note the card line "refresh: asked ... screen now ... Hz": did the Redmi switch to 90/120 Hz?
+- [ ] HUD draws on the card (was 80-90): target <= 20. LOW should show "outline 0".
+- [ ] Redmi A/B run (Perf HUD > A/B): send the card; it ranks the real Adreno costs (the PC cannot).
+- [ ] Tab 8 "LOW tier: render scale 0.55": benchmark with it on and off, compare sharpness vs fps.
+- [ ] iQOO Gothic: any frame > 50 ms now? If one shows, the spike line now carries script/engine/GPU ms, memory and "OS: app paused/focus out" to tell a game stall from an OS pause.
+- [ ] Optional experiment: install `build/ssz-compat.apk` (SSZ Compat, GLES3 renderer) next to the main app, run the same Redmi LOW benchmark, send both cards.

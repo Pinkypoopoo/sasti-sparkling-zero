@@ -162,6 +162,15 @@ void fragment() {
 static var _cel: Shader = null
 static var _outline: Shader = null
 static var _materials: Dictionary = {}
+static var _inks: Dictionary = {}
+static var outlines_on: bool = true
+
+# The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
+# whole merged mesh), the other tiers keep it.
+static func set_outlines(on: bool) -> void:
+	outlines_on = on
+	for region in _materials:
+		(_materials[region] as ShaderMaterial).next_pass = _inks[region] if on else null
 
 # The one shared material of a region.
 static func material(region: int) -> ShaderMaterial:
@@ -176,7 +185,8 @@ static func material(region: int) -> ShaderMaterial:
 		mat.resource_name = "ArenaCel_%d" % region
 		var ink := ShaderMaterial.new()
 		ink.shader = _outline
-		mat.next_pass = ink
+		mat.next_pass = ink if outlines_on else null
+		_inks[region] = ink
 		_materials[region] = mat
 	return _materials[region]
 

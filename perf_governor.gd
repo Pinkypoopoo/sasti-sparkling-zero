@@ -189,7 +189,8 @@ func _set_cap(cap: float) -> void:
 
 func _ask_screen(hz: float) -> void:
 	if is_inside_tree():
-		DisplayRefresh.request(hz if hz < ceiling_hz - 1.0 else DisplayRefresh.HIGHEST)
+		var ask_max: bool = player != null and player.data_store != null and player.data_store.tuning_bool("display_request_max", true)
+		DisplayRefresh.request(DisplayRefresh.HIGHEST if ((ask_max and not is_equal_approx(hz, 90.0)) or hz >= ceiling_hz - 1.0) else hz)
 
 # Call after asking for 90 Hz: false means the screen stayed put and 60 is used.
 func confirm_mode(screen_hz: float) -> bool:

@@ -13,6 +13,7 @@ const SLIDERS: Array[String] = [
 ]
 const BOOLS: Array[String] = ["npr_terminator_enabled"]
 const FxRig := preload("res://fx_rig.gd")
+const ArenaCelScript := preload("res://arena_cel.gd")
 const FX_SLIDERS: Array[String] = [
 	"fx_max_screen", "fx_step_fps", "fx_speed_strength", "fx_speed_threshold",
 	"fx_blood_level", "fx_blood_pool_s",
@@ -244,7 +245,8 @@ func _check_tiers() -> void:
 	var tuning_backup: Dictionary = data.tuning.duplicate(true)
 	data.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(player.anime_mat.next_pass != null, "LOW keeps the outline")
+	check(player.anime_mat.next_pass == null, "LOW has no ink pass on fighters")
+	check(ArenaCelScript.material(0).next_pass == null, "LOW has no ink hull on the arena")
 	check(not data.tuning_bool("npr_terminator_enabled", true), "LOW drops the terminator by default")
 	data.tuning["npr_terminator_enabled"] = true
 	player.apply_quality_tier()

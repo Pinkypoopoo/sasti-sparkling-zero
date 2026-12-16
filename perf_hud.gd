@@ -9,6 +9,7 @@ extends Control
 
 const ArenaCel := preload("res://arena_cel.gd")
 const Calibration := preload("res://calibration.gd")
+const DisplayRefresh := preload("res://display_refresh.gd")
 # Frame stamps: the time between these two nodes is what the scripts cost.
 class Stamp extends Node:
 	var hud: Control = null
@@ -897,6 +898,7 @@ func _finish_benchmark() -> void:
 		"tier": ds.tier_label(tier),
 		"render_scale": get_viewport().scaling_3d_scale,
 		"refresh_hz": DisplayServer.screen_get_refresh_rate(),
+		"refresh_note": DisplayRefresh.report(),
 		"seconds_per_region": bench_seconds,
 		"regions": _bench_rows,
 		"spikes": _spikes,
@@ -1052,6 +1054,7 @@ func card_lines() -> PackedStringArray:
 	var titles: Dictionary = {"ab": "A/B FEATURE COST", "sustained": "SUSTAINED", "bench": "BENCHMARK"}
 	out.append("%s  %s  tier %s  scale %.2f  %.0f Hz" % [titles.get(kind, "BENCHMARK"), bench_results["device"],
 		bench_results["tier"], float(bench_results["render_scale"]), float(bench_results["refresh_hz"])])
+	out.append("refresh: " + str(bench_results.get("refresh_note", "")))
 	out.append("")
 	if kind == "ab":
 		out.append_array(ab_lines(bench_results["regions"]))
