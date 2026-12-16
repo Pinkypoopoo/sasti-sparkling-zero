@@ -1,7 +1,7 @@
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `83cc7c3` (backlog, work-loop, state docs; includes V3) on `Pinkypoopoo-patch-1`, pushed.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-83cc7c3 (36 MB, includes the compressed face atlas).
+**HEAD:** `2db33c9` Block P2 (state-docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-2db33c9
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
