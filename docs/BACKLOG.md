@@ -13,8 +13,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    with the A/B tool, cut them, try render scale 0.55 as a LOW option; (5) request highest refresh rate, report if the Redmi
    switches; (6) toggleable Compatibility (GLES3) renderer experiment, not default.
    Targets: Redmi LOW avg >= 55 @60Hz, 1% low >= 40, worst < 70 ms; iQOO worst frame < 50 ms everywhere.
-2. **Block X2 "FPP & UI fixes"** (TODO, directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
-   1. Proximity FPP thrash (flipped ~11x in 50 s, even mid-clash). New defaults, all sliders: enter <= 3.5 m, exit >= 6.5 m,
+2. **Block X2 "FPP & UI fixes"** (IN PROGRESS: item 1 DONE on PC, items 2-9 TODO, directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
+   1. DONE (PC; feel PENDING PHONE) Proximity FPP thrash (flipped ~11x in 50 s, even mid-clash). New defaults, all sliders: enter <= 3.5 m, exit >= 6.5 m,
       min hold 2.0 s, never switch during an attack/combo/parry/hitstop or within 1 s after; while locked on, switch only after the
       rival stayed inside/outside the radius 0.75 s. Test: replay the footage pattern (rival oscillating 3-7 m in melee), <= 2 switches / 30 s.
    2. FPP body occlusion: a black torso/cloak covers 35-55% of the lower screen in close combat (procedural hero). Near-cut must hide

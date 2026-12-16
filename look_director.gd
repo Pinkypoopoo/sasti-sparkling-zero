@@ -27,6 +27,9 @@ var _fighter_timer: float = 0.0
 var ab_off: String = "" # benchmark A/B only: "clouds", "hatch" or "near_cut"
 var _fighter_state: Array = []
 var _force_left: float = 0.0
+# Dirty flags: what was last written, so an unchanged value is never written again.
+var _painted: Dictionary = {}
+var _step_applied: Dictionary = {}
 
 func setup(p_studio: Node, p_player: Node) -> void:
 	studio = p_studio
@@ -90,7 +93,7 @@ func apply() -> void:
 		if player.dash_vfx.comic_layer != null:
 			player.dash_vfx.comic_layer.max_share = player.data_store.tuning_get("fx_max_screen", 0.3)
 		player.dash_vfx.set_fx_palette(LookLibrary.color(data, "fx_core"), LookLibrary.color(data, "fx_edge"))
-	apply_characters()
+	apply_characters(true)
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:
@@ -102,12 +105,14 @@ func rebake() -> void:
 	if studio.arena_batch != null:
 		studio.arena_batch.set_paint(LookLibrary.sun_vector(look()), int(LookLibrary.num(look(), "floor_pattern")))
 
-func apply_characters() -> void:
-	_paint_fighter(player.custom_model_root, LookLibrary.load_look(LookLibrary.assigned("hero")))
+# force = true rewrites everything (a look edit, the 3 s safety net); otherwise a
+# fighter whose values and mesh layout are unchanged is skipped.
+func apply_characters(force: bool = false) -> void:
+	_paint_fighter(player.custom_model_root, LookLibrary.load_look(LookLibrary.assigned("hero")), force)
 	var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
-	_paint_fighter(model, LookLibrary.load_look(LookLibrary.assigned("rival")))
+	_paint_fighter(model, LookLibrary.load_look(LookLibrary.assigned("rival")), force)
 
-func _paint_fighter(root: Node, data: Dictionary) -> void:
+func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 	if root == null:
 		return
 	var rim: Color = LookLibrary.color(data, "char_rim_color")
@@ -119,6 +124,10 @@ func _paint_fighter(root: Node, data: Dictionary) -> void:
 	var near_cut: float = 0.0
 	if root == player.custom_model_root and player.fpp_view_active and (player.active_model_path == player.HERO_MODEL_PATH or player.VrmFighter.is_fighter(root)):
 		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
+	var signature: Array = [rim, ink, near_cut, ab_off, root.get_child_count(), root.get_instance_id()]
+	if not force and _painted.get(root.get_instance_id(), []) == signature:
+		return
+	_painted[root.get_instance_id()] = signature
 	if root == player.custom_model_root:
 		player.set_near_cut(root, near_cut > 0.0 or ab_off == "near_cut")
 	for node in root.find_children("*", "MeshInstance3D", true, false):
@@ -181,9 +190,12 @@ func _process(delta: float) -> void:
 			model.get_instance_id() if model != null else 0,
 			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5)]
 		if state != _fighter_state or _force_left <= 0.0 or fpp:
+			var forced: bool = _force_left <= 0.0
+			if forced:
+				_step_applied.clear()
 			_fighter_state = state
 			_force_left = CHARACTER_FORCE_S
-			apply_characters()
+			apply_characters(forced)
 		watch_effects()
 
 func _phase_step() -> float:
@@ -214,5 +226,6 @@ func watch_effects() -> void:
 	var fps: float = player.data_store.tuning_get("fx_step_fps", 12.0)
 	for mesh in fx_guard.watched:
 		var mat := mesh.material_override as ShaderMaterial
-		if mat != null:
+		if mat != null and not is_equal_approx(float(_step_applied.get(mesh.get_instance_id(), -1.0)), fps):
+			_step_applied[mesh.get_instance_id()] = fps
 			mat.set_shader_parameter("step_fps", fps)

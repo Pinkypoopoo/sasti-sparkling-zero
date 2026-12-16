@@ -324,6 +324,9 @@ var view_rival: Node3D = null
 var view_rival_dist: float = -1.0
 var view_rival_height: float = 0.0
 var view_hold_left: float = 0.0
+var view_prox_dwell: float = 0.0
+var view_calm_left: float = 0.0
+var _view_combat: Node = null
 var _face_pending: bool = false
 var _view_logged: String = ""
 var view_blend_time: float = FPP_BLEND_TIME
@@ -3026,6 +3029,17 @@ func view_busy() -> bool:
 	return state == MoveState.DASH or state == MoveState.WINDUP or state == MoveState.STEP \
 		or swing_anim_timer > 0.0 or superdash_pierce_timer > 0.0 or air_slam_active
 
+# Attacks, combos, parries and hitstop: the view never switches under them.
+func view_action_now() -> bool:
+	if view_busy() or hitstop_timer > 0.0:
+		return true
+	if _view_combat == null:
+		_view_combat = get_node_or_null("../CombatManager")
+	if _view_combat != null:
+		return float(_view_combat.get("combo_timer")) > 0.0 or float(_view_combat.get("parry_window_timer")) > 0.0 or float(_view_combat.get("deflect_recovery_timer")) > 0.0 \
+			or bool(_view_combat.get("sonic_sway_holding"))
+	return false
+
 func tick_camera_mode(real_delta: float) -> void:
 	# A deleted or reloaded zone must not be held on to.
 	if not is_instance_valid(active_zone):
@@ -3043,9 +3057,19 @@ func tick_camera_mode(real_delta: float) -> void:
 	elif source == "proximity":
 		# Hysteresis: enter at the inner circle, stay until past the outer one.
 		want = _rival_within(fpp_enter_radius()) or (fpp_view_active and _rival_within(fpp_exit_radius()))
+		# A rival that merely brushes past the circle must not flip the camera: while
+		# locked on (or when leaving first person), the new side has to hold for
+		# cam_fpp_lock_dwell_s first.
+		view_prox_dwell = view_prox_dwell + real_delta if want != fpp_view_active else 0.0
+		var acting: bool = view_action_now()
+		view_calm_left = _cam_tune("cam_fpp_after_s", 1.0) if acting else maxf(0.0, view_calm_left - real_delta)
 		# Right after a lock or a zone lets go the rule applies at once. Between
-		# its own switches it waits out the hold and your attack or dash.
-		if view_source == "proximity" and (view_hold_left > 0.0 or view_busy()):
+		# its own switches it waits out the hold, your attacks, parries, hitstop
+		# and a short calm afterwards.
+		if view_source == "proximity" and (view_hold_left > 0.0 or acting or view_calm_left > 0.0):
+			want = fpp_view_active
+		elif view_source == "proximity" and (is_locked_on or fpp_view_active) and want != fpp_view_active \
+				and view_prox_dwell < _cam_tune("cam_fpp_lock_dwell_s", 0.75):
 			want = fpp_view_active
 	view_source = source
 	blink_timer = maxf(0.0, blink_timer - real_delta)

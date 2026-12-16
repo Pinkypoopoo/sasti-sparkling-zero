@@ -290,12 +290,12 @@ func _check_proximity() -> void:
 	# 1. Walk in, walk out. Looking away as they arrive.
 	player.cam_rot_y = 90.0
 	var walked: Array = await _walk_rival(rival, 10.0, 3.0, 4.0)
-	check(player.fpp_view_active and walked[0] > 3.7 and walked[0] <= 4.0 and walked[1] >= 0.0 and walked[1] <= player.view_blend_time + 0.05,
+	check(player.fpp_view_active and walked[0] > 3.2 and walked[0] <= 3.5 and walked[1] >= 0.0 and walked[1] <= player.view_blend_time + 0.05,
 		"prox 1: first person at the enter radius (%.2f m), blended in %.2f s" % [walked[0], walked[1]])
 	check(not player.camera.is_position_behind(rival.global_position), "prox: without lock-on, entry turns the view to the rival")
 	await _hold_rival(rival, 3.0, 1.0)
 	walked = await _walk_rival(rival, 3.0, 8.0, 4.0)
-	check(not player.fpp_view_active and walked[0] >= 5.5 and walked[0] < 5.8, "prox 1: third person past the leave radius (%.2f m)" % walked[0])
+	check(not player.fpp_view_active and walked[0] >= 6.5 and walked[0] <= 8.0, "prox 1: third person past the leave radius (%.2f m)" % walked[0])
 
 	# 2. Hover in the band, from both sides.
 	var switches: int = 0
@@ -303,12 +303,52 @@ func _check_proximity() -> void:
 		await _hold_rival(rival, start_dist, 1.5)
 		var was: bool = player.fpp_view_active
 		for i in range(600):
-			rival.global_position = player.global_position + Vector3(4.75 + 0.25 * sin(i * 0.21), 0.0, 0.0)
+			rival.global_position = player.global_position + Vector3(5.0 + 0.5 * sin(i * 0.21), 0.0, 0.0)
 			await process_frame
 			if player.fpp_view_active != was:
 				was = player.fpp_view_active
 				switches += 1
-	check(switches == 0, "prox 2: a rival wavering at 4.5-5 m switches nothing in 10 s either way (%d)" % switches)
+	check(switches == 0, "prox 2: a rival wavering at 4.5-5.5 m switches nothing in 10 s either way (%d)" % switches)
+
+	# 2b. The footage pattern: a rival oscillating 3-7 m, straight across both circles.
+	# Over 30 s the camera may switch at most twice (the old defaults flipped ~every second).
+	await _hold_rival(rival, 7.0, 3.0)
+	var wob: int = 0
+	var seen: bool = player.fpp_view_active
+	for i in range(1800):
+		rival.global_position = player.global_position + Vector3(5.0 + 2.0 * sin(i / 60.0 * TAU / 3.0), 0.0, 0.0)
+		await process_frame
+		if player.fpp_view_active != seen:
+			seen = player.fpp_view_active
+			wob += 1
+	check(wob <= 2, "prox 2b: a rival oscillating 3-7 m for 30 s switches the view at most twice (%d)" % wob)
+	# Same pattern while locked on: the dwell and the hold keep it at most twice too.
+	player.data_store.tuning["auto_lock_on"] = true
+	combat.auto_lock_enabled = true
+	if not player.is_locked_on:
+		player.toggle_lock_on()
+	var wob_lock: int = 0
+	seen = player.fpp_view_active
+	for i in range(1800):
+		rival.global_position = player.global_position + Vector3(5.0 + 2.0 * sin(i / 60.0 * TAU / 1.5), 0.0, 0.0)
+		await process_frame
+		if player.fpp_view_active != seen:
+			seen = player.fpp_view_active
+			wob_lock += 1
+	check(wob_lock <= 2, "prox 2b: the same pattern while locked on switches at most twice (%d)" % wob_lock)
+	# Never under an attack: a swing in progress holds the view even with the rival inside.
+	if player.is_locked_on:
+		player.toggle_lock_on()
+	player.data_store.tuning["auto_lock_on"] = false
+	combat.auto_lock_enabled = false
+	await _hold_rival(rival, 8.0, 3.0)
+	player.swing_anim_timer = 0.5
+	var before_swing: bool = player.fpp_view_active
+	rival.global_position = player.global_position + Vector3(2.0, 0.0, 0.0)
+	await _frames(0.3)
+	check(player.fpp_view_active == before_swing, "prox 2b: no switch while a swing is in progress")
+	await _frames(2.5)
+	check(player.fpp_view_active, "prox 2b: it switches once the swing, the hold and the calm have passed")
 
 	# 3. Launched overhead.
 	await _hold_rival(rival, 8.0, 1.5)
@@ -346,7 +386,7 @@ func _check_proximity() -> void:
 
 	# Attacks and dashes hold the view; so does the minimum time between switches.
 	player.global_position = HERE
-	await _hold_rival(rival, 8.0, 1.5)
+	await _hold_rival(rival, 8.0, 3.2)
 	var held: bool = true
 	for i in range(90):
 		player.swing_anim_timer = 0.2
@@ -354,14 +394,14 @@ func _check_proximity() -> void:
 		await process_frame
 		held = held and not player.fpp_view_active
 	player.swing_anim_timer = 0.0
-	await _hold_rival(rival, 2.0, 0.2)
+	await _hold_rival(rival, 2.0, 2.6)
 	check(held and player.fpp_view_active, "prox: no switch mid-swing, then the rule applies")
 	switches = await _hold_rival(rival, 8.0, 0.4)
 	check(switches == 0, "prox: a switch is held for the minimum time")
-	await _hold_rival(rival, 8.0, 1.0)
-	await _hold_rival(rival, 2.0, 1.5)
+	await _hold_rival(rival, 8.0, 3.2)
+	await _hold_rival(rival, 2.0, 3.2)
 	combat.target_stats[rival]["ai_state"] = combat.AIState.DEAD
-	await _hold_rival(rival, 2.0, 1.5)
+	await _hold_rival(rival, 2.0, 3.2)
 	check(not player.fpp_view_active, "prox: a fallen rival gives third person back")
 
 	combat.reset_duel()
