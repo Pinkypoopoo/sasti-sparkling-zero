@@ -1,8 +1,8 @@
 As of 2026-12-16 · block M (LAN PvP regression) · base f934b01
 # Project state (rewritten at the end of every block)
 
-**HEAD:** Block M commit (see git log; the docs commit after it carries the APK link) on `Pinkypoopoo-patch-1`, pushed.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-2db33c9
+**HEAD:** `f4a8c31` Block M (pushed; this docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4a8c31 (has the network permissions; the Compat experiment APK is an extra asset on apk-2db33c9)
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
@@ -18,7 +18,7 @@ As of 2026-12-16 · block M (LAN PvP regression) · base f934b01
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress
-- Block M built and verified on PC; the two-phone run is PENDING PHONE. Next: N1 plan (extend the existing PvP, plan first), then X2 items 3-9. P2 waits on the phone numbers.
+- Block M built and verified on PC; the two-phone run is PENDING PHONE. N1 + split-screen plans are written in `docs/N1_PLAN.md` and wait for approval; then X2 items 3-9. P2 waits on the phone numbers.
 
 ## Next 5 (see `docs/BACKLOG.md`)
 1. X2 FPP & UI fixes  2. Gemini QA items  (P2 waits on the phone)  3. Gemini QA items  4. G-d road-tunnel arena  5. Phone numbers (user), then VRM default
