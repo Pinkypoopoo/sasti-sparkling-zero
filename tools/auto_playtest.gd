@@ -267,19 +267,27 @@ func grab() -> Image:
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image()
 
-# Share of the frame the player's own body paints: render with and without it.
+# Share of the frame the player's own body paints: render without it, with it, without it
+# again. Pixels that already differ between the two bodiless frames (a dash moves the whole
+# world) are not the body's, so they are left out of the count.
 func own_body_coverage() -> float:
+	player.visual_root.visible = false
+	var bare_a: Image = await grab()
+	player.visual_root.visible = true
 	var with_body: Image = await grab()
 	player.visual_root.visible = false
-	var without: Image = await grab()
+	var bare_b: Image = await grab()
 	player.visual_root.visible = true
 	var changed: int = 0
 	var total: int = 0
 	for y in range(0, with_body.get_height(), 4):
 		for x in range(0, with_body.get_width(), 4):
 			var a: Color = with_body.get_pixel(x, y)
-			var b: Color = without.get_pixel(x, y)
+			var b: Color = bare_a.get_pixel(x, y)
+			var c: Color = bare_b.get_pixel(x, y)
 			total += 1
+			if absf(b.r - c.r) + absf(b.g - c.g) + absf(b.b - c.b) > 0.15:
+				continue
 			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.15:
 				changed += 1
 	return float(changed) / float(maxi(1, total))
@@ -287,6 +295,38 @@ func own_body_coverage() -> float:
 func check_lens_clear(label: String) -> void:
 	var cover: float = await own_body_coverage()
 	check(cover < 0.2, "%s: own body leaves the lens clear (%.0f%% of frame)" % [label, cover * 100.0])
+
+# X2 item 2: the own body may never fill the lens, whatever the fighter is doing.
+# Punch spam and dashes are sampled every few frames; the worst share must stay <= 20%.
+const LENS_LIMIT: float = 0.2
+
+func _lens_sweep() -> void:
+	var worst_spam: float = 0.0
+	for i in range(36):
+		combat.trigger_tap_attack()
+		await wait(0.09)
+		if i % 3 == 2:
+			var c: float = await own_body_coverage()
+			if c > worst_spam:
+				worst_spam = c
+				if c > 0.12:
+					await shot("fpp_spam_worst")
+	var worst_dash: float = 0.0
+	for dir in [Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0)]:
+		stage(2.6, true)
+		await wait(0.3)
+		player.trigger_dash(dir)
+		for k in range(6):
+			await wait(0.05)
+			var dc: float = await own_body_coverage()
+			if dc > worst_dash:
+				worst_dash = dc
+				if dc > 0.2:
+					await shot("fpp_dash_worst")
+	print("LENS punch spam worst %.0f%%, dash worst %.0f%%" % [worst_spam * 100.0, worst_dash * 100.0])
+	check(worst_spam <= LENS_LIMIT, "FPP punch spam: own body stays under %.0f%% of the frame (worst %.0f%%)" % [LENS_LIMIT * 100.0, worst_spam * 100.0])
+	check(worst_dash <= LENS_LIMIT, "FPP dashes: own body stays under %.0f%% of the frame (worst %.0f%%)" % [LENS_LIMIT * 100.0, worst_dash * 100.0])
+	stage(2.2, true)
 
 func _scenario_fpp() -> void:
 	print("[2] FPP hand framing")
@@ -318,6 +358,7 @@ func _scenario_fpp() -> void:
 	# Punch recovery plus the blend back to guard outlasts the swing loop above.
 	await wait(0.35)
 	await check_lens_clear("guard after punches")
+	await _lens_sweep()
 
 	stage(4.0, true)
 	await wait(0.8)

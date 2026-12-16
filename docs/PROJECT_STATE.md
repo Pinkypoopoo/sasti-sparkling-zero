@@ -14,7 +14,7 @@
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress
-- Block X2: item 1 (proximity FPP thrash) done on PC; items 2-9 next. P2 waits on the phone numbers.
+- Block X2: items 1-2 (proximity FPP thrash, FPP lens coverage) done on PC; items 3-9 paused. Next: Block M (LAN PvP regression), then N1 (local multiplayer), then X2 3-9. P2 waits on the phone numbers.
 
 ## Next 5 (see `docs/BACKLOG.md`)
 1. X2 FPP & UI fixes  2. Gemini QA items  (P2 waits on the phone)  3. Gemini QA items  4. G-d road-tunnel arena  5. Phone numbers (user), then VRM default

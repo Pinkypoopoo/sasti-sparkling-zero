@@ -301,7 +301,7 @@ const HEAD_MASK_RENDER_LAYER: int = 2
 # their own layer: shown, they can fill the frame in a leaning pose, so they are
 # culled unless Tab 8 "fpp_show_torso" is on. Arms and weapon always stay.
 const FPP_HIDDEN_SLOTS: Array[String] = ["Slot_HeadMask_"]
-const FPP_TORSO_SLOTS: Array[String] = ["Slot_VeilCloak_", "Slot_UpperGarb_"]
+const FPP_TORSO_SLOTS: Array[String] = ["Slot_VeilCloak_", "Slot_UpperGarb_", "Slot_LowerSkirt_"]
 const TORSO_RENDER_LAYER: int = 3
 const FPP_EYE_LIFT: float = 0.05
 # Slightly behind the head's centre so a jab has room to extend into frame;
