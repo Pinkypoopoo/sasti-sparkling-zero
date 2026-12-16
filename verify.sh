@@ -416,6 +416,15 @@ grep -q "VRM_RUNTIME_TEST_PASS" "$TMP_DIR/vrm_rt.log" \
     || fail "VRM runtime test did not reach VRM_RUNTIME_TEST_PASS (exit $VRMRT_RC): $(grep -m2 'FAIL' "$TMP_DIR/vrm_rt.log" | tr '\n' ' ')"
 ok "VRM fighter live: toggle, retargeted clips (<=12 deg), palette cel + face materials, near-cut, LOW LOD, spring cap, slots"
 
+# --- GUARDRAIL 20: no combat event stalls a frame -------------------------------
+echo "[20] frame stalls"
+"$GODOT_BIN" --headless --path . --script res://stall_test.gd > "$TMP_DIR/stall.log" 2>&1
+STALL_RC=$?
+scan "frame stalls" "$TMP_DIR/stall.log"
+grep -q "STALL_TEST_PASS" "$TMP_DIR/stall.log" \
+    || fail "stall test did not reach STALL_TEST_PASS (exit $STALL_RC): $(grep -m2 'FAIL' "$TMP_DIR/stall.log" | tr '\n' ' ')"
+ok "rival counters, deflects, flame awakening, swipes: worst frame < 50 ms in all three regions"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1

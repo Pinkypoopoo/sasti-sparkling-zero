@@ -13,10 +13,10 @@
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress
-- G-perf: finding why Block G costs +7..11% GPU while beats fire constantly (limit 5%). Grade vignette/grain measured small.
+- **P2 performance** (user priority, from phone results of apk-64b5e0d): freeze on HYPER-ARMOR, HUD draws, LOW outlines/shaders, Adreno GPU cost, refresh rate, GLES3 experiment.
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. G-perf  2. G-d road-tunnel arena (blocked by 1)  3. Phone numbers (user)  4. VRM as default (blocked by 3)  5. (queue empty: ask the user)
+1. P2 performance  2. Gemini QA items  3. G-d road-tunnel arena  4. Phone numbers (user)  5. VRM as default (blocked by 4)
 
 ## Known bugs / flaws
 - VRM first-person hands are pale fists with long forearms (wide bell sleeves of the test model).
@@ -24,6 +24,7 @@
 - Block G over the 5% GPU limit with constant beats (bench bot only).
 
 ## Phone numbers
+apk-64b5e0d: Redmi M2101K6P LOW 0.65 @60Hz: Ink 54 avg / 18 1%low / 105 ms worst (GPU 13.4), Blame 43/19/62 (16.1), Gothic 39/16/63 (18.8); HUD draws 80-90 vs 3D 22-29. iQOO I2220 HIGH 0.92 @120Hz: Ink 104/44, Blame 103/44, Gothic 77/3 with a 6725.9 ms frame on HYPER-ARMOR SWING.
 None yet (`origin/bench-results` does not exist). iQOO 12 passed Block P earlier (118 avg, 53-54 1% low); everything since is PENDING PHONE.
 PC (Quadro T2000, HIGH 960x540): GPU 2.8 / 2.4 / 2.7 ms, CPU 1.2 ms; VRM texture mode +1.0 MB VRAM on LOW.
 

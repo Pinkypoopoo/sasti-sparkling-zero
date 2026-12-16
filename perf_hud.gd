@@ -254,6 +254,37 @@ func _input(event: InputEvent) -> void:
 
 # --- Per frame ------------------------------------------------------------------
 
+# Black box for stalls: Android can pause or unfocus the app (a pop-up, the notification
+# shade, a gesture) and the frame that follows reports the whole gap. Remember when
+# that happened so a spike can say "the OS did it" instead of blaming the last bot action.
+var _os_event: String = ""
+var _os_event_ms: int = -1000000
+
+func _notification(what: int) -> void:
+	var tag: String = ""
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED: tag = "app paused"
+		NOTIFICATION_APPLICATION_RESUMED: tag = "app resumed"
+		NOTIFICATION_APPLICATION_FOCUS_OUT: tag = "app focus out"
+		NOTIFICATION_APPLICATION_FOCUS_IN: tag = "app focus in"
+		NOTIFICATION_WM_WINDOW_FOCUS_OUT: tag = "window focus out"
+		NOTIFICATION_WM_WINDOW_FOCUS_IN: tag = "window focus in"
+	if tag != "":
+		_os_event = tag
+		_os_event_ms = Time.get_ticks_msec()
+
+# Where a long frame went: our scripts, the engine's own process and physics time, the
+# GPU, memory, and any OS pause that happened inside it.
+func stall_context(ms: float) -> String:
+	var parts: Array[String] = []
+	parts.append("script %.1f" % (float(script_usec) / 1000.0))
+	parts.append("engine proc %.1f phys %.1f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+	parts.append("gpu %.1f" % RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+	parts.append("mem %.0f MB" % (Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0))
+	if Time.get_ticks_msec() - _os_event_ms < int(ms) + 1000:
+		parts.append("OS: %s" % _os_event)
+	return ", ".join(parts)
+
 func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_usec()
 	var ms: float = float(now - _last_usec) / 1000.0 if _last_usec > 0 else 0.0
@@ -654,7 +685,7 @@ func _tick_benchmark(ms: float) -> void:
 	if mode == "bench" and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
-			"doing": "%s / %s / %d vfx / %d compiles" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles]})
+			"doing": "%s / %s / %d vfx / %d compiles%s" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles, (" [" + stall_context(ms) + "]") if ms > 100.0 else ""]})
 	if t >= bench_seconds:
 		_close_segment()
 

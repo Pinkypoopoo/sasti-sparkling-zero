@@ -1,6 +1,9 @@
 class_name DevStudio
 extends Control
 
+const HudBatch = preload("res://hud_batch.gd")
+var _hb: HudBatch = HudBatch.new()
+
 const WorldStoryScript = preload("res://world_story.gd")
 const FlameP5PvPScript = preload("res://flame_p5_pvp.gd")
 const ArenaBatch := preload("res://arena_batch.gd")
@@ -902,8 +905,8 @@ var _aura_flash_clear: bool = false
 
 func _draw_aura_ink_flash() -> void:
 	var view: Vector2 = get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, view), Color(0.94, 0.94, 0.94, 0.9))
-	draw_colored_polygon(PackedVector2Array([
+	_hb.draw_rect(Rect2(Vector2.ZERO, view), Color(0.94, 0.94, 0.94, 0.9))
+	_hb.draw_colored_polygon(PackedVector2Array([
 		Vector2(0.0, view.y * 0.72), Vector2(view.x, view.y * 0.16),
 		Vector2(view.x, view.y * 0.30), Vector2(0.0, view.y * 0.80)]), Color(0.02, 0.02, 0.02))
 
@@ -2455,16 +2458,16 @@ func _ink_quad(pos: Vector2, box_size: Vector2, slant: float) -> PackedVector2Ar
 	])
 
 func _draw_ink_bar(pos: Vector2, bar_size: Vector2, ratio: float, fill: Color, border: Color) -> void:
-	draw_colored_polygon(_ink_quad(pos, bar_size, SEINEN_SLANT), border)
+	_hb.draw_colored_polygon(_ink_quad(pos, bar_size, SEINEN_SLANT), border)
 	var inner := Vector2(maxf(0.0, bar_size.x - 2.0), maxf(0.0, bar_size.y - 2.0))
-	draw_colored_polygon(_ink_quad(pos + Vector2(1.0, 1.0), inner, SEINEN_SLANT), SEINEN_INK_BG)
+	_hb.draw_colored_polygon(_ink_quad(pos + Vector2(1.0, 1.0), inner, SEINEN_SLANT), SEINEN_INK_BG)
 	var fw: float = inner.x * clampf(ratio, 0.0, 1.0)
 	if fw > 2.0:
-		draw_colored_polygon(_ink_quad(pos + Vector2(2.0, 2.0), Vector2(fw, maxf(2.0, inner.y - 2.0)), SEINEN_SLANT * 0.7), fill)
+		_hb.draw_colored_polygon(_ink_quad(pos + Vector2(2.0, 2.0), Vector2(fw, maxf(2.0, inner.y - 2.0)), SEINEN_SLANT * 0.7), fill)
 
 func _draw_ink_panel(pos: Vector2, panel_size: Vector2, border: Color) -> void:
-	draw_colored_polygon(_ink_quad(pos, panel_size, SEINEN_SLANT * 1.4), border)
-	draw_colored_polygon(_ink_quad(pos + Vector2(2.0, 2.0), Vector2(maxf(0.0, panel_size.x - 4.0), maxf(0.0, panel_size.y - 4.0)), SEINEN_SLANT), SEINEN_INK_BG)
+	_hb.draw_colored_polygon(_ink_quad(pos, panel_size, SEINEN_SLANT * 1.4), border)
+	_hb.draw_colored_polygon(_ink_quad(pos + Vector2(2.0, 2.0), Vector2(maxf(0.0, panel_size.x - 4.0), maxf(0.0, panel_size.y - 4.0)), SEINEN_SLANT), SEINEN_INK_BG)
 
 # The top-left cluster is one vertical stack: every visible element takes the next
 # free slot, so no two can ever collide whatever combination is live.
@@ -2565,9 +2568,9 @@ func _draw_threat_markers(vp: Vector2) -> void:
 			tip - outward * depth * 0.45,
 			tip - outward * depth - side * half,
 		])
-		draw_colored_polygon(chevron, Color(0.86, 0.04, 0.09, alpha))
+		_hb.draw_colored_polygon(chevron, Color(0.86, 0.04, 0.09, alpha))
 		chevron.append(tip)
-		draw_polyline(chevron, Color(1.0, 0.45, 0.4, alpha), 1.5, true)
+		_hb.draw_polyline(chevron, Color(1.0, 0.45, 0.4, alpha), 1.5, true)
 
 func _draw_ink_cut_guide(vp: Vector2, ic: Dictionary) -> void:
 	# --- V11: Ink Cut overlay (zero new CanvasLayers, zero new shaders) --------	# Reads the live cut state from combat via has_method() and paints the crimson
@@ -2580,10 +2583,10 @@ func _draw_ink_cut_guide(vp: Vector2, ic: Dictionary) -> void:
 		# cut zone without painting a full-screen quad.
 		if bool(ic.get("phase_a", false)):
 			var edge_w: float = maxf(3.0, vp.x * 0.006)
-			draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson)
-			draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson)
-			draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson)
-			draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson)
+			_hb.draw_rect(Rect2(Vector2.ZERO, Vector2(edge_w, vp.y)), ink_crimson)
+			_hb.draw_rect(Rect2(Vector2(vp.x - edge_w, 0.0), Vector2(edge_w, vp.y)), ink_crimson)
+			_hb.draw_rect(Rect2(Vector2(0.0, 0.0), Vector2(vp.x, edge_w)), ink_crimson)
+			_hb.draw_rect(Rect2(Vector2(0.0, vp.y - edge_w), Vector2(vp.x, edge_w)), ink_crimson)
 		var guide_visible_ms: float = float(ic.get("guide_visible_ms", 0.0))
 		var fade: float = clampf(guide_visible_ms / 100.0, 0.0, 1.0)
 		if fade > 0.0:
@@ -2601,26 +2604,26 @@ func _draw_ink_cut_guide(vp: Vector2, ic: Dictionary) -> void:
 			if guide_length_px > 12.0:
 				var along := Vector2(ax, ay)
 				var side := Vector2(-ay, ax) * arrow_w
-				draw_line(g_start, g_end, guide_col, 4.0, true)
-				draw_colored_polygon(PackedVector2Array([g_start - along * arrow_len, g_start + side, g_start - side]), guide_col)
-				draw_colored_polygon(PackedVector2Array([g_end + along * arrow_len, g_end + side, g_end - side]), guide_col)
+				_hb.draw_line(g_start, g_end, guide_col, 4.0, true)
+				_hb.draw_colored_polygon(PackedVector2Array([g_start - along * arrow_len, g_start + side, g_start - side]), guide_col)
+				_hb.draw_colored_polygon(PackedVector2Array([g_end + along * arrow_len, g_end + side, g_end - side]), guide_col)
 			# Crisp bone-white perpendicular cross-tick at the midpoint: "ACROSS = DEFLECT".
 			var mid_pt: Vector2 = guide_origin
 			var nx: float = -ay
 			var ny: float = ax
 			var tick_half: float = maxf(10.0, guide_length_px * 0.06)
-			draw_line(mid_pt - Vector2(nx, ny) * tick_half, mid_pt + Vector2(nx, ny) * tick_half, ink_bone, 2.0)
+			_hb.draw_line(mid_pt - Vector2(nx, ny) * tick_half, mid_pt + Vector2(nx, ny) * tick_half, ink_bone, 2.0)
 			# Compact remaining-window bar under the guide.
 			var bar_w: float = minf(120.0, vp.x * 0.18)
 			var bar_h: float = 6.0
 			var bar_x: float = clampf(guide_origin.x - bar_w * 0.5, 12.0, vp.x - bar_w - 12.0)
 			var bar_y: float = clampf(guide_origin.y + guide_length_px * 0.5 + 14.0, 40.0, vp.y - bar_h - 12.0)
-			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)), Color(0.10, 0.10, 0.12, 0.9))
-			draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * fade, bar_h)), ink_crimson)
+			_hb.draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)), Color(0.10, 0.10, 0.12, 0.9))
+			_hb.draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * fade, bar_h)), ink_crimson)
 		# Live player stroke: crimson outer + bone-white core.
 		if _ink_cut_pts.size() >= 2:
-			draw_polyline(_ink_cut_pts, ink_crimson, 4.0)
-			draw_polyline(_ink_cut_pts, ink_bone, 1.5)
+			_hb.draw_polyline(_ink_cut_pts, ink_crimson, 4.0)
+			_hb.draw_polyline(_ink_cut_pts, ink_bone, 1.5)
 
 func _draw_seinen_hud(snap: Dictionary) -> void:
 	drawn_hud_layers["health_bars"] = true
@@ -2663,33 +2666,33 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	var hp_slot: Rect2 = slots["hp"]
 	var guard_slot: Rect2 = slots["guard"]
 	_draw_ink_bar(hp_slot.position, hp_slot.size, float(pstat["hp_ratio"]), SEINEN_INK_CRIMSON, SEINEN_INK_BORDER)
-	draw_string(font, hp_slot.position + Vector2(10.0, 13.0), "VITAL %d%%" % int(round(float(pstat["hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, SEINEN_INK_BONE)
+	_hb.draw_string(font, hp_slot.position + Vector2(10.0, 13.0), "VITAL %d%%" % int(round(float(pstat["hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, SEINEN_INK_BONE)
 	_draw_ink_bar(guard_slot.position, guard_slot.size, float(pstat["posture_ratio"]), SEINEN_INK_GOLD, Color(SEINEN_INK_BORDER.r, SEINEN_INK_BORDER.g, SEINEN_INK_BORDER.b, 0.55))
-	draw_string(font, Vector2(guard_slot.end.x + 8.0, guard_slot.end.y), "GUARD", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, SEINEN_INK_DIM)
+	_hb.draw_string(font, Vector2(guard_slot.end.x + 8.0, guard_slot.end.y), "GUARD", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, SEINEN_INK_DIM)
 	if slots.has("combo"):
 		var c_slot: Rect2 = slots["combo"]
 		_draw_ink_panel(c_slot.position, c_slot.size, SEINEN_INK_GOLD)
-		draw_string(font, c_slot.position + Vector2(0.0, 18.0), "%d HIT" % combo, HORIZONTAL_ALIGNMENT_CENTER, c_slot.size.x, 14, SEINEN_INK_GOLD)
+		_hb.draw_string(font, c_slot.position + Vector2(0.0, 18.0), "%d HIT" % combo, HORIZONTAL_ALIGNMENT_CENTER, c_slot.size.x, 14, SEINEN_INK_GOLD)
 	# --- Active origin tag (bone ink) ---
 	if slots.has("origin"):
 		var o_slot: Rect2 = slots["origin"]
 		_draw_ink_panel(o_slot.position, o_slot.size, SEINEN_INK_BORDER)
-		draw_string(font, o_slot.position + Vector2(13.0, 13.0), "ORIGIN · %s" % origin_title, HORIZONTAL_ALIGNMENT_LEFT, o_slot.size.x - 24.0, 9, SEINEN_INK_BONE)
+		_hb.draw_string(font, o_slot.position + Vector2(13.0, 13.0), "ORIGIN · %s" % origin_title, HORIZONTAL_ALIGNMENT_LEFT, o_slot.size.x - 24.0, 9, SEINEN_INK_BONE)
 	# --- V8 Task 2: gauntlet badge (stage X of 3) --
 	if slots.has("gauntlet"):
 		var g_slot: Rect2 = slots["gauntlet"]
 		_draw_ink_panel(g_slot.position, g_slot.size, SEINEN_INK_CRIMSON)
-		draw_string(font, g_slot.position + Vector2(0.0, 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_slot.size.x, 14, SEINEN_INK_BONE)
+		_hb.draw_string(font, g_slot.position + Vector2(0.0, 18.0), "[ GAUNTLET %d/%d ]" % [int(br["stage"]) + 1, int(br["total_stages"])], HORIZONTAL_ALIGNMENT_CENTER, g_slot.size.x, 14, SEINEN_INK_BONE)
 	# --- V8 Task 3: SHADOW STEP callout pill --
 	if slots.has("evade"):
 		var es_slot: Rect2 = slots["evade"]
 		_draw_ink_panel(es_slot.position, es_slot.size, SEINEN_INK_GOLD)
-		draw_string(font, es_slot.position + Vector2(0.0, 15.0), "[ SHADOW STEP ]", HORIZONTAL_ALIGNMENT_CENTER, es_slot.size.x, 11, SEINEN_INK_BONE)
+		_hb.draw_string(font, es_slot.position + Vector2(0.0, 15.0), "[ SHADOW STEP ]", HORIZONTAL_ALIGNMENT_CENTER, es_slot.size.x, 11, SEINEN_INK_BONE)
 	# --- V8 Task 4: [ Z-CHASE ] ink pill ----
 	if slots.has("chase"):
 		var zc_slot: Rect2 = slots["chase"]
 		_draw_ink_panel(zc_slot.position, zc_slot.size, SEINEN_INK_CRIMSON)
-		draw_string(font, zc_slot.position + Vector2(0.0, 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_slot.size.x, 13, SEINEN_INK_GOLD)
+		_hb.draw_string(font, zc_slot.position + Vector2(0.0, 17.0), "[ Z-CHASE ]", HORIZONTAL_ALIGNMENT_CENTER, zc_slot.size.x, 13, SEINEN_INK_GOLD)
 
 	# --- Boss cluster (top-centre, always left of [ MENU ]) ------------------
 	var bstat: Dictionary = snap["boss"]
@@ -2702,35 +2705,35 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	if pvp_on:
 		# --- V7 Task 2: PvP Duel Bar (opponent, room, round score, HP) -------
 		var code_w: float = 104.0
-		draw_string(font, Vector2(bx, by + 9.0), "PVP DUEL — %s" % str(pvp["remote_name"]), HORIZONTAL_ALIGNMENT_LEFT, bw - code_w - 8.0, 11, SEINEN_INK_GOLD)
+		_hb.draw_string(font, Vector2(bx, by + 9.0), "PVP DUEL — %s" % str(pvp["remote_name"]), HORIZONTAL_ALIGNMENT_LEFT, bw - code_w - 8.0, 11, SEINEN_INK_GOLD)
 		_draw_ink_panel(Vector2(bx + bw - code_w, by - 3.0), Vector2(code_w, 16.0), SEINEN_INK_BORDER)
-		draw_string(font, Vector2(bx + bw - code_w, by + 9.0), "ROOM %s" % str(pvp["room_code"]), HORIZONTAL_ALIGNMENT_CENTER, code_w, 9, SEINEN_INK_BONE)
+		_hb.draw_string(font, Vector2(bx + bw - code_w, by + 9.0), "ROOM %s" % str(pvp["room_code"]), HORIZONTAL_ALIGNMENT_CENTER, code_w, 9, SEINEN_INK_BONE)
 		_draw_ink_bar(Vector2(bx, by + 18.0), Vector2(bw, 16.0), float(pvp["remote_hp_ratio"]), SEINEN_INK_CRIMSON, SEINEN_INK_CRIMSON)
-		draw_string(font, Vector2(bx + 8.0, by + 29.0), "REMOTE VITAL %d%%" % int(round(float(pvp["remote_hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, bw - 16.0, 9, SEINEN_INK_BONE)
+		_hb.draw_string(font, Vector2(bx + 8.0, by + 29.0), "REMOTE VITAL %d%%" % int(round(float(pvp["remote_hp_ratio"]) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, bw - 16.0, 9, SEINEN_INK_BONE)
 		_draw_ink_bar(Vector2(bx, by + 36.0), Vector2(bw * 0.82, 8.0), float(pvp["local_hp_ratio"]), SEINEN_INK_GOLD, Color(SEINEN_INK_BORDER.r, SEINEN_INK_BORDER.g, SEINEN_INK_BORDER.b, 0.55))
-		draw_string(font, Vector2(bx, by + 60.0), "LOCAL %d — %d REMOTE" % [int(pvp["local_wins"]), int(pvp["remote_wins"])], HORIZONTAL_ALIGNMENT_LEFT, bw, 12, SEINEN_INK_BONE)
+		_hb.draw_string(font, Vector2(bx, by + 60.0), "LOCAL %d — %d REMOTE" % [int(pvp["local_wins"]), int(pvp["remote_wins"])], HORIZONTAL_ALIGNMENT_LEFT, bw, 12, SEINEN_INK_BONE)
 		callout_y = by + 70.0
 	else:
 		if dev:
-			draw_string(font, Vector2(bx, by + 9.0), str(snap["world"]["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, bw, 10, SEINEN_INK_GOLD)
+			_hb.draw_string(font, Vector2(bx, by + 9.0), str(snap["world"]["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, bw, 10, SEINEN_INK_GOLD)
 		callout_y = by + 66.0
 		if bool(bstat["present"]):
 			var phase: int = int(bstat["phase"])
 			var accent: Color = SEINEN_INK_CRIMSON if phase >= 2 else SEINEN_INK_BORDER
-			draw_string(font, Vector2(bx, by + 26.0), str(bstat["name"]), HORIZONTAL_ALIGNMENT_LEFT, bw * 0.62, 14, SEINEN_INK_BONE)
+			_hb.draw_string(font, Vector2(bx, by + 26.0), str(bstat["name"]), HORIZONTAL_ALIGNMENT_LEFT, bw * 0.62, 14, SEINEN_INK_BONE)
 			if bool(bstat["story_rival"]):
 				# Authored story-choice rival: crimson ink on gold so it never reads as
 				# a generic regional guardian.
 				var sr_w: float = 132.0
 				_draw_ink_panel(Vector2(bx + bw - sr_w, by + 13.0), Vector2(sr_w, 16.0), SEINEN_INK_GOLD)
-				draw_string(font, Vector2(bx + bw - sr_w, by + 25.0), "[ STORY RIVAL ]", HORIZONTAL_ALIGNMENT_CENTER, sr_w, 10, SEINEN_INK_CRIMSON)
+				_hb.draw_string(font, Vector2(bx + bw - sr_w, by + 25.0), "[ STORY RIVAL ]", HORIZONTAL_ALIGNMENT_CENTER, sr_w, 10, SEINEN_INK_CRIMSON)
 			elif dev:
-				draw_string(font, Vector2(bx, by + 26.0), "[ %s ]" % str(bstat["archetype"]), HORIZONTAL_ALIGNMENT_RIGHT, bw, 10, SEINEN_INK_DIM)
+				_hb.draw_string(font, Vector2(bx, by + 26.0), "[ %s ]" % str(bstat["archetype"]), HORIZONTAL_ALIGNMENT_RIGHT, bw, 10, SEINEN_INK_DIM)
 			_draw_ink_bar(Vector2(bx, by + 32.0), Vector2(bw, 18.0), float(bstat["hp_ratio"]), SEINEN_INK_CRIMSON.lerp(SEINEN_INK_GOLD, 0.3), accent)
 			_draw_ink_bar(Vector2(bx, by + 54.0), Vector2(bw, 8.0), float(bstat["posture_ratio"]), SEINEN_INK_GOLD, Color(accent.r, accent.g, accent.b, 0.55))
 			if phase >= 2:
 				_draw_ink_panel(Vector2(bx, by + 66.0), Vector2(210.0, 18.0), SEINEN_INK_CRIMSON)
-				draw_string(font, Vector2(bx, by + 79.0), "PHASE II — AWAKENED", HORIZONTAL_ALIGNMENT_CENTER, 210.0, 10, SEINEN_INK_BONE)
+				_hb.draw_string(font, Vector2(bx, by + 79.0), "PHASE II — AWAKENED", HORIZONTAL_ALIGNMENT_CENTER, 210.0, 10, SEINEN_INK_BONE)
 				callout_y = by + 90.0
 
 	# --- Combat callout pill (centred below the boss bar) --------------------
@@ -2765,7 +2768,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var cw: float = minf(360.0, vp.x * 0.52)
 		var cx: float = clampf(vp.x * 0.5 - cw * 0.5, margin, maxf(margin, player_max_x - cw))
 		_draw_ink_panel(Vector2(cx, callout_y), Vector2(cw, 26.0), label_border)
-		draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
+		_hb.draw_string(font, Vector2(cx, callout_y + 18.0), label, HORIZONTAL_ALIGNMENT_CENTER, cw, 13, label_col)
 
 	var ink_crimson: Color = Color(0.85, 0.10, 0.16, 0.92)
 	var ink_bone: Color = Color(0.96, 0.94, 0.88, 0.95)
@@ -2784,7 +2787,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var pill_x: float = clampf(vp.x * 0.5 - pill_w * 0.5, 12.0, vp.x - pill_w - 12.0)
 		var pill_y: float = vp.y * 0.24
 		_draw_ink_panel(Vector2(pill_x, pill_y), Vector2(pill_w, pill_h), callout_col)
-		draw_string(font, Vector2(pill_x + 14.0, pill_y + 13.0), callout, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 20.0, font_size, ink_bone)
+		_hb.draw_string(font, Vector2(pill_x + 14.0, pill_y + 13.0), callout, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 20.0, font_size, ink_bone)
 
 	# --- V11: 3px Tempo Ribbon + Style Rank badge + Boss Phase II sync ---------
 	var ribbon_col: Color = SEINEN_INK_CRIMSON.lerp(SEINEN_INK_GOLD, clampf(_tempo_ribbon_display, 0.0, 1.0))
@@ -2793,16 +2796,16 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	# Tapered ink stroke in the player's own slot and above the boss cluster.
 	if _tempo_ribbon_display > 0.01:
 		var aura_slot: Rect2 = slots["aura"]
-		draw_rect(Rect2(aura_slot.position, Vector2(aura_slot.size.x, ribbon_w)), Color(ribbon_col, ribbon_alpha))
+		_hb.draw_rect(Rect2(aura_slot.position, Vector2(aura_slot.size.x, ribbon_w)), Color(ribbon_col, ribbon_alpha))
 		var boss_ribbon_x: float = clampf(vp.x * 0.5 - 60.0, margin, maxf(margin, player_max_x - 120.0))
-		draw_rect(Rect2(Vector2(boss_ribbon_x, 8.0), Vector2(120.0, ribbon_w)), Color(ribbon_col, ribbon_alpha))
+		_hb.draw_rect(Rect2(Vector2(boss_ribbon_x, 8.0), Vector2(120.0, ribbon_w)), Color(ribbon_col, ribbon_alpha))
 	# Style rank badge, when the duel reports a score.
 	if slots.has("style"):
 		var st_slot: Rect2 = slots["style"]
 		var badge_col: Color = style.get("color", SEINEN_INK_GOLD) if style.get("color") is Color else SEINEN_INK_GOLD
 		var badge_txt: String = "%s · %d" % [str(style.get("rank", "")), int(style.get("score", 0))]
 		_draw_ink_panel(st_slot.position, st_slot.size, badge_col)
-		draw_string(font, st_slot.position + Vector2(13.0, 14.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, st_slot.size.x - 12.0, 11, ink_bone)
+		_hb.draw_string(font, st_slot.position + Vector2(13.0, 14.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, st_slot.size.x - 12.0, 11, ink_bone)
 	# Sync the crimson PHASE II badge to the duel's rival phase, not just the snap.
 	if combat != null and combat.has_method("get_rival_phase"):
 		var rp := int(combat.get_rival_phase())
@@ -2833,7 +2836,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		if not rt_parts.is_empty():
 			var rt_txt: String = "  ".join(rt_parts)
 			_draw_ink_panel(rt_slot.position, rt_slot.size, rival_col)
-			draw_string(font, rt_slot.position + Vector2(13.0, 14.0), rt_txt, HORIZONTAL_ALIGNMENT_LEFT, rt_slot.size.x - 24.0, 10, rival_col)
+			_hb.draw_string(font, rt_slot.position + Vector2(13.0, 14.0), rt_txt, HORIZONTAL_ALIGNMENT_LEFT, rt_slot.size.x - 24.0, 10, rival_col)
 
 	# --- Wave 3: world-space mana arc off the hero's shoulder ---------------
 	# A compact 3-segment curved arc that tracks live 20/50/100 mana, drawn in
@@ -2848,7 +2851,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var gw: float = minf(320.0, vp.x * 0.5)
 		var gx: float = clampf(vp.x * 0.5 - gw * 0.5, margin, maxf(margin, player_max_x - gw))
 		var gy: float = vp.y - 136.0
-		draw_string(font, Vector2(gx, gy - 7.0), "TRAVELING...", HORIZONTAL_ALIGNMENT_CENTER, gw, 11, SEINEN_INK_GOLD)
+		_hb.draw_string(font, Vector2(gx, gy - 7.0), "TRAVELING...", HORIZONTAL_ALIGNMENT_CENTER, gw, 11, SEINEN_INK_GOLD)
 		_draw_ink_bar(Vector2(gx, gy), Vector2(gw, 12.0), dwell, SEINEN_INK_GOLD, SEINEN_INK_BORDER)
 
 	# --- Victory rank stamp (sits clear of the RETRY card and the boss cluster) --
@@ -2869,35 +2872,35 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var stamp: String = str(vic["rank"])
 		var stamp_col: Color = SEINEN_INK_GOLD if stamp == "S" else (SEINEN_INK_BONE if stamp == "A" else SEINEN_INK_CRIMSON)
 		_draw_ink_panel(Vector2(card_x, card_y), Vector2(card_w, card_h), SEINEN_INK_GOLD)
-		draw_string(font, Vector2(card_x + 14.0, card_y + 22.0), "RANK", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, SEINEN_INK_DIM)
+		_hb.draw_string(font, Vector2(card_x + 14.0, card_y + 22.0), "RANK", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, SEINEN_INK_DIM)
 		var box := Vector2(card_x + 14.0, card_y + 30.0)
 		_draw_ink_panel(box, Vector2(92.0, 92.0), stamp_col)
-		draw_string(font, box + Vector2(0.0, 70.0), stamp, HORIZONTAL_ALIGNMENT_CENTER, 92.0, 58, stamp_col)
-		draw_string(font, Vector2(card_x + 14.0, card_y + 143.0), "DUEL GRADE", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 9, SEINEN_INK_DIM)
+		_hb.draw_string(font, box + Vector2(0.0, 70.0), stamp, HORIZONTAL_ALIGNMENT_CENTER, 92.0, 58, stamp_col)
+		_hb.draw_string(font, Vector2(card_x + 14.0, card_y + 143.0), "DUEL GRADE", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 9, SEINEN_INK_DIM)
 		var tx: float = card_x + 120.0
 		var tw: float = card_w - 134.0
-		draw_string(font, Vector2(tx, card_y + 24.0), "%s — CLEARED" % str(vic["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_GOLD)
+		_hb.draw_string(font, Vector2(tx, card_y + 24.0), "%s — CLEARED" % str(vic["region_title"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_GOLD)
 		var card_origin: String = str(vic["origin_title"])
 		if not card_origin.is_empty():
-			draw_string(font, Vector2(tx, card_y + 40.0), "ORIGIN · %s" % card_origin, HORIZONTAL_ALIGNMENT_LEFT, tw, 9, SEINEN_INK_DIM)
-		draw_string(font, Vector2(tx, card_y + 60.0), "TIME %.1fs  ·  PARRIES %d  ·  FINISHERS %d" % [float(vic["elapsed"]), int(vic["parries"]), int(vic["finishers"])], HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_BONE)
-		draw_string(font, Vector2(tx, card_y + 78.0), "DAMAGE TAKEN %d   SCORE %d" % [int(round(float(vic["damage_taken"]))), int(vic["score"])], HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_DIM)
+			_hb.draw_string(font, Vector2(tx, card_y + 40.0), "ORIGIN · %s" % card_origin, HORIZONTAL_ALIGNMENT_LEFT, tw, 9, SEINEN_INK_DIM)
+		_hb.draw_string(font, Vector2(tx, card_y + 60.0), "TIME %.1fs  ·  PARRIES %d  ·  FINISHERS %d" % [float(vic["elapsed"]), int(vic["parries"]), int(vic["finishers"])], HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_BONE)
+		_hb.draw_string(font, Vector2(tx, card_y + 78.0), "DAMAGE TAKEN %d   SCORE %d" % [int(round(float(vic["damage_taken"]))), int(vic["score"])], HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_DIM)
 		if not str(vic["best_rank"]).is_empty():
-			draw_string(font, Vector2(tx, card_y + 96.0), "BEST %s" % str(vic["best_rank"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_BONE)
-		draw_string(font, Vector2(tx, card_y + 118.0), str(vic["unlock_note"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 12, SEINEN_INK_GOLD)
+			_hb.draw_string(font, Vector2(tx, card_y + 96.0), "BEST %s" % str(vic["best_rank"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 11, SEINEN_INK_BONE)
+		_hb.draw_string(font, Vector2(tx, card_y + 118.0), str(vic["unlock_note"]), HORIZONTAL_ALIGNMENT_LEFT, tw, 12, SEINEN_INK_GOLD)
 		if bool(vic["vertical_slice_cleared"]):
-			draw_string(font, Vector2(tx, card_y + 140.0), "VERTICAL SLICE CLEARED", HORIZONTAL_ALIGNMENT_LEFT, tw, 10, SEINEN_INK_CRIMSON)
+			_hb.draw_string(font, Vector2(tx, card_y + 140.0), "VERTICAL SLICE CLEARED", HORIZONTAL_ALIGNMENT_LEFT, tw, 10, SEINEN_INK_CRIMSON)
 		if story_rival:
 			# Crisp stamp on its own ink plate: the card is 20 px taller for it, so
 			# it cannot touch the unlock line or the centred RETRY overlay.
 			var stamp_w: float = minf(tw, 190.0)
 			_draw_ink_panel(Vector2(tx, card_y + 158.0), Vector2(stamp_w, 18.0), SEINEN_INK_CRIMSON)
-			draw_string(font, Vector2(tx, card_y + 171.0), "STORY RIVAL DEFEATED", HORIZONTAL_ALIGNMENT_CENTER, stamp_w, 10, SEINEN_INK_GOLD)
+			_hb.draw_string(font, Vector2(tx, card_y + 171.0), "STORY RIVAL DEFEATED", HORIZONTAL_ALIGNMENT_CENTER, stamp_w, 10, SEINEN_INK_GOLD)
 		if gauntlet_done:
 			# Full-width ink plate on the extra row: a cleared gauntlet is stamped on
 			# the very card the third guardian's KO already raised.
 			_draw_ink_panel(Vector2(card_x + 14.0, card_y + card_h - 24.0), Vector2(card_w - 28.0, 20.0), SEINEN_INK_CRIMSON)
-			draw_string(font, Vector2(card_x + 14.0, card_y + card_h - 10.0), "GAUNTLET COMPLETE — RANK %s" % str(br["rank"]), HORIZONTAL_ALIGNMENT_CENTER, card_w - 28.0, 11, SEINEN_INK_GOLD)
+			_hb.draw_string(font, Vector2(card_x + 14.0, card_y + card_h - 10.0), "GAUNTLET COMPLETE — RANK %s" % str(br["rank"]), HORIZONTAL_ALIGNMENT_CENTER, card_w - 28.0, 11, SEINEN_INK_GOLD)
 
 	# --- V8 Task 2: thermal toast (subtle, non-blocking, never captures input) --
 	var thermal_txt: String = str(snap.get("thermal_status", ""))
@@ -2906,7 +2909,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		var toast_x: float = clampf(vp.x * 0.5 - toast_w * 0.5, margin, maxf(margin, player_max_x - toast_w))
 		var toast_y: float = maxf(120.0, vp.y - 172.0)
 		_draw_ink_panel(Vector2(toast_x, toast_y), Vector2(toast_w, 22.0), SEINEN_INK_BORDER)
-		draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
+		_hb.draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
 
 	if dev and _tune_bool("hud_minimap_enabled", true):
 		_draw_minimap(snap)
@@ -2966,41 +2969,41 @@ func _draw_mana_arc(_snap: Dictionary) -> void:
 			pts.append(base + Vector2(cos(a), sin(a)) * radius)
 		pts.append(base + Vector2(cos(end_a), sin(end_a)) * radius)
 		var seg_col: Color = arc_c if i < 2 else SEINEN_INK_GOLD
-		draw_polyline(pts, Color(seg_col.r, seg_col.g, seg_col.b, 0.85), 2.0, true)
-		draw_circle(base, 2.5, seg_col)
+		_hb.draw_polyline(pts, Color(seg_col.r, seg_col.g, seg_col.b, 0.85), 2.0, true)
+		_hb.draw_circle(base, 2.5, seg_col)
 	# Tail marker at the current fill.
-	draw_line(base + Vector2(0.0, -radius), base + Vector2(0.0, -radius - 5.0), arc_c, 2.0, true)
+	_hb.draw_line(base + Vector2(0.0, -radius), base + Vector2(0.0, -radius - 5.0), arc_c, 2.0, true)
 
 func _draw_gesture_pads() -> void:
 	var l_pos := combat.left_dot_pos
 	var l_open := combat.is_left_dot_active or combat.left_dot_pinned
-	draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.15, 0.55, 1.0, 0.45))
-	draw_arc(l_pos, combat.left_dot_collapsed_r, 0.0, TAU, 32, Color(0.5, 0.85, 1.0, 0.9), 2.5)
-	draw_string(ThemeDB.fallback_font, l_pos + Vector2(-20, 5), "WEAVE", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
+	_hb.draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.15, 0.55, 1.0, 0.45))
+	_hb.draw_arc(l_pos, combat.left_dot_collapsed_r, 0.0, TAU, 32, Color(0.5, 0.85, 1.0, 0.9), 2.5)
+	_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-20, 5), "WEAVE", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
 	if l_open:
-		draw_circle(l_pos, combat.left_dot_expanded_r, Color(0.05, 0.08, 0.14, 0.72))
-		draw_arc(l_pos, combat.left_dot_expanded_r, 0.0, TAU, 48, Color(0.95, 0.2, 0.3, 0.9), 2.5)
+		_hb.draw_circle(l_pos, combat.left_dot_expanded_r, Color(0.05, 0.08, 0.14, 0.72))
+		_hb.draw_arc(l_pos, combat.left_dot_expanded_r, 0.0, TAU, 48, Color(0.95, 0.2, 0.3, 0.9), 2.5)
 		var dirs := [["UP", Vector2(0, -85)], ["DOWN", Vector2(0, 85)], ["LEFT", Vector2(-85, 0)], ["RIGHT", Vector2(85, 0)]]
 		for d in dirs:
 			var dp: Vector2 = l_pos + d[1]
 			var active_d := combat.current_swipe_chain.has(d[0])
-			draw_circle(dp, 22.0, Color(0.95, 0.15, 0.25, 0.9) if active_d else Color(0.2, 0.3, 0.45, 0.75))
-			draw_string(ThemeDB.fallback_font, dp + Vector2(-14, 5), str(d[0]).substr(0, 2), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color.WHITE)
+			_hb.draw_circle(dp, 22.0, Color(0.95, 0.15, 0.25, 0.9) if active_d else Color(0.2, 0.3, 0.45, 0.75))
+			_hb.draw_string(ThemeDB.fallback_font, dp + Vector2(-14, 5), str(d[0]).substr(0, 2), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color.WHITE)
 		var chain_str := " -> ".join(combat.current_swipe_chain) if not combat.current_swipe_chain.is_empty() else "SWIPE SEQUENCE"
-		draw_string(ThemeDB.fallback_font, l_pos + Vector2(-55, -combat.left_dot_expanded_r - 12), chain_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(1.0, 0.85, 0.2))
+		_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-55, -combat.left_dot_expanded_r - 12), chain_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(1.0, 0.85, 0.2))
 
 	var r_pos := combat.right_dot_pos
 	var r_open := combat.is_right_dot_active or combat.right_dot_pinned
 	var r_col := Color(0.2, 0.9, 1.0, 0.65) if combat.sonic_sway_holding else Color(0.95, 0.22, 0.28, 0.5)
-	draw_circle(r_pos, combat.right_dot_collapsed_r, r_col)
-	draw_arc(r_pos, combat.right_dot_collapsed_r, 0.0, TAU, 32, Color(1.0, 0.75, 0.75, 0.95), 2.5)
-	draw_string(ThemeDB.fallback_font, r_pos + Vector2(-18, 5), "SWAY" if combat.sonic_sway_holding else "ATK", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
+	_hb.draw_circle(r_pos, combat.right_dot_collapsed_r, r_col)
+	_hb.draw_arc(r_pos, combat.right_dot_collapsed_r, 0.0, TAU, 32, Color(1.0, 0.75, 0.75, 0.95), 2.5)
+	_hb.draw_string(ThemeDB.fallback_font, r_pos + Vector2(-18, 5), "SWAY" if combat.sonic_sway_holding else "ATK", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
 	if r_open:
 		var center := combat.right_touch_start if combat.is_right_dot_active else r_pos
-		draw_circle(center, combat.right_dot_expanded_r, Color(0.08, 0.04, 0.06, 0.55))
-		draw_arc(center, 32.0, 0.0, TAU, 32, Color(0.3, 0.95, 1.0, 0.85), 2.0)
-		draw_arc(center, player.feint_threshold_px, 0.0, TAU, 48, Color(1.0, 0.85, 0.15, 0.85), 2.5)
-		draw_arc(center, combat.right_dot_expanded_r, 0.0, TAU, 48, Color(1.0, 0.3, 0.35, 0.85), 2.5)
+		_hb.draw_circle(center, combat.right_dot_expanded_r, Color(0.08, 0.04, 0.06, 0.55))
+		_hb.draw_arc(center, 32.0, 0.0, TAU, 32, Color(0.3, 0.95, 1.0, 0.85), 2.0)
+		_hb.draw_arc(center, player.feint_threshold_px, 0.0, TAU, 48, Color(1.0, 0.85, 0.15, 0.85), 2.5)
+		_hb.draw_arc(center, combat.right_dot_expanded_r, 0.0, TAU, 48, Color(1.0, 0.3, 0.35, 0.85), 2.5)
 
 # Which HUD groups the last _draw() actually painted; the playtests read it.
 var drawn_hud_layers: Dictionary = {}
@@ -3027,17 +3030,23 @@ func _draw_hurt_frame(strength: float) -> void:
 	var col := Color(0.6, 0.02, 0.04, strength * 0.5)
 	var side: float = view.x * HURT_EDGE
 	var cap: float = view.y * HURT_EDGE
-	draw_rect(Rect2(0.0, 0.0, view.x, cap), col)
-	draw_rect(Rect2(0.0, view.y - cap, view.x, cap), col)
-	draw_rect(Rect2(0.0, cap, side, view.y - cap * 2.0), col)
-	draw_rect(Rect2(view.x - side, cap, side, view.y - cap * 2.0), col)
+	_hb.draw_rect(Rect2(0.0, 0.0, view.x, cap), col)
+	_hb.draw_rect(Rect2(0.0, view.y - cap, view.x, cap), col)
+	_hb.draw_rect(Rect2(0.0, cap, side, view.y - cap * 2.0), col)
+	_hb.draw_rect(Rect2(view.x - side, cap, side, view.y - cap * 2.0), col)
 
+# The HUD is queued into the batcher and sent as two draws (shapes, then text).
 func _draw() -> void:
+	_hb.begin()
+	_draw_all()
+	_hb.flush(self)
+
+func _draw_all() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
 	_draw_blink()
 	if arena_batch != null and arena_batch.baking():
-		draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
+		_hb.draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
 	if combat.aura_flash_frames > 0:
 		combat.aura_flash_frames -= 1
 		_draw_aura_ink_flash()
@@ -3062,14 +3071,14 @@ func _draw() -> void:
 		var hud_p := Vector2(20, get_viewport_rect().size.y - 68)
 		var hp_r := clampf(player.hp / maxf(1.0, player.max_hp), 0.0, 1.0)
 		var mp_r := clampf(player.mana / maxf(1.0, player.max_mana), 0.0, 1.0)
-		draw_rect(Rect2(hud_p, Vector2(240, 18)), Color(0.06, 0.07, 0.1, 0.9))
-		draw_rect(Rect2(hud_p + Vector2(2, 2), Vector2(236 * hp_r, 14)), Color(0.2, 0.85, 0.45))
-		draw_string(ThemeDB.fallback_font, hud_p + Vector2(8, 14), "HP: %d / %d" % [int(player.hp), int(player.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		_hb.draw_rect(Rect2(hud_p, Vector2(240, 18)), Color(0.06, 0.07, 0.1, 0.9))
+		_hb.draw_rect(Rect2(hud_p + Vector2(2, 2), Vector2(236 * hp_r, 14)), Color(0.2, 0.85, 0.45))
+		_hb.draw_string(ThemeDB.fallback_font, hud_p + Vector2(8, 14), "HP: %d / %d" % [int(player.hp), int(player.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 		var mp_p := hud_p + Vector2(0, 22)
-		draw_rect(Rect2(mp_p, Vector2(200, 14)), Color(0.06, 0.07, 0.1, 0.9))
-		draw_rect(Rect2(mp_p + Vector2(2, 2), Vector2(196 * mp_r, 10)), Color(0.95, 0.18, 0.25))
-		draw_string(ThemeDB.fallback_font, mp_p + Vector2(8, 11), "TOUKI: %d / %d (%s)" % [int(player.mana), int(player.max_mana), combat.active_infusion], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+		_hb.draw_rect(Rect2(mp_p, Vector2(200, 14)), Color(0.06, 0.07, 0.1, 0.9))
+		_hb.draw_rect(Rect2(mp_p + Vector2(2, 2), Vector2(196 * mp_r, 10)), Color(0.95, 0.18, 0.25))
+		_hb.draw_string(ThemeDB.fallback_font, mp_p + Vector2(8, 11), "TOUKI: %d / %d (%s)" % [int(player.mana), int(player.max_mana), combat.active_infusion], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
 	if bool(hud["visible"]):
 		_draw_seinen_hud(hud)
@@ -3088,10 +3097,10 @@ func _draw() -> void:
 			if dev:
 				var thp := clampf(s["hp"] / s["max_hp"], 0.0, 1.0)
 				var tpo := clampf(s["posture"] / s["max_posture"], 0.0, 1.0)
-				draw_rect(Rect2(sp - Vector2(45, 0), Vector2(90, 8)), Color(0.05, 0.05, 0.07, 0.9))
-				draw_rect(Rect2(sp - Vector2(44, -1), Vector2(88 * thp, 6)), Color(0.9, 0.2, 0.22))
-				draw_rect(Rect2(sp - Vector2(45, -10), Vector2(90, 5)), Color(0.05, 0.05, 0.07, 0.9))
-				draw_rect(Rect2(sp - Vector2(44, -9), Vector2(88 * tpo, 3)), Color(1.0, 0.82, 0.15))
+				_hb.draw_rect(Rect2(sp - Vector2(45, 0), Vector2(90, 8)), Color(0.05, 0.05, 0.07, 0.9))
+				_hb.draw_rect(Rect2(sp - Vector2(44, -1), Vector2(88 * thp, 6)), Color(0.9, 0.2, 0.22))
+				_hb.draw_rect(Rect2(sp - Vector2(45, -10), Vector2(90, 5)), Color(0.05, 0.05, 0.07, 0.9))
+				_hb.draw_rect(Rect2(sp - Vector2(44, -9), Vector2(88 * tpo, 3)), Color(1.0, 0.82, 0.15))
 
 			var st_txt: String = combat.ai_state_label(s)
 			var st_col := Color(1, 0.9, 0.4)
@@ -3101,17 +3110,17 @@ func _draw() -> void:
 				var body_sp := player.camera.unproject_position(td.global_position + Vector3(0, 1.0, 0))
 				var ring_r := clampf((s["state_timer"] / maxf(0.1, combat.ai_telegraph_time)) * 75.0, 18.0, 75.0)
 				# One thin ink-bordered ring; it closes onto the body as the hit lands.
-				draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(0.02, 0.01, 0.03, 0.9), 4.0)
-				draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(1.0, 0.15, 0.2, 0.95), 1.6)
+				_hb.draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(0.02, 0.01, 0.03, 0.9), 4.0)
+				_hb.draw_arc(body_sp, ring_r, 0.0, TAU, 36, Color(1.0, 0.15, 0.2, 0.95), 1.6)
 				telegraph_rings += 1
 			elif st_txt == "STRIKE_ACTIVE":
 				st_txt = ">> STRIKE! <<"
 				st_col = Color(1.0, 0.95, 0.3)
 			if not dev:
 				continue
-			draw_string(ThemeDB.fallback_font, sp + Vector2(-52, -14), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, st_col)
+			_hb.draw_string(ThemeDB.fallback_font, sp + Vector2(-52, -14), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, st_col)
 			var b_title := str(s.get("boss_name", "RIVAL DUELIST"))
-			draw_string(ThemeDB.fallback_font, sp + Vector2(-58, -28), b_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.55))
+			_hb.draw_string(ThemeDB.fallback_font, sp + Vector2(-58, -28), b_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.55))
 			# V10: a crisp thin READ warning bar / pulse near the rival nameplate
 			# whenever the AI read ratio climbs past the threshold or a counter is
 			# glinting. Both probes are has_method()-guarded so a stripped
@@ -3129,9 +3138,9 @@ func _draw() -> void:
 				if read_w < 12.0:
 					read_w = 12.0
 				var read_base: Vector2 = sp + Vector2(-58.0, -18.0)
-				draw_rect(Rect2(read_base, Vector2(96.0, 4.0)), Color(0.04, 0.04, 0.06, 0.85))
-				draw_rect(Rect2(read_base, Vector2(read_w, 4.0)), Color(read_col.r, read_col.g, read_col.b, 0.55 + 0.45 * read_pulse))
-				draw_string(ThemeDB.fallback_font, read_base + Vector2(0.0, -4.0), "READ" if counter_glinting else "RATIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(read_col.r, read_col.g, read_col.b, 0.85 + 0.15 * read_pulse))
+				_hb.draw_rect(Rect2(read_base, Vector2(96.0, 4.0)), Color(0.04, 0.04, 0.06, 0.85))
+				_hb.draw_rect(Rect2(read_base, Vector2(read_w, 4.0)), Color(read_col.r, read_col.g, read_col.b, 0.55 + 0.45 * read_pulse))
+				_hb.draw_string(ThemeDB.fallback_font, read_base + Vector2(0.0, -4.0), "READ" if counter_glinting else "RATIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(read_col.r, read_col.g, read_col.b, 0.85 + 0.15 * read_pulse))
 
 	if player.dash_vfx:
 		player.dash_vfx.ring_reserved = mini(telegraph_rings, 1)
@@ -3147,15 +3156,15 @@ func _draw() -> void:
 			var dn_fs: int = maxi(10, int((20.0 if bool(d["crit"]) else 14.0) * dn_mult))
 			var dn_col: Color = d["col"]
 			dn_col.a = dn_a
-			draw_string(ThemeDB.fallback_font, dn_sp + Vector2(-16, 0), str(d["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, dn_fs, dn_col)
+			_hb.draw_string(ThemeDB.fallback_font, dn_sp + Vector2(-16, 0), str(d["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, dn_fs, dn_col)
 
 	if not bool(hud["visible"]) and combat.result_state == "" and combat.tune_bool("show_combo_counter", true) and combat.combo_hits >= 2:
 		var c_size: int = 30 + mini(18, combat.combo_hits)
 		var c_col := Color(1.0, 0.86, 0.25).lerp(Color(1.0, 0.25, 0.2), clampf(float(combat.combo_hits) / 20.0, 0.0, 1.0))
 		var c_pos := Vector2(get_viewport_rect().size.x * 0.5 - 70.0, 132.0)
-		draw_string(ThemeDB.fallback_font, c_pos, "%d HIT" % combat.combo_hits, HORIZONTAL_ALIGNMENT_LEFT, -1, c_size, c_col)
+		_hb.draw_string(ThemeDB.fallback_font, c_pos, "%d HIT" % combat.combo_hits, HORIZONTAL_ALIGNMENT_LEFT, -1, c_size, c_col)
 		var grace: float = maxf(0.1, combat.tune("combo_grace", 1.4))
-		draw_rect(Rect2(c_pos + Vector2(0, 8), Vector2(150.0 * clampf(combat.combo_timer / grace, 0.0, 1.0), 3)), c_col)
+		_hb.draw_rect(Rect2(c_pos + Vector2(0, 8), Vector2(150.0 * clampf(combat.combo_timer / grace, 0.0, 1.0), 3)), c_col)
 
 	if combat.hurt_vignette_timer > 0.0 and combat.result_state == "":
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
@@ -3168,9 +3177,9 @@ func _draw() -> void:
 	# V6 Task 2B: non-blocking shortcut feedback. Never pauses, never gates input.
 	var vp_w: float = get_viewport_rect().size.x
 	if player.shortcut_banner_timer > 0.0:
-		draw_string(ThemeDB.fallback_font, Vector2(0.0, 214.0), player.shortcut_banner, HORIZONTAL_ALIGNMENT_CENTER, vp_w, 34, Color(1.0, 0.86, 0.35, clampf(player.shortcut_banner_timer, 0.0, 1.0)))
+		_hb.draw_string(ThemeDB.fallback_font, Vector2(0.0, 214.0), player.shortcut_banner, HORIZONTAL_ALIGNMENT_CENTER, vp_w, 34, Color(1.0, 0.86, 0.35, clampf(player.shortcut_banner_timer, 0.0, 1.0)))
 	if not player.shortcut_status.is_empty():
-		draw_string(ThemeDB.fallback_font, Vector2(0.0, 246.0), player.shortcut_status, HORIZONTAL_ALIGNMENT_CENTER, vp_w, 17, Color(0.94, 0.92, 0.88, 0.9))
+		_hb.draw_string(ThemeDB.fallback_font, Vector2(0.0, 246.0), player.shortcut_status, HORIZONTAL_ALIGNMENT_CENTER, vp_w, 17, Color(0.94, 0.92, 0.88, 0.9))
 
 func _build_tab_world_map() -> void:
 	var vb := _make_scroll_tab("7. World Map & Story")
@@ -3590,13 +3599,13 @@ func _draw_p5_menu() -> void:
 	var ink := Color(0.03, 0.015, 0.035)
 	# Translucent ink sheet: the paused fighter stays dimly visible. The right
 	# side is cut on a diagonal and left a shade lighter.
-	draw_colored_polygon(PackedVector2Array([
+	_hb.draw_colored_polygon(PackedVector2Array([
 		Vector2.ZERO, Vector2(vp.x * 0.70, 0.0), Vector2(vp.x * 0.52, vp.y), Vector2(0.0, vp.y)
 	]), Color(ink, 0.86))
-	draw_colored_polygon(PackedVector2Array([
+	_hb.draw_colored_polygon(PackedVector2Array([
 		Vector2(vp.x * 0.70, 0.0), Vector2(vp.x, 0.0), Vector2(vp.x, vp.y), Vector2(vp.x * 0.52, vp.y)
 	]), Color(ink, 0.80))
-	draw_colored_polygon(PackedVector2Array([
+	_hb.draw_colored_polygon(PackedVector2Array([
 		Vector2(vp.x * 0.70, 0.0), Vector2(vp.x * 0.735, 0.0), Vector2(vp.x * 0.555, vp.y), Vector2(vp.x * 0.52, vp.y)
 	]), Color(crimson, 0.55))
 	var items: Array = fp_mod.get("MENU_ITEMS")
@@ -3606,15 +3615,15 @@ func _draw_p5_menu() -> void:
 	var title_px: int = int(clampf(header_h * 0.42, 15.0, 40.0))
 	var sub_px: int = int(clampf(header_h * 0.22, 10.0, 18.0))
 	var title_y: float = maxf(float(title_px) + 1.0, first.position.y - float(sub_px) - 10.0)
-	draw_string(font, Vector2(first.position.x, title_y), "SASTI // PAUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, title_px, bone)
+	_hb.draw_string(font, Vector2(first.position.x, title_y), "SASTI // PAUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, title_px, bone)
 	if two_cols:
 		var titles: Array = fp_mod.get("BLADE_SECTION_TITLES")
 		for col in range(2):
 			var head: Rect2 = _p5_row_rect(col * 10)
 			var sub_y: float = head.position.y - 5.0
-			draw_string(font, Vector2(head.position.x + skew, sub_y), str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px, crimson.lerp(bone, 0.35))
+			_hb.draw_string(font, Vector2(head.position.x + skew, sub_y), str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px, crimson.lerp(bone, 0.35))
 			var text_w: float = font.get_string_size(str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px).x
-			draw_line(Vector2(head.position.x + skew + text_w + 10.0, sub_y - 4.0), Vector2(head.end.x, sub_y - 4.0), Color(crimson, 0.6), 2.0)
+			_hb.draw_line(Vector2(head.position.x + skew + text_w + 10.0, sub_y - 4.0), Vector2(head.end.x, sub_y - 4.0), Color(crimson, 0.6), 2.0)
 	for i in range(items.size()):
 		var r: Rect2 = _p5_row_rect(i)
 		if r.size == Vector2.ZERO:
@@ -3626,20 +3635,20 @@ func _draw_p5_menu() -> void:
 		if blade_quad.is_empty():
 			continue
 		var style: StyleBoxFlat = fp_mod.call("p5_blade_style", sel, prio)
-		draw_colored_polygon(blade_quad, style.bg_color)
+		_hb.draw_colored_polygon(blade_quad, style.bg_color)
 		if sel:
 			# Bone slash along the leading edge of the active blade.
-			draw_colored_polygon(PackedVector2Array([
+			_hb.draw_colored_polygon(PackedVector2Array([
 				blade_quad[0], blade_quad[0] + Vector2(8.0, 0.0), blade_quad[3] + Vector2(8.0, 0.0), blade_quad[3]
 			]), bone)
-			draw_line(blade_quad[3], blade_quad[2], bone, 2.0)
+			_hb.draw_line(blade_quad[3], blade_quad[2], bone, 2.0)
 		else:
-			draw_line(blade_quad[0], blade_quad[3], Color(crimson, 0.9 if prio else 0.55), 3.0)
+			_hb.draw_line(blade_quad[0], blade_quad[3], Color(crimson, 0.9 if prio else 0.55), 3.0)
 		var f_size: int = int(fp_mod.call("blade_label_font_px", vp, i))
 		var ty: float = r.position.y + r.size.y * 0.5 + float(f_size) * 0.36
 		var blade_label: String = str(fp_mod.call("blade_label_text", vp, i))
 		var label_col: Color = fp_mod.call("p5_blade_text_color", sel, prio)
-		draw_string(font, Vector2(r.position.x + 14.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, label_col if sel else bone)
+		_hb.draw_string(font, Vector2(r.position.x + 14.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, label_col if sel else bone)
 		var vt: String = _p5_value_text(i)
 		if not vt.is_empty():
 			_draw_p5_pill(r, vt, f_size, sel)
@@ -3648,7 +3657,7 @@ func _draw_p5_menu() -> void:
 	var last_r: Rect2 = _p5_row_rect(items.size() - 1)
 	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 14.0:
 		var pnames: Array = fp_mod.get("POSE_NAMES")
-		draw_string(font, Vector2(first.position.x, vp.y - 4.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(bone, 0.75))
+		_hb.draw_string(font, Vector2(first.position.x, vp.y - 4.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(bone, 0.75))
 
 # Right-aligned skewed value badge: ON is crimson, OFF is hollow, modes are bone.
 func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool) -> void:
@@ -3664,18 +3673,18 @@ func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool) -> voi
 	var quad := _ink_quad(at, Vector2(pill_w, pill_h), 5.0)
 	var text_col: Color = ink
 	if selected:
-		draw_colored_polygon(quad, ink)
+		_hb.draw_colored_polygon(quad, ink)
 		text_col = bone
 	elif text == "ON":
-		draw_colored_polygon(quad, Color(0.88, 0.09, 0.13))
+		_hb.draw_colored_polygon(quad, Color(0.88, 0.09, 0.13))
 		text_col = bone
 	elif text == "OFF":
 		quad.append(quad[0])
-		draw_polyline(quad, Color(bone, 0.4), 1.5)
+		_hb.draw_polyline(quad, Color(bone, 0.4), 1.5)
 		text_col = Color(bone, 0.6)
 	else:
-		draw_colored_polygon(quad, Color(bone, 0.92))
-	draw_string(font, Vector2(at.x, at.y + pill_h * 0.5 + float(px) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, px, text_col)
+		_hb.draw_colored_polygon(quad, Color(bone, 0.92))
+	_hb.draw_string(font, Vector2(at.x, at.y + pill_h * 0.5 + float(px) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, px, text_col)
 
 
 func _tune_bool(key: String, default: bool = false) -> bool:
@@ -3871,10 +3880,10 @@ func _draw_view_button() -> void:
 	var radius: float = combat.VIEW_BUTTON_R
 	var bone := Color(0.96, 0.94, 0.88)
 	var locked: bool = player.view_lock() != 0
-	draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.7) if locked else Color(0.04, 0.03, 0.06, 0.58))
-	draw_arc(centre, radius, 0.0, TAU, 32, Color(bone, 0.95), 2.0, true)
-	draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 0.0), "FPP" if player.fpp_view_active else "TPP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, bone)
-	draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0), "LOCK" if locked else "AUTO", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 8, bone)
+	_hb.draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.7) if locked else Color(0.04, 0.03, 0.06, 0.58))
+	_hb.draw_arc(centre, radius, 0.0, TAU, 32, Color(bone, 0.95), 2.0, true)
+	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 0.0), "FPP" if player.fpp_view_active else "TPP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, bone)
+	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0), "LOCK" if locked else "AUTO", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 8, bone)
 
 # Two ink eyelids with curved lash lines.
 func _draw_blink() -> void:
@@ -3894,8 +3903,8 @@ func _draw_blink() -> void:
 		for i in range(24):
 			var a: Vector2 = edge[i]
 			var b: Vector2 = edge[i + 1]
-			draw_rect(Rect2(a.x, 0.0 if side == 0.0 else minf(a.y, b.y), b.x - a.x + 1.0, maxf(a.y, b.y) if side == 0.0 else vp.y - minf(a.y, b.y)), ink)
-		draw_polyline(edge, Color(0.45, 0.06, 0.09), 3.0, true)
+			_hb.draw_rect(Rect2(a.x, 0.0 if side == 0.0 else minf(a.y, b.y), b.x - a.x + 1.0, maxf(a.y, b.y) if side == 0.0 else vp.y - minf(a.y, b.y)), ink)
+		_hb.draw_polyline(edge, Color(0.45, 0.06, 0.09), 3.0, true)
 
 func _draw_jump_orb() -> void:
 	var r: Rect2 = _mobile_jump_rect()
@@ -3903,13 +3912,13 @@ func _draw_jump_orb() -> void:
 	var radius: float = r.size.x * 0.5
 	var bone := Color(0.96, 0.94, 0.88)
 	var pressed: bool = Time.get_ticks_msec() < _jump_flash_until_ms
-	draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.75) if pressed else Color(0.04, 0.03, 0.06, 0.58))
-	draw_arc(centre, radius, 0.0, TAU, 40, Color(bone, 0.95), 2.5, true)
-	draw_arc(centre, radius - 4.0, 0.0, TAU, 40, Color(0.88, 0.11, 0.15, 0.85), 1.5, true)
-	draw_polyline(PackedVector2Array([centre + Vector2(-11.0, -1.0), centre + Vector2(0.0, -13.0), centre + Vector2(11.0, -1.0)]), bone, 3.5, true)
-	draw_string(ThemeDB.fallback_font, Vector2(r.position.x, centre.y + 15.0), "JUMP", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, bone)
+	_hb.draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.75) if pressed else Color(0.04, 0.03, 0.06, 0.58))
+	_hb.draw_arc(centre, radius, 0.0, TAU, 40, Color(bone, 0.95), 2.5, true)
+	_hb.draw_arc(centre, radius - 4.0, 0.0, TAU, 40, Color(0.88, 0.11, 0.15, 0.85), 1.5, true)
+	_hb.draw_polyline(PackedVector2Array([centre + Vector2(-11.0, -1.0), centre + Vector2(0.0, -13.0), centre + Vector2(11.0, -1.0)]), bone, 3.5, true)
+	_hb.draw_string(ThemeDB.fallback_font, Vector2(r.position.x, centre.y + 15.0), "JUMP", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, bone)
 	if _tune_bool("ab_jump_air_step", false):
-		draw_circle(centre + Vector2(radius, -radius) * 0.7, 4.0, bone)
+		_hb.draw_circle(centre + Vector2(radius, -radius) * 0.7, 4.0, bone)
 
 func _mobile_atk_rect() -> Rect2:
 	# The circular Gesture ATK pad (combat.right_dot_pos) is the ONE attack
@@ -3976,9 +3985,9 @@ func _draw_mobile_button(r: Rect2, text: String, col: Color) -> void:
 	if r.size == Vector2.ZERO:
 		return
 	var font := ThemeDB.fallback_font
-	draw_rect(r, Color(0.05, 0.05, 0.08, 0.88))
-	draw_rect(r, col, false, 2.0)
-	draw_string(font, r.position + Vector2(8.0, r.size.y * 0.65), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, 12, col)
+	_hb.draw_rect(r, Color(0.05, 0.05, 0.08, 0.88))
+	_hb.draw_rect(r, col, false, 2.0)
+	_hb.draw_string(font, r.position + Vector2(8.0, r.size.y * 0.65), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, 12, col)
 
 func _draw_mobile_controls() -> void:
 	if not player:
@@ -3999,16 +4008,16 @@ func _draw_mobile_controls() -> void:
 		locked = bool(player.get("is_locked_on"))
 	_draw_mobile_button(lr, "LOCK", (Color(0.9, 0.15, 0.2) if locked else Color(0.55, 0.55, 0.6)))
 	var bar := _mobile_mana_bar_rect()
-	draw_rect(bar, Color(0.05, 0.05, 0.08, 0.9))
+	_hb.draw_rect(bar, Color(0.05, 0.05, 0.08, 0.9))
 	var mana_ratio := 0.0
 	if player.max_mana > 0.0:
 		mana_ratio = clampf(player.mana / player.max_mana, 0.0, 1.0)
-	draw_rect(Rect2(bar.position + Vector2(2.0, 2.0), Vector2((bar.size.x - 4.0) * mana_ratio, bar.size.y - 4.0)), Color(0.9, 0.18, 0.25))
+	_hb.draw_rect(Rect2(bar.position + Vector2(2.0, 2.0), Vector2((bar.size.x - 4.0) * mana_ratio, bar.size.y - 4.0)), Color(0.9, 0.18, 0.25))
 	for thr in [0.2, 0.5, 1.0]:
 		var tx: float = bar.position.x + bar.size.x * thr
-		draw_line(Vector2(tx, bar.position.y), Vector2(tx, bar.end.y), Color(0.96, 0.94, 0.88, 0.7), 1.5)
+		_hb.draw_line(Vector2(tx, bar.position.y), Vector2(tx, bar.end.y), Color(0.96, 0.94, 0.88, 0.7), 1.5)
 	if mana_ratio < 0.2 and _mana_dry_flash > 0.0:
-		draw_string(font, Vector2(bar.position.x, bar.position.y - 6.0), "MANA DRY", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1.0, 0.3, 0.3, _mana_dry_flash))
+		_hb.draw_string(font, Vector2(bar.position.x, bar.position.y - 6.0), "MANA DRY", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1.0, 0.3, 0.3, _mana_dry_flash))
 	if _tune_bool("ab_art_split_buttons", false):
 		_draw_mobile_button(_mobile_cleave_rect(), "CLEAVE", Color(0.85, 0.18, 0.22))
 		_draw_mobile_button(_mobile_awaken_rect(), "AWAKEN", Color(0.95, 0.72, 0.2))
@@ -4026,12 +4035,12 @@ func _draw_gate_prompt() -> void:
 	drawn_hud_layers["gate_prompt"] = true
 	var r := _mobile_gate_prompt_rect()
 	var font := ThemeDB.fallback_font
-	draw_rect(r, Color(0.05, 0.05, 0.08, 0.92))
-	draw_rect(r, Color(1.0, 0.82, 0.24), false, 2.0)
+	_hb.draw_rect(r, Color(0.05, 0.05, 0.08, 0.92))
+	_hb.draw_rect(r, Color(1.0, 0.82, 0.24), false, 2.0)
 	var region := _gate_region
 	if region.is_empty():
 		region = "REGION"
-	draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
+	_hb.draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
 
 func _draw_minimap(_snap: Dictionary) -> void:
 	drawn_hud_layers["minimap"] = true
@@ -4039,12 +4048,12 @@ func _draw_minimap(_snap: Dictionary) -> void:
 	var size_px := 88.0
 	var origin := Vector2(vp.x - size_px - 24.0, vp.y - size_px - 120.0)
 	var center := origin + Vector2(size_px * 0.5, size_px * 0.5)
-	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
-	draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
+	_hb.draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
+	_hb.draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
 	var radius_m: float = player.arena_radius()
 	var scale_px := (size_px * 0.5 - 6.0) / radius_m
-	draw_arc(center, size_px * 0.5 - 4.0, 0.0, TAU, 48, Color(0.96, 0.94, 0.88, 0.5), 1.5)
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -8.0), center + Vector2(6.0, 6.0), center + Vector2(-6.0, 6.0)]), Color(0.96, 0.94, 0.88))
+	_hb.draw_arc(center, size_px * 0.5 - 4.0, 0.0, TAU, 48, Color(0.96, 0.94, 0.88, 0.5), 1.5)
+	_hb.draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -8.0), center + Vector2(6.0, 6.0), center + Vector2(-6.0, 6.0)]), Color(0.96, 0.94, 0.88))
 	var glinting := false
 	if combat and combat.has_method("is_ai_counter_glinting"):
 		glinting = bool(combat.call("is_ai_counter_glinting"))
@@ -4057,7 +4066,7 @@ func _draw_minimap(_snap: Dictionary) -> void:
 				var py := center.y + rel.z * scale_px
 				if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
 					var col := Color(1.0, 0.82, 0.24) if glinting else Color(0.9, 0.15, 0.2)
-					draw_colored_polygon(PackedVector2Array([Vector2(px, py - 5.0), Vector2(px + 5.0, py), Vector2(px, py + 5.0), Vector2(px - 5.0, py)]), col)
+					_hb.draw_colored_polygon(PackedVector2Array([Vector2(px, py - 5.0), Vector2(px + 5.0, py), Vector2(px, py + 5.0), Vector2(px - 5.0, py)]), col)
 	if player and player.dash_vfx:
 		for pillar in player.dash_vfx.destructible_pillars:
 			if not bool(pillar.get("intact", true)):
@@ -4067,7 +4076,7 @@ func _draw_minimap(_snap: Dictionary) -> void:
 			var px := center.x + rel.x * scale_px
 			var py := center.y + rel.z * scale_px
 			if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
-				draw_circle(Vector2(px, py), 2.0, Color(0.6, 0.6, 0.6, 0.8))
+				_hb.draw_circle(Vector2(px, py), 2.0, Color(0.6, 0.6, 0.6, 0.8))
 		for gate in player.dash_vfx.shortcut_gates:
 			if gate is Dictionary:
 				var gpos: Vector3 = (gate as Dictionary).get("pos", Vector3.ZERO)
@@ -4075,7 +4084,7 @@ func _draw_minimap(_snap: Dictionary) -> void:
 				var px := center.x + rel.x * scale_px
 				var py := center.y + rel.z * scale_px
 				if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
-					draw_circle(Vector2(px, py), 2.5, Color(1.0, 0.82, 0.24))
+					_hb.draw_circle(Vector2(px, py), 2.5, Color(1.0, 0.82, 0.24))
 
 func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 	if not player:
