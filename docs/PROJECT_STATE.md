@@ -1,7 +1,7 @@
-As of 2026-12-16 · block X2 item 2 + backlog/docs · base 5ffcad2
+As of 2026-12-16 · block M (LAN PvP regression) · base f934b01
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `e7cb441` (X2 item 2; docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**HEAD:** Block M commit (see git log; the docs commit after it carries the APK link) on `Pinkypoopoo-patch-1`, pushed.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-2db33c9
 
 ## Built
@@ -12,13 +12,13 @@ As of 2026-12-16 · block X2 item 2 + backlog/docs · base 5ffcad2
 - Camera shots, speed tunnel, dash copies (G-b); wall slams, ink blood (G-c).
 - Elemental WEAVE magic (D): fire / stone / water / air, 4 elements x 3 intensities, gate [17].
 - VRM anime fighters (V, V2, V3): converter, textured atlas (VRAM compressed), finger-bone fists, silhouette-only ink, Tab 8 toggle `fighter_model` (default 0 = procedural).
-- PvP / lobby / netcode: `flame_p5_pvp.gd` (`FlameP5PvPModule`, 1123 lines): raw `PacketPeerUDP` on port 7778 (not ENet), Custom Room code + password, LAN broadcast beacon to 255.255.255.255, `PvpMatchState` inner class (rounds/rematch), 30 Hz sync, 2 players only; regression under investigation (Block M).
+- PvP / lobby / netcode: `flame_p5_pvp.gd` (`FlameP5PvPModule`): raw `PacketPeerUDP` on port 7778 (not ENet), Custom Room code + password, LAN broadcast beacon, `join_by_ip()`, `PvpMatchState` (round counter, rematch handshake fixed in Block M), 30 Hz sync, host shows its IP, lobby pauses a solo fight only, readable join errors; 2 players only. Gate [21] = host + client over loopback; APK carries INTERNET/ACCESS_NETWORK_STATE/ACCESS_WIFI_STATE/CHANGE_WIFI_MULTICAST_STATE.
 - Split-screen / shared-screen: NOT in the repo (no SubViewport, no split code; searched 2026-12-16).
 - Camera: proximity FPP with 3.5/6.5 m hysteresis, 2 s hold, action calm, lock dwell (X2 item 1); hero skirt/cloak/torso culled in FPP, lens share <= 20% (X2 item 2).
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 
 ## In progress
-- Block X2: items 1-2 (proximity FPP thrash, FPP lens coverage) done on PC; items 3-9 paused. Next: Block M (LAN PvP regression), then N1 (local multiplayer), then X2 3-9. P2 waits on the phone numbers.
+- Block M built and verified on PC; the two-phone run is PENDING PHONE. Next: N1 plan (extend the existing PvP, plan first), then X2 items 3-9. P2 waits on the phone numbers.
 
 ## Next 5 (see `docs/BACKLOG.md`)
 1. X2 FPP & UI fixes  2. Gemini QA items  (P2 waits on the phone)  3. Gemini QA items  4. G-d road-tunnel arena  5. Phone numbers (user), then VRM default

@@ -111,3 +111,26 @@ phones), plus one line on how the view switch, the grades and the element casts 
 - [ ] Tab 8 "LOW tier: render scale 0.55": benchmark with it on and off, compare sharpness vs fps.
 - [ ] iQOO Gothic: any frame > 50 ms now? If one shows, the spike line now carries script/engine/GPU ms, memory and "OS: app paused/focus out" to tell a game stall from an OS pause.
 - [ ] Optional experiment: install `build/ssz-compat.apk` (SSZ Compat, GLES3 renderer) next to the main app, run the same Redmi LOW benchmark, send both cards.
+
+## Block M: LAN PvP, two phones (iQOO hosts, Redmi joins) - PENDING PHONE
+
+Install the new APK on BOTH phones (older APKs had no network permission and cannot do this at all).
+When Android asks to allow network / nearby devices, allow it.
+
+1. Put both phones on the SAME network: the same Wi-Fi (same band, 2.4 and 5 GHz of one router usually work, but a guest network or
+   "AP / client isolation" does not), or turn on the iQOO's mobile hotspot and join it from the Redmi (this is the fallback; it always works).
+2. iQOO (host): menu -> `ROOM / PVP` row (the PvP lobby opens and the fight pauses). Type a room code (default is `SZ` + the last number of its
+   IP address) and, if you like, tick the password lock. Tap host. The status line now shows `HOSTING ROOM 'X' [OPEN] at 192.168.x.y:7778`.
+   That address is the host IP. If it shows "no Wi-Fi or hotspot address", Wi-Fi/hotspot is off.
+3. Redmi (join): same menu row, type the same code (and password), tap `[ JOIN ]`. The code `SZ148` also works without the host being "seen":
+   it points at `<your subnet>.148`. Within a second the status line says `CONNECTED TO ROOM 'X'! LIVE PVP ACTIVE` and the lobby closes itself.
+4. Check: both fighters see each other move; a punch that lands takes HP off the other phone (HP bars agree); at 0 HP both show the round end;
+   `[ REQUEST REMATCH ]` on both phones starts a fresh round (either phone may tap first). While linked, opening the lobby does NOT pause the fight.
+5. Error texts you may see (and what to do):
+   - `ACCESS DENIED - WRONG PASSWORD!` -> retype the password.
+   - `No answer from room 'X' (...)` -> the phones are not on one network, client isolation is on, the code is wrong, or the host closed its lobby.
+     Fix: same Wi-Fi band / same network, router "AP isolation" OFF, or use the iQOO's hotspot.
+   - `Room 'X' was seen but did not answer` -> the host lobby closed, host again.
+   - `Network socket failed (error N)...` -> the app has no network permission or another app holds port 7778: reinstall the new APK, allow network, restart.
+   - `No network address on this phone` -> Wi-Fi is off.
+6. Report back: did the link come up (yes/no, which network type), HP parity after 3 hits, KO + rematch worked, any error text shown.

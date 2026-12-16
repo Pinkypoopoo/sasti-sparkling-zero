@@ -35,6 +35,14 @@ rm -f "$APK"
 "$GODOT_BIN" --headless --path . --export-debug "$PRESET" "$APK" >"$LOG" 2>&1
 [ -s "$APK" ] || fail "no APK was written"
 echo "  ok   $APK ($(du -h "$APK" | cut -f1))"
+AAPT="$(ls "$HOME"/Android/Sdk/build-tools/*/aapt 2>/dev/null | tail -1)"
+if [ -n "$AAPT" ]; then
+	PERMS="$("$AAPT" dump permissions "$APK" 2>/dev/null)"
+	for P in INTERNET ACCESS_WIFI_STATE CHANGE_WIFI_MULTICAST_STATE ACCESS_NETWORK_STATE; do
+		echo "$PERMS" | grep -q "android.permission.$P" || fail "the APK lacks android.permission.$P (LAN PvP cannot work)"
+	done
+	echo "  ok   APK network permissions: INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE"
+fi
 echo "Install: adb install -r $APK   (or copy it to the phone and tap it)"
 
 # Every rebuilt APK also goes to a GitHub pre-release (newest 3 kept); a failure here never fails the build.

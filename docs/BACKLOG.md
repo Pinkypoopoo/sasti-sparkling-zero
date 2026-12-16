@@ -13,7 +13,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    with the A/B tool, cut them, try render scale 0.55 as a LOW option; (5) request highest refresh rate, report if the Redmi
    switches; (6) toggleable Compatibility (GLES3) renderer experiment, not default.
    Targets: Redmi LOW avg >= 55 @60Hz, 1% low >= 40, worst < 70 ms; iQOO worst frame < 50 ms everywhere.
-2. **Block M "Local multiplayer regression"** (TODO, inserted by the user right after P2, before X2). Local multiplayer used to work and now does not.
+2. **Block M "Local multiplayer regression"** (DONE on PC; two-phone run PENDING PHONE, see the Block M rows in the phone checklist; inserted by the user right after P2, before X2). Local multiplayer used to work and now does not.
    Fix (A) LAN PvP between two phones on one Wi-Fi (Custom Room PvP lobby, room code/password, ENet port 7778, `PvpMatchState` rounds/rematch)
    and (B) any same-device mode that existed (split/shared screen) if present in the repo.
    1. Find the last commit where each mode worked (git log on the PvP/lobby/net files + `git bisect` with a headless 2-instance localhost test); report breaking commit(s) + root cause.

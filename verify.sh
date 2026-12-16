@@ -425,6 +425,18 @@ grep -q "STALL_TEST_PASS" "$TMP_DIR/stall.log" \
     || fail "stall test did not reach STALL_TEST_PASS (exit $STALL_RC): $(grep -m2 'FAIL' "$TMP_DIR/stall.log" | tr '\n' ' ')"
 ok "rival counters, deflects, flame awakening, swipes: worst frame < 50 ms in all three regions"
 
+# --- GUARDRAIL 21: LAN PvP over loopback (Block M) --------------------------------
+echo "[21] LAN PvP"
+for PERM in internet access_network_state access_wifi_state change_wifi_multicast_state; do
+    grep -q "^permissions/$PERM=true" export_presets.cfg \
+        || fail "the Android preset lacks permissions/$PERM=true (the APK cannot open a network socket without it)"
+done
+bash tools/pvp_net_test.sh "$TMP_DIR/pvp" > "$TMP_DIR/pvp.out" 2>&1
+PVP_RC=$?
+grep -q "PVP_NET_ALL_PASS" "$TMP_DIR/pvp.out" \
+    || { grep -E 'FAIL|PVP_NET' "$TMP_DIR/pvp.out" | head -8; fail "the two-process PvP test did not pass (exit $PVP_RC)"; }
+ok "network permissions in the preset; host + client over loopback: link, wrong password, sync, hit/damage parity, KO, rematch (either side first), lobby pause, 0 errors"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -455,5 +467,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, bakes, warnings."
 exit 0

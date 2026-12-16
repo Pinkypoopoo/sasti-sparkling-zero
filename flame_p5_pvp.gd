@@ -352,6 +352,7 @@ var beacon_timer: float = 0.0
 var last_sent_swing: bool = false
 # State sync is throttled: it used to send a formatted UDP string every rendered
 # frame (up to 165/s). 30 Hz is smooth for a background rival and 5x cheaper.
+const P2P_PORT: int = 7778
 const P2P_SEND_HZ: float = 30.0
 const P2P_MAX_PACKETS_PER_FRAME: int = 64
 const P2P_MAX_DISCOVERED_ROOMS: int = 16
@@ -359,6 +360,17 @@ const P2P_MAX_ROOM_CODE: int = 16
 const P2P_MAX_PACKET_CHARS: int = 512
 const P2P_MAX_SYNC_COORD: float = 5000.0
 var p2p_send_accum: float = 0.0
+# The port this device listens on (7778 on phones; the loopback test gives each instance its own)
+# and the port the peer answered from (learned from its packets, so replies reach the right socket).
+var p2p_port: int = P2P_PORT
+var peer_port: int = P2P_PORT
+var allow_loopback: bool = false
+var socket_error: int = OK
+var pvp_net_error: String = ""
+var sync_packets_in: int = 0
+var sync_packets_out: int = 0
+var attack_pulses_in: int = 0
+var pvp_hits_taken: int = 0
 
 # --- V7 Task 2: pure, decoupled match state ---------------------------------
 # Telemetry and round bookkeeping live here and never touch a fighting
@@ -374,6 +386,10 @@ class PvpMatchState extends RefCounted:
 	var remote_name: String = "CHALLENGER"
 	var local_rematch_ready: bool = false
 	var remote_rematch_ready: bool = false
+	# Counts started rounds. Packets carry it so a late packet from the previous round (its KO, its
+	# zero HP) can never decide the new one, and a rematch flag survives the peer starting first.
+	var round_no: int = 0
+	var peer_round_seen: int = 0
 
 	func reset_round() -> void:
 		round_state = "ACTIVE" if active else "IDLE"
@@ -393,6 +409,8 @@ class PvpMatchState extends RefCounted:
 		remote_name = "CHALLENGER"
 		local_rematch_ready = false
 		remote_rematch_ready = false
+		round_no = 0
+		peer_round_seen = 0
 
 	# Idempotent by construction: only an ACTIVE round can be decided, so a
 	# repeated or replayed KO packet can never double-count the same round.
@@ -435,11 +453,27 @@ func setup_module(p: Node3D, c: Node, s: Control) -> void:
 	studio_ref = s
 	_detect_local_ip()
 	if DisplayServer.get_name() != "headless":
-		udp_beacon = PacketPeerUDP.new()
-		udp_beacon.set_broadcast_enabled(true)
-		udp_beacon.bind(7778)
+		open_socket()
 	_build_flame_and_explosion_nodes()
 	_build_custom_room_pvp_modal()
+
+# Opens the one UDP socket. A failure is kept as text for the lobby: on a phone it is
+# nearly always the missing INTERNET permission, a port another app holds, or no network.
+func open_socket(port: int = P2P_PORT) -> int:
+	p2p_port = port
+	peer_port = P2P_PORT
+	if udp_beacon != null:
+		udp_beacon.close()
+	udp_beacon = PacketPeerUDP.new()
+	udp_beacon.set_broadcast_enabled(true)
+	socket_error = udp_beacon.bind(p2p_port)
+	if socket_error != OK:
+		udp_beacon = null
+		pvp_net_error = "Network socket failed (error %d). Check the app's Network permission, that no other app uses port %d, and that Wi-Fi or hotspot is on." % [socket_error, p2p_port]
+		p2p_status = pvp_net_error
+	else:
+		pvp_net_error = ""
+	return socket_error
 
 func _detect_local_ip() -> void:
 	# Prefer standard Wi-Fi / Hotspot / USB-tether subnets (192.168.x.x or 172.20.10.x) over cellular
@@ -697,12 +731,35 @@ func _build_custom_room_pvp_modal() -> void:
 	)
 	act_row.add_child(b_join)
 
+	pvp_modal.visibility_changed.connect(_on_lobby_visibility)
 	var h_bot: HBoxContainer = HBoxContainer.new()
 	vb.add_child(h_bot)
 	var b_disc: Button = Button.new(); b_disc.text = "[ Disconnect ]"; b_disc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_disc.pressed.connect(disconnect_p2p); h_bot.add_child(b_disc)
 	var b_close: Button = Button.new(); b_close.text = "[ Close ]"; b_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_close.pressed.connect(func(): pvp_modal.visible = false); h_bot.add_child(b_close)
+
+# The lobby pauses a solo fight while it is open and gives the fight back when it closes.
+# Linked to a live challenger it never pauses: the other player is still fighting.
+var lobby_paused_tree: bool = false
+
+func _on_lobby_visibility() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null or pvp_modal == null:
+		return
+	if pvp_modal.visible:
+		if not is_p2p_connected and not tree.paused:
+			lobby_paused_tree = true
+			if studio_ref != null and studio_ref.has_method("_set_paused"):
+				studio_ref.call("_set_paused", true)
+			else:
+				tree.paused = true
+	elif lobby_paused_tree:
+		lobby_paused_tree = false
+		if studio_ref != null and studio_ref.has_method("_set_paused"):
+			studio_ref.call("_set_paused", false)
+		else:
+			tree.paused = false
 
 func host_custom_room(r_code: String, r_pass: String) -> void:
 	disconnect_p2p()
@@ -714,7 +771,14 @@ func host_custom_room(r_code: String, r_pass: String) -> void:
 	is_joining = false
 	is_p2p_connected = false
 	var lock_tag: String = " [LOCKED]" if not active_room_pass.is_empty() else " [OPEN]"
-	p2p_status = "HOSTING ROOM '%s'%s — Waiting for Challenger..." % [active_room_code, lock_tag]
+	if udp_beacon == null:
+		is_p2p_host = false
+		p2p_status = pvp_net_error if not pvp_net_error.is_empty() else "Network is not ready. Restart the game and allow network access."
+		return
+	if local_ip == "127.0.0.1":
+		p2p_status = "HOSTING ROOM '%s'%s, but no Wi-Fi or hotspot address was found. Turn Wi-Fi (or your hotspot) on, then host again." % [active_room_code, lock_tag]
+		return
+	p2p_status = "HOSTING ROOM '%s'%s at %s:%d. Waiting for Challenger... (they can join with the code, or the address)" % [active_room_code, lock_tag, local_ip, p2p_port]
 
 func join_custom_room(r_code: String, r_pass: String) -> void:
 	var clean_code: String = r_code.strip_edges().to_upper()
@@ -726,6 +790,9 @@ func join_custom_room(r_code: String, r_pass: String) -> void:
 		p2p_status = "Please enter a Room Code first!"
 		return
 
+	if udp_beacon == null:
+		p2p_status = pvp_net_error if not pvp_net_error.is_empty() else "Network is not ready. Restart the game and allow network access."
+		return
 	var target_ip: String = ""
 	if discovered_rooms.has(clean_code):
 		var info: Dictionary = discovered_rooms[clean_code]
@@ -760,15 +827,48 @@ func join_custom_room(r_code: String, r_pass: String) -> void:
 	p2p_status = "CONNECTING TO ROOM '%s'..." % clean_code
 	_send_join_packet()
 
+# Join a host by its IP (the room code still names the room). This is the hotspot / router-with-
+# client-isolation-off path: no broadcast needed, just the host's address from its lobby.
+func join_by_ip(ip: String, port: int, r_code: String, r_pass: String) -> void:
+	if udp_beacon == null:
+		p2p_status = pvp_net_error if not pvp_net_error.is_empty() else "Network is not ready. Restart the game and allow network access."
+		return
+	var clean_ip: String = ip.strip_edges()
+	if not clean_ip.is_valid_ip_address():
+		p2p_status = "'%s' is not a valid IP address (example 192.168.43.1)." % clean_ip
+		return
+	is_p2p_host = false
+	is_p2p_connected = false
+	is_joining = true
+	join_retry_timer = 0.0
+	join_timeout_timer = 5.0
+	pending_join_code = r_code.strip_edges().to_upper()
+	pending_join_pass = r_pass
+	peer_ip = clean_ip
+	peer_port = port
+	active_room_code = pending_join_code
+	p2p_status = "CONNECTING TO %s ROOM '%s'..." % [clean_ip, pending_join_code]
+	_send_join_packet()
+
 func _send_join_packet() -> void:
 	if not udp_beacon: return
 	var pkt: PackedByteArray = ("P2PJOIN:%s:%s" % [pending_join_code, pending_join_pass]).to_utf8_buffer()
-	if not peer_ip.is_empty() and peer_ip != "127.0.0.1":
-		udp_beacon.set_dest_address(peer_ip, 7778)
+	if not peer_ip.is_empty() and (peer_ip != "127.0.0.1" or allow_loopback):
+		udp_beacon.set_dest_address(peer_ip, peer_port)
 		udp_beacon.put_packet(pkt)
 	# Also send via broadcast so it reaches the Host even across multi-interface subnets
-	udp_beacon.set_dest_address("255.255.255.255", 7778)
+	udp_beacon.set_dest_address("255.255.255.255", P2P_PORT)
 	udp_beacon.put_packet(pkt)
+
+# Why a join got no answer, in words a player can act on.
+func _join_timeout_text() -> String:
+	var seen: bool = discovered_rooms.has(pending_join_code)
+	var where: String = peer_ip if not peer_ip.is_empty() else "this network"
+	if local_ip == "127.0.0.1":
+		return "No network address on this phone. Turn Wi-Fi on (or join the host's hotspot), then tap [ JOIN ]."
+	if seen:
+		return "Room '%s' was seen but did not answer. Check the host still has its lobby open, then tap [ JOIN ] again." % pending_join_code
+	return "No answer from room '%s' (%s). Both phones need the same Wi-Fi (or the host's hotspot), the router's client isolation OFF, and the same code. Tap [ JOIN ] to retry." % [pending_join_code, where]
 
 func disconnect_p2p() -> void:
 	is_p2p_host = false
@@ -787,6 +887,12 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	match_state.room_code = active_room_code
 	match_state.reset_round()
 	p2p_status = "CONNECTED TO ROOM '%s'! LIVE PVP ACTIVE (30Hz SYNC)" % active_room_code
+	if lobby_paused_tree:
+		lobby_paused_tree = false
+		if studio_ref != null and studio_ref.has_method("_set_paused"):
+			studio_ref.call("_set_paused", false)
+		else:
+			get_tree().paused = false
 	if player_ref:
 		if not bool(player_ref.get("is_locked_on")):
 			player_ref.call("toggle_lock_on")
@@ -831,6 +937,7 @@ func _start_next_round() -> bool:
 	if not match_state.active:
 		return false
 	match_state.reset_round()
+	match_state.round_no += 1
 	if combat_ref and combat_ref.has_method("reset_duel"):
 		combat_ref.call("reset_duel")
 	if player_ref:
@@ -869,7 +976,7 @@ func _safe_float(txt: String) -> float:
 
 # One packet, fully guarded. Malformed, truncated, wrong-room and wrong-password
 # datagrams can only fail to do something - they can never throw mid-match.
-func _handle_udp_packet(m: String, sender_ip: String) -> void:
+func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_PORT) -> void:
 	if not udp_beacon:
 		return
 	if m.is_empty() or m.length() > P2P_MAX_PACKET_CHARS:
@@ -911,12 +1018,13 @@ func _handle_udp_packet(m: String, sender_ip: String) -> void:
 			return
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
-				udp_beacon.set_dest_address(sender_ip, 7778)
+				peer_port = sender_port
+				udp_beacon.set_dest_address(sender_ip, sender_port)
 				udp_beacon.put_packet(("P2PACCEPT:" + active_room_code).to_utf8_buffer())
 				if not is_p2p_connected:
 					_on_link_established(sender_ip, active_room_code)
 			"DENY":
-				udp_beacon.set_dest_address(sender_ip, 7778)
+				udp_beacon.set_dest_address(sender_ip, sender_port)
 				udp_beacon.put_packet(("P2PDENY:" + active_room_code + ":ACCESS DENIED — WRONG PASSWORD!").to_utf8_buffer())
 
 	elif m.begins_with("P2PACCEPT:") and (is_joining or not is_p2p_connected) and not is_p2p_host:
@@ -925,6 +1033,7 @@ func _handle_udp_packet(m: String, sender_ip: String) -> void:
 			return
 		var acc_code: String = sp_a[1]
 		if acc_code.to_upper() == pending_join_code.to_upper():
+			peer_port = sender_port
 			_on_link_established(sender_ip, acc_code)
 
 	elif m.begins_with("P2PDENY:") and is_joining and not is_p2p_host:
@@ -934,11 +1043,13 @@ func _handle_udp_packet(m: String, sender_ip: String) -> void:
 		is_joining = false
 		is_p2p_connected = false
 		p2p_status = sp_d[2].left(96)
+		pvp_net_error = p2p_status
 
 	elif m.begins_with("P2PSYNC:") and is_p2p_connected and sender_ip == peer_ip:
 		var sp_s: PackedStringArray = m.split(":")
 		if sp_s.size() < 7 or not combat_ref:
 			return
+		sync_packets_in += 1
 		# Clamped: a hostile or garbled packet must not teleport the rival to infinity.
 		var rx: float = clampf(_safe_float(sp_s[1]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
 		var ry: float = clampf(_safe_float(sp_s[2]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
@@ -957,6 +1068,15 @@ func _handle_udp_packet(m: String, sender_ip: String) -> void:
 			r_ko = _safe_float(sp_s[8]) >= 0.5
 		if sp_s.size() > 9:
 			r_rematch = _safe_float(sp_s[9]) >= 0.5
+		var r_round: int = match_state.round_no
+		if sp_s.size() > 10:
+			r_round = clampi(int(_safe_float(sp_s[10])), 0, 1000000)
+		var behind: bool = r_round < match_state.round_no
+		var ahead: bool = r_round > match_state.round_no
+		match_state.peer_round_seen = r_round
+		if ahead:
+			# The peer already started the next round, so it had asked for it.
+			r_rematch = true
 		var ts: Dictionary = combat_ref.get("target_stats")
 		if ts.is_empty():
 			return
@@ -970,22 +1090,25 @@ func _handle_udp_packet(m: String, sender_ip: String) -> void:
 		ts[td]["hp"] = r_ratio * td_max_hp if sp_s.size() > 7 else clampf(rhp, 0.0, td_max_hp)
 		ts[td]["boss_name"] = "PVP CHALLENGER [%s]" % active_room_code
 		match_state.remote_name = str(ts[td]["boss_name"])
-		if sp_s.size() > 7:
+		if sp_s.size() > 7 and not behind and not ahead:
 			match_state.remote_hp_ratio = r_ratio
 			if r_ratio <= 0.0:
 				match_state.record_ko(true)
 			elif r_ko:
 				match_state.record_ko(false)
+		if sp_s.size() > 7 and not behind:
 			if r_rematch != match_state.remote_rematch_ready:
 				match_state.remote_rematch_ready = r_rematch
 				if r_rematch:
 					_try_start_next_round()
 		if ratk != 1 or not player_ref:
 			return
+		attack_pulses_in += 1
 		if player_ref.get("dash_vfx"):
 			var fwd: Vector3 = -td.global_transform.basis.z
 			player_ref.get("dash_vfx").call("spawn_slash_arc", td.global_position + Vector3(0, 1.1, 0), fwd, 25.0, Color(1.0, 0.25, 0.15))
 		if player_ref.global_position.distance_to(td.global_position) <= 5.2 and int(player_ref.get("state")) != 6:
+			pvp_hits_taken += 1
 			var lethal: bool = bool(player_ref.call("take_damage", 65.0))
 			var knock: Vector3 = (player_ref.global_position - td.global_position).normalized() * 12.0 + Vector3(0, 3.0, 0)
 			if lethal:
@@ -1019,7 +1142,7 @@ func _process(delta: float) -> void:
 			beacon_timer = 0.0
 			var lock_flag: String = "1" if not active_room_pass.is_empty() else "0"
 			var payload: String = "P2PROOM:%s:%s:%s" % [active_room_code, lock_flag, local_ip]
-			udp_beacon.set_dest_address("255.255.255.255", 7778)
+			udp_beacon.set_dest_address("255.255.255.255", P2P_PORT)
 			udp_beacon.put_packet(payload.to_utf8_buffer())
 
 		# 2. Client retries join handshake every 0.25s while connecting
@@ -1031,7 +1154,7 @@ func _process(delta: float) -> void:
 				_send_join_packet()
 			if join_timeout_timer <= 0.0:
 				is_joining = false
-				p2p_status = "Connection timed out for Room '%s'. Tap [ JOIN ] to retry." % pending_join_code
+				p2p_status = _join_timeout_text()
 
 		# 3. Poll incoming UDP packets on Port 7778. Bounded per frame: a flood or a
 		# burst of retransmits must never stall the frame; leftovers drain next tick.
@@ -1040,7 +1163,7 @@ func _process(delta: float) -> void:
 			budget -= 1
 			var raw_pkt: PackedByteArray = udp_beacon.get_packet()
 			var sender_ip: String = udp_beacon.get_packet_ip()
-			_handle_udp_packet(raw_pkt.get_string_from_utf8(), sender_ip)
+			_handle_udp_packet(raw_pkt.get_string_from_utf8(), sender_ip, udp_beacon.get_packet_port())
 
 		# 4. Send throttled 30Hz Direct UDP State + Attack Sync to Connected Challenger
 		p2p_send_accum += delta
@@ -1056,10 +1179,12 @@ func _process(delta: float) -> void:
 			var l_ratio: float = clampf(float(player_ref.get("hp")) / maxf(1.0, float(player_ref.get("max_hp"))), 0.0, 1.0)
 			match_state.local_hp_ratio = l_ratio
 			var ko_sig: int = 1 if match_state.round_state in ["KO", "REMATCH_READY"] else 0
-			var rm_sig: int = 1 if match_state.local_rematch_ready else 0
-			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig]
-			udp_beacon.set_dest_address(peer_ip, 7778)
+			# Keep the rematch flag up until the peer has caught up with the round we started.
+			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
+			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no]
+			udp_beacon.set_dest_address(peer_ip, peer_port)
 			udp_beacon.put_packet(sync_str.to_utf8_buffer())
+			sync_packets_out += 1
 
 	# --- V7 Task 2: one-shot round KO ---------------------------------------
 	# Both fighters' HP are authoritative and record_ko() only fires from
