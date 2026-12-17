@@ -1,0 +1,164 @@
+{
+	"build": {
+		"hash": "315ca0c",
+		"subject": "Block D reference look: world-fixed hard key per arena, flat near-black blue shadows, saturation 0.35 with accent exemption, dark stone arena with two window light shafts, thinner brown-black lines, painted cloth folds, key-art tool; colossus boss plan; sliders ref_*; cost log + handoff"
+	},
+	"result": {
+		"date": "2026-12-17T20:46:14",
+		"device": "I2220",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 102.343286694756,
+				"bake": "file",
+				"cpu_ms": 2.17496974133724,
+				"draws_3d": 41,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 14,
+				"est_outline": 13,
+				"est_transparent": 30,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 2049,
+				"gpu_ms": 6.32232601995175,
+				"late_pct": 14.6412884333821,
+				"load_ms": 3106.621,
+				"load_parts": {
+					"landmarks+lut": 5.5,
+					"props": 9.2,
+					"sky+look": 2.1,
+					"walls+rival": 8.4
+				},
+				"low1_fps": 38.8720441156588,
+				"min_fps": 23.0510350076866,
+				"objects_3d": 41,
+				"objects_canvas": 143,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 4.42459885571507,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/VeilRig 12",
+					"Player/DashVFX/QuadMesh 10",
+					"Player/VisualRoot/TiltPivot 8",
+					"Player/DashVFX/PrismMesh 8",
+					"Player/DashVFX/TorusMesh 4",
+					"LightShafts/QuadMesh 4",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Node/ArenaBatch 2",
+					"LightShafts/ArrayMesh 2",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 43.3819999694824
+			},
+			{
+				"avg_fps": 100.834824247209,
+				"bake": "file",
+				"cpu_ms": 2.16883242439266,
+				"draws_3d": 15,
+				"draws_canvas": 37,
+				"draws_shadow": 0,
+				"est_opaque": 9,
+				"est_outline": 8,
+				"est_transparent": 8,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 2017,
+				"gpu_ms": 6.28766682872574,
+				"late_pct": 15.4685176003966,
+				"load_ms": 218.599,
+				"load_parts": {
+					"landmarks+lut": 4.6,
+					"props": 7.7,
+					"sky+look": 1.0,
+					"walls+rival": 62.7
+				},
+				"low1_fps": 41.0826247572288,
+				"min_fps": 26.4340457731382,
+				"objects_3d": 15,
+				"objects_canvas": 164,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 4.40732244445835,
+				"top_sources": [
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/TorusMesh 4",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/PrismMesh 3",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Node/ArenaBatch 2",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 37.8300018310547
+			},
+			{
+				"avg_fps": 97.1789364653358,
+				"bake": "file",
+				"cpu_ms": 2.20239043209877,
+				"draws_3d": 21,
+				"draws_canvas": 28,
+				"draws_shadow": 0,
+				"est_opaque": 14,
+				"est_outline": 12,
+				"est_transparent": 8,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 1944,
+				"gpu_ms": 6.54439043998718,
+				"late_pct": 15.7407407407407,
+				"load_ms": 77.713,
+				"load_parts": {
+					"landmarks+lut": 4.5,
+					"props": 3.3,
+					"sky+look": 1.4,
+					"walls+rival": 6.9
+				},
+				"low1_fps": 41.8971008344654,
+				"min_fps": 38.3803488116387,
+				"objects_3d": 21,
+				"objects_canvas": 154,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 4.52861343499159,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/VeilRig 12",
+					"Player/VisualRoot/TiltPivot 8",
+					"Player/DashVFX/PrismMesh 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/Node3D 2",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Node/ArenaBatch 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/InkBlotchPool 1"
+				],
+				"worst_ms": 26.0550003051758
+			}
+		],
+		"render_scale": 1.0,
+		"seconds_per_region": 20.0,
+		"spikes": [
+			{
+				"doing": "spell / Spell_Slot_2 [LEFT,RIGHT,UP] / 8 vfx / 0 compiles",
+				"ms": 43.382,
+				"region": "INK_CATHEDRAL",
+				"t": 9.057649
+			},
+			{
+				"doing": "spell (closing) / Spell_Slot_6 [DOWN,LEFT,UP] / 9 vfx / 0 compiles",
+				"ms": 37.83,
+				"region": "BLAME_MEGASTRUC",
+				"t": 13.672525
+			},
+			{
+				"doing": "dash / Z-CHASE VANISH PURSUIT!! / 13 vfx / 0 compiles",
+				"ms": 29.798,
+				"region": "BLAME_MEGASTRUC",
+				"t": 11.568846
+			}
+		],
+		"tier": "ULTRA"
+	}
+}
