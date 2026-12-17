@@ -504,6 +504,18 @@ func _cel_fx(core: Color, edge: Color, hollow: float) -> ShaderMaterial:
 func fx_meshes() -> Array[MeshInstance3D]:
 	return [dome_outer, dome_inner, flame_aura_mesh]
 
+# The awakening shells wrap the player and the first-person camera sits inside them: seen from
+# in there, the additive flame and the pale dome fill the screen with flat yellow (Q1 item 1).
+# Render layer 3 is the one first person culls (head 2, torso/cloak 3); third person still draws it.
+const FPP_CULLED_LAYER: int = 1 << 2
+
+func _hide_from_first_person(meshes: Array) -> void:
+	for m in meshes:
+		var mi := m as MeshInstance3D
+		if mi != null:
+			mi.layers = FPP_CULLED_LAYER
+			mi.add_to_group("fx_mesh")
+
 func _build_flame_and_explosion_nodes() -> void:
 	if not player_ref: return
 	var vis: Node3D = player_ref.get("visual_root") as Node3D
@@ -566,6 +578,8 @@ void fragment() {
 	var ring_mesh: TorusMesh = TorusMesh.new(); ring_mesh.inner_radius = 1.28; ring_mesh.outer_radius = 1.35
 	shock_ring.mesh = ring_mesh; shock_ring.top_level = true; shock_ring.visible = false; shock_ring.material_override = mat_inner
 	player_ref.add_child(shock_ring)
+	dome_outer.name = "FlameDomeOuter"; dome_inner.name = "FlameDomeInner"; shock_ring.name = "FlameShockRing"; flame_aura_mesh.name = "FlameAura"
+	_hide_from_first_person([dome_outer, dome_inner, shock_ring, flame_aura_mesh] + flame_embers)
 
 func toggle_flame_awakening() -> void:
 	is_flame_awakened = not is_flame_awakened

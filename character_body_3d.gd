@@ -1282,6 +1282,36 @@ func _flag_torso_vertices(root: Node) -> void:
 		mi.mesh = out
 		print("TORSO_FLAGGED %d of %d vertices on %s" % [flagged, uv2.size(), mi.name])
 
+# Debug builds only: any mesh in group "fx_mesh" that is drawn by this camera and has the camera
+# inside its bounds (grown by the near plane) is a full-screen flash waiting to happen.
+var _fx_assert_left: float = 0.0
+var _fx_assert_seen: Dictionary = {}
+
+func vfx_near_plane_offenders() -> Array[String]:
+	var out: Array[String] = []
+	if camera == null:
+		return out
+	var eye: Vector3 = camera.global_position
+	for node in get_tree().get_nodes_in_group("fx_mesh"):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null or not mi.is_visible_in_tree() or (mi.layers & camera.cull_mask) == 0:
+			continue
+		if mi.get_aabb().grow(camera.near + 0.05).has_point(mi.global_transform.affine_inverse() * eye):
+			out.append(str(mi.name))
+	return out
+
+func _tick_vfx_assert(delta: float) -> void:
+	if not OS.is_debug_build():
+		return
+	_fx_assert_left -= delta
+	if _fx_assert_left > 0.0:
+		return
+	_fx_assert_left = 0.25
+	for who in vfx_near_plane_offenders():
+		if not _fx_assert_seen.has(who):
+			_fx_assert_seen[who] = true
+			push_error("VFX_NEAR_PLANE: %s is drawn with the camera inside it (full-screen flash)" % who)
+
 func _is_lens_blocker(part: String) -> bool:
 	for prefix in FPP_HIDDEN_SLOTS:
 		if part.begins_with(prefix):
@@ -3227,6 +3257,7 @@ func _process(delta: float) -> void:
 		_reset_fpp_view()
 		return
 	_restore_view()
+	_tick_vfx_assert(delta)
 	tick_camera_mode(delta / maxf(0.05, Engine.time_scale))
 	var fpp_w: float = smoothstep(0.0, 1.0, fpp_blend)
 	if cam_shake_trauma > 0.0:

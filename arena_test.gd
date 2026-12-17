@@ -195,6 +195,22 @@ func _check_zones() -> void:
 	if player.active_model_path == player.HERO_MODEL_PATH:
 		var body: Node = player.custom_model_root.find_child("Body", true, false)
 		check(body != null and body.has_meta("torso_flagged"), "the hero's Body torso vertices carry the near-cut torso flag")
+	# Q1: the awakening shells wrap the camera; first person must not see them (flat yellow screen).
+	var pvp: Node = studio.fp_mod
+	if pvp.is_flame_awakened:
+		pvp.toggle_flame_awakening()
+	pvp.toggle_flame_awakening()
+	await _frames(0.36)
+	var shell: MeshInstance3D = pvp.dome_outer
+	var shells_off: bool = player.vfx_near_plane_offenders().is_empty()
+	shell.layers = 1
+	pvp.flame_aura_mesh.layers = 1
+	var shells_on: Array[String] = player.vfx_near_plane_offenders()
+	print("  note  with the shells on layer 1 the assert names: ", shells_on)
+	check(shells_off and not shells_on.is_empty(), "awakening dome and flame are out of the first-person lens, and the near-plane assert catches them when they are not")
+	shell.layers = pvp.FPP_CULLED_LAYER
+	pvp.flame_aura_mesh.layers = pvp.FPP_CULLED_LAYER
+	pvp.toggle_flame_awakening()
 	player.data_store.tuning["fpp_show_torso"] = true
 	await _frames(0.1)
 	check(player.camera.get_cull_mask_value(3) and not player.camera.get_cull_mask_value(2), "Tab 8 fpp_show_torso brings the torso back, still no head")
