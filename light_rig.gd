@@ -20,6 +20,43 @@ var shadow_tint: Color = Color(0.50, 0.48, 0.72)
 var rim_color: Color = Color(0.95, 0.82, 0.55)
 var terminator_color: Color = Color(1.0, 0.45, 0.30)
 
+const FighterLight := preload("res://fighter_light.gd")
+var strive_params: Vector4 = Vector4.ZERO
+var fighter_keys: Dictionary = {} # "player" / rival instance id -> last key pushed (read by tests and stills)
+var _key_cache: Dictionary = {}
+var _shots: Dictionary = {}       # who -> {yaw, pitch, age, dur}
+
+# A special or finisher swings one fighter's key for a moment (who = "player" or "rival").
+func key_shot(who: String, yaw_deg: float, pitch_deg: float, seconds: float) -> void:
+	_shots[who] = {"yaw": yaw_deg, "pitch": pitch_deg, "age": 0.0, "dur": seconds}
+
+func _shot_offset(who: String, dt: float) -> Vector2:
+	if not _shots.has(who):
+		return Vector2.ZERO
+	var shot: Dictionary = _shots[who]
+	shot["age"] = float(shot["age"]) + dt
+	var w: float = FighterLight.shot_weight(float(shot["age"]), float(shot["dur"]))
+	if float(shot["age"]) >= float(shot["dur"]):
+		_shots.erase(who)
+		return Vector2.ZERO
+	return Vector2(float(shot["yaw"]), float(shot["pitch"])) * w
+
+func _push_fighter_keys(dt: float) -> void:
+	var data: Node = player.data_store
+	var on: bool = data.tuning_bool("fighter_key_enabled", true)
+	var p_off: Vector2 = Vector2(data.tuning_get("fighter_key_yaw", 0.0), data.tuning_get("fighter_key_pitch", 0.0)) + _shot_offset("player", dt)
+	var r_off: Vector2 = Vector2(data.tuning_get("rival_key_yaw", 0.0), data.tuning_get("rival_key_pitch", 0.0)) + _shot_offset("rival", dt)
+	var p_key: Vector3 = FighterLight.offset_key(key_dir, p_off.x, p_off.y)
+	fighter_keys["player"] = p_key
+	FighterLight.push(player.visual_root, p_key, on, _key_cache)
+	var combat: Node = player.get("combat")
+	if combat != null and "target_stats" in combat:
+		var r_key: Vector3 = FighterLight.offset_key(key_dir, r_off.x, r_off.y)
+		fighter_keys["rival"] = r_key
+		for t in combat.target_stats.keys():
+			if is_instance_valid(t) and t is Node3D:
+				FighterLight.push(t, r_key, on, _key_cache)
+
 var _accum: float = 0.0
 var _primed: bool = false
 
@@ -102,6 +139,7 @@ func tick(delta: float) -> void:
 	_primed = true
 	RenderingServer.global_shader_parameter_set(&"anime_key_dir", key_dir)
 	RenderingServer.global_shader_parameter_set(&"anime_backlit", backlit)
+	_push_fighter_keys(dt)
 
 # Slider-driven values: written only when they change.
 func _push_look() -> void:
@@ -129,6 +167,10 @@ func _push_look() -> void:
 	if ref2 != ref2_params:
 		ref2_params = ref2
 		RenderingServer.global_shader_parameter_set(&"npr_ref2", ref2)
+	var strive := Vector4(data.tuning_get("strive_threshold", 0.08), data.tuning_get("strive_bias_strength", 0.3), 1.0 if data.tuning_bool("strive_cel", true) else 0.0, 0.0)
+	if strive != strive_params:
+		strive_params = strive
+		RenderingServer.global_shader_parameter_set(&"npr_strive", strive)
 	var min_px: float = data.tuning_get("npr_outline_min_px", 1.0)
 	var outline := Vector4(data.tuning_get("npr_outline_px", 2.0), min_px, maxf(min_px, data.tuning_get("npr_outline_max_px", 4.0)), data.tuning_get("npr_outline_tint", 0.03))
 	if outline != outline_params:

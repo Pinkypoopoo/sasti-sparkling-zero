@@ -551,6 +551,7 @@ global uniform vec4 npr_cel;  // x mid tone (0 = flat), y rim flat-face guard, z
 //   A = 1.0 on unmasked anime-face skin (enables the SDF face path).
 uniform float vertex_bias : hint_range(0.0, 2.0) = 1.0;
 uniform float face_sdf_enabled : hint_range(0.0, 1.0) = 0.0;
+uniform float face_proxy : hint_range(0.0, 1.0) = 0.0; // A3: 1 = VRM face lit by its clean proxy normals instead of the SDF mask
 uniform float face_vrm : hint_range(0.0, 1.0) = 0.0; // VRM face skin: SDF UV comes from COLOR.r / COLOR.b
 uniform float face_softness : hint_range(0.01, 0.25) = 0.06;
 uniform sampler2D sdf_face_tex : source_color, filter_linear, repeat_disable;
@@ -594,6 +595,9 @@ instance uniform vec4 fpp_cut_params : instance_index(9) = vec4(0.0);
 instance uniform vec4 hit_flash : instance_index(3);
 // Character look: rgb + mix weight. Zero (unset) leaves the material's own rim.
 instance uniform vec4 char_rim : instance_index(4) = vec4(0.0);
+// Per-fighter key light (A3): xyz = world direction toward the light, w = 1 when set. Zero extra real lights.
+instance uniform vec4 fighter_key : instance_index(11) = vec4(0.0);
+global uniform vec4 npr_strive; // x cel threshold, y vertex bias strength, z 1 = threshold + bias cel, 0 = legacy cel
 global uniform vec4 anime_hatch; // x density, yz direction
 
 void vertex() {
@@ -653,7 +657,8 @@ void fragment() {
 	} else {
 		vec3 v = normalize(VIEW);
 		vec3 n = dot(NORMAL, NORMAL) > 0.0001 ? normalize(NORMAL) : v; // a degenerate normal must not turn the pixel black (NaN)
-		vec3 l = normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz);
+		vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
+		vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
 		float boost = npr_rim.z * anime_backlit;
 
 		// Painted shadow: tinted, with a floor so no surface can reach pure black.
@@ -677,8 +682,8 @@ void fragment() {
 		vec3 color;
 		// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
 		// follows the light instead of the topology. World XZ, so camera pitch cannot move it.
-		if ((face_sdf_enabled > 0.5 || face_vrm > 0.5) && v_col.a > 0.5) {
-			vec2 key_flat = normalize(anime_key_dir.xz + vec2(0.00001, 0.0));
+		if ((face_sdf_enabled > 0.5 || face_vrm > 0.5) && face_proxy < 0.5 && v_col.a > 0.5) {
+			vec2 key_flat = normalize(key_w.xz + vec2(0.00001, 0.0));
 			float f_dot_l = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), key_flat);
 			float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
 			vec2 face_uv = face_vrm > 0.5 ? vec2(v_col.r, v_col.b) : v_uv;
@@ -694,6 +699,12 @@ void fragment() {
 			// Under a grade: harder edge, bigger shadow.
 			float soft = max(npr_band.y * (1.0 - grade_strength), 0.0001);
 			float cut = cel_cut + grade_shadow_crush * 1.5;
+			if (npr_strive.z > 0.5) {
+				// Threshold + bias map: R 0.5 neutral, below = crevice (shadow sooner), above = highlight. Face skin keeps R for its coordinates.
+				float bias_map = v_col.a > 0.5 ? 0.5 : mix(0.5, v_col.r, clamp(vertex_bias, 0.0, 1.0));
+				ndl = clamp(dot(n, l), 0.0, 1.0);
+				cut = npr_strive.x + (0.5 - bias_map) * npr_strive.y + grade_shadow_crush * 1.5;
+			}
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cut + hatch_width;
 			color = mix(shade, mix(shade, lit, hatch * npr_cel.x), smoothstep(cut - soft, cut + soft, ndl));
@@ -710,7 +721,7 @@ void fragment() {
 		color += fx_lights_total(fx_wp, fx_wn) * 0.8;
 
 		// B = metallic mask: stepped highlight on iron, gold and the visor only.
-		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * (face_vrm > 0.5 && v_col.a > 0.5 ? 0.0 : v_col.b);
+		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * ((face_vrm > 0.5 || face_proxy > 0.5) && v_col.a > 0.5 ? 0.0 : v_col.b);
 		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
 
 		// Rim reads as a back light: only on the side away from the key, unless the
@@ -2768,10 +2779,21 @@ func anime_step_rate() -> float:
 		return 0.0
 	return maxf(0.0, data_store.tuning_get("anime_step_fps", 12.0)) if data_store else 12.0
 
-func _step_anime_pose(ap: AnimationPlayer, dt: float) -> void:
+# A3: impacts hold their key poses less long (anime_hit_fps, "2s") than ordinary motion (anime_step_fps, "3s"
+# at the default). The pose is still sampled-and-held: time is quantised, never interpolated.
+func anime_impact_rate() -> float:
+	var base: float = anime_step_rate()
+	if base <= 0.0:
+		return 0.0
+	return maxf(base, data_store.tuning_get("anime_hit_fps", 20.0)) if data_store else base
+
+func player_in_impact() -> bool:
+	return state == MoveState.HITSTUN or swing_anim_timer > 0.0
+
+func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> void:
 	if ap == null:
 		return
-	var rate: float = anime_step_rate()
+	var rate: float = anime_impact_rate() if impact else anime_step_rate()
 	if rate <= 0.0:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		ap.set_meta("step_accum", 0.0)
@@ -3074,7 +3096,7 @@ func _physics_process(delta: float) -> void:
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
 	_check_cloak_snap()
 	_update_stepped_animation(delta)
-	_step_anime_pose(active_anim_player, delta)
+	_step_anime_pose(active_anim_player, delta, player_in_impact())
 	_sync_live_look()
 	_tick_aura_pose(delta)
 
@@ -3555,7 +3577,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

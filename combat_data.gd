@@ -70,6 +70,8 @@ const TUNING_SPEC: Dictionary = {
 	# V9 Wave 3: 12-FPS stepped pose quantization (character_body_3d animates
 	# this, not a shader) + rival habit learning (gesture_combat.gd brain).
 	"anim_stepped_12fps":         [0, 1, 1, "12-FPS Stepped Anime Pose"],
+	"strive_cel":                 [0, 1, 1, "Strive cel (threshold + bias map)"],
+	"fighter_key_enabled":        [0, 1, 1, "Per-fighter key light"],
 	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
 	# V10 Wave 4 (Tab 8): input buffer window. Contract data/wave4_contract.md §7.
 	"buffer_window_ms":           [60.0, 200.0, 5.0, "Input Buffer Window (ms)"],
@@ -183,6 +185,15 @@ const TUNING_SPEC: Dictionary = {
 	"magic_mode":            [0.0,   1.0,  1.0,   "Magic: 0 Runic weave / 1 Elements"],
 	"magic_hold_s":          [0.4,   4.0,  0.1,   "Magic: hold for full intensity (s)"],
 	"fighter_model":         [0.0,   1.0,  1.0,   "Fighter model: 0 procedural / 1 VRM anime"],
+	# A3 Strive method
+	"strive_threshold":      [0.02,  0.3,  0.01,  "Strive cel threshold (video range 0.05-0.14)"],
+	"strive_bias_strength":  [0.0,   0.6,  0.01,  "Strive crevice bias strength"],
+	"fighter_key_yaw":       [-180.0, 180.0, 5.0, "Player key light yaw offset (deg)"],
+	"fighter_key_pitch":     [-60.0, 60.0, 5.0,   "Player key light pitch offset (deg)"],
+	"rival_key_yaw":         [-180.0, 180.0, 5.0, "Rival key light yaw offset (deg)"],
+	"rival_key_pitch":       [-60.0, 60.0, 5.0,   "Rival key light pitch offset (deg)"],
+	"anime_hit_fps":         [12.0,  24.0, 1.0,   "Pose rate on hits and impacts (fps)"],
+	"vrm_face_mode":         [0.0,   1.0,  1.0,   "VRM face shadow: 0 SDF mask / 1 clean proxy normals"],
 	"vrm_hair_rim":          [0.5,   4.0,  0.1,   "VRM hair: rim light strength"],
 	"vrm_hull_cull":         [0.0,   1.0,  0.05,  "VRM ink: hide shells facing away (0 hides most, 1 = off)"],
 	"vrm_expr_strength":     [0.0,   1.0,  0.05,  "VRM expressions: strength (0 = fixed face)"],
@@ -301,6 +312,8 @@ const TUNING_BOOLS: Dictionary = {
 	"vfx_pillar_debris": "VFX: Pillar Debris",
 	"vfx_hitstop_shake": "VFX: Hitstop Camera Shake",
 	"anim_stepped_12fps":         "12-FPS Stepped Anime Pose (Tab 8)",
+	"strive_cel":                 "Strive cel: threshold + bias map (OFF = legacy cut)",
+	"fighter_key_enabled":        "Per-fighter key light (OFF = every fighter uses the arena key)",
 	"ai_habit_adapt_enabled":     "Rival Habit Adaptation (Tab 8)",
 	# V10 Wave 4 (Tab 8): device feedback + colour grading switches.
 	"haptics_enabled":           "Haptics (Vibration Feedback)",
@@ -369,7 +382,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
-	"anim_stepped_12fps": true,
+	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true,
 	"ai_habit_adapt_enabled": true,
 	# V10 Wave 4 (Tab 8) defaults
 	"haptics_enabled": true, "lut_grading_enabled": true,
@@ -378,7 +391,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "low_scale_055": false,
 	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_threshold": 16.0,
-	"fighter_model": 1.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
+	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 20.0, "vrm_face_mode": 0.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
 	"magic_mana_growth": 1.6, "magic_blast_radius": 3.2, "magic_fire_burn_s": 3.0, "magic_water_slow_s": 3.0, "magic_fire_size": 0.8,
 	"magic_fire_size_max": 2.8, "magic_fire_speed": 42.0, "magic_fire_speed_max": 62.0, "magic_fire_dmg": 120.0, "magic_fire_mana": 16.0,
 	"magic_water_size": 1.0, "magic_water_size_max": 2.6, "magic_water_speed": 34.0, "magic_water_speed_max": 52.0, "magic_water_dmg": 90.0,

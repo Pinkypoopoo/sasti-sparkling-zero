@@ -26,3 +26,14 @@ Still open for A2 / later: hair is the CC0 sample's, cloth fold shadows only sho
 None. No perf threshold was relaxed. Test-side changes only: `combat_test.gd` resets to the procedural fighter after every
 `reset_tuning()` (its subject is the procedural slots/clips; VRM has gates [18] and [19]), and the GPU playtest only asserts
 the Halo / aura arm IK on the procedural hero.
+
+## A3 Strive method (HIGH, PC, VRM fighter, three-quarter view; GPU ms is noisy)
+| Item | draws | tris | gpu_ms | cost / note for A2 |
+|---|---|---|---|---|
+| 1 self-shadows off + blob | unchanged | unchanged | n/a | already existed (fx_rig pooled blob quads); added a gate and a sweep that forces cast_shadow off on every fighter mesh |
+| 2 per-fighter key | +0 | +0 | within noise | one instance uniform (index 11) per mesh, pushed only when the key changes; no real lights |
+| 3 threshold + bias | +0 | +0 | within noise | a few ALU ops per fragment; cut is now a per-fragment value |
+| 4 proxy normals | +0 | +0 | n/a | converter only (normals baked); no runtime cost |
+| 5 impact pose rate | +0 | +0 | n/a | CPU: pose advances up to 20 times a second during impacts instead of 12 |
+| 6 outline width per vertex | +0 | +0 | n/a | converter only; the hull shader already multiplied by COLOR.g |
+Measured (anime_stills, HIGH, 13 draws, 55.8k tris in every row): legacy cut 1.51 ms, threshold only 1.56 ms, threshold + baked bias 2.22 ms / 2.11 ms (SDF face) / 1.59 ms (proxy face). The spread between runs is the noise floor of this measurement, not a proven per-item cost; a phone run (PENDING PHONE) decides.

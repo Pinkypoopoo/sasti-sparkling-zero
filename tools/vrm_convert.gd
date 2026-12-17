@@ -1,6 +1,6 @@
 extends SceneTree
 
-# godot --headless --path . -s res://tools/vrm_convert.gd -- <name> [--face-blend 1.0] [--high 20000] [--low 6000] [--mode texture|palette] [--atlas 2048]
+# godot --headless --path . -s res://tools/vrm_convert.gd -- <name> [--face-blend 1.0] [--proxy-blend 0.85] [--no-masks] [--high 20000] [--low 6000] [--mode texture|palette] [--atlas 2048]
 # Converts models/vrm/<name>.vrm into models/vrm/<name>.fighter.scn (+ <name>.face.png).
 # Run `godot --headless --path . --import` once first so the .vrm is imported.
 
@@ -14,15 +14,19 @@ func _initialize() -> void:
 		return
 	var vrm_name: String = args[0]
 	var face_blend: float = 1.0
+	var proxy_blend: float = Converter.PROXY_BLEND
 	var high: int = Converter.BUDGET_HIGH
 	var low: int = Converter.BUDGET_LOW
 	var mode: String = "texture"
 	var atlas_px: int = Converter.ALBEDO_SIZE
+	var masks_on: bool = not args.has("--no-masks")
 	var i: int = 1
 	while i < args.size() - 1:
 		match args[i]:
 			"--face-blend":
 				face_blend = float(args[i + 1])
+			"--proxy-blend":
+				proxy_blend = float(args[i + 1])
 			"--high":
 				high = int(args[i + 1])
 			"--low":
@@ -33,6 +37,8 @@ func _initialize() -> void:
 				atlas_px = int(args[i + 1])
 		i += 2
 	var conv: RefCounted = Converter.new()
+	conv.proxy_blend = proxy_blend
+	conv.masks_on = masks_on
 	var t0: int = Time.get_ticks_msec()
 	var ok: bool = conv.convert(vrm_name, face_blend, high, low, mode, atlas_px)
 	for e in conv.errors:

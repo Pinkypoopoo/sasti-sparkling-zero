@@ -86,6 +86,10 @@ func _check_scene(path: String) -> void:
 	var bad_weights: bool = false
 	var bad_palette: bool = false
 	var bad_normals: bool = false
+	var crevice_verts: int = 0
+	var bias_over: int = 0
+	var thin_ink_verts: int = 0
+	var bad_width: bool = false
 	var cel_surfaces: int = 0
 	var flat_surfaces: int = 0
 	var face_surfaces: int = 0
@@ -136,6 +140,16 @@ func _check_scene(path: String) -> void:
 				if not is_finite(n.x) or absf(n.length() - 1.0) > 0.05:
 					bad_normals = true
 			if sname == VrmMap.SURFACE_CEL or sname == VrmMap.SURFACE_FLAT:
+				var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+				for c in colors:
+					if c.a < 0.5 and c.r < 0.45:
+						crevice_verts += 1
+					if c.a < 0.5 and c.r > 0.501:
+						bias_over += 1
+					if c.g < 0.9:
+						thin_ink_verts += 1
+					if c.g < 0.0 or c.g > 1.0:
+						bad_width = true
 				for p in uv2:
 					if int(p.x) < 0 or int(p.x) >= palette.size():
 						bad_palette = true
@@ -152,6 +166,8 @@ func _check_scene(path: String) -> void:
 	check(fighter.find_children("VRM_Arms", "MeshInstance3D", true, false).size() == 1, "the arms are a separate, always-visible mesh (hands show in first person)")
 	check(not bad_skin, "every vertex bone index resolves to a skin bind")
 	check(not bad_weights, "skin weights sum to 1")
+	check(crevice_verts > 20 and bias_over == 0, "crevice mask baked into COLOR.r (%d vertices below 0.45, none above neutral)" % crevice_verts)
+	check(thin_ink_verts > 20 and not bad_width, "outline weight baked into COLOR.g (%d thinner-than-silhouette vertices)" % thin_ink_verts)
 	check(not bad_normals, "normals are finite and unit length (face sphere trick included)")
 	check(tris_high > 0 and tris_high <= Converter.BUDGET_HIGH, "%d tris on HIGH/ULTRA <= %d" % [tris_high, Converter.BUDGET_HIGH])
 	check(tris_low > 0 and tris_low <= Converter.BUDGET_LOW, "%d tris on LOW <= %d" % [tris_low, Converter.BUDGET_LOW])

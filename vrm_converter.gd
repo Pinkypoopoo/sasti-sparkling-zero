@@ -31,6 +31,15 @@ const ROLE_NAMES: Array[String] = ["skin", "hair", "cloth", "faceskin", "detail"
 const SKIN_MIN_LUM: float = 0.3
 const PALETTE_GROUPS: Dictionary = {"skin": 3, "hair": 5, "cloth": 16}
 const SAMPLE_CAP: int = 3000
+# A3 Strive method: custom normals from proxy shapes, crevice mask, outline weights.
+const PROXY_BLEND: float = 0.85       # limbs / torso capsules
+const PROXY_CLOTH_BLEND: float = 0.45 # coats and skirts keep their own flow
+const PROXY_HAIR_BLEND: float = 0.6   # hair clumps toward one smooth head-sized volume
+const AO_RAYS: int = 12
+const AO_LENGTH: float = 0.07
+const AO_CELL: float = 0.02
+const AO_STRENGTH: float = 0.42       # how far a fully occluded vertex pulls COLOR.r below 0.5
+const EYE_CLEAR: float = 0.03         # outline weight is 0 this close to an eye or the mouth, 1 at 2.2x
 
 var errors: PackedStringArray = PackedStringArray()
 var report: Dictionary = {}
@@ -54,6 +63,11 @@ var _vertex_tex: PackedInt32Array = PackedInt32Array()
 var _vertex_btex: PackedInt32Array = PackedInt32Array()   # albedo tile per vertex (-1 on detail)
 var _vertex_hand: PackedFloat32Array = PackedFloat32Array()
 var _face_box: AABB = AABB()
+var _vertex_bias: PackedFloat32Array = PackedFloat32Array()  # COLOR.r: 0.5 neutral, lower = crevice (A3 item 3)
+var _vertex_width: PackedFloat32Array = PackedFloat32Array() # COLOR.g: outline weight (A3 item 6)
+var proxy_blend: float = PROXY_BLEND
+var masks_on: bool = true # false = the pre-A3 file (COLOR.r 0.5, COLOR.g 1), for before/after stills
+var proxy_stats: Dictionary = {}
 var _vertex_feat: PackedInt32Array = PackedInt32Array() # face detail: 1 eye, 2 brow, 3 mouth
 var _vertex_dy: PackedFloat32Array = PackedFloat32Array() # detail: height above its feature's centre
 var _tiles: Array = []              # {img: Image or null, tint: Color}
@@ -92,6 +106,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 	var palette: PackedColorArray = _quantise()
 	_face_normals(face_blend)
 	_bake_expression_centres()
+	_bake_strive_masks()
 	var atlas_path: String = "%s%s.face.png" % [OUT_DIR, vrm_name]
 	var rects: Array = _build_atlas(atlas_path)
 	_classify_hands()
@@ -781,9 +796,9 @@ func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Ar
 			# A = 1 switches the SDF face shadow on (the shader reads R/B as the SDF UV for these vertices).
 			var fu: float = clampf(0.5 - 0.5 * (_pos[old].x - _face_box.get_center().x) / (_face_box.size.x * 0.5), 0.0, 1.0)
 			var fv: float = clampf(0.5 - 0.5 * (_pos[old].y - _face_box.get_center().y) / (_face_box.size.y * 0.5), 0.0, 1.0)
-			colors.append(Color(fu, 1.0, fv, 1.0))
+			colors.append(Color(fu, _vertex_width[old], fv, 1.0))
 		else:
-			colors.append(Color(0.5, 1.0 if not detail else 0.0, 0.0, 0.0))
+			colors.append(Color(_vertex_bias[old], _vertex_width[old] if not detail else 0.0, 0.0, 0.0))
 		if detail:
 			uv2.append(Vector2(float(_vertex_feat[old]), _vertex_dy[old]))
 		else:
@@ -1091,3 +1106,144 @@ func _embed_variant(value: Variant, seen: Dictionary) -> void:
 	elif value is Dictionary:
 		for key in (value as Dictionary).keys():
 			_embed_variant((value as Dictionary)[key], seen)
+
+# ---- A3: proxy normals, crevice mask (COLOR.r), outline weight (COLOR.g) --------------------------
+# The segment a vertex's dominant bone stands for: from the bone to its first real child (a capsule axis).
+func _bone_segment(b: int) -> Array:
+	var a: Vector3 = _skel.get_bone_global_rest(b).origin
+	for c in _skel.get_bone_children(b):
+		var o: Vector3 = _skel.get_bone_global_rest(c).origin
+		if a.distance_to(o) > 0.02:
+			return [a, o]
+	var parent: int = _skel.get_bone_parent(b)
+	if parent >= 0:
+		var dir: Vector3 = (a - _skel.get_bone_global_rest(parent).origin).normalized()
+		return [a, a + dir * 0.1]
+	return [a, a + Vector3.UP * 0.1]
+
+static func _closest_on_segment(p: Vector3, a: Vector3, b: Vector3) -> Vector3:
+	var ab: Vector3 = b - a
+	var len2: float = ab.length_squared()
+	if len2 < 0.000001:
+		return a
+	return a + ab * clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+
+func _bake_strive_masks() -> void:
+	var count: int = _pos.size()
+	_vertex_bias.resize(count)
+	_vertex_bias.fill(0.5)
+	_vertex_width.resize(count)
+	_vertex_width.fill(1.0)
+	var geom_nor: PackedVector3Array = _nor.duplicate()
+	# 1. crevice occlusion on the geometry as modelled (before the proxy normals change anything).
+	var faces: PackedVector3Array = PackedVector3Array()
+	for t in _tris:
+		if bool(t["detail"]):
+			continue
+		var tri: Vector3i = t["i"]
+		faces.append(_pos[tri.x])
+		faces.append(_pos[tri.y])
+		faces.append(_pos[tri.z])
+	var occ: PackedFloat32Array = PackedFloat32Array()
+	occ.resize(count)
+	if faces.size() >= 3:
+		var bvh: TriangleMesh = TriangleMesh.new()
+		bvh.create_from_faces(faces)
+		var golden: float = PI * (3.0 - sqrt(5.0))
+		var dirs: Array[Vector3] = []
+		for k in range(AO_RAYS):
+			var y: float = (float(k) + 0.5) / float(AO_RAYS)
+			var r: float = sqrt(1.0 - y * y)
+			dirs.append(Vector3(cos(golden * float(k)) * r, y, sin(golden * float(k)) * r))
+		for v in range(count):
+			if _vertex_group[v] == 4:
+				continue
+			var n: Vector3 = geom_nor[v]
+			var helper: Vector3 = Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT
+			var tx: Vector3 = n.cross(helper).normalized()
+			var bz: Vector3 = n.cross(tx)
+			var hits: int = 0
+			for d in dirs:
+				var world: Vector3 = tx * d.x + n * d.y + bz * d.z
+				var from: Vector3 = _pos[v] + n * 0.004
+				var hit: Dictionary = bvh.intersect_ray(from, world.normalized())
+				if not hit.is_empty() and from.distance_to(hit["position"]) < AO_LENGTH and from.distance_to(hit["position"]) > 0.002:
+					hits += 1
+			occ[v] = float(hits) / float(AO_RAYS)
+	# Smooth the occlusion over 2 cm cells so it paints shapes, not speckle (and welds UV seams).
+	var cell_sum: Dictionary = {}
+	var cell_n: Dictionary = {}
+	for v in range(count):
+		if _vertex_group[v] == 4:
+			continue
+		var cell: Vector3i = Vector3i(floori(_pos[v].x / AO_CELL), floori(_pos[v].y / AO_CELL), floori(_pos[v].z / AO_CELL))
+		cell_sum[cell] = float(cell_sum.get(cell, 0.0)) + occ[v]
+		cell_n[cell] = int(cell_n.get(cell, 0)) + 1
+	for v in range(count):
+		if _vertex_group[v] == 4:
+			continue
+		var cell: Vector3i = Vector3i(floori(_pos[v].x / AO_CELL), floori(_pos[v].y / AO_CELL), floori(_pos[v].z / AO_CELL))
+		occ[v] = lerpf(occ[v], float(cell_sum[cell]) / float(cell_n[cell]), 0.75) * (0.25 if _vertex_group[v] == 2 else 1.0)
+	var crevice: int = 0
+	# 2. proxy normals: capsule per dominant bone for skin and cloth, one smooth volume for hair.
+	var head: int = _skel.find_bone("Head")
+	var head_c: Vector3 = _skel.get_bone_global_rest(head).origin + Vector3.UP * 0.06 if head >= 0 else Vector3.ZERO
+	var segs: Dictionary = {}
+	var proxied: int = 0
+	for v in range(count):
+		var g: int = _vertex_group[v]
+		if g == 3 or g == 4:
+			continue
+		var proxy: Vector3 = Vector3.ZERO
+		var w: float = 0.0
+		if g == 1:
+			var o: Vector3 = _pos[v] - head_c
+			o.y *= 0.5
+			if o.length() > 0.0001:
+				proxy = o.normalized()
+				w = proxy_blend * PROXY_HAIR_BLEND / PROXY_BLEND
+		else:
+			var best: int = 0
+			var best_w: float = -1.0
+			for j in range(4):
+				if _weights[v * 4 + j] > best_w:
+					best_w = _weights[v * 4 + j]
+					best = _bones[v * 4 + j]
+			if not segs.has(best):
+				segs[best] = _bone_segment(best)
+			var seg: Array = segs[best]
+			var d: Vector3 = _pos[v] - _closest_on_segment(_pos[v], seg[0], seg[1])
+			if d.length() > 0.0001:
+				proxy = d.normalized()
+				w = proxy_blend if g == 0 else proxy_blend * PROXY_CLOTH_BLEND / PROXY_BLEND
+		if w > 0.0:
+			var blended: Vector3 = geom_nor[v].lerp(proxy, clampf(w, 0.0, 1.0))
+			if blended.length() > 0.0001:
+				_nor[v] = blended.normalized()
+				proxied += 1
+	# 3. COLOR.r / COLOR.g from the occlusion. Face skin keeps R for its SDF coordinates (the shader ignores bias there).
+	var detail_pts: Array[Vector3] = []
+	for v in range(count):
+		if _vertex_group[v] == 4 and (_vertex_feat[v] == 1 or _vertex_feat[v] == 3):
+			detail_pts.append(_pos[v])
+	var near_eye: int = 0
+	for v in range(count):
+		if _vertex_group[v] == 4 or not masks_on:
+			continue
+		if _vertex_group[v] != 3:
+			_vertex_bias[v] = clampf(0.5 - AO_STRENGTH * occ[v], 0.05, 0.5)
+			if occ[v] > 0.25:
+				crevice += 1
+		var width: float = 1.0 - 0.55 * occ[v]
+		if _vertex_group[v] == 3 and not detail_pts.is_empty():
+			var dmin: float = 1.0
+			for q in detail_pts:
+				dmin = minf(dmin, _pos[v].distance_to(q))
+			var k: float = smoothstep(EYE_CLEAR, EYE_CLEAR * 2.2, dmin)
+			if k < 0.99:
+				near_eye += 1
+			width *= k
+		_vertex_width[v] = clampf(width, 0.0, 1.0)
+	proxy_stats = {"vertices": count, "proxied": proxied, "crevice": crevice, "eye_mouth_clear": near_eye}
+	report["strive"] = proxy_stats
+

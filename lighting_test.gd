@@ -9,7 +9,7 @@ const LightRig := preload("res://light_rig.gd")
 const SLIDERS: Array[String] = [
 	"light_cam_follow", "light_key_yaw_offset", "light_key_pitch", "light_key_smooth", "light_backlit_boost",
 	"npr_shadow_floor", "npr_band_softness", "npr_terminator_width", "npr_rim_width", "npr_rim_strength",
-	"npr_mid_tone", "npr_rim_flat_guard", "npr_hair_ring_width", "npr_hair_ring_strength", "npr_hair_ring_pos", "ref_saturation", "ref_shadow_flat", "ref_shadow_tone", "ref_shadow_blue", "ref_arena_bright", "ref_shaft_strength", "ref_fold_strength", "ref_fold_thr", "npr_outline_px", "npr_outline_min_px", "npr_outline_max_px", "npr_outline_tint",
+	"npr_mid_tone", "npr_rim_flat_guard", "npr_hair_ring_width", "npr_hair_ring_strength", "npr_hair_ring_pos", "ref_saturation", "ref_shadow_flat", "ref_shadow_tone", "ref_shadow_blue", "ref_arena_bright", "ref_shaft_strength", "ref_fold_strength", "ref_fold_thr", "strive_threshold", "strive_bias_strength", "npr_outline_px", "npr_outline_min_px", "npr_outline_max_px", "npr_outline_tint",
 ]
 const BOOLS: Array[String] = ["npr_terminator_enabled"]
 const FxRig := preload("res://fx_rig.gd")
@@ -24,7 +24,7 @@ const FX_SLIDERS: Array[String] = [
 const FX_BOOLS: Array[String] = ["fx_lights_enabled", "fx_hit_flash_enabled", "fx_blob_shadow_enabled"]
 const GLOBALS: Array[String] = [
 	"anime_key_dir", "anime_key_color", "anime_shadow_tint", "anime_rim_color",
-	"anime_terminator_color", "anime_backlit", "npr_band", "npr_rim", "npr_cel", "npr_ref", "npr_ref2", "npr_outline",
+	"anime_terminator_color", "anime_backlit", "npr_band", "npr_rim", "npr_cel", "npr_ref", "npr_ref2", "npr_strive", "npr_outline",
 	"fx_light0_pos", "fx_light0_col", "fx_light1_pos", "fx_light1_col",
 ]
 const FORBIDDEN_EFFECTS: Array[String] = [
@@ -77,6 +77,7 @@ func _process(_delta: float) -> bool:
 			_check_fighter_draws()
 			_check_rig_behaviour()
 			_check_fx_rig()
+			_check_strive()
 			_check_damage_flash_paths()
 			# One full tour first, so lazily built shared resources exist.
 			_tour_regions()
@@ -533,3 +534,51 @@ func _check_environment() -> void:
 	var env: Environment = studio.world_env.environment
 	for effect in FORBIDDEN_EFFECTS:
 		check(not bool(env.get(effect)), "environment %s is off" % effect)
+
+# A3 Strive method: per-fighter key, threshold + bias cel, impact pose rate, no self shadows.
+func _check_strive() -> void:
+	var FL: Script = load("res://fighter_light.gd")
+	var key: Vector3 = Vector3(0.45, 0.64, 0.62).normalized()
+	check(FL.offset_key(key, 0.0, 0.0).is_equal_approx(key), "fighter key with no offset is the arena key")
+	var yawed: Vector3 = FL.offset_key(key, 90.0, 0.0)
+	check(is_equal_approx(yawed.y, key.y) and is_equal_approx(yawed.length(), 1.0) and absf(Vector2(yawed.x, yawed.z).angle_to(Vector2(key.x, key.z))) > 1.5, "a 90 degree yaw swings the key round, keeps its height")
+	check(FL.offset_key(key, 0.0, 30.0).y > key.y, "a positive pitch raises the key")
+	check(is_zero_approx(FL.shot_weight(0.0, 1.0)) and is_equal_approx(FL.shot_weight(0.5, 1.0), 1.0) and is_zero_approx(FL.shot_weight(1.0, 1.0)), "a key shot peaks mid-way and ends at zero")
+	var data: Node = player.data_store
+	var yaw_backup: float = data.tuning_get("fighter_key_yaw", 0.0)
+	data.tuning["fighter_key_yaw"] = 90.0
+	player.light_rig._primed = false
+	player.light_rig.tick(1.0)
+	var pk: Vector3 = player.light_rig.fighter_keys["player"]
+	check(not pk.is_equal_approx(player.light_rig.key_dir) and pk.is_equal_approx(FL.offset_key(player.light_rig.key_dir, 90.0, 0.0)), "the rig publishes a per-fighter key from the yaw slider")
+	var pushed: bool = false
+	var shadows_off: bool = true
+	var nodes: Array = [player.visual_root]
+	var combat: Node = player.get("combat")
+	if combat != null:
+		for t in combat.target_stats.keys():
+			nodes.append(t)
+	for root_node in nodes:
+		for mi in FL.mesh_nodes(root_node):
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				shadows_off = false
+	for mi in FL.mesh_nodes(player.visual_root):
+		var v: Variant = mi.get_instance_shader_parameter("fighter_key")
+		if v is Vector4 and (v as Vector4).w > 0.5:
+			pushed = true
+	check(pushed, "fighter meshes carry the fighter_key instance uniform")
+	check(shadows_off, "no fighter mesh (player or rival) casts a shadow: self-shadows off")
+	data.tuning["fighter_key_yaw"] = yaw_backup
+	data.tuning["fighter_key_enabled"] = false
+	player.light_rig._primed = false
+	player.light_rig.tick(1.0)
+	for mi in FL.mesh_nodes(player.visual_root):
+		var v2: Variant = mi.get_instance_shader_parameter("fighter_key")
+		if v2 is Vector4:
+			check((v2 as Vector4).w < 0.5, "per-fighter key off falls back to the arena key")
+			break
+	data.tuning["fighter_key_enabled"] = true
+	var shader: String = FileAccess.get_file_as_string("res://character_body_3d.gd")
+	check(shader.contains("instance uniform vec4 fighter_key") and shader.contains("npr_strive.x + (0.5 - bias_map) * npr_strive.y"), "the cel reads the fighter key and threshold + (bias - 0.5) * strength")
+	check(player.anime_impact_rate() >= player.anime_step_rate() and player.anime_step_rate() == 12.0, "impacts hold poses no longer than ordinary motion (12 fps base)")
+	check(is_equal_approx(float(player.light_rig.strive_params.x), 0.08), "strive threshold defaults to 0.08")

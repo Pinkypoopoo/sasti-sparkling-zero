@@ -745,6 +745,8 @@ func trigger_eclipse_awakening() -> bool:
 	if not spend_mana(ECLIPSE_AWAKENING_COST): return false
 	eclipse_awakening_timer = ECLIPSE_AWAKENING_TIME
 	player.moment("ultimate")
+	if player.light_rig != null:
+		player.light_rig.key_shot("player", 55.0, 12.0, 0.7) # the key swings round the hero for the finisher
 	if result_state.is_empty():
 		last_combat_action = "ECLIPSE AWAKENING!!"
 	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.4 + Vector3(0.0, 1.4, 0.0), -52.0, 1.6)
@@ -2592,7 +2594,9 @@ func _tick_rival_pose_steps(delta: float) -> void:
 	for t in target_stats.keys():
 		var ap = (target_stats[t] as Dictionary).get("anim", null)
 		if is_instance_valid(ap) and ap is AnimationPlayer:
-			player._step_anime_pose(ap as AnimationPlayer, delta)
+			var rival_state: int = int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))
+			var rival_impact: bool = rival_state == AIState.STAGGERED or rival_state == AIState.STRIKE_ACTIVE or rival_state == AIState.LAUNCHED
+			player._step_anime_pose(ap as AnimationPlayer, delta, rival_impact)
 		# A VRM rival blinks and reacts like the player does (stepped, 12 Hz).
 		var model: Variant = (target_stats[t] as Dictionary).get("weapon", null)
 		if is_instance_valid(model) and model is Node and player.VrmFighter.is_fighter(model):

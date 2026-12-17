@@ -177,6 +177,9 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> Shad
 			mat.set_meta("no_outline", true)
 		cache[key] = mat
 		player._sync_cel_materials()
+	var proxy_face: bool = player.data_store.tuning_get("vrm_face_mode", 0.0) > 0.5
+	mat.set_shader_parameter("face_vrm", 0.0 if proxy_face else 1.0)
+	mat.set_shader_parameter("face_proxy", 1.0 if proxy_face else 0.0)
 	mat.next_pass = player.vrm_ink_pass() if outline else null
 	if player.data_store != null:
 		mat.set_shader_parameter("hair_rim_boost", player.data_store.tuning_get("vrm_hair_rim", 1.8))
