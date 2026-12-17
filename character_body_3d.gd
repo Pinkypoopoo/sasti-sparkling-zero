@@ -310,6 +310,7 @@ const FPP_EYE_FORWARD: float = -0.02
 const FPP_EYE_FORWARD_TORSO: float = 0.2
 # Lock-on tilt in first person, in place of the third-person pitch bias.
 const FPP_PITCH_BIAS: float = -14.0
+const FPP_LOCK_PITCH_UP_MAX: float = 55.0
 # The cast pose is authored for a chase camera; first person raises and extends
 # the hands into the lens.
 const FPP_CAST_LIFT: float = 0.2
@@ -3390,6 +3391,7 @@ func _process(delta: float) -> void:
 
 	_camera_clearance()
 
+	var pitch_max_now: float = camera_pitch_max
 	if is_locked_on and is_instance_valid(lock_target):
 		# Aim from wherever the lens really is: the eye sits a metre under the
 		# chase camera, and aiming from up there pins FPP at the floor.
@@ -3397,6 +3399,9 @@ func _process(delta: float) -> void:
 		if fpp_w > 0.0:
 			eye_height = lerpf(eye_height, _fpp_eye_anchor().y, fpp_w)
 		var cam_eye := global_position + Vector3(0.0, eye_height, 0.0)
+		if fpp_w > 0.0:
+			# Aim from the lens itself (the pivot already holds the FPP eye anchor and any push-out).
+			cam_eye = cam_eye.lerp(camera_pivot.global_position, fpp_w)
 		var target_focus := lock_target.global_position + Vector3(0.0, 1.0, 0.0)
 		var diff := target_focus - cam_eye
 		var flat := Vector2(diff.x, diff.z)
@@ -3404,9 +3409,18 @@ func _process(delta: float) -> void:
 		# yaw, or it flips every frame and the whole view whirls.
 		if flat.length_squared() > LOCK_YAW_MIN_DIST_SQ:
 			cam_rot_y = rad_to_deg(atan2(-flat.x, -flat.y))
-		var elevation_deg := rad_to_deg(atan2(diff.y, maxf(2.5, flat.length())))
+		# Third person flattens the pitch for a close rival (it would nod wildly); the lens in first person
+		# must aim at the real angle or a close rival slides out of the central 60% (X2 item 5).
+		var elevation_deg := rad_to_deg(atan2(diff.y, maxf(lerpf(2.5, 0.9, fpp_w), flat.length())))
 		cam_rot_x = elevation_deg + lerpf(camera_pitch_bias * 0.55, FPP_PITCH_BIAS, fpp_w)
-	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
+		if fpp_w > 0.0:
+			# The hands bias looks a little below the rival, never so far that it leaves the central
+			# `cam_lock_center` share of the screen, and the pitch ceiling lifts for a rival above the lens.
+			var half_h: float = tan(deg_to_rad(camera.fov * 0.5)) * _cam_tune("cam_lock_center", 0.6) * 0.9
+			var lim_deg: float = rad_to_deg(atan(half_h))
+			cam_rot_x = lerpf(cam_rot_x, clampf(cam_rot_x, elevation_deg - lim_deg, elevation_deg + lim_deg), fpp_w)
+			pitch_max_now = lerpf(camera_pitch_max, FPP_LOCK_PITCH_UP_MAX, fpp_w)
+	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, pitch_max_now)
 
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
 	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)

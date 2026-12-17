@@ -42,6 +42,7 @@ var slash_idx: int = 0
 
 var destructible_pillars: Array[Dictionary] = []
 var debris_pool: Array[Dictionary] = []
+var lens_dropped: int = 0 # debris / craters dropped for being on the lens (read by the tests)
 # Quality tiers shrink this: simultaneous rubble chunks are fill-rate, not logic.
 var debris_cap: int = 28
 const MAX_ACTIVE_SHARDS: int = 12
@@ -2162,6 +2163,25 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 		slash_core_mats[i].albedo_color = IMPACT_BONE.lerp(slash_core_cols[i], 1.0 - ak)
 		if slash_timers[i] <= 0.0:
 			slash_arcs[i].visible = false
+
+	# X2 item 3 / Q1 item 5: a stone chunk or crater disc that ends up within `fx_lens_clear_m` of the lens
+	# fills the screen with a huge flat triangle; drop it instead of drawing it.
+	var lens_cam: Camera3D = get_viewport().get_camera_3d()
+	var lens_clear: float = 0.0
+	var ds: Variant = get_parent().get("data_store") if get_parent() != null else null
+	if lens_cam != null and ds != null:
+		lens_clear = float(ds.tuning_get("fx_lens_clear_m", 1.0))
+	if lens_clear > 0.0:
+		for d in debris_pool:
+			var near_mi: MeshInstance3D = d["mesh"]
+			if near_mi.visible and near_mi.global_position.distance_to(lens_cam.global_position) < lens_clear:
+				near_mi.visible = false
+				d["timer"] = 0.0
+				lens_dropped += 1
+		for c in crater_pool:
+			if c.visible and c.global_position.distance_to(lens_cam.global_position) < lens_clear + 2.6:
+				c.visible = false
+				lens_dropped += 1
 
 	for d in debris_pool:
 		if d["timer"] > 0.0:

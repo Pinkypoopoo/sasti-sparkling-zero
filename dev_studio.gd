@@ -2339,6 +2339,9 @@ func toggle_trailer_hud() -> void:
 func compute_rival_offscreen_dir() -> int:
 	if not (player and combat and player.camera):
 		return 0
+	# X2 item 5: while locked on in first person the lens keeps the rival central, so no side arrow.
+	if player.is_locked_on and player.fpp_lens_active():
+		return 0
 	var rival: Node3D = combat.primary_rival()
 	if rival == null or not is_instance_valid(rival):
 		return 0

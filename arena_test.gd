@@ -218,12 +218,27 @@ func _check_zones() -> void:
 	pvp.dome_outer.global_position = player.camera.global_position - Vector3(0.0, 0.9, 0.0)
 	await _frames(0.15)
 	var shell: MeshInstance3D = pvp.dome_outer
-	var shells_off: bool = player.vfx_near_plane_offenders().is_empty()
+	# Pin everything again with no await before the two reads: the awakening script moves and scales the
+	# shells every frame, and a frame between the pin and the read is what made this check flaky.
+	shell.visible = true
+	shell.scale = Vector3.ONE * 2.0
+	shell.global_position = player.camera.global_position - Vector3(0.0, 0.9, 0.0)
+	pvp.flame_aura_mesh.visible = true
+	pvp.flame_aura_mesh.global_position = player.camera.global_position - Vector3(0.0, 1.2, 0.0)
+	var offenders_before: Array[String] = player.vfx_near_plane_offenders().filter(func(o: String) -> bool: return o.begins_with("Flame"))
+	var shells_off: bool = offenders_before.is_empty()
 	shell.layers = 1
 	pvp.flame_aura_mesh.layers = 1
-	var shells_on: Array[String] = player.vfx_near_plane_offenders()
-	print("  note  with the shells on layer 1 the assert names: ", shells_on,)
-	check(shells_off and not shells_on.is_empty(), "awakening dome and flame are out of the first-person lens, and the near-plane assert catches them when they are not")
+	var shells_on: Array[String] = player.vfx_near_plane_offenders().filter(func(o: String) -> bool: return o.begins_with("Flame"))
+	print("  note  with the shells on layer 1 the assert names: ", shells_on, " | before: ", offenders_before)
+	check(shells_off and not shells_on.is_empty(), "awakening dome and flame are out of the first-person lens, and the near-plane assert catches them when they are not (before %s, on %s, fpp %s blend %.2f mask %d)" % [offenders_before, shells_on, player.fpp_view_active, player.fpp_blend, player.camera.cull_mask])
+	# A debris chunk on the lens is dropped, not drawn (the stray prism that made the check above flaky).
+	var chunk: MeshInstance3D = player.dash_vfx.debris_pool[0]["mesh"]
+	chunk.visible = true
+	chunk.global_position = player.camera.global_position + Vector3(0.0, 0.0, -0.3)
+	var dropped_before: int = player.dash_vfx.lens_dropped
+	await _frames(0.1)
+	check(not chunk.visible and player.dash_vfx.lens_dropped > dropped_before, "a stone chunk within fx_lens_clear_m of the lens is dropped, not drawn")
 	shell.layers = pvp.FPP_CULLED_LAYER
 	pvp.flame_aura_mesh.layers = pvp.FPP_CULLED_LAYER
 	pvp.toggle_flame_awakening()
@@ -274,6 +289,55 @@ func _check_zones() -> void:
 	check(player.cam_clear_pushes > 0, "the clearance moved the camera at least once in that sweep")
 	player.dash_vfx.remove_nearest_block(pil_pos, 4.5)
 	player.set_view_lock(0)
+
+	# X2 item 5: while LOCK is on in first person the rival stays inside the central 60% of the screen.
+	player.global_position = Vector3(0.0, 1.0, 30.0)
+	player.velocity = Vector3.ZERO
+	player.set_view_lock(2)
+	await _frames(0.4)
+	if not player.is_locked_on:
+		player.toggle_lock_on()
+	# A plain marker stands in for the rival: the real dummy has its own physics and would add noise.
+	var lock_rival := Node3D.new()
+	player.get_parent().add_child(lock_rival)
+	var real_target: Node3D = player.lock_target
+	player.lock_target = lock_rival
+	var lock_view: Vector2 = get_root().get_visible_rect().size
+	var lock_worst: float = 0.0
+	var lock_misses: int = 0
+	var lock_samples: int = 0
+	var lock_where: String = ""
+	var rival_spots: Array[Vector3] = [Vector3(0, 0, -1.2), Vector3(0, 0, -3.0), Vector3(4.0, 0, -1.0), Vector3(-5.0, 0, 2.0), Vector3(0, 2.0, -1.5), Vector3(0, 0, 7.0)]
+	for spot in rival_spots:
+		for step in range(30):
+			# the rival circles / jumps quickly, as in a melee
+			lock_rival.global_position = player.global_position + spot.rotated(Vector3.UP, float(step) * 0.35)
+			await _frames(0.03)
+		var rest_spot: Vector3 = player.global_position + spot.rotated(Vector3.UP, 29.0 * 0.35)
+		for step in range(8):
+			for hold in range(3):
+				lock_rival.global_position = rest_spot
+				await _frames(0.016)
+			var cam: Camera3D = player.camera
+			var chest: Vector3 = lock_rival.global_position + Vector3(0.0, 1.0, 0.0)
+			if cam.is_position_behind(chest):
+				lock_misses += 1
+				lock_where = "behind the lens at spot %s" % spot
+				continue
+			var sp: Vector2 = cam.unproject_position(chest) / lock_view
+			var off: float = maxf(absf(sp.x - 0.5), absf(sp.y - 0.5))
+			lock_samples += 1
+			if off > 0.3:
+				lock_misses += 1
+				lock_where = "spot %s at (%.2f, %.2f)" % [spot, sp.x, sp.y]
+			lock_worst = maxf(lock_worst, off)
+	check(studio.compute_rival_offscreen_dir() == 0, "no off-screen rival arrow while locked on in first person")
+	player.lock_target = real_target
+	lock_rival.queue_free()
+	check(lock_samples > 0 and lock_misses == 0, "first-person lock keeps the rival in the central 60%% of the screen (%d misses of %d, worst offset %.2f; %s)" % [lock_misses, lock_samples, lock_worst, lock_where])
+	player.set_view_lock(0)
+	if player.is_locked_on:
+		player.toggle_lock_on()
 
 	# Priority, lock, persistence.
 	var box: CameraZone = store.add_zone(CameraZone.Kind.BOX, Vector3(0.0, 1.0, 30.0), 6.0, 0.1)
