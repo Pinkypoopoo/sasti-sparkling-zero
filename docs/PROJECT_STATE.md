@@ -2,7 +2,7 @@ As of 2026-12-17 · block A1/D follow-ups (profile v6, rival expressions, folds)
 # Project state (rewritten at the end of every block)
 
 **HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-315ca0c (A1 B + D); the follow-up APK link is added after its publish. apk-63583b6 carries ssz-compat.apk.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-1b9a4b2 (A1/D follow-ups; apk-315ca0c = A1 B + D). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
