@@ -538,9 +538,10 @@ func start_benchmark(seconds: float = 60.0, warmup: float = 1.0) -> bool:
 # Every feature off in turn: several short windows each, in a random order, with
 # "everything on" mixed in and at both ends, and a rest between regions so one
 # region's heat is not billed to the next.
-func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0, cooldown: float = AB_COOLDOWN, repeats: int = AB_REPEATS) -> bool:
+# order_seed < 0 = a random order (the Tab 8 button); a remote run passes a fixed one.
+func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0, cooldown: float = AB_COOLDOWN, repeats: int = AB_REPEATS, order_seed: int = -1) -> bool:
 	_cooldown_sec = cooldown
-	return _begin(ab_segments(repeats, randi()), seconds, warmup, "ab")
+	return _begin(ab_segments(repeats, order_seed if order_seed >= 0 else randi()), seconds, warmup, "ab")
 
 static func ab_segments(repeats: int, order_seed: int) -> Array:
 	var rng := RandomNumberGenerator.new()

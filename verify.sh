@@ -437,6 +437,16 @@ grep -q "PVP_NET_ALL_PASS" "$TMP_DIR/pvp.out" \
     || { grep -E 'FAIL|PVP_NET' "$TMP_DIR/pvp.out" | head -8; fail "the two-process PvP test did not pass (exit $PVP_RC)"; }
 ok "network permissions in the preset; host + client over loopback: link, wrong password, sync, hit/damage parity, KO, rematch (either side first), lobby pause, 0 errors"
 
+# --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
+echo "[22] remote bench tooling"
+bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
+python3 -I tools/bench_summary.py tools/fixtures/remote_bench_ab_synthetic.json --serial test --thermal-before "none, battery 30 C" --thermal-after "light, battery 33 C" > "$TMP_DIR/bench_summary.md" 2>&1 \
+    || fail "tools/bench_summary.py failed on its fixture: $(head -3 "$TMP_DIR/bench_summary.md")"
+grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q "| outlines | 1.60 (-0.41) |" "$TMP_DIR/bench_summary.md" \
+    && grep -q "Thermal: before none, battery 30 C, after light, battery 33 C" "$TMP_DIR/bench_summary.md" \
+    || fail "the bench summary lost the refresh answer, an A/B delta or the thermal line: $(head -12 "$TMP_DIR/bench_summary.md" | tr '\n' ' ')"
+ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -467,5 +477,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, remote bench tooling, bakes, warnings."
 exit 0

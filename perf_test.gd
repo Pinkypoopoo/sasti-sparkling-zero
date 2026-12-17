@@ -134,6 +134,13 @@ func _check_auto_bench() -> void:
 	check(auto.file_name("Redmi Note 10/Pro", "ab c") == "Redmi-Note-10-Pro_ab-c.json", "the file name is safe: %s" % auto.file_name("Redmi Note 10/Pro", "ab c"))
 	check(CombatData.TUNING_BOOLS.has("perf_auto_bench") and studio.tuning_section_of("perf_auto_bench") == 3, "the toggle sits under AUDIO & PERF")
 	check(not auto._enabled(), "nothing starts on a PC without SSZ_AUTO_BENCH")
+	var remote: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench", "tier=LOW", "mode=bench", "seconds=7", "seed=42"]))
+	check(int(remote["tier"]) == 0 and remote["mode"] == "bench" and is_equal_approx(float(remote["seconds"]), 7.0) and int(remote["seed"]) == 42, "remote launch words parse: %s" % str(remote))
+	var bare: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench"]))
+	check(int(bare["tier"]) == -1 and bare["mode"] == "ab" and float(bare["seconds"]) < 0.0, "a bare ssz_bench keeps the tier and takes A/B; the sliders fill the rest")
+	check(auto.parse_remote(PackedStringArray(["tier=LOW"])).is_empty(), "without ssz_bench nothing is requested")
+	check(int(auto.parse_remote(PackedStringArray(["ssz_bench", "tier=2"]))["tier"]) == 2, "a numeric tier works")
+	check(CombatData.TUNING_SPEC.has("perf_remote_seconds") and CombatData.TUNING_DEFAULTS.has("perf_remote_seed") and studio.tuning_section_of("perf_remote_start_s") == 3, "remote bench sliders sit under AUDIO & PERF")
 
 func _check_calibration_math() -> void:
 	var fast: Dictionary = Calibration.decide(5.3, 119.0, 120.0, 2)

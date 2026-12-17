@@ -1,0 +1,103 @@
+{
+	"build": {
+		"hash": "synthetic",
+		"subject": "parser fixture"
+	},
+	"request": {
+		"mode": "ab",
+		"tier": 0
+	},
+	"result": {
+		"mode": "ab",
+		"date": "2000-01-01T00:00:00",
+		"device": "SYNTHETIC FIXTURE (not a measurement)",
+		"tier": "LOW",
+		"render_scale": 0.65,
+		"refresh_hz": 120.0,
+		"refresh_note": "asked 165 Hz (3-arg), screen 120 Hz",
+		"seconds_per_region": 5.0,
+		"regions": [
+			{
+				"region": "INK_CATHEDRAL",
+				"feature": "",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.0,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "INK_CATHEDRAL",
+				"feature": "outlines",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 1.6,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "INK_CATHEDRAL",
+				"feature": "hatch",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 1.9,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "INK_CATHEDRAL",
+				"feature": "",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.02,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "GOTHIC_ECLIPSE",
+				"feature": "",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.6,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "GOTHIC_ECLIPSE",
+				"feature": "outlines",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.2,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "GOTHIC_ECLIPSE",
+				"feature": "hatch",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.5,
+				"cpu_ms": 1.0,
+				"frames": 300
+			},
+			{
+				"region": "GOTHIC_ECLIPSE",
+				"feature": "",
+				"avg_fps": 60.0,
+				"low1_fps": 52.0,
+				"worst_ms": 20.0,
+				"gpu_ms": 2.62,
+				"cpu_ms": 1.0,
+				"frames": 300
+			}
+		],
+		"spikes": []
+	}
+}

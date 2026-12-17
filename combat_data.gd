@@ -60,6 +60,10 @@ const TUNING_SPEC: Dictionary = {
 	# Block O: the range the automatic render scale moves in.
 	"perf_scale_min":      [0.4,  1.0,  0.05, "Auto Scale: Lowest"],
 	"perf_scale_max":      [0.5,  1.0,  0.05, "Auto Scale: Highest"],
+	# Remote benchmark (tools/remote_bench.sh): what the run uses when the launch line leaves a value out.
+	"perf_remote_seconds": [3.0, 60.0, 1.0,  "Remote Bench: Seconds Per Window"],
+	"perf_remote_start_s": [2.0, 30.0, 1.0,  "Remote Bench: Wait Before Start (s)"],
+	"perf_remote_seed":    [0.0, 9999.0, 1.0, "Remote Bench: A/B Order Seed"],
 	# V9 Wave 3: 12-FPS stepped pose quantization (character_body_3d animates
 	# this, not a shader) + rival habit learning (gesture_combat.gd brain).
 	"anim_stepped_12fps":         [0, 1, 1, "12-FPS Stepped Anime Pose"],
@@ -350,6 +354,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"perf_governor_enabled": true, "perf_auto_bench": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
+	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
 	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,

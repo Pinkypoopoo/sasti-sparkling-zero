@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Runs the game's own benchmark on a phone over Wi-Fi ADB and writes a one-screen summary.
+#   bash tools/remote_bench.sh --connect 192.168.1.50:37123 [--tier LOW] [--mode ab|bench]
+#   bash tools/remote_bench.sh --pair 192.168.1.50:41000 --code 123456 --connect 192.168.1.50:37123
+#   bash tools/remote_bench.sh --serial R58M123ABC            (USB or an already connected device)
+# Options: --apk FILE (default build/ssz-debug.apk) | --no-install | --seconds N (window length)
+#          --seed N (A/B order) | --timeout S (default 2400) | --commit (git add + commit the result)
+# Setup once per phone: docs/REMOTE_BENCH.md. Nothing is typed on the phone after that.
+# Output: bench/<device>/<date>.md (+ .json and a git-ignored .log).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+PKG="com.pinkypoopoo.sastisparklingzero"
+ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
+APK="build/ssz-debug.apk"
+TIER="LOW"; MODE="ab"; SECONDS_ARG=""; SEED_ARG=""; TIMEOUT=2400
+SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0
+
+die() { echo "REMOTE_BENCH_FAILED: $*" >&2; exit 1; }
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--serial) SERIAL="$2"; shift 2 ;;
+		--connect) CONNECT="$2"; shift 2 ;;
+		--pair) PAIR="$2"; shift 2 ;;
+		--code) CODE="$2"; shift 2 ;;
+		--apk) APK="$2"; shift 2 ;;
+		--tier) TIER="$2"; shift 2 ;;
+		--mode) MODE="$2"; shift 2 ;;
+		--seconds) SECONDS_ARG="$2"; shift 2 ;;
+		--seed) SEED_ARG="$2"; shift 2 ;;
+		--timeout) TIMEOUT="$2"; shift 2 ;;
+		--no-install) INSTALL=0; shift ;;
+		--commit) COMMIT=1; shift ;;
+		-h|--help) sed -n 2,12p "$0"; exit 0 ;;
+		*) die "unknown option $1" ;;
+	esac
+done
+[ -x "$ADB" ] || die "adb not found (set ADB=/path/to/adb)"
+case "$MODE" in ab|bench) ;; *) die "--mode must be ab or bench" ;; esac
+
+"$ADB" start-server >/dev/null 2>&1
+# Android 11+: pairing is a one-time step with the six-digit code from the phone.
+if [ -n "$PAIR" ]; then
+	[ -n "$CODE" ] || die "--pair needs --code <six digits from the phone's pairing dialog>"
+	"$ADB" pair "$PAIR" "$CODE" || die "pairing failed (code expired? phone and PC on the same Wi-Fi?)"
+fi
+if [ -n "$CONNECT" ]; then
+	"$ADB" connect "$CONNECT" | tee /dev/stderr | grep -qE "connected to|already connected" || die "could not connect to $CONNECT (Wireless debugging on? the connect port differs from the pairing port)"
+	[ -n "$SERIAL" ] || SERIAL="$CONNECT"
+fi
+if [ -z "$SERIAL" ]; then
+	mapfile -t DEVS < <("$ADB" devices | awk 'NR>1 && $2=="device" {print $1}')
+	[ "${#DEVS[@]}" -eq 1 ] || die "give --serial: ${#DEVS[@]} devices connected (${DEVS[*]:-none})"
+	SERIAL="${DEVS[0]}"
+fi
+A() { "$ADB" -s "$SERIAL" "$@"; }
+A get-state >/dev/null 2>&1 || die "device $SERIAL is not reachable"
+
+MODEL="$(A shell getprop ro.product.model | tr -d '\r')"
+DEVICE="$(printf '%s' "${MODEL:-unknown}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
+DATE="$(date +%Y-%m-%d_%H%M)"
+OUT="bench/$DEVICE"; mkdir -p "$OUT"
+BASE="$OUT/$DATE"
+echo "device: $MODEL ($SERIAL)  tier: $TIER  mode: $MODE"
+
+thermal() {
+	local status temp
+	status="$(A shell dumpsys thermalservice 2>/dev/null | tr -d '\r' | grep -m1 -E "Thermal Status" | sed 's/.*: *//')"
+	temp="$(A shell dumpsys battery 2>/dev/null | tr -d '\r' | awk '/temperature/ {printf "%.1f", $2/10}')"
+	local names=(none light moderate severe critical emergency shutdown)
+	local label="${names[${status:-0}]:-status $status}"
+	echo "$label, battery ${temp:-?} C"
+}
+THERMAL_BEFORE="$(thermal)"
+
+if [ "$INSTALL" = 1 ]; then
+	if [ ! -f "$APK" ]; then
+		# No local build: take the newest published pre-release.
+		TAG="$(gh release list --limit 10 2>/dev/null | awk '/apk-/ {print $1; exit}')"
+		[ -n "$TAG" ] || die "no $APK and no apk-* release found (run tools/export_android.sh)"
+		mkdir -p build && gh release download "$TAG" --pattern 'ssz-debug.apk' --dir build --clobber || die "download of $TAG failed"
+	fi
+	A install -r -g "$APK" >/dev/null || die "install failed (signature differs from the installed copy? uninstall it once)"
+	echo "installed $APK"
+fi
+
+# Keep the screen awake and unlocked for the run, undone at the end.
+A shell svc power stayon true >/dev/null 2>&1
+A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+A shell wm dismiss-keyguard >/dev/null 2>&1
+trap 'A shell svc power stayon false >/dev/null 2>&1' EXIT
+
+WORDS="ssz_bench tier=$TIER mode=$MODE"
+[ -n "$SECONDS_ARG" ] && WORDS="$WORDS seconds=$SECONDS_ARG"
+[ -n "$SEED_ARG" ] && WORDS="$WORDS seed=$SEED_ARG"
+A shell am force-stop "$PKG" >/dev/null 2>&1
+A logcat -c >/dev/null 2>&1
+A shell run-as "$PKG" rm -f files/remote_bench.json files/remote_bench.args >/dev/null 2>&1
+# The same words go in two ways: a launch extra (command line) and a file the game reads (and deletes) on start.
+A shell "run-as $PKG sh -c 'echo \"$WORDS\" > files/remote_bench.args'" >/dev/null 2>&1
+ACT="$(A shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" 2>/dev/null | tr -d '\r' | tail -1)"
+[ -n "$ACT" ] || ACT="$PKG/com.godot.game.GodotApp"
+CMD="--,$(echo "$WORDS" | tr ' ' ',')"
+A shell am start -n "$ACT" --esa command_line_params "$CMD" >/dev/null || die "could not launch $ACT"
+echo "launched: $WORDS  (waiting up to ${TIMEOUT}s, no hands needed)"
+
+START=$SECONDS
+RESULT_PATH=""
+while [ $((SECONDS - START)) -lt "$TIMEOUT" ]; do
+	LINES="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -E "REMOTE_BENCH_|REFRESH_REQUEST")"
+	if echo "$LINES" | grep -q REMOTE_BENCH_FAILED; then die "$(echo "$LINES" | grep REMOTE_BENCH_FAILED | tail -1)"; fi
+	RESULT_PATH="$(echo "$LINES" | sed -n 's/.*REMOTE_BENCH_DONE //p' | tail -1)"
+	[ -n "$RESULT_PATH" ] && break
+	[ -n "$(A shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ] || die "the game is no longer running (crash? see $BASE.log)"
+	printf '\r  running %ds ... ' $((SECONDS - START))
+	sleep 10
+done
+echo
+A logcat -d > "$BASE.log" 2>&1
+[ -n "$RESULT_PATH" ] || die "timed out after ${TIMEOUT}s; log: $BASE.log"
+
+# Where the app's data lives differs by Android version: try a plain pull, then run-as.
+if ! A pull "$RESULT_PATH" "$BASE.json" >/dev/null 2>&1; then
+	A shell run-as "$PKG" cat "$RESULT_PATH" > "$BASE.json" 2>/dev/null || A shell run-as "$PKG" cat files/remote_bench.json > "$BASE.json" 2>/dev/null
+fi
+[ -s "$BASE.json" ] && python3 -I -c "import json,sys; json.load(open(sys.argv[1]))" "$BASE.json" 2>/dev/null || die "could not pull a valid result from $RESULT_PATH"
+THERMAL_AFTER="$(thermal)"
+REFRESH_LINE="$(grep -h "REFRESH_REQUEST" "$BASE.log" | tail -1 | sed 's/.*REFRESH_REQUEST //')"
+python3 -I tools/bench_summary.py "$BASE.json" --device "$MODEL" --serial "$SERIAL" \
+	--thermal-before "$THERMAL_BEFORE" --thermal-after "$THERMAL_AFTER" --refresh-line "${REFRESH_LINE:-none in the log}" > "$BASE.md" || die "summary failed"
+cat "$BASE.md"
+echo "saved $BASE.md"
+if [ "$COMMIT" = 1 ]; then
+	git add "$BASE.md" "$BASE.json" && git commit -q -m "bench: $MODEL $DATE ($TIER, $MODE)" \
+		-m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_011v51fCxGCTnQpjDjBUrEMT" && echo "committed"
+fi
+echo REMOTE_BENCH_OK

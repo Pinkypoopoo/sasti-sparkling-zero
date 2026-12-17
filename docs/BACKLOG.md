@@ -30,6 +30,9 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    if not present; (3) split-screen (same device): report what exists (nothing: searched), then write a PLAN ONLY (2 SubViewports sharing one World3D, per-player camera/HUD on
    existing UI layers, no new CanvasLayers, per-viewport render scale slider, Redmi LOW cost estimate ~2x draws) and do not build until the user approves; (4) N2-N4 are
    backlog only. Every number a slider, no 9th tab, no post-processing. Plans before code for N1 and split-screen.
+3b. **Remote bench over Wi-Fi ADB** (DONE on PC; first phone run PENDING PHONE; user request 2026-12-17, before resuming X2). `tools/remote_bench.sh` + `tools/bench_summary.py`
+   + `auto_bench.gd` launch line `ssz_bench tier=LOW mode=ab`; setup in `docs/REMOTE_BENCH.md`; gate [22]. Results land in `bench/<device>/<date>.md`.
+
 4. **Block X2 "FPP & UI fixes"** (IN PROGRESS: items 1-2 DONE on PC, 3-9 TODO, directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
    1. DONE (PC; feel PENDING PHONE) Proximity FPP thrash (flipped ~11x in 50 s, even mid-clash). New defaults, all sliders: enter <= 3.5 m, exit >= 6.5 m,
       min hold 2.0 s, never switch during an attack/combo/parry/hitstop or within 1 s after; while locked on, switch only after the

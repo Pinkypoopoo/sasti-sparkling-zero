@@ -1,7 +1,7 @@
-As of 2026-12-16 · block M (LAN PvP regression) · base f934b01
+As of 2026-12-17 · block remote bench (Wi-Fi ADB) · base de5bb3a
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `f4a8c31` Block M (pushed; this docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**HEAD:** remote bench commit (hash in the report) on `Pinkypoopoo-patch-1`, pushed; code base `de5bb3a`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4a8c31 (has the network permissions; the Compat experiment APK is an extra asset on apk-2db33c9)
 
 ## Built
@@ -16,6 +16,7 @@ As of 2026-12-16 · block M (LAN PvP regression) · base f934b01
 - Split-screen / shared-screen: NOT in the repo (no SubViewport, no split code; searched 2026-12-16).
 - Camera: proximity FPP with 3.5/6.5 m hysteresis, 2 s hold, action calm, lock dwell (X2 item 1); hero skirt/cloak/torso culled in FPP, lens share <= 20% (X2 item 2).
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
+- Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 
 ## In progress
 - Block M built and verified on PC; the two-phone run is PENDING PHONE. N1 + split-screen plans are written in `docs/N1_PLAN.md` and wait for approval; then X2 items 3-9. P2 waits on the phone numbers.

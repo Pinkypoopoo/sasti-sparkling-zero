@@ -21,6 +21,19 @@ var idle_s: float = 0.0
 var running: bool = false
 var last_saved_path: String = ""
 
+# Remote run (tools/remote_bench.sh over Wi-Fi ADB). The launch line carries user
+# args after "--" (ssz_bench tier=LOW mode=ab seconds=5 seed=7000); a file
+# user://remote_bench.args with the same words is read too. Missing values come from
+# the Tab 8 sliders perf_remote_*. The result goes to user://remote_bench.json.
+const REMOTE_ARGS_PATH: String = "user://remote_bench.args"
+const REMOTE_RESULT_PATH: String = "user://remote_bench.json"
+const TIER_NAMES: Dictionary = {"LOW": 0, "MID": 1, "HIGH": 2, "ULTRA": 3}
+var remote: Dictionary = {}
+var remote_wait_s: float = 0.0
+var remote_tier_before: int = -1
+var _remote_checked: bool = false
+var _remote_ran: bool = false
+
 # Pure decision, so the test can lock it.
 static func should_run(enabled: bool, build_hash: String, last_hash: String, idle: float, busy: bool) -> bool:
 	return enabled and build_hash != "" and build_hash != last_hash and idle >= IDLE_S and not busy
@@ -36,6 +49,35 @@ func setup(p_studio: Control, p_hud: Control) -> void:
 	name = "AutoBench"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	build = _read_json(BUILD_ID_PATH)
+
+# "ssz_bench tier=LOW mode=ab seconds=5 seed=7000" -> {tier, mode, seconds, seed}; {} without "ssz_bench".
+# Values left out stay -1 / "" so the caller fills them from the sliders.
+static func parse_remote(args: PackedStringArray) -> Dictionary:
+	if not args.has("ssz_bench"):
+		return {}
+	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1}
+	for word in args:
+		var kv: PackedStringArray = word.split("=", true, 1)
+		if kv.size() != 2:
+			continue
+		var value: String = kv[1]
+		match kv[0]:
+			"tier":
+				out["tier"] = int(TIER_NAMES.get(value.to_upper(), int(value) if value.is_valid_int() else -1))
+			"mode":
+				out["mode"] = "bench" if value == "bench" else "ab"
+			"seconds":
+				out["seconds"] = value.to_float()
+			"seed":
+				out["seed"] = int(value) if value.is_valid_int() else -1
+	return out
+
+func _read_remote_request() -> Dictionary:
+	var words: PackedStringArray = OS.get_cmdline_user_args()
+	if FileAccess.file_exists(REMOTE_ARGS_PATH):
+		words = FileAccess.get_file_as_string(REMOTE_ARGS_PATH).split(" ", false)
+		DirAccess.remove_absolute(REMOTE_ARGS_PATH)
+	return parse_remote(words)
 
 func _read_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -56,9 +98,63 @@ func _input(_event: InputEvent) -> void:
 func _busy() -> bool:
 	return hud == null or hud.bench_running or hud.calib_pending or hud.card_visible or studio.arena_loading() or get_tree().paused
 
+func _ds() -> Node:
+	return studio.player.data_store if studio != null and studio.player != null else null
+
+func _remote_tick(delta: float) -> void:
+	if running:
+		if not hud.bench_running:
+			running = false
+			_remote_finish()
+		return
+	remote_wait_s += delta
+	var ds: Node = _ds()
+	if ds == null or remote_wait_s < float(ds.tuning.get("perf_remote_start_s", 6.0)) or _busy():
+		return
+	var tier: int = int(remote["tier"])
+	var seconds: float = float(remote["seconds"]) if float(remote["seconds"]) > 0.0 else float(ds.tuning.get("perf_remote_seconds", 5.0))
+	var order_seed: int = int(remote["seed"]) if int(remote["seed"]) >= 0 else int(ds.tuning.get("perf_remote_seed", 7000.0))
+	remote_tier_before = ds.quality_tier_index()
+	if tier >= 0:
+		ds.tuning["quality_tier"] = tier
+		ds.tuning["render_scale"] = float(ds.tier_profile(tier)["scale"])
+		studio.player.apply_quality_tier()
+	var started: bool = hud.start_benchmark(seconds, 1.5) if remote["mode"] == "bench" else hud.start_ab(seconds, 1.0, 20.0, 3, order_seed)
+	if started:
+		running = true
+		print("REMOTE_BENCH_START mode=%s tier=%s seconds=%.0f seed=%d" % [remote["mode"], ds.tier_label(ds.quality_tier_index()), seconds, order_seed])
+	else:
+		print("REMOTE_BENCH_FAILED could not start (PvP link or another run)")
+		remote = {}
+
+func _remote_finish() -> void:
+	var ds: Node = _ds()
+	var report: Dictionary = {"build": build, "request": remote, "result": hud.bench_results}
+	var out := FileAccess.open(REMOTE_RESULT_PATH, FileAccess.WRITE)
+	if out != null:
+		out.store_string(JSON.stringify(report, "\t"))
+		out.close()
+	print("REMOTE_BENCH_DONE ", ProjectSettings.globalize_path(REMOTE_RESULT_PATH))
+	# The run switched tier for its own sake: give the phone its own tier back.
+	if ds != null and remote_tier_before >= 0:
+		ds.tuning["quality_tier"] = remote_tier_before
+		ds.tuning["render_scale"] = float(ds.tier_profile(remote_tier_before)["scale"])
+		studio.player.apply_quality_tier()
+	remote = {}
+
 func _process(delta: float) -> void:
 	if hud == null:
 		return
+	if remote.is_empty() and not _remote_checked:
+		_remote_checked = true
+		if DisplayServer.get_name() != "headless":
+			remote = _read_remote_request()
+			_remote_ran = not remote.is_empty()
+	if not remote.is_empty():
+		_remote_tick(delta)
+		return
+	if _remote_ran:
+		return # a remote run asked for exactly one measurement
 	if running:
 		if not hud.bench_running:
 			running = false

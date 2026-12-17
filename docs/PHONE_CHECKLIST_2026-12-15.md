@@ -134,3 +134,8 @@ When Android asks to allow network / nearby devices, allow it.
    - `Network socket failed (error N)...` -> the app has no network permission or another app holds port 7778: reinstall the new APK, allow network, restart.
    - `No network address on this phone` -> Wi-Fi is off.
 6. Report back: did the link come up (yes/no, which network type), HP parity after 3 hits, KO + rematch worked, any error text shown.
+
+## Remote bench (Wi-Fi ADB), one-time check
+- [ ] Setup in `docs/REMOTE_BENCH.md` (pair once). `bash tools/remote_bench.sh --connect <ip:port> --mode bench --seconds 10` on the Redmi:
+      it must launch the game by itself, finish, and print a summary with tier LOW. Then the same on the iQOO with `--tier HIGH`.
+      If it prints "could not pull a valid result", send `bench/<device>/<date>.log`.
