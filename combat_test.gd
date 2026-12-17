@@ -58,7 +58,7 @@ func _run() -> void:
 
 	# Hermetic: a previous run may have left a user:// save with test tuning in it.
 	# (The fact that this mattered is proof the tuning really does persist.)
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	combat.reset_duel()
 
 	check(not combat.target_stats.is_empty(), "enemies registered on boot")
@@ -111,14 +111,14 @@ func _run() -> void:
 	# --- 6. Tuning save/load order -----------------------------------------
 	player.data_store.tuning["enemy_damage"] = 123.0
 	player.data_store.save_to_disk(player, combat)
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(is_equal_approx(player.data_store.tuning_get("enemy_damage", 0.0), 55.0), "reset_tuning restores defaults")
 	# apply_race_by_name must NOT be able to wipe loaded values (the old load-order bug).
 	player.apply_race_by_name("Profile_2")
 	player.data_store.load_from_disk(player, combat)
 	check(is_equal_approx(player.data_store.tuning_get("enemy_damage", 0.0), 123.0), "saved tuning survives a load after a profile switch")
 	player.apply_race_by_name("Profile_1")
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 
 	# --- 7. Hitstop is tunable in one place ---------------------------------
 	player.data_store.tuning["hitstop_scale"] = 0.0
@@ -203,7 +203,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(player.data_store.SAVE_PATH)
 
 	# --- 13. V5 Task 1: parkour wall-run gate + solid pillars ------------------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_DEFAULTS.has("wall_run_enabled") and bool(CombatData.TUNING_DEFAULTS["wall_run_enabled"]), "wall_run_enabled exists in tuning defaults, default on")
 	check(is_equal_approx(player.WALL_RUN_MIN_SPEED, 11.0), "wall-run speed gate is 11.0")
 	check(player.wall_run_gate(true, 0.0, true, 4.0, false), "wall-run: sprinting into a vertical wall engages")
@@ -274,7 +274,7 @@ func _run() -> void:
 	check(smoke_after >= smoke_before + 1, "cel-smoke pool emits 2-tone puffs")
 
 	# --- 15. V5 Task 2: screen-space impact slash + 2-tone cel smoke ----------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_DEFAULTS.has("impact_slash_enabled") and bool(CombatData.TUNING_DEFAULTS["impact_slash_enabled"]), "impact_slash_enabled exists in tuning defaults")
 	check(CombatData.TUNING_SPEC.has("impact_slash_intensity"), "impact slash intensity is a tab-8 slider")
 	check(CombatData.TUNING_BOOLS.has("cel_smoke_enabled"), "cel_smoke_enabled is a tab-8 checkbox")
@@ -314,11 +314,11 @@ func _run() -> void:
 	check(smoke_capped > 0 and smoke_capped <= 2, "the tier cap bounds simultaneous cel-smoke puffs")
 	for p in player.dash_vfx.cel_smoke_pool:
 		p["timer"] = 0.0
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player._push_fx_budget()
 
 	# --- 16. V5 Task 3: 3-band water floor + ledge floor confirmation ---------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_BOOLS.has("water_floor_enabled"), "water floor toggle is a tab-8 checkbox")
 	check(CombatData.QUALITY_TIERS.size() == 4, "quality tiers still resolve for water gating")
 	check(is_equal_approx(float(CombatData.TUNING_DEFAULTS.get("water_ripple_strength", -1.0)), 1.0), "water ripple strength exists in tuning defaults")
@@ -338,7 +338,7 @@ func _run() -> void:
 	player.data_store.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
 	check(player.dash_vfx.water_enabled and player.dash_vfx.water_shown(), "V9: LOW tier still renders the water floor while vfx_water_floor is on")
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.apply_quality_tier()
 
 	# Ledge floor confirmation: open air must refuse, a real surface must accept.
@@ -500,7 +500,7 @@ func _run() -> void:
 	check(FileAccess.get_file_as_string(studio.BALANCE_PATH).contains("enemy_damage = 77"), "the exported file holds the live values")
 	check(studio.toast_label.text.contains("balance_values.txt"), "COPY ALL shows an on-panel confirmation")
 	DirAccess.remove_absolute(studio.BALANCE_PATH)
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 
 	# 4.7.2 editor-debugger warnings: no `var scale` shadow, no bare enum int,
 	# no unused ragdoll arg, no interpolated Camera3D written from _process().
@@ -511,7 +511,7 @@ func _run() -> void:
 	check(int(player.get_viewport().msaa_3d) == int(CombatData.QUALITY_TIERS[2]["msaa"]), "the MSAA enum cast still applies the tier value")
 
 	# --- 20. V6 Task 2A: curated 3-region arena layouts ----------------------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	var t7_layouts: Dictionary = player.dash_vfx.CURATED_REGION_LAYOUTS
 	check(t7_layouts.size() == 3 and t7_layouts.has(0) and t7_layouts.has(1) and t7_layouts.has(2), "all three regions own a curated prop layout")
 	player.dash_vfx.load_curated_region(0)
@@ -573,7 +573,7 @@ func _run() -> void:
 	player.dash_vfx.load_curated_region(0)
 
 	# --- 21. V6 Task 2B: physical shortcut gates + flag-gated travel --------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_BOOLS.has("unlock_all_shortcuts") and CombatData.TUNING_DEFAULTS.has("unlock_all_shortcuts") and not bool(CombatData.TUNING_DEFAULTS["unlock_all_shortcuts"]), "unlock_all_shortcuts is an auto-generated Tab 8 bool, default off")
 	player.data_store.tuning["unlock_all_shortcuts"] = true
 	check(player.data_store.tuning_bool("unlock_all_shortcuts", false), "the sandbox gate override toggles on")
@@ -670,7 +670,7 @@ func _run() -> void:
 	combat.reset_duel()
 
 	# --- 22. V6 Task 3: 2-phase boss, regional telegraphs, stagger finisher --
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 	combat.sonic_sway_holding = false
 	combat.parry_window_timer = 0.0
@@ -795,7 +795,7 @@ func _run() -> void:
 	player.data_store.tuning["boss_phase2_speed_mult"] = 1.22
 
 	# --- 23. V6 Task 4: Dark Seinen HUD snapshot ----------------------------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_BOOLS.has("seinen_hud_enabled") and CombatData.TUNING_DEFAULTS.has("seinen_hud_enabled") and bool(CombatData.TUNING_DEFAULTS["seinen_hud_enabled"]), "seinen_hud_enabled is an auto-generated Tab 8 bool, default on")
 	studio.dev_panel.visible = false
 	studio.dev_backdrop.visible = false
@@ -884,7 +884,7 @@ func _run() -> void:
 	combat.reset_duel()
 
 	# --- 24. V6 Task 5: procedural Seinen synth cues ------------------------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	check(CombatData.TUNING_BOOLS.has("sfx_enabled") and bool(CombatData.TUNING_DEFAULTS["sfx_enabled"]), "sfx_enabled is an auto-generated Tab 8 bool, default on")
 	var t11_vol_spec: Array = CombatData.TUNING_SPEC.get("sfx_volume", [])
 	check(t11_vol_spec.size() >= 4 and is_equal_approx(float(t11_vol_spec[0]), 0.0) and is_equal_approx(float(t11_vol_spec[1]), 1.0) and is_equal_approx(float(CombatData.TUNING_DEFAULTS.get("sfx_volume", 0.0)), 0.75), "sfx_volume is a 0.0-1.0 Tab 8 slider defaulting to 0.75")
@@ -1028,7 +1028,7 @@ func _run() -> void:
 	combat.reset_duel()
 
 	# --- 25. V6 Task 6: regional mastery, S/A/B/C grading -------------------
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["enemy_damage"] = 91.0
 	player.data_store.save_to_disk(player, combat)
 	var t12_story = studio.story_mgr
@@ -1191,7 +1191,7 @@ func _run() -> void:
 	check(bool(t13_boss_snap["story_rival"]) and str(t13_boss_snap["name"]) == str(t13_node.get("rival_name", "")), "the HUD boss cluster badges the story rival with its authored name")
 
 	# The KO bridges the duel into story_state without touching tuning.
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["enemy_damage"] = 93.0
 	player.data_store.save_to_disk(player, combat)
 	t12_story.reset_progression_flags()
@@ -1224,7 +1224,7 @@ func _run() -> void:
 	check(is_equal_approx(float(t13_after.get("tuning", {}).get("enemy_damage", 0.0)), 93.0), "... and still preserving tuning")
 
 	# Leave no V7 Task 1 state behind.
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.save_to_disk(player, combat)
 	t12_story.select_origin("Profile_1")
 	player.hp = player.max_hp
@@ -1436,7 +1436,7 @@ func _run() -> void:
 	player.apply_quality_tier()
 	check(not player.dash_vfx.water_enabled, "... and the vfx_water_floor switch can still dry region 2")
 	player.data_store.tuning["vfx_water_floor"] = true
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.refresh_auto_quality()
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
@@ -1745,7 +1745,7 @@ func _run() -> void:
 	check(CombatData.TUNING_BOOLS.has("vanish_pursuit_enabled") and CombatData.TUNING_DEFAULTS.has("vanish_pursuit_enabled"), "vanish_pursuit_enabled is an auto-generated Tab 8 checkbox")
 	check(bool(CombatData.TUNING_DEFAULTS["vanish_pursuit_enabled"]), "... defaulting to on")
 
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.hitstun_timer = 0.0
 	player.state = PlayerController.MoveState.GROUND
 	player.hp = player.max_hp
@@ -1985,7 +1985,7 @@ func _run() -> void:
 	check(str(combat.last_combat_action) == t35_taunt, "launch_current_story_node() surfaces the pre-duel rival_taunt")
 
 	# 35d. V8 Task 6: the quality tier reaches dash_vfx through every dev path.
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 	player.data_store.tuning["quality_tier"] = 1
 	studio._cycle_quality_tier()
@@ -2577,7 +2577,7 @@ func _run() -> void:
 	combat.reset_duel()
 
 	# Leave no test tuning behind for the next run.
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.refresh_auto_quality()
 	player.apply_quality_tier()
 	player.data_store.save_to_disk(player, combat)
@@ -2613,7 +2613,7 @@ func _t40_stage_duel() -> Node3D:
 
 func _run_block_2a() -> void:
 	var dt: float = 1.0 / 60.0
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 
 	# 40a. Loading, palette, exclusive slots, morphs, clip parity.
@@ -2764,7 +2764,7 @@ func _run_block_2a() -> void:
 
 	combat.ai_mode = GestureCombat.AIMode.ADAPTIVE_RIVAL
 	combat.reset_duel()
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 
 func _t41_parry(kind: String) -> void:
 	var rival: Node3D = combat.primary_rival()
@@ -3055,7 +3055,7 @@ func _t43_camera(seconds: float) -> void:
 		player.tick_camera_mode(1.0 / 60.0)
 
 func _run_block_3() -> void:
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 	var fx = player.dash_vfx
 
@@ -3189,7 +3189,7 @@ func _run_block_3() -> void:
 	fx.play_sfx("punch_light")
 	check(fx.last_sfx_cue == "punch_light", "43f. later cues play normally")
 
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	combat.reset_duel()
 	_run_block_4()
 
@@ -3201,7 +3201,7 @@ func _t44_press_h() -> void:
 	studio._input(ev)
 
 func _run_block_4() -> void:
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 	var rival: Node3D = _t40_stage_duel()
 	player.p5_camera_override = false
@@ -3258,7 +3258,7 @@ func _run_block_4() -> void:
 	studio._tick_lut_debounce(0.2, false)
 	check(studio._lut_serial == serial + 1 and is_equal_approx(studio._lut_strength_applied, 0.88), "44c. ... then exactly one rebuild at the final value")
 
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	studio._apply_region_lut(0)
 	combat.reset_duel()
 	_run_block_6()
@@ -3284,7 +3284,7 @@ func _t46_stagger() -> Dictionary:
 
 func _run_block_6() -> void:
 	var dt: float = 1.0 / 60.0
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 	player.p5_camera_override = false
 	studio.dev_panel.visible = false
@@ -3433,7 +3433,7 @@ func _run_block_6() -> void:
 	studio.toggle_live_tuner()
 	check(get_root().get_tree().paused, "46c2. a pause the rail did not take (menu) is left alone")
 	get_root().get_tree().paused = false
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	player.data_store.tuning["auto_quality"] = false
 
 	# 46d. The Executioner's Invitation.
@@ -3490,7 +3490,7 @@ func _run_block_6() -> void:
 	check(is_equal_approx(float(s["posture"]), base_posture * 1.35), "46d. the invited Heavy deals +35%% posture (%.2f)" % float(s["posture"]))
 	check(not combat.aura_heavy_ready and combat.aura_flash_frames == 1, "46d. ... spends the buff and flashes one ink frame")
 
-	player.data_store.reset_tuning()
+	_reset_tuning_procedural()
 	combat.reset_duel()
 	player.data_store.save_to_disk(player, combat)
 
@@ -3594,3 +3594,9 @@ func _finish() -> void:
 	else:
 		print("COMBAT_TEST_FAIL: %d check(s) failed" % failures.size())
 		quit(1)
+
+# The default fighter is the VRM anime one (A1). This suite's subject is the procedural fighter's slots, clips and
+# loadout; the VRM fighter has its own gates ([18], [19]). Reset to the defaults, then pick the procedural model.
+func _reset_tuning_procedural() -> void:
+	player.data_store.reset_tuning()
+	player.data_store.tuning["fighter_model"] = 0.0

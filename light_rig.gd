@@ -12,6 +12,7 @@ var key_dir: Vector3 = Vector3(0.45, 0.64, 0.62).normalized()
 var backlit: float = 0.0
 var band_params: Vector4 = Vector4.ZERO
 var rim_params: Vector4 = Vector4.ZERO
+var cel_params: Vector4 = Vector4.ZERO
 var outline_params: Vector4 = Vector4.ZERO
 var shadow_tint: Color = Color(0.50, 0.48, 0.72)
 var rim_color: Color = Color(0.95, 0.82, 0.55)
@@ -106,7 +107,7 @@ func _push_look() -> void:
 	var terminator: float = 0.0
 	if data.tuning_bool("npr_terminator_enabled", true):
 		terminator = data.tuning_get("npr_terminator_width", 0.05)
-	var band := Vector4(data.tuning_get("npr_shadow_floor", 0.04), data.tuning_get("npr_band_softness", 0.01), terminator, 0.0)
+	var band := Vector4(data.tuning_get("npr_shadow_floor", 0.04), data.tuning_get("npr_band_softness", 0.01), terminator, data.tuning_get("npr_hair_ring_pos", 0.55))
 	if band != band_params:
 		band_params = band
 		RenderingServer.global_shader_parameter_set(&"npr_band", band)
@@ -114,6 +115,10 @@ func _push_look() -> void:
 	if rim != rim_params:
 		rim_params = rim
 		RenderingServer.global_shader_parameter_set(&"npr_rim", rim)
+	var cel := Vector4(data.tuning_get("npr_mid_tone", 0.0), data.tuning_get("npr_rim_flat_guard", 1.0), data.tuning_get("npr_hair_ring_width", 0.07), data.tuning_get("npr_hair_ring_strength", 0.8))
+	if cel != cel_params:
+		cel_params = cel
+		RenderingServer.global_shader_parameter_set(&"npr_cel", cel)
 	var min_px: float = data.tuning_get("npr_outline_min_px", 1.0)
 	var outline := Vector4(data.tuning_get("npr_outline_px", 2.0), min_px, maxf(min_px, data.tuning_get("npr_outline_max_px", 4.0)), data.tuning_get("npr_outline_tint", 0.03))
 	if outline != outline_params:

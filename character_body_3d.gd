@@ -541,6 +541,7 @@ global uniform vec4 anime_terminator_color;
 global uniform float anime_backlit;
 global uniform vec4 npr_band; // x shadow floor, y band softness, z terminator width
 global uniform vec4 npr_rim;  // x width, y strength x, z backlit boost, w key energy
+global uniform vec4 npr_cel;  // x mid tone (0 = flat), y rim flat-face guard, z hair ring width, w hair ring strength (ring height = npr_band.w)
 #include "res://grade.gdshaderinc"
 //FX_LIGHT_GLSL
 
@@ -669,7 +670,7 @@ void fragment() {
 			float cut = cel_cut + grade_shadow_crush * 1.5;
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cut + hatch_width;
-			color = mix(shade, mix(shade, lit, hatch * 0.45), smoothstep(cut - soft, cut + soft, ndl));
+			color = mix(shade, mix(shade, lit, hatch * npr_cel.x), smoothstep(cut - soft, cut + soft, ndl));
 			color = mix(color, lit, smoothstep(edge - soft, edge + soft, ndl));
 			// Terminator: the warm sub-surface line on the lit side of the edge.
 			if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
@@ -691,10 +692,19 @@ void fragment() {
 		float fres = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 		// A grade's rim is thinner and brighter.
 		float rim = step(1.0 - npr_rim.x * (1.0 + boost * 0.5) * (1.0 - 0.45 * grade_rim_boost), fres);
+		// A flat face seen edge-on has a constant fres, so the whole face would glow (white shards on sleeves and
+		// skirts). A real silhouette changes fast across the pixel: keep the rim only where it does.
+		rim *= mix(1.0, smoothstep(0.004, 0.03, fwidth(fres)), npr_cel.y);
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
 		vec3 rim_tone = mix(mix(anime_rim_color.rgb, rim_src, 0.55), pow(char_rim.rgb, vec3(2.2)), char_rim.a);
 		rim_tone = mix(rim_tone, grade_rim.rgb * grade_rim.rgb, grade_strength);
 		float kind_rim = (kind == 7) ? hair_rim_boost : 1.0;
+		// Hair: one hard angel-ring band where the normal faces the camera's up direction.
+		if (kind == 7) {
+			float up_dot = dot(n, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+			float ring = step(abs(up_dot - npr_band.w), npr_cel.z) * npr_cel.w;
+			color = mix(color, mix(base, vec3(1.0), 0.65), ring);
+		}
 		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost));
 	}
 	if (hit_flash.a > 0.001) {

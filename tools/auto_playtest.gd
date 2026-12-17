@@ -629,7 +629,8 @@ func _scenario_moons_tuner_aura() -> void:
 	key(KEY_U, false)
 	await wait(0.35)
 	check(player.aura_pose_active and player.mana >= 50.0, "U on a staggered rival plays the Invitation")
-	check(player.aura_ik != null and player.aura_ik.influence > 0.9 and player.halo_tilt != null, "hand extends and the Halo tilts")
+	# The Halo and the aura arm IK belong to the procedural hero; a VRM fighter just plays the pose.
+	check(not (player.active_model_path == player.HERO_MODEL_PATH or player.active_model_path == player.DEMO_MODEL_PATH) or (player.aura_ik != null and player.aura_ik.influence > 0.9 and player.halo_tilt != null), "hand extends and the Halo tilts (procedural hero)")
 	await shot("aura_flex")
 	await wait(0.8)
 	check(not player.aura_pose_active, "the pose ends on its own")
