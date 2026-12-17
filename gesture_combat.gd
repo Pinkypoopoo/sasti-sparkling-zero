@@ -2593,6 +2593,10 @@ func _tick_rival_pose_steps(delta: float) -> void:
 		var ap = (target_stats[t] as Dictionary).get("anim", null)
 		if is_instance_valid(ap) and ap is AnimationPlayer:
 			player._step_anime_pose(ap as AnimationPlayer, delta)
+		# A VRM rival blinks and reacts like the player does (stepped, 12 Hz).
+		var model: Variant = (target_stats[t] as Dictionary).get("weapon", null)
+		if is_instance_valid(model) and model is Node and player.VrmFighter.is_fighter(model):
+			player.VrmFighter.tick_expression(player, model, delta, player.VrmFighter.rival_expression(int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))))
 
 func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)

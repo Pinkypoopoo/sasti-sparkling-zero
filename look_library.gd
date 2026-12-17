@@ -43,6 +43,48 @@ const CHARACTER_SPEC: Array = [
 # Headless gates point this at a throwaway folder so they never touch real looks.
 static var user_dir: String = "user://looks"
 static var _cache: Dictionary = {}
+static var _migrated: bool = false
+
+# Look version 2 (A1/D): shipped looks changed (world-fixed key, brown thin ink). A saved user look keeps only what the user
+# changed: keys that still hold the OLD shipped value are dropped once, so the new shipped value shows through.
+const LOOK_VERSION: int = 2
+const OLD_SHIPPED: Dictionary = {
+	"*": {"light_cam_follow": [0.7], "npr_outline_px": [2.0], "outline_color": ["#1f1b26"]},
+	"hero": {"char_outline_color": ["#0a0814"], "char_outline_mult": [1.15]},
+	"rival": {"char_outline_color": ["#1a0308"], "char_outline_mult": [1.0]},
+}
+
+static func migrate_user_looks() -> void:
+	if _migrated:
+		return
+	_migrated = true
+	var marker: String = "%s/_look_version.json" % user_dir
+	var done: int = int(_read(marker).get("version", 1))
+	if done >= LOOK_VERSION:
+		return
+	var dir := DirAccess.open(user_dir)
+	if dir != null:
+		for file in dir.get_files():
+			var look_name: String = file.get_basename()
+			if not file.ends_with(".json") or look_name.begins_with("_") or look_name == "assignments":
+				continue
+			var path: String = "%s/%s" % [user_dir, file]
+			var stored: Dictionary = _read(path)
+			var changed: bool = false
+			for table_key in ["*", look_name]:
+				var table: Dictionary = OLD_SHIPPED.get(table_key, {})
+				for key in table.keys():
+					if not stored.has(key):
+						continue
+					for old in table[key]:
+						var same: bool = str(stored[key]).to_lower() == str(old).to_lower() if typeof(old) == TYPE_STRING else (typeof(stored[key]) in [TYPE_INT, TYPE_FLOAT] and is_equal_approx(float(stored[key]), float(old)))
+						if same:
+							stored.erase(key)
+							changed = true
+							break
+			if changed:
+				_write(path, stored)
+	_write(marker, {"version": LOOK_VERSION})
 static var _assign: Dictionary = {}
 
 static func is_character_slot(slot: String) -> bool:
@@ -74,6 +116,7 @@ static func use_scratch_dir() -> void:
 			dir.remove(file)
 	_cache.clear()
 	_assign.clear()
+	_migrated = false
 
 static func clean_name(raw: String) -> String:
 	return raw.strip_edges().to_lower().replace(" ", "_").validate_filename()
@@ -86,7 +129,7 @@ static func names() -> Array[String]:
 			continue
 		for file in dir.get_files():
 			var look_name: String = file.get_basename()
-			if file.ends_with(".json") and look_name != "assignments" and not found.has(look_name):
+			if file.ends_with(".json") and look_name != "assignments" and not look_name.begins_with("_") and not found.has(look_name):
 				found.append(look_name)
 	found.sort()
 	return found
@@ -94,6 +137,7 @@ static func names() -> Array[String]:
 # The live dictionary of a look: shared by everyone who asks, so edits are live.
 static func load_look(look_name: String) -> Dictionary:
 	if not _cache.has(look_name):
+		migrate_user_looks()
 		var look: Dictionary = _read("%s/%s.json" % [RES_DIR, look_name])
 		look.merge(_read("%s/%s.json" % [user_dir, look_name]), true)
 		_cache[look_name] = look

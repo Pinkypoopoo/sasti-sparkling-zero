@@ -1,8 +1,8 @@
-As of 2026-12-17 · block D reference look + A1 step B · base 73eceb7
+As of 2026-12-17 · block A1/D follow-ups (profile v6, rival expressions, folds) · base 315ca0c
 # Project state (rewritten at the end of every block)
 
 **HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-73eceb7 (A1 A + C); the A1 B + D APK link is added after its publish. apk-63583b6 carries ssz-compat.apk.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-315ca0c (A1 B + D); the follow-up APK link is added after its publish. apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
@@ -20,6 +20,7 @@ As of 2026-12-17 · block D reference look + A1 step B · base 73eceb7
 - A1 (anime look): VRM fighter is the default (`fighter_model` 1, procedural kept as the fallback); shader pass with sliders `npr_mid_tone` (0 = flat colour + one shadow tone), `npr_rim_flat_guard`, `npr_rim_width/strength` (0.3 / 1.4), hair angel ring (`npr_hair_ring_*`), outline width follows distance (`outline_dist_scale` 1.0); `tools/anime_stills.gd` 2400x1080 stills; `docs/A1_COST_LOG.md`. B (original hero) waits for a decision; A2 (Redmi LOW) is planned in the backlog.
 - A1 B (interim hero = CC0 sample): SDF face shadow on VRM (face-local coords in COLOR r/b), 8 stepped expressions (`vrm_fighter.tick_expression`, sliders `vrm_expr_strength`, `vrm_blink_s`), ink shell culls fully turned-away back faces on VRM (`vrm_hull_cull`), flat skin palette, `vrm_black_floor`.
 - D reference look: `npr_ref`/`npr_ref2` globals from sliders `ref_*` (saturation 0.35, flat shadow tone 0.08 blue, arena brightness, shaft strength, cloth folds), brown-black thin lines, world-fixed key per region (look data), `light_shafts.gd` (stone slab + 2 windows + shafts), `tools/key_art.gd` key-art stills. Colossus boss: plan only.
+- Profile schema 6 + look version 2: saved dev profiles/looks take the A1/D defaults once (only values still on the old default move; `combat_data.DEFAULT_MIGRATIONS`, `look_library.migrate_user_looks`). VRM rivals blink and react to their AI state (`VrmFighter.rival_expression`). Cloth folds = hard radial painted bands on dark cloth (`ref_fold_strength`).
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 

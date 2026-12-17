@@ -5,6 +5,7 @@ extends SceneTree
 #   godot --path . --resolution 1200x540 -s res://tools/key_art.gd -- <label> <quality_tier 0..3>  [key=value ...]
 # PNGs and counts.txt land in /tmp/ssz_stills/<label>/ (<model>_<view>.png).
 
+const VrmFighter := preload("res://vrm_fighter.gd")
 const SHOT_SIZE := Vector2i(2400, 1080)
 const WATCHDOG_MS: int = 120000
 # [name, yaw around the fighter in degrees (0 = in front), distance, height above the feet, look-at height, fov]
@@ -103,6 +104,13 @@ func _main() -> void:
 		await _wait(1.2)
 		studio.visible = false
 		var rival: Node3D = combat.primary_rival()
+		# The rival must be the VRM fighter too: re-seat it now that fighter_model is on (it was built at boot).
+		var rival_model: Node3D = rival.get_node_or_null("BossVeilModel") as Node3D
+		if rival_model != null and not VrmFighter.is_fighter(rival_model):
+			rival_model.set_meta("v10_model_path", "")
+			combat._seat_rival_model(rival, combat.target_stats[rival], "res://models/boss_veil.glb")
+			rival_model = rival.get_node_or_null("BossVeilModel") as Node3D
+		print("  rival is VRM: ", rival_model != null and VrmFighter.is_fighter(rival_model))
 		var to_sun: Vector3 = studio.look_director.sun_to_world()
 		var flat: Vector3 = Vector3(to_sun.x, 0.0, to_sun.z).normalized()
 		var side: Vector3 = Vector3(-flat.z, 0.0, flat.x)
@@ -112,7 +120,7 @@ func _main() -> void:
 		# Two copies of the fighter (the live player is hidden): enough for a still, and both stand on the floor.
 		var twins: Array[Node3D] = []
 		for k in range(2):
-			var twin: Node3D = player.custom_model_root.duplicate() as Node3D
+			var twin: Node3D = (player.custom_model_root if k == 0 or rival_model == null else rival_model).duplicate() as Node3D
 			root.add_child(twin)
 			var spot: Vector3 = Vector3(anchor.x, 0.0, anchor.z) + side * (-1.7 if k == 0 else 1.7)
 			twin.global_position = spot
@@ -123,9 +131,14 @@ func _main() -> void:
 				twin_ap.play("guard_sway")
 			twins.append(twin)
 		player.custom_model_root.visible = false
-		cam.global_position = Vector3(anchor.x, 0.0, anchor.z) - flat * 6.0 + Vector3(0.0, 1.2, 0.0) + side * 0.4
-		cam.look_at(Vector3(anchor.x, 0.0, anchor.z) + flat * 6.0 + Vector3(0.0, 2.4, 0.0), Vector3.UP)
-		cam.fov = 44.0
+		# _cam_yaw swings the camera round the pair (0 = shooting into the light, 60-90 = the key rakes across the coats).
+		var yaw: float = deg_to_rad(float(ds.tuning.get("_cam_yaw", 0.0)))
+		var dist: float = float(ds.tuning.get("_cam_dist", 6.0))
+		var back: Vector3 = (-flat).rotated(Vector3.UP, yaw)
+		var mid: Vector3 = Vector3(anchor.x, 0.0, anchor.z)
+		cam.global_position = mid + back * dist + Vector3(0.0, 1.3, 0.0)
+		cam.look_at(mid + Vector3(0.0, 1.35, 0.0) + (flat * 3.0 if yaw == 0.0 else Vector3.ZERO), Vector3.UP)
+		cam.fov = float(ds.tuning.get("_fov", 44.0))
 		free_cam = cam
 		cam.make_current()
 		player.light_rig._primed = false

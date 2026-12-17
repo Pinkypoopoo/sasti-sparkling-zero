@@ -499,16 +499,18 @@ static func expression_for(player: Node) -> int:
 		return 3
 	return 0
 
-static func tick_expression(player: Node, root: Node, dt: float) -> void:
+# forced_key >= 0: the caller (a rival's AI state) chose the key; -1 reads the player's own state.
+static func tick_expression(player: Node, root: Node, dt: float, forced_key: int = -1) -> void:
 	var timer: float = float(root.get_meta("vrm_expr_timer", 0.0)) - dt
 	if timer > 0.0:
 		return
 	root.set_meta("vrm_expr_timer", EXPR_STEP)
-	var key: int = expression_for(player)
+	var key: int = expression_for(player) if forced_key < 0 else forced_key
 	if key == 0:
 		# Idle blink: shut for two steps, half for one either side, every vrm_blink_s seconds.
 		var every: float = player.data_store.tuning_get("vrm_blink_s", 3.4) if player.data_store != null else 3.4
-		var phase: float = fposmod(float(Time.get_ticks_msec()) / 1000.0, maxf(every, 0.5))
+		# Each fighter blinks on its own beat.
+		var phase: float = fposmod(float(Time.get_ticks_msec()) / 1000.0 + float(root.get_instance_id() % 997) * 0.011, maxf(every, 0.5))
 		if phase < EXPR_STEP:
 			key = 1
 		elif phase < EXPR_STEP * 3.0:
@@ -525,3 +527,13 @@ static func tick_expression(player: Node, root: Node, dt: float) -> void:
 	var head: Node = root.find_child("Slot_HeadMask_HERO", true, false)
 	if head is MeshInstance3D:
 		(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(shown.x, shown.y, shown.z, 0.0))
+
+# Rival AI state -> expression key (indices of EXPRESSIONS). 0 lets the idle blink run.
+static func rival_expression(ai_state: int) -> int:
+	match ai_state:
+		1: return 3 # PURSUIT: focus
+		2, 3, 7: return 4 # TELEGRAPH, STRIKE_ACTIVE, Z_VANISH_COUNTER: fierce
+		4, 6: return 6 # STAGGERED, LAUNCHED: pain
+		5: return 5 # BAITED_WHIFF: guard
+		8, 9: return 7 # RAGDOLL_KO, DEAD: KO
+	return 0

@@ -183,6 +183,20 @@ func _check_migration() -> void:
 	check(is_zero_approx(_load_profile({"schema_version": 2, "tuning": {"vertex_shadow_bias": 0.0}})), "a current save that chose 0 stays 0")
 	check(is_equal_approx(_load_profile({"story_state": story}), 1.0), "a legacy file with no tuning section loads on defaults")
 	check(is_equal_approx(_load_profile({"schema_version": "junk", "tuning": "junk"}), 1.0), "junk types degrade to defaults")
+	# Schema 6 (A1/D look): old look defaults move, a user's own values stay.
+	var m6: Dictionary = CombatData.migrate_profile({"schema_version": 5, "tuning": {"fighter_model": 0.0, "npr_rim_width": 0.5, "npr_outline_px": 2.0, "vrm_hair_rim": 3.0}})
+	var t6: Dictionary = m6["tuning"]
+	check(is_equal_approx(float(t6["fighter_model"]), 1.0) and is_equal_approx(float(t6["npr_outline_px"]), 1.4), "schema 6: look values on the old default move to the A1/D defaults")
+	check(is_equal_approx(float(t6["npr_rim_width"]), 0.5) and is_equal_approx(float(t6["vrm_hair_rim"]), 3.0), "schema 6: values the user changed are kept")
+	check(is_equal_approx(float(CombatData.migrate_profile({"schema_version": 6, "tuning": {"fighter_model": 0.0}})["tuning"]["fighter_model"]), 0.0), "a schema 6 save that chose the procedural fighter stays")
+	var LL: Script = load("res://look_library.gd")
+	LL.use_scratch_dir()
+	LL._write("%s/ink_cathedral.json" % LL.user_dir, {"light_cam_follow": 0.7, "sun_azimuth": 80, "npr_outline_px": 3.0})
+	LL._migrated = false
+	LL._cache.clear()
+	var migrated_look: Dictionary = LL.load_look("ink_cathedral")
+	check(is_zero_approx(float(migrated_look["light_cam_follow"])) and is_equal_approx(float(migrated_look["sun_azimuth"]), 80.0) and is_equal_approx(float(migrated_look["npr_outline_px"]), 3.0), "look version 2: an untouched old value takes the new shipped one, user edits stay")
+	check(not LL.names().has("_look_version"), "the look version marker is not a look")
 	if had:
 		var restore := FileAccess.open(path, FileAccess.WRITE)
 		restore.store_string(backup)
@@ -315,6 +329,7 @@ func _check_rig_behaviour() -> void:
 	var data: Node = player.data_store
 	var tuning_backup: Dictionary = data.tuning.duplicate(true)
 	data.tuning["use_demo_fighter"] = false
+	data.tuning["fighter_model"] = 0.0 # the rig checks are about the procedural fighter (VRM has gates [18] and [19])
 	player._sync_demo_fighter()
 	var head: MeshInstance3D = player.custom_model_root.find_child("Slot_HeadMask_HERO", true, false)
 	var body: MeshInstance3D = player.custom_model_root.find_child("Body", true, false)

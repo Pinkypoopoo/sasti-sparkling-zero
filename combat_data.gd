@@ -4,12 +4,15 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 5
+const PROFILE_SCHEMA_VERSION: int = 6
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
 	2: {"vertex_shadow_bias": [0.0, 1.0]},
 	3: {"use_demo_fighter": [true, false]},
+	# 6 (A1/D): the anime look. Only values still equal to the old default move; anything the user changed stays.
+	6: {"fighter_model": [0.0, 1.0], "npr_rim_width": [0.22, 0.3], "npr_rim_strength": [0.9, 1.4], "outline_dist_scale": [0.0, 1.0],
+		"npr_outline_px": [2.0, 1.4], "npr_outline_min_px": [1.0, 0.75], "npr_outline_max_px": [4.0, 3.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 

@@ -574,6 +574,7 @@ uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
 
 varying vec4 v_col;
 varying vec2 v_uv;
+varying vec3 v_obj; // model-space position: the painted cloth folds are radial bands round the body axis
 varying flat float v_ink;
 varying flat float v_hand; // VRM hands (UV2.y): 1 bare hand (spared by the near-cut), 2 cuff (hidden in first person)
 
@@ -598,6 +599,7 @@ global uniform vec4 anime_hatch; // x density, yz direction
 void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
+	v_obj = VERTEX;
 	v_ink = UV2.x;
 	v_hand = UV2.y;
 	if (smear_point.w > 0.0) {
@@ -663,6 +665,14 @@ void fragment() {
 		}
 		shade *= 1.0 + boost * 0.8;
 		vec3 lit = max(base * anime_key_color.rgb * npr_rim.w, shade * 1.8);
+		// Painted folds on dark cloth: hard radial bands. The lit plane is lifted a little, the fold between planes drops to shadow.
+		if (npr_ref2.z > 0.0 && (kind < 3 || kind > 8) && dot(base, vec3(0.299, 0.587, 0.114)) < 0.2) {
+			float ang = atan(v_obj.x, v_obj.z);
+			float band = sin(ang * 7.0 + sin(v_obj.y * 5.0 + ang * 2.0) * 1.7 + v_obj.y * 2.2);
+			float fold = step(0.35, band);
+			vec3 plane = lit + vec3(0.04, 0.04, 0.055) * npr_ref2.z;
+			lit = mix(plane, max(shade * 1.5, base), fold * npr_ref2.z);
+		}
 
 		vec3 color;
 		// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
