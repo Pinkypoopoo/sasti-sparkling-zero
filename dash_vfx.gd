@@ -1168,6 +1168,7 @@ void fragment() {
 		d_mi.top_level = true
 		d_mi.visible = false
 		d_mi.material_override = stone_mat if (i % 2 == 0) else dark_stone_mat
+		d_mi.add_to_group("fx_mesh")
 		add_child(d_mi)
 		debris_pool.append({
 			"mesh": d_mi, "vel": Vector3.ZERO, "rot_vel": Vector3.ZERO, "timer": 0.0
@@ -1184,6 +1185,7 @@ void fragment() {
 		c_mi.top_level = true
 		c_mi.visible = false
 		c_mi.material_override = dark_stone_mat
+		c_mi.add_to_group("fx_mesh")
 		add_child(c_mi)
 		crater_pool.append(c_mi)
 

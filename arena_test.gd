@@ -203,17 +203,25 @@ func _check_zones() -> void:
 	if pvp.is_flame_awakened:
 		pvp.toggle_flame_awakening()
 	pvp.toggle_flame_awakening()
-	await _frames(0.36)
+	# Hold the burst at its largest so a slow frame cannot decide the result.
+	pvp.dome_timer = 30.0
+	pvp.dome_outer.scale = Vector3.ONE * 2.0
+	pvp.dome_outer.global_position = player.camera.global_position - Vector3(0.0, 0.9, 0.0)
+	await _frames(0.15)
 	var shell: MeshInstance3D = pvp.dome_outer
 	var shells_off: bool = player.vfx_near_plane_offenders().is_empty()
 	shell.layers = 1
 	pvp.flame_aura_mesh.layers = 1
 	var shells_on: Array[String] = player.vfx_near_plane_offenders()
-	print("  note  with the shells on layer 1 the assert names: ", shells_on)
+	print("  note  with the shells on layer 1 the assert names: ", shells_on,)
 	check(shells_off and not shells_on.is_empty(), "awakening dome and flame are out of the first-person lens, and the near-plane assert catches them when they are not")
 	shell.layers = pvp.FPP_CULLED_LAYER
 	pvp.flame_aura_mesh.layers = pvp.FPP_CULLED_LAYER
 	pvp.toggle_flame_awakening()
+	pvp.dome_timer = 0.0
+	pvp.dome_outer.visible = false
+	pvp.dome_inner.visible = false
+	pvp.shock_ring.visible = false
 	player.data_store.tuning["fpp_show_torso"] = true
 	await _frames(0.1)
 	check(player.camera.get_cull_mask_value(3) and not player.camera.get_cull_mask_value(2), "Tab 8 fpp_show_torso brings the torso back, still no head")

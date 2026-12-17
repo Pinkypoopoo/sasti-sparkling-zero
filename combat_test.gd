@@ -3551,8 +3551,15 @@ func _t45_stage(trailer: bool) -> void:
 
 func _t45_hud_layers() -> void:
 	if frames == 5:
-		# F1.5: the minimap belongs to the Dev HUD.
-		player.data_store.tuning["hud_dev"] = true
+		# Q1: the minimap follows its own toggle; the Dev HUD stays OFF here to prove it.
+		player.data_store.tuning["hud_dev"] = false
+		combat.result_state = "VICTORY"
+		studio.result_visible = true
+		studio._result_at_ms = Time.get_ticks_msec()
+		check(studio._victory_title_phase(), "45. VICTORY title shows first, the rank card waits")
+		studio._result_at_ms -= 5000
+		check(not studio._victory_title_phase(), "45. then the rank card takes over")
+		studio.result_visible = false
 		_t45_stage(false)
 	elif frames == 8:
 		for layer in T45_LAYERS:

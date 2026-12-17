@@ -91,6 +91,7 @@ func _make(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	mi.visible = false
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	mi.add_to_group("fx_mesh")
 	add_child(mi)
 	return mi
 

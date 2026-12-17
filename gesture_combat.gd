@@ -1020,6 +1020,7 @@ func _setup_projectile_pool() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://cel_fx.gdshader")
 		mi.material_override = mat
+		mi.add_to_group("fx_mesh")
 		add_child(mi)
 		projectiles.append({"mesh": mi, "mat": mat, "vel": Vector3.ZERO, "timer": 0.0, "dmg": 150.0, "posture": 60.0})
 

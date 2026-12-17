@@ -559,10 +559,24 @@ func _abort_active_ink_cut_safe(reason: String) -> void:
 	if combat != null and combat.has_method("abort_ink_cut"):
 		combat.abort_ink_cut(reason)
 
+var _result_at_ms: int = 0
+
+# VICTORY and the rank card come one after the other: the title first for ui_victory_s, then the rank card
+# (the overlay keeps only its RETRY / COMBAT FEEL row).
+func _victory_title_phase() -> bool:
+	if not result_visible or combat == null or combat.result_state != "VICTORY":
+		return false
+	return Time.get_ticks_msec() - _result_at_ms < int(_tune_float("ui_victory_s", 1.6) * 1000.0)
+
 func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
 	var want: String = combat.result_state
+	if result_visible and result_title != null:
+		var title_on: bool = want != "VICTORY" or _victory_title_phase()
+		result_title.visible = title_on
+		result_sub.visible = title_on
 	if want != "" and not result_visible:
+		_result_at_ms = Time.get_ticks_msec()
 		_close_pause_overlays()
 		result_visible = true
 		result_overlay.visible = true
@@ -2855,7 +2869,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 
 	# --- Victory rank stamp (sits clear of the RETRY card and the boss cluster) --
 	var vic: Dictionary = snap["victory"]
-	if bool(vic["active"]):
+	if bool(vic["active"]) and not _victory_title_phase():
 		var card_w: float = minf(430.0, vp.x - margin * 2.0)
 		var story_rival: bool = bool(vic["story_rival"])
 		var card_h: float = 196.0 if story_rival else 176.0
@@ -2910,8 +2924,12 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		_draw_ink_panel(Vector2(toast_x, toast_y), Vector2(toast_w, 22.0), SEINEN_INK_BORDER)
 		_hb.draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
 
-	if dev and _tune_bool("hud_minimap_enabled", true):
+	# The Tab 8 toggle alone decides (it used to need the Dev HUD as well, so ON drew nothing).
+	if _tune_bool("hud_minimap_enabled", true):
 		_draw_minimap(snap)
+	var build_hash: String = str(auto_bench.build.get("hash", "")) if auto_bench != null else ""
+	if not build_hash.is_empty():
+		_hb.draw_string(font, Vector2(margin, vp.y - 6.0), "build " + build_hash, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, Color(SEINEN_INK_DIM, 0.75))
 
 # --- Wave 3: world-space cooldown/mana arc (20/50/100) ----------------------
 # Drawn in screen space from the active camera, just right of the hero. Three
@@ -3684,6 +3702,11 @@ func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool) -> voi
 		_hb.draw_colored_polygon(quad, Color(bone, 0.92))
 	_hb.draw_string(font, Vector2(at.x, at.y + pill_h * 0.5 + float(px) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, pill_w, px, text_col)
 
+
+func _tune_float(key: String, default: float) -> float:
+	if player and player.data_store:
+		return float(player.data_store.tuning_get(key, default))
+	return default
 
 func _tune_bool(key: String, default: bool = false) -> bool:
 	if player and player.data_store:

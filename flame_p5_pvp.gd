@@ -501,6 +501,11 @@ func _cel_fx(core: Color, edge: Color, hollow: float) -> ShaderMaterial:
 	mat.set_shader_parameter("hollow", hollow)
 	return mat
 
+func _fx_tune(key: String, fallback: float) -> float:
+	if player_ref != null and player_ref.get("data_store") != null:
+		return float(player_ref.get("data_store").tuning_get(key, fallback))
+	return fallback
+
 func fx_meshes() -> Array[MeshInstance3D]:
 	return [dome_outer, dome_inner, flame_aura_mesh]
 
@@ -602,7 +607,8 @@ func toggle_flame_awakening() -> void:
 
 func trigger_flame_explosion(pos: Vector3) -> void:
 	var g_pos: Vector3 = Vector3(pos.x, 0.5, pos.z)
-	dome_outer.global_position = g_pos; dome_outer.scale = Vector3.ONE * 1.2; dome_outer.visible = true
+	flame_aura_mesh.scale = Vector3(_fx_tune("fx_flame_aura_width", 0.8), 1.0, _fx_tune("fx_flame_aura_width", 0.8))
+	dome_outer.global_position = g_pos; dome_outer.scale = Vector3.ONE * minf(1.2, _fx_tune("fx_dome_max_scale", 2.0)); dome_outer.visible = true
 	dome_inner.global_position = g_pos; dome_inner.scale = Vector3.ONE * 1.0; dome_inner.visible = true
 	shock_ring.global_position = g_pos + Vector3(0.0, 0.15, 0.0); shock_ring.scale = Vector3(1.4, 0.2, 1.4); shock_ring.visible = true
 	dome_timer = 0.48
@@ -1135,8 +1141,9 @@ func _process(delta: float) -> void:
 	if dome_timer > 0.0:
 		dome_timer -= delta
 		# F1.5: capped so the awakening burst never swallows the screen.
-		dome_outer.scale = (dome_outer.scale + Vector3.ONE * (delta * 8.0)).minf(2.6)
-		dome_inner.scale = (dome_inner.scale + Vector3.ONE * (delta * 6.0)).minf(2.2)
+		var dome_cap: float = _fx_tune("fx_dome_max_scale", 2.0)
+		dome_outer.scale = (dome_outer.scale + Vector3.ONE * (delta * 8.0)).minf(dome_cap)
+		dome_inner.scale = (dome_inner.scale + Vector3.ONE * (delta * 6.0)).minf(dome_cap * 0.85)
 		shock_ring.scale = Vector3(minf(shock_ring.scale.x + delta * 10.0, 3.0), shock_ring.scale.y, minf(shock_ring.scale.z + delta * 10.0, 3.0))
 		if dome_timer <= 0.0:
 			dome_outer.visible = false; dome_inner.visible = false; shock_ring.visible = false

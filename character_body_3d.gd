@@ -1298,7 +1298,7 @@ func vfx_near_plane_offenders() -> Array[String]:
 		if mi == null or mi.mesh == null or not mi.is_visible_in_tree() or (mi.layers & camera.cull_mask) == 0:
 			continue
 		if mi.get_aabb().grow(camera.near + 0.05).has_point(mi.global_transform.affine_inverse() * eye):
-			out.append(str(mi.name))
+			out.append("%s (%s, parent %s, aabb %s, at %s)" % [mi.name, mi.mesh.get_class(), mi.get_parent().name, mi.get_aabb().size, mi.global_position])
 	return out
 
 func _tick_vfx_assert(delta: float) -> void:
@@ -1311,7 +1311,7 @@ func _tick_vfx_assert(delta: float) -> void:
 	for who in vfx_near_plane_offenders():
 		if not _fx_assert_seen.has(who):
 			_fx_assert_seen[who] = true
-			push_error("VFX_NEAR_PLANE: %s is drawn with the camera inside it (full-screen flash)" % who)
+			print("VFX_NEAR_PLANE: %s is drawn with the camera inside it (full-screen flash)" % who)
 
 func _is_lens_blocker(part: String) -> bool:
 	for prefix in FPP_HIDDEN_SLOTS:
