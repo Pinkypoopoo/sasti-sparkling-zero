@@ -1,0 +1,163 @@
+{
+	"build": {
+		"hash": "f4a8c31",
+		"subject": "Block M: LAN PvP fixed (network permissions, rematch race, socket errors, lobby pause), gate [21] two-process loopback test"
+	},
+	"result": {
+		"date": "2026-12-17T08:27:17",
+		"device": "I2220",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 117.173922903095,
+				"bake": "file",
+				"cpu_ms": 1.23621672354949,
+				"draws_3d": 10,
+				"draws_canvas": 26,
+				"draws_shadow": 0,
+				"est_opaque": 2,
+				"est_outline": 2,
+				"est_transparent": 10,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 2344,
+				"gpu_ms": 5.7340341314114,
+				"late_pct": 3.62627986348123,
+				"load_ms": 65.902,
+				"load_parts": {
+					"landmarks+lut": 3.0,
+					"props": 3.0,
+					"sky+look": 0.7,
+					"walls+rival": 3.6
+				},
+				"low1_fps": 50.3545800800234,
+				"min_fps": 36.4936860232178,
+				"objects_3d": 10,
+				"objects_canvas": 144,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 2.49614386878814,
+				"top_sources": [
+					"Player/DashVFX/CylinderMesh 6",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/QuadMesh 2",
+					"Node/ArenaBatch 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/DashVFX/ShortcutGate 1"
+				],
+				"worst_ms": 27.4020004272461
+			},
+			{
+				"avg_fps": 116.344148857785,
+				"bake": "file",
+				"cpu_ms": 1.57187843642612,
+				"draws_3d": 36,
+				"draws_canvas": 26,
+				"draws_shadow": 0,
+				"est_opaque": 13,
+				"est_outline": 14,
+				"est_transparent": 23,
+				"feature": "",
+				"fpp_pct": 68.7714776632302,
+				"frames": 2328,
+				"gpu_ms": 5.36005111084771,
+				"late_pct": 4.0807560137457,
+				"load_ms": 87.014,
+				"load_parts": {
+					"landmarks+lut": 3.5,
+					"props": 21.7,
+					"sky+look": 0.7,
+					"walls+rival": 6.3
+				},
+				"low1_fps": 51.830143913211,
+				"min_fps": 44.2634579441935,
+				"objects_3d": 36,
+				"objects_canvas": 145,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 2.70386047394052,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/VeilRig 12",
+					"Player/DashVFX/PrismMesh 11",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/CylinderMesh 6",
+					"Player/DashVFX/TorusMesh 4",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Node/ArenaBatch 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/ShortcutGate 1"
+				],
+				"worst_ms": 22.5919990539551
+			},
+			{
+				"avg_fps": 115.681452894002,
+				"bake": "file",
+				"cpu_ms": 1.35776457883369,
+				"draws_3d": 25,
+				"draws_canvas": 29,
+				"draws_shadow": 0,
+				"est_opaque": 4,
+				"est_outline": 3,
+				"est_transparent": 23,
+				"feature": "",
+				"fpp_pct": 33.0021598272138,
+				"frames": 2315,
+				"gpu_ms": 5.44334557442634,
+				"late_pct": 4.06047516198704,
+				"load_ms": 60.131,
+				"load_parts": {
+					"landmarks+lut": 4.4,
+					"props": 4.1,
+					"sky+look": 0.8,
+					"walls+rival": 6.8
+				},
+				"low1_fps": 43.9966562307416,
+				"min_fps": 13.8964163971607,
+				"objects_3d": 25,
+				"objects_canvas": 493,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 3.028423253974,
+				"top_sources": [
+					"Player/DashVFX/PrismMesh 6",
+					"Player/DashVFX/QuadMesh 5",
+					"Player/DashVFX/CylinderMesh 5",
+					"Player/DashVFX/TorusMesh 4",
+					"CombatManager/SphereMesh 3",
+					"Node/ArenaBatch 2",
+					"Player/CameraPivot/SpringArm3D 1",
+					"Player/FxRig/BlobShadow0 1",
+					"DevStudio/FightDirector/ImpactFx 1",
+					"TwinMoonPivot/Shukla 1"
+				],
+				"worst_ms": 71.9609985351562
+			}
+		],
+		"render_scale": 1.0,
+		"seconds_per_region": 20.0,
+		"spikes": [
+			{
+				"doing": "spell / Spell_Slot_6 [DOWN,LEFT,UP] / 7 vfx / 0 compiles",
+				"ms": 71.961,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 0.359794000000001
+			},
+			{
+				"doing": "spell / Spell_Slot_6 [DOWN,LEFT,UP] / 28 vfx / 0 compiles",
+				"ms": 30.788,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 17.965705
+			},
+			{
+				"doing": "heavy parry (closing) / HEAVY DEFLECT!! / 27 vfx / 0 compiles",
+				"ms": 27.402,
+				"region": "INK_CATHEDRAL",
+				"t": 19.671606
+			}
+		],
+		"tier": "ULTRA"
+	}
+}
