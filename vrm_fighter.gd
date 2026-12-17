@@ -25,6 +25,18 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 instance uniform vec4 hit_flash : instance_index(3);
 instance uniform float fpp_near : instance_index(8) = 0.0;
+// Stepped expression: x eye opening (1 open .. 0 shut), y brow shift (m, + up), z mouth opening (1 = as drawn).
+instance uniform vec4 expr : instance_index(10) = vec4(1.0, 0.0, 1.0, 0.0);
+void vertex() {
+	int feat = int(UV2.x + 0.5);
+	if (feat == 1) {
+		VERTEX.y -= UV2.y * (1.0 - expr.x);
+	} else if (feat == 2) {
+		VERTEX.y += expr.y;
+	} else if (feat == 3) {
+		VERTEX.y -= UV2.y * (1.0 - expr.z);
+	}
+}
 void fragment() {
 	vec4 t = texture(atlas, UV);
 	if (t.a < 0.5) {
@@ -158,17 +170,21 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> Shad
 			kinds[i] = palette_kinds[i]
 		mat = player.anime_mat.duplicate() as ShaderMaterial
 		mat.set_shader_parameter("use_palette", 1.0)
+		mat.set_shader_parameter("face_vrm", 1.0)
 		mat.set_shader_parameter("ink_palette", colors)
 		mat.set_shader_parameter("ink_kind", kinds)
 		if not outline:
 			mat.set_meta("no_outline", true)
 		cache[key] = mat
 		player._sync_cel_materials()
-	mat.next_pass = player.anime_mat.next_pass if outline else null
+	mat.next_pass = player.vrm_ink_pass() if outline else null
 	if player.data_store != null:
 		mat.set_shader_parameter("hair_rim_boost", player.data_store.tuning_get("vrm_hair_rim", 1.8))
+		mat.set_shader_parameter("albedo_floor", player.data_store.tuning_get("vrm_black_floor", 0.07))
 		var hands: float = player.data_store.tuning_get("vrm_hand_outline", 1.4)
 		player.outline_mat.set_shader_parameter("hand_boost", hands)
+		player.vrm_outline_mat.set_shader_parameter("hand_boost", hands)
+		player.vrm_outline_mat.set_shader_parameter("hull_cull", player.data_store.tuning_get("vrm_hull_cull", 0.4))
 	if texture_mode(player, meta):
 		mat.set_shader_parameter("use_albedo_tex", 1.0)
 		mat.set_shader_parameter("albedo_tex", load(albedo_path(player, meta)))
@@ -453,3 +469,59 @@ static func tick_hands(player: Node, root: Node, dt: float) -> void:
 	root.set_meta("vrm_hand_blend", next)
 	root.set_meta("vrm_hand_shown", shown)
 	_pose_hands(skel, root.get_meta("vrm_hand_rig"), shown)
+
+
+# ---- expressions ----------------------------------------------------------------------------
+# Eight stepped keys (12 Hz, no tweening): neutral, half blink, shut blink, focus, fierce, guard, pain, KO.
+# Each is {eye opening, brow shift in metres, mouth opening}; Tab 8 "vrm_expr_strength" scales the departure from neutral.
+const EXPRESSIONS: Array[Vector3] = [
+	Vector3(1.0, 0.0, 1.0),     # 0 neutral
+	Vector3(0.5, 0.0, 1.0),     # 1 blink, half
+	Vector3(0.06, 0.0, 1.0),    # 2 blink, shut
+	Vector3(0.8, -0.004, 0.85), # 3 focus (dash, sprint)
+	Vector3(0.7, -0.008, 1.8),  # 4 fierce (attack, shout)
+	Vector3(0.55, -0.005, 0.6), # 5 guard
+	Vector3(0.2, 0.008, 2.2),   # 6 pain (hit)
+	Vector3(0.04, 0.004, 1.3),  # 7 KO
+]
+const EXPR_STEP: float = 1.0 / 12.0
+
+static func expression_for(player: Node) -> int:
+	if player.is_defeated:
+		return 7
+	if player.hitstun_timer > 0.0 or player.state == player.MoveState.HITSTUN:
+		return 6
+	if player.state == player.MoveState.WINDUP:
+		return 4
+	if player.state == player.MoveState.GUARD:
+		return 5
+	if player.state == player.MoveState.DASH or player.state == player.MoveState.SPRINT:
+		return 3
+	return 0
+
+static func tick_expression(player: Node, root: Node, dt: float) -> void:
+	var timer: float = float(root.get_meta("vrm_expr_timer", 0.0)) - dt
+	if timer > 0.0:
+		return
+	root.set_meta("vrm_expr_timer", EXPR_STEP)
+	var key: int = expression_for(player)
+	if key == 0:
+		# Idle blink: shut for two steps, half for one either side, every vrm_blink_s seconds.
+		var every: float = player.data_store.tuning_get("vrm_blink_s", 3.4) if player.data_store != null else 3.4
+		var phase: float = fposmod(float(Time.get_ticks_msec()) / 1000.0, maxf(every, 0.5))
+		if phase < EXPR_STEP:
+			key = 1
+		elif phase < EXPR_STEP * 3.0:
+			key = 2
+		elif phase < EXPR_STEP * 4.0:
+			key = 1
+	if key == int(root.get_meta("vrm_expr_key", -1)):
+		return
+	root.set_meta("vrm_expr_key", key)
+	var strength: float = player.data_store.tuning_get("vrm_expr_strength", 1.0) if player.data_store != null else 1.0
+	var e: Vector3 = EXPRESSIONS[key]
+	var neutral: Vector3 = EXPRESSIONS[0]
+	var shown: Vector3 = neutral.lerp(e, strength)
+	var head: Node = root.find_child("Slot_HeadMask_HERO", true, false)
+	if head is MeshInstance3D:
+		(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(shown.x, shown.y, shown.z, 0.0))

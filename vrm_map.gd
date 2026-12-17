@@ -35,6 +35,7 @@ const REGION_LOD_WEIGHT: Array[float] = [3.0, 1.0, 2.0, 1.0, 1.0]
 # Palette kinds understood by the fighter shader (ink_kind).
 const KIND_CEL: float = 0.0
 const KIND_HAIR: float = 7.0
+const KIND_SKIN: float = 8.0
 
 const SURFACE_CEL: String = "VrmCel"
 # Cel surface WITHOUT the ink pass: inner hair strands and small accessories.
@@ -74,6 +75,17 @@ static func material_role(material_name: String) -> String:
 	if l.contains("skin"):
 		return "skin"
 	return "cloth"
+
+# Expression feature of a face-detail material: 1 eye (white, iris, highlight, line, lash), 2 brow, 3 mouth, 0 other.
+static func detail_feature(material_name: String) -> int:
+	var l: String = material_name.to_lower()
+	if l.contains("mouth"):
+		return 3
+	if l.contains("brow"):
+		return 2
+	if l.contains("eye") or l.contains("lash") or l.contains("iris"):
+		return 1
+	return 0
 
 # Draw order inside the one face-detail surface (lower first).
 static func detail_rank(material_name: String) -> int:

@@ -2,7 +2,7 @@ extends SceneTree
 
 # A1 anime stills at 2400x1080: procedural hero vs VRM fighter (and extra heroes), same views, same light, TPP only.
 # Needs a real display. Run:
-#   godot --path . --resolution 1200x540 -s res://tools/anime_stills.gd -- <label> <quality_tier 0..3>
+#   godot --path . --resolution 1200x540 -s res://tools/anime_stills.gd -- <label> <quality_tier 0..3>  [key=value ...]  (_expr=0..7 freezes an expression key)
 # PNGs and counts.txt land in /tmp/ssz_stills/<label>/ (<model>_<view>.png).
 
 const SHOT_SIZE := Vector2i(2400, 1080)
@@ -96,6 +96,10 @@ func _main() -> void:
 	ds.tuning["quality_tier"] = tier
 	ds.tuning["trailer_minimal_hud"] = true
 	ds.tuning["cam_view_lock"] = 1
+	# Extra args after <label> <tier>: key=value tuning overrides (e.g. npr_outline_px=0).
+	for extra in user_args.slice(2):
+		if "=" in extra:
+			ds.tuning[extra.get_slice("=", 0)] = float(extra.get_slice("=", 1))
 	studio.travel_to_region(0)
 	combat.reset_duel()
 	await _wait(1.0)
@@ -107,8 +111,20 @@ func _main() -> void:
 		ds.tuning["vrm_albedo"] = mode[2]
 		player.swap_custom_model("res://models/hero.glb")
 		await _wait(1.0)
+		if ds.tuning.has("_expr") and mode[1] > 0.5:
+			# Freeze one expression key for the stills (the ticker is parked).
+			var key: int = int(ds.tuning["_expr"])
+			var e: Vector3 = player.VrmFighter.EXPRESSIONS[key]
+			player.custom_model_root.set_meta("vrm_expr_timer", 1.0e9)
+			var head: Node = player.custom_model_root.find_child("Slot_HeadMask_HERO", true, false)
+			(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(e.x, e.y, e.z, 0.0))
 		studio.visible = false
 		combat.primary_rival().visible = false
+		if OS.has_environment("SSZ_DUMP"):
+			for g in player.find_children("*", "GeometryInstance3D", true, false):
+				var gi := g as GeometryInstance3D
+				if gi.is_visible_in_tree():
+					print("GI ", player.get_path_to(gi), " ", gi.get_class(), " mat=", gi.material_override, " fpp=", gi.get_instance_shader_parameter("fpp_near") if gi is MeshInstance3D else "")
 		for view in VIEWS:
 			var forward: Vector3 = -player.tilt_pivot.global_basis.z
 			forward.y = 0.0

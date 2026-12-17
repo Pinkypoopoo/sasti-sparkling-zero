@@ -191,6 +191,7 @@ var data_store = null
 var dash_vfx = null
 var anime_mat: ShaderMaterial = null
 var outline_mat: ShaderMaterial = null
+var vrm_outline_mat: ShaderMaterial = null
 const LightRigScript := preload("res://light_rig.gd")
 var light_rig: Node = null
 const FxRigScript := preload("res://fx_rig.gd")
@@ -550,6 +551,7 @@ global uniform vec4 npr_cel;  // x mid tone (0 = flat), y rim flat-face guard, z
 //   A = 1.0 on unmasked anime-face skin (enables the SDF face path).
 uniform float vertex_bias : hint_range(0.0, 2.0) = 1.0;
 uniform float face_sdf_enabled : hint_range(0.0, 1.0) = 0.0;
+uniform float face_vrm : hint_range(0.0, 1.0) = 0.0; // VRM face skin: SDF UV comes from COLOR.r / COLOR.b
 uniform float face_softness : hint_range(0.01, 0.25) = 0.06;
 uniform sampler2D sdf_face_tex : source_color, filter_linear, repeat_disable;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
@@ -564,6 +566,7 @@ uniform float ink_kind[48];
 uniform float hair_rim_boost = 1.0; // kind 7 (VRM hair): stronger rim
 // VRM fighters in texture mode: the merged albedo atlas replaces the palette colour (UV = atlas).
 uniform float use_albedo_tex = 0.0;
+uniform float albedo_floor = 0.0; // lifts pure-black texels (sleeve linings, covered skin) to a deep blue-black
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 gilded_rim : source_color = vec4(1.0, 0.92, 0.55, 1.0);
 uniform vec4 ash_rim : source_color = vec4(1.0, 0.85, 0.45, 1.0);
@@ -622,9 +625,10 @@ void fragment() {
 		int slot = clamp(int(v_ink + 0.5), 0, 47);
 		base = ink_palette[slot].rgb;
 		kind = int(ink_kind[slot] + 0.5);
-		if (use_albedo_tex > 0.5) {
+		if (use_albedo_tex > 0.5 && kind != 8) {
 			base = texture(albedo_tex, v_uv).rgb;
 		}
+		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15));
 	}
 	if (kind == 1) {
 		rim_src = gilded_rim.rgb;
@@ -638,8 +642,8 @@ void fragment() {
 	} else if (kind == 6) {
 		ALBEDO = pow(hsv2rgb(vec3(eye_hue, 0.88, 1.0)), vec3(2.2));
 	} else {
-		vec3 n = normalize(NORMAL);
 		vec3 v = normalize(VIEW);
+		vec3 n = dot(NORMAL, NORMAL) > 0.0001 ? normalize(NORMAL) : v; // a degenerate normal must not turn the pixel black (NaN)
 		vec3 l = normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz);
 		float boost = npr_rim.z * anime_backlit;
 
@@ -652,11 +656,12 @@ void fragment() {
 		vec3 color;
 		// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
 		// follows the light instead of the topology. World XZ, so camera pitch cannot move it.
-		if (face_sdf_enabled > 0.5 && v_col.a > 0.5) {
+		if ((face_sdf_enabled > 0.5 || face_vrm > 0.5) && v_col.a > 0.5) {
 			vec2 key_flat = normalize(anime_key_dir.xz + vec2(0.00001, 0.0));
 			float f_dot_l = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), key_flat);
 			float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
-			vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);
+			vec2 face_uv = face_vrm > 0.5 ? vec2(v_col.r, v_col.b) : v_uv;
+			vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - face_uv.x : face_uv.x, face_uv.y);
 			float thresh = 0.5 - f_dot_l * 0.5;
 			float sdf = texture(sdf_face_tex, suv).r;
 			float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
@@ -684,7 +689,7 @@ void fragment() {
 		color += fx_lights_total(fx_wp, fx_wn) * 0.8;
 
 		// B = metallic mask: stepped highlight on iron, gold and the visor only.
-		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * v_col.b;
+		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * (face_vrm > 0.5 && v_col.a > 0.5 ? 0.0 : v_col.b);
 		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
 
 		// Rim reads as a back light: only on the side away from the key, unless the
@@ -725,6 +730,8 @@ uniform float width_mult = 1.0;
 // VRM hands (UV2.y) in first person: thicker ink, and never near-cut.
 uniform float hand_boost = 1.0;
 varying flat float v_hand;
+varying float v_away; // view-space facing of the ink shell: < 0 = a back face turned fully away (open sleeve ends, hair cards)
+uniform float hull_cull : hint_range(0.0, 1.0) = 0.4;
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
@@ -757,6 +764,7 @@ void vertex() {
 	}
 	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
+	v_away = dot(view_n, normalize(-view_pos.xyz));
 	// A hair further from the lens, so lines never poke through front faces.
 	view_pos.z -= 0.012;
 	vec4 clip = PROJECTION_MATRIX * view_pos;
@@ -775,10 +783,14 @@ void vertex() {
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
+	if (npr_outline.z <= 0.0001) {
+		clip = vec4(2.0, 2.0, 2.0, 1.0); // a max width of 0 switches the ink pass off (nothing is rasterised)
+	}
 	POSITION = clip;
 }
 void fragment() {
 //NEAR_CUT
+//HULL_CULL
 	ALBEDO = GRADE_VIEW((char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0));
 }
 """
@@ -787,7 +799,11 @@ void fragment() {
 	base_code = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()
-	outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "")
+	outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "").replace("//HULL_CULL", "")
+	# VRM fighters: their cloth is single sided and open at the cuffs, so the ink shell must not paint the inside of a sleeve black.
+	vrm_outline_mat = ShaderMaterial.new()
+	vrm_outline_mat.shader = Shader.new()
+	vrm_outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }")
 	anime_mat = ShaderMaterial.new()
 	anime_mat.shader = Shader.new()
 	anime_mat.shader.code = base_code.replace("//NEAR_CUT", "")
@@ -798,7 +814,7 @@ void fragment() {
 	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
 	_cut_shader.code = base_code.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }")
 	_cut_outline_shader = Shader.new()
-	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }")
+	_cut_outline_shader.code = outline_code.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }")
 	_cut_mats.clear()
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = GRADE_VIEW(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
@@ -861,6 +877,10 @@ func _push_head_basis() -> void:
 		if merged != null:
 			merged.set_shader_parameter("head_forward", fwd)
 			merged.set_shader_parameter("head_right", right)
+	for k in _cel_mat_cache.keys():
+		if str(k).begins_with("vrm:") and _cel_mat_cache[k] is ShaderMaterial:
+			(_cel_mat_cache[k] as ShaderMaterial).set_shader_parameter("head_forward", fwd)
+			(_cel_mat_cache[k] as ShaderMaterial).set_shader_parameter("head_right", right)
 
 # Applies the selected quality tier to the live viewport, sun, fog, outline
 # material, afterimages and debris budget. Called on boot and whenever tab 8
@@ -1671,8 +1691,10 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 	if outline_mat:
 		# The old world-space width survives as a multiplier on the pixel width.
 		outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
+		vrm_outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
 		if data_store:
 			outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
+			vrm_outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
 	_sync_cel_materials()
 
 func _reset_dash_visuals() -> void:
@@ -1985,6 +2007,10 @@ func _cel_material_for(mat_name: String) -> ShaderMaterial:
 
 # Tab-8 sliders and the quality tier write to anime_mat; the per-surface copies
 # have to follow or the character ignores every slider.
+# The ink pass VRM fighters wear: the ordinary shell with open-sleeve culling, or nothing when ink is off for this tier.
+func vrm_ink_pass() -> ShaderMaterial:
+	return vrm_outline_mat if anime_mat != null and anime_mat.next_pass != null else null
+
 func _sync_cel_materials() -> void:
 	if not anime_mat:
 		return
@@ -2010,7 +2036,7 @@ func _sync_cel_materials() -> void:
 		if not (m is ShaderMaterial) or not is_instance_valid(m):
 			continue
 		if not (m as ShaderMaterial).has_meta("no_outline"):
-			(m as ShaderMaterial).next_pass = anime_mat.next_pass
+			(m as ShaderMaterial).next_pass = vrm_ink_pass() if str(k).begins_with("vrm:") else anime_mat.next_pass
 		(m as ShaderMaterial).set_shader_parameter("rim_color", anime_mat.get_shader_parameter("rim_color"))
 		for p in CEL_SHARED_PARAMS:
 			(m as ShaderMaterial).set_shader_parameter(p, anime_mat.get_shader_parameter(p))
@@ -2879,6 +2905,7 @@ func _physics_process(delta: float) -> void:
 	_tick_cast_ik(delta)
 	if custom_model_root != null and VrmFighter.is_fighter(custom_model_root):
 		VrmFighter.tick_hands(self, custom_model_root, delta)
+		VrmFighter.tick_expression(self, custom_model_root, delta)
 	# Live tier switching: the Tab 8 slider re-applies on the next physics tick.
 	if data_store and int(round(data_store.tuning_get("quality_tier", 2.0))) != _applied_tier:
 		apply_quality_tier()
@@ -2886,7 +2913,7 @@ func _physics_process(delta: float) -> void:
 	if data_store and dash_vfx:
 		_push_water()
 		_push_fx_budget()
-	if face_sdf_active:
+	if face_sdf_active or custom_model_root != null and VrmFighter.is_fighter(custom_model_root):
 		_push_head_basis()
 	# V8 Task 2: sustained low FPS steps one tier down (never up) on a live tick.
 	if not p5_camera_override and scale_override <= 0.0:
@@ -3507,7 +3534,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

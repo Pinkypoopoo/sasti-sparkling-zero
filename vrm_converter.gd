@@ -28,6 +28,7 @@ const OUTER_SHELL: float = 0.8
 # The face skin keeps more of its resolution than clothes or hair (the face is what you look at).
 const FACE_BOOST: float = 1.6
 const ROLE_NAMES: Array[String] = ["skin", "hair", "cloth", "faceskin", "detail"]
+const SKIN_MIN_LUM: float = 0.3
 const PALETTE_GROUPS: Dictionary = {"skin": 3, "hair": 5, "cloth": 16}
 const SAMPLE_CAP: int = 3000
 
@@ -52,6 +53,9 @@ var _detail_tex_ids: Dictionary = {}
 var _vertex_tex: PackedInt32Array = PackedInt32Array()
 var _vertex_btex: PackedInt32Array = PackedInt32Array()   # albedo tile per vertex (-1 on detail)
 var _vertex_hand: PackedFloat32Array = PackedFloat32Array()
+var _face_box: AABB = AABB()
+var _vertex_feat: PackedInt32Array = PackedInt32Array() # face detail: 1 eye, 2 brow, 3 mouth
+var _vertex_dy: PackedFloat32Array = PackedFloat32Array() # detail: height above its feature's centre
 var _tiles: Array = []              # {img: Image or null, tint: Color}
 var _tile_ids: Dictionary = {}
 var _surf_size: Array[float] = []
@@ -87,6 +91,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 	_classify_regions()
 	var palette: PackedColorArray = _quantise()
 	_face_normals(face_blend)
+	_bake_expression_centres()
 	var atlas_path: String = "%s%s.face.png" % [OUT_DIR, vrm_name]
 	var rects: Array = _build_atlas(atlas_path)
 	_classify_hands()
@@ -184,6 +189,7 @@ func _collect(root: Node3D) -> bool:
 				var uv: Vector2 = uvs[v] if v < uvs.size() else Vector2.ZERO
 				_uv.append(uv)
 				_vertex_group.append(group)
+				_vertex_feat.append(VrmMap.detail_feature(mat_name) if group == 4 else 0)
 				_vertex_tex.append(tex_id)
 				_vertex_btex.append(tile_id)
 				var col: Color = Color.WHITE
@@ -440,7 +446,8 @@ func _quantise() -> PackedColorArray:
 		var n: int = 0
 		for v in range(_pos.size()):
 			if _vertex_group[v] == group or (group == 0 and _vertex_group[v] == 3):
-				if n % stride == 0:
+				# Skin textures paint the parts a garment covers black; those texels must not become a skin tone.
+				if n % stride == 0 and (group != 0 or _vertex_color[v].get_luminance() > SKIN_MIN_LUM):
 					samples.append(_vertex_color[v])
 				n += 1
 		var start: int = palette.size()
@@ -456,6 +463,13 @@ func _quantise() -> PackedColorArray:
 		var best: int = span.x
 		var best_d: float = 1.0e9
 		var c: Color = _vertex_color[v]
+		if (_vertex_group[v] == 0 or _vertex_group[v] == 3) and c.get_luminance() <= SKIN_MIN_LUM and span.y > span.x:
+			var bright: int = span.x
+			for p in range(span.x, span.y):
+				if palette[p].get_luminance() > palette[bright].get_luminance():
+					bright = p
+			_vertex_palette.append(bright)
+			continue
 		for p in range(span.x, span.y):
 			var q: Color = palette[p]
 			var d: float = (c.r - q.r) * (c.r - q.r) * 0.3 + (c.g - q.g) * (c.g - q.g) * 0.59 + (c.b - q.b) * (c.b - q.b) * 0.11
@@ -514,6 +528,33 @@ func _median_cut(samples: PackedColorArray, k: int) -> PackedColorArray:
 # ---- 5. the anime-face normal trick ---------------------------------------------------
 # Face-skin normals follow a sphere around the head, so the two-band shadow edge is a
 # clean curve from every light angle instead of following the nose and brow topology.
+# Each eye and the mouth get their own centre height, so the runtime can squash them (blink, shout) around it.
+func _bake_expression_centres() -> void:
+	_vertex_dy.resize(_pos.size())
+	_vertex_dy.fill(0.0)
+	var eye_x: float = 0.0
+	var eye_n: int = 0
+	for v in range(_pos.size()):
+		if _vertex_feat[v] == 1:
+			eye_x += _pos[v].x
+			eye_n += 1
+	if eye_n > 0:
+		eye_x /= float(eye_n)
+	# Centre y per (feature, side): mean of that feature's vertices.
+	var sums: Dictionary = {}
+	var counts: Dictionary = {}
+	for v in range(_pos.size()):
+		var f: int = _vertex_feat[v]
+		if f == 1 or f == 3:
+			var key: int = f * 2 + (1 if _pos[v].x > eye_x else 0) if f == 1 else f * 2
+			sums[key] = float(sums.get(key, 0.0)) + _pos[v].y
+			counts[key] = int(counts.get(key, 0)) + 1
+	for v in range(_pos.size()):
+		var f: int = _vertex_feat[v]
+		if f == 1 or f == 3:
+			var key: int = f * 2 + (1 if _pos[v].x > eye_x else 0) if f == 1 else f * 2
+			_vertex_dy[v] = _pos[v].y - float(sums[key]) / float(counts[key])
+
 func _face_normals(blend: float) -> void:
 	var centre: Vector3 = Vector3.ZERO
 	var n: int = 0
@@ -521,9 +562,19 @@ func _face_normals(blend: float) -> void:
 		if _vertex_group[v] == 3:
 			centre += _pos[v]
 			n += 1
-	if n == 0 or blend <= 0.0:
+	if n == 0:
 		return
 	centre /= float(n)
+	var first: bool = true
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			if first:
+				_face_box = AABB(_pos[v], Vector3.ZERO)
+				first = false
+			else:
+				_face_box = _face_box.expand(_pos[v])
+	if blend <= 0.0:
+		return
 	for v in range(_pos.size()):
 		if _vertex_group[v] == 3:
 			var sphere: Vector3 = (_pos[v] - centre).normalized()
@@ -725,8 +776,18 @@ func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Ar
 			var tile_rect: Rect2 = tile_rects[_vertex_btex[old]]
 			uv = tile_rect.position + Vector2(clampf(uv.x, 0.002, 0.998), clampf(uv.y, 0.002, 0.998)) * tile_rect.size
 		uvs.append(uv)
-		colors.append(Color(0.5, 1.0 if not detail else 0.0, 0.0, 0.0))
-		uv2.append(Vector2(float(_vertex_palette[old]), _vertex_hand[old]))
+		if not detail and _vertex_group[old] == 3 and _face_box.size.x > 0.0:
+			# Face skin: head-local planar coordinates in R (across, toward the fighter's right) and B (down),
+			# A = 1 switches the SDF face shadow on (the shader reads R/B as the SDF UV for these vertices).
+			var fu: float = clampf(0.5 - 0.5 * (_pos[old].x - _face_box.get_center().x) / (_face_box.size.x * 0.5), 0.0, 1.0)
+			var fv: float = clampf(0.5 - 0.5 * (_pos[old].y - _face_box.get_center().y) / (_face_box.size.y * 0.5), 0.0, 1.0)
+			colors.append(Color(fu, 1.0, fv, 1.0))
+		else:
+			colors.append(Color(0.5, 1.0 if not detail else 0.0, 0.0, 0.0))
+		if detail:
+			uv2.append(Vector2(float(_vertex_feat[old]), _vertex_dy[old]))
+		else:
+			uv2.append(Vector2(float(_vertex_palette[old]), _vertex_hand[old]))
 		for j in range(4):
 			var sb: int = _bones[old * 4 + j]
 			var w: float = _weights[old * 4 + j]
@@ -913,6 +974,9 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 				hair_set[_vertex_palette[v]] = true
 		for p in hair_set.keys():
 			kinds[p] = VrmMap.KIND_HAIR
+	# Skin is painted flat from its palette (kind 8) even in texture mode: the model's skin texture has covered parts painted black.
+	for p in range(skin_n):
+		kinds[p] = VrmMap.KIND_SKIN
 	var skin_hint: int = skin_n
 	var ap: AnimationPlayer = root.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if ap == null:
