@@ -40,7 +40,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    7-point hit-star, matte-black floor discs, neon mint tufts, red debug parry arrows), FPP cast-pose set (gather/hold/release), pillar occlusion dither.
    Open from wave 1: the iQOO 35-45% torso dome did not reproduce on PC; giant yellow shards (item 5) unconfirmed (needs footage timestamps + the HUD build id).
 
-4. **Block X2 "FPP & UI fixes"** (IN PROGRESS: items 1-2 DONE on PC, 3-9 TODO, directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
+4. **Block X2 "FPP & UI fixes"** (IN PROGRESS: items 1-8 DONE on PC (feel PENDING PHONE; 6 slimmer forearms + wrist weights done, sleeve caps were Q1 wave 2; 7 obsolete, the eyelid shutter was removed in Q1; 8 callouts: CLANNG! was already clamped, the HUD pills clamp to the bar), 9 WAITS for the iQOO timestamps on build 2af4cd6 (overlaps Q1 shards/dome), directly after P2; from Gemini QA of iQOO gameplay footage, Ink Cathedral, apk-64b5e0d):
    1. DONE (PC; feel PENDING PHONE) Proximity FPP thrash (flipped ~11x in 50 s, even mid-clash). New defaults, all sliders: enter <= 3.5 m, exit >= 6.5 m,
       min hold 2.0 s, never switch during an attack/combo/parry/hitstop or within 1 s after; while locked on, switch only after the
       rival stayed inside/outside the radius 0.75 s. Test: replay the footage pattern (rival oscillating 3-7 m in melee), <= 2 switches / 30 s.
