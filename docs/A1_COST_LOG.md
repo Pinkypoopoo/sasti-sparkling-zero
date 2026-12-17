@@ -15,9 +15,12 @@ Tris/draws are whole-frame (arena included). Phone numbers: PENDING PHONE.
 | C shader pass | HIGH | procedural | 10-14 | 26.3k | ~2.1 | |
 | C shader pass | HIGH | VRM | 6-7 | 55.8k | ~1.7 | one `fwidth` + one hair `if` per fragment, no extra pass |
 | A default flip | HIGH | VRM | 6-7 | 55.8k | ~1.7 | fighter_model default 1: the HIGH cost above IS the new default |
+| B (SDF face, expressions, ink cull, flat skin) | HIGH | VRM | 6-7 | 55.8k | ~1.4-2.9 | no new mesh; expression = 4 vertex ops in the face shader; ink shell adds one discard (HIGH only, LOW has no ink) |
+| D reference look (sat, flat shadow, fold, lines) | HIGH | VRM | 6-7 | 55.8k | ~1.5-2.0 | shader maths only |
+| D light shafts + stone slab | HIGH | VRM | 10-13 | 55.8k (+18) | ~1.4-2.8 | +7 draws (slab, 2x window, 2x shaft, 2x pool), additive overdraw; A2: drop on LOW or merge |
 
-Known visual artifacts left for B / A2: black disc inside open sleeves and collar (inverted-hull outline seen through
-open geometry), flat lavender face skin (no SDF face shadow on VRM yet), hair is the CC0 sample's.
+Fixed in B: black disc in open sleeves (the ink shell painted the inside of the single-sided cloth), flat face (SDF face shadow now on VRM).
+Still open for A2 / later: hair is the CC0 sample's, cloth fold shadows only show in lit areas, hull-cull discard removes early-z on the VRM ink pass.
 
 ## Relaxed gates (A1)
 None. No perf threshold was relaxed. Test-side changes only: `combat_test.gd` resets to the procedural fighter after every

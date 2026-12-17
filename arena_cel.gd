@@ -82,12 +82,12 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(v_wnrm);
-	vec3 base = v_base;
+	vec3 base = ref_desat(v_base) * npr_ref2.x;
 	vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
-	vec3 shade = max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012);
+	vec3 shade = ref_shade(base, max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012));
 	if (abs(n.y) < 0.3) {
 		base *= mix(1.0 - arena_style.x, 1.0 + arena_style.x * 0.4, clamp(v_wpos.y / 14.0, 0.0, 1.0));
-		shade = max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012);
+		shade = ref_shade(base, max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012));
 	}
 	vec3 lit = base * anime_key_color.rgb;
 	float ndl = dot(n, normalize(anime_key_dir));

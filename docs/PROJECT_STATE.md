@@ -1,8 +1,8 @@
-As of 2026-12-17 · block A1 steps A + C (anime look) · base 9894cd8
+As of 2026-12-17 · block D reference look + A1 step B · base 73eceb7
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `507ca4b` A1 steps A + C (a docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-9894cd8 (X2 items 3-8); the A1 APK link is added after its publish. apk-63583b6 carries ssz-compat.apk.
+**HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-73eceb7 (A1 A + C); the A1 B + D APK link is added after its publish. apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
@@ -18,6 +18,8 @@ As of 2026-12-17 · block A1 steps A + C (anime look) · base 9894cd8
 - Q1 wave 2: FPP sleeve caps (cut copy culls nothing, back faces near the cut paint flat cloth), FPP outline taper toward the cut edge (`fpp_sleeve_cap_m`, `fpp_outline_taper_m`, `fpp_outline_taper_min`), Void Wanderer cloak inner faces G=0, `[ TUNE ]` pauses the duel (`tuner_pauses_combat`, OFF = docks left), CLANNG! kept above the ART bar (`fx_word_floor_px`), bench/A-B card wraps its lines.
 - X2 items 3-8: FPP punch smear clamped (`fpp_smear_len`), debris/craters on the lens dropped (`fx_lens_clear_m`), camera never inside solids (`cam_clear_m`: core ray, lens sphere push-out, last-clear hold), FPP lock keeps the rival in the central share (`cam_lock_center` 0.6, no side arrow while locked), forearms slimmer + smooth wrist weights, benchmark card closes the lobby and holds the duel. Item 7 (eyelid) is gone with the shutter; item 9 waits for iQOO timestamps.
 - A1 (anime look): VRM fighter is the default (`fighter_model` 1, procedural kept as the fallback); shader pass with sliders `npr_mid_tone` (0 = flat colour + one shadow tone), `npr_rim_flat_guard`, `npr_rim_width/strength` (0.3 / 1.4), hair angel ring (`npr_hair_ring_*`), outline width follows distance (`outline_dist_scale` 1.0); `tools/anime_stills.gd` 2400x1080 stills; `docs/A1_COST_LOG.md`. B (original hero) waits for a decision; A2 (Redmi LOW) is planned in the backlog.
+- A1 B (interim hero = CC0 sample): SDF face shadow on VRM (face-local coords in COLOR r/b), 8 stepped expressions (`vrm_fighter.tick_expression`, sliders `vrm_expr_strength`, `vrm_blink_s`), ink shell culls fully turned-away back faces on VRM (`vrm_hull_cull`), flat skin palette, `vrm_black_floor`.
+- D reference look: `npr_ref`/`npr_ref2` globals from sliders `ref_*` (saturation 0.35, flat shadow tone 0.08 blue, arena brightness, shaft strength, cloth folds), brown-black thin lines, world-fixed key per region (look data), `light_shafts.gd` (stone slab + 2 windows + shafts), `tools/key_art.gd` key-art stills. Colossus boss: plan only.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 

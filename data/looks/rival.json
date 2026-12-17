@@ -1,6 +1,6 @@
 {
 	"char_rim_color": "#ff3048",
 	"char_rim_mix": 0.6,
-	"char_outline_color": "#1a0308",
-	"char_outline_mult": 1.0
+	"char_outline_color": "#1a0c08",
+	"char_outline_mult": 0.9
 }

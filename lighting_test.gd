@@ -9,7 +9,7 @@ const LightRig := preload("res://light_rig.gd")
 const SLIDERS: Array[String] = [
 	"light_cam_follow", "light_key_yaw_offset", "light_key_pitch", "light_key_smooth", "light_backlit_boost",
 	"npr_shadow_floor", "npr_band_softness", "npr_terminator_width", "npr_rim_width", "npr_rim_strength",
-	"npr_mid_tone", "npr_rim_flat_guard", "npr_hair_ring_width", "npr_hair_ring_strength", "npr_hair_ring_pos", "npr_outline_px", "npr_outline_min_px", "npr_outline_max_px", "npr_outline_tint",
+	"npr_mid_tone", "npr_rim_flat_guard", "npr_hair_ring_width", "npr_hair_ring_strength", "npr_hair_ring_pos", "ref_saturation", "ref_shadow_flat", "ref_shadow_tone", "ref_shadow_blue", "ref_arena_bright", "ref_shaft_strength", "ref_fold_strength", "ref_fold_thr", "npr_outline_px", "npr_outline_min_px", "npr_outline_max_px", "npr_outline_tint",
 ]
 const BOOLS: Array[String] = ["npr_terminator_enabled"]
 const FxRig := preload("res://fx_rig.gd")
@@ -24,7 +24,7 @@ const FX_SLIDERS: Array[String] = [
 const FX_BOOLS: Array[String] = ["fx_lights_enabled", "fx_hit_flash_enabled", "fx_blob_shadow_enabled"]
 const GLOBALS: Array[String] = [
 	"anime_key_dir", "anime_key_color", "anime_shadow_tint", "anime_rim_color",
-	"anime_terminator_color", "anime_backlit", "npr_band", "npr_rim", "npr_cel", "npr_outline",
+	"anime_terminator_color", "anime_backlit", "npr_band", "npr_rim", "npr_cel", "npr_ref", "npr_ref2", "npr_outline",
 	"fx_light0_pos", "fx_light0_col", "fx_light1_pos", "fx_light1_col",
 ]
 const FORBIDDEN_EFFECTS: Array[String] = [

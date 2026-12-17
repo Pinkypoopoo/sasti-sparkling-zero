@@ -13,6 +13,8 @@ var backlit: float = 0.0
 var band_params: Vector4 = Vector4.ZERO
 var rim_params: Vector4 = Vector4.ZERO
 var cel_params: Vector4 = Vector4.ZERO
+var ref_params: Vector4 = Vector4.ZERO
+var ref2_params: Vector4 = Vector4.ZERO
 var outline_params: Vector4 = Vector4.ZERO
 var shadow_tint: Color = Color(0.50, 0.48, 0.72)
 var rim_color: Color = Color(0.95, 0.82, 0.55)
@@ -119,6 +121,14 @@ func _push_look() -> void:
 	if cel != cel_params:
 		cel_params = cel
 		RenderingServer.global_shader_parameter_set(&"npr_cel", cel)
+	var ref := Vector4(data.tuning_get("ref_saturation", 0.35), data.tuning_get("ref_shadow_flat", 0.8), data.tuning_get("ref_shadow_tone", 0.08), data.tuning_get("ref_shadow_blue", 0.35))
+	if ref != ref_params:
+		ref_params = ref
+		RenderingServer.global_shader_parameter_set(&"npr_ref", ref)
+	var ref2 := Vector4(data.tuning_get("ref_arena_bright", 0.4), data.tuning_get("ref_shaft_strength", 0.55), data.tuning_get("ref_fold_strength", 0.8), data.tuning_get("ref_fold_thr", 0.85))
+	if ref2 != ref2_params:
+		ref2_params = ref2
+		RenderingServer.global_shader_parameter_set(&"npr_ref2", ref2)
 	var min_px: float = data.tuning_get("npr_outline_min_px", 1.0)
 	var outline := Vector4(data.tuning_get("npr_outline_px", 2.0), min_px, maxf(min_px, data.tuning_get("npr_outline_max_px", 4.0)), data.tuning_get("npr_outline_tint", 0.03))
 	if outline != outline_params:

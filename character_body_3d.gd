@@ -626,9 +626,16 @@ void fragment() {
 		base = ink_palette[slot].rgb;
 		kind = int(ink_kind[slot] + 0.5);
 		if (use_albedo_tex > 0.5 && kind != 8) {
-			base = texture(albedo_tex, v_uv).rgb;
+			vec3 tex = texture(albedo_tex, v_uv).rgb;
+			// Painted folds: the local average as a flat colour, with hard dark shapes where the texel is darker than it.
+			vec3 avg = textureLod(albedo_tex, v_uv, 4.0).rgb;
+			float dark = step(dot(tex, vec3(0.299, 0.587, 0.114)), dot(avg, vec3(0.299, 0.587, 0.114)) * npr_ref2.w);
+			base = mix(tex, avg * mix(1.0, 0.5, dark), npr_ref2.z);
 		}
 		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15));
+	}
+	if (kind < 3 || kind > 6) {
+		base = ref_desat(base);
 	}
 	if (kind == 1) {
 		rim_src = gilded_rim.rgb;
@@ -649,7 +656,11 @@ void fragment() {
 
 		// Painted shadow: tinted, with a floor so no surface can reach pure black.
 		vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
-		vec3 shade = max(base * mix(vec3(1.0), hue, 0.8) * 0.28, hue * npr_band.x);
+		vec3 shade_old = max(base * mix(vec3(1.0), hue, 0.8) * 0.28, hue * npr_band.x);
+		vec3 shade = ref_shade(base, shade_old);
+		if (kind == 7) {
+			shade = mix(shade_old, shade, 0.3); // pale hair stays pale in shadow
+		}
 		shade *= 1.0 + boost * 0.8;
 		vec3 lit = max(base * anime_key_color.rgb * npr_rim.w, shade * 1.8);
 

@@ -7,6 +7,7 @@ extends Node
 const LookLibrary := preload("res://look_library.gd")
 const SKY_SHADER := preload("res://look_sky.gdshader")
 const LookFx := preload("res://look_fx.gd")
+const LightShafts := preload("res://light_shafts.gd")
 const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_horizon",
 	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
 const PHASE_BLEND_S: float = 1.4
@@ -22,6 +23,7 @@ var region: int = 0
 var phase_blend: float = 0.0
 var sky_material: ShaderMaterial = null
 var fx_guard: Node = null
+var shafts: Node3D = null
 var _applied: Dictionary = {}
 var _fighter_timer: float = 0.0
 var ab_off: String = "" # benchmark A/B only: "clouds", "hatch" or "near_cut"
@@ -81,6 +83,7 @@ func apply() -> void:
 		sun.light_color = atmo["sun_color"]
 		sun.light_energy = atmo["sun_energy"]
 	studio.region_hud_accent = atmo["hud_accent"]
+	_place_shafts(data, atmo)
 	var angle: float = deg_to_rad(LookLibrary.num(data, "hatch_angle", 45.0))
 	var hatch: float = 0.0 if ab_off == "hatch" else LookLibrary.num(data, "hatch_density", 1.0)
 	RenderingServer.global_shader_parameter_set(&"anime_hatch", Vector4(hatch, cos(angle), sin(angle), 0.0))
@@ -94,6 +97,21 @@ func apply() -> void:
 			player.dash_vfx.comic_layer.max_share = player.data_store.tuning_get("fx_max_screen", 0.3)
 		player.dash_vfx.set_fx_palette(LookLibrary.color(data, "fx_core"), LookLibrary.color(data, "fx_edge"))
 	apply_characters(true)
+
+# World direction toward the sun of the current region (key art and tests).
+func sun_to_world() -> Vector3:
+	return LookLibrary.sun_vector(_blended())
+
+# The reference look's window light: shafts fall along the key light, from the wall on the sun's side.
+func _place_shafts(data: Dictionary, atmo: Dictionary) -> void:
+	if player == null or player.data_store == null or player.get_parent() == null:
+		return
+	if shafts == null or not is_instance_valid(shafts):
+		shafts = LightShafts.new()
+		shafts.name = "LightShafts"
+		player.get_parent().add_child(shafts)
+	var strength: float = player.data_store.tuning_get("ref_shaft_strength", 0.55)
+	shafts.place(LookLibrary.sun_vector(data), player.arena_radius(), atmo["sun_color"], strength)
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:

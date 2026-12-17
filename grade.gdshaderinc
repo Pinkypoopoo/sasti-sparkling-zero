@@ -16,6 +16,26 @@ global uniform float grade_vignette; // dark screen edges
 global uniform float grade_grain;    // film grain amount
 global uniform float grade_seed;     // changes 12 times a second
 
+// Reference look (dark seinen): x saturation, y how flat the shadow is (0 = old tinted shadow, 1 = one flat tone),
+// z shadow tone value, w how blue it leans. npr_ref2: x arena brightness, y light-shaft strength, z fold strength, w fold threshold.
+global uniform vec4 npr_ref;
+global uniform vec4 npr_ref2;
+
+// Desaturates everything except colours that are already strongly saturated (the fighter's one hot accent).
+vec3 ref_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+	return mix(mix(vec3(l), c, npr_ref.x), c, smoothstep(0.45, 0.7, s));
+}
+
+// One flat, near-black, slightly blue shadow shape instead of a tinted copy of the albedo.
+vec3 ref_shade(vec3 base, vec3 shade) {
+	float l = dot(base, vec3(0.299, 0.587, 0.114));
+	// The slider is the value as seen on screen, so it goes through the display gamma.
+	vec3 tone = pow(vec3(npr_ref.z) * vec3(1.0 - npr_ref.w * 0.5, 1.0 - npr_ref.w * 0.2, 1.0 + npr_ref.w) * (0.7 + 0.6 * clamp(l, 0.0, 1.0)), vec3(2.2));
+	return mix(shade, tone, npr_ref.y);
+}
+
 // Graded as the screen shows it (gamma 2 stands in for sRGB).
 vec3 grade_apply(vec3 lin) {
 	vec3 result = lin;
