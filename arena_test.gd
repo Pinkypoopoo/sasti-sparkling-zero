@@ -198,6 +198,15 @@ func _check_zones() -> void:
 	if player.active_model_path == player.HERO_MODEL_PATH:
 		var body: Node = player.custom_model_root.find_child("Body", true, false)
 		check(body != null and body.has_meta("torso_flagged"), "the hero's Body torso vertices carry the near-cut torso flag")
+	# X2 item 3: no skinned vertex strays far from its dominant bone in FPP, and the smear is short there.
+	if player.active_model_path == player.HERO_MODEL_PATH:
+		var fx: Node = player.punch_fx
+		check(fx != null and is_equal_approx(fx.smear_len_now(), minf(player.data_store.tuning_get("punch_smear_len", 0.8), player.data_store.tuning_get("fpp_smear_len", 0.12))), "the first-person punch smear is clamped (fpp_smear_len)")
+		fx.call("_set_smear", Vector3(0.0, 0.0, -1.0) * fx.smear_len_now())
+		await _frames(0.2)
+		var worst: float = _worst_vertex_from_bone(player.custom_model_root)
+		fx.call("_set_smear", Vector3.ZERO)
+		check(worst >= 0.0 and worst < 3.0, "no skinned vertex is more than 3 m from its dominant bone in FPP (worst %.2f m)" % worst)
 	# Q1: the awakening shells wrap the camera; first person must not see them (flat yellow screen).
 	var pvp: Node = studio.fp_mod
 	if pvp.is_flame_awakened:
@@ -448,3 +457,50 @@ func _meshes(n: Node) -> Array[MeshInstance3D]:
 		for c in n.get_children():
 			out.append_array(_meshes(c))
 	return out
+
+# CPU skin every vertex of every skinned mesh under `root` and return the largest distance between a
+# vertex and its dominant bone (-1 when nothing could be measured). Positions are in world space.
+func _worst_vertex_from_bone(model: Node) -> float:
+	var worst: float = -1.0
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or mi.skin == null:
+			continue
+		var skel: Skeleton3D = mi.get_node_or_null(mi.skeleton) as Skeleton3D
+		if skel == null:
+			skel = player.find_child("Skeleton3D", true, false) as Skeleton3D
+		if skel == null:
+			continue
+		for surf in range(mi.mesh.get_surface_count()):
+			var arrays: Array = mi.mesh.surface_get_arrays(surf)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+			if bones.is_empty() or weights.is_empty():
+				continue
+			var per: int = int(float(bones.size()) / float(verts.size()))
+			for i in range(verts.size()):
+				var skinned := Vector3.ZERO
+				var wsum: float = 0.0
+				var top_w: float = -1.0
+				var top_bone: int = -1
+				for k in range(per):
+					var w: float = weights[i * per + k]
+					if w <= 0.0:
+						continue
+					var bind_i: int = bones[i * per + k]
+					var bone: int = mi.skin.get_bind_bone(bind_i) if mi.skin.get_bind_bone(bind_i) >= 0 else skel.find_bone(mi.skin.get_bind_name(bind_i))
+					if bone < 0:
+						continue
+					var xf: Transform3D = skel.global_transform * skel.get_bone_global_pose(bone) * mi.skin.get_bind_pose(bind_i)
+					skinned += (xf * verts[i]) * w
+					wsum += w
+					if w > top_w:
+						top_w = w
+						top_bone = bone
+				if wsum <= 0.0 or top_bone < 0:
+					continue
+				skinned /= wsum
+				var bone_pos: Vector3 = skel.global_transform * skel.get_bone_global_pose(top_bone).origin
+				worst = maxf(worst, skinned.distance_to(bone_pos))
+	return worst
