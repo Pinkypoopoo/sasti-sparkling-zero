@@ -101,6 +101,9 @@ const TUNING_SPEC: Dictionary = {
 	"cam_fpp_after_s":       [0.0,  3.0,  0.1,   "Auto FPP: Calm After Combat (s)"],
 	"cam_fpp_lock_dwell_s":  [0.0,  3.0,  0.05,  "Auto FPP: Locked-On Dwell (s)"],
 	"cam_fpp_max_height_diff":[0.5, 12.0, 0.5,   "Auto FPP: Max Height Difference (m)"],
+	"fpp_cast_forward_m":    [0.5,  1.2,  0.02,  "FPP Cast: Hands Forward (m)"],
+	"fpp_cast_drop_m":       [0.0,  0.4,  0.01,  "FPP Cast: Hands Drop (m)"],
+	"magic_release_fwd_m":   [0.3,  3.0,  0.05,  "WEAVE Release: Min Forward (m)"],
 	"cam_whip_s":            [0.04, 0.4,  0.01,  "View Switch: FOV Whip (s)"],
 	"cam_whip_fov":          [0.0,  25.0, 0.5,   "View Switch: FOV Whip (deg)"],
 	"cam_btn_hold_s":        [0.2,  1.2,  0.05,  "View Button: Hold for Auto (s)"],
@@ -293,7 +296,7 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"fpp_show_torso": false, "cam_view_lock": 0, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
+	"fpp_show_torso": false, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,

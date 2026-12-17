@@ -3713,7 +3713,12 @@ func _update_cast_targets() -> void:
 	var separation: float = spread_m * clampf(0.3 + 0.4 * _cast_charge + 0.6 * _cast_spread, 0.12, 1.35)
 	var reach: float = 0.2 + 0.18 * _cast_charge
 	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, -reach)
-	center += Vector3(0.0, FPP_CAST_LIFT, -FPP_CAST_PUSH) * fpp_blend
+	if fpp_blend > 0.0 and camera != null:
+		# First person: the hands belong in front of the lens (a chest-relative target left them
+		# below the camera, so the arms vanished during a WEAVE cast).
+		var fwd: float = _cam_tune("fpp_cast_forward_m", 0.66) + 0.08 * _cast_charge
+		var in_view: Vector3 = active_skeleton.global_transform.affine_inverse() * (camera.global_transform * Vector3(0.0, -_cam_tune("fpp_cast_drop_m", 0.14), -fwd))
+		center = center.lerp(in_view, smoothstep(0.0, 1.0, fpp_blend))
 	var shake: Vector3 = Vector3(sin(_cast_clock * 61.0), sin(_cast_clock * 47.0 + 1.7), 0.0) * tremor_amp * _cast_charge
 	var arms: Array[String] = ["Arm_L", "Arm_R"]
 	for i in range(2):

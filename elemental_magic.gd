@@ -32,6 +32,10 @@ var cast_count: int = 0
 var last_cast: Dictionary = {}  # what the last cast spawned, for the tests
 var explosions: int = 0
 var _orb: MeshInstance3D = null
+var _anchor: Node3D = null
+var _palm_l: BoneAttachment3D = null
+var _palm_r: BoneAttachment3D = null
+var _palm_skel: Skeleton3D = null
 var _orb_mat: ShaderMaterial = null
 var _stage_shown: int = 0
 var _light_clock: float = 0.0
@@ -50,11 +54,17 @@ func setup(p_combat: Node, p_player: Node3D) -> void:
 	_orb = MeshInstance3D.new()
 	_orb.mesh = sphere
 	_orb.material_override = _orb_mat
-	_orb.top_level = true
 	_orb.visible = false
 	_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_orb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_orb)
+	_orb.add_to_group("fx_mesh")
+	# One palm anchor, made once and reused: the charging orb rides it (1 hand = Hand_L, 2 hands = the midpoint).
+	_anchor = Node3D.new()
+	_anchor.name = "PalmAnchor"
+	_anchor.top_level = true
+	_anchor.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_anchor)
+	_anchor.add_child(_orb)
 
 func _tune(key: String, fallback: float) -> float:
 	return player.data_store.tuning_get(key, fallback) if player != null and player.data_store != null else fallback
@@ -167,10 +177,11 @@ func _spawn(e: String, scale_to: float, speed: float, dmg: float, posture: float
 			continue
 		var mi: MeshInstance3D = p["mesh"]
 		var mat: ShaderMaterial = p["mat"]
-		mi.global_position = _hand_world()
+		var palm: Vector3 = palm_world()
 		var aim: Vector3 = -player.camera.global_transform.basis.z
 		if player.is_locked_on and is_instance_valid(player.lock_target):
-			aim = ((player.lock_target.global_position + Vector3(0, 1.0, 0)) - mi.global_position).normalized()
+			aim = ((player.lock_target.global_position + Vector3(0, 1.0, 0)) - palm).normalized()
+		mi.global_position = release_origin(palm, aim)
 		p["vel"] = aim * speed
 		p["timer"] = 2.2
 		p["dmg"] = dmg
@@ -193,7 +204,46 @@ func _spawn(e: String, scale_to: float, speed: float, dmg: float, posture: float
 		return p
 	return {}
 
-func _hand_world() -> Vector3:
+# Bone attachments follow the posed (IK'd) hands; reading bone poses directly misses the IK.
+func _ensure_palms() -> bool:
+	var skel: Skeleton3D = player.active_skeleton
+	if skel == null or not is_instance_valid(skel) or skel.find_bone("Hand_L") < 0 or skel.find_bone("Hand_R") < 0:
+		return false
+	if _palm_skel != skel or not is_instance_valid(_palm_l) or not is_instance_valid(_palm_r):
+		if is_instance_valid(_palm_l):
+			_palm_l.queue_free()
+		if is_instance_valid(_palm_r):
+			_palm_r.queue_free()
+		_palm_l = _make_palm(skel, "Hand_L")
+		_palm_r = _make_palm(skel, "Hand_R")
+		_palm_skel = skel
+	return true
+
+func _make_palm(skel: Skeleton3D, bone: String) -> BoneAttachment3D:
+	var att := BoneAttachment3D.new()
+	att.name = "Palm_" + bone
+	att.bone_name = bone
+	skel.add_child(att)
+	return att
+
+# Where the orb sits and a cast starts: Hand_L for the one-hand charge, the midpoint of both hands for a dual cast.
+func palm_world() -> Vector3:
+	if not _ensure_palms():
+		return _fallback_hand()
+	var left: Vector3 = _palm_l.global_position
+	if combat.is_spell_weaving():
+		return left.lerp(_palm_r.global_position, 0.5)
+	return left
+
+# A cast never starts inside the body or in front of the lens: at least magic_release_fwd_m along the aim ray,
+# measured from the eye (first person) or the chest (third person).
+func release_origin(palm: Vector3, aim: Vector3) -> Vector3:
+	var ref: Vector3 = player.camera.global_position if player.fpp_view_active else player.global_position + Vector3(0.0, 1.2, 0.0)
+	var wanted: float = _tune("magic_release_fwd_m", 0.9)
+	var along: float = (palm - ref).dot(aim)
+	return palm if along >= wanted else palm + aim * (wanted - along)
+
+func _fallback_hand() -> Vector3:
 	if player.fpp_view_active:
 		return player.camera.global_transform * HAND_FPP
 	return player.visual_root.global_transform * (HAND_TPP * Vector3(1.0, player.char_height, 1.0)) if player.visual_root != null else player.global_position + Vector3(0.0, 1.2, 0.0)
@@ -292,23 +342,24 @@ func slow_factor(s: Dictionary) -> float:
 func _process(_delta: float) -> void:
 	if _orb == null or player == null or combat == null or not active():
 		return
-	if combat.left_weave_touch_id == -1 or combat.is_spell_weaving():
+	var dual: bool = combat.is_spell_weaving()
+	if combat.left_weave_touch_id == -1 and not dual:
 		_orb.visible = false
 		_stage_shown = 0
 		return
-	var i: float = held_intensity()
+	var i: float = float(combat.cast_charge) if dual else held_intensity()
 	var stage: int = stage_for(i)
 	var look: Dictionary = LOOK.get(element, {})
 	var core: Color = look.get("core", NEUTRAL)
 	var edge: Color = look.get("edge", NEUTRAL.darkened(0.3))
 	_orb_mat.set_shader_parameter("core_color", core)
 	_orb_mat.set_shader_parameter("edge_color", edge)
-	_orb.global_position = _hand_world()
+	_anchor.global_position = palm_world()
 	# Small at first, then it swells; each threshold gives it a visible jump.
 	_orb.scale = Vector3.ONE * (0.25 + 0.9 * i + 0.12 * float(stage)) * (FPP_ORB_SCALE if player.fpp_view_active else 1.0)
 	_orb.visible = true
-	if stage > _stage_shown:
-		player.fx_light_pulse(_orb.global_position, edge, 1.2 + 0.3 * float(stage), 0.1)
+	if stage > _stage_shown and not dual:
+		player.fx_light_pulse(_anchor.global_position, edge, 1.2 + 0.3 * float(stage), 0.1)
 		if player.dash_vfx != null:
 			player.dash_vfx.spawn_step_sigil(player.global_position, edge, 1.0 + 0.4 * float(stage))
 	_stage_shown = stage

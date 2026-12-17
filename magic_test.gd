@@ -246,6 +246,15 @@ func _check_orb() -> void:
 	magic._process(0.016)
 	var fpp: float = orb.global_position.distance_to(player.camera.global_position)
 	check(tpp < 2.0 and fpp < 1.2, "visible beside the hand in third person (%.2f m) and first (%.2f m)" % [tpp, fpp])
+	check(orb.get_parent() == magic._anchor and player.vfx_near_plane_offenders().is_empty(), "the orb rides the palm anchor and never sits at the near plane (first person)")
+	var aim: Vector3 = -player.camera.global_transform.basis.z
+	var released: Vector3 = magic.release_origin(player.camera.global_position + aim * 0.2, aim)
+	check((released - player.camera.global_position).dot(aim) >= 0.9 - 0.001, "a release starts at least 0.9 m ahead of the eye on the aim ray (%.2f m)" % (released - player.camera.global_position).dot(aim))
+	var anchors: int = 0
+	for c in magic.get_children():
+		anchors += 1 if c.name.begins_with("PalmAnchor") else 0
+	magic._process(0.016)
+	check(anchors == 1, "one pooled palm anchor, reused")
 	player.set_view_lock(0)
 	combat.left_weave_touch_id = -1
 	magic._process(0.016)

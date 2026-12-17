@@ -2112,10 +2112,12 @@ func _spawn_spell_projectile(col: Color, spd: float, dmg: float, post: float) ->
 		if p["timer"] <= 0.0:
 			var mi: MeshInstance3D = p["mesh"]
 			var mat: ShaderMaterial = p["mat"]
-			mi.global_position = player.global_position + Vector3(0, 1.2 * player.char_height, 0)
+			# From the palms (the midpoint of both hands), never from inside the chest where the lens sits.
+			var origin: Vector3 = magic.palm_world() if magic != null else player.global_position + Vector3(0, 1.2 * player.char_height, 0)
 			var aim_dir := -player.camera.global_transform.basis.z
 			if player.is_locked_on and is_instance_valid(player.lock_target):
-				aim_dir = ((player.lock_target.global_position + Vector3(0, 1.0, 0)) - mi.global_position).normalized()
+				aim_dir = ((player.lock_target.global_position + Vector3(0, 1.0, 0)) - origin).normalized()
+			mi.global_position = magic.release_origin(origin, aim_dir) if magic != null else origin
 			p["vel"] = aim_dir * spd
 			p["timer"] = 2.0
 			p["dmg"] = dmg
