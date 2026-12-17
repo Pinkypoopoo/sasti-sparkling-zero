@@ -912,7 +912,23 @@ func _finish_benchmark() -> void:
 		out.close()
 	card_visible = true
 	_card_at_ms = Time.get_ticks_msec()
+	_hold_duel_for_card()
 	queue_redraw()
+
+# X2 item 8: the results card closes the PvP lobby first (never two modals at once) and holds the duel
+# until it is dismissed; closing the card gives back only a pause this card took.
+var _card_paused_tree: bool = false
+
+func _hold_duel_for_card() -> void:
+	if studio == null:
+		return
+	var pvp: Node = studio.fp_mod
+	if pvp != null and pvp.get("pvp_modal") != null and (pvp.get("pvp_modal") as Control).visible:
+		(pvp.get("pvp_modal") as Control).visible = false
+	var tree := get_tree()
+	if tree != null and not tree.paused and studio.has_method("_set_paused"):
+		studio.call("_set_paused", true)
+		_card_paused_tree = true
 
 # --- First-launch tuning --------------------------------------------------------
 
@@ -962,6 +978,10 @@ func toast(text: String, seconds: float = TOAST_SEC) -> void:
 
 func close_card() -> void:
 	card_visible = false
+	if _card_paused_tree:
+		_card_paused_tree = false
+		if get_tree() != null and get_tree().paused and studio != null and studio.has_method("_set_paused"):
+			studio.call("_set_paused", false)
 	queue_redraw()
 
 static func median(values: Array) -> float:

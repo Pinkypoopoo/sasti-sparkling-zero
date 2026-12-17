@@ -252,8 +252,16 @@ func _check_benchmark() -> void:
 	for wl in wrapped:
 		widest = maxf(widest, wrap_font.get_string_size(wl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
 	check(wrapped.size() >= hud.card_lines().size() and widest <= 300.0 + 40.0, "card lines wrap to the card width instead of clipping")
+	check(get_root().get_tree().paused, "the results card holds the duel")
 	hud.close_card()
-	check(not hud.card_visible, "the card closes")
+	check(not hud.card_visible and not get_root().get_tree().paused, "the card closes and the duel resumes")
+	# The lobby closes before the card opens, and a pause the card did not take is left alone.
+	var pvp_node: Node = studio.fp_mod
+	pvp_node.pvp_modal.visible = true
+	hud._hold_duel_for_card()
+	check(not pvp_node.pvp_modal.visible, "opening the benchmark card closes the PvP lobby first")
+	hud.close_card()
+	get_root().get_tree().paused = false
 	# Cancel path.
 	check(hud.start_benchmark(SECONDS, 0.5), "a new run can start")
 	await wait(1.0)
