@@ -119,10 +119,10 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 	rim.a = LookLibrary.num(data, "char_rim_mix")
 	var ink: Color = LookLibrary.color(data, "char_outline_color", Color.BLACK)
 	ink.a = LookLibrary.num(data, "char_outline_mult", 1.0)
-	if root == player.custom_model_root and player.fpp_view_active:
+	if root == player.custom_model_root and player.fpp_lens_active():
 		ink.a *= player.data_store.tuning_get("fpp_outline_mult", 1.5)
 	var near_cut: float = 0.0
-	if root == player.custom_model_root and player.fpp_view_active and (player.active_model_path == player.HERO_MODEL_PATH or player.VrmFighter.is_fighter(root)):
+	if root == player.custom_model_root and player.fpp_lens_active() and (player.active_model_path == player.HERO_MODEL_PATH or player.VrmFighter.is_fighter(root)):
 		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
 		# A negative value tells the near-cut shader to keep the torso (Tab 8 "show torso").
 		if player.tune_bool("fpp_show_torso", false):
@@ -184,14 +184,14 @@ func _process(delta: float) -> void:
 			apply()
 	_fighter_timer -= delta
 	_force_left -= delta
-	var fpp: bool = player.fpp_view_active
+	var fpp: bool = player.fpp_lens_active()
 	if _fighter_timer <= 0.0 or (not _fighter_state.is_empty() and _fighter_state[0] != fpp):
 		_fighter_timer = CHARACTER_REFRESH_S
 		var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
 		var state: Array = [fpp,
 			player.custom_model_root.get_instance_id() if player.custom_model_root != null else 0,
 			model.get_instance_id() if model != null else 0,
-			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5)]
+			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5), player.tune_bool("fpp_show_torso", false)]
 		if state != _fighter_state or _force_left <= 0.0 or fpp:
 			var forced: bool = _force_left <= 0.0
 			if forced:

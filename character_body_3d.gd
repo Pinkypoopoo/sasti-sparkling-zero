@@ -331,8 +331,9 @@ var _face_pending: bool = false
 var _view_logged: String = ""
 var view_blend_time: float = FPP_BLEND_TIME
 # Counts down while the eyelids cross the screen.
-var blink_timer: float = 0.0
-var blink_duration: float = 0.35
+var whip_timer: float = 0.0
+var whip_duration: float = 0.12
+var _fov_base: float = 0.0
 var _view_saved: Array = []
 
 func _ready() -> void:
@@ -3117,8 +3118,10 @@ func view_action_now() -> bool:
 	if _view_combat == null:
 		_view_combat = get_node_or_null("../CombatManager")
 	if _view_combat != null:
+		# A WEAVE charge or cast (thumb down, or a dual cast) and a running combo chain hold the view;
+		# the calm window after them is the hysteresis.
 		return float(_view_combat.get("combo_timer")) > 0.0 or float(_view_combat.get("parry_window_timer")) > 0.0 or float(_view_combat.get("deflect_recovery_timer")) > 0.0 \
-			or bool(_view_combat.get("sonic_sway_holding"))
+			or bool(_view_combat.get("sonic_sway_holding")) or str(_view_combat.get("spell_weave_state")) != "" or int(_view_combat.get("left_weave_touch_id")) != -1
 	return false
 
 func tick_camera_mode(real_delta: float) -> void:
@@ -3153,15 +3156,15 @@ func tick_camera_mode(real_delta: float) -> void:
 				and view_prox_dwell < _cam_tune("cam_fpp_lock_dwell_s", 0.75):
 			want = fpp_view_active
 	view_source = source
-	blink_timer = maxf(0.0, blink_timer - real_delta)
+	whip_timer = maxf(0.0, whip_timer - real_delta)
 	if want != fpp_view_active:
 		# Entering uses the new zone's blend, leaving uses the one just left.
 		var from_zone: CameraZone = zone if zone != null else active_zone
 		view_blend_time = from_zone.blend_time if lock == ViewLock.AUTO and from_zone != null else FPP_BLEND_TIME
 		fpp_view_active = want
 		view_hold_left = _cam_tune("cam_fpp_min_hold", 0.8)
-		blink_duration = _cam_tune("cam_blink_s", 0.35)
-		blink_timer = blink_duration
+		whip_duration = _cam_tune("cam_whip_s", 0.12)
+		whip_timer = whip_duration
 		_face_pending = want and source == "proximity" and not is_locked_on and tune_bool("cam_fpp_face_rival", true)
 	active_zone = zone
 	_tick_face_rival()
@@ -3174,7 +3177,7 @@ func tick_camera_mode(real_delta: float) -> void:
 # Proximity can switch with the rival behind you: turn to them while the lids
 # are shut, so first person never opens on a blank wall.
 func _tick_face_rival() -> void:
-	if not _face_pending or blink_timer > blink_duration * 0.75:
+	if not _face_pending or whip_timer > whip_duration * 0.75:
 		return
 	_face_pending = false
 	if not fpp_view_active or is_locked_on or not is_instance_valid(view_rival):
@@ -3201,15 +3204,19 @@ func _log_view(lock: int) -> void:
 	print("VIEW: lock=%s zones=%d %s -> %s (%s)" % [VIEW_LOCK_LABELS[lock], zone_count,
 		"no rival" if view_rival_dist < 0.0 else "rival=%.1f m" % view_rival_dist, "FPP" if fpp_view_active else "TPP", view_source])
 
+# True while the lens is still mostly in the head (the same 0.5 the cull mask switches at), so the
+# near-cut materials stay on until the camera has left the body, not the moment the view flips.
+func fpp_lens_active() -> bool:
+	return fpp_view_active or fpp_blend >= 0.5
+
 func _shows_torso() -> bool:
 	return tune_bool("fpp_show_torso", false)
 
-# 0 open, 1 shut: the lids snap shut, then the eye opens.
-func blink_closure() -> float:
-	if blink_timer <= 0.0 or blink_duration <= 0.0:
+# 0..1..0 over the view switch: the lens widens and settles back (the FOV whip, no black frames).
+func whip_amount() -> float:
+	if whip_timer <= 0.0 or whip_duration <= 0.0:
 		return 0.0
-	var t: float = 1.0 - blink_timer / blink_duration
-	return t / 0.25 if t < 0.25 else 1.0 - (t - 0.25) / 0.75
+	return sin(PI * (1.0 - whip_timer / whip_duration))
 
 # Eye position in player space. It takes the Head bone's height only: following
 # the head forward through a punch swings the lens past the fists.
@@ -3228,7 +3235,7 @@ func _reset_fpp_view() -> void:
 		return
 	_view_saved = [fpp_view_active, fpp_blend]
 	fpp_blend = 0.0
-	blink_timer = 0.0
+	whip_timer = 0.0
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
 		camera.set_cull_mask_value(TORSO_RENDER_LAYER, true)
@@ -3336,10 +3343,11 @@ func _process(delta: float) -> void:
 	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
 	if shot_fov > 0.0:
 		target_fov = lerpf(target_fov, shot_fov, shot_w)
-	camera.fov = lerpf(camera.fov, target_fov, 12.0 * delta)
-	# A small breathe rides the blink.
-	if blink_timer > 0.0:
-		camera.fov += _cam_tune("cam_blink_fov", 3.0) * sin(PI * blink_timer / maxf(0.01, blink_duration)) * 12.0 * delta
+	if _fov_base <= 0.0:
+		_fov_base = camera.fov
+	_fov_base = lerpf(_fov_base, target_fov, 12.0 * delta)
+	# The FOV whip rides the view switch on top of the settled lens.
+	camera.fov = _fov_base + _cam_tune("cam_whip_fov", 9.0) * whip_amount()
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)

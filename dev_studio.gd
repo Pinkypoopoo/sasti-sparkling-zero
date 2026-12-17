@@ -174,7 +174,6 @@ var camera_zones: Node3D = null
 var _zone_label: Label = null
 # Finger holding the FPP/TPP button, and since when.
 var _view_btn_down_ms: int = -1
-var _blink_was_drawn: bool = false
 # A dragged radius slider rebuilds the arena once it settles.
 const RADIUS_SETTLE_S: float = 0.35
 var _radius_pending: float = -1.0
@@ -3044,7 +3043,6 @@ func _draw() -> void:
 func _draw_all() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
-	_draw_blink()
 	if arena_batch != null and arena_batch.baking():
 		_hb.draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
 	if combat.aura_flash_frames > 0:
@@ -3869,9 +3867,6 @@ func _tick_view_controls() -> void:
 		queue_redraw()
 	if camera_zones != null:
 		camera_zones.set_outlines(dev_panel != null and dev_panel.visible and tab_container.current_tab == 5)
-	if player.blink_timer > 0.0 or _blink_was_drawn:
-		_blink_was_drawn = player.blink_timer > 0.0
-		queue_redraw()
 
 func _draw_view_button() -> void:
 	if combat.is_left_dot_active or combat.left_dot_pinned:
@@ -3884,27 +3879,6 @@ func _draw_view_button() -> void:
 	_hb.draw_arc(centre, radius, 0.0, TAU, 32, Color(bone, 0.95), 2.0, true)
 	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 0.0), "FPP" if player.fpp_view_active else "TPP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, bone)
 	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0), "LOCK" if locked else "AUTO", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 8, bone)
-
-# Two ink eyelids with curved lash lines.
-func _draw_blink() -> void:
-	var shut: float = player.blink_closure()
-	if shut <= 0.0:
-		return
-	var vp := get_viewport_rect().size
-	var ink := Color(0.012, 0.01, 0.018)
-	for side in [0.0, 1.0]:
-		var dir: float = 1.0 if side == 0.0 else -1.0
-		var edge := PackedVector2Array()
-		for i in range(25):
-			var u: float = float(i) / 24.0
-			# The lids bow: the middle trails the corners, like an opening eye.
-			var reach: float = vp.y * 0.56 * shut - sin(PI * u) * vp.y * 0.16 * (1.0 - shut)
-			edge.append(Vector2(u * vp.x, vp.y * side + dir * maxf(0.0, reach)))
-		for i in range(24):
-			var a: Vector2 = edge[i]
-			var b: Vector2 = edge[i + 1]
-			_hb.draw_rect(Rect2(a.x, 0.0 if side == 0.0 else minf(a.y, b.y), b.x - a.x + 1.0, maxf(a.y, b.y) if side == 0.0 else vp.y - minf(a.y, b.y)), ink)
-		_hb.draw_polyline(edge, Color(0.45, 0.06, 0.09), 3.0, true)
 
 func _draw_jump_orb() -> void:
 	var r: Rect2 = _mobile_jump_rect()
