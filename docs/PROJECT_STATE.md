@@ -1,4 +1,4 @@
-As of 2026-12-17 · block A3 Strive method · base 5987bf0
+As of 2026-12-17 · block A3 part 2 · base 17e2334
 # Project state (rewritten at the end of every block)
 
 **HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
@@ -22,6 +22,7 @@ As of 2026-12-17 · block A3 Strive method · base 5987bf0
 - D reference look: `npr_ref`/`npr_ref2` globals from sliders `ref_*` (saturation 0.35, flat shadow tone 0.08 blue, arena brightness, shaft strength, cloth folds), brown-black thin lines, world-fixed key per region (look data), `light_shafts.gd` (stone slab + 2 windows + shafts), `tools/key_art.gd` key-art stills. Colossus boss: plan only.
 - Profile schema 6 + look version 2: saved dev profiles/looks take the A1/D defaults once (only values still on the old default move; `combat_data.DEFAULT_MIGRATIONS`, `look_library.migrate_user_looks`). VRM rivals blink and react to their AI state (`VrmFighter.rival_expression`). Cloth folds = hard radial painted bands on dark cloth (`ref_fold_strength`).
 - A3 Strive: per-fighter key light (`fighter_light.gd`, instance uniform `fighter_key`, sliders `fighter_key_*`/`rival_key_*`, `light_rig.key_shot`), cel = threshold + bias map (`npr_strive`, `strive_threshold` 0.08, `strive_bias_strength`), VRM converter bakes proxy normals + crevice mask (COLOR.r) + outline weight (COLOR.g), `vrm_face_mode` SDF/proxy, pose hold at `anime_step_fps` with `anime_hit_fps` on impacts, `tools/punch_clip.gd`.
+- A3 part 2: tone ramp (`ramp_library.gd`, `fighter_ramp` per fighter, phase 2 set for awakened hero / phase 2 boss), MatCap on the COLOR.b mask, ink pushback (UV2.y fraction), iris look target + highlight layering (`look` instance uniform), `pendulum_timing.gd` on attack clips, cinematic FOV slider, `tonemap_linear` switch (ACES shipped), `docs/VERTEX_CONTRACT.md`.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 

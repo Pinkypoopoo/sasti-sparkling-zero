@@ -62,10 +62,13 @@ var _detail_tex_ids: Dictionary = {}
 var _vertex_tex: PackedInt32Array = PackedInt32Array()
 var _vertex_btex: PackedInt32Array = PackedInt32Array()   # albedo tile per vertex (-1 on detail)
 var _vertex_hand: PackedFloat32Array = PackedFloat32Array()
+var _vertex_gloss: PackedFloat32Array = PackedFloat32Array() # COLOR.b: MatCap / stepped highlight mask (armour, metal, shoes)
+var _vertex_push: PackedFloat32Array = PackedFloat32Array()  # 0..1 share of the ink-hull pushback, in UV2.y's fraction
 var _face_box: AABB = AABB()
 var _vertex_bias: PackedFloat32Array = PackedFloat32Array()  # COLOR.r: 0.5 neutral, lower = crevice (A3 item 3)
 var _vertex_width: PackedFloat32Array = PackedFloat32Array() # COLOR.g: outline weight (A3 item 6)
 var proxy_blend: float = PROXY_BLEND
+var face_flat_tilt: float = -1.0 # >= 0: paste one forward-tilted normal on the face skin (degrees of up tilt), -1 = off
 var masks_on: bool = true # false = the pre-A3 file (COLOR.r 0.5, COLOR.g 1), for before/after stills
 var proxy_stats: Dictionary = {}
 var _vertex_feat: PackedInt32Array = PackedInt32Array() # face detail: 1 eye, 2 brow, 3 mouth
@@ -106,10 +109,10 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 	var palette: PackedColorArray = _quantise()
 	_face_normals(face_blend)
 	_bake_expression_centres()
-	_bake_strive_masks()
 	var atlas_path: String = "%s%s.face.png" % [OUT_DIR, vrm_name]
 	var rects: Array = _build_atlas(atlas_path)
 	_classify_hands()
+	_bake_strive_masks()
 	_classify_outline()
 	var tile_rects: Array = _build_albedo_atlas(vrm_name)
 	if not errors.is_empty():
@@ -205,6 +208,7 @@ func _collect(root: Node3D) -> bool:
 				_uv.append(uv)
 				_vertex_group.append(group)
 				_vertex_feat.append(VrmMap.detail_feature(mat_name) if group == 4 else 0)
+				_vertex_gloss.append(1.0 if (group == 2 and VrmMap.is_gloss_material(mat_name)) else 0.0)
 				_vertex_tex.append(tex_id)
 				_vertex_btex.append(tile_id)
 				var col: Color = Color.WHITE
@@ -550,7 +554,7 @@ func _bake_expression_centres() -> void:
 	var eye_x: float = 0.0
 	var eye_n: int = 0
 	for v in range(_pos.size()):
-		if _vertex_feat[v] == 1:
+		if VrmMap.is_eye_feature(_vertex_feat[v]):
 			eye_x += _pos[v].x
 			eye_n += 1
 	if eye_n > 0:
@@ -560,14 +564,14 @@ func _bake_expression_centres() -> void:
 	var counts: Dictionary = {}
 	for v in range(_pos.size()):
 		var f: int = _vertex_feat[v]
-		if f == 1 or f == 3:
-			var key: int = f * 2 + (1 if _pos[v].x > eye_x else 0) if f == 1 else f * 2
+		if VrmMap.is_eye_feature(f) or f == 3:
+			var key: int = 2 + (1 if _pos[v].x > eye_x else 0) if VrmMap.is_eye_feature(f) else f * 2
 			sums[key] = float(sums.get(key, 0.0)) + _pos[v].y
 			counts[key] = int(counts.get(key, 0)) + 1
 	for v in range(_pos.size()):
 		var f: int = _vertex_feat[v]
-		if f == 1 or f == 3:
-			var key: int = f * 2 + (1 if _pos[v].x > eye_x else 0) if f == 1 else f * 2
+		if VrmMap.is_eye_feature(f) or f == 3:
+			var key: int = 2 + (1 if _pos[v].x > eye_x else 0) if VrmMap.is_eye_feature(f) else f * 2
 			_vertex_dy[v] = _pos[v].y - float(sums[key]) / float(counts[key])
 
 func _face_normals(blend: float) -> void:
@@ -588,6 +592,20 @@ func _face_normals(blend: float) -> void:
 				first = false
 			else:
 				_face_box = _face_box.expand(_pos[v])
+	if face_flat_tilt >= 0.0:
+		# A3 part 2 item 10: one flat plane for the whole face. Forward = the face's average modelled normal, level, tilted up.
+		var fwd: Vector3 = Vector3.ZERO
+		for v in range(_pos.size()):
+			if _vertex_group[v] == 3:
+				fwd += _nor[v]
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length() > 0.0001 else Vector3.BACK
+		var tilt: float = deg_to_rad(face_flat_tilt)
+		var flat_n: Vector3 = (fwd * cos(tilt) + Vector3.UP * sin(tilt)).normalized()
+		for v in range(_pos.size()):
+			if _vertex_group[v] == 3:
+				_nor[v] = flat_n
+		return
 	if blend <= 0.0:
 		return
 	for v in range(_pos.size()):
@@ -798,11 +816,11 @@ func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Ar
 			var fv: float = clampf(0.5 - 0.5 * (_pos[old].y - _face_box.get_center().y) / (_face_box.size.y * 0.5), 0.0, 1.0)
 			colors.append(Color(fu, _vertex_width[old], fv, 1.0))
 		else:
-			colors.append(Color(_vertex_bias[old], _vertex_width[old] if not detail else 0.0, 0.0, 0.0))
+			colors.append(Color(_vertex_bias[old], _vertex_width[old] if not detail else 0.0, _vertex_gloss[old] if not detail else 0.0, 0.0))
 		if detail:
 			uv2.append(Vector2(float(_vertex_feat[old]), _vertex_dy[old]))
 		else:
-			uv2.append(Vector2(float(_vertex_palette[old]), _vertex_hand[old]))
+			uv2.append(Vector2(float(_vertex_palette[old]), _vertex_hand[old] + 0.4 * _vertex_push[old]))
 		for j in range(4):
 			var sb: int = _bones[old * 4 + j]
 			var w: float = _weights[old * 4 + j]
@@ -1134,6 +1152,10 @@ func _bake_strive_masks() -> void:
 	_vertex_bias.fill(0.5)
 	_vertex_width.resize(count)
 	_vertex_width.fill(1.0)
+	_vertex_push.resize(count)
+	for v in range(count):
+		# Hands and cuffs sit closest to the lens in first person, the head next, the rest a little.
+		_vertex_push[v] = 1.0 if _vertex_hand[v] > 0.5 else (0.6 if _vertex_group[v] == 3 or _vertex_group[v] == 1 else 0.3)
 	var geom_nor: PackedVector3Array = _nor.duplicate()
 	# 1. crevice occlusion on the geometry as modelled (before the proxy normals change anything).
 	var faces: PackedVector3Array = PackedVector3Array()
@@ -1224,7 +1246,7 @@ func _bake_strive_masks() -> void:
 	# 3. COLOR.r / COLOR.g from the occlusion. Face skin keeps R for its SDF coordinates (the shader ignores bias there).
 	var detail_pts: Array[Vector3] = []
 	for v in range(count):
-		if _vertex_group[v] == 4 and (_vertex_feat[v] == 1 or _vertex_feat[v] == 3):
+		if _vertex_group[v] == 4 and (VrmMap.is_eye_feature(_vertex_feat[v]) or _vertex_feat[v] == 3):
 			detail_pts.append(_pos[v])
 	var near_eye: int = 0
 	for v in range(count):

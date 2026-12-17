@@ -27,10 +27,18 @@ instance uniform vec4 hit_flash : instance_index(3);
 instance uniform float fpp_near : instance_index(8) = 0.0;
 // Stepped expression: x eye opening (1 open .. 0 shut), y brow shift (m, + up), z mouth opening (1 = as drawn).
 instance uniform vec4 expr : instance_index(10) = vec4(1.0, 0.0, 1.0, 0.0);
+// Look target: xy = direction in the face mesh's axes (-1..1), z = how far the iris may travel (m).
+instance uniform vec4 look : instance_index(13) = vec4(0.0);
 void vertex() {
 	int feat = int(UV2.x + 0.5);
-	if (feat == 1) {
+	if (feat == 1 || feat == 4 || feat == 5) {
 		VERTEX.y -= UV2.y * (1.0 - expr.x);
+		if (feat >= 4) {
+			// The iris slides inside the white; the highlight follows it half as far and sits above it (no alpha tricks).
+			float follow = feat == 4 ? 1.0 : 0.5;
+			VERTEX.xy += look.xy * look.z * follow * expr.x;
+			VERTEX += NORMAL * (feat == 4 ? 0.0004 : 0.0008);
+		}
 	} else if (feat == 2) {
 		VERTEX.y += expr.y;
 	} else if (feat == 3) {
@@ -503,11 +511,12 @@ static func expression_for(player: Node) -> int:
 	return 0
 
 # forced_key >= 0: the caller (a rival's AI state) chose the key; -1 reads the player's own state.
-static func tick_expression(player: Node, root: Node, dt: float, forced_key: int = -1) -> void:
+static func tick_expression(player: Node, root: Node, dt: float, forced_key: int = -1, look_target: Variant = null) -> void:
 	var timer: float = float(root.get_meta("vrm_expr_timer", 0.0)) - dt
 	if timer > 0.0:
 		return
 	root.set_meta("vrm_expr_timer", EXPR_STEP)
+	_tick_look(player, root, look_target)
 	var key: int = expression_for(player) if forced_key < 0 else forced_key
 	if key == 0:
 		# Idle blink: shut for two steps, half for one either side, every vrm_blink_s seconds.
@@ -540,3 +549,25 @@ static func rival_expression(ai_state: int) -> int:
 		5: return 5 # BAITED_WHIFF: guard
 		8, 9: return 7 # RAGDOLL_KO, DEAD: KO
 	return 0
+
+# Where the eyes point: the iris travels toward a world point (the rival for the hero, the hero for a rival).
+# Stepped like everything else (12 Hz, quarter steps), and written only when it changes.
+const LOOK_RANGE_M: float = 0.0045
+static func _tick_look(player: Node, root: Node, target: Variant) -> void:
+	var head: Node = root.find_child("Slot_HeadMask_HERO", true, false)
+	if not (head is MeshInstance3D):
+		return
+	var strength: float = player.data_store.tuning_get("vrm_look_strength", 1.0) if player.data_store != null else 1.0
+	var dir2: Vector2 = Vector2.ZERO
+	if target is Vector3 and strength > 0.0:
+		var mi: MeshInstance3D = head as MeshInstance3D
+		var local: Vector3 = mi.global_transform.affine_inverse() * (target as Vector3)
+		var eye_local: Vector3 = Vector3(0.0, mi.get_aabb().get_center().y + mi.get_aabb().size.y * 0.15, 0.0)
+		var d: Vector3 = (local - eye_local).normalized()
+		dir2 = Vector2(d.x * 3.0, d.y * 2.5).limit_length(1.0)
+		dir2 = Vector2(snappedf(dir2.x, 0.25), snappedf(dir2.y, 0.25)) * strength
+	var shown: Vector4 = Vector4(dir2.x, dir2.y, LOOK_RANGE_M, 0.0)
+	if shown.is_equal_approx(root.get_meta("vrm_look", Vector4.ZERO)):
+		return
+	root.set_meta("vrm_look", shown)
+	(head as MeshInstance3D).set_instance_shader_parameter("look", shown)

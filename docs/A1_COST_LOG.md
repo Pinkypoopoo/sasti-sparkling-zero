@@ -37,3 +37,15 @@ the Halo / aura arm IK on the procedural hero.
 | 5 impact pose rate | +0 | +0 | n/a | CPU: pose advances up to 20 times a second during impacts instead of 12 |
 | 6 outline width per vertex | +0 | +0 | n/a | converter only; the hull shader already multiplied by COLOR.g |
 Measured (anime_stills, HIGH, 13 draws, 55.8k tris in every row): legacy cut 1.51 ms, threshold only 1.56 ms, threshold + baked bias 2.22 ms / 2.11 ms (SDF face) / 1.59 ms (proxy face). The spread between runs is the noise floor of this measurement, not a proven per-item cost; a phone run (PENDING PHONE) decides.
+
+## A3 part 2 (HIGH, PC, VRM fighter; draws/tris from anime_stills: 13 draws, 55.8k tris before and after, so no row adds geometry or draws)
+| Item | Cost | Note for A2 |
+|---|---|---|
+| 8 tone ramp | +1 texture fetch per lit fragment (4 x 24 texture, nearest) | LOW can skip it (`tone_ramp_enabled`); replaces two smoothsteps with one fetch |
+| 9 tonemap | none | ACES kept; `tonemap_linear` switch added to compare |
+| 10 flat face normals | none at runtime | converter option `--face-flat <deg>` |
+| 11 eyes | +4 ALU ops in the face vertex shader, one instance uniform | look written at 12 Hz only when it changes |
+| 12 ink pushback | +1 smoothstep, 1 fract per hull vertex | HIGH only (LOW has no ink pass) |
+| 13 MatCap | +1 fetch (32x32) on masked fragments only | skip on LOW |
+| 14 pendulum | CPU: one function call per pose step | none |
+| FOV slider | none | |

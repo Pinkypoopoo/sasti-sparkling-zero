@@ -106,6 +106,22 @@ func _main() -> void:
 	var cam := Camera3D.new()
 	cam.far = 300.0
 	root.add_child(cam)
+	# _tonemap=0..4 swaps the world environment's tonemap (0 linear, 3 aces) for the tonemap check.
+	if ds.tuning.has("_tonemap"):
+		var we: Node = scene_node.get_node_or_null("WorldEnvironment")
+		if we is WorldEnvironment and (we as WorldEnvironment).environment != null:
+			(we as WorldEnvironment).environment.tonemap_mode = int(ds.tuning["_tonemap"]) as Environment.ToneMapper
+	# _fpp=1: first-person stills only (hands close to the lens), for the ink pushback.
+	if ds.tuning.get("_fpp", 0.0) > 0.5:
+		ds.tuning["fighter_model"] = 1.0
+		player.swap_custom_model("res://models/hero.glb")
+		await _wait(1.0)
+		studio.visible = false
+		await _first_person(player, combat, studio, "vrm")
+		_restore()
+		print("ANIME_STILLS_PASS " + out_dir)
+		quit(0)
+		return
 	for mode in [["procedural", 0.0, 0.0], ["vrm", 1.0, 0.0]]:
 		ds.tuning["fighter_model"] = mode[1]
 		ds.tuning["vrm_albedo"] = mode[2]
@@ -118,6 +134,7 @@ func _main() -> void:
 			player.custom_model_root.set_meta("vrm_expr_timer", 1.0e9)
 			var head: Node = player.custom_model_root.find_child("Slot_HeadMask_HERO", true, false)
 			(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(e.x, e.y, e.z, 0.0))
+			(head as MeshInstance3D).set_instance_shader_parameter("look", Vector4(float(ds.tuning.get("_lookx", 0.0)), float(ds.tuning.get("_looky", 0.0)), 0.0045, 0.0))
 		studio.visible = false
 		combat.primary_rival().visible = false
 		if OS.has_environment("SSZ_DUMP"):

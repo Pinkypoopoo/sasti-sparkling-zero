@@ -156,7 +156,7 @@ npr_ref2={
 }
 npr_strive={
 "type": "vec4",
-"value": Vector4(0.08, 0.3, 1, 0)
+"value": Vector4(0.08, 0.3, 1, 1)
 }
 npr_cel={
 "type": "vec4",

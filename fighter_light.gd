@@ -32,17 +32,18 @@ static func mesh_nodes(root: Node) -> Array[MeshInstance3D]:
 	return out
 
 # Writes the key to every mesh of a fighter. `cache` maps instance id -> [last key, mesh count].
-static func push(root: Node, key: Vector3, on: bool, cache: Dictionary) -> void:
+static func push(root: Node, key: Vector3, on: bool, cache: Dictionary, ramp_set: int = 0) -> void:
 	if root == null or not is_instance_valid(root):
 		return
 	var meshes: Array[MeshInstance3D] = mesh_nodes(root)
 	var value: Vector4 = Vector4(key.x, key.y, key.z, 1.0 if on else 0.0)
 	var id: int = root.get_instance_id()
-	var last: Array = cache.get(id, [Vector4.ZERO, -1])
-	if (last[0] as Vector4).is_equal_approx(value) and int(last[1]) == meshes.size():
+	var last: Array = cache.get(id, [Vector4.ZERO, -1, -1])
+	if (last[0] as Vector4).is_equal_approx(value) and int(last[1]) == meshes.size() and int(last[2]) == ramp_set:
 		return
-	cache[id] = [value, meshes.size()]
+	cache[id] = [value, meshes.size(), ramp_set]
 	for mi in meshes:
 		mi.set_instance_shader_parameter("fighter_key", value)
+		mi.set_instance_shader_parameter("fighter_ramp", float(ramp_set))
 		# A3 item 1: no fighter mesh ever shadows itself or others; the ground shadow is the pooled blob quad (fx_rig).
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

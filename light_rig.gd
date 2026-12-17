@@ -48,14 +48,20 @@ func _push_fighter_keys(dt: float) -> void:
 	var r_off: Vector2 = Vector2(data.tuning_get("rival_key_yaw", 0.0), data.tuning_get("rival_key_pitch", 0.0)) + _shot_offset("rival", dt)
 	var p_key: Vector3 = FighterLight.offset_key(key_dir, p_off.x, p_off.y)
 	fighter_keys["player"] = p_key
-	FighterLight.push(player.visual_root, p_key, on, _key_cache)
+	var p_ramp: int = clampi(int(round(data.tuning_get("fighter_ramp_set", 0.0))), 0, 2)
 	var combat: Node = player.get("combat")
+	if combat != null and float(combat.get("eclipse_awakening_timer")) > 0.0:
+		p_ramp = clampi(int(round(data.tuning_get("phase2_ramp_set", 1.0))), 0, 2) # the awakened hero reads as phase 2
+	FighterLight.push(player.visual_root, p_key, on, _key_cache, p_ramp)
 	if combat != null and "target_stats" in combat:
 		var r_key: Vector3 = FighterLight.offset_key(key_dir, r_off.x, r_off.y)
 		fighter_keys["rival"] = r_key
 		for t in combat.target_stats.keys():
 			if is_instance_valid(t) and t is Node3D:
-				FighterLight.push(t, r_key, on, _key_cache)
+				var r_ramp: int = clampi(int(round(data.tuning_get("rival_ramp_set", 0.0))), 0, 2)
+				if int((combat.target_stats[t] as Dictionary).get("boss_phase", 1)) >= 2:
+					r_ramp = clampi(int(round(data.tuning_get("phase2_ramp_set", 1.0))), 0, 2)
+				FighterLight.push(t, r_key, on, _key_cache, r_ramp)
 
 var _accum: float = 0.0
 var _primed: bool = false
@@ -141,9 +147,21 @@ func tick(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"anime_backlit", backlit)
 	_push_fighter_keys(dt)
 
+# A3 part 2 item 9: ACES is the shipped tonemap; the Tab 8 switch compares it against Linear (flat colours pass through 1:1).
+var _tonemap_applied: int = -1
+func _apply_tonemap(data: Node) -> void:
+	var want: int = 0 if data.tuning_bool("tonemap_linear", false) else 3
+	if want == _tonemap_applied:
+		return
+	var we: Node = player.get_node_or_null("../WorldEnvironment")
+	if we is WorldEnvironment and (we as WorldEnvironment).environment != null:
+		(we as WorldEnvironment).environment.tonemap_mode = want as Environment.ToneMapper
+		_tonemap_applied = want
+
 # Slider-driven values: written only when they change.
 func _push_look() -> void:
 	var data: Node = player.data_store
+	_apply_tonemap(data)
 	var terminator: float = 0.0
 	if data.tuning_bool("npr_terminator_enabled", true):
 		terminator = data.tuning_get("npr_terminator_width", 0.05)
@@ -167,7 +185,7 @@ func _push_look() -> void:
 	if ref2 != ref2_params:
 		ref2_params = ref2
 		RenderingServer.global_shader_parameter_set(&"npr_ref2", ref2)
-	var strive := Vector4(data.tuning_get("strive_threshold", 0.08), data.tuning_get("strive_bias_strength", 0.3), 1.0 if data.tuning_bool("strive_cel", true) else 0.0, 0.0)
+	var strive := Vector4(data.tuning_get("strive_threshold", 0.08), data.tuning_get("strive_bias_strength", 0.3), 1.0 if data.tuning_bool("strive_cel", true) else 0.0, 1.0 if data.tuning_bool("tone_ramp_enabled", true) else 0.0)
 	if strive != strive_params:
 		strive_params = strive
 		RenderingServer.global_shader_parameter_set(&"npr_strive", strive)

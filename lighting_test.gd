@@ -78,6 +78,7 @@ func _process(_delta: float) -> bool:
 			_check_rig_behaviour()
 			_check_fx_rig()
 			_check_strive()
+			_check_strive_part2()
 			_check_damage_flash_paths()
 			# One full tour first, so lazily built shared resources exist.
 			_tour_regions()
@@ -582,3 +583,38 @@ func _check_strive() -> void:
 	check(shader.contains("instance uniform vec4 fighter_key") and shader.contains("npr_strive.x + (0.5 - bias_map) * npr_strive.y"), "the cel reads the fighter key and threshold + (bias - 0.5) * strength")
 	check(player.anime_impact_rate() >= player.anime_step_rate() and player.anime_step_rate() == 12.0, "impacts hold poses no longer than ordinary motion (12 fps base)")
 	check(is_equal_approx(float(player.light_rig.strive_params.x), 0.08), "strive threshold defaults to 0.08")
+
+# A3 part 2: tone ramp, MatCap, ink pushback, pendulum timing, tonemap.
+func _check_strive_part2() -> void:
+	var RL: Script = load("res://ramp_library.gd")
+	var PT: Script = load("res://pendulum_timing.gd")
+	var rows0: PackedFloat32Array = RL.default_rows(0, 1)
+	var rows1: PackedFloat32Array = RL.default_rows(1, 1)
+	var monotonic: bool = true
+	for s in range(3):
+		for t in range(4):
+			var r: PackedFloat32Array = RL.default_rows(s, t)
+			for i in range(1, r.size()):
+				if r[i] < r[i - 1]:
+					monotonic = false
+	check(monotonic and rows0.size() == RL.ROWS, "every tone ramp rises with the light")
+	check(is_zero_approx(RL.sample(rows0, 0.4)) and is_equal_approx(RL.sample(rows0, 0.6), 1.0), "the standard ramp's edge sits at half-Lambert 0.5")
+	check(is_zero_approx(RL.sample(rows1, 0.55)) and is_equal_approx(RL.sample(rows1, 0.7), 1.0), "the phase 2 ramp grows the shadow (edge later)")
+	var img: Image = RL.build_ramp_image()
+	check(img.get_width() == 4 and img.get_height() == RL.ROWS * 3, "the ramp atlas is 4 x %d" % (RL.ROWS * 3))
+	check(RL.type_of_kind(8) == 0 and RL.type_of_kind(7) == 2 and RL.type_of_kind(1) == 3 and RL.type_of_kind(0) == 1, "palette kinds map to skin / cloth / hair / armour ramps")
+	var shader: String = FileAccess.get_file_as_string("res://character_body_3d.gd")
+	check(shader.contains("uniform sampler2D tone_ramp : filter_nearest") and shader.contains("dot(n, l) - cut") and shader.contains("matcap_tex") and shader.contains("uniform float ink_push"), "cel shader: nearest tone ramp on half-Lambert, MatCap, ink pushback")
+	# Pendulum: the clip's length is unchanged (mean speed 1), anticipation is slow, the burst is fast.
+	var mean: float = 0.0
+	for i in range(100):
+		mean += PT.speed_at((float(i) + 0.5) / 100.0, 0.5, 0.42, 0.12, 0.8) / 100.0
+	check(absf(mean - 1.0) < 0.03, "pendulum timing keeps the clip length (mean speed %.3f)" % mean)
+	check(PT.speed_at(0.1, 0.5, 0.42, 0.12, 0.8) < 0.8 and PT.speed_at(0.5, 0.5, 0.42, 0.12, 0.8) > 1.4, "slow anticipation, fast burst")
+	check(is_zero_approx(PT.pose_at(0.0, 0.5, 0.42, 0.12, 0.8)) and is_equal_approx(PT.pose_at(1.0, 0.5, 0.42, 0.12, 0.8), 1.0), "pendulum pose starts at 0 and ends at 1")
+	check(PT.is_attack_clip("punch_light") and PT.is_attack_clip("fpp_punch_cross") and not PT.is_attack_clip("idle") and not PT.is_attack_clip("run_stride"), "only attack clips are retimed")
+	# Tonemap report: the world environment's mode and whether fighters ignore ambient and sky.
+	var env: Environment = (scene_node.get_node("WorldEnvironment") as WorldEnvironment).environment if scene_node.get_node_or_null("WorldEnvironment") != null else null
+	if env != null:
+		print("  tonemap_mode = %d (0 linear, 1 reinhard, 2 filmic, 3 aces, 4 agx)" % env.tonemap_mode)
+	check(shader.contains("render_mode unshaded;"), "fighter shaders are unshaded: ambient and sky never reach them")

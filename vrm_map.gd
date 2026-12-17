@@ -83,9 +83,24 @@ static func detail_feature(material_name: String) -> int:
 		return 3
 	if l.contains("brow"):
 		return 2
-	if l.contains("eye") or l.contains("lash") or l.contains("iris"):
+	if l.contains("highlight"):
+		return 5 # eye highlight: follows the iris a little, drawn above it
+	if l.contains("iris"):
+		return 4 # iris (and its shadow): the look target moves it inside the white
+	if l.contains("eye") or l.contains("lash"):
 		return 1
 	return 0
+
+static func is_eye_feature(feature: int) -> bool:
+	return feature == 1 or feature == 4 or feature == 5
+
+# A3 part 2 item 13: materials that get the MatCap gloss mask (COLOR.b = 1).
+static func is_gloss_material(material_name: String) -> bool:
+	var l: String = material_name.to_lower()
+	for word in ["metal", "armor", "armour", "chain", "buckle", "button", "accessory", "gold", "silver", "ring", "belt", "shoe", "boot"]:
+		if l.contains(word):
+			return true
+	return false
 
 # Draw order inside the one face-detail surface (lower first).
 static func detail_rank(material_name: String) -> int:

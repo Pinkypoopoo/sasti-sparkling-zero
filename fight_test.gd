@@ -241,6 +241,18 @@ func _check_camera() -> void:
 	director.advance(10.0)
 	check(director.shot_name == "" and director.shot_weight == 0.0 and director.shot_dist == 1.0, "a shot ends by itself")
 	check(not director.start_shot("push_in", 0), "and leaves a pause before the next")
+	# A3 part 2: finisher / victory beats use the flatter cinematic lens, ordinary beats keep their own.
+	director.clear_cooldowns()
+	director.reset_beat()
+	player.data_store.tuning["cam_cinematic_fov"] = 38.0
+	director.moment("ultimate")
+	check(director.shot_cinematic and is_equal_approx(director.shot_fov, 38.0), "a finisher beat uses the cinematic FOV slider (%.0f)" % director.shot_fov)
+	director.reset_beat()
+	director.clear_cooldowns()
+	director.moment("clash")
+	check(not director.shot_cinematic and director.shot_fov > 80.0, "a clash keeps its own lens (%.0f)" % director.shot_fov)
+	director.reset_beat()
+	director.clear_cooldowns()
 	await _frames(120)
 	check(absf(player.camera.fov - fov0) < 1.0 and absf(player.camera.rotation.z - roll0) < 0.02 and absf(player.spring_arm.spring_length - len0) < 0.3,
 		"the camera is back where it was (fov %.1f/%.1f, arm %.2f/%.2f)" % [player.camera.fov, fov0, player.spring_arm.spring_length, len0])

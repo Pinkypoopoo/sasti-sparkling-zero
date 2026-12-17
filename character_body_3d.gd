@@ -193,6 +193,8 @@ var anime_mat: ShaderMaterial = null
 var outline_mat: ShaderMaterial = null
 var vrm_outline_mat: ShaderMaterial = null
 const LightRigScript := preload("res://light_rig.gd")
+const RampLibrary := preload("res://ramp_library.gd")
+const PendulumTiming := preload("res://pendulum_timing.gd")
 var light_rig: Node = null
 const FxRigScript := preload("res://fx_rig.gd")
 var fx_rig: Node = null
@@ -389,6 +391,7 @@ func _ready() -> void:
 	update_cel_shader(cel_cut_threshold, outline_width, rim_strength)
 	update_eye_shader()
 	_build_sdf_face_texture()
+	_build_tone_textures()
 	apply_quality_tier()
 	# A saved free-roam session comes back with its 96 m arena and open camera.
 	if data_store.tuning_bool("free_roam_enabled", false):
@@ -597,7 +600,12 @@ instance uniform vec4 hit_flash : instance_index(3);
 instance uniform vec4 char_rim : instance_index(4) = vec4(0.0);
 // Per-fighter key light (A3): xyz = world direction toward the light, w = 1 when set. Zero extra real lights.
 instance uniform vec4 fighter_key : instance_index(11) = vec4(0.0);
-global uniform vec4 npr_strive; // x cel threshold, y vertex bias strength, z 1 = threshold + bias cel, 0 = legacy cel
+global uniform vec4 npr_strive; // x cel threshold, y vertex bias strength, z 1 = threshold + bias cel, 0 = legacy cel, w 1 = tone ramp
+instance uniform float fighter_ramp : instance_index(12) = 0.0; // which ramp block this fighter reads (standard / phase 2 / soft)
+uniform sampler2D tone_ramp : filter_nearest, repeat_disable;
+uniform vec2 ramp_dims = vec2(4.0, 3.0);
+uniform sampler2D matcap_tex : source_color, filter_linear, repeat_disable;
+uniform float matcap_strength : hint_range(0.0, 2.0) = 0.0;
 global uniform vec4 anime_hatch; // x density, yz direction
 
 void vertex() {
@@ -705,6 +713,15 @@ void fragment() {
 				ndl = clamp(dot(n, l), 0.0, 1.0);
 				cut = npr_strive.x + (0.5 - bias_map) * npr_strive.y + grade_shadow_crush * 1.5;
 			}
+			float ramp_v = -1.0;
+			if (npr_strive.z > 0.5 && npr_strive.w > 0.5) {
+				// Tone ramp (A3 part 2): half-Lambert of the dot shifted by threshold and bias, so the ramp's edge sits at 0.5.
+				float dot_v = dot(n, l) - cut;
+				float hl = clamp(dot_v * 0.5 + 0.5, 0.01, 0.99);
+				float rtype = kind == 8 ? 0.0 : (kind == 7 ? 2.0 : (kind == 1 ? 3.0 : 1.0));
+				ramp_v = texture(tone_ramp, vec2((rtype + 0.5) / ramp_dims.x, (fighter_ramp + hl) / ramp_dims.y)).r;
+				ndl = dot_v + cut; // keep ndl meaningful for the hatch and terminator maths below
+			}
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cut + hatch_width;
 			color = mix(shade, mix(shade, lit, hatch * npr_cel.x), smoothstep(cut - soft, cut + soft, ndl));
@@ -712,6 +729,15 @@ void fragment() {
 			// Terminator: the warm sub-surface line on the lit side of the edge.
 			if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
 				color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
+			}
+			if (ramp_v >= 0.0) {
+				color = mix(shade, lit, ramp_v);
+				if (ramp_v > 0.5 && ndl >= cut && ndl < edge) {
+					color = mix(shade, lit, hatch * npr_cel.x);
+				}
+				if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z && ramp_v > 0.5) {
+					color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
+				}
 			}
 		}
 
@@ -723,6 +749,11 @@ void fragment() {
 		// B = metallic mask: stepped highlight on iron, gold and the visor only.
 		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * ((face_vrm > 0.5 || face_proxy > 0.5) && v_col.a > 0.5 ? 0.0 : v_col.b);
 		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
+		// View-space MatCap on the same mask (armour, gold, gloss): a stepped lobe from one small texture.
+		float gloss = ((face_vrm > 0.5 || face_proxy > 0.5) && v_col.a > 0.5) ? 0.0 : v_col.b;
+		if (matcap_strength > 0.0 && gloss > 0.01) {
+			color += texture(matcap_tex, n.xy * 0.5 + 0.5).rgb * anime_key_color.rgb * gloss * matcap_strength;
+		}
 
 		// Rim reads as a back light: only on the side away from the key, unless the
 		// camera is staring into the sun, when the whole silhouette glows.
@@ -764,6 +795,7 @@ uniform float hand_boost = 1.0;
 varying flat float v_hand;
 varying float v_away; // view-space facing of the ink shell: < 0 = a back face turned fully away (open sleeve ends, hair cards)
 uniform float hull_cull : hint_range(0.0, 1.0) = 0.4;
+uniform float ink_push = 0.0; // metres the hull is pushed away from the camera in close-ups (per-vertex share baked in UV2.y's fraction)
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
@@ -797,6 +829,9 @@ void vertex() {
 	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
 	v_away = dot(view_n, normalize(-view_pos.xyz));
+	// Close-ups: push the hull away along the view ray so it never clips the lens. UV2.y = hand flag + 0.4 * (this vertex's share).
+	float near_k = smoothstep(1.4, 0.35, length(view_pos.xyz));
+	view_pos.xyz += normalize(view_pos.xyz) * ink_push * (0.25 + 0.75 * clamp(fract(UV2.y + 0.0001) / 0.4, 0.0, 1.0)) * near_k;
 	// A hair further from the lens, so lines never poke through front faces.
 	view_pos.z -= 0.012;
 	vec4 clip = PROJECTION_MATRIX * view_pos;
@@ -886,6 +921,19 @@ func _build_sdf_face_texture() -> void:
 		if ext is Texture2D:
 			sdf_face_tex = ext as Texture2D
 	anime_mat.set_shader_parameter("sdf_face_tex", sdf_face_tex)
+
+# A3 part 2: the tone ramp and the MatCap, one small texture each.
+var tone_ramp_tex: Texture2D = null
+var matcap_tex: Texture2D = null
+
+func _build_tone_textures() -> void:
+	if not anime_mat:
+		return
+	tone_ramp_tex = RampLibrary.build_ramp_texture()
+	matcap_tex = ImageTexture.create_from_image(RampLibrary.build_matcap_image())
+	anime_mat.set_shader_parameter("tone_ramp", tone_ramp_tex)
+	anime_mat.set_shader_parameter("ramp_dims", RampLibrary.ramp_dims())
+	anime_mat.set_shader_parameter("matcap_tex", matcap_tex)
 
 func _push_head_basis() -> void:
 	if not anime_mat: return
@@ -1705,7 +1753,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 		active_skeleton.set_bone_pose_rotation(int(rb["idx"]), Quaternion.from_euler(eul))
 
 const INK_WIDTH_REFERENCE: float = 0.018
-const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_sdf_enabled", "sdf_face_tex"]
+const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -1720,11 +1768,14 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 		if data_store:
 			anime_mat.set_shader_parameter("vertex_bias", data_store.tuning_get("vertex_shadow_bias", 0.0))
 			anime_mat.set_shader_parameter("face_softness", data_store.tuning_get("sdf_face_softness", 0.06))
+			anime_mat.set_shader_parameter("matcap_strength", data_store.tuning_get("matcap_strength", 0.6))
 	if outline_mat:
 		# The old world-space width survives as a multiplier on the pixel width.
 		outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
 		vrm_outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
 		if data_store:
+			outline_mat.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))
+			vrm_outline_mat.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))
 			outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
 			vrm_outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
 	_sync_cel_materials()
@@ -2808,19 +2859,24 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		return
 	var step: float = 1.0 / rate
 	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
+	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and ap.current_animation_length > 0.05
 	while accum >= step - 1e-5:
 		accum -= step
-		ap.advance(step)
+		var speed: float = 1.0
+		if pend:
+			# Pendulum timing (A3 part 2): the clip plays slow, bursts through the strike, then settles; its length is unchanged.
+			speed = PendulumTiming.speed_at(ap.current_animation_position / ap.current_animation_length, ap.current_animation_length, data_store.tuning_get("pendulum_hold", 0.42), data_store.tuning_get("pendulum_burst_s", 0.12), data_store.tuning_get("pendulum_strength", 0.8))
+		ap.advance(step * speed)
 	ap.set_meta("step_accum", accum)
 
 # Tab 8 / live tuner cel + ink knobs. Applied only when the number changes, so
 # the Tab 5 shader sliders are not overwritten every tick.
-var _look_applied: Vector2 = Vector2(-1.0, -1.0)
+var _look_applied: Vector4 = Vector4(-1.0, -1.0, -1.0, -1.0)
 
 func _sync_live_look() -> void:
 	if data_store == null:
 		return
-	var look := Vector2(data_store.tuning_get("cel_shadow_cut", 0.42), data_store.tuning_get("ink_outline_width", 0.018))
+	var look := Vector4(data_store.tuning_get("cel_shadow_cut", 0.42), data_store.tuning_get("ink_outline_width", 0.018), data_store.tuning_get("ink_push_m", 0.04), data_store.tuning_get("matcap_strength", 0.6))
 	if look.is_equal_approx(_look_applied):
 		return
 	_look_applied = look
@@ -2948,7 +3004,10 @@ func _physics_process(delta: float) -> void:
 	_tick_cast_ik(delta)
 	if custom_model_root != null and VrmFighter.is_fighter(custom_model_root):
 		VrmFighter.tick_hands(self, custom_model_root, delta)
-		VrmFighter.tick_expression(self, custom_model_root, delta)
+		var look_at_pos: Variant = null
+		if combat != null and combat.primary_rival() != null:
+			look_at_pos = combat.primary_rival().global_position + Vector3(0.0, 1.4, 0.0)
+		VrmFighter.tick_expression(self, custom_model_root, delta, -1, look_at_pos)
 	# Live tier switching: the Tab 8 slider re-applies on the next physics tick.
 	if data_store and int(round(data_store.tuning_get("quality_tier", 2.0))) != _applied_tier:
 		apply_quality_tier()

@@ -34,6 +34,8 @@ var shot_name: String = ""
 var shot_weight: float = 0.0
 var shot_roll: float = 0.0      # degrees
 var shot_fov: float = 0.0       # target field of view, 0 = unchanged
+var shot_cinematic: bool = false # victory / finisher / intro beats use the flatter cinematic lens
+const CINEMATIC_MOMENTS: Array[String] = ["ko", "defeat", "ultimate", "boss_phase2"]
 var shot_dist: float = 1.0      # spring arm length multiplier
 var shot_height: float = 1.0    # pivot height multiplier
 var shot_pitch: float = 0.0     # degrees added
@@ -140,7 +142,9 @@ func moment(id: String) -> bool:
 	last_moment = id
 	var camera_shot: String = str(spec.get("camera", ""))
 	if camera_shot != "":
-		start_shot(camera_shot, int(spec.get("priority", 0)))
+		if start_shot(camera_shot, int(spec.get("priority", 0))):
+			shot_cinematic = CINEMATIC_MOMENTS.has(id)
+			_pose_shot()
 	var wanted: String = str(spec.get("grade", ""))
 	var rank: int = int(spec.get("priority", 0))
 	if wanted != "" and enabled() and preview_name == "" and (grade_name == "" or rank >= _priority):
@@ -171,6 +175,7 @@ func cancel_shot() -> void:
 	shot_weight = 0.0
 	shot_roll = 0.0
 	shot_fov = 0.0
+	shot_cinematic = false
 	shot_dist = 1.0
 	shot_height = 1.0
 	shot_pitch = 0.0
@@ -196,6 +201,8 @@ func _pose_shot() -> void:
 	shot_weight = w
 	shot_roll = float(spec.get("roll", 0.0)) * w
 	shot_fov = float(spec.get("fov", 0.0))
+	if shot_cinematic and _tune("cam_cinematic_fov", 40.0) > 0.0:
+		shot_fov = _tune("cam_cinematic_fov", 40.0) # a flatter lens for victory, finisher and intro beats; combat FOV is untouched
 	shot_dist = lerpf(1.0, float(spec.get("dist", 1.0)), w)
 	shot_height = lerpf(1.0, float(spec.get("height", 1.0)), w)
 	shot_pitch = float(spec.get("pitch", 0.0)) * w
