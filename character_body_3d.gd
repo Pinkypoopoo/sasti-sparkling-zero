@@ -3240,6 +3240,65 @@ func _fpp_eye_anchor() -> Vector3:
 			eye.y = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin).y + FPP_EYE_LIFT
 	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -(FPP_EYE_FORWARD_TORSO if _shows_torso() else FPP_EYE_FORWARD))
 
+# X2 item 4: the lens never renders from inside solid geometry (a grey screen). Two cheap physics queries per
+# frame move the camera pivot: (1) a ray from the body core to the pivot pulls it in front of any wall between
+# them, (2) a small sphere at the final lens position pushes it out of whatever it overlaps. The existing
+# camera rig does the moving; there is no second camera system. Slider `cam_clear_m` (0 = off).
+var _cam_safe_pivot: Vector3 = Vector3.ZERO
+var _cam_safe_valid: bool = false
+var cam_clear_pushes: int = 0 # frames the clearance moved the camera (read by the test / debug HUD)
+
+func _camera_clearance() -> void:
+	if camera == null or camera_pivot == null or data_store == null or not is_inside_tree():
+		return
+	var clear: float = data_store.tuning_get("cam_clear_m", 0.2)
+	if clear <= 0.0:
+		return
+	var space := get_world_3d().direct_space_state
+	var moved: bool = false
+	var core := Vector3(global_position.x, camera_pivot.global_position.y, global_position.z)
+	var to_pivot: Vector3 = camera_pivot.global_position - core
+	if to_pivot.length() > 0.05:
+		var q := PhysicsRayQueryParameters3D.create(core, camera_pivot.global_position + to_pivot.normalized() * clear)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and hit["collider"] is StaticBody3D:
+			var back: Vector3 = hit["position"] - to_pivot.normalized() * clear
+			if core.distance_to(back) < to_pivot.length():
+				camera_pivot.global_position = back
+				moved = true
+	var sphere := SphereShape3D.new()
+	sphere.radius = clear
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = sphere
+	sq.transform = Transform3D(Basis.IDENTITY, camera.global_position)
+	sq.exclude = [get_rid()]
+	var rest := space.get_rest_info(sq)
+	if not rest.is_empty() and instance_from_id(int(rest.get("collider_id", 0))) is StaticBody3D:
+		var away: Vector3 = camera.global_position - rest["point"]
+		if away.length() < 0.001:
+			away = rest["normal"]
+		camera_pivot.global_position += away.normalized() * (clear - minf(away.length(), clear) + 0.02)
+		moved = true
+	# Still inside (the body itself is embedded after a dash or vanish, so nothing points outward):
+	# hold the last pivot that was clear until the body is out again.
+	var pq := PhysicsPointQueryParameters3D.new()
+	pq.position = camera.global_position
+	pq.exclude = [get_rid()]
+	var inside_static: bool = false
+	for res in space.intersect_point(pq, 8):
+		if res["collider"] is StaticBody3D:
+			inside_static = true
+	if inside_static:
+		if _cam_safe_valid:
+			camera_pivot.global_position = _cam_safe_pivot
+		moved = true
+	else:
+		_cam_safe_pivot = camera_pivot.global_position
+		_cam_safe_valid = true
+	if moved:
+		cam_clear_pushes += 1
+
 # The pause menu poses the camera itself from third person. The view is set
 # aside here and put back exactly on the first frame after the menu closes.
 func _reset_fpp_view() -> void:
@@ -3328,6 +3387,8 @@ func _process(delta: float) -> void:
 	elif spring_arm:
 		spring_arm.position = spring_arm.position.lerp(Vector3(camera_offset_x, 0.0, 0.0), 14.0 * delta)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, frame_dist, 10.0 * delta)
+
+	_camera_clearance()
 
 	if is_locked_on and is_instance_valid(lock_target):
 		# Aim from wherever the lens really is: the eye sits a metre under the

@@ -247,6 +247,34 @@ func _check_zones() -> void:
 	await _frames(zone.blend_time + 0.05)
 	check(not player.fpp_view_active and is_equal_approx(player.fpp_blend, 0.0), "leaving the zone is third person within the blend time")
 
+	# X2 item 4: the lens never sits inside a pillar, even when the body ends up embedded in it.
+	var pil_pos := Vector3(60.0, 0.0, 60.0)
+	player.dash_vfx.spawn_arena_block("GOTHIC_PILLAR", pil_pos, 0.0, true)
+	await _frames(0.2)
+	var saved_mask: int = player.collision_mask
+	player.collision_mask = 0 # a dash / vanish can leave the body embedded; the body must not be pushed out for us
+	var inside_everywhere: bool = true
+	var worst_view: String = ""
+	for view_lock in [2, 1]:
+		player.set_view_lock(view_lock)
+		for offs in [Vector3(1.7, 1.0, 0.0), Vector3(0.6, 1.0, 0.0), Vector3(0.0, 1.0, 0.5)]:
+			for yaw in [0.0, 90.0, 180.0, 270.0]:
+				player.global_position = pil_pos + offs
+				player.velocity = Vector3.ZERO
+				player.cam_rot_y = yaw
+				await _frames(0.25)
+				var pq := PhysicsPointQueryParameters3D.new()
+				pq.position = player.camera.global_position
+				pq.exclude = [player.get_rid()]
+				if not player.get_world_3d().direct_space_state.intersect_point(pq).is_empty():
+					inside_everywhere = false
+					worst_view = "view %d offset %s yaw %.0f cam %s" % [view_lock, offs, yaw, player.camera.global_position]
+	player.collision_mask = saved_mask
+	check(inside_everywhere, "the camera is never inside a pillar, first or third person, even with the body embedded (%s)" % worst_view)
+	check(player.cam_clear_pushes > 0, "the clearance moved the camera at least once in that sweep")
+	player.dash_vfx.remove_nearest_block(pil_pos, 4.5)
+	player.set_view_lock(0)
+
 	# Priority, lock, persistence.
 	var box: CameraZone = store.add_zone(CameraZone.Kind.BOX, Vector3(0.0, 1.0, 30.0), 6.0, 0.1)
 	box.view = CameraZone.View.TPP
