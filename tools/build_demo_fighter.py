@@ -704,13 +704,16 @@ def slot_gauntlet():
         def ring(x, ry, rz, w, tilt=0.0):
             return ((x * k, 0, 1.43), (tilt, ry, 0), (0, 0, rz), w)
 
-        p.tube([ring(0.43, 0.038, 0.038, {"Arm_" + s: 0.5, elbow: 0.5}), ring(0.50, 0.050, 0.050, elbow),
-                ring(0.62, 0.040, 0.040, elbow), ring(0.71, 0.031, 0.029, {elbow: 0.7, hand: 0.3})],
+        # Forearm ~8% slimmer (Q1/X2 item 6) and the wrist weights blend over four rings into the glove, so a
+        # punched wrist bends smoothly instead of kinking where the tube met the glove box.
+        p.tube([ring(0.43, 0.036, 0.036, {"Arm_" + s: 0.5, elbow: 0.5}), ring(0.50, 0.046, 0.046, elbow),
+                ring(0.60, 0.038, 0.038, elbow), ring(0.66, 0.033, 0.032, {elbow: 0.75, hand: 0.25}),
+                ring(0.71, 0.030, 0.028, {elbow: 0.4, hand: 0.6}), ring(0.74, 0.030, 0.028, hand)],
                8, "TarnishedIron", LEATHER, tag, False, False)
         # Bandage turns: slightly proud, alternately skewed.
         for i in range(4):
             x = 0.495 + i * 0.058
-            r = lerp(0.053, 0.037, i / 3.0)
+            r = lerp(0.049, 0.035, i / 3.0)
             tilt = 0.012 if i % 2 else -0.012
             p.tube([ring(x - 0.010, r, r, elbow, tilt), ring(x + 0.010, r - 0.002, r - 0.002, elbow, tilt)],
                    8, "ObsidianCloak" if i % 2 else "TarnishedIron", CLOTH_DEEP if i % 2 else LEATHER, tag, False, False)

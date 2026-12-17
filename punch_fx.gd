@@ -170,6 +170,14 @@ func _process(delta: float) -> void:
 
 var _smear_motion: Vector3 = Vector3.ZERO
 
+# In first person the forearm is a few tens of cm from the lens, so a full smear drags rear vertices
+# back through the near plane and their triangles tear across the screen (X2 item 3): a much shorter smear there.
+func smear_len_now() -> float:
+	var full: float = _tune("punch_smear_len", 0.8)
+	if player.fpp_lens_active():
+		return minf(full, _tune("fpp_smear_len", 0.12))
+	return full
+
 func _snap(from: Vector3, to: Vector3) -> void:
 	var motion: Vector3 = to - from
 	# Only the outbound drawing smears, not the recovery.
@@ -181,7 +189,7 @@ func _snap(from: Vector3, to: Vector3) -> void:
 	var frames: float = _tune("punch_smear_frames", 1.0)
 	if frames > 0.0:
 		smear_left = frames / rate
-		_set_smear(motion.limit_length(1.0) * _tune("punch_smear_len", 0.8))
+		_set_smear(motion.limit_length(1.0) * smear_len_now())
 	if chain >= 2 and enabled:
 		var count: int = int(_tune("punch_ghosts", 3.0))
 		for i in range(count):
