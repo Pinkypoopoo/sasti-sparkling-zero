@@ -1,8 +1,8 @@
-As of 2026-12-17 · block remote bench (Wi-Fi ADB) · base de5bb3a
+As of 2026-12-17 · block Q1 wave 1 (FPP + clarity) · base 5eb5e5b
 # Project state (rewritten at the end of every block)
 
-**HEAD:** remote bench commit (hash in the report) on `Pinkypoopoo-patch-1`, pushed; code base `de5bb3a`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4a8c31 (has the network permissions; the Compat experiment APK is an extra asset on apk-2db33c9)
+**HEAD:** `63583b6` Q1 wave 1 (a docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-63583b6 (Q1 wave 1; has the `ssz_bench` launch line and the HUD build id; the old Compat asset went with the pruned apk-2db33c9)
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.

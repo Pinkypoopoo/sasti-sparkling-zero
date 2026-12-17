@@ -139,3 +139,12 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Setup in `docs/REMOTE_BENCH.md` (pair once). `bash tools/remote_bench.sh --connect <ip:port> --seconds 10` on the Redmi:
       it must launch the game by itself, finish, and print a summary with tier LOW. Then the same on the iQOO with `--tier HIGH`.
       If it prints "could not pull a valid result", send `bench/<device>/<date>.log`.
+
+## Q1 wave 1 (FPP + clarity), iQOO 12 first
+- [ ] **Build id:** bottom-left of the HUD says `build <hash>`; match it to the APK tag in your footage notes.
+- [ ] **Dome:** first person, walk up to the rival, look down: no dark torso dome (target <= 20% of the screen; PC measured 4-11% at 16:9 and 20:9).
+- [ ] **Yellow flash:** Phase II awakening in first person: no yellow screen. In third person the dome and the flame column are smaller (Tab 8 `fx_dome_max_scale`, `fx_flame_aura_width`).
+- [ ] **View switch:** no black blink; a short FOV whip (Tab 8 `cam_whip_s` 0.12, `cam_whip_fov`). Hold WEAVE: the view does not flip to third person mid-cast.
+- [ ] **WEAVE in first person:** both arms stay in view; the orb sits in the palm (midpoint for a two-hand cast) and a released spell starts at least 0.9 m ahead (`magic_release_fwd_m`).
+- [ ] **Giant yellow shards:** NOT confirmed fixed. Watch heavy strikes and Phase II; note the HUD build id and the time if it still shows.
+- [ ] **Minimap** shows with the Tab 8 toggle ON and the Dev HUD OFF. **VICTORY** shows alone for 1.6 s (`ui_victory_s`), then the rank card.
