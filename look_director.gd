@@ -124,12 +124,15 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 	var near_cut: float = 0.0
 	if root == player.custom_model_root and player.fpp_view_active and (player.active_model_path == player.HERO_MODEL_PATH or player.VrmFighter.is_fighter(root)):
 		near_cut = player.data_store.tuning_get("fpp_near_cut", 0.47)
+		# A negative value tells the near-cut shader to keep the torso (Tab 8 "show torso").
+		if player.tune_bool("fpp_show_torso", false):
+			near_cut = -maxf(near_cut, 0.001)
 	var signature: Array = [rim, ink, near_cut, ab_off, root.get_child_count(), root.get_instance_id()]
 	if not force and _painted.get(root.get_instance_id(), []) == signature:
 		return
 	_painted[root.get_instance_id()] = signature
 	if root == player.custom_model_root:
-		player.set_near_cut(root, near_cut > 0.0 or ab_off == "near_cut")
+		player.set_near_cut(root, near_cut != 0.0 or ab_off == "near_cut")
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut)
 	for node in root.find_children("*", "MeshInstance3D", true, false):

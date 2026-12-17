@@ -192,6 +192,9 @@ func _check_zones() -> void:
 	await _frames(0.5)
 	check(not player.camera.get_cull_mask_value(2), "first person culls the head and mask")
 	check(not player.camera.get_cull_mask_value(3), "the torso is out of the lens by default")
+	if player.active_model_path == player.HERO_MODEL_PATH:
+		var body: Node = player.custom_model_root.find_child("Body", true, false)
+		check(body != null and body.has_meta("torso_flagged"), "the hero's Body torso vertices carry the near-cut torso flag")
 	player.data_store.tuning["fpp_show_torso"] = true
 	await _frames(0.1)
 	check(player.camera.get_cull_mask_value(3) and not player.camera.get_cull_mask_value(2), "Tab 8 fpp_show_torso brings the torso back, still no head")

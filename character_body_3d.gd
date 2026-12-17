@@ -749,7 +749,7 @@ void vertex() {
 	float len = length(dir);
 	if (len > 0.0001 && width_mult > 0.0) {
 		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
-		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + min(v_hand, 1.0) * (fpp_near > 0.0 ? hand_boost - 1.0 : 0.0));
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0));
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -771,9 +771,10 @@ void fragment() {
 	anime_mat.shader.code = base_code.replace("//NEAR_CUT", "")
 	anime_mat.next_pass = outline_mat
 	_cut_shader = Shader.new()
-	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif (v_hand > 1.5 || (v_hand < 0.5 && length(VERTEX) < fpp_near)) { discard; }")
+	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
+	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }")
 	_cut_outline_shader = Shader.new()
-	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near > 0.0 && (v_hand > 1.5 || (v_hand < 0.5 && length(VERTEX) < fpp_near + 0.16))) { discard; }")
+	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }")
 	_cut_mats.clear()
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = GRADE_VIEW(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
@@ -1212,6 +1213,7 @@ func apply_modular_clothing_slots(root_node: Node = null) -> void:
 	_set_slot_visibility_recursive(target_root, slot_map)
 	if target_root == custom_model_root:
 		_tag_head_mask_layer(target_root)
+		_flag_torso_vertices(target_root)
 	# A head-slot change can switch a character onto (or off) the SDF face path.
 	face_sdf_active = maskless if demo else slot_head == "ANIME_FACE"
 	if anime_mat:
@@ -1230,6 +1232,55 @@ func _set_slot_visibility_recursive(n: Node, slot_map: Dictionary) -> void:
 					n.visible = (n.name == prefix + active_style)
 	for c in n.get_children():
 		_set_slot_visibility_recursive(c, slot_map)
+
+# The hero's Body mesh holds arms, torso and legs in one piece, so the render layers cannot drop
+# the torso alone. Its torso vertices get v_hand = 3 (once per mesh); the near-cut materials, the
+# only ones FPP wears, discard them. Arms and legs stay. Only meshes with a UV2 set and bone weights qualify.
+const FPP_TORSO_BONES: Array[String] = ["Hips", "Spine", "Chest", "Neck"]
+const TORSO_FLAG: float = 3.0
+
+func _flag_torso_vertices(root: Node) -> void:
+	for node in root.find_children("Body", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.has_meta("torso_flagged") or mi.mesh == null or mi.skin == null or mi.mesh.get_surface_count() != 1:
+			continue
+		mi.set_meta("torso_flagged", true)
+		var src: Mesh = mi.mesh
+		var arrays: Array = src.surface_get_arrays(0)
+		if arrays[Mesh.ARRAY_TEX_UV2] == null or arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null:
+			continue
+		var torso_ids := PackedInt32Array()
+		for i in range(mi.skin.get_bind_count()):
+			if FPP_TORSO_BONES.has(str(mi.skin.get_bind_name(i))):
+				torso_ids.append(i)
+		var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var per_vertex: int = int(float(bones.size()) / float(maxi(1, uv2.size())))
+		var flagged: int = 0
+		for v in range(uv2.size()):
+			var share: float = 0.0
+			for k in range(per_vertex):
+				if torso_ids.has(bones[v * per_vertex + k]):
+					share += weights[v * per_vertex + k]
+			if share > 0.5 and uv2[v].y < 0.5:
+				uv2[v] = Vector2(uv2[v].x, TORSO_FLAG)
+				flagged += 1
+		if flagged == 0:
+			continue
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2
+		var out := ArrayMesh.new()
+		out.blend_shape_mode = (src as ArrayMesh).blend_shape_mode if src is ArrayMesh else Mesh.BLEND_SHAPE_MODE_NORMALIZED
+		var shapes: Array = []
+		for b in range(src.get_blend_shape_count()):
+			out.add_blend_shape(src.get_blend_shape_name(b))
+		if src.get_blend_shape_count() > 0:
+			shapes = src.surface_get_blend_shape_arrays(0)
+		out.add_surface_from_arrays(src.surface_get_primitive_type(0), arrays, shapes)
+		out.surface_set_material(0, src.surface_get_material(0))
+		out.custom_aabb = src.get_aabb()
+		mi.mesh = out
+		print("TORSO_FLAGGED %d of %d vertices on %s" % [flagged, uv2.size(), mi.name])
 
 func _is_lens_blocker(part: String) -> bool:
 	for prefix in FPP_HIDDEN_SLOTS:
