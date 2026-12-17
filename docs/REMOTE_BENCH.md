@@ -22,22 +22,22 @@ Android 10 or older: connect once by USB, `adb tcpip 5555`, then `--connect <pho
 
 ## Run
 ```
-bash tools/remote_bench.sh --connect 192.168.1.50:37123                # LOW, A/B rows (the default)
+bash tools/remote_bench.sh --connect 192.168.1.50:37123                # LOW, three-region bench, about 1 minute (default)
+bash tools/remote_bench.sh --connect 192.168.1.50:37123 --ab           # A/B feature rows, about 18 minutes
 bash tools/remote_bench.sh --serial <adb-serial> --tier HIGH           # iQOO 12, USB or already connected
-bash tools/remote_bench.sh --connect IP:PORT --mode bench --seconds 20 # the short three-region run
+bash tools/remote_bench.sh --connect IP:PORT --seconds 20           # a longer bench window
 bash tools/remote_bench.sh --connect IP:PORT --commit                  # also git add + commit the result
 ```
 Options: `--apk FILE` (default `build/ssz-debug.apk`; without it the newest `apk-*` release is downloaded),
-`--no-install`, `--seconds N` (window length), `--seed N` (A/B order), `--timeout S` (default 2400; an A/B run
-with 5 s windows takes about 18 minutes).
-It installs the APK, wakes the phone, launches with `ssz_bench tier=LOW mode=ab` (a launch extra plus a file the game reads),
+`--no-install`, `--seconds N` (window length), `--seed N` (A/B order), `--timeout S` (default 300; 2400 with `--ab`, which takes about 18 minutes at 5 s windows).
+It installs the APK, wakes the phone, launches with `ssz_bench tier=LOW mode=bench` (a launch extra plus a file the game reads),
 waits for `REMOTE_BENCH_DONE` in logcat, pulls `remote_bench.json`, saves logcat, and writes:
 `bench/<device>/<date>.md` (the one-screen summary), `.json` (raw, committed) and `.log` (logcat, git-ignored).
 
 ## What the summary shows
 Device, build, tier, render scale, refresh Hz and whether it switched above 60, thermal state before and after
 (`dumpsys thermalservice` status + battery temperature), avg fps, 1% low, frame ms, worst ms, GPU ms and CPU ms per
-region, and one A/B table: GPU ms with each feature switched off, and the change against "everything on".
+region, and (with `--ab`) one A/B table: GPU ms with each feature switched off, and the change against "everything on".
 The run is the same fight every time (fixed seed); the A/B order seed is `perf_remote_seed`.
 
 ## Sliders (Tab 8 > AUDIO & PERF)

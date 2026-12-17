@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs the game's own benchmark on a phone over Wi-Fi ADB and writes a one-screen summary.
-#   bash tools/remote_bench.sh --connect 192.168.1.50:37123 [--tier LOW] [--mode ab|bench]
+#   bash tools/remote_bench.sh --connect 192.168.1.50:37123 [--tier LOW] [--ab]   (default: the ~1 min three-region bench)
 #   bash tools/remote_bench.sh --pair 192.168.1.50:41000 --code 123456 --connect 192.168.1.50:37123
 #   bash tools/remote_bench.sh --serial R58M123ABC            (USB or an already connected device)
 # Options: --apk FILE (default build/ssz-debug.apk) | --no-install | --seconds N (window length)
-#          --seed N (A/B order) | --timeout S (default 2400) | --commit (git add + commit the result)
+#          --seed N (A/B order) | --timeout S (default 300, or 2400 with --ab) | --commit (git add + commit the result)
 # Setup once per phone: docs/REMOTE_BENCH.md. Nothing is typed on the phone after that.
 # Output: bench/<device>/<date>.md (+ .json and a git-ignored .log).
 set -uo pipefail
@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.." || exit 1
 PKG="com.pinkypoopoo.sastisparklingzero"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 APK="build/ssz-debug.apk"
-TIER="LOW"; MODE="ab"; SECONDS_ARG=""; SEED_ARG=""; TIMEOUT=2400
+TIER="LOW"; MODE="bench"; SECONDS_ARG=""; SEED_ARG=""; TIMEOUT=""
 SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0
 
 die() { echo "REMOTE_BENCH_FAILED: $*" >&2; exit 1; }
@@ -26,6 +26,7 @@ while [ $# -gt 0 ]; do
 		--apk) APK="$2"; shift 2 ;;
 		--tier) TIER="$2"; shift 2 ;;
 		--mode) MODE="$2"; shift 2 ;;
+		--ab) MODE="ab"; shift ;;
 		--seconds) SECONDS_ARG="$2"; shift 2 ;;
 		--seed) SEED_ARG="$2"; shift 2 ;;
 		--timeout) TIMEOUT="$2"; shift 2 ;;
@@ -37,6 +38,7 @@ while [ $# -gt 0 ]; do
 done
 [ -x "$ADB" ] || die "adb not found (set ADB=/path/to/adb)"
 case "$MODE" in ab|bench) ;; *) die "--mode must be ab or bench" ;; esac
+[ -n "$TIMEOUT" ] || { [ "$MODE" = ab ] && TIMEOUT=2400 || TIMEOUT=300; }
 
 "$ADB" start-server >/dev/null 2>&1
 # Android 11+: pairing is a one-time step with the six-digit code from the phone.
