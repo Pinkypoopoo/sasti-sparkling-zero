@@ -1,8 +1,8 @@
-As of 2026-12-17 · block Q1 wave 1 (FPP + clarity) · base 5eb5e5b
+As of 2026-12-17 · block Q1 wave 2 (FPP + clarity) · base 120679f
 # Project state (rewritten at the end of every block)
 
-**HEAD:** `63583b6` Q1 wave 1 (a docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-63583b6 (Q1 wave 1; has the `ssz_bench` launch line and the HUD build id; the old Compat asset went with the pruned apk-2db33c9)
+**HEAD:** `799eea5` Q1 wave 2 (a docs commit follows) on `Pinkypoopoo-patch-1`, pushed.
+**Latest APK:** apk-63583b6 (Q1 wave 1, with ssz-compat.apk attached); the wave 2 APK link is added after the publish step. `publish_apk.sh` now never prunes the newest release that carries a compat asset.
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
@@ -15,6 +15,7 @@ As of 2026-12-17 · block Q1 wave 1 (FPP + clarity) · base 5eb5e5b
 - PvP / lobby / netcode: `flame_p5_pvp.gd` (`FlameP5PvPModule`): raw `PacketPeerUDP` on port 7778 (not ENet), Custom Room code + password, LAN broadcast beacon, `join_by_ip()`, `PvpMatchState` (round counter, rematch handshake fixed in Block M), 30 Hz sync, host shows its IP, lobby pauses a solo fight only, readable join errors; 2 players only. Gate [21] = host + client over loopback; APK carries INTERNET/ACCESS_NETWORK_STATE/ACCESS_WIFI_STATE/CHANGE_WIFI_MULTICAST_STATE.
 - Split-screen / shared-screen: NOT in the repo (no SubViewport, no split code; searched 2026-12-16).
 - Camera: proximity FPP with 3.5/6.5 m hysteresis, 2 s hold, action calm, lock dwell (X2 item 1); hero skirt/cloak/torso culled in FPP, lens share <= 20% (X2 item 2).
+- Q1 wave 2: FPP sleeve caps (cut copy culls nothing, back faces near the cut paint flat cloth), FPP outline taper toward the cut edge (`fpp_sleeve_cap_m`, `fpp_outline_taper_m`, `fpp_outline_taper_min`), Void Wanderer cloak inner faces G=0, `[ TUNE ]` pauses the duel (`tuner_pauses_combat`, OFF = docks left), CLANNG! kept above the ART bar (`fx_word_floor_px`), bench/A-B card wraps its lines.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 

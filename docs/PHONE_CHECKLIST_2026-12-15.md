@@ -148,3 +148,9 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] **WEAVE in first person:** both arms stay in view; the orb sits in the palm (midpoint for a two-hand cast) and a released spell starts at least 0.9 m ahead (`magic_release_fwd_m`).
 - [ ] **Giant yellow shards:** NOT confirmed fixed. Watch heavy strikes and Phase II; note the HUD build id and the time if it still shows.
 - [ ] **Minimap** shows with the Tab 8 toggle ON and the Dev HUD OFF. **VICTORY** shows alone for 1.6 s (`ui_victory_s`), then the rank card.
+
+## Q1 wave 2 (FPP + clarity)
+- [ ] FPP: sleeve ends read as closed dark cuffs, no see-through tube, no thick ink ring at the cut (sliders `fpp_sleeve_cap_m`, `fpp_outline_taper_m`, `fpp_outline_taper_min`).
+- [ ] Void Wanderer cloak: no black scribble seams on the inside of the capelet tiers.
+- [ ] `[ TUNE ]` freezes the duel while open; with `tuner_pauses_combat` OFF the rail docks left and ATK / JUMP stay clear.
+- [ ] CLANNG! sits above the ART bar; BENCH / A-B card text is not cut off on the iQOO and the Redmi.

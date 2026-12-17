@@ -33,7 +33,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 3b. **Remote bench over Wi-Fi ADB** (DONE on PC; first phone run PENDING PHONE; user request 2026-12-17, before resuming X2). `tools/remote_bench.sh` + `tools/bench_summary.py`
    + `auto_bench.gd` launch line `ssz_bench tier=LOW mode=ab`; setup in `docs/REMOTE_BENCH.md`; gate [22]. Results land in `bench/<device>/<date>.md`.
 
-3c. **Block Q1 "FPP + clarity"** (user request 2026-12-17, from Gemini QA of iQOO 12 footage; inserted before X2 items 3-9). Wave 1 (items 1-5 + quick wins) built on PC (apk-63583b6), feel PENDING PHONE.
+3c. **Block Q1 "FPP + clarity"** (user request 2026-12-17, from Gemini QA of iQOO 12 footage; inserted before X2 items 3-9). Wave 1 (items 1-5 + quick wins) built on PC (apk-63583b6), feel PENDING PHONE. Wave 2 (6 sleeve caps + outline taper, 7 cloak seams G=0, 8 TUNE pause/dock, CLANNG! lift, card wrap) DONE on PC (799eea5), feel PENDING PHONE. Wave 3 stays plan-only. Dome (35-45%) and shards wait for the user iQOO timestamps on build 63583b6.
    Wave 2 (TODO): 6 cap FPP sleeve ends + taper FPP outline below 1.5x, 7 zero COLOR.g on Void Wanderer inner cloak seams, 8 [TUNE] pauses combat or docks away from ATK/JUMP,
    lift CLANNG! above the ART bar, BENCH/A-B card text overflow (item 5 VICTORY vs rank card and the minimap were done early as wave-1 quick wins).
    Wave 3 (PLAN ONLY, wait for the user's OK): beat grades (report quad vs uniforms + A/B cost), shader-uniform rim/sky tint + 2-frame ink impact frame, VFX ban list (cartoon smoke puffs,

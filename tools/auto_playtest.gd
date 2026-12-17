@@ -612,10 +612,12 @@ func _scenario_moons_tuner_aura() -> void:
 	check(Rect2(Vector2.ZERO, view).encloses(rail), "the rail is fully on screen %s in %s" % [rail, view])
 	for other in [studio._mobile_atk_rect(), studio._mobile_jump_rect(), studio._mobile_lock_rect(), studio.btn_menu.get_rect()]:
 		check(not rail.intersects(other), "the rail clears the control at %s" % other)
-	check(not paused, "the duel keeps running under the rail")
+	check(paused, "the duel stands still while the rail is open (tuner_pauses_combat)")
 	await shot("live_tuner")
 	key(KEY_T, true)
 	key(KEY_T, false)
+	await wait(0.3)
+	check(not get_root().get_tree().paused, "closing the rail resumes the duel")
 
 	rival = stage(4.0, true)
 	await wait(0.8)
