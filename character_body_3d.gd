@@ -582,6 +582,8 @@ instance uniform vec4 smear_point : instance_index(6) = vec4(0.0);
 instance uniform vec4 smear_vec : instance_index(7) = vec4(0.0);
 // First person: own pixels nearer the lens than this are not drawn.
 instance uniform float fpp_near : instance_index(8) = 0.0;
+// First person: x sleeve-cap band (m), y outline taper length (m), z outline width kept at the cut edge (0..1).
+instance uniform vec4 fpp_cut_params : instance_index(9) = vec4(0.0);
 // Block 0 hit flash: rgb = flat flash colour, a = amount (0 = off). Cel shader only.
 instance uniform vec4 hit_flash : instance_index(3);
 // Character look: rgb + mix weight. Zero (unset) leaves the material's own rim.
@@ -723,6 +725,8 @@ instance uniform vec4 smear_point : instance_index(6) = vec4(0.0);
 instance uniform vec4 smear_vec : instance_index(7) = vec4(0.0);
 // First person: own pixels nearer the lens than this are not drawn.
 instance uniform float fpp_near : instance_index(8) = 0.0;
+// First person: x sleeve-cap band (m), y outline taper length (m), z outline width kept at the cut edge (0..1).
+instance uniform vec4 fpp_cut_params : instance_index(9) = vec4(0.0);
 void vertex() {
 	v_hand = UV2.y;
 	if (hit_local_dir_amp.w != 0.0) {
@@ -750,7 +754,13 @@ void vertex() {
 	float len = length(dir);
 	if (len > 0.0001 && width_mult > 0.0) {
 		float falloff = mix(1.0, clamp(6.0 / max(-view_pos.z, 0.1), 0.5, 2.0), dist_falloff);
-		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0));
+		// First person: the ink thins toward the sleeve end so the cut edge carries no heavy ring.
+		float taper = 1.0;
+		if (fpp_near > 0.0 && fpp_cut_params.y > 0.0 && v_hand < 0.5) {
+			float from_cut = length(VERTEX) - (fpp_near + 0.16);
+			taper = mix(clamp(fpp_cut_params.z, 0.0, 1.0), 1.0, smoothstep(0.0, fpp_cut_params.y, from_cut));
+		}
+		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * taper;
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -773,7 +783,9 @@ void fragment() {
 	anime_mat.next_pass = outline_mat
 	_cut_shader = Shader.new()
 	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
-	_cut_shader.code = base_code.replace("//NEAR_CUT", "\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }")
+	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
+	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
+	_cut_shader.code = base_code.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }")
 	_cut_outline_shader = Shader.new()
 	_cut_outline_shader.code = outline_code.replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }")
 	_cut_mats.clear()

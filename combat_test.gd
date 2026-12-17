@@ -3373,7 +3373,9 @@ func _run_block_6() -> void:
 	check(not player.get_anim_step_mode_active(), "46b. anime_step_fps 0 is smooth playback")
 	player.data_store.tuning["anime_step_fps"] = 12.0
 
-	# 46c. Live tuner: updates tuning, shields input, saves atomically.
+	# 46c. Live tuner: updates tuning, shields input, saves atomically. (Run with the duel-pause option OFF:
+	# 46d below covers the default, which pauses the duel while the rail is open.)
+	player.data_store.tuning["tuner_pauses_combat"] = false
 	studio.toggle_live_tuner()
 	check(studio.tuner_panel.visible and studio.tuner_sliders.size() == 8, "46c. the rail opens with 8 live controls")
 	(studio.tuner_sliders["move_run_speed"] as HSlider).value = 21.5
@@ -3395,6 +3397,7 @@ func _run_block_6() -> void:
 	check(combat.is_point_in_tuner(rail_mid) and combat.right_touch_id == -1 and combat.left_weave_touch_id == -1, "46c. a touch on the rail never reaches the orbs")
 	_t40_touch(46, rail_mid, false)
 	check(not combat.is_point_in_tuner(Vector2(40.0, 400.0)) and not get_root().get_tree().paused, "46c. the rest of the screen stays live and unpaused")
+	check(studio.tuner_panel.position.x < 20.0 and studio.tuner_panel.get_rect().end.x < get_root().get_visible_rect().size.x * 0.5 + 400.0, "46c. with the pause option off the rail docks on the left, away from ATK / JUMP")
 	studio.toggle_rival_idle()
 	check(combat.ai_mode == GestureCombat.AIMode.ADAPTIVE_RIVAL and studio.tuner_rival_button.text == "RIVAL: DUEL", "46c. RIVAL button wakes the duel")
 	studio.toggle_rival_idle()
@@ -3419,6 +3422,17 @@ func _run_block_6() -> void:
 	check(studio.tuning_section_bodies.size() == 4 and open_count == 1 and studio.tuning_section_bodies[2].visible, "46c. Tab 8 shows one accordion at a time")
 	studio.toggle_tuning_section(0)
 	check(studio.safe_insets(Rect2i(0, 60, 2300, 1020), Vector2i(2400, 1080), Vector2(1600, 720)).is_equal_approx(Vector2(1600.0 / 24.0, 40.0)), "46c. cutout insets scale into viewport units")
+	# 46c2. Default: opening the rail pauses the duel, closing it resumes (only a pause the rail itself took).
+	player.data_store.tuning["tuner_pauses_combat"] = true
+	studio.toggle_live_tuner()
+	check(studio.tuner_open and get_root().get_tree().paused, "46c2. opening the rail pauses the duel by default")
+	studio.toggle_live_tuner()
+	check(not studio.tuner_open and not get_root().get_tree().paused, "46c2. closing it resumes the duel")
+	get_root().get_tree().paused = true
+	studio.toggle_live_tuner()
+	studio.toggle_live_tuner()
+	check(get_root().get_tree().paused, "46c2. a pause the rail did not take (menu) is left alone")
+	get_root().get_tree().paused = false
 	player.data_store.reset_tuning()
 	player.data_store.tuning["auto_quality"] = false
 

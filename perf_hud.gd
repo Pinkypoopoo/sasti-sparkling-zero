@@ -1081,6 +1081,28 @@ func card_lines() -> PackedStringArray:
 	out.append("saved %s  -  tap to close" % bench_path)
 	return out
 
+# Word-wraps card lines to a pixel width so nothing is clipped at the card edge. Continuation lines
+# keep the original indent plus two spaces.
+func wrap_lines(src: PackedStringArray, font: Font, px: int, max_w: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	for line in src:
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= max_w:
+			out.append(line)
+			continue
+		var indent: String = line.substr(0, line.length() - line.lstrip(" ").length())
+		var cur: String = ""
+		for word in line.strip_edges().split(" ", false):
+			var trial: String = word if cur == "" else cur + " " + word
+			if cur != "" and font.get_string_size(indent + trial, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > max_w:
+				out.append(indent + cur)
+				indent = indent + "  " if indent.length() == line.length() - line.lstrip(" ").length() else indent
+				cur = word
+			else:
+				cur = trial
+		if cur != "":
+			out.append(indent + cur)
+	return out
+
 func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var vp: Vector2 = get_viewport_rect().size
@@ -1093,8 +1115,9 @@ func _draw() -> void:
 	elif toast_text != "":
 		_draw_tag(font, px, toast_text, vp.y * 0.18)
 	if card_visible:
-		var card: PackedStringArray = card_lines()
-		var card_size := Vector2(minf(vp.x - 40.0, float(px) * 36.0), minf(vp.y - 20.0, step * float(card.size() + 2)))
+		var card_w: float = minf(vp.x - 40.0, float(px) * 36.0)
+		var card: PackedStringArray = wrap_lines(card_lines(), font, px, card_w - float(px) * 2.0)
+		var card_size := Vector2(card_w, minf(vp.y - 20.0, step * float(card.size() + 2)))
 		var at: Vector2 = (vp - card_size) * 0.5
 		draw_rect(Rect2(at, card_size), Color(0.03, 0.03, 0.04, 0.95))
 		draw_rect(Rect2(at, card_size), Color(0.93, 0.91, 0.86, 0.9), false, 2.0)

@@ -246,6 +246,12 @@ func _check_benchmark() -> void:
 	check(profile_after == profile_before, "the saved profile is untouched")
 	check(player.data_store.tuning.hash() == tuning_before.hash(), "live tuning is restored")
 	check(studio.region_idx == region_before, "the starting region is restored")
+	var wrap_font: Font = ThemeDB.fallback_font
+	var wrapped: PackedStringArray = hud.wrap_lines(hud.card_lines(), wrap_font, 12, 300.0)
+	var widest: float = 0.0
+	for wl in wrapped:
+		widest = maxf(widest, wrap_font.get_string_size(wl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	check(wrapped.size() >= hud.card_lines().size() and widest <= 300.0 + 40.0, "card lines wrap to the card width instead of clipping")
 	hud.close_card()
 	check(not hud.card_visible, "the card closes")
 	# Cancel path.

@@ -134,6 +134,9 @@ def get_material(name):
 CLOTH = (0.45, 1.0, 0.15, 0.0)
 CLOTH_DEEP = (0.28, 1.0, 0.15, 0.0)
 CLOTH_INNER = (0.18, 0.6, 0.15, 0.0)
+# Void Wanderer cloak: the inside faces carry no ink line (G = 0), so the seams where the capelet
+# tiers and strips meet stop reading as black scribbles (Q1 wave 2).
+CLOTH_INNER_SEAM = (0.18, 0.0, 0.15, 0.0)
 BONE_CLOTH = (0.60, 0.85, 0.15, 0.0)
 LACQUER = (0.50, 1.0, 0.95, 0.0)
 BRASS = (0.55, 0.45, 0.95, 0.0)
@@ -469,7 +472,7 @@ def mantle_tier(p, a0, a1, cols, top, mid, low, hem, paint, trim=False):
             wrow.append(veil_weights(th, pos.z))
         grid.append(row)
         wg.append(wrow)
-    p.sheet(grid, wg, "ObsidianCloak", paint, radial_out, "cloak")
+    p.sheet(grid, wg, "ObsidianCloak", paint, radial_out, "cloak", 0.006, CLOTH_INNER_SEAM)
     if trim:
         band, bw = [[], []], [[], []]
         for c in range(n):
@@ -521,7 +524,7 @@ def slot_cloak():
             widths.append(width * wf)
             weights.append(veil_weights(th, z, 1.38, 0.30))
         t = math.radians(th)
-        p.strip(spine, widths, (math.cos(t), -math.sin(t), 0), weights, "ObsidianCloak", CLOTH, radial_out, "cloak")
+        p.strip(spine, widths, (math.cos(t), -math.sin(t), 0), weights, "ObsidianCloak", CLOTH, radial_out, "cloak", CLOTH_INNER_SEAM)
     return p
 
 

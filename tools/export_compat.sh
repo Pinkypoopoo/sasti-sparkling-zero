@@ -3,10 +3,14 @@
 # time on the Redmi against the Mobile (Vulkan) build. It is a separate app
 # ("SSZ Compat", package ...sastisparklingzero.compat) so both can sit on the phone, and
 # it is never the default and never published as the main APK.
-#   bash tools/export_compat.sh        -> build/ssz-compat.apk
+#   bash tools/export_compat.sh                       -> build/ssz-compat.apk
+#   bash tools/export_compat.sh --attach apk-<hash>   -> also uploads it to that pre-release as ssz-compat.apk
+#                                                        (publish_apk.sh never prunes the newest release that carries it)
 # The project is copied to a scratch folder and only that copy is patched.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+ATTACH=""
+if [ "${1:-}" = "--attach" ]; then ATTACH="${2:-}"; [ -n "$ATTACH" ] || { echo "COMPAT_EXPORT_FAILED: --attach needs a tag"; exit 1; }; fi
 ROOT="$PWD"
 GODOT_BIN="${GODOT_BIN:-godot}"
 PRESET="Android 144Hz Standalone"
@@ -35,3 +39,9 @@ rm -f "$OUT"
 [ -s "$OUT" ] || fail "no APK was written"
 echo "  ok   $OUT ($(du -h "$OUT" | cut -f1))  renderer: gl_compatibility"
 echo "Install: adb install -r build/ssz-compat.apk   (a separate app, 'SSZ Compat')"
+if [ -n "$ATTACH" ]; then
+	cd "$ROOT" || exit 1
+	gh release view "$ATTACH" >/dev/null 2>&1 || { echo "COMPAT_ATTACH_FAILED: no release $ATTACH"; exit 1; }
+	gh release upload "$ATTACH" "$OUT" --clobber || { echo "COMPAT_ATTACH_FAILED: upload"; exit 1; }
+	echo "ATTACHED: ssz-compat.apk -> $ATTACH"
+fi

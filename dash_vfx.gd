@@ -250,6 +250,8 @@ class ComicImpactLayer extends Control:
 	var word_t: float = 0.0
 	var word_text: String = ""
 	var word_centre: Vector2 = Vector2.ZERO
+	# Text baseline stays this far above the bottom edge, so a callout never sits on the ART bar.
+	var word_floor_px: float = 96.0
 
 	var break_target: float = 0.0
 	var break_heat: float = 0.0
@@ -476,7 +478,7 @@ class ComicImpactLayer extends Control:
 		var width: float = font.get_string_size(word_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x
 		var at := Vector2(
 			clampf(word_centre.x - width * 0.5, 12.0, maxf(12.0, vp.x - width - 12.0)),
-			clampf(word_centre.y - vp.y * 0.14, float(font_px) + 12.0, vp.y - 12.0))
+			clampf(word_centre.y - vp.y * 0.14, float(font_px) + 12.0, maxf(float(font_px) + 12.0, vp.y - word_floor_px)))
 		var alpha: float = clampf(word_t / WORD_TIME * 2.0, 0.0, 1.0)
 		draw_string_outline(font, at, word_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, 10, Color(P5_ECLIPSE.r, P5_ECLIPSE.g, P5_ECLIPSE.b, alpha))
 		draw_string(font, at, word_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, Color(P5_GOLD.r, P5_GOLD.g, P5_GOLD.b, alpha))
@@ -1416,6 +1418,9 @@ func trigger_screen_slash(world_pos: Vector3, angle_deg: float = -35.0, power: f
 func flash_impact_word(text: String, world_pos: Vector3) -> void:
 	if result_suppressed or comic_layer == null or not _vfx_enabled("vfx_comic_impact"):
 		return
+	var ds: Variant = get_parent().get("data_store") if get_parent() != null else null
+	if ds != null:
+		comic_layer.word_floor_px = float(ds.tuning_get("fx_word_floor_px", 96.0))
 	comic_layer.flash_word(text, _screen_point(world_pos))
 
 # Hides the whole impact layer and drops anything still in flight, so a KO burst

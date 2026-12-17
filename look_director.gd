@@ -127,7 +127,11 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 		# A negative value tells the near-cut shader to keep the torso (Tab 8 "show torso").
 		if player.tune_bool("fpp_show_torso", false):
 			near_cut = -maxf(near_cut, 0.001)
-	var signature: Array = [rim, ink, near_cut, ab_off, root.get_child_count(), root.get_instance_id()]
+	var cut_params := Vector4(0.0, 0.0, 1.0, 0.0)
+	if near_cut != 0.0:
+		var ds = player.data_store
+		cut_params = Vector4(ds.tuning_get("fpp_sleeve_cap_m", 0.14), ds.tuning_get("fpp_outline_taper_m", 0.30), ds.tuning_get("fpp_outline_taper_min", 0.4), 0.0)
+	var signature: Array = [rim, ink, near_cut, cut_params, ab_off, root.get_child_count(), root.get_instance_id()]
 	if not force and _painted.get(root.get_instance_id(), []) == signature:
 		return
 	_painted[root.get_instance_id()] = signature
@@ -135,6 +139,7 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 		player.set_near_cut(root, near_cut != 0.0 or ab_off == "near_cut")
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut)
+		(node as MeshInstance3D).set_instance_shader_parameter("fpp_cut_params", cut_params)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		mi.set_instance_shader_parameter("char_rim", Vector4(rim.r, rim.g, rim.b, rim.a))
@@ -191,7 +196,8 @@ func _process(delta: float) -> void:
 		var state: Array = [fpp,
 			player.custom_model_root.get_instance_id() if player.custom_model_root != null else 0,
 			model.get_instance_id() if model != null else 0,
-			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5), player.tune_bool("fpp_show_torso", false)]
+			player.data_store.tuning_get("fpp_near_cut", 0.47), player.data_store.tuning_get("fpp_outline_mult", 1.5), player.tune_bool("fpp_show_torso", false),
+			player.data_store.tuning_get("fpp_sleeve_cap_m", 0.14), player.data_store.tuning_get("fpp_outline_taper_m", 0.30), player.data_store.tuning_get("fpp_outline_taper_min", 0.4)]
 		if state != _fighter_state or _force_left <= 0.0 or fpp:
 			var forced: bool = _force_left <= 0.0
 			if forced:

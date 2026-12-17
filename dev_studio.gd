@@ -865,7 +865,24 @@ func toggle_live_tuner() -> void:
 	tuner_open = not tuner_open
 	if tuner_open:
 		_pull_tuner_values()
+	_apply_tuner_pause()
 	_sync_live_tuner()
+
+# While the tuner is open the duel stands still (tuner_pauses_combat), so a slider is never moved
+# with a thumb that is also on ATK / JUMP. With the option OFF the panel docks on the left instead.
+var _tuner_paused_tree: bool = false
+
+func _apply_tuner_pause() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var want: bool = tuner_open and _tune_bool("tuner_pauses_combat", true)
+	if want and not _tuner_paused_tree and not tree.paused:
+		tree.paused = true
+		_tuner_paused_tree = true
+	elif not want and _tuner_paused_tree:
+		_tuner_paused_tree = false
+		tree.paused = false
 
 # IDLE parks the rival as a sandbag so a number can be judged without pressure.
 func toggle_rival_idle() -> void:
@@ -892,7 +909,10 @@ static func safe_insets(safe: Rect2i, screen: Vector2i, view: Vector2) -> Vector
 func _sync_live_tuner() -> void:
 	if tuner_pill == null or combat == null:
 		return
-	var paused: bool = (get_tree() and get_tree().paused) or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+	if _tuner_paused_tree and not get_tree().paused:
+		# Something else unpaused the tree: the tuner no longer owns a pause.
+		_tuner_paused_tree = false
+	var paused: bool = (get_tree() and get_tree().paused and not _tuner_paused_tree) or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 	var shown: bool = hud_chrome_visible() and not paused and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active()
 	tuner_pill.visible = shown
 	tuner_panel.visible = shown and tuner_open
@@ -909,7 +929,10 @@ func _sync_live_tuner() -> void:
 	combat.tuner_exclusion_rects.append(tuner_pill.get_rect())
 	if tuner_panel.visible:
 		tuner_panel.size = Vector2(TUNER_WIDTH, tuner_panel.get_combined_minimum_size().y)
-		tuner_panel.position = Vector2(view.x - TUNER_WIDTH - 10.0 - inset.x, tuner_pill.position.y + tuner_pill.size.y + 4.0)
+		var dock_x: float = view.x - TUNER_WIDTH - 10.0 - inset.x
+		if not _tune_bool("tuner_pauses_combat", true):
+			dock_x = 10.0 # the right side belongs to ATK / JUMP while the duel runs
+		tuner_panel.position = Vector2(dock_x, tuner_pill.position.y + tuner_pill.size.y + 4.0)
 		combat.tuner_exclusion_rects.append(tuner_panel.get_rect())
 
 # One frame of black-and-white ink when the invited Heavy lands. Plain canvas
