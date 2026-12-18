@@ -2,7 +2,7 @@ As of 2026-12-18 · block OTA patch · base 4a62a25
 # Project state (rewritten at the end of every block)
 
 **HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-9458d5a (A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
