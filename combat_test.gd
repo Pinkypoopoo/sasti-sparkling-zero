@@ -143,6 +143,9 @@ func _run() -> void:
 		var rs: float = player.data_store.tuning_get("fighter_ramp_set")
 		(qb["ramp"] as Button).pressed.emit()
 		check(int(player.data_store.tuning_get("fighter_ramp_set")) == (int(rs) + 1) % 3, "the ramp button cycles the set")
+		var rsl: HSlider = studio.tuning_sliders.get("fighter_ramp_set") as HSlider
+		check(rsl != null and int(rsl.value) == int(player.data_store.tuning_get("fighter_ramp_set")), "the ramp slider below follows the button live")
+		check((qb["ramp"] as Button).text.begins_with("RAMP SET: "), "the ramp button label shows the set")
 		player.data_store.tuning["fighter_ramp_set"] = rs
 		player.data_store.tuning["rival_ramp_set"] = rs
 	var rows: int = int(studio._p5_row_count())

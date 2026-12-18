@@ -660,6 +660,7 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 		tuning_section_bodies.append(body)
 		sections.append(body)
 
+	tuning_sliders.clear()
 	for k in ds.TUNING_SPEC.keys():
 		var spec: Array = ds.TUNING_SPEC[k]
 		var row := HBoxContainer.new()
@@ -701,7 +702,11 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 		)
 		row.add_child(s)
 		row.add_child(sp)
+		tuning_sliders[key_name] = s
 
+	if tuning_sliders.has("fighter_ramp_set") and quick_ab_buttons.has("ramp"):
+		(tuning_sliders["fighter_ramp_set"] as HSlider).value_changed.connect(func(v: float):
+			(quick_ab_buttons["ramp"] as Button).text = "RAMP SET: " + RAMP_NAMES[clampi(int(v), 0, 2)])
 	for bk in ds.TUNING_BOOLS.keys():
 		var chk := CheckBox.new()
 		chk.text = str(ds.TUNING_BOOLS[bk])
@@ -727,6 +732,8 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 # A3: one row of A/B buttons at the top of Tab 8 (same tab, same saved keys as the sliders below). Tapping flips the value live.
 const QUICK_AB_BOOLS: Array = [["strive_cel", "STRIVE CEL"], ["tonemap_linear", "LINEAR TONEMAP"], ["pendulum_enabled", "PENDULUM"]]
 var quick_ab_buttons: Dictionary = {}
+var tuning_sliders: Dictionary = {} # generated Tab 8 sliders by key, so the quick row can drive them
+const RAMP_NAMES: Array[String] = ["STANDARD", "PHASE 2", "SOFT"]
 
 func _add_quick_ab(vb: VBoxContainer, ds: Object) -> void:
 	var title := Label.new()
@@ -753,13 +760,16 @@ func _add_quick_ab(vb: VBoxContainer, ds: Object) -> void:
 	ramp.name = "QuickRamp"
 	ramp.focus_mode = Control.FOCUS_NONE
 	ramp.custom_minimum_size = Vector2(0.0, 52.0)
-	var ramp_names: Array[String] = ["STANDARD", "PHASE 2", "SOFT"]
-	ramp.text = "RAMP SET: " + ramp_names[clampi(int(ds.tuning_get("fighter_ramp_set", 0.0)), 0, 2)]
+	ramp.text = "RAMP SET: " + RAMP_NAMES[clampi(int(ds.tuning_get("fighter_ramp_set", 0.0)), 0, 2)]
 	ramp.pressed.connect(func():
 		var nxt: int = (int(ds.tuning_get("fighter_ramp_set", 0.0)) + 1) % 3
-		ds.tuning["fighter_ramp_set"] = float(nxt)
-		ds.tuning["rival_ramp_set"] = float(nxt)
-		ramp.text = "RAMP SET: " + ramp_names[nxt])
+		# Drive the generated sliders when they exist: they write the key and the number box, so the rows below stay in step.
+		for k in ["fighter_ramp_set", "rival_ramp_set"]:
+			if tuning_sliders.has(k) and is_instance_valid(tuning_sliders[k]):
+				(tuning_sliders[k] as HSlider).value = float(nxt)
+			else:
+				ds.tuning[k] = float(nxt)
+		ramp.text = "RAMP SET: " + RAMP_NAMES[nxt])
 	row.add_child(ramp)
 	quick_ab_buttons["ramp"] = ramp
 

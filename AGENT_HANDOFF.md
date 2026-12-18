@@ -210,3 +210,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Shadow share at key 45: OFF 72%, ON 0.08 49% (default kept), ON 0.14 53% (docs/A1_COST_LOG.md).
 - Tab 8 quick A/B row (`dev_studio.gd _add_quick_ab`): strive_cel, tonemap_linear, pendulum_enabled, ramp set cycle. Test in combat_test.
 - Reconvert guard: converter writes `source_hash` (vrm_converter.gd + vrm_map.gd) into the scene; vrm_test fails if stale; `tools/reconvert_vrm.sh`; export_android.sh fails if the pack lacks the scene.
+
+### Ramp-button fix + plans (2026-12-18, base ca97eb6)
+- Tab 8 RAMP SET button now drives the generated `fighter_ramp_set` / `rival_ramp_set` sliders (`tuning_sliders` registry), and the slider updates the button label. combat_test covers both ways.
+- Plan-only: `docs/Q1_WAVE3_PLAN.md` (grades are already uniforms; pillar "dither" is really a scale squash; VFX ban items need footage timestamps) and `docs/A2_PLAN.md` (measure on the Redmi first). No build, no look change. X2 item 9 paused.
