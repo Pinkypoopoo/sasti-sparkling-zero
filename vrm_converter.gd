@@ -1024,6 +1024,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			spring_joints += (chain.joint_nodes as PackedStringArray).size()
 	root.set_meta("vrm_fighter", {
 		"version": 1,
+		"source_hash": source_hash(),
 		"name": vrm_name,
 		"palette": palette,
 		"kinds": kinds,
@@ -1269,3 +1270,7 @@ func _bake_strive_masks() -> void:
 	proxy_stats = {"vertices": count, "proxied": proxied, "crevice": crevice, "eye_mouth_clear": near_eye}
 	report["strive"] = proxy_stats
 
+# Stamp of the converter sources. vrm_test compares it with the committed scene, so a converter edit without a reconvert
+# fails verify.sh and the APK can never ship a stale fighter scene (no manual step on the phone).
+static func source_hash() -> int:
+	return (FileAccess.get_file_as_string("res://vrm_converter.gd") + FileAccess.get_file_as_string("res://vrm_map.gd")).hash()

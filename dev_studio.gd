@@ -640,6 +640,8 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	tune.pressed.connect(run_calibration)
 	vb.add_child(tune)
 
+	_add_quick_ab(vb, ds)
+
 	# Four collapsible categories, one open at a time, so a phone never faces
 	# eighty rows in one column.
 	var sections: Array[VBoxContainer] = []
@@ -721,6 +723,45 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	_sync_tuning_sections()
 	# The auto-generated rows inherit the chunky mobile theme from the panel.
 	_apply_mobile_widgets(vb)
+
+# A3: one row of A/B buttons at the top of Tab 8 (same tab, same saved keys as the sliders below). Tapping flips the value live.
+const QUICK_AB_BOOLS: Array = [["strive_cel", "STRIVE CEL"], ["tonemap_linear", "LINEAR TONEMAP"], ["pendulum_enabled", "PENDULUM"]]
+var quick_ab_buttons: Dictionary = {}
+
+func _add_quick_ab(vb: VBoxContainer, ds: Object) -> void:
+	var title := Label.new()
+	title.text = "QUICK A/B (tap to flip, live; saved with the loadout)"
+	vb.add_child(title)
+	var row := HFlowContainer.new()
+	row.name = "QuickAB"
+	vb.add_child(row)
+	quick_ab_buttons.clear()
+	for entry in QUICK_AB_BOOLS:
+		var key: String = entry[0]
+		var b := Button.new()
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0.0, 52.0)
+		b.set_pressed_no_signal(ds.tuning_bool(key))
+		b.text = "%s: %s" % [entry[1], "ON" if b.button_pressed else "OFF"]
+		b.toggled.connect(func(on: bool):
+			ds.tuning[key] = on
+			b.text = "%s: %s" % [entry[1], "ON" if on else "OFF"])
+		row.add_child(b)
+		quick_ab_buttons[key] = b
+	var ramp := Button.new()
+	ramp.name = "QuickRamp"
+	ramp.focus_mode = Control.FOCUS_NONE
+	ramp.custom_minimum_size = Vector2(0.0, 52.0)
+	var ramp_names: Array[String] = ["STANDARD", "PHASE 2", "SOFT"]
+	ramp.text = "RAMP SET: " + ramp_names[clampi(int(ds.tuning_get("fighter_ramp_set", 0.0)), 0, 2)]
+	ramp.pressed.connect(func():
+		var nxt: int = (int(ds.tuning_get("fighter_ramp_set", 0.0)) + 1) % 3
+		ds.tuning["fighter_ramp_set"] = float(nxt)
+		ds.tuning["rival_ramp_set"] = float(nxt)
+		ramp.text = "RAMP SET: " + ramp_names[nxt])
+	row.add_child(ramp)
+	quick_ab_buttons["ramp"] = ramp
 
 const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHADERS & ANIME LOOK", "AUDIO & PERF"]
 # Key prefixes per section; anything unlisted is Movement & Combat, so a new

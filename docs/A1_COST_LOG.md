@@ -49,3 +49,11 @@ Measured (anime_stills, HIGH, 13 draws, 55.8k tris in every row): legacy cut 1.5
 | 13 MatCap | +1 fetch (32x32) on masked fragments only | skip on LOW |
 | 14 pendulum | CPU: one function call per pose step | none |
 | FOV slider | none | |
+
+## A3 shadow share (key 45 deg, HIGH, 2400x1080, VRM fighter; shadow = fighter pixel below 80% of its fully-lit render)
+| Setting | 3/4 view | front | side | mean |
+|---|---|---|---|---|
+| strive_cel OFF (cut 0.45) | 71.0% | 75.6% | 69.9% | 72.2% |
+| ON, threshold 0.08 | 55.0% | 41.7% | 49.5% | 48.7% |
+| ON, threshold 0.14 | 58.0% | 48.8% | 51.8% | 52.9% |
+D target 35-50%: 0.08 lands at 48.7% mean, so it stays the default. OFF is far too dark; 0.14 is slightly over.

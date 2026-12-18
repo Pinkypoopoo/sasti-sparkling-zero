@@ -63,6 +63,7 @@ func _check_scene(path: String) -> void:
 	var skel: Skeleton3D = fighter.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	var meta: Dictionary = fighter.get_meta("vrm_fighter", {})
 	check(not meta.is_empty() and int(meta.get("version", 0)) == 1, "carries the vrm_fighter metadata")
+	check(int(meta.get("source_hash", 0)) == Converter.source_hash(), "the committed scene matches the converter sources (else: run bash tools/reconvert_vrm.sh and commit the scene)")
 	# Rig: our bone names, no duplicates.
 	var seen: Dictionary = {}
 	var dup: bool = false

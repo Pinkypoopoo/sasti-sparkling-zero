@@ -137,6 +137,8 @@ func _main() -> void:
 			(head as MeshInstance3D).set_instance_shader_parameter("look", Vector4(float(ds.tuning.get("_lookx", 0.0)), float(ds.tuning.get("_looky", 0.0)), 0.0045, 0.0))
 		studio.visible = false
 		combat.primary_rival().visible = false
+		if ds.tuning.get("_hide", 0.0) > 0.5:
+			player.custom_model_root.visible = false # background-only reference for the shadow-share measure
 		if OS.has_environment("SSZ_DUMP"):
 			for g in player.find_children("*", "GeometryInstance3D", true, false):
 				var gi := g as GeometryInstance3D

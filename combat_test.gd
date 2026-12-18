@@ -132,6 +132,19 @@ func _run() -> void:
 	# --- 8. Generated Combat Feel tab + menu layout ------------------------
 	check(int(studio.tab_container.get_tab_count()) == 8, "Dev Studio has 8 tabs (Combat Feel added)")
 	check(studio.combat_feel_vb != null and studio.combat_feel_vb.find_children("*", "HSlider", true, false).size() >= 12, "Combat Feel tab generated its rows")
+	# A3: quick A/B toggles at the top of the same tab flip the saved keys live.
+	var qb: Dictionary = studio.quick_ab_buttons
+	check(qb.has("strive_cel") and qb.has("tonemap_linear") and qb.has("pendulum_enabled") and qb.has("ramp"), "Tab 8 has the quick A/B row (strive, tonemap, pendulum, ramp)")
+	if qb.has("strive_cel"):
+		var before: bool = player.data_store.tuning_bool("strive_cel")
+		(qb["strive_cel"] as Button).button_pressed = not before
+		check(player.data_store.tuning_bool("strive_cel") == (not before), "the strive toggle flips the tuning key")
+		(qb["strive_cel"] as Button).button_pressed = before
+		var rs: float = player.data_store.tuning_get("fighter_ramp_set")
+		(qb["ramp"] as Button).pressed.emit()
+		check(int(player.data_store.tuning_get("fighter_ramp_set")) == (int(rs) + 1) % 3, "the ramp button cycles the set")
+		player.data_store.tuning["fighter_ramp_set"] = rs
+		player.data_store.tuning["rival_ramp_set"] = rs
 	var rows: int = int(studio._p5_row_count())
 	check(rows == 20, "in-game menu has 20 rows")
 	var vp: Vector2 = studio.get_viewport_rect().size

@@ -23,6 +23,8 @@ printf '{"hash": "%s", "subject": "%s"}\n' "$(git rev-parse --short HEAD)" "$(gi
 
 # A pack boots from somewhere else, so a file that only works in the editor shows.
 "$GODOT_BIN" --headless --path . --export-pack "$PRESET" "$PACK" >"$LOG" 2>&1 || fail "pack export"
+# The reconverted fighter scene must be inside the pack (it is committed; no step on the phone).
+grep -aq "AvatarSample_D_Darkness.fighter.scn" "$PACK" || fail "the pack does not contain the converted VRM fighter scene"
 EMPTY="$(mktemp -d)"
 (cd "$EMPTY" && timeout 180 "$GODOT_BIN" --headless --main-pack "$ROOT/$PACK" --quit-after 600 >"$LOG" 2>&1)
 rmdir "$EMPTY" 2>/dev/null || true
