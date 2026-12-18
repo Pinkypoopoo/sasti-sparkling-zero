@@ -17,7 +17,8 @@ mkdir -p build
 fail() { grep -E 'ERROR|error' "$LOG" | head -20; echo "EXPORT_FAILED: $*"; exit 1; }
 
 # The build id the game uses to name its auto benchmark file.
-printf '{"hash": "%s", "subject": "%s"}\n' "$(git rev-parse --short HEAD)" "$(git log -1 --format=%s | tr -d '"\134')" > build_id.json
+# apk = the commit this APK is built from (OTA patches name it as their base); seq orders commits; native_fp = what a patch cannot change.
+printf '{"hash": "%s", "apk": "%s", "seq": %s, "native_fp": "%s", "subject": "%s"}\n' "$(git rev-parse --short HEAD)" "$(git rev-parse --short HEAD)" "$(git rev-list --count HEAD)" "$(bash tools/native_fp.sh)" "$(git log -1 --format=%s | tr -d '"\134')" > build_id.json
 
 "$GODOT_BIN" --headless --path . --import >"$LOG" 2>&1 || fail "asset import"
 
@@ -32,6 +33,8 @@ if grep -qE 'SCRIPT ERROR|^ERROR: (Failed|Cannot|Resource file not found|No load
 	fail "the exported pack does not boot cleanly"
 fi
 echo "  ok   the exported pack boots"
+# The same pack is the OTA patch for this APK (full project pack, mounted over the APK's own).
+bash tools/make_patch.sh "$PACK" build/ota || fail "patch manifest"
 
 rm -f "$APK"
 "$GODOT_BIN" --headless --path . --export-debug "$PRESET" "$APK" >"$LOG" 2>&1

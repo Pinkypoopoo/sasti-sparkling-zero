@@ -1,0 +1,21 @@
+# In-game OTA patches (debug builds only)
+
+**Existed before:** nothing (no update checker, no `load_resource_pack`, no HTTPRequest). `build_id.json` + `auto_bench.gd` carried a build id; the APK already had INTERNET.
+
+## What a patch is
+A full project pack (about 9 MB, `ssz-patch-<commit>.pck`) mounted over the APK's own pack with `load_resource_pack(path, true)`. Scripts, scenes, data and imported
+resources change; the engine, the export preset and project settings read at engine start do not. `manifest.json`: `commit, seq, subject, base_apk, native_fp, file, sha256, size`.
+
+## Flow on the phone (`boot.tscn` is now the main scene; the game scene loads after it)
+1. Read the APK's own build id (`build_id.json` before any mount). 2. Roll back if the active patch had 2 boots in a row that never reached 3 s of play (bad commit remembered, bundled build runs).
+3. GitHub releases API -> newest release with a `manifest.json`. `base_apk` differs -> **New APK needed** (release link). Newer `seq` for this APK -> **Update <commit> (X MB)** with UPDATE / LATER.
+4. Download to `user://ota/`, check size + sha256, stage (the previously confirmed patch stays as `previous`), mount, start the game. No network, a timeout or a bad file never blocks the game.
+Only debug builds on Android check (`SSZ_OTA=1` forces it on a PC, `SSZ_OTA=0` off). Tab 8 (top): build id, CHECK NOW (downloads and stages; close and reopen to start it), ROLL BACK (previous patch, else the bundled build).
+Bottom-left label: `apk <commit> + patch <commit>`.
+
+## Publishing
+- `bash tools/export_android.sh`: APK + `ssz-patch-<commit>.pck` + `manifest.json` on the same `apk-<commit>` pre-release (the patch of the APK's own commit is a no-op; later patches use it as base).
+- `bash tools/export_patch.sh`: no APK. Needs a clean committed tree. Compares `tools/native_fp.sh` (engine version, export preset, project.godot outside `[application]`, gdextensions) with the newest APK release;
+  equal -> publishes `patch-<commit>` (newest 3 kept); different -> prints NEW_APK_NEEDED and stops (global shader uniforms, input map, physics/rendering settings are read once at engine start).
+- Gate [23] in `verify.sh`: exports a pack with a different build id, `ota_test.gd` verifies sha256, mounts it headless, checks the build id changed, plus decision / rollback / previous-pack rules.
+- Desktop rehearsal: `SSZ_OTA=1 SSZ_OTA_APK=<apk commit> SSZ_OTA_SEQ=<its seq> SSZ_OTA_AUTO=1 godot --headless --path . --quit-after 900` (AUTO presses UPDATE).

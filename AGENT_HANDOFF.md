@@ -214,3 +214,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### Ramp-button fix + plans (2026-12-18, base ca97eb6)
 - Tab 8 RAMP SET button now drives the generated `fighter_ramp_set` / `rival_ramp_set` sliders (`tuning_sliders` registry), and the slider updates the button label. combat_test covers both ways.
 - Plan-only: `docs/Q1_WAVE3_PLAN.md` (grades are already uniforms; pillar "dither" is really a scale squash; VFX ban items need footage timestamps) and `docs/A2_PLAN.md` (measure on the Redmi first). No build, no look change. X2 item 9 paused.
+
+### OTA patch (2026-12-18, base 4a62a25)
+- Existed: nothing (no checker, no pck loading, no HTTPRequest); only `build_id.json` + `auto_bench.gd` + the INTERNET permission.
+- New: `ota.gd` (state, manifest, decisions, rollback), `ota_client.gd` (GitHub API + download), `boot.tscn/boot.gd` (new main scene; mounts before the game loads), Tab 8 row + bottom-left build id in `dev_studio.gd`,
+  `tools/native_fp.sh`, `tools/make_patch.sh`, `tools/export_patch.sh`, patch + manifest attached by `publish_apk.sh`, gate [23] (`ota_test.gd`). Docs: `docs/OTA.md`.
+- Limits: a patch cannot change engine/preset/project settings (native fingerprint; `export_patch.sh` stops with NEW_APK_NEEDED); Tab 8 CHECK NOW stages the patch and needs a reopen (a live reload would keep stale cached scripts).

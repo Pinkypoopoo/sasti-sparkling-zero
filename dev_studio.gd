@@ -116,6 +116,7 @@ func _ready() -> void:
 	panel_hz_cached = _screen_max_hz()
 	_build_ui()
 	_build_live_tuner()
+	_build_build_label()
 	_apply_display_mode()
 	fp_mod = FlameP5PvPScript.new()
 	fp_mod.name = "FlameP5PvPModule"
@@ -640,6 +641,8 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	tune.pressed.connect(run_calibration)
 	vb.add_child(tune)
 
+	if OS.is_debug_build():
+		_add_ota_row(vb)
 	_add_quick_ab(vb, ds)
 
 	# Four collapsible categories, one open at a time, so a phone never faces
@@ -728,6 +731,101 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	_sync_tuning_sections()
 	# The auto-generated rows inherit the chunky mobile theme from the panel.
 	_apply_mobile_widgets(vb)
+
+# In-game OTA patches (debug builds): build id bottom-left, and the Tab 8 row. See ota.gd / boot.gd.
+const Ota := preload("res://ota.gd")
+const OtaClient := preload("res://ota_client.gd")
+var build_label: Label = null
+var ota_status: Label = null
+var ota_busy: bool = false
+
+func _build_build_label() -> void:
+	if not OS.is_debug_build():
+		return
+	build_label = Label.new()
+	build_label.name = "BuildId"
+	build_label.text = Ota.build_label(Ota.apk_build(), Ota.load_state())
+	build_label.add_theme_font_size_override("font_size", 13)
+	build_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.55))
+	build_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	build_label.add_theme_constant_override("outline_size", 4)
+	build_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	build_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	build_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	build_label.position = Vector2(8.0, -22.0)
+	add_child(build_label)
+
+func _ota_refresh_labels() -> void:
+	var text: String = Ota.build_label(Ota.apk_build(), Ota.load_state())
+	if build_label != null:
+		build_label.text = text
+	if ota_status != null and ota_status.text.begins_with("BUILD "):
+		ota_status.text = "BUILD " + text
+
+func _add_ota_row(vb: VBoxContainer) -> void:
+	ota_status = Label.new()
+	ota_status.name = "OtaStatus"
+	ota_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ota_status.text = "BUILD " + Ota.build_label(Ota.apk_build(), Ota.load_state())
+	vb.add_child(ota_status)
+	var row := HFlowContainer.new()
+	row.name = "OtaRow"
+	vb.add_child(row)
+	var check := Button.new()
+	check.name = "OtaCheck"
+	check.text = "CHECK NOW"
+	check.focus_mode = Control.FOCUS_NONE
+	check.custom_minimum_size = Vector2(0.0, 52.0)
+	check.pressed.connect(_ota_check_now)
+	row.add_child(check)
+	var back := Button.new()
+	back.name = "OtaRollback"
+	back.text = "ROLL BACK"
+	back.focus_mode = Control.FOCUS_NONE
+	back.custom_minimum_size = Vector2(0.0, 52.0)
+	back.pressed.connect(_ota_roll_back)
+	row.add_child(back)
+
+func _ota_roll_back() -> void:
+	var state: Dictionary = Ota.load_state()
+	if (state["active"] as Dictionary).is_empty():
+		ota_status.text = "No patch active: already the bundled build."
+		return
+	var target: String = Ota.roll_back(state)
+	ota_status.text = "Rolled back to %s. Close and reopen the game to apply." % target
+	_ota_refresh_labels()
+
+func _ota_check_now() -> void:
+	if ota_busy:
+		return
+	ota_busy = true
+	ota_status.text = "Checking..."
+	var client: Node = OtaClient.new()
+	add_child(client)
+	var fetched: Dictionary = await client.fetch_manifest()
+	var state: Dictionary = Ota.load_state()
+	var verdict: String = Ota.decide(fetched["manifest"] as Dictionary, Ota.apk_build(), state) if bool(fetched.get("ok", false)) else "error"
+	if verdict == "update":
+		var m: Dictionary = fetched["manifest"]
+		ota_status.text = "Downloading %s (%s)..." % [str(m["commit"]).left(7), Ota.megabytes(int(m["size"]))]
+		var res: Dictionary = await client.download_pack(fetched)
+		if bool(res.get("ok", false)):
+			Ota.stage(state, m)
+			Ota.save_state(state)
+			ota_status.text = "Update %s installed. Close and reopen the game to start it." % str(m["commit"]).left(7)
+		else:
+			ota_status.text = "Update failed: %s" % str(res.get("error", "?"))
+	elif verdict == "new_apk":
+		ota_status.text = "New APK needed: %s" % str((fetched["release"] as Dictionary).get("html_url", Ota.RELEASES_PAGE))
+	elif verdict == "error":
+		ota_status.text = "Could not check: %s" % str(fetched.get("error", "?"))
+	elif verdict == "skip":
+		ota_status.text = "Newest patch was rolled back before; waiting for a newer one."
+	else:
+		ota_status.text = "Up to date. " + Ota.build_label(Ota.apk_build(), state)
+	client.queue_free()
+	ota_busy = false
+	_ota_refresh_labels()
 
 # A3: one row of A/B buttons at the top of Tab 8 (same tab, same saved keys as the sliders below). Tapping flips the value live.
 const QUICK_AB_BOOLS: Array = [["strive_cel", "STRIVE CEL"], ["tonemap_linear", "LINEAR TONEMAP"], ["pendulum_enabled", "PENDULUM"]]
@@ -2368,6 +2466,8 @@ func _sync_seinen_visibility() -> void:
 	# The debug telemetry line is the only thing that would sit under the player
 	# cluster, so it steps aside while the cinematic HUD is on. It must also hide
 	# while the P5 pause menu is open.
+	if build_label != null:
+		build_label.visible = hud_chrome_visible() and OS.is_debug_build()
 	if telemetry:
 		telemetry.visible = hud_chrome_visible() and (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 

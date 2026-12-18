@@ -161,3 +161,5 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] FPP lock-on walk-around and circling: the rival stays in the central 60% (`cam_lock_center`), no side arrow while locked.
 - [ ] Forearms read slimmer; punches bend the wrist smoothly.
 - [ ] Open the PvP lobby, a modal or the benchmark card: the duel stands still; the card closes the lobby first.
+
+- [ ] OTA (first OTA APK): boot shows "Checking for updates" then the game; after `tools/export_patch.sh` the next start shows "Update <commit> (X MB)", UPDATE installs it, bottom-left reads `apk <a> + patch <b>`; Tab 8 CHECK NOW / ROLL BACK work; airplane mode boots normally.

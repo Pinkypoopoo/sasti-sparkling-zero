@@ -18,10 +18,13 @@ SHA="$(git rev-parse "$HASH^{commit}" 2>/dev/null)" || { echo "PUBLISH_FAILED: u
 SUBJECT="$(git log -1 --format=%s "$SHA")"
 TAG="apk-$HASH"
 
+# The OTA patch + manifest (tools/make_patch.sh) ride on the same pre-release.
+OTA_FILES=()
+[ -f build/ota/manifest.json ] && OTA_FILES=(build/ota/manifest.json build/ota/ssz-patch-"$HASH".pck)
 if gh release view "$TAG" >/dev/null 2>&1; then
-	gh release upload "$TAG" "$APK" --clobber || { echo "PUBLISH_FAILED: upload"; exit 1; }
+	gh release upload "$TAG" "$APK" "${OTA_FILES[@]}" --clobber || { echo "PUBLISH_FAILED: upload"; exit 1; }
 else
-	gh release create "$TAG" "$APK" --prerelease --target "$SHA" --title "APK $HASH" --notes "$SUBJECT" \
+	gh release create "$TAG" "$APK" "${OTA_FILES[@]}" --prerelease --target "$SHA" --title "APK $HASH" --notes "$SUBJECT" \
 		|| { echo "PUBLISH_FAILED: create release"; exit 1; }
 fi
 

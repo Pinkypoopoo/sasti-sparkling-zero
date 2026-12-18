@@ -447,6 +447,24 @@ grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q 
     || fail "the bench summary lost the refresh answer, an A/B delta or the thermal line: $(head -12 "$TMP_DIR/bench_summary.md" | tr '\n' ' ')"
 ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after"
 
+# --- GUARDRAIL 23: OTA patch -------------------------------------------------------
+echo "[23] OTA patch"
+bash -n tools/export_patch.sh && bash -n tools/make_patch.sh && bash -n tools/native_fp.sh || fail "an OTA tooling script has a syntax error"
+FP_A="$(bash tools/native_fp.sh)"; FP_B="$(bash tools/native_fp.sh)"
+[ -n "$FP_A" ] && [ "$FP_A" = "$FP_B" ] || fail "tools/native_fp.sh is empty or not stable"
+OTA_BUILD_BAK="$TMP_DIR/build_id.json.bak"
+if [ -f build_id.json ]; then cp build_id.json "$OTA_BUILD_BAK"; else : > "$OTA_BUILD_BAK.none"; fi
+printf '{"hash": "otagate", "apk": "otagate", "seq": 999999, "native_fp": "%s", "subject": "verify gate patch"}\n' "$FP_A" > build_id.json
+"$GODOT_BIN" --headless --path . --export-pack "Android 144Hz Standalone" "$TMP_DIR/ota_patch.pck" > "$TMP_DIR/ota_export.log" 2>&1
+OTA_EXPORT_RC=$?
+if [ -f "$OTA_BUILD_BAK" ]; then cp "$OTA_BUILD_BAK" build_id.json; else rm -f build_id.json; fi
+[ $OTA_EXPORT_RC -eq 0 ] && [ -s "$TMP_DIR/ota_patch.pck" ] || fail "the OTA patch pack did not export: $(grep -m2 -E 'ERROR|error' "$TMP_DIR/ota_export.log" | tr '\n' ' ')"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://ota_test.gd -- "$TMP_DIR/ota_patch.pck" otagate > "$TMP_DIR/ota.log" 2>&1
+scan "OTA patch" "$TMP_DIR/ota.log"
+grep -q "OTA_TEST_PASS" "$TMP_DIR/ota.log" \
+    || fail "the OTA test did not reach OTA_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/ota.log" | tr '\n' ' ')"
+ok "a patch exports, verifies (sha256), mounts headless, and changes the build id; decisions, rollback and previous-pack rules hold"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1

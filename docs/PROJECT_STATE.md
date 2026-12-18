@@ -1,4 +1,4 @@
-As of 2026-12-18 · block A3 ramp-button fix + plans · base ca97eb6
+As of 2026-12-18 · block OTA patch · base 4a62a25
 # Project state (rewritten at the end of every block)
 
 **HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
@@ -25,6 +25,7 @@ As of 2026-12-18 · block A3 ramp-button fix + plans · base ca97eb6
 - A3 part 2: tone ramp (`ramp_library.gd`, `fighter_ramp` per fighter, phase 2 set for awakened hero / phase 2 boss), MatCap on the COLOR.b mask, ink pushback (UV2.y fraction), iris look target + highlight layering (`look` instance uniform), `pendulum_timing.gd` on attack clips, cinematic FOV slider, `tonemap_linear` switch (ACES shipped), `docs/VERTEX_CONTRACT.md`.
 - A3 follow-ups: strive threshold 0.08 kept (measured 49% of fighter pixels in shadow at key 45, D target 35-50%); Tab 8 quick A/B row (strive, tonemap, pendulum, ramp set); converter stamp `source_hash` checked by vrm_test, `tools/reconvert_vrm.sh`, pack check in export_android.sh.
 - Plans only: `docs/Q1_WAVE3_PLAN.md`, `docs/A2_PLAN.md` (nothing built). X2 item 9 stays paused.
+- OTA patch (debug builds): `boot.tscn` mounts/downloads `ssz-patch-<commit>.pck` from the GitHub pre-releases, sha256 check, 2-crash rollback, Tab 8 row + build id label, `tools/export_patch.sh`, gate [23]; docs/OTA.md.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 

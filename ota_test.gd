@@ -1,0 +1,84 @@
+extends SceneTree
+# Gate [23]: OTA patches. Usage: godot --headless --path . --script res://ota_test.gd -- <patch.pck> <expected build hash>
+# The patch was exported by verify.sh with a different build id; mounting it must change what res://build_id.json says.
+
+const Ota := preload("res://ota.gd")
+var failures: int = 0
+
+func check(ok: bool, what: String) -> void:
+	print("  %s %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		failures += 1
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+func _manifest(commit: String, seq: int, base: String) -> Dictionary:
+	return {"commit": commit, "seq": seq, "base_apk": base, "sha256": "0".repeat(64), "size": 10, "file": "ssz-patch-%s.pck" % commit}
+
+func _main() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	Ota.state_path = "user://ota_gate_state.json"
+	Ota.pack_dir = "user://ota_gate"
+	var build: Dictionary = {"hash": "aaa1111", "apk": "aaa1111", "seq": 100}
+	var state: Dictionary = Ota.default_state()
+
+	# Manifest parsing and the update decision.
+	var good: String = JSON.stringify(_manifest("bbb2222", 105, "aaa1111"))
+	check(not Ota.parse_manifest(good).is_empty(), "a complete manifest parses")
+	check(Ota.parse_manifest("{\"commit\": \"x\"}").is_empty() and Ota.parse_manifest("nope").is_empty(), "an incomplete or broken manifest is refused")
+	var traversal: Dictionary = _manifest("ccc", 1, "aaa1111")
+	traversal["file"] = "../evil.pck"
+	check(Ota.parse_manifest(JSON.stringify(traversal)).is_empty(), "a manifest cannot point outside user://ota")
+	check(Ota.decide(_manifest("bbb2222", 105, "aaa1111"), build, state) == "update", "newer commit, same APK: update")
+	check(Ota.decide(_manifest("bbb2222", 100, "aaa1111"), build, state) == "current", "same sequence: nothing to do")
+	check(Ota.decide(_manifest("bbb2222", 105, "zzz9999"), build, state) == "new_apk", "different base APK: New APK needed")
+	(state["bad"] as Array).append("bbb2222")
+	check(Ota.decide(_manifest("bbb2222", 105, "aaa1111"), build, state) == "skip", "a rolled-back commit is not offered again")
+	state = Ota.default_state()
+	check(Ota.pick_release([{"assets": [{"name": "x.apk"}]}, {"assets": [{"name": "manifest.json", "browser_download_url": "u"}], "name": "r2"}]).get("manifest_url", "") == "u", "the newest release with a manifest is picked")
+
+	# Stage, previous, prune, boot guard, roll back (scratch state, nothing of the real profile).
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Ota.pack_dir))
+	for n in ["ssz-patch-bbb2222.pck", "ssz-patch-ccc3333.pck", "ssz-patch-old0000.pck"]:
+		var f: FileAccess = FileAccess.open(Ota.pack_dir + "/" + n, FileAccess.WRITE)
+		f.store_string("x")
+		f.close()
+	Ota.stage(state, _manifest("bbb2222", 105, "aaa1111"))
+	Ota.stage(state, _manifest("ccc3333", 110, "aaa1111"))
+	check(str((state["active"] as Dictionary)["commit"]) == "ccc3333" and str((state["previous"] as Dictionary)["commit"]) == "bbb2222", "a new patch keeps the last good one as previous")
+	check(not FileAccess.file_exists(Ota.pack_dir + "/ssz-patch-old0000.pck") and FileAccess.file_exists(Ota.pack_dir + "/ssz-patch-bbb2222.pck"), "unreferenced packs are pruned, the previous one is kept")
+	state["unconfirmed"] = 1
+	check(not Ota.boot_guard(state), "one unconfirmed boot is tolerated")
+	state["unconfirmed"] = 2
+	check(Ota.boot_guard(state) and (state["active"] as Dictionary).is_empty() and (state["bad"] as Array).has("ccc3333"), "two unconfirmed boots roll back to the bundled build")
+	check(Ota.build_label(build, state) == "apk aaa1111 (no patch)", "label without a patch")
+	Ota.stage(state, _manifest("ddd4444", 120, "aaa1111"))
+	check(Ota.build_label(build, state) == "apk aaa1111 + patch ddd4444", "label with apk + patch")
+	check(Ota.roll_back(state) == "bbb2222" and str((state["active"] as Dictionary)["commit"]) == "bbb2222", "roll back goes to the previous good patch")
+	check(Ota.roll_back(state) == "bundled" and (state["active"] as Dictionary).is_empty(), "roll back with no previous goes to the bundled build")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Ota.state_path))
+	var dir: DirAccess = DirAccess.open(Ota.pack_dir)
+	if dir != null:
+		for n in dir.get_files():
+			dir.remove(n)
+
+	# The real thing: verify the exported patch against its own manifest values, mount it, and see the build id change.
+	if args.size() >= 2:
+		var pack: String = args[0]
+		var before: String = str(Ota.read_build(Ota.BUILD_PATH).get("hash", ""))
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(pack)
+		var manifest: Dictionary = _manifest("otagate", 999, "aaa1111")
+		manifest["size"] = bytes.size()
+		manifest["sha256"] = FileAccess.get_sha256(pack)
+		check(Ota.verify_file(pack, manifest), "sha256 and size of the exported patch verify")
+		manifest["sha256"] = "f".repeat(64)
+		check(not Ota.verify_file(pack, manifest), "a tampered hash is refused")
+		check(ProjectSettings.load_resource_pack(pack, true), "the patch mounts")
+		var after: String = str(Ota.read_build(Ota.BUILD_PATH).get("hash", ""))
+		check(after == args[1] and after != before, "the build id changed after the mount (%s -> %s)" % [before, after])
+		check(load("res://ota.gd") != null and ResourceLoader.exists(Ota.MAIN_SCENE), "the game scenes are still reachable through the pack")
+	else:
+		check(false, "gate needs <patch.pck> <hash> arguments")
+	print("OTA_TEST_PASS" if failures == 0 else "OTA_TEST_FAIL %d" % failures)
+	quit(0 if failures == 0 else 1)

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Patch-only release: no APK, no sideloading. Exports the project pack, checks that nothing a patch cannot change moved
+# (engine, export preset, project settings: tools/native_fp.sh) against the newest APK release, and publishes a
+# `patch-<commit>` pre-release with ssz-patch-<commit>.pck + manifest.json. The phone picks it up at the next boot.
+#   bash tools/export_patch.sh
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+GODOT_BIN="${GODOT_BIN:-godot}"
+PRESET="Android 144Hz Standalone"
+PACK="build/patch.pck"
+LOG="$(mktemp)"; trap 'rm -f "$LOG"' EXIT
+mkdir -p build
+fail() { grep -E 'ERROR|error' "$LOG" | head -10; echo "PATCH_FAILED: $*"; exit 1; }
+
+git diff --quiet HEAD -- . || fail "uncommitted changes: commit first (the patch is named after HEAD)"
+command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || fail "gh is not installed or logged in"
+
+# Base: the newest release that carries a manifest with this APK's id (apk-<hash> releases built after OTA landed).
+BASE_JSON="$(mktemp)"
+BASE_TAG="$(gh release list --limit 30 --json tagName,isPrerelease,createdAt --jq '[.[] | select(.tagName | startswith("apk-"))] | sort_by(.createdAt) | reverse | .[].tagName' | while read -r t; do
+	gh release view "$t" --json assets -q '.assets[].name' 2>/dev/null | grep -qx manifest.json && { echo "$t"; break; }
+done)"
+[ -n "$BASE_TAG" ] || fail "no APK release with an OTA manifest yet: run tools/export_android.sh once and sideload that APK"
+gh release download "$BASE_TAG" -p manifest.json -O "$BASE_JSON" --clobber >/dev/null 2>&1 || fail "cannot read the base manifest of $BASE_TAG"
+BASE_APK="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["base_apk"])' "$BASE_JSON")"
+BASE_FP="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["native_fp"])' "$BASE_JSON")"
+FP="$(bash tools/native_fp.sh)"
+if [ "$FP" != "$BASE_FP" ]; then
+	echo "NEW_APK_NEEDED: engine / export preset / project settings changed since apk-$BASE_APK. Run tools/export_android.sh and sideload it."
+	exit 2
+fi
+
+HASH="$(git rev-parse --short HEAD)"
+printf '{"hash": "%s", "apk": "%s", "seq": %s, "native_fp": "%s", "subject": "%s"}\n' "$HASH" "$BASE_APK" "$(git rev-list --count HEAD)" "$FP" "$(git log -1 --format=%s | tr -d '"\134')" > build_id.json
+"$GODOT_BIN" --headless --path . --import >"$LOG" 2>&1 || fail "asset import"
+"$GODOT_BIN" --headless --path . --export-pack "$PRESET" "$PACK" >"$LOG" 2>&1 || fail "pack export"
+bash tools/make_patch.sh "$PACK" build/ota || fail "manifest"
+git checkout -- build_id.json 2>/dev/null || true
+
+TAG="patch-$HASH"
+SUBJECT="$(git log -1 --format=%s)"
+gh release view "$TAG" >/dev/null 2>&1 && gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1
+gh release create "$TAG" build/ota/manifest.json "build/ota/ssz-patch-$HASH.pck" --prerelease --target "$(git rev-parse HEAD)" --title "Patch $HASH (base apk-$BASE_APK)" --notes "$SUBJECT" \
+	|| fail "create release"
+# Keep the newest 3 patch-* pre-releases.
+mapfile -t OLD < <(gh release list --limit 50 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("patch-"))] | sort_by(.createdAt) | reverse | .[3:][].tagName')
+for t in "${OLD[@]}"; do gh release delete "$t" --yes --cleanup-tag >/dev/null 2>&1 && echo "deleted old $t"; done
+echo "PATCH_PUBLISHED: $(gh release view "$TAG" --json url -q .url)"
