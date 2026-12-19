@@ -1,4 +1,4 @@
-As of 2026-12-19 · block OTA-2 + A4 · base d6ebe0b
+As of 2026-12-19 · block OTA-2 + A4 (accepted) · HEAD 3e9deb9 · base d6ebe0b
 # Project state (rewritten at the end of every block)
 
 **HEAD:** code 5e24506 (OTA-2 + A4), pushed on `Pinkypoopoo-patch-1`.
