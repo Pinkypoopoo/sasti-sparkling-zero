@@ -220,3 +220,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - New: `ota.gd` (state, manifest, decisions, rollback), `ota_client.gd` (GitHub API + download), `boot.tscn/boot.gd` (new main scene; mounts before the game loads), Tab 8 row + bottom-left build id in `dev_studio.gd`,
   `tools/native_fp.sh`, `tools/make_patch.sh`, `tools/export_patch.sh`, patch + manifest attached by `publish_apk.sh`, gate [23] (`ota_test.gd`). Docs: `docs/OTA.md`.
 - Limits: a patch cannot change engine/preset/project settings (native fingerprint; `export_patch.sh` stops with NEW_APK_NEEDED); Tab 8 CHECK NOW stages the patch and needs a reopen (a live reload would keep stale cached scripts).
+
+### Block OTA-2 + A4 (2026-12-19, base d6ebe0b)
+- OTA-2 existed: boot UPDATE/LATER prompt only. New: `ota.gd auto_update/set_auto_update`, `boot.gd _auto_download` (slim "Updating... X%" bar, silent on failure), Tab 8 `auto_update` checkbox (mirrors into the OTA state file), `ota_test.gd` checks. Docs: `docs/OTA.md`.
+- A4 existed: global 12 fps stepping + impact rate, pendulum timing, punch vertex smear, hitstop events, stepped light rig. New: `a4_anim.gd` (per-clip holds, key-pose modifier, pooled smear ribbon, impact-frame freeze, shadow lock), tunables `a4_*`, `a4_test.gd` + gate [24], `tools/a4_stills.gd`, `punch_clip.gd _secs`. Docs: `docs/A4_ANIMATION.md`.
+- No kick clip exists (3 normals = jab, cross, hook; special = cleave). Phone feel of holds/key poses is PENDING PHONE.

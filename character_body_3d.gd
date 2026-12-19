@@ -936,7 +936,7 @@ func _build_tone_textures() -> void:
 	anime_mat.set_shader_parameter("matcap_tex", matcap_tex)
 
 func _push_head_basis() -> void:
-	if not anime_mat: return
+	if not anime_mat or a4_pose_locked(): return
 	var b: Basis = visual_root.global_basis if visual_root else global_basis
 	var fwd := -b.z
 	var right := b.x
@@ -1278,6 +1278,8 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 		return true
 	if applied > 0.0:
 		fx_hit_flash(custom_model_root, event_id)
+		if applied >= 60.0:
+			a4_impact_frame()
 	return false
 
 func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
@@ -2838,6 +2840,20 @@ func anime_impact_rate() -> float:
 		return 0.0
 	return maxf(base, data_store.tuning_get("anime_hit_fps", 20.0)) if data_store else base
 
+# A4: while a key attack clip holds one drawing, the key-light shadow and head basis keep that drawing's values.
+func a4_pose_locked() -> bool:
+	return active_anim_player != null and bool(active_anim_player.get_meta("a4_held", false)) and tune_bool("a4_lock_shadow", true)
+
+# A4 impact frame: 1-2 frames (at 24 per second) of frozen poses and hitstop on a heavy hit.
+func a4_impact_frame() -> void:
+	if data_store == null:
+		return
+	var frames: float = data_store.tuning_get("a4_impact_frames", 2.0)
+	if frames <= 0.0:
+		return
+	A4Anim.freeze(frames)
+	trigger_hitstop(frames / A4Anim.BASE_FPS, 0.0)
+
 func player_in_impact() -> bool:
 	return state == MoveState.HITSTUN or swing_anim_timer > 0.0
 
@@ -2848,8 +2864,19 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	if rate <= 0.0:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		ap.set_meta("step_accum", 0.0)
+		ap.set_meta("a4_held", false)
 		return
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	# A4: key attack clips are drawn on twos or threes, and an impact frame freezes every pose.
+	A4Anim.ensure(ap, self)
+	var a4_key: String = A4Anim.key_of(ap.current_animation)
+	if a4_key != "" and data_store != null:
+		var hold: float = A4Anim.hold_rate(data_store.tuning_get("a4_hold_" + a4_key, 0.0))
+		if hold > 0.0:
+			rate = hold
+	if A4Anim.frozen():
+		ap.set_meta("a4_held", true)
+		return
 	# A new clip shows its first pose now instead of waiting for the next step.
 	var clip: String = ap.current_animation
 	if str(ap.get_meta("step_clip", "")) != clip:
@@ -2859,6 +2886,7 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		return
 	var step: float = 1.0 / rate
 	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
+	var stepped_now: bool = false
 	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and ap.current_animation_length > 0.05
 	while accum >= step - 1e-5:
 		accum -= step
@@ -2867,7 +2895,11 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 			# Pendulum timing (A3 part 2): the clip plays slow, bursts through the strike, then settles; its length is unchanged.
 			speed = PendulumTiming.speed_at(ap.current_animation_position / ap.current_animation_length, ap.current_animation_length, data_store.tuning_get("pendulum_hold", 0.42), data_store.tuning_get("pendulum_burst_s", 0.12), data_store.tuning_get("pendulum_strength", 0.8))
 		ap.advance(step * speed)
+		stepped_now = true
 	ap.set_meta("step_accum", accum)
+	ap.set_meta("a4_held", a4_key != "" and not stepped_now)
+	if stepped_now and a4_key != "":
+		A4Anim.on_step(ap, self, a4_key, step)
 
 # Tab 8 / live tuner cel + ink knobs. Applied only when the number changes, so
 # the Tab 5 shader sliders are not overwritten every tick.

@@ -68,8 +68,12 @@ func _run() -> void:
 		title.text = "Update rolled back"
 		detail.text = "The last patch did not start twice, so the bundled build runs."
 		await get_tree().create_timer(1.6).timeout
-	title.text = "Checking for updates"
-	detail.text = Ota.build_label(Ota.apk_build(), state)
+	if Ota.auto_update(state):
+		title.text = ""
+		detail.text = Ota.build_label(Ota.apk_build(), state)
+	else:
+		title.text = "Checking for updates"
+		detail.text = Ota.build_label(Ota.apk_build(), state)
 	var client: Node = OtaClient.new()
 	add_child(client)
 	fetched = await client.fetch_manifest()
@@ -78,6 +82,9 @@ func _run() -> void:
 		verdict = Ota.decide(fetched["manifest"] as Dictionary, Ota.apk_build(), state)
 	match verdict:
 		"update":
+			if Ota.auto_update(state):
+				await _auto_download(client, state)
+				return
 			var m: Dictionary = fetched["manifest"]
 			title.text = "Update %s (%s)" % [str(m["commit"]).left(7), Ota.megabytes(int(m["size"]))]
 			detail.text = "%s\n%s" % [str(fetched["release"].get("name", "")), str(m.get("subject", ""))]
@@ -95,6 +102,25 @@ func _run() -> void:
 			_button("OPEN RELEASE", OS.shell_open.bind(url))
 			_button("CONTINUE", _finish.bind(state))
 			return
+	_finish(state)
+
+# OTA-2: no prompt. A slim "Updating... X%" bar, then straight into the game; any failure boots the current build silently.
+func _auto_download(client: Node, state: Dictionary) -> void:
+	title.text = ""
+	detail.text = "Updating... 0%"
+	bar.custom_minimum_size = Vector2(0.0, 8.0)
+	bar.show_percentage = false
+	bar.visible = true
+	client.progress.connect(func(done: int, total: int):
+		bar.max_value = maxf(1.0, float(total))
+		bar.value = float(done)
+		detail.text = "Updating... %d%%" % int(100.0 * float(done) / maxf(1.0, float(total))))
+	var res: Dictionary = await client.download_pack(fetched)
+	if bool(res.get("ok", false)):
+		Ota.stage(state, fetched["manifest"] as Dictionary)
+		Ota.save_state(state)
+	else:
+		print("OTA_BOOT auto update failed: ", str(res.get("error", "?")))
 	_finish(state)
 
 func _download(client: Node, state: Dictionary) -> void:

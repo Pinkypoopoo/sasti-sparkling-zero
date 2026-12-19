@@ -2388,6 +2388,8 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
 		player.trigger_hitstop(clampf(0.038 + dmg * 0.00016, 0.038, 0.11), 0.36 + minf(0.4, dmg * 0.0012))
+		if heavy_blow:
+			player.a4_impact_frame()
 	_pop_damage_number(t.global_position + Vector3(0, 1.7, 0), dmg, Color(1.0, 0.92, 0.35) if crit else Color(1.0, 0.86, 0.45), crit)
 	if crit:
 		trigger_impact_slash(t.global_position + Vector3(0, 1.2, 0), -35.0, 1.0)

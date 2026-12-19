@@ -163,3 +163,5 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Open the PvP lobby, a modal or the benchmark card: the duel stands still; the card closes the lobby first.
 
 - [ ] OTA (first OTA APK): boot shows "Checking for updates" then the game; after `tools/export_patch.sh` the next start shows "Update <commit> (X MB)", UPDATE installs it, bottom-left reads `apk <a> + patch <b>`; Tab 8 CHECK NOW / ROLL BACK work; airplane mode boots normally.
+- [ ] OTA-2: with Tab 8 auto_update ON, after `tools/export_patch.sh` the next start shows only a thin "Updating... X%" bar, then the game, bottom-left shows the new patch; OFF brings the UPDATE / LATER prompt back; airplane mode boots silently.
+- [ ] A4: jab / cross / hook / cleave read as held drawings with strong anticipation + follow-through; Tab 8 a4_hold_*, a4_key_pose, a4_smear, a4_impact_frames A/B; heavy hits freeze for 1-2 frames; shadow does not crawl while a drawing holds.

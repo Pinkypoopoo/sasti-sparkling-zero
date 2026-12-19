@@ -5,7 +5,7 @@ extends SceneTree
 #   godot --path . --resolution 1600x720 -s res://tools/punch_clip.gd -- <label> <quality_tier> [key=value ...]
 # Frames and frames.txt (wall-clock ms per frame) land in /tmp/ssz_stills/<label>/clip/; stitch them with PIL.
 
-const WATCHDOG_MS: int = 120000
+const WATCHDOG_MS: int = 180000
 var scene_node: Node = null
 var out_dir: String = ""
 var user_args: PackedStringArray = PackedStringArray()
@@ -27,6 +27,12 @@ func _initialize() -> void:
 	scene_node = (load("res://character_movement_test.tscn") as PackedScene).instantiate()
 	root.add_child(scene_node)
 	_main.call_deferred()
+
+func _secs() -> float:
+	for a in user_args:
+		if a.begins_with("_secs="):
+			return float(a.get_slice("=", 1))
+	return 3.0
 
 func _process(_delta: float) -> bool:
 	if Time.get_ticks_msec() > WATCHDOG_MS:
@@ -64,7 +70,7 @@ func _main() -> void:
 	ds.tuning["cam_view_lock"] = 1
 	ds.tuning["fighter_model"] = 1.0
 	for extra in user_args.slice(2):
-		if "=" in extra:
+		if "=" in extra and not extra.begins_with("_"):
 			ds.tuning[extra.get_slice("=", 0)] = float(extra.get_slice("=", 1))
 	studio.travel_to_region(0)
 	combat.reset_duel()
@@ -79,7 +85,7 @@ func _main() -> void:
 	var t0: int = Time.get_ticks_msec()
 	var next_punch: int = 0
 	var n: int = 0
-	while Time.get_ticks_msec() - t0 < 3000:
+	while Time.get_ticks_msec() - t0 < int(_secs() * 1000.0):
 		var now: int = Time.get_ticks_msec() - t0
 		if now >= next_punch:
 			combat.trigger_tap_attack()

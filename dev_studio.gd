@@ -715,7 +715,13 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 		chk.text = str(ds.TUNING_BOOLS[bk])
 		chk.button_pressed = ds.tuning_bool(str(bk))
 		var bkey: String = str(bk)
-		chk.toggled.connect(func(on: bool): ds.tuning[bkey] = on)
+		if bkey == "auto_update":
+			chk.button_pressed = Ota.auto_update(Ota.load_state())
+			ds.tuning[bkey] = chk.button_pressed
+		chk.toggled.connect(func(on: bool):
+			ds.tuning[bkey] = on
+			if bkey == "auto_update":
+				Ota.set_auto_update(on))
 		sections[tuning_section_of(bkey)].add_child(chk)
 
 	var b_reset := Button.new()

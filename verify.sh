@@ -465,6 +465,14 @@ grep -q "OTA_TEST_PASS" "$TMP_DIR/ota.log" \
     || fail "the OTA test did not reach OTA_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/ota.log" | tr '\n' ' ')"
 ok "a patch exports, verifies (sha256), mounts headless, and changes the build id; decisions, rollback and previous-pack rules hold"
 
+# --- GUARDRAIL 24: A4 animation technique ------------------------------------------
+echo "[24] A4 animation technique"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://a4_test.gd > "$TMP_DIR/a4.log" 2>&1
+scan "A4 animation" "$TMP_DIR/a4.log"
+grep -q "A4_TEST_PASS" "$TMP_DIR/a4.log" \
+    || fail "the A4 test did not reach A4_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/a4.log" | tr '\n' ' ')"
+ok "key clips hold on twos/threes, key poses move the torso, the smear ribbon is one strip, an impact frame freezes poses, held drawings lock the shadow"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -495,5 +503,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, remote bench tooling, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, bakes, warnings."
 exit 0

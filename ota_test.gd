@@ -57,6 +57,11 @@ func _main() -> void:
 	check(Ota.build_label(build, state) == "apk aaa1111 + patch ddd4444", "label with apk + patch")
 	check(Ota.roll_back(state) == "bbb2222" and str((state["active"] as Dictionary)["commit"]) == "bbb2222", "roll back goes to the previous good patch")
 	check(Ota.roll_back(state) == "bundled" and (state["active"] as Dictionary).is_empty(), "roll back with no previous goes to the bundled build")
+	check(Ota.auto_update(Ota.default_state()), "auto update defaults ON")
+	Ota.set_auto_update(false)
+	check(not Ota.auto_update(Ota.load_state()), "auto update OFF survives a save and reload")
+	Ota.set_auto_update(true)
+	check(Ota.auto_update(Ota.load_state()), "auto update ON again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Ota.state_path))
 	var dir: DirAccess = DirAccess.open(Ota.pack_dir)
 	if dir != null:

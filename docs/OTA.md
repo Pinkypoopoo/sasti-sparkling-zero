@@ -13,6 +13,12 @@ resources change; the engine, the export preset and project settings read at eng
 Only debug builds on Android check (`SSZ_OTA=1` forces it on a PC, `SSZ_OTA=0` off). Tab 8 (top): build id, CHECK NOW (downloads and stages; close and reopen to start it), ROLL BACK (previous patch, else the bundled build).
 Bottom-left label: `apk <commit> + patch <commit>`.
 
+## OTA-2: auto update (default ON)
+- Tab 8 checkbox `auto_update` (default ON; stored in `user://ota_state.json` as `auto` because boot runs before the profile loads).
+- ON: a newer patch for this base APK downloads, sha256-checks, stages and mounts with no prompt. The screen shows only a thin bar and "Updating... X%", then the game starts. Offline, a failed download or a bad hash boots the current build silently.
+- OFF: the old UPDATE / LATER prompt.
+- Unchanged: 2-unconfirmed-boot rollback to the bundled build, the native fingerprint refusal ("New APK needed" screen still has a button, it is never silent because a patch cannot fix that).
+
 ## Publishing
 - `bash tools/export_android.sh`: APK + `ssz-patch-<commit>.pck` + `manifest.json` on the same `apk-<commit>` pre-release (the patch of the APK's own commit is a no-op; later patches use it as base).
 - `bash tools/export_patch.sh`: no APK. Needs a clean committed tree. Compares `tools/native_fp.sh` (engine version, export preset, project.godot outside `[application]`, gdextensions) with the newest APK release;

@@ -55,7 +55,7 @@ static func enabled() -> bool:
 	return OS.has_feature("android") or OS.get_environment("SSZ_OTA") == "1"
 
 static func default_state() -> Dictionary:
-	return {"active": {}, "previous": {}, "unconfirmed": 0, "bad": []}
+	return {"active": {}, "previous": {}, "unconfirmed": 0, "bad": [], "auto": true}
 
 static func load_state() -> Dictionary:
 	var state: Dictionary = default_state()
@@ -203,3 +203,12 @@ static func asset_url(release: Dictionary, file: String) -> String:
 		if str((a as Dictionary).get("name", "")) == file:
 			return str((a as Dictionary).get("browser_download_url", ""))
 	return ""
+
+# OTA-2: the Tab 8 "auto_update" switch lives in the OTA state file too, because boot runs before the profile loads.
+static func auto_update(state: Dictionary) -> bool:
+	return bool(state.get("auto", true))
+
+static func set_auto_update(on: bool) -> void:
+	var state: Dictionary = load_state()
+	state["auto"] = on
+	save_state(state)

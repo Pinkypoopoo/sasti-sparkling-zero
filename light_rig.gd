@@ -120,6 +120,8 @@ func tick(delta: float) -> void:
 	var rate: float = player.anime_step_rate()
 	if _primed and rate > 0.0 and _accum < 1.0 / rate:
 		return
+	if _primed and player.a4_pose_locked():
+		return
 	var dt: float = _accum
 	_accum = 0.0
 	var cam: Camera3D = get_viewport().get_camera_3d()
