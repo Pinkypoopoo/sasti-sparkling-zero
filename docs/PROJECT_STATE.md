@@ -1,7 +1,8 @@
 As of 2026-12-19 · block OTA-2 + A4 · base d6ebe0b
 # Project state (rewritten at the end of every block)
 
-**HEAD:** see the commit that carries this file (A1 B + D), pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** code 5e24506 (OTA-2 + A4), pushed on `Pinkypoopoo-patch-1`.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-5e24506 (base apk-3bfd4a3; auto update ON delivers it on the next start).
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
