@@ -2506,6 +2506,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	A4Anim.clear_all(get_tree())
 	if player != null and player.get("fight_director") != null:
 		player.fight_director.reset_beat()
 	cancel_aura_flex()

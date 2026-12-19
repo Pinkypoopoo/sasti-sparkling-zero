@@ -225,3 +225,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - OTA-2 existed: boot UPDATE/LATER prompt only. New: `ota.gd auto_update/set_auto_update`, `boot.gd _auto_download` (slim "Updating... X%" bar, silent on failure), Tab 8 `auto_update` checkbox (mirrors into the OTA state file), `ota_test.gd` checks. Docs: `docs/OTA.md`.
 - A4 existed: global 12 fps stepping + impact rate, pendulum timing, punch vertex smear, hitstop events, stepped light rig. New: `a4_anim.gd` (per-clip holds, key-pose modifier, pooled smear ribbon, impact-frame freeze, shadow lock), tunables `a4_*`, `a4_test.gd` + gate [24], `tools/a4_stills.gd`, `punch_clip.gd _secs`. Docs: `docs/A4_ANIMATION.md`.
 - No kick clip exists (3 normals = jab, cross, hook; special = cleave). Phone feel of holds/key poses is PENDING PHONE.
+
+### Block A4-fix (2026-12-20, base 68a2d3a)
+- Cause of the stuck smear (iQOO QA 01:13.5 / 01:22.6 / 01:29.4): `A4Anim.Smear.tick()` was never called, so a ribbon never expired. Now `_process` ticks it, hides it when paused / when the fighter is not in a key attack clip, and `A4Anim.clear_all` runs on pause, `reset_duel`, `revive`. New slider `a4_smear_life` (0.09 s, hard max 0.15 s), `a4_smear` default 0.5, reach cap 0.9 m, stale-drawing guard. Old profiles with `a4_smear` 1.0 migrate once (`migrate_profile`).
+- Gate: `a4_test.gd` checks no ribbon 0.2 s after an attack ends, expiry, clear on pause / retry / revive, defaults, migration. Stills: `tools/a4_smear_still.gd` (before = 3e9deb9 worktree).
+- FPP charge orb (report only): see the chat report; not changed.

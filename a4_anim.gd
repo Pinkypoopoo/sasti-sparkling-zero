@@ -24,6 +24,9 @@ const POSES: Dictionary = {
 	"cleave_arc": [[0.0, 0.0, 0.0, 0.0], [0.26, 22.0, 32.0, 36.0], [0.56, -20.0, -52.0, -30.0], [0.8, -26.0, -58.0, -34.0], [1.0, 0.0, 0.0, 0.0]],
 }
 const SMEAR_MIN_M: float = 0.22
+const SMEAR_MAX_LIFE_S: float = 0.15 # hard cap whatever the slider says
+const SMEAR_MAX_REACH_M: float = 0.9
+const SMEAR_STALE_MS: int = 300 # a previous drawing older than this is not a sweep
 
 # Pose freeze for impact frames: every fighter's stepper checks it.
 static var freeze_until_ms: int = 0
@@ -104,11 +107,14 @@ class KeyPose extends SkeletonModifier3D:
 # Pooled smear ribbon: one mesh per fighter, rebuilt only on a new drawing, hidden when the next drawing lands.
 class Smear extends MeshInstance3D:
 	var life: float = 0.0
+	var ap: AnimationPlayer = null
 	var imm: ImmediateMesh = null
 	var tri_count: int = 0
 
 	func _init() -> void:
 		name = "A4Smear"
+		add_to_group("a4_smear")
+		process_mode = Node.PROCESS_MODE_ALWAYS # sees the pause, so it can clear itself
 		top_level = true
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		imm = ImmediateMesh.new()
@@ -122,7 +128,8 @@ class Smear extends MeshInstance3D:
 
 	# Triangle strip from the previous drawing's hand to this one; the leading edge is wide, the tail a point.
 	func show_sweep(from: Vector3, to: Vector3, cam_fwd: Vector3, width: float, seconds: float) -> void:
-		var dir: Vector3 = to - from
+		var dir: Vector3 = (to - from).limit_length(A4Anim.SMEAR_MAX_REACH_M)
+		from = to - dir
 		var side: Vector3 = dir.cross(cam_fwd)
 		if dir.length_squared() < 1e-6 or side.length_squared() < 1e-8:
 			return
@@ -140,7 +147,7 @@ class Smear extends MeshInstance3D:
 			imm.surface_add_vertex(centre - side * half)
 		imm.surface_end()
 		tri_count = (count - 1) * 2
-		life = seconds
+		life = minf(seconds, A4Anim.SMEAR_MAX_LIFE_S)
 		visible = true
 
 	func tick(delta: float) -> void:
@@ -149,11 +156,26 @@ class Smear extends MeshInstance3D:
 			if life <= 0.0:
 				visible = false
 
+	func clear() -> void:
+		visible = false
+		life = 0.0
+		if ap != null and is_instance_valid(ap) and ap.has_meta("a4_prev"):
+			ap.remove_meta("a4_prev")
+
+	# A ribbon dies with its life, with the pause, and the moment its fighter is no longer in a key attack clip.
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		if get_tree().paused or ap == null or not is_instance_valid(ap) or not ap.is_playing() or A4Anim.key_of(ap.current_animation) == "":
+			clear()
+			return
+		tick(delta)
+
 	func triangles() -> int:
 		return tri_count
 
 # Called by the stepper once per drawn pose.
-static func on_step(ap: AnimationPlayer, host: Node, key: String, held_seconds: float) -> void:
+static func on_step(ap: AnimationPlayer, host: Node, key: String) -> void:
 	if host == null or host.data_store == null:
 		return
 	var skel: Skeleton3D = (ap.get_meta("a4_skel") if ap.has_meta("a4_skel") else null) as Skeleton3D
@@ -168,11 +190,14 @@ static func on_step(ap: AnimationPlayer, host: Node, key: String, held_seconds: 
 	var u: float = ap.current_animation_position / maxf(ap.current_animation_length, 0.05)
 	var prev: Variant = ap.get_meta("a4_prev") if ap.has_meta("a4_prev") else null
 	var prev_clip: String = str(ap.get_meta("a4_prev_clip")) if ap.has_meta("a4_prev_clip") else ""
+	var prev_ms: int = int(ap.get_meta("a4_prev_ms")) if ap.has_meta("a4_prev_ms") else 0
+	var stale: bool = Time.get_ticks_msec() - prev_ms > SMEAR_STALE_MS
 	ap.set_meta("a4_prev", now)
 	ap.set_meta("a4_prev_clip", clip)
+	ap.set_meta("a4_prev_ms", Time.get_ticks_msec())
 	var smear_len: float = host.data_store.tuning_get("a4_smear", 1.0)
 	var smear: Smear = (ap.get_meta("a4_smear") if ap.has_meta("a4_smear") else null) as Smear
-	if smear_len <= 0.0 or smear == null or not is_instance_valid(smear) or not (prev is Vector3) or prev_clip != clip:
+	if smear_len <= 0.0 or smear == null or not is_instance_valid(smear) or not (prev is Vector3) or prev_clip != clip or stale:
 		return
 	if u < 0.2 or u > 0.9 or host.has_method("fpp_lens_active") and host.fpp_lens_active():
 		return
@@ -182,7 +207,7 @@ static func on_step(ap: AnimationPlayer, host: Node, key: String, held_seconds: 
 	var cam: Camera3D = host.get_viewport().get_camera_3d()
 	var cam_fwd: Vector3 = -cam.global_basis.z if cam != null else Vector3.FORWARD
 	var tail: Vector3 = (prev as Vector3).lerp(now, 1.0 - clampf(smear_len, 0.0, 1.5))
-	smear.show_sweep(tail, now, cam_fwd, host.data_store.tuning_get("a4_smear_width", 0.14), held_seconds)
+	smear.show_sweep(tail, now, cam_fwd, host.data_store.tuning_get("a4_smear_width", 0.14), clampf(host.data_store.tuning_get("a4_smear_life", 0.09), 0.02, SMEAR_MAX_LIFE_S))
 
 # One-time wiring per animation player: finds its skeleton, adds the key-pose overlay and the smear ribbon.
 static func ensure(ap: AnimationPlayer, host: Node) -> void:
@@ -201,8 +226,17 @@ static func ensure(ap: AnimationPlayer, host: Node) -> void:
 	pose.setup(skel)
 	skel.add_child(pose)
 	var smear := Smear.new()
+	smear.ap = ap
 	host.add_child(smear)
 	ap.set_meta("a4_smear", smear)
+
+# Round reset / duel retry / revive / pause: every pooled ribbon goes at once.
+static func clear_all(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	for n in tree.get_nodes_in_group("a4_smear"):
+		if n.has_method("clear"):
+			n.call("clear")
 
 static func _find_skeleton(n: Node) -> Skeleton3D:
 	if n == null:

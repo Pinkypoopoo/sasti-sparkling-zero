@@ -49,7 +49,7 @@ func _main() -> void:
 		var wind: Vector3 = A4Anim.pose_at(key, 0.2)
 		var follow: Vector3 = A4Anim.pose_at(key, 0.7)
 		check(wind.x > 3.0 and follow.x < -3.0 and wind.y * follow.y < 0.0, "%s anticipation leans back + coils, follow-through leans forward + uncoils" % key)
-	for name in ["a4_hold_jab_l", "a4_hold_cross_r", "a4_hold_hook_heavy", "a4_hold_cleave_arc", "a4_key_pose", "a4_smear", "a4_smear_width", "a4_impact_frames"]:
+	for name in ["a4_hold_jab_l", "a4_hold_cross_r", "a4_hold_hook_heavy", "a4_hold_cleave_arc", "a4_key_pose", "a4_smear", "a4_smear_life", "a4_smear_width", "a4_impact_frames"]:
 		check(CombatData.TUNING_SPEC.has(name) and CombatData.TUNING_DEFAULTS.has(name), "tunable registered: " + name)
 	check(CombatData.TUNING_BOOLS.has("a4_lock_shadow") and CombatData.TUNING_DEFAULTS.has("a4_lock_shadow"), "tunable registered: a4_lock_shadow")
 
@@ -131,6 +131,43 @@ func _main() -> void:
 		check((s.get("visible") as bool) and int(s.call("triangles")) == 12, "the smear is one 12-triangle strip")
 		s.call("tick", 0.06)
 		check(not (s.get("visible") as bool), "the smear is gone when the next drawing lands")
+		var old_profile: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"a4_smear": 1.0}})
+		check(is_equal_approx(float(old_profile["tuning"]["a4_smear"]), 0.5), "a profile saved with the old full-length smear moves to the new default once")
+		var kept: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"a4_smear": 1.0, "a4_smear_life": 0.09}})
+		check(is_equal_approx(float(kept["tuning"]["a4_smear"]), 1.0), "a profile that already has the new keys keeps its own length")
+		# Lifetime: hard max 0.15 s, defaults to ~0.09 s, and the pooled ribbon clears itself.
+		check(is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear_life"]), 0.09) and is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear"]), 0.5), "smear defaults: life 0.09 s, length 0.5x")
+		s.call("show_sweep", Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 5.0)
+		check(float(s.get("life")) <= A4Anim.SMEAR_MAX_LIFE_S + 1e-6, "a ribbon never lives longer than 0.15 s, whatever is asked")
+		# Attack ends: no ribbon 0.2 s later. (cross_r stopped = the attack state is over.)
+		ap.play("cross_r")
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		ap.stop()
+		OS.delay_msec(10)
+		await _frames(14)
+		check(not (s.get("visible") as bool), "no ribbon is active 0.2 s after an attack ends")
+		# Ribbon on a live attack clip: it still dies on its own life.
+		ap.play("cross_r")
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		await _frames(14)
+		check(not (s.get("visible") as bool), "a ribbon on a live attack still expires after its life")
+		# Idle clip: nothing can show.
+		ap.play("idle")
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		await _frames(2)
+		check(not (s.get("visible") as bool), "a ribbon is cleared when the fighter leaves its attack clip")
+		# Pause, duel retry and revive clear every pooled ribbon.
+		ap.play("cross_r")
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		scene_node.get_node("DevStudio").call("_set_paused", true)
+		check(not (s.get("visible") as bool), "pausing clears the ribbons")
+		scene_node.get_node("DevStudio").call("_set_paused", false)
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		scene_node.get_node("CombatManager").reset_duel()
+		check(not (s.get("visible") as bool), "a duel retry clears the ribbons")
+		s.call("show_sweep", Vector3.ZERO, Vector3(0.6, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 0.15)
+		player.revive()
+		check(not (s.get("visible") as bool), "a revive / round reset clears the ribbons")
 
 	if _had_profile:
 		var f: FileAccess = FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)

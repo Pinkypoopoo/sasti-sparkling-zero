@@ -1818,6 +1818,7 @@ func _sync_tab_pills(_idx: int = -1) -> void:
 func _set_paused(on: bool) -> void:
 	var tree := get_tree()
 	if tree:
+		A4Anim.clear_all(tree)
 		tree.paused = on
 	if on:
 		# V11: opening the P5 pause menu must tear down any live Ink Cut stroke so a

@@ -1283,6 +1283,7 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 	return false
 
 func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
+	A4Anim.clear_all(get_tree())
 	is_defeated = false
 	hp = max_hp
 	mana = max_mana
@@ -2899,7 +2900,7 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	ap.set_meta("step_accum", accum)
 	ap.set_meta("a4_held", a4_key != "" and not stepped_now)
 	if stepped_now and a4_key != "":
-		A4Anim.on_step(ap, self, a4_key, step)
+		A4Anim.on_step(ap, self, a4_key)
 
 # Tab 8 / live tuner cel + ink knobs. Applied only when the number changes, so
 # the Tab 5 shader sliders are not overwritten every tick.

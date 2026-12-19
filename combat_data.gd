@@ -209,6 +209,7 @@ const TUNING_SPEC: Dictionary = {
 	"a4_hold_cleave_arc":    [0.0, 4.0, 1.0, "A4 hold: cleave special (drawings at 24/s, 0 = global rate)"],
 	"a4_key_pose":           [0.0, 2.0, 0.05, "A4 key poses: anticipation + follow-through amount"],
 	"a4_smear":              [0.0, 1.5, 0.05, "A4 smear ribbon length (0 = off)"],
+	"a4_smear_life":         [0.02, 0.15, 0.01, "A4 smear ribbon lifetime (s, hard max 0.15)"],
 	"a4_smear_width":        [0.04, 0.4, 0.01, "A4 smear ribbon width (m)"],
 	"a4_impact_frames":      [0.0, 2.0, 1.0, "A4 impact frames on heavy hits (24/s, 0 = off)"],
 	"tonemap_linear":        [0, 1, 1, "Linear tonemap"],
@@ -409,7 +410,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
-	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 1.0, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
+	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 0.5, "a4_smear_life": 0.09, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
 	"ai_habit_adapt_enabled": true,
 	# V10 Wave 4 (Tab 8) defaults
 	"haptics_enabled": true, "lut_grading_enabled": true,
@@ -793,6 +794,9 @@ static func migrate_profile(doc: Dictionary) -> Dictionary:
 	# Schema 4: AUTO now means proximity. A view locked by an old tap would hide it.
 	if from_version < 4 and saved is Dictionary:
 		(saved as Dictionary)["cam_view_lock"] = 0
+	# A4-fix: a profile saved before `a4_smear_life` existed still holds the old full-length smear default.
+	if saved is Dictionary and (saved as Dictionary).has("a4_smear") and not (saved as Dictionary).has("a4_smear_life") and is_equal_approx(float((saved as Dictionary)["a4_smear"]), 1.0):
+		(saved as Dictionary)["a4_smear"] = 0.5
 	out["schema_version"] = maxi(from_version, PROFILE_SCHEMA_VERSION)
 	return out
 
