@@ -148,6 +148,41 @@ func _run() -> void:
 		print("   texture audit: " + problem)
 	check(audit.is_empty(), "no fighter material falls back to a missing or flat texture (%d problems)" % audit.size())
 	check(face_surfaces == 1, "one unlit face surface")
+	# A5 gate [expressions]: the table, the state mapping and the face/cel slider uniforms.
+	check(VrmFighter.EXPRESSIONS.size() >= 11, "expression table has joy / scream / surprised (%d keys)" % VrmFighter.EXPRESSIONS.size())
+	var saved_state: int = int(player.state)
+	player.is_defeated = true
+	check(VrmFighter.expression_for(player) == 7, "KO shows the KO face")
+	player.is_defeated = false
+	player.state = player.MoveState.WINDUP
+	check(VrmFighter.expression_for(player) == 4, "an attack windup shows the fierce face")
+	player.state = player.MoveState.GUARD
+	check(VrmFighter.expression_for(player) == 5, "guard shows the guard face")
+	player.state = saved_state as int
+	var win_combat: Object = player.get("combat")
+	if win_combat != null:
+		var saved_summary: Dictionary = win_combat.get("last_victory_summary")
+		win_combat.set("last_victory_summary", {"won": true})
+		check(VrmFighter.expression_for(player) == 8, "a victory shows the win grin")
+		win_combat.set("last_victory_summary", saved_summary)
+	check(VrmFighter.is_charging(player) == false, "an idle player is not charging")
+	var face_mat_a5: ShaderMaterial = null
+	var cel_mats_a5: Array = []
+	for mi5 in meshes:
+		for s5 in range(mi5.mesh.get_surface_count()):
+			var m5: ShaderMaterial = mi5.get_surface_override_material(s5) as ShaderMaterial
+			if m5 == null:
+				continue
+			if m5.shader == player.anime_mat.shader:
+				cel_mats_a5.append(m5)
+			else:
+				face_mat_a5 = m5
+	VrmFighter.apply_a5(player, face_mat_a5, cel_mats_a5)
+	var a5_face: Vector4 = (cel_mats_a5[0] as ShaderMaterial).get_shader_parameter("a5_face")
+	check(a5_face.x > 0.0 and a5_face.y > 0.0 and a5_face.z > 0.0, "the face tint sliders reach the cel material (blush %.2f)" % a5_face.x)
+	check(float(face_mat_a5.get_shader_parameter("hl_pin")) >= 0.0 and float(face_mat_a5.get_shader_parameter("lash_w")) > 0.0, "the eye pin and lash sliders reach the face material")
+	for key in ["a5_blush", "a5_under_eye", "a5_forehead_shadow", "a5_eye_pin", "a5_lash_w", "a5_core_shadow", "a5_rim_shadow", "a5_sil_width"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key), "slider %s is registered with a default" % key)
 	check(meshes.size() >= 3, "slot meshes present (%d)" % meshes.size())
 	var tris_high: int = _tris(meshes)
 	check(tris_high <= 20000, "HIGH tris %d <= 20000" % tris_high)

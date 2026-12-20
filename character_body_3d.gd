@@ -557,6 +557,10 @@ uniform float face_sdf_enabled : hint_range(0.0, 1.0) = 0.0;
 uniform float face_proxy : hint_range(0.0, 1.0) = 0.0; // A3: 1 = VRM face lit by its clean proxy normals instead of the SDF mask
 uniform float face_vrm : hint_range(0.0, 1.0) = 0.0; // VRM face skin: SDF UV comes from COLOR.r / COLOR.b
 uniform float face_softness : hint_range(0.01, 0.25) = 0.06;
+// A5 beast mode (VRM only, set by VrmFighter): x blush, y under-eye tint, z forehead hair shadow, w unused.
+uniform vec4 a5_face = vec4(0.0);
+// x core shadow (deeper tone inside the shadow), y shadow-side accent rim.
+uniform vec4 a5_look = vec4(0.0);
 uniform sampler2D sdf_face_tex : source_color, filter_linear, repeat_disable;
 uniform vec3 head_forward = vec3(0.0, 0.0, -1.0);
 uniform vec3 head_right = vec3(1.0, 0.0, 0.0);
@@ -700,6 +704,17 @@ void fragment() {
 			float sdf = texture(sdf_face_tex, suv).r;
 			float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
 			color = mix(shade * 1.25, lit, face_lit);
+			if (face_vrm > 0.5) {
+				color = a5_face.x + a5_face.y + a5_face.z > 0.0 ? min(color, vec3(1.0)) : color; // a blown-out face would hide every painted shape
+				// A5: flat painted face shapes in the face-local coordinates (u across, v down). Hard edges, no gradients.
+				float side = abs(face_uv.x - 0.5);
+				float cheek = step(length(vec2(side - 0.16, (face_uv.y - 0.77) * 1.2)), 0.05);
+				float under = step(abs(face_uv.y - 0.69), 0.013) * step(0.07, side) * step(side, 0.2);
+				float fringe = step(face_uv.y, 0.34 + 0.025 * sin(face_uv.x * 21.0) + 0.015 * sin(face_uv.x * 53.0));
+				color = mix(color, vec3(0.93, 0.46, 0.52) * (0.35 + 0.65 * min(dot(color, vec3(0.333)), 1.0)), cheek * a5_face.x * 0.6);
+				color = mix(color, color * vec3(0.55, 0.45, 0.75), under * a5_face.y);
+				color = mix(color, shade * 0.85, fringe * a5_face.z);
+			}
 		} else {
 			// Armor / cloth / masked head: 2-band cel with diagonal ink hatch.
 			float bias = mix(1.0, v_col.r * 2.0, clamp(vertex_bias, 0.0, 1.0));
@@ -739,6 +754,10 @@ void fragment() {
 					color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
 				}
 			}
+			// A5: a deeper core tone well inside the shadow (two-tone shadow: base shade + core).
+			if (a5_look.x > 0.0 && ndl < cut - 0.3) {
+				color = mix(color, color * 0.45, a5_look.x);
+			}
 		}
 
 		// Block 0 fake VFX lights: two hard bands, world space, from fx_rig.gd.
@@ -773,7 +792,8 @@ void fragment() {
 			float ring = step(abs(up_dot - npr_band.w), npr_cel.z) * npr_cel.w;
 			color = mix(color, mix(base, vec3(1.0), 0.65), ring);
 		}
-		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost));
+		float shadow_rim = rim * (1.0 - smoothstep(-0.1, 0.3, dot(n, l))) * a5_look.y;
+		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost)) + rim_src * shadow_rim * 0.55;
 	}
 	if (hit_flash.a > 0.001) {
 		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
@@ -1775,7 +1795,7 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 	if outline_mat:
 		# The old world-space width survives as a multiplier on the pixel width.
 		outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
-		vrm_outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE)
+		vrm_outline_mat.set_shader_parameter("width_mult", out_w / INK_WIDTH_REFERENCE * (data_store.tuning_get("a5_sil_width", 1.0) if data_store else 1.0))
 		if data_store:
 			outline_mat.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))
 			vrm_outline_mat.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))

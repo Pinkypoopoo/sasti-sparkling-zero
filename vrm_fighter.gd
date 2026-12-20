@@ -29,13 +29,18 @@ instance uniform float fpp_near : instance_index(8) = 0.0;
 instance uniform vec4 expr : instance_index(10) = vec4(1.0, 0.0, 1.0, 0.0);
 // Look target: xy = direction in the face mesh's axes (-1..1), z = how far the iris may travel (m).
 instance uniform vec4 look : instance_index(13) = vec4(0.0);
+// A5: how far the eye highlight stays put (0 = follows the iris half as far, 1 = pinned), lash/brow outline width in uv.
+uniform float hl_pin = 0.0;
+uniform float lash_w = 0.0;
+varying float v_feat;
 void vertex() {
 	int feat = int(UV2.x + 0.5);
+	v_feat = float(feat);
 	if (feat == 1 || feat == 4 || feat == 5) {
 		VERTEX.y -= UV2.y * (1.0 - expr.x);
 		if (feat >= 4) {
 			// The iris slides inside the white; the highlight follows it half as far and sits above it (no alpha tricks).
-			float follow = feat == 4 ? 1.0 : 0.5;
+			float follow = feat == 4 ? 1.0 : 0.5 * (1.0 - hl_pin);
 			VERTEX.xy += look.xy * look.z * follow * expr.x;
 			VERTEX += NORMAL * (feat == 4 ? 0.0004 : 0.0008);
 		}
@@ -47,10 +52,23 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(atlas, UV);
-	if (t.a < 0.5) {
-		discard;
-	}
 	vec3 c = t.rgb;
+	if (t.a < 0.5) {
+		// Thicker lash / brow line: a transparent texel next to a dark one is painted ink (eye whites and iris excluded).
+		float near = 0.0;
+		if (lash_w > 0.0 && v_feat < 1.5) {
+			vec2 d = vec2(lash_w);
+			vec4 a = texture(atlas, UV + vec2(d.x, 0.0));
+			vec4 b = texture(atlas, UV - vec2(d.x, 0.0));
+			vec4 e = texture(atlas, UV + vec2(0.0, d.y));
+			vec4 f = texture(atlas, UV - vec2(0.0, d.y));
+			near = max(max(a.a * step(dot(a.rgb, vec3(0.333)), 0.25), b.a * step(dot(b.rgb, vec3(0.333)), 0.25)), max(e.a * step(dot(e.rgb, vec3(0.333)), 0.25), f.a * step(dot(f.rgb, vec3(0.333)), 0.25)));
+		}
+		if (near < 0.5) {
+			discard;
+		}
+		c = vec3(0.03, 0.02, 0.04);
+	}
 	if (hit_flash.a > 0.001) {
 		c = mix(c, hit_flash.rgb, hit_flash.a);
 	}
@@ -147,6 +165,7 @@ static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary)
 			mi.set_surface_override_material(s, flat)
 		elif sname == VrmMap.SURFACE_FACE:
 			mi.set_surface_override_material(s, _face_material(meta, player))
+	apply_a5(player, _face_material(meta, player), [cel, flat])
 
 # Texture mode needs the atlas; Tab 8 "vrm_albedo" can force palette (1) or texture (2) over the model's own default.
 static func texture_mode(player: Node, meta: Dictionary) -> bool:
@@ -275,6 +294,19 @@ static func _flat_texture(tex: Texture2D) -> bool:
 		if absf(c.r - first.r) + absf(c.g - first.g) + absf(c.b - first.b) > 0.06:
 			return false
 	return true
+
+# A5 sliders into the face + cel materials of a VRM fighter (cheap: a handful of uniforms).
+static func apply_a5(player: Node, face_mat: ShaderMaterial, cel_mats: Array) -> void:
+	var ds: Object = player.data_store
+	if ds == null:
+		return
+	if face_mat != null:
+		face_mat.set_shader_parameter("hl_pin", ds.tuning_get("a5_eye_pin", 1.0))
+		face_mat.set_shader_parameter("lash_w", ds.tuning_get("a5_lash_w", 0.004))
+	for m in cel_mats:
+		var mat: ShaderMaterial = m
+		mat.set_shader_parameter("a5_face", Vector4(ds.tuning_get("a5_blush", 0.9), ds.tuning_get("a5_under_eye", 0.7), ds.tuning_get("a5_forehead_shadow", 0.9), 0.0))
+		mat.set_shader_parameter("a5_look", Vector4(ds.tuning_get("a5_core_shadow", 0.5), ds.tuning_get("a5_rim_shadow", 1.0), 0.0, 0.0))
 
 # ---- clips ------------------------------------------------------------------------------
 static func _clip_source(player: Node) -> String:
@@ -539,7 +571,7 @@ static func tick_hands(player: Node, root: Node, dt: float) -> void:
 
 
 # ---- expressions ----------------------------------------------------------------------------
-# Eight stepped keys (12 Hz, no tweening): neutral, half blink, shut blink, focus, fierce, guard, pain, KO.
+# Eleven stepped keys (12 Hz, no tweening): neutral, half blink, shut blink, focus, fierce, guard, pain, KO, joy, scream, surprised.
 # Each is {eye opening, brow shift in metres, mouth opening}; Tab 8 "vrm_expr_strength" scales the departure from neutral.
 const EXPRESSIONS: Array[Vector3] = [
 	Vector3(1.0, 0.0, 1.0),     # 0 neutral
@@ -550,21 +582,39 @@ const EXPRESSIONS: Array[Vector3] = [
 	Vector3(0.55, -0.005, 0.6), # 5 guard
 	Vector3(0.2, 0.008, 2.2),   # 6 pain (hit)
 	Vector3(0.04, 0.004, 1.3),  # 7 KO
+	Vector3(0.45, 0.010, 1.7),  # 8 joy (win grin: eyes squint up, wide mouth)
+	Vector3(0.6, -0.010, 2.6),  # 9 scream (charge: brows down, mouth wide)
+	Vector3(1.0, 0.012, 1.9),   # 10 surprised (eyes wide, brows up)
 ]
 const EXPR_STEP: float = 1.0 / 12.0
 
 static func expression_for(player: Node) -> int:
 	if player.is_defeated:
 		return 7
+	var combat: Object = player.get("combat")
+	if combat != null and not (combat.get("last_victory_summary") as Dictionary).is_empty():
+		return 8
 	if player.hitstun_timer > 0.0 or player.state == player.MoveState.HITSTUN:
 		return 6
 	if player.state == player.MoveState.WINDUP:
 		return 4
 	if player.state == player.MoveState.GUARD:
 		return 5
+	if is_charging(player):
+		return 9
 	if player.state == player.MoveState.DASH or player.state == player.MoveState.SPRINT:
 		return 3
 	return 0
+
+# True while the left thumb holds a spell charge (single or dual cast).
+static func is_charging(player: Node) -> bool:
+	var combat: Object = player.get("combat")
+	if combat == null or combat.get("magic") == null:
+		return false
+	var magic: Object = combat.get("magic")
+	if not magic.call("active"):
+		return false
+	return int(combat.get("left_weave_touch_id")) != -1 or bool(combat.call("is_spell_weaving"))
 
 # forced_key >= 0: the caller (a rival's AI state) chose the key; -1 reads the player's own state.
 static func tick_expression(player: Node, root: Node, dt: float, forced_key: int = -1, look_target: Variant = null) -> void:
@@ -602,7 +652,7 @@ static func rival_expression(ai_state: int) -> int:
 		1: return 3 # PURSUIT: focus
 		2, 3, 7: return 4 # TELEGRAPH, STRIKE_ACTIVE, Z_VANISH_COUNTER: fierce
 		4, 6: return 6 # STAGGERED, LAUNCHED: pain
-		5: return 5 # BAITED_WHIFF: guard
+		5: return 10 # BAITED_WHIFF: surprised
 		8, 9: return 7 # RAGDOLL_KO, DEAD: KO
 	return 0
 
