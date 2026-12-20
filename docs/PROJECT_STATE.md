@@ -1,7 +1,7 @@
-As of 2026-12-20 · block FX1 + icon · HEAD 1fd3125 · base 62f7595
+As of 2026-12-21 · block RB1 (remote bench args fix) · HEAD b00a625 · base 4bfcb40
 # Project state (rewritten at the end of every block)
 
-**HEAD:** code 1fd3125 (FX1 texture guard 1e6e563 + launcher icon), pushed on `Pinkypoopoo-patch-1`. **NEW_APK_NEEDED** for the icon (OTA cannot change it); batch with the next APK.
+**HEAD:** code b00a625 (RB1 remote-bench args fix + gate; FX1 guard 1e6e563; launcher icon 1fd3125), pushed on `Pinkypoopoo-patch-1`. **NEW_APK_NEEDED**: the icon changed export preset + project.godot, so `export_patch.sh` now refuses (fingerprint 5c98b24d vs apk-3bfd4a3 7b003fc2). The RB1 fix is NOT on any patch yet; the next APK carries icon + RB1.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-1e6e563 (base apk-3bfd4a3; texture guard; auto update ON delivers it on the next start; earlier patch-e262107, patch-5e24506).
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
@@ -30,6 +30,7 @@ As of 2026-12-20 · block FX1 + icon · HEAD 1fd3125 · base 62f7595
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
+- RB1: remote bench args file parsing strips whitespace (a trailing newline had turned `mode=bench` into the 18 min A/B); gate check in perf_test.gd. Redmi LOW bench: `bench/M2101K6P/2026-12-21_0032.md`.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 
