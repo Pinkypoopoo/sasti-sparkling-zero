@@ -1,8 +1,8 @@
-As of 2026-12-20 · block A4-fix · HEAD e262107 · base 68a2d3a
+As of 2026-12-20 · block FX1 + icon · HEAD 1fd3125 · base 62f7595
 # Project state (rewritten at the end of every block)
 
-**HEAD:** code e262107 (A4-fix), pushed on `Pinkypoopoo-patch-1`.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-e262107 (base apk-3bfd4a3; auto update ON delivers it on the next start; earlier patch-5e24506).
+**HEAD:** code 1fd3125 (FX1 texture guard 1e6e563 + launcher icon), pushed on `Pinkypoopoo-patch-1`. **NEW_APK_NEEDED** for the icon (OTA cannot change it); batch with the next APK.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-1e6e563 (base apk-3bfd4a3; texture guard; auto update ON delivers it on the next start; earlier patch-e262107, patch-5e24506).
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
@@ -29,6 +29,7 @@ As of 2026-12-20 · block A4-fix · HEAD e262107 · base 68a2d3a
 - OTA patch (debug builds): `boot.tscn` mounts/downloads `ssz-patch-<commit>.pck` from the GitHub pre-releases, sha256 check, 2-crash rollback, Tab 8 row + build id label, `tools/export_patch.sh`, gate [23]; docs/OTA.md.
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
+- FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
 - Remote bench: `tools/remote_bench.sh` (Wi-Fi ADB pair/connect, install, launch `ssz_bench tier=LOW mode=ab`, pull JSON + logcat, thermal before/after) -> `bench/<device>/<date>.md`; `docs/REMOTE_BENCH.md`; gate [22]; first phone run PENDING PHONE.
 
