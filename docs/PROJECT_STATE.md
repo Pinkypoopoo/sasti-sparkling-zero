@@ -1,7 +1,7 @@
-As of 2026-12-21 · block RB4 (post-patch phone check) · HEAD 40a2c0d · base 13c3d99
+As of 2026-12-21 · block RB4 (post-patch phone check, OTA proven on the Redmi) · HEAD 7e3291e · base 40a2c0d
 # Project state (rewritten at the end of every block)
-**HEAD:** code 40a2c0d (RB3 OTA release picking; RB2 OTA_BOOT check line; RB1 args fix; icon), tooling RB4 on top, pushed on `Pinkypoopoo-patch-1`. Patches work from base apk-40a2c0d.
-**Latest OTA patch:** see the newest `patch-*` pre-release (base apk-40a2c0d); every publish now cold-starts adb phones and benches them (`tools/post_patch_check.sh`).
+**HEAD:** code 7e3291e (RB4 post-patch check; RB3 OTA release picking; RB2 OTA_BOOT line; RB1 args fix; icon), pushed on `Pinkypoopoo-patch-1`. Redmi is a permanent USB test rig (`svc power stayon usb`, screen_off_timeout max).
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-7e3291e (base apk-40a2c0d; mounted on the Redmi: label `apk 40a2c0d + patch 7e3291e`; LOW bench 48.4 fps avg, 1% low 23.7, GPU 18.43 ms).
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1 + RB2 + RB3; sideload it; older: apk-8fb2316, apk-3bfd4a3). apk-63583b6 carries ssz-compat.apk.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 

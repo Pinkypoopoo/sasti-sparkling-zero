@@ -24,8 +24,9 @@ phone_ready() {
 	local step="$1"
 	[ "$(A get-state 2>/dev/null | tr -d '\r')" = "device" ] || { echo "ADB_LOST: $MODEL ($S) is not reachable $step; skipping it (no retries)"; return 1; }
 	local awake locked
-	awake() { A shell dumpsys power 2>/dev/null | tr -d '\r' | grep -aq "mWakefulness=Awake"; }
-	locked() { A shell dumpsys window 2>/dev/null | tr -d '\r' | grep -aq "isKeyguardShowing=true"; }
+	# Capture first, then grep: with pipefail a `grep -q` that exits early makes the upstream command fail (SIGPIPE).
+	awake() { local out; out="$(A shell dumpsys power 2>/dev/null | tr -d '\r')"; [[ "$out" == *"mWakefulness=Awake"* ]]; }
+	locked() { local out; out="$(A shell dumpsys window 2>/dev/null | tr -d '\r')"; [[ "$out" == *"isKeyguardShowing=true"* ]]; }
 	if ! awake; then
 		A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 1
 		awake || { echo "PHONE_ASLEEP: $MODEL ($S) did not wake $step; skipping it"; return 1; }
