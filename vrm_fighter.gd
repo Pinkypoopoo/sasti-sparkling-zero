@@ -196,11 +196,20 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> Shad
 		player.outline_mat.set_shader_parameter("hand_boost", hands)
 		player.vrm_outline_mat.set_shader_parameter("hand_boost", hands)
 		player.vrm_outline_mat.set_shader_parameter("hull_cull", player.data_store.tuning_get("vrm_hull_cull", 0.4))
+	# A texture that fails to load must never reach the shader as a null sampler: the surface drops to its palette colours.
+	var atlas: Texture2D = null
 	if texture_mode(player, meta):
+		var atlas_path: String = albedo_path(player, meta)
+		if ResourceLoader.exists(atlas_path):
+			atlas = load(atlas_path) as Texture2D
+		if atlas == null:
+			push_warning("VRM albedo atlas failed to load, using palette colours: " + atlas_path)
+	if atlas != null:
 		mat.set_shader_parameter("use_albedo_tex", 1.0)
-		mat.set_shader_parameter("albedo_tex", load(albedo_path(player, meta)))
+		mat.set_shader_parameter("albedo_tex", atlas)
 	else:
 		mat.set_shader_parameter("use_albedo_tex", 0.0)
+		mat.set_shader_parameter("albedo_tex", null)
 	return mat
 
 static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
@@ -219,6 +228,53 @@ static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
 		mat.set_shader_parameter("atlas", load(path))
 	_face_materials[path] = mat
 	return mat
+
+# Gate helper: every texture a fighter surface samples is a real picture. A missing or failed texture shows up as
+# a null sampler, a 1 px stub or one flat colour; the list names each surface that falls back to one.
+static func audit_materials(root: Node) -> PackedStringArray:
+	var problems: PackedStringArray = PackedStringArray()
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var mat: ShaderMaterial = mi.get_surface_override_material(s) as ShaderMaterial
+			if mat == null or mat.shader == null:
+				continue
+			var needed: PackedStringArray = PackedStringArray()
+			var declared: Dictionary = {}
+			for u in mat.shader.get_shader_uniform_list():
+				declared[str(u["name"])] = true
+			if declared.has("atlas"):
+				needed.append("atlas")
+			if declared.has("albedo_tex") and float(mat.get_shader_parameter("use_albedo_tex")) > 0.5:
+				needed.append("albedo_tex")
+			if declared.has("sdf_face_tex") and float(mat.get_shader_parameter("face_vrm")) > 0.5:
+				needed.append("sdf_face_tex")
+			for uname in needed:
+				var where: String = "%s surface %d %s" % [mi.name, s, uname]
+				var tex: Texture2D = mat.get_shader_parameter(uname) as Texture2D
+				if tex == null:
+					problems.append(where + ": no texture")
+				elif tex.get_width() < 8 or tex.get_height() < 8:
+					problems.append(where + ": %dx%d stub" % [tex.get_width(), tex.get_height()])
+				elif _flat_texture(tex):
+					problems.append(where + ": one flat colour")
+	return problems
+
+static func _flat_texture(tex: Texture2D) -> bool:
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return false
+	if img.is_compressed():
+		if img.decompress() != OK:
+			return false
+	var first: Color = img.get_pixel(0, 0)
+	for i in range(1, 24):
+		var c: Color = img.get_pixel(int(img.get_width() * float(i) / 24.0) % img.get_width(), int(img.get_height() * fposmod(float(i) * 0.37, 1.0)) % img.get_height())
+		if absf(c.r - first.r) + absf(c.g - first.g) + absf(c.b - first.b) > 0.06:
+			return false
+	return true
 
 # ---- clips ------------------------------------------------------------------------------
 static func _clip_source(player: Node) -> String:

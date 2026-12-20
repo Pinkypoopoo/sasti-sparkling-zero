@@ -230,3 +230,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Cause of the stuck smear (iQOO QA 01:13.5 / 01:22.6 / 01:29.4): `A4Anim.Smear.tick()` was never called, so a ribbon never expired. Now `_process` ticks it, hides it when paused / when the fighter is not in a key attack clip, and `A4Anim.clear_all` runs on pause, `reset_duel`, `revive`. New slider `a4_smear_life` (0.09 s, hard max 0.15 s), `a4_smear` default 0.5, reach cap 0.9 m, stale-drawing guard. Old profiles with `a4_smear` 1.0 migrate once (`migrate_profile`).
 - Gate: `a4_test.gd` checks no ribbon 0.2 s after an attack ends, expiry, clear on pause / retry / revive, defaults, migration. Stills: `tools/a4_smear_still.gd` (before = 3e9deb9 worktree).
 - FPP charge orb (report only): see the chat report; not changed.
+
+### Block FX1 face-texture guard (2026-12-20, base 62f7595)
+- Report: an iQOO screenshot showed a red/yellow/green/black checker on the hero's face and ears. HEAD 62f7595 has no checker code or texture (`git grep` clean); the pattern equals the debug stripe shader the A5 work used on a desktop stills run (never committed, never exported). Desktop stills at HEAD show a normal face. Cause on the phone: NOT REPRODUCED, UNVERIFIED.
+- Built: `VrmFighter.audit_materials` (null sampler, stub under 8 px, one flat colour) + gate check in `vrm_runtime_test.gd` (gate [19]); a face/albedo atlas that fails to load now drops to palette colours instead of a null sampler.
+- Hair reads blown-out white: report only (pale hair albedo + rim + angel ring under a strong key; slider `vrm_hair_rim`).

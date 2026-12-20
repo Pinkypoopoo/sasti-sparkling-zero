@@ -143,6 +143,10 @@ func _run() -> void:
 			elif mat is ShaderMaterial:
 				face_surfaces += 1
 	check(cel_surfaces >= 4, "cel surfaces on the shared fighter shader (%d)" % cel_surfaces)
+	var audit: PackedStringArray = VrmFighter.audit_materials(vrm_root)
+	for problem in audit:
+		print("   texture audit: " + problem)
+	check(audit.is_empty(), "no fighter material falls back to a missing or flat texture (%d problems)" % audit.size())
 	check(face_surfaces == 1, "one unlit face surface")
 	check(meshes.size() >= 3, "slot meshes present (%d)" % meshes.size())
 	var tris_high: int = _tris(meshes)
