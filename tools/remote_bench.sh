@@ -113,7 +113,18 @@ while [ $((SECONDS - START)) -lt "$TIMEOUT" ]; do
 	if echo "$LINES" | grep -q REMOTE_BENCH_FAILED; then die "$(echo "$LINES" | grep REMOTE_BENCH_FAILED | tail -1)"; fi
 	RESULT_PATH="$(echo "$LINES" | sed -n 's/.*REMOTE_BENCH_DONE //p' | tail -1)"
 	[ -n "$RESULT_PATH" ] && break
-	[ -n "$(A shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ] || die "the game is no longer running (crash? see $BASE.log)"
+	# The process can take a few seconds to appear after `am start` (slow phones): only call it dead after ~15 s without a pid.
+	if [ -z "$(A shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ]; then
+		GONE=1
+		for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+			sleep 1
+			[ -n "$(A shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ] && { GONE=0; break; }
+		done
+		if [ "$GONE" = 1 ]; then
+			A logcat -d > "$BASE.log" 2>&1
+			die "the game is no longer running after 15 s without a process (crash? see $BASE.log)"
+		fi
+	fi
 	printf '\r  running %ds ... ' $((SECONDS - START))
 	sleep 10
 done

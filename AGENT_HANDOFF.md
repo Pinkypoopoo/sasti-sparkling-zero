@@ -231,6 +231,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Gate: `a4_test.gd` checks no ribbon 0.2 s after an attack ends, expiry, clear on pause / retry / revive, defaults, migration. Stills: `tools/a4_smear_still.gd` (before = 3e9deb9 worktree).
 - FPP charge orb (report only): see the chat report; not changed.
 
+### Block RB2 OTA check log + pidof wait (2026-12-21, base 19163b3)
+- `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
+- `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
+
 ### Block RB1 remote-bench args fix (2026-12-21, base 4bfcb40)
 - Bug: `remote_bench.sh` writes `user://remote_bench.args` with `echo` (trailing newline); `auto_bench.gd` split on spaces only, so the last word `mode=bench\n` never matched and every run silently became the ~18 min A/B (`mode=ab`). Seen on the Redmi (M2101K6P, USB) as `REMOTE_BENCH_START mode=ab` despite `mode=bench`.
 - Fix: `parse_remote` strips every word (drops empties), `_read_remote_request` strips the file text. Gate: `perf_test.gd` (gate [13]-style perf gate) checks `mode=bench\n`, CRLF, and the args file written with a newline (read + deleted). PERF_TEST_PASS.

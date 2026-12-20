@@ -15,6 +15,7 @@ var fetched: Dictionary = {}
 func _ready() -> void:
 	Ota.remember_apk_build()
 	if not Ota.enabled():
+		print("OTA_BOOT check: disabled (not a debug build on a phone, or SSZ_OTA=0)")
 		_start_game.call_deferred()
 		return
 	_build_ui()
@@ -80,6 +81,7 @@ func _run() -> void:
 	var verdict: String = "current"
 	if bool(fetched.get("ok", false)):
 		verdict = Ota.decide(fetched["manifest"] as Dictionary, Ota.apk_build(), state)
+	print(Ota.check_summary(fetched, verdict, Ota.apk_build(), state))
 	match verdict:
 		"update":
 			if Ota.auto_update(state):

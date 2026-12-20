@@ -440,6 +440,8 @@ ok "network permissions in the preset; host + client over loopback: link, wrong 
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
+grep -q "without a process" tools/remote_bench.sh && grep -q "for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15" tools/remote_bench.sh \
+    || fail "tools/remote_bench.sh lost the ~15 s wait for the game process after launch (the pidof race)"
 python3 -I tools/bench_summary.py tools/fixtures/remote_bench_ab_synthetic.json --serial test --thermal-before "none, battery 30 C" --thermal-after "light, battery 33 C" > "$TMP_DIR/bench_summary.md" 2>&1 \
     || fail "tools/bench_summary.py failed on its fixture: $(head -3 "$TMP_DIR/bench_summary.md")"
 grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q "| outlines | 1.60 (-0.41) |" "$TMP_DIR/bench_summary.md" \

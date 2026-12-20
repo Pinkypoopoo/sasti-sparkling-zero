@@ -99,6 +99,24 @@ static func decide(manifest: Dictionary, build: Dictionary, state: Dictionary) -
 		return "update"
 	return "current"
 
+# One log line for every boot check, so no path is silent: fetch error (network / releases / manifest), the verdict
+# (update / current / new_apk / skip) and the numbers it was decided from.
+static func check_summary(fetched: Dictionary, verdict: String, build: Dictionary, state: Dictionary) -> String:
+	var head: String = "OTA_BOOT check: apk=%s apk_seq=%d active_seq=%d" % [apk_id(build), int(build.get("seq", 0)), current_seq(build, state)]
+	if not bool(fetched.get("ok", false)):
+		return "%s fetch=FAILED error=%s verdict=%s" % [head, str(fetched.get("error", "?")), verdict]
+	var m: Dictionary = fetched["manifest"]
+	var release: String = str((fetched.get("release", {}) as Dictionary).get("tag_name", "?"))
+	var why: String = ""
+	match verdict:
+		"current":
+			why = " (manifest seq not newer than ours)"
+		"new_apk":
+			why = " (manifest base_apk %s differs from ours)" % str(m.get("base_apk", "?"))
+		"skip":
+			why = " (commit is on the bad list)"
+	return "%s fetch=ok release=%s manifest=%s manifest_seq=%d base_apk=%s verdict=%s%s" % [head, release, str(m.get("commit", "?")), int(m.get("seq", 0)), str(m.get("base_apk", "?")), verdict, why]
+
 static func current_seq(build: Dictionary, state: Dictionary) -> int:
 	var active: Dictionary = state["active"]
 	return int(active.get("seq", 0)) if not active.is_empty() else int(build.get("seq", 0))
