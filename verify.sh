@@ -441,6 +441,8 @@ ok "network permissions in the preset; host + client over loopback: link, wrong 
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
 bash -n tools/post_patch_check.sh || fail "tools/post_patch_check.sh has a syntax error"
+grep -q "ADB_LOST" tools/post_patch_check.sh && grep -q "PHONE_LOCKED" tools/post_patch_check.sh && grep -q 'phone_ready "before the bench"' tools/post_patch_check.sh \
+    || fail "post_patch_check.sh lost its awake / unlocked / adb-lost check before the bench"
 grep -q "post_patch_check.sh" tools/export_patch.sh || fail "export_patch.sh no longer runs the post-publish phone check"
 SSZ_NO_POST=1 bash tools/post_patch_check.sh abc1234 | grep -q "skipped" || fail "post_patch_check.sh ignores SSZ_NO_POST=1"
 python3 -I tools/bench_line.py tools/fixtures/remote_bench_ab_synthetic.json --patch abc1234 | grep -q "avg .* fps | 1% low .* | GPU .* ms" || fail "tools/bench_line.py lost its one-line format"

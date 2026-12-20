@@ -60,3 +60,6 @@ checks the label says `patch <commit>` (prints `LABEL_OK` / `LABEL_FAIL` and the
 Tier: vivo/iQOO = HIGH, everything else LOW (`SSZ_POST_TIER` overrides). `SSZ_NO_POST=1` skips it. `--record` or `SSZ_POST_RECORD=1` also records a 20 s clip
 with scrcpy to `bench/<device>/<stamp>_patch-<commit>.mp4` (git-ignored). No phone on adb = one "skipped" line. Several phones = one block each.
 Phone prerequisite: Developer options > "Restrict networking" / `restricted_networking_mode` must be off, or the patch can never download (log: `releases: 3/0`).
+Before the cold start and again before the bench it checks the phone: adb reachable (else `ADB_LOST`, that phone is skipped, no retry loop), screen awake (one wake key),
+keyguard gone (one dismiss + swipe; a PIN/pattern gives `PHONE_LOCKED`). Redmi rig settings (set once over USB): `adb shell svc power stayon usb` and
+`adb shell settings put system screen_off_timeout 2147483647`.

@@ -18,6 +18,25 @@ ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 mapfile -t DEVS < <("$ADB" devices | awk 'NR>1 && $2=="device" {print $1}')
 [ "${#DEVS[@]}" -gt 0 ] || { echo "POST_PATCH: no phone on adb, skipped"; exit 0; }
 
+# Before each phase: adb still there, screen awake, keyguard gone. One try to wake/dismiss, no retry loops; a lost adb or a
+# PIN/pattern lock is reported (ADB_LOST / PHONE_LOCKED) and that phone is skipped.
+phone_ready() {
+	local step="$1"
+	[ "$(A get-state 2>/dev/null | tr -d '\r')" = "device" ] || { echo "ADB_LOST: $MODEL ($S) is not reachable $step; skipping it (no retries)"; return 1; }
+	local awake locked
+	awake() { A shell dumpsys power 2>/dev/null | tr -d '\r' | grep -aq "mWakefulness=Awake"; }
+	locked() { A shell dumpsys window 2>/dev/null | tr -d '\r' | grep -aq "isKeyguardShowing=true"; }
+	if ! awake; then
+		A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1; sleep 1
+		awake || { echo "PHONE_ASLEEP: $MODEL ($S) did not wake $step; skipping it"; return 1; }
+	fi
+	if locked; then
+		A shell wm dismiss-keyguard >/dev/null 2>&1; A shell input swipe 540 1800 540 600 >/dev/null 2>&1; sleep 1
+		locked && { echo "PHONE_LOCKED: $MODEL ($S) shows a lock screen $step (PIN/pattern?); skipping it"; return 1; }
+	fi
+	return 0
+}
+
 FAILED=0
 for S in "${DEVS[@]}"; do
 	A() { "$ADB" -s "$S" "$@"; }
@@ -27,6 +46,7 @@ for S in "${DEVS[@]}"; do
 	[ -n "${SSZ_POST_TIER:-}" ] && TIER="$SSZ_POST_TIER"
 	DEVICE="$(printf '%s' "${MODEL:-unknown}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
 	echo "== $MODEL ($S) tier $TIER, patch $COMMIT =="
+	phone_ready "before the cold start" || { FAILED=1; continue; }
 
 	# 1. cold start, wait for the boot line (the patch downloads and mounts in the same boot)
 	A shell am force-stop "$PKG" >/dev/null 2>&1
@@ -50,6 +70,7 @@ for S in "${DEVS[@]}"; do
 	fi
 
 	# 2. remote bench (no install: the phone keeps the APK + the patch it just mounted)
+	phone_ready "before the bench" || { FAILED=1; continue; }
 	STAMP="$(date +%Y-%m-%d_%H%M)"
 	mkdir -p "bench/$DEVICE"
 	if [ "$RECORD" = 1 ]; then
