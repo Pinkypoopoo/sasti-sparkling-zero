@@ -231,6 +231,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Gate: `a4_test.gd` checks no ribbon 0.2 s after an attack ends, expiry, clear on pause / retry / revive, defaults, migration. Stills: `tools/a4_smear_still.gd` (before = 3e9deb9 worktree).
 - FPP charge orb (report only): see the chat report; not changed.
 
+### Block RB1 remote-bench args fix (2026-12-21, base 4bfcb40)
+- Bug: `remote_bench.sh` writes `user://remote_bench.args` with `echo` (trailing newline); `auto_bench.gd` split on spaces only, so the last word `mode=bench\n` never matched and every run silently became the ~18 min A/B (`mode=ab`). Seen on the Redmi (M2101K6P, USB) as `REMOTE_BENCH_START mode=ab` despite `mode=bench`.
+- Fix: `parse_remote` strips every word (drops empties), `_read_remote_request` strips the file text. Gate: `perf_test.gd` (gate [13]-style perf gate) checks `mode=bench\n`, CRLF, and the args file written with a newline (read + deleted). PERF_TEST_PASS.
+- Also seen: `remote_bench.sh` checks `pidof` once right after `am start`; on this Redmi the process is not up yet (cold start ~2 s to Godot, ~15 s to the bench), so it dies with "game is no longer running" (not changed, not a code request).
+- OTA on the fresh install: `OTA_BOOT mounted=false apk 3bfd4a3 (no patch)`; cause not found (report only, see chat). No OTA state/ota dir on the phone, so no patch was ever staged.
+- Redmi LOW bench (apk 3bfd4a3, no patch, manual launch): bench/M2101K6P/2026-12-21_0032.md (46 fps avg, 1% low 15-26, GPU 19 ms).
+
 ### Block FX1 face-texture guard (2026-12-20, base 62f7595)
 - Report: an iQOO screenshot showed a red/yellow/green/black checker on the hero's face and ears. HEAD 62f7595 has no checker code or texture (`git grep` clean); the pattern equals the debug stripe shader the A5 work used on a desktop stills run (never committed, never exported). Desktop stills at HEAD show a normal face. Cause on the phone: NOT REPRODUCED, UNVERIFIED.
 - Built: `VrmFighter.audit_materials` (null sampler, stub under 8 px, one flat colour) + gate check in `vrm_runtime_test.gd` (gate [19]); a face/albedo atlas that fails to load now drops to palette colours instead of a null sampler.

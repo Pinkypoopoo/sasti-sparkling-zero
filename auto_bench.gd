@@ -52,7 +52,13 @@ func setup(p_studio: Control, p_hud: Control) -> void:
 
 # "ssz_bench tier=LOW mode=ab seconds=5 seed=7000" -> {tier, mode, seconds, seed}; {} without "ssz_bench".
 # Values left out stay -1 / "" so the caller fills them from the sliders.
-static func parse_remote(args: PackedStringArray) -> Dictionary:
+static func parse_remote(raw_args: PackedStringArray) -> Dictionary:
+	# Words may carry a trailing newline / CR (a file written with echo): strip every word, drop empties.
+	var args := PackedStringArray()
+	for raw in raw_args:
+		var clean: String = raw.strip_edges()
+		if clean != "":
+			args.append(clean)
 	if not args.has("ssz_bench"):
 		return {}
 	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1}
@@ -75,7 +81,7 @@ static func parse_remote(args: PackedStringArray) -> Dictionary:
 func _read_remote_request() -> Dictionary:
 	var words: PackedStringArray = OS.get_cmdline_user_args()
 	if FileAccess.file_exists(REMOTE_ARGS_PATH):
-		words = FileAccess.get_file_as_string(REMOTE_ARGS_PATH).split(" ", false)
+		words = FileAccess.get_file_as_string(REMOTE_ARGS_PATH).strip_edges().split(" ", false)
 		DirAccess.remove_absolute(REMOTE_ARGS_PATH)
 	return parse_remote(words)
 

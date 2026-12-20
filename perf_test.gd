@@ -140,6 +140,16 @@ func _check_auto_bench() -> void:
 	check(int(bare["tier"]) == -1 and bare["mode"] == "ab" and float(bare["seconds"]) < 0.0, "a bare ssz_bench keeps the tier and takes A/B; the sliders fill the rest")
 	check(auto.parse_remote(PackedStringArray(["tier=LOW"])).is_empty(), "without ssz_bench nothing is requested")
 	check(int(auto.parse_remote(PackedStringArray(["ssz_bench", "tier=2"]))["tier"]) == 2, "a numeric tier works")
+	# Trailing newline bug (remote_bench.sh writes the args file with echo): the last word must still parse.
+	var nl: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench", "tier=LOW", "mode=bench\n"]))
+	check(nl["mode"] == "bench" and int(nl["tier"]) == 0, "a trailing newline on the last word still parses: %s" % str(nl))
+	var crlf: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench", "mode=bench\r\n"]))
+	check(crlf["mode"] == "bench", "a CRLF ending parses too")
+	var args_file := FileAccess.open(auto.REMOTE_ARGS_PATH, FileAccess.WRITE)
+	args_file.store_string("ssz_bench tier=LOW mode=bench\n")
+	args_file.close()
+	var from_file: Dictionary = auto._read_remote_request()
+	check(from_file.get("mode", "") == "bench" and int(from_file.get("tier", -1)) == 0 and not FileAccess.file_exists(auto.REMOTE_ARGS_PATH), "the args file written with echo (trailing newline) gives mode=bench and is deleted: %s" % str(from_file))
 	check(CombatData.TUNING_SPEC.has("perf_remote_seconds") and CombatData.TUNING_DEFAULTS.has("perf_remote_seed") and studio.tuning_section_of("perf_remote_start_s") == 3, "remote bench sliders sit under AUDIO & PERF")
 
 func _check_calibration_math() -> void:
