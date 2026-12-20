@@ -37,6 +37,12 @@ func _main() -> void:
 	check(Ota.decide(_manifest("bbb2222", 105, "aaa1111"), build, state) == "skip", "a rolled-back commit is not offered again")
 	state = Ota.default_state()
 	# Every boot path logs one OTA_BOOT check line (nothing silent): fetch errors, rejected releases, "current".
+	var unordered: Array = [
+		{"tag_name": "patch-old", "published_at": "2026-12-20T11:05:02Z", "assets": [{"name": "manifest.json", "browser_download_url": "old"}]},
+		{"tag_name": "patch-new", "published_at": "2026-12-20T19:46:03Z", "assets": [{"name": "manifest.json", "browser_download_url": "new"}]},
+		{"tag_name": "apk-x", "published_at": "2026-12-20T19:34:05Z", "assets": [{"name": "manifest.json", "browser_download_url": "apk"}]},
+		{"tag_name": "no-manifest", "published_at": "2026-12-21T00:00:00Z", "assets": [{"name": "x.apk"}]}]
+	check(Ota.pick_release(unordered).get("manifest_url", "") == "new", "releases out of date order: the newest published manifest wins, not the first listed")
 	var fail_line: String = Ota.check_summary({"ok": false, "error": "releases: 3/403"}, "current", build, state)
 	check(fail_line.begins_with("OTA_BOOT check:") and "fetch=FAILED" in fail_line and "releases: 3/403" in fail_line, "a failed fetch prints its error: %s" % fail_line)
 	var cur_line: String = Ota.check_summary({"ok": true, "manifest": _manifest("bbb2222", 100, "aaa1111"), "release": {"tag_name": "patch-bbb2222"}}, "current", build, state)

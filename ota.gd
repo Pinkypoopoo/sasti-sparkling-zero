@@ -207,14 +207,22 @@ static func megabytes(bytes: int) -> String:
 	return "%.1f MB" % (float(bytes) / 1048576.0)
 
 # Picks the newest release that carries a manifest asset out of the GitHub releases list.
+# The GitHub list is not in date order (an old patch can come first), so take the manifest release with the newest
+# published_at (ISO strings sort), the first one winning a tie.
 static func pick_release(releases: Array) -> Dictionary:
+	var best: Dictionary = {}
+	var best_time: String = ""
 	for r in releases:
 		if not (r is Dictionary):
 			continue
+		var when: String = str((r as Dictionary).get("published_at", (r as Dictionary).get("created_at", "")))
 		for a in ((r as Dictionary).get("assets", []) as Array):
 			if str((a as Dictionary).get("name", "")) == MANIFEST_ASSET:
-				return {"release": r, "manifest_url": str((a as Dictionary).get("browser_download_url", ""))}
-	return {}
+				if best.is_empty() or when > best_time:
+					best = {"release": r, "manifest_url": str((a as Dictionary).get("browser_download_url", ""))}
+					best_time = when
+				break
+	return best
 
 static func asset_url(release: Dictionary, file: String) -> String:
 	for a in (release.get("assets", []) as Array):
