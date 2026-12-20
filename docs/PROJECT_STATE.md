@@ -1,8 +1,8 @@
-As of 2026-12-21 · block RB2 (new APK + OTA log) · HEAD 8fb2316 · base 19163b3
+As of 2026-12-21 · block RB4 (post-patch phone check) · HEAD 40a2c0d · base 13c3d99
 # Project state (rewritten at the end of every block)
-**HEAD:** code 8fb2316 (RB2 OTA_BOOT check line + remote_bench pid wait; RB1 args fix; FX1 guard; launcher icon), pushed on `Pinkypoopoo-patch-1`. The new APK carries the icon, so patches work again from base apk-8fb2316.
-**Latest OTA patch:** none on the new base yet (the old patch-1e6e563 / patch-e262107 / patch-5e24506 are for base apk-3bfd4a3 and no longer offered to apk-8fb2316).
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-8fb2316 (icon + RB1 + RB2; sideload it; older: apk-3bfd4a3 first OTA APK, apk-9458d5a, apk-1b9a4b2). apk-63583b6 carries ssz-compat.apk.
+**HEAD:** code 40a2c0d (RB3 OTA release picking; RB2 OTA_BOOT check line; RB1 args fix; icon), tooling RB4 on top, pushed on `Pinkypoopoo-patch-1`. Patches work from base apk-40a2c0d.
+**Latest OTA patch:** see the newest `patch-*` pre-release (base apk-40a2c0d); every publish now cold-starts adb phones and benches them (`tools/post_patch_check.sh`).
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1 + RB2 + RB3; sideload it; older: apk-8fb2316, apk-3bfd4a3). apk-63583b6 carries ssz-compat.apk.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
@@ -30,6 +30,8 @@ As of 2026-12-21 · block RB2 (new APK + OTA log) · HEAD 8fb2316 · base 19163b
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
+- RB4: `export_patch.sh` runs `tools/post_patch_check.sh`: cold start + label check + remote bench + one summary line vs the previous run (LOW Redmi, HIGH iQOO, optional scrcpy clip).
+- RB3: OTA picks the manifest release with the newest `published_at` (GitHub lists out of date order).
 - RB2: every boot prints one `OTA_BOOT check:` line (fetch error or verdict + the seqs); `remote_bench.sh` waits ~15 s for the game pid; gate checks in ota_test.gd / verify.sh.
 - RB1: remote bench args file parsing strips whitespace (a trailing newline had turned `mode=bench` into the 18 min A/B); gate check in perf_test.gd. Redmi LOW bench: `bench/M2101K6P/2026-12-21_0032.md`.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-release publishing (keeps newest 3).
@@ -41,7 +43,7 @@ As of 2026-12-21 · block RB2 (new APK + OTA log) · HEAD 8fb2316 · base 19163b
 ## Next 5 (see `docs/BACKLOG.md`)
 1. X2 FPP & UI fixes  2. Gemini QA items  (P2 waits on the phone)  3. Gemini QA items  4. G-d road-tunnel arena  5. Phone numbers (user), then VRM default
 
-- Redmi (M2101K6P, LineageOS): global setting `restricted_networking_mode` = 1, so the game cannot resolve DNS or open sockets (`OTA_BOOT check: ... releases: 3/0`). OTA and any in-game network use fail until it is set to 0 (`adb shell settings put global restricted_networking_mode 0`). Not changed by Claude; waiting for the user.
+- Redmi (M2101K6P, LineageOS): `restricted_networking_mode` was 1 (OTA failed with `releases: 3/0`); set to 0 over adb on 2026-12-21 at the user's request. If it comes back, no in-game network works.
 ## Known bugs / flaws
 - VRM first-person hands are pale fists with long forearms (wide bell sleeves of the test model).
 - VRM outline saving is small (-1.6% drawn tris); lace/print detail blurs in the atlas.

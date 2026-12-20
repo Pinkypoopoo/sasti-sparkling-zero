@@ -440,6 +440,10 @@ ok "network permissions in the preset; host + client over loopback: link, wrong 
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
+bash -n tools/post_patch_check.sh || fail "tools/post_patch_check.sh has a syntax error"
+grep -q "post_patch_check.sh" tools/export_patch.sh || fail "export_patch.sh no longer runs the post-publish phone check"
+SSZ_NO_POST=1 bash tools/post_patch_check.sh abc1234 | grep -q "skipped" || fail "post_patch_check.sh ignores SSZ_NO_POST=1"
+python3 -I tools/bench_line.py tools/fixtures/remote_bench_ab_synthetic.json --patch abc1234 | grep -q "avg .* fps | 1% low .* | GPU .* ms" || fail "tools/bench_line.py lost its one-line format"
 grep -q "without a process" tools/remote_bench.sh && grep -q "for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15" tools/remote_bench.sh \
     || fail "tools/remote_bench.sh lost the ~15 s wait for the game process after launch (the pidof race)"
 python3 -I tools/bench_summary.py tools/fixtures/remote_bench_ab_synthetic.json --serial test --thermal-before "none, battery 30 C" --thermal-after "light, battery 33 C" > "$TMP_DIR/bench_summary.md" 2>&1 \

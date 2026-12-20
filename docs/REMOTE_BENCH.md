@@ -52,3 +52,11 @@ The launch line `seconds=` / `seed=` overrides them. No new UI, CanvasLayers or 
 - `run-as` and `adb pull` of app data need the debug APK (it is debuggable). A release build would need the Documents copy.
 - The tier is set for the run and given back afterwards. A first launch still does its own tuning first (the run waits).
 - Android's "thermal status" is the OS's view; a hot phone shows `moderate` or higher after the run and the numbers are then pessimistic.
+
+## After every patch (tools/post_patch_check.sh)
+`export_patch.sh` ends by running `bash tools/post_patch_check.sh <commit>`. With a phone on `adb devices` it cold-starts it, waits for `OTA_BOOT mounted=`,
+checks the label says `patch <commit>` (prints `LABEL_OK` / `LABEL_FAIL` and the `OTA_BOOT check:` line), runs `remote_bench.sh --no-install` and prints
+`BENCH_LINE: device | patch | tier | avg fps | 1% low | GPU ms | vs <previous json>: deltas` (`tools/bench_line.py`, previous = the newest earlier run of the same device and tier).
+Tier: vivo/iQOO = HIGH, everything else LOW (`SSZ_POST_TIER` overrides). `SSZ_NO_POST=1` skips it. `--record` or `SSZ_POST_RECORD=1` also records a 20 s clip
+with scrcpy to `bench/<device>/<stamp>_patch-<commit>.mp4` (git-ignored). No phone on adb = one "skipped" line. Several phones = one block each.
+Phone prerequisite: Developer options > "Restrict networking" / `restricted_networking_mode` must be off, or the patch can never download (log: `releases: 3/0`).

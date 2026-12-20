@@ -46,3 +46,5 @@ gh release create "$TAG" build/ota/manifest.json "build/ota/ssz-patch-$HASH.pck"
 mapfile -t OLD < <(gh release list --limit 50 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("patch-"))] | sort_by(.createdAt) | reverse | .[3:][].tagName')
 for t in "${OLD[@]}"; do gh release delete "$t" --yes --cleanup-tag >/dev/null 2>&1 && echo "deleted old $t"; done
 echo "PATCH_PUBLISHED: $(gh release view "$TAG" --json url -q .url)"
+# Phone on adb? Cold-start it, confirm the label shows this patch, bench it (tools/post_patch_check.sh; SSZ_NO_POST=1 skips).
+bash tools/post_patch_check.sh "$HASH" || echo "POST_PATCH_FAILED (the patch itself is published)"

@@ -36,3 +36,4 @@ models/vrm/*.vrm.import
 
 # Remote bench raw logcat dumps (the .md and .json results are committed)
 bench/**/*.log
+bench/**/*.mp4

@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block RB4 post-patch phone check (2026-12-21, base 40a2c0d)
+- New `tools/post_patch_check.sh` (called at the end of `export_patch.sh`), `tools/bench_line.py`, `--record` via scrcpy. Existing before: remote_bench.sh + bench_summary.py only. Gate: verify.sh (syntax, hook present, SSZ_NO_POST, bench_line format on the fixture). Docs: docs/REMOTE_BENCH.md.
+
 ### Block RB3 OTA release picking (2026-12-21, base 13c3d99)
 - Found on the Redmi after `restricted_networking_mode` was set to 0 (it was 1: DNS `releases: 3/0`, the reason no patch ever mounted): the GitHub releases list is NOT in date order (patch-1e6e563 listed before patch-13c3d99), and `Ota.pick_release` took the first release with a manifest, so the phone saw the old base and answered `new_apk`.
 - Fix: `pick_release` takes the manifest release with the newest `published_at`. Gate: `ota_test.gd` (unordered list). This runs from the APK's own boot code before any mount, so it needs a new APK (apk after 8fb2316).
