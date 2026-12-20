@@ -440,6 +440,7 @@ ok "network permissions in the preset; host + client over loopback: link, wrong 
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
+grep -q -- "--latest" tools/publish_apk.sh && grep -q "APK_DIRECT" tools/publish_apk.sh || fail "tools/publish_apk.sh no longer marks the newest APK as Latest / prints the direct link"
 bash -n tools/post_patch_check.sh || fail "tools/post_patch_check.sh has a syntax error"
 grep -q "ADB_LOST" tools/post_patch_check.sh && grep -q "PHONE_LOCKED" tools/post_patch_check.sh && grep -q 'phone_ready "before the bench"' tools/post_patch_check.sh \
     || fail "post_patch_check.sh lost its awake / unlocked / adb-lost check before the bench"

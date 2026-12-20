@@ -28,6 +28,13 @@ else
 		|| { echo "PUBLISH_FAILED: create release"; exit 1; }
 fi
 
+# The newest APK is the repo's "Latest" release (a full release, so /releases/latest/download/ssz-debug.apk always serves it).
+# Older apk-* go back to pre-release first so the pruning below still sees them. Patches stay pre-releases (never Latest).
+while read -r old_latest; do
+	[ -n "$old_latest" ] && [ "$old_latest" != "$TAG" ] && gh release edit "$old_latest" --prerelease >/dev/null 2>&1
+done < <(gh release list --limit 100 --json tagName,isPrerelease --jq '.[] | select((.tagName | startswith("apk-")) and (.isPrerelease | not)) | .tagName')
+gh release edit "$TAG" --prerelease=false --latest >/dev/null || { echo "PUBLISH_FAILED: mark $TAG as Latest"; exit 1; }
+
 # Keep the newest $KEEP apk-* pre-releases, delete the rest (and their apk-* tags), except the newest
 # release that carries an ssz-compat.apk asset (the Compatibility experiment build): it stays until a newer one replaces it.
 mapfile -t ALL < <(gh release list --limit 100 --json tagName,isPrerelease,createdAt \
@@ -44,4 +51,5 @@ for i in "${!ALL[@]}"; do
 done
 
 URL="$(gh release view "$TAG" --json url -q .url)"
-echo "PUBLISHED: $URL"
+echo "PUBLISHED: $URL (Latest)"
+echo "APK_DIRECT: https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases/download/$TAG/ssz-debug.apk"
