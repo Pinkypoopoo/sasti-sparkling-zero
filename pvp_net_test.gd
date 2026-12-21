@@ -121,15 +121,26 @@ func _main() -> void:
 
 	# --- 3. Hits and damage parity -----------------------------------------------------
 	# The client swings; the host takes the hit. Both sides must show the same HP ratio.
+	# The host paces itself on the hits it receives, not on its own clock: two free-running 0.9 s timers drifted
+	# 20-40 ms apart under load, and the client's NEXT swing then landed before the host's check ("host HP is 5 (is 0)").
+	# It waits for the hit, then 0.5 s more (the client swings every 1.2 s), so a hit that counts twice still fails here.
 	var expected: float = START_HP
+	var hits_before: int = mod.pvp_hits_taken
 	for hit in range(3):
 		if role == "client":
 			player.swing_anim_timer = 0.3
 		expected -= HIT
-		await _wait(0.9)
+		if role == "host":
+			var give_up: int = Time.get_ticks_msec() + 4000
+			while mod.pvp_hits_taken < hits_before + hit + 1 and Time.get_ticks_msec() < give_up:
+				await _wait(0.01)
+			await _wait(0.5)
+		else:
+			await _wait(1.2)
 		var ratio: float = expected / 1000.0
 		if role == "host":
-			check(is_equal_approx(player.hp, expected), "hit %d: host HP is %.0f (is %.0f; pulses in %d, hits taken %d, proxy AI state %s)" % [hit + 1, expected, player.hp, mod.attack_pulses_in, mod.pvp_hits_taken, _proxy_ai_state()])
+			check(mod.pvp_hits_taken == hits_before + hit + 1, "hit %d: one swing is one hit (hits taken %d)" % [hit + 1, mod.pvp_hits_taken - hits_before])
+			check(is_equal_approx(player.hp, expected),"hit %d: host HP is %.0f (is %.0f; pulses in %d, hits taken %d, proxy AI state %s)" % [hit + 1, expected, player.hp, mod.attack_pulses_in, mod.pvp_hits_taken, _proxy_ai_state()])
 		else:
 			var seen: float = float(mod.match_state.remote_hp_ratio)
 			check(absf(seen - ratio) < 0.002, "hit %d: client sees the host at %.3f (expected %.3f)" % [hit + 1, seen, ratio])

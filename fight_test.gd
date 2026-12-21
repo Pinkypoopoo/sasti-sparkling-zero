@@ -65,6 +65,7 @@ func _main() -> void:
 	await _check_c1_stage2()
 	await _check_c1_stage3()
 	_check_c1_stage4()
+	_check_auto_pvp()
 	_finish()
 
 func _check_shaders() -> void:
@@ -539,6 +540,14 @@ func _check_c1_stage4() -> void:
 	check(is_zero_approx((mat.get_shader_parameter("occ_focus") as Vector4).w), "C1-4: the fade is off in first person")
 	player.fpp_blend = 0.0
 	director._advance_occlude()
+
+# Cross-device PvP hook: inert without its launch words, parses them with, and is wired into the studio.
+func _check_auto_pvp() -> void:
+	var AP = preload("res://auto_pvp.gd")
+	check(AP.parse_words(PackedStringArray(["--fixed-fps"])).is_empty() and AP.parse_words(PackedStringArray([])).is_empty(), "PvP hook: no launch words, no run")
+	var w: Dictionary = AP.parse_words(PackedStringArray(["ssz_pvp role=join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=bag\n"]))
+	check(str(w.get("role", "")) == "join" and str(w.get("ip", "")) == "192.168.0.225" and str(w.get("ai", "")) == "bag" and str(w.get("seconds", "")) == "60", "PvP hook: the launch words parse (trailing newline too)")
+	check(studio.auto_pvp != null and not studio.auto_pvp.is_processing(), "PvP hook: present in the studio and idle in a normal run")
 
 func _collect_meshes_c1(n: Node, out: Array[MeshInstance3D]) -> void:
 	if n == null:

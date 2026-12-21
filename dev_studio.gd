@@ -17,6 +17,7 @@ const PerfHudScript = preload("res://perf_hud.gd")
 const PerfGovernor = preload("res://perf_governor.gd")
 const FightDirector = preload("res://fight_director.gd")
 const AutoBench = preload("res://auto_bench.gd")
+const AutoPvp = preload("res://auto_pvp.gd")
 const GradeEditor = preload("res://grade_editor.gd")
 const DisplayRefresh = preload("res://display_refresh.gd")
 const Calibration = preload("res://calibration.gd")
@@ -138,6 +139,9 @@ func _ready() -> void:
 	auto_bench = AutoBench.new()
 	auto_bench.setup(self, perf_hud)
 	add_child(auto_bench)
+	auto_pvp = AutoPvp.new() # LAN PvP test hook: inert unless the launch carries "ssz_pvp ..." (auto_pvp.gd)
+	auto_pvp.setup(self)
+	add_child(auto_pvp)
 	player.fight_director = director
 	apply_frame_cap()
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
@@ -182,6 +186,7 @@ var _radius_settle_s: float = 0.0
 var shader_warmup: Control = null
 var perf_hud: Control = null
 var auto_bench: Node = null
+var auto_pvp: Node = null
 var governor: Node = null
 var director: Control = null
 # The frame cap first-launch tuning chose for this phone (0 = none).
