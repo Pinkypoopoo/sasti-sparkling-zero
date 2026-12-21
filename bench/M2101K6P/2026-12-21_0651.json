@@ -1,0 +1,176 @@
+{
+	"build": {
+		"apk": "40a2c0d",
+		"hash": "94eb979",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 207.0,
+		"subject": "RB5: publish_apk.sh marks the newest APK as Latest (older apk-* back to pre-release), prints the direct download link, gate check"
+	},
+	"request": {
+		"mode": "bench",
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-21T06:51:55",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 46.4798218614964,
+				"bake": "file",
+				"cpu_ms": 5.77908583690987,
+				"draws_3d": 17,
+				"draws_canvas": 19,
+				"draws_shadow": 0,
+				"est_opaque": 15,
+				"est_outline": 0,
+				"est_transparent": 9,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 233,
+				"gpu_ms": 18.8475322150365,
+				"late_pct": 6.00858369098712,
+				"load_ms": 264.939,
+				"load_parts": {
+					"landmarks+lut": 14.0,
+					"props": 14.2,
+					"sky+look": 3.5,
+					"walls+rival": 39.0
+				},
+				"low1_fps": 15.7334959862012,
+				"min_fps": 11.3503517022583,
+				"objects_3d": 17,
+				"objects_canvas": 181,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 8.57512218295738,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/VisualRoot/BoxMesh 2",
+					"Player/DashVFX/QuadMesh 2",
+					"Player/DashVFX/PrismMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1"
+				],
+				"worst_ms": 88.1029968261719
+			},
+			{
+				"avg_fps": 47.9809096040245,
+				"bake": "file",
+				"cpu_ms": 5.57867634854772,
+				"draws_3d": 27,
+				"draws_canvas": 20,
+				"draws_shadow": 0,
+				"est_opaque": 18,
+				"est_outline": 2,
+				"est_transparent": 15,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 241,
+				"gpu_ms": 18.7894564189357,
+				"late_pct": 10.7883817427386,
+				"load_ms": 431.063,
+				"load_parts": {
+					"landmarks+lut": 12.9,
+					"props": 47.5,
+					"sky+look": 3.9,
+					"walls+rival": 40.7
+				},
+				"low1_fps": 25.1724308568924,
+				"min_fps": 24.0818775016007,
+				"objects_3d": 27,
+				"objects_canvas": 197,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 7.00906019688952,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/DashVFX/QuadMesh 6",
+					"Player/DashVFX/TorusMesh 4",
+					"LightShafts/QuadMesh 4",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/PrismMesh 1",
+					"Player/DashVFX/ShortcutGate 1"
+				],
+				"worst_ms": 41.5250015258789
+			},
+			{
+				"avg_fps": 45.5712504767726,
+				"bake": "file",
+				"cpu_ms": 6.15453711790393,
+				"draws_3d": 26,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 19,
+				"est_outline": 1,
+				"est_transparent": 17,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 229,
+				"gpu_ms": 19.887423556965,
+				"late_pct": 10.4803493449782,
+				"load_ms": 262.751,
+				"load_parts": {
+					"landmarks+lut": 13.3,
+					"props": 8.1,
+					"sky+look": 2.1,
+					"walls+rival": 38.8
+				},
+				"low1_fps": 25.1616636698822,
+				"min_fps": 24.2189386734536,
+				"objects_3d": 26,
+				"objects_canvas": 174,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 6.94431260421898,
+				"top_sources": [
+					"Player/DashVFX/QuadMesh 9",
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/Node3D 2",
+					"Player/Node/BoxMesh 2",
+					"Player/VisualRoot/FlameAura 1",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow0 1"
+				],
+				"worst_ms": 41.2900009155273
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 6 vfx / 0 compiles",
+				"ms": 88.103,
+				"region": "INK_CATHEDRAL",
+				"t": 1.977197
+			},
+			{
+				"doing": "tap attack / VOID FINISHER!! / 11 vfx / 1 compiles",
+				"ms": 56.461,
+				"region": "INK_CATHEDRAL",
+				"t": 0.505752
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 1 vfx / 0 compiles",
+				"ms": 46.112,
+				"region": "INK_CATHEDRAL",
+				"t": 1.247107
+			}
+		],
+		"tier": "LOW"
+	}
+}

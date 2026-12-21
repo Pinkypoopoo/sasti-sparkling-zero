@@ -8,7 +8,7 @@ const Grade := preload("res://grade.gd")
 const SHADER_FILES: Array[String] = [
 	"arena_cel.gd", "character_body_3d.gd", "dash_vfx.gd", "flame_p5_pvp.gd", "fpp_ring.gd",
 	"fx_rig.gd", "punch_fx.gd", "a4_anim.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader", "speed_tunnel.gdshader",
-	"wall_crack.gdshader", "blood.gdshader", "vrm_fighter.gd", "light_shafts.gd",
+	"wall_crack.gdshader", "blood.gdshader", "vrm_fighter.gd", "light_shafts.gd", "a5_fx.gd",
 ]
 
 class ErrorTrap extends Logger:

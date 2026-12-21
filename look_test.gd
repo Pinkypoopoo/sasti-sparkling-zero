@@ -6,6 +6,7 @@ extends SceneTree
 #   godot --headless --fixed-fps 60 --path . -s res://look_test.gd
 
 const LookLibrary := preload("res://look_library.gd")
+const ArenaCel := preload("res://arena_cel.gd")
 const LookFx := preload("res://look_fx.gd")
 const COVER_LIMIT: float = 0.35
 
@@ -44,6 +45,7 @@ func _main() -> void:
 	await _check_regions()
 	await _check_editor()
 	await _check_materials()
+	await _check_a5_world()
 	await _check_fight()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -143,6 +145,33 @@ func _check_materials() -> void:
 			if mat != null:
 				materials[mat] = true
 	check(materials.size() <= 4, "the fighter shares materials (%d for %d meshes)" % [materials.size(), meshes])
+
+# A5 gate (environment layers): pooled mote + debris MultiMeshes, the painted sky and the arena palette uniforms.
+func _check_a5_world() -> void:
+	var A5Fx = preload("res://a5_fx.gd")
+	var fx: Node = studio.look_director.a5_fx
+	check(fx != null and is_instance_valid(fx), "the A5 environment layer exists under the arena")
+	if fx == null:
+		return
+	var layers: int = 0
+	for n in fx.find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := n as MultiMeshInstance3D
+		layers += 1
+		check(mmi.multimesh.instance_count <= 200 and mmi.material_override is ShaderMaterial, "%s is one pooled MultiMesh with its own material (%d instances)" % [mmi.name, mmi.multimesh.instance_count])
+	check(layers == 2, "two pooled layers: motes and foreground debris")
+	await _frames(20)
+	var ds: Object = player.data_store
+	var motes: MultiMeshInstance3D = fx.get_node("A5Motes")
+	var want: int = A5Fx.mote_count(ds.tuning_get("a5_motes", 0.8), ds.tuning_get("a5_mote_count", 110.0), int(ds.quality_tier_index()))
+	check(motes.multimesh.visible_instance_count == want and want > 0, "the mote count follows the sliders and the quality tier (%d)" % want)
+	check(A5Fx.mote_count(1.0, 160.0, 0) < A5Fx.mote_count(1.0, 160.0, 2) and A5Fx.mote_count(0.0, 160.0, 2) == 0, "LOW draws fewer motes than HIGH, density 0 draws none")
+	check(A5Fx.debris_count(1.0, 0) < A5Fx.debris_count(1.0, 3) and A5Fx.debris_count(0.0, 3) == 0, "LOW draws fewer debris chunks, density 0 draws none")
+	var sky: ShaderMaterial = studio.look_director.sky_material
+	check(sky != null and float(sky.get_shader_parameter("a5_paint")) > 0.0, "the painted sky (ridge, moon, stars) is on")
+	var world: Vector4 = ArenaCel.material(0).get_shader_parameter("a5_world")
+	check(world.x > 0.0 and world.z > 0.0, "the arena palette uniforms (desaturate %.2f, flat shadow %.2f) reach the arena material" % [world.x, world.z])
+	for key in ["a5_motes", "a5_mote_count", "a5_mote_glow", "a5_wind", "a5_debris", "a5_sky_paint", "a5_world_desat", "a5_flat_shadow"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key) and studio.tuning_section_of(key) == 2, "slider %s is registered, section VISUALS" % key)
 
 func _check_fight() -> void:
 	var cam: Camera3D = player.camera

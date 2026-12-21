@@ -25,6 +25,7 @@ global uniform float perf_cheap;          // 1: flat half-tone, no lit edge lip
 // Smashed pieces collapse to nothing, so the merged mesh never has to be rebuilt.
 uniform float piece_gone[64];
 uniform float paint_off = 0.0;     // benchmark A/B only
+uniform vec4 a5_world = vec4(0.0);  // x desaturate, z flat black shadow (A5 seinen palette; 0 = unchanged)
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;
 uniform float water_wave = 0.12;
@@ -102,6 +103,12 @@ void fragment() {
 	// Painted cast shadow: hard edged, tinted, hatched.
 	if (v_kind < 0.6) {
 		color = mix(shade, lit, hatch * 0.18);
+	}
+	if (a5_world.z > 0.0) {
+		color = mix(color, color * (1.0 - a5_world.z), 1.0 - step(0.08 + grade_shadow_crush, ndl));
+	}
+	if (a5_world.x > 0.0) {
+		color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))), a5_world.x);
 	}
 	// Ink on big box edges, and a lighter lip on the edges that face the key.
 	if (v_edge.z > 1.5 && v_edge.w > 1.5) {

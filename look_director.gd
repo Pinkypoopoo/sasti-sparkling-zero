@@ -8,6 +8,8 @@ const LookLibrary := preload("res://look_library.gd")
 const SKY_SHADER := preload("res://look_sky.gdshader")
 const LookFx := preload("res://look_fx.gd")
 const LightShafts := preload("res://light_shafts.gd")
+const A5Fx := preload("res://a5_fx.gd")
+const ArenaCelScript := preload("res://arena_cel.gd")
 const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_horizon",
 	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
 const PHASE_BLEND_S: float = 1.4
@@ -24,6 +26,7 @@ var phase_blend: float = 0.0
 var sky_material: ShaderMaterial = null
 var fx_guard: Node = null
 var shafts: Node3D = null
+var a5_fx: Node3D = null
 var _applied: Dictionary = {}
 var _fighter_timer: float = 0.0
 var ab_off: String = "" # benchmark A/B only: "clouds", "hatch" or "near_cut"
@@ -69,6 +72,7 @@ func apply() -> void:
 			_sky("cloud_amount", 0.0 if ab_off == "clouds" else LookLibrary.num(data, "cloud_amount", 0.5))
 			_sky("sun_color", atmo["sun_color"])
 			_sky("sun_dir", LookLibrary.sun_vector(data))
+			_sky("a5_paint", player.data_store.tuning_get("a5_sky_paint", 1.0) if player != null and player.data_store != null else 0.0)
 		env.ambient_light_color = atmo["ambient_color"]
 		env.ambient_light_energy = atmo["ambient_energy"]
 		env.fog_light_color = atmo["fog_color"]
@@ -84,6 +88,7 @@ func apply() -> void:
 		sun.light_energy = atmo["sun_energy"]
 	studio.region_hud_accent = atmo["hud_accent"]
 	_place_shafts(data, atmo)
+	_apply_a5(data)
 	var angle: float = deg_to_rad(LookLibrary.num(data, "hatch_angle", 45.0))
 	var hatch: float = 0.0 if ab_off == "hatch" else LookLibrary.num(data, "hatch_density", 1.0)
 	RenderingServer.global_shader_parameter_set(&"anime_hatch", Vector4(hatch, cos(angle), sin(angle), 0.0))
@@ -112,6 +117,20 @@ func _place_shafts(data: Dictionary, atmo: Dictionary) -> void:
 		player.get_parent().add_child(shafts)
 	var strength: float = player.data_store.tuning_get("ref_shaft_strength", 0.55)
 	shafts.place(LookLibrary.sun_vector(data), player.arena_radius(), atmo["sun_color"], strength)
+
+# A5 environment: the pooled mote / debris layers follow the look colours; the arena palette is two per-material uniforms.
+func _apply_a5(data: Dictionary) -> void:
+	if player == null or player.data_store == null or player.get_parent() == null:
+		return
+	if a5_fx == null or not is_instance_valid(a5_fx):
+		a5_fx = A5Fx.new()
+		a5_fx.setup(studio, player)
+		player.get_parent().add_child(a5_fx)
+	a5_fx.apply_look(data)
+	var ds: Object = player.data_store
+	var world := Vector4(ds.tuning_get("a5_world_desat", 0.35), 0.0, ds.tuning_get("a5_flat_shadow", 0.6), 0.0)
+	for r in range(3):
+		ArenaCelScript.material(r).set_shader_parameter("a5_world", world)
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:

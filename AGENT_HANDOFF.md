@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block A5 stage 2 environment (2026-12-21, base apk-40a2c0d)
+- `a5_fx.gd` (new, listed in fight_test SHADER_FILES): two pooled MultiMeshes (motes = dust/ash/embers billboard dots with wind sway, 160 max; foreground debris = 28 flat dark chunks with an accent-lit top), positioned in the vertex shader from TIME around a `center` uniform (one uniform set per frame, no per-instance CPU). Counts follow sliders and the quality tier (LOW 0.45 / 0.4 of HIGH). Colours from the look (`rim_color`, `outline_color`).
+- `look_sky.gdshader`: `a5_paint` (far ridge silhouette = farthest depth layer, moon ring, ink stars; no TIME). `arena_cel.gd`: `a5_world` per-material uniform (x desaturate, z flat black shadow). Wired in `look_director._apply_a5`. All per-material uniforms: patch-safe, no globals.
+- Sliders (VISUALS, prefix `a5_` added to section 2): a5_motes, a5_mote_count, a5_mote_glow, a5_wind, a5_debris, a5_sky_paint, a5_world_desat, a5_flat_shadow. Gate: `look_test.gd` `_check_a5_world` (two pooled layers, counts vs tier, sky + arena uniforms, sliders registered).
+- Existing before: light shafts, height fog (look data), far silhouettes (world_story), cel arena ramp. Not built: per-arena accent colour beyond the mote/debris tint; wind on cloth/foliage (cloak spring only).
+
 ### Block RB5 APK = Latest release (2026-12-21, base 40a2c0d)
 - User sideloaded the wrong APK on both phones (patches show "New APK needed" unless the APK is the patch's base). `publish_apk.sh` now marks the newest `apk-*` as Latest (`gh release edit --prerelease=false --latest`), demotes older apk-* to pre-release (so pruning keeps working) and prints `APK_DIRECT:`; patches stay pre-releases. apk-40a2c0d set to Latest by hand; Redmi reinstalled over adb, label `apk 40a2c0d + patch 7e3291e`. Gate: verify.sh greps for `--latest` + `APK_DIRECT`.
 
