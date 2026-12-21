@@ -313,8 +313,10 @@ const TUNING_SPEC: Dictionary = {
 	"fx_blob_shadow_size":   [0.3,   1.6,  0.05,  "Blob Shadow Size"],
 	"cam_frame_distance":    [0.4,   1.4,  0.02,  "Combat Framing: Distance"],
 	"cam_frame_height":      [0.2,   1.2,  0.02,  "Combat Framing: Pivot Height"],
-	"cam_frame_fov":         [45.0,  85.0, 1.0,   "Combat Framing: FOV"],
-	"cam_pullout":           [1.0,   2.5,  0.05,  "Pull-out (dash / launch / spell)"],
+	"cam_frame_fov":         [55.0,  65.0, 1.0,   "Combat Framing: FOV (third person, 55-65)"],
+	"cam_pull_fov":          [55.0,  65.0, 1.0,   "Pull-out FOV (airborne / dash / spell, 55-65)"],
+	"jump_apex_x":           [0.5,   8.0,  0.1,   "Jump apex cap (fighter heights above the floor; 1.5 = about 2.7 m)"],
+	"cam_pullout":           [1.0,   2.5,  0.05,  "Pull-out distance (dash / launch / spell; 1.15 keeps the fighter 30%+ of the screen)"],
 	"cam_lock_spread":       [0.0,   0.6,  0.02,  "Lock-on Spread"],
 }
 
@@ -460,7 +462,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"ink_sketch": false, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pullout": 1.55, "cam_lock_spread": 0.12,
+	"cam_frame_distance": 0.78, "cam_frame_height": 0.46, "cam_frame_fov": 62.0, "cam_pull_fov": 65.0, "jump_apex_x": 1.5, "cam_pullout": 1.15, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,

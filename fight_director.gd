@@ -174,6 +174,8 @@ func start_shot(wanted: String, rank: int = 0, forced: bool = false) -> bool:
 	return true
 
 func cancel_shot() -> void:
+	if shot_name != "" and player != null and player.has_method("camera_beat_end"):
+		player.camera_beat_end()
 	shot_name = ""
 	shot_weight = 0.0
 	shot_roll = 0.0

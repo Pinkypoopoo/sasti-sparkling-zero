@@ -2513,9 +2513,26 @@ func _trigger_jump() -> void:
 	if jump_count < max_jumps:
 		jump_count += 1
 		state = MoveState.AIR
-		velocity.y = jump_velocity * (1.12 if jump_count == 2 else 1.0)
+		velocity.y = jump_apex_speed(jump_velocity * (1.12 if jump_count == 2 else 1.0))
 		if dash_vfx:
 			dash_vfx.spawn_step_sigil(global_position, Color(0.95, 0.95, 1.0), 1.1)
+
+# C1: a jump never rises more than `jump_apex_x` fighter heights above the last floor (default 1.5, about 2.7 m). Before this
+# the raw 13.5 m/s launch under 9.8 gravity rose 9.4 m (11.7 m with the air step), far out of frame. `jump_velocity` stays the
+# ceiling. The air step is guaranteed at least 40% of the apex so it never turns into a no-op near the top of the first jump.
+const FIGHTER_HEIGHT_M: float = 1.8
+var _floor_y: float = 0.9
+
+func jump_apex_height() -> float:
+	var mult: float = data_store.tuning_get("jump_apex_x", 1.5) if data_store else 1.5
+	return mult * FIGHTER_HEIGHT_M * char_height if mult > 0.0 else 0.0
+
+func jump_apex_speed(base_speed: float) -> float:
+	var apex: float = jump_apex_height()
+	if apex <= 0.0:
+		return base_speed
+	var room: float = maxf(apex * 0.4, _floor_y + apex - global_position.y)
+	return minf(base_speed, sqrt(2.0 * absf(get_gravity().y) * room))
 
 # V9 Wave 1: one jump entry point for every button. A ground jump always resets
 # the air budget, so a landing can never bank a free second hop. The A/B switch
@@ -3521,6 +3538,7 @@ func _restore_view() -> void:
 	fpp_blend = _view_saved[1]
 	_view_saved = []
 
+const CAM_LOCK_SPREAD_MAX: float = 1.0
 const CAM_LAUNCH_HEIGHT: float = 4.0
 const CAM_LAUNCH_SPEED: float = 9.0
 const CAM_LOCK_NEAR: float = 7.0
@@ -3551,6 +3569,8 @@ func _sync_sketch(delta: float) -> void:
 	vrm_outline_mat.set_shader_parameter("sketch_ink", ink)
 
 func _process(delta: float) -> void:
+	if is_on_floor():
+		_floor_y = global_position.y
 	_sync_sketch(delta)
 	if p5_camera_override:
 		_reset_fpp_view()
@@ -3574,8 +3594,9 @@ func _process(delta: float) -> void:
 	var frame_dist: float = camera_distance * _cam_tune("cam_frame_distance", 0.78) * (1.0 + (_cam_tune("cam_pullout", 1.55) - 1.0) * cam_pull)
 	if is_locked_on and is_instance_valid(lock_target):
 		var apart: float = global_position.distance_to(lock_target.global_position)
-		frame_dist += clampf((apart - CAM_LOCK_NEAR) * _cam_tune("cam_lock_spread", 0.12), 0.0, 2.5)
-	var frame_height: float = camera_offset_y * lerpf(_cam_tune("cam_frame_height", 0.46), 1.0, cam_pull)
+		frame_dist += clampf((apart - CAM_LOCK_NEAR) * _cam_tune("cam_lock_spread", 0.12), 0.0, CAM_LOCK_SPREAD_MAX) # C1: was 2.5 m, which left a locked, far rival at 22% of the screen
+	# C1: the pull-out lifts the pivot by 30% only (it used to go to the full 2.65 m: a camera hanging overhead).
+	var frame_height: float = camera_offset_y * lerpf(_cam_tune("cam_frame_height", 0.46), _cam_tune("cam_frame_height", 0.46) * 1.3, cam_pull)
 
 	# A camera shot adds to the framing; in first person it may only roll and
 	# change the lens, so the view never leaves the eyes.
@@ -3646,19 +3667,37 @@ func _process(delta: float) -> void:
 	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
 	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
 	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x + shot_pitch, minf(1.0, cam_lerp * delta))
-	var combat_fov: float = lerpf(_cam_tune("cam_frame_fov", 62.0), base_fov, maxf(cam_pull, fpp_w))
+	# C1: third person stays in 55-65 degrees even pulled out; only first person opens to base_fov.
+	var tpp_fov: float = lerpf(clampf(_cam_tune("cam_frame_fov", 62.0), 55.0, 65.0), clampf(_cam_tune("cam_pull_fov", 65.0), 55.0, 65.0), cam_pull)
+	var combat_fov: float = lerpf(tpp_fov, base_fov, fpp_w)
 	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
 	if shot_fov > 0.0:
 		target_fov = lerpf(target_fov, shot_fov, shot_w)
 	if _fov_base <= 0.0:
 		_fov_base = camera.fov
 	_fov_base = lerpf(_fov_base, target_fov, 12.0 * delta)
+	# C1: when a cut-in / shot / first-person view ends, the lens is forced onto its resting value after the ease-out.
+	var in_fpp: bool = fpp_w > 0.01
+	if _was_fpp and not in_fpp:
+		camera_beat_end()
+	_was_fpp = in_fpp
+	if _fov_force_t > 0.0:
+		_fov_force_t -= delta
+		if _fov_force_t <= 0.0 and shot_w <= 0.0 and state != MoveState.DASH and not in_fpp:
+			_fov_base = target_fov
 	# The FOV whip rides the view switch on top of the settled lens.
 	camera.fov = _fov_base + _cam_tune("cam_whip_fov", 9.0) * whip_amount()
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
 	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else 0.0
+
+var _fov_force_t: float = 0.0
+var _was_fpp: bool = false
+
+# Called when a camera beat ends (shot cancelled, first person left): 0.45 s later the lens snaps onto the resting FOV.
+func camera_beat_end() -> void:
+	_fov_force_t = 0.45
 
 # Where the water shader draws its second ripple ring.
 func _water_focus_pos() -> Vector3:

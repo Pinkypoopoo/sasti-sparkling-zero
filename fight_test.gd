@@ -61,6 +61,7 @@ func _main() -> void:
 	await _check_slam()
 	await _check_blood()
 	await _check_a5_drama()
+	await _check_c1_camera()
 	_finish()
 
 func _check_shaders() -> void:
@@ -296,6 +297,55 @@ func _check_speed() -> void:
 
 # A rival thrown at the arena edge must stick, crack it and stay capped.
 # A5 gate (combat drama): super cut-in lens/dutch/held drawing, floor cracks on heavy hits only, sliders.
+# C1 gate: after a jump + air step, a super cut-in and a first-person toggle the camera is back in range: jump apex capped,
+# third-person FOV 55-65, fighter 28-45% of the screen height, no pull-out left over.
+func _check_c1_camera() -> void:
+	var A4 = preload("res://a4_anim.gd")
+	director.cancel_shot()
+	director.reset_beat()
+	A4.freeze_until_ms = 0
+	check(CombatData.TUNING_SPEC.has("jump_apex_x") and CombatData.TUNING_SPEC.has("cam_pull_fov"), "C1: jump apex and pull-out FOV sliders exist")
+	var spec: Array = CombatData.TUNING_SPEC["cam_frame_fov"]
+	check(float(spec[0]) >= 55.0 and float(spec[1]) <= 65.0, "C1: the third-person FOV slider is 55-65")
+	player.data_store.tuning["cam_drama"] = 0.8
+	player.set_view_lock(PlayerController.ViewLock.TPP)
+	player.velocity = Vector3.ZERO
+	player.cam_big_spell_timer = 0.0
+	await _frames(120)
+	var floor_y: float = player.global_position.y
+	var apex_max: float = player.jump_apex_height() * 1.12 + 0.35
+	var top: float = floor_y
+	check(player.request_jump(), "C1: a ground jump starts")
+	for i in range(40):
+		await _frames(1)
+		top = maxf(top, player.global_position.y)
+	player.request_jump() # the air step
+	for i in range(120):
+		await _frames(1)
+		top = maxf(top, player.global_position.y)
+		if player.is_on_floor() and i > 20:
+			break
+	check(top - floor_y <= apex_max, "C1: jump + air step stay under the apex cap (rose %.2f m, cap %.2f m)" % [top - floor_y, player.jump_apex_height()])
+	check(top - floor_y >= player.jump_apex_height() * 0.6, "C1: the jump is still a real jump (%.2f m)" % (top - floor_y))
+	check(director.start_shot("super_cutin", 9, true), "C1: cut-in starts")
+	await _frames(40)
+	director.cancel_shot()
+	A4.freeze_until_ms = 0
+	player.set_view_lock(PlayerController.ViewLock.FPP)
+	await _frames(90)
+	player.set_view_lock(PlayerController.ViewLock.TPP)
+	player.cam_big_spell_timer = 0.0
+	await _frames(240)
+	var cam: Camera3D = player.camera
+	var a: Vector2 = cam.unproject_position(player.global_position + Vector3(0.0, 0.9, 0.0))
+	var b: Vector2 = cam.unproject_position(player.global_position + Vector3(0.0, -0.9, 0.0))
+	var frac: float = absf(b.y - a.y) / float(get_root().get_visible_rect().size.y)
+	var rest: float = player.camera_distance * float(CombatData.TUNING_DEFAULTS["cam_frame_distance"])
+	check(cam.fov >= 55.0 and cam.fov <= 65.0, "C1: after jump + cut-in + FPP the FOV is back in 55-65 (%.1f)" % cam.fov)
+	check(player.spring_arm.spring_length >= rest - 0.3 and player.spring_arm.spring_length <= rest + PlayerController.CAM_LOCK_SPREAD_MAX + 0.3, "C1: camera distance is back to %.2f m + at most the 1 m lock-on spread (%.2f)" % [rest, player.spring_arm.spring_length])
+	check(player.cam_pull < 0.05 and director.shot_weight == 0.0 and absf(cam.rotation.z) < 0.02, "C1: no pull-out, shot or roll left over")
+	check(frac >= 0.28 and frac <= 0.45, "C1: the fighter fills 28-45%% of the screen height (%.0f%%)" % (frac * 100.0))
+
 func _check_a5_drama() -> void:
 	var A4 = preload("res://a4_anim.gd")
 	check(Grade.shots().has("super_cutin"), "the super cut-in shot exists")

@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block C1 gameplay camera fix (2026-12-21, base apk-40a2c0d)
+- Report: `jump_velocity` 13.5 and gravity 9.8 were never changed since 2026-11-04 (`35566ce`; 7.5 -> 12.0 -> 13.5): apex rise 9.41 m, 11.7 m with the air step, no cap. F1.5 (2026-12-13) pulls the camera out above 4 m / faster than 9 m/s (distance x1.55, pivot to full height, FOV to `base_fov` 78): the fighter fell from 40% to 10% of the screen on every jump. Grounded TPP was right (3.74 m, FOV 62, 40%).
+- Fix (character_body_3d.gd): `jump_apex_speed` caps the jump apex at `jump_apex_x` fighter heights (default 1.5 x 1.8 m = 2.7 m; measured 2.76 m; the air step gets at least 40% of the apex). Pull-out keeps TPP in 55-65 deg (`cam_pull_fov` 65), lifts the pivot by 30% only, `cam_pullout` 1.55 -> 1.15, lock-on spread capped at 1.0 m (was 2.5). `cam_frame_fov` slider range 55-65.
+- Forced reset: `camera_beat_end()` (called from `cancel_shot` and when first person ends) snaps the lens to its resting FOV 0.45 s later. Wall kick, dash FOV kick (100) and uppercut launches are unchanged.
+- Gate: `fight_test.gd` `_check_c1_camera` (jump + air step under the cap, cut-in, FPP toggle, then FOV 55-65, distance, no pull/roll, fighter 28-45% of screen height).
+
 ### Block SK1 ink sketch experiment (2026-12-21, base apk-40a2c0d)
 - Master switch `ink_sketch` (TUNING_BOOLS, default OFF; with it off every sketch uniform is zero and nothing runs). Per-material uniforms only, patch-safe.
 - Outline (character_body_3d.gd outline shader, `sketch_ink`): uneven line weight (`sketch_line_noise`) and boil (`sketch_boil_amp`, vertex jitter along the normal) that changes at `sketch_boil_fps` (8 = every 3rd frame @24) and STANDS STILL while `A4Anim.frozen()` (held drawings / impact frame). Driven per character in `_sync_sketch`.

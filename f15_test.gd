@@ -147,7 +147,7 @@ func _check_framing() -> void:
 	var near: float = player.spring_arm.spring_length
 	player.cam_big_spell_timer = 1.5
 	await wait(1.0)
-	check(player.spring_arm.spring_length > near * 1.2, "a big spell pulls the camera out")
+	check(player.spring_arm.spring_length > near * 1.1, "a big spell pulls the camera out (C1: 1.15 x, the fighter stays above 25% of the screen)")
 	await wait(2.0)
 	player.is_locked_on = false
 
