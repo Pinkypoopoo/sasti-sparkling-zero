@@ -132,6 +132,7 @@ func _apply_a5(data: Dictionary) -> void:
 	var desat: float = ds.tuning_get("a5_world_desat", 0.35)
 	if sketch:
 		desat = maxf(desat, ds.tuning_get("sketch_sat", 0.7)) # muted palette: flat desaturated colours
+	ArenaCelScript.set_sketch(sketch)
 	var world := Vector4(desat, 0.0, ds.tuning_get("a5_flat_shadow", 0.6), 0.0)
 	var paper := Vector4(ds.tuning_get("sketch_grain", 0.5) if sketch else 0.0, ds.tuning_get("sketch_lines", 0.5) if sketch else 0.0, 0.0, 0.0)
 	for r in range(3):

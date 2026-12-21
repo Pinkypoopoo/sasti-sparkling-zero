@@ -7,6 +7,26 @@ extends RefCounted
 
 const FxRigScript := preload("res://fx_rig.gd")
 
+# Ink sketch (grain + construction lines). Compiled in only while the switch is on: a per-pixel hash behind a uniform `if`
+# still costs GPU time on the phone (Redmi LOW bench: +4 ms with the switch off), so with it off the shader never contains it.
+const SKETCH_GLSL: String = """
+	if (sketch_world.x > 0.0) {
+		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
+		float g = fract(sin(dot(floor(v_wpos * 52.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		color *= 1.0 - sketch_world.x * 0.18 * g;
+		color += vec3(0.05) * sketch_world.x * step(0.965, g);
+	}
+	if (sketch_world.y > 0.0) {
+		// Construction lines: a wobbly 2 m grid on floors, verticals and bands on walls, uneven weight, ink coloured.
+		vec2 suv = abs(n.y) > 0.7 ? v_wpos.xz : vec2(v_wpos.x + v_wpos.z, v_wpos.y);
+		float wob = sin(suv.y * 3.1 + suv.x * 1.7) * 0.05 + sin(suv.x * 7.3) * 0.02;
+		vec2 cell = fract((suv + wob) * 0.5);
+		float edge = min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y));
+		float w = 0.011 * (1.0 + 0.6 * sin(suv.x * 11.0 + suv.y * 5.0));
+		color = mix(color, anime_outline_color.rgb, step(edge, w) * sketch_world.y * 0.75);
+	}
+"""
+
 const CEL_CODE: String = """
 shader_type spatial;
 render_mode unshaded;
@@ -111,21 +131,7 @@ void fragment() {
 	if (a5_world.x > 0.0) {
 		color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))), a5_world.x);
 	}
-	if (sketch_world.x > 0.0) {
-		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
-		float g = fract(sin(dot(floor(v_wpos * 52.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-		color *= 1.0 - sketch_world.x * 0.18 * g;
-		color += vec3(0.05) * sketch_world.x * step(0.965, g);
-	}
-	if (sketch_world.y > 0.0) {
-		// Construction lines: a wobbly 2 m grid on floors, verticals and bands on walls, uneven weight, ink coloured.
-		vec2 suv = abs(n.y) > 0.7 ? v_wpos.xz : vec2(v_wpos.x + v_wpos.z, v_wpos.y);
-		float wob = sin(suv.y * 3.1 + suv.x * 1.7) * 0.05 + sin(suv.x * 7.3) * 0.02;
-		vec2 cell = fract((suv + wob) * 0.5);
-		float edge = min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y));
-		float w = 0.011 * (1.0 + 0.6 * sin(suv.x * 11.0 + suv.y * 5.0));
-		color = mix(color, anime_outline_color.rgb, step(edge, w) * sketch_world.y * 0.75);
-	}
+//SKETCH_GLSL
 	// Ink on big box edges, and a lighter lip on the edges that face the key.
 	if (v_edge.z > 1.5 && v_edge.w > 1.5) {
 		float da = min(v_edge.x, v_edge.z - v_edge.x);
@@ -187,9 +193,21 @@ static var _outline: Shader = null
 static var _materials: Dictionary = {}
 static var _inks: Dictionary = {}
 static var outlines_on: bool = true
+static var sketch_on: bool = false
 
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
+static func _cel_code() -> String:
+	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+
+# The ink sketch switch: recompiles the shared arena shader once when it flips (no cost per frame, none while off).
+static func set_sketch(on: bool) -> void:
+	if sketch_on == on:
+		return
+	sketch_on = on
+	if _cel != null:
+		_cel.code = _cel_code()
+
 static func set_outlines(on: bool) -> void:
 	outlines_on = on
 	for region in _materials:
@@ -200,7 +218,7 @@ static func material(region: int) -> ShaderMaterial:
 	if not _materials.has(region):
 		if _cel == null:
 			_cel = Shader.new()
-			_cel.code = CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
+			_cel.code = _cel_code()
 			_outline = Shader.new()
 			_outline.code = OUTLINE_CODE
 		var mat := ShaderMaterial.new()

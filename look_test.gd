@@ -191,8 +191,10 @@ func _check_ink_sketch() -> void:
 	var base_world: Vector4 = _v4(arena, "a5_world")
 	check(_v4(arena, "sketch_world") == Vector4.ZERO, "off: the arena sketch uniforms are zero")
 	check(_v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "off: the outline sketch uniforms are zero")
+	check(not arena.shader.code.contains("Pencil tooth"), "off: the sketch code is not even compiled into the arena shader (a uniform if still costs GPU)")
 	ds.tuning["ink_sketch"] = true
 	await create_timer(0.7).timeout
+	check(arena.shader.code.contains("Pencil tooth"), "on: the sketch code is compiled in")
 	var paper: Vector4 = _v4(arena, "sketch_world")
 	check(paper.x > 0.0 and paper.y > 0.0, "on: paper grain and sketch lines reach the arena material (%.2f, %.2f)" % [paper.x, paper.y])
 	check(_v4(arena, "a5_world").x >= 0.7 - 0.001, "on: the palette is muted (desaturation %.2f)" % _v4(arena, "a5_world").x)
@@ -209,6 +211,7 @@ func _check_ink_sketch() -> void:
 	check(_v4(player.outline_mat, "sketch_ink").z > held, "and boils again once the hold ends")
 	ds.tuning["ink_sketch"] = false
 	await create_timer(0.7).timeout
+	check(not arena.shader.code.contains("Pencil tooth"), "switching it off takes the sketch code out again")
 	check(_v4(arena, "sketch_world") == Vector4.ZERO and _v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "switching it off restores zero uniforms")
 	check(is_equal_approx(_v4(arena, "a5_world").x, base_world.x), "and the A5 palette")
 	ds.tuning.erase("ink_sketch")

@@ -241,6 +241,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Arena (`arena_cel.gd`, `sketch_world`): world-space pencil grain (`sketch_grain`) and wobbly 2 m construction lines on floors and walls (`sketch_lines`); muted palette = arena desaturation raised to `sketch_sat` through the A5 `a5_world` uniform. `a5_fx.gd` re-applies the look when the switch or a world slider moves.
 - Existing (reused, not rebuilt): arena hatching (`anime_hatch`), fighter hatch on armor/cloth.
 - NOT built (honest): hatching on fighter skin / VRM body, the one-accent colour rule for fighters, the smooth idle/intro + hair/ear trail + slow push-in motion note (needs the 12 Hz pose-step exception in `character_body_3d.gd` and a slower `push_in`; left in docs/INK_SKETCH_PLAN.md).
+- PERF FINDING (Redmi LOW, switch OFF): the arena sketch block as a uniform `if` cost +4.3 ms GPU (43.3 -> 37.6 fps); moved to compile time (`ArenaCel.SKETCH_GLSL`, `set_sketch`, recompiles once when the switch flips; gate asserts the code is absent while off).
 - Gate: `look_test.gd` `_check_ink_sketch` (off = zero uniforms, on = uniforms reach arena + outline, boil frozen during a hold and resumes, off restores, sliders registered).
 - Still: `bench/M2101K6P/a5/ink_sketch_off_on.png` (desktop, off left / on right). 20 s clip of the ink sketch not recorded.
 
