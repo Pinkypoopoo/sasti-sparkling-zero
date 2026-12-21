@@ -36,6 +36,8 @@ var shot_weight: float = 0.0
 var shot_roll: float = 0.0      # degrees
 var shot_fov: float = 0.0       # target field of view, 0 = unchanged
 var shot_cinematic: bool = false # victory / finisher / intro beats use the flatter cinematic lens
+const BEAT_SHOTS: Array[String] = ["parry_two_shot", "guard_break_low"]
+const BEAT_MOMENTS: Array[String] = ["parry", "guard_break"]
 const CINEMATIC_MOMENTS: Array[String] = ["ko", "defeat", "ultimate", "boss_phase2"]
 var shot_dist: float = 1.0      # spring arm length multiplier
 var shot_height: float = 1.0    # pivot height multiplier
@@ -49,6 +51,8 @@ var _shot_time: float = 0.0
 var _shot_rank: int = 0
 var _shot_gap_left: float = 0.0
 var _tunnel: MeshInstance3D = null
+var shot_side: float = 0.0 # sideways pivot shift of a close-up beat (m)
+var _beat_sign: float = 1.0
 var _speed_flash: float = 0.0
 var _speed_gap: float = 0.0
 var _speed_was_fast: bool = false
@@ -142,7 +146,10 @@ func moment(id: String) -> bool:
 	var now: int = Time.get_ticks_msec()
 	if now < int(_cooldowns.get(id, 0)):
 		return false
-	_cooldowns[id] = now + int(float(spec.get("cooldown", 0.0)) * 1000.0)
+	var cool_s: float = float(spec.get("cooldown", 0.0))
+	if BEAT_MOMENTS.has(id):
+		cool_s = _tune("beat_cooldown_s", 1.3) # the close-up beats share one slider
+	_cooldowns[id] = now + int(cool_s * 1000.0)
 	last_moment = id
 	var camera_shot: String = str(spec.get("camera", ""))
 	if camera_shot != "":
@@ -169,6 +176,7 @@ func start_shot(wanted: String, rank: int = 0, forced: bool = false) -> bool:
 	if not forced and (shot_name != "" or _shot_gap_left > 0.0) and rank <= _shot_rank:
 		return false
 	shot_name = wanted
+	_beat_sign = 1.0 if randf() < 0.5 else -1.0 # the dutch roll tilts either way (+-)
 	_shot_rank = rank
 	_shot_time = 0.0
 	if wanted == "super_cutin":
@@ -188,6 +196,7 @@ func cancel_shot() -> void:
 	shot_height = 1.0
 	shot_pitch = 0.0
 	shot_lag = 0.0
+	shot_side = 0.0
 
 # A region change or duel reset ends the whole beat.
 func reset_beat() -> void:
@@ -198,8 +207,26 @@ func reset_beat() -> void:
 	if impacts != null:
 		impacts.clear()
 
+# The data shot, with the close-up beat numbers replaced by their sliders (distance in metres over the TPP arm).
+func _shot_spec(shot_id: String) -> Dictionary:
+	var spec: Dictionary = (Grade.shots()[shot_id] as Dictionary).duplicate()
+	var arm: float = maxf(0.5, _tune("cam_tpp_dist", 3.0))
+	if shot_id == "parry_two_shot":
+		spec["dist"] = _tune("beat_parry_dist", 1.85) / arm
+		spec["fov"] = _tune("beat_parry_fov", 40.0)
+		spec["roll"] = _tune("beat_parry_dutch", 6.0) * _beat_sign
+		spec["seconds"] = _tune("beat_parry_f", 13.0) / 60.0 + _tune("beat_return_s", 0.165)
+		spec["ease_out"] = _tune("beat_return_s", 0.165)
+		spec["side"] = _tune("beat_parry_side", 0.6) * _beat_sign
+	elif shot_id == "guard_break_low":
+		spec["dist"] = _tune("beat_guard_dist", 2.0) / arm
+		spec["fov"] = _tune("beat_guard_fov", 42.0)
+		spec["seconds"] = _tune("beat_guard_f", 10.0) / 60.0 + _tune("beat_return_s", 0.165)
+		spec["ease_out"] = _tune("beat_return_s", 0.165)
+	return spec
+
 func _pose_shot() -> void:
-	var spec: Dictionary = Grade.shots()[shot_name]
+	var spec: Dictionary = _shot_spec(shot_name)
 	var seconds: float = float(spec.get("seconds", 1.0))
 	var rise: float = clampf(_shot_time / maxf(0.001, float(spec.get("ease_in", 0.1))), 0.0, 1.0)
 	var fall: float = clampf((seconds - _shot_time) / maxf(0.001, float(spec.get("ease_out", 0.25))), 0.0, 1.0)
@@ -218,6 +245,7 @@ func _pose_shot() -> void:
 	shot_height = lerpf(1.0, float(spec.get("height", 1.0)), w)
 	shot_pitch = float(spec.get("pitch", 0.0)) * w
 	shot_lag = float(spec.get("lag", 0.0)) * w
+	shot_side = float(spec.get("side", 0.0)) * w
 
 func _advance_shot(dt: float) -> void:
 	_shot_gap_left = maxf(0.0, _shot_gap_left - dt)
@@ -226,9 +254,10 @@ func _advance_shot(dt: float) -> void:
 			_shot_rank = 0
 		return
 	_shot_time += dt
-	if _shot_time >= float(Grade.shots()[shot_name].get("seconds", 1.0)):
+	if _shot_time >= float(_shot_spec(shot_name).get("seconds", 1.0)):
+		var was_beat: bool = BEAT_SHOTS.has(shot_name)
 		cancel_shot()
-		_shot_gap_left = _tune("cam_shot_gap", 2.0)
+		_shot_gap_left = _tune("beat_cooldown_s", 1.3) if was_beat else _tune("cam_shot_gap", 2.0)
 		return
 	_pose_shot()
 

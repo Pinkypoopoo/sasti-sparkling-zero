@@ -63,6 +63,7 @@ func _main() -> void:
 	await _check_a5_drama()
 	await _check_c1_camera()
 	await _check_c1_stage2()
+	await _check_c1_stage3()
 	_finish()
 
 func _check_shaders() -> void:
@@ -222,7 +223,7 @@ func _check_camera() -> void:
 	for id in Grade.moments():
 		if not shots.has(str(Grade.moments()[id].get("camera", ""))):
 			missing.append(id)
-	check(shots.size() == 6 and missing.is_empty() and not Grade.names().has("shots"), "six shots (A5 added super_cutin), every moment names one %s" % str(missing))
+	check(shots.size() == 8 and missing.is_empty() and not Grade.names().has("shots"), "eight shots (C1 stage 3 added parry_two_shot + guard_break_low), every moment names one %s" % str(missing))
 	director.reset_beat()
 	director.clear_cooldowns()
 	player.set_view_lock(1)
@@ -426,6 +427,97 @@ func _check_c1_stage2() -> void:
 	await _frames(20)
 	check(studio.tuner_pill.visible, "C1: [TUNE] is back when no fight is on")
 	rv.global_position = Vector3(0.0, 1.0, -6.0)
+
+# C1 stage 3 gate (anime timing): attacks step at 12 fps, hitstop 4 / 8 / 10 frames, directional shake 12 / 24 / 34 px, the 1-bit impact
+# frame (2 / 4 frames), HUD ink shards, parry 2-shot and guard-break low angle with their return ease and cooldown.
+func _check_c1_stage3() -> void:
+	var ds = player.data_store
+	var d: Dictionary = CombatData.TUNING_DEFAULTS
+	for key in ["hitstop_light_f", "hitstop_heavy_f", "hitstop_parry_f", "shake_px_light", "shake_px_heavy", "shake_px_parry", "shake_f_light", "shake_f_heavy", "shake_f_parry", "fx_onebit_heavy_f", "fx_onebit_parry_f", "fx_hud_shards", "beat_parry_dist", "beat_parry_fov", "beat_parry_dutch", "beat_parry_f", "beat_parry_side", "beat_guard_dist", "beat_guard_fov", "beat_guard_f", "beat_return_s", "beat_cooldown_s"]:
+		check(CombatData.TUNING_SPEC.has(key) and d.has(key), "C1-3: slider %s exists" % key)
+	check(is_equal_approx(float(d["hitstop_light_f"]), 4.0) and is_equal_approx(float(d["hitstop_heavy_f"]), 8.0) and is_equal_approx(float(d["hitstop_parry_f"]), 10.0), "C1-3: hitstop defaults 4 / 8 / 10 frames")
+	check(is_equal_approx(float(d["shake_px_light"]), 12.0) and is_equal_approx(float(d["shake_px_heavy"]), 24.0) and is_equal_approx(float(d["shake_px_parry"]), 34.0), "C1-3: shake defaults 12 / 24 / 34 px")
+	# Attacks step like motion: 12 fps, impacts too; an old profile still on the old defaults moves, a changed value stays.
+	check(is_equal_approx(float(d["anime_hit_fps"]), 12.0) and is_equal_approx(float(d["a4_smear_life"]), 0.04), "C1-3: pose steps on hits default to 12 fps, smear to 2-3 frames")
+	var old: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"anime_hit_fps": 20.0, "a4_smear_life": 0.09}})
+	check(is_equal_approx(float(old["tuning"]["anime_hit_fps"]), 12.0) and is_equal_approx(float(old["tuning"]["a4_smear_life"]), 0.04), "C1-3: a profile on the old defaults moves to 12 fps / 0.04 s")
+	var kept: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"anime_hit_fps": 16.0}})
+	check(is_equal_approx(float(kept["tuning"]["anime_hit_fps"]), 16.0), "C1-3: a rate the user changed stays")
+	ds.tuning["anim_stepped_12fps"] = true
+	ds.tuning["anime_step_fps"] = 12.0
+	ds.tuning["anime_hit_fps"] = 12.0
+	check(is_equal_approx(player.anime_step_rate(), 12.0) and is_equal_approx(player.anime_impact_rate(), 12.0), "C1-3: attacks and impacts both step at 12 fps")
+	# Hitstop frames.
+	ds.tuning["hitstop_scale"] = 1.0
+	for pair in [["light", 4.0], ["heavy", 8.0], ["parry", 10.0]]:
+		player.hitstop_timer = 0.0
+		player.hit_feel(pair[0], Vector3.RIGHT)
+		check(absf(player.hitstop_timer * 60.0 - float(pair[1])) < 0.01, "C1-3: %s hitstop is %d frames (%.2f)" % [pair[0], int(pair[1]), player.hitstop_timer * 60.0])
+	# Directional shake: px, length, along the blow.
+	player.hit_feel("heavy", player.camera.global_transform.basis.x)
+	check(is_equal_approx(player._dshake_px, 24.0) and absf(player._dshake_total * 60.0 - 6.0) < 0.01 and absf(player._dshake_dir.x) > 0.95, "C1-3: heavy shake is 24 px over 6 frames along the blow")
+	player.hit_feel("parry", player.camera.global_transform.basis.x)
+	check(is_equal_approx(player._dshake_px, 34.0) and absf(player._dshake_total * 60.0 - 8.0) < 0.01, "C1-3: parry shake is 34 px over 8 frames")
+	player.hit_feel("light", player.camera.global_transform.basis.x)
+	check(is_equal_approx(player._dshake_px, 12.0) and absf(player._dshake_total * 60.0 - 5.0) < 0.01, "C1-3: light shake is 12 px over 5 frames")
+	await _frames(24)
+	check(player._dshake_t <= 0.0, "C1-3: the shake is over a few frames later")
+	# 1-bit impact frame on the fighter.
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes_c1(player.custom_model_root, meshes)
+	check(not meshes.is_empty(), "C1-3: the fighter has meshes to flash")
+	if not meshes.is_empty():
+		player.fx_rig.clear_flashes()
+		player.fx_hit_flash(player.custom_model_root, "heavy_hit")
+		var a: float = (meshes[0].get_instance_shader_parameter("hit_flash") as Vector4).w
+		check(a > 1.5 and player.fx_rig._flashes.values()[0]["left"] <= 2.01 / 60.0, "C1-3: a heavy hit flips the fighter to 1-bit for 2 frames (flag %.1f)" % a)
+		player.fx_rig.clear_flashes()
+		player.fx_hit_flash(player.custom_model_root, "parry")
+		check(absf(float(player.fx_rig._flashes.values()[0]["left"]) * 60.0 - 4.0) < 0.01, "C1-3: a parry flips it for 4 frames")
+		player.fx_rig.clear_flashes()
+		player.fx_hit_flash(player.custom_model_root, "light_hit")
+		check((meshes[0].get_instance_shader_parameter("hit_flash") as Vector4).w <= 1.0, "C1-3: a light hit keeps the plain flash")
+		player.fx_rig.clear_flashes()
+	check(player.get_script().source_code.contains("hit_flash.a > 1.5") or FileAccess.get_file_as_string("res://character_body_3d.gd").contains("hit_flash.a > 1.5"), "C1-3: the character shader has the 1-bit branch")
+	# HUD ink shards.
+	var slash = player.dash_vfx.screen_slash
+	player.dash_vfx.slash_enabled = true
+	player.dash_vfx.trigger_screen_slash(player.global_position + Vector3(0, 1.2, -2.0), -40.0, 1.1)
+	check(slash.shards.size() == 7, "C1-3: a heavy hit throws 7 ink shards on the HUD layer (%d)" % slash.shards.size())
+	player.dash_vfx.trigger_screen_slash(player.global_position + Vector3(0, 1.2, -2.0), -40.0, 0.6)
+	check(slash.shards.is_empty(), "C1-3: a light hit throws none")
+	# Close-up beats: parry two-shot and guard-break low angle.
+	director.cancel_shot()
+	director.clear_cooldowns()
+	check(Grade.shots().has("parry_two_shot") and Grade.shots().has("guard_break_low") and Grade.moments().has("parry") and Grade.moments().has("guard_break"), "C1-3: the parry and guard-break beats exist as data")
+	var arm: float = float(ds.tuning_get("cam_tpp_dist", 3.0))
+	check(director.moment("parry") and director.shot_name == "parry_two_shot", "C1-3: a parry starts the 2-shot")
+	var ps: Dictionary = director._shot_spec("parry_two_shot")
+	check(absf(float(ps["dist"]) * arm - 1.85) < 0.01 and is_equal_approx(float(ps["fov"]), 40.0) and absf(absf(float(ps["roll"])) - 6.0) < 0.01, "C1-3: parry 2-shot 1.85 m, FOV 40, dutch +-6")
+	var f_len: float = (float(ps["seconds"]) - float(ps["ease_out"])) * 60.0
+	check(f_len >= 12.0 and f_len <= 14.0 and absf(float(ps["ease_out"]) - 0.165) < 0.001, "C1-3: held 12-14 frames (%.1f), returns over 0.165 s" % f_len)
+	check(not director.moment("parry"), "C1-3: and the beat has a cooldown (no second one at once)")
+	director.cancel_shot()
+	director.clear_cooldowns()
+	check(director.moment("guard_break") and director.shot_name == "guard_break_low", "C1-3: a guard break starts the low-angle beat")
+	var gs: Dictionary = director._shot_spec("guard_break_low")
+	check(absf(float(gs["dist"]) * arm - 2.0) < 0.01 and is_equal_approx(float(gs["fov"]), 42.0) and absf((float(gs["seconds"]) - float(gs["ease_out"])) * 60.0 - 10.0) < 0.01, "C1-3: guard break 2.0 m, FOV 42, 10 frames")
+	# The beat ends, the shot gap is the cooldown slider, the lens goes back.
+	for i in range(60):
+		director.advance(1.0 / 60.0)
+	check(director.shot_name == "" and absf(director._shot_gap_left - (float(ds.tuning_get("beat_cooldown_s", 1.3)) - 0.0)) < 1.0, "C1-3: the beat ended")
+	director.cancel_shot()
+	director.clear_cooldowns()
+	await _frames(40)
+	check(absf(player.camera.fov - 54.0) < 3.0 and absf(player.spring_arm.spring_length - arm) < 0.6, "C1-3: after the beats the lens and arm are back (FOV %.1f, arm %.2f)" % [player.camera.fov, player.spring_arm.spring_length])
+
+func _collect_meshes_c1(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n == null:
+		return
+	if n is MeshInstance3D and (n as MeshInstance3D).visible and not n.name.begins_with("BlobShadow"):
+		out.append(n as MeshInstance3D)
+	for c in n.get_children():
+		_collect_meshes_c1(c, out)
 
 func _check_a5_drama() -> void:
 	var A4 = preload("res://a4_anim.gd")

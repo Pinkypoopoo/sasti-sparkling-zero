@@ -4,5 +4,7 @@
 	"low_heroic": {"seconds": 1.2, "ease_in": 0.12, "ease_out": 0.35, "roll": -4, "fov": 82, "dist": 0.8, "height": 0.3, "pitch": 16, "lag": 0},
 	"top_down_drop": {"seconds": 1.4, "ease_in": 0.18, "ease_out": 0.4, "roll": 0, "fov": 66, "dist": 1.35, "height": 1.6, "pitch": -42, "lag": 0},
 	"super_cutin": {"seconds": 1.7, "ease_in": 0.08, "ease_out": 0.3, "roll": 9, "fov": 40, "dist": 0.72, "height": 0.95, "pitch": 6, "lag": 0},
+	"parry_two_shot": {"seconds": 0.217, "ease_in": 0.03, "ease_out": 0.165, "roll": 6, "fov": 40, "dist": 0.617, "height": 1.0, "pitch": 0, "lag": 0},
+	"guard_break_low": {"seconds": 0.167, "ease_in": 0.03, "ease_out": 0.165, "roll": 0, "fov": 42, "dist": 0.667, "height": 0.3, "pitch": 14, "lag": 0},
 	"whip_follow": {"seconds": 0.45, "ease_in": 0.04, "ease_out": 0.25, "roll": 8, "fov": 90, "dist": 1.15, "height": 1.0, "pitch": 0, "lag": 0.25}
 }

@@ -133,10 +133,10 @@ func _main() -> void:
 		check(not (s.get("visible") as bool), "the smear is gone when the next drawing lands")
 		var old_profile: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"a4_smear": 1.0}})
 		check(is_equal_approx(float(old_profile["tuning"]["a4_smear"]), 0.5), "a profile saved with the old full-length smear moves to the new default once")
-		var kept: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"a4_smear": 1.0, "a4_smear_life": 0.09}})
+		var kept: Dictionary = CombatData.migrate_profile({"schema_version": 6, "tuning": {"a4_smear": 1.0, "a4_smear_life": 0.07}})
 		check(is_equal_approx(float(kept["tuning"]["a4_smear"]), 1.0), "a profile that already has the new keys keeps its own length")
 		# Lifetime: hard max 0.15 s, defaults to ~0.09 s, and the pooled ribbon clears itself.
-		check(is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear_life"]), 0.09) and is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear"]), 0.5), "smear defaults: life 0.09 s, length 0.5x")
+		check(is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear_life"]), 0.04) and is_equal_approx(float(CombatData.TUNING_DEFAULTS["a4_smear"]), 0.5), "smear defaults: life 0.04 s (2-3 frames), length 0.5x")
 		s.call("show_sweep", Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), 0.14, 5.0)
 		check(float(s.get("life")) <= A4Anim.SMEAR_MAX_LIFE_S + 1e-6, "a ribbon never lives longer than 0.15 s, whatever is asked")
 		# Attack ends: no ribbon 0.2 s later. (cross_r stopped = the attack state is over.)

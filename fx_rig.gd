@@ -13,6 +13,7 @@ const BLOB_MAX_HEIGHT: float = 4.0
 const BLOB_GROUND_LIFT: float = 0.04
 const BLOB_BASE_RADIUS: float = 0.62
 const FLASH_REF_FPS: float = 60.0
+const ONEBIT_KIND: String = "onebit" # C1 stage 3: heavy hit / parry / KO impact frame
 const FLASH_MIN_FRAMES: int = 2
 const FLASH_MAX_FRAMES: int = 3
 
@@ -249,10 +250,14 @@ func flash(root: Node3D, kind: String, flash_f: int = 2) -> bool:
 		_collect_meshes(root, meshes)
 	var c: Color = flash_color(kind)
 	var amount: float = clampf(_tune("fx_hit_flash_strength", 0.85), 0.0, 1.0)
+	var frames: int = flash_frames(flash_f)
+	if kind == ONEBIT_KIND:
+		amount = 2.0 # the character shader reads alpha > 1.5 as "flip to 1-bit black and white"
+		frames = clampi(flash_f, 1, 6)
 	for mi in meshes:
 		if is_instance_valid(mi):
 			mi.set_instance_shader_parameter("hit_flash", Vector4(c.r, c.g, c.b, amount))
-	_flashes[key] = {"meshes": meshes, "left": float(flash_frames(flash_f)) / FLASH_REF_FPS}
+	_flashes[key] = {"meshes": meshes, "left": float(frames) / FLASH_REF_FPS}
 	return true
 
 func active_flash_count() -> int:

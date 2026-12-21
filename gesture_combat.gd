@@ -1395,6 +1395,8 @@ func _awaken_phase_two(t: Node3D, s: Dictionary) -> void:
 	simulate_clash(true)
 
 func _break_posture(s: Dictionary, message: String) -> void:
+	if player != null:
+		player.moment("guard_break")
 	s["ai_state"] = AIState.STAGGERED
 	s["state_timer"] = STAGGER_TIME
 	s["posture"] = 0.0
@@ -2159,7 +2161,7 @@ func _trigger_super_parry() -> void:
 		player.state = PlayerController.MoveState.GROUND
 		player.mana = minf(player.max_mana, player.mana + 30.0)
 		player.trigger_weapon_swing(0.0, Color(0.95, 0.15, 0.25))
-		player.trigger_hitstop(0.06, 0.65)
+		player.hit_feel("parry", -player.camera.global_transform.basis.z)
 		player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), Color(0.95, 0.15, 0.25), 1.2, 0.08)
 		trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.2 + Vector3(0, 1.2, 0), 42.0, 1.1)
 		if player.dash_vfx:
@@ -2387,7 +2389,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		player.fight_director.impacts.hit(t.global_position + Vector3(0, 1.2, 0), away, heavy_blow, s["hp"] <= 0.0)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
-		player.trigger_hitstop(clampf(0.038 + dmg * 0.00016, 0.038, 0.11), 0.36 + minf(0.4, dmg * 0.0012))
+		player.hit_feel("parry" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position)
 		if heavy_blow:
 			player.a4_impact_frame()
 	_pop_damage_number(t.global_position + Vector3(0, 1.7, 0), dmg, Color(1.0, 0.92, 0.35) if crit else Color(1.0, 0.86, 0.45), crit)
@@ -3383,6 +3385,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	deflect_recovery_timer = DEFLECT_RECOVERY_TIME
 	if is_heavy:
 		player.moment("super_parry")
+	else:
+		player.moment("parry")
 	duel_parries_landed += 1
 	var side_basis: Node3D = player.visual_root if player.visual_root else player
 	var from_left: bool = (side_basis.global_transform.affine_inverse() * td.global_position).x < 0.0
@@ -3400,7 +3404,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	s["vel"] = away * (7.0 if is_heavy else 4.0)
 	s["posture"] = minf(s["max_posture"], s["posture"] + (45.0 if is_heavy else 30.0))
 	_boss_anim(s, "hit_recoil")
-	player.trigger_hitstop(0.075 if is_heavy else 0.05, 0.65 if is_heavy else 0.4)
+	player.hit_feel("parry", td.global_position - player.global_position)
+	player.fx_hit_flash(_rival_model_root(td), "parry")
 	trigger_impact_slash(player.global_position.lerp(td.global_position, 0.5) + Vector3(0.0, 1.2, 0.0), -42.0 if from_left else 42.0, 1.1 if is_heavy else 0.9)
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)

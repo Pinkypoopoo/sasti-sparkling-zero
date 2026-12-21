@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 6
+const PROFILE_SCHEMA_VERSION: int = 7
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -13,6 +13,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	# 6 (A1/D): the anime look. Only values still equal to the old default move; anything the user changed stays.
 	6: {"fighter_model": [0.0, 1.0], "npr_rim_width": [0.22, 0.3], "npr_rim_strength": [0.9, 1.4], "outline_dist_scale": [0.0, 1.0],
 		"npr_outline_px": [2.0, 1.4], "npr_outline_min_px": [1.0, 0.75], "npr_outline_max_px": [4.0, 3.0]},
+	# 7 (C1 stage 3): attacks step at the same 12 fps as motion; the smear crescent lasts 2-3 frames.
+	7: {"anime_hit_fps": [20.0, 12.0], "a4_smear_life": [0.09, 0.04]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -192,7 +194,29 @@ const TUNING_SPEC: Dictionary = {
 	"fighter_key_pitch":     [-60.0, 60.0, 5.0,   "Player key light pitch offset (deg)"],
 	"rival_key_yaw":         [-180.0, 180.0, 5.0, "Rival key light yaw offset (deg)"],
 	"rival_key_pitch":       [-60.0, 60.0, 5.0,   "Rival key light pitch offset (deg)"],
-	"anime_hit_fps":         [12.0,  24.0, 1.0,   "Pose rate on hits and impacts (fps)"],
+	"anime_hit_fps":         [12.0,  24.0, 1.0,   "Pose rate on hits and impacts (fps; 12 = same steps as motion)"],
+	"hitstop_light_f":       [0.0,   16.0, 1.0,   "Hitstop: light hit (60 Hz frames)"],
+	"hitstop_heavy_f":       [0.0,   16.0, 1.0,   "Hitstop: heavy hit (60 Hz frames)"],
+	"hitstop_parry_f":       [0.0,   24.0, 1.0,   "Hitstop: parry / guard break / KO (60 Hz frames)"],
+	"shake_px_light":        [0.0,   60.0, 1.0,   "Directional shake: light hit (px)"],
+	"shake_px_heavy":        [0.0,   60.0, 1.0,   "Directional shake: heavy hit (px)"],
+	"shake_px_parry":        [0.0,   80.0, 1.0,   "Directional shake: parry / KO (px)"],
+	"shake_f_light":         [3.0,   12.0, 1.0,   "Directional shake: light length (frames)"],
+	"shake_f_heavy":         [3.0,   12.0, 1.0,   "Directional shake: heavy length (frames)"],
+	"shake_f_parry":         [3.0,   12.0, 1.0,   "Directional shake: parry / KO length (frames)"],
+	"fx_onebit_heavy_f":     [0.0,   4.0,  1.0,   "1-bit impact: fighter flips to black/white on a heavy hit (frames, 0 = off)"],
+	"fx_onebit_parry_f":     [0.0,   6.0,  1.0,   "1-bit impact: on parry / KO (frames, 0 = off)"],
+	"fx_hud_shards":         [0.0,   14.0, 1.0,   "Ink shards on the HUD layer, heavy hits and parries (count)"],
+	"beat_parry_dist":       [1.2,   3.0,  0.05,  "Parry 2-shot: camera distance (m)"],
+	"beat_parry_fov":        [30.0,  60.0, 1.0,   "Parry 2-shot: FOV"],
+	"beat_parry_dutch":      [0.0,   15.0, 0.5,   "Parry 2-shot: dutch roll (+-deg)"],
+	"beat_parry_f":          [8.0,   20.0, 1.0,   "Parry 2-shot: length (60 Hz frames, 12-14)"],
+	"beat_parry_side":       [0.0,   1.5,  0.05,  "Parry 2-shot: sideways shift (m)"],
+	"beat_guard_dist":       [1.2,   3.0,  0.05,  "Guard break low angle: distance (m)"],
+	"beat_guard_fov":        [30.0,  60.0, 1.0,   "Guard break low angle: FOV"],
+	"beat_guard_f":          [6.0,   20.0, 1.0,   "Guard break low angle: length (60 Hz frames)"],
+	"beat_return_s":         [0.1,   0.3,  0.01,  "Close-up beats: ease back to the combat camera (s)"],
+	"beat_cooldown_s":       [0.5,   3.0,  0.05,  "Close-up beats: cooldown (s)"],
 	"vrm_face_mode":         [0.0,   1.0,  1.0,   "VRM face shadow: 0 SDF mask / 1 baked normals (proxy or flat plane)"],
 	# A3 part 2
 	"tone_ramp_enabled":     [0, 1, 1, "Tone ramp cel (half-Lambert + ramp texture)"],
@@ -432,7 +456,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
 	"world_arena_radius_0": 92.0, "world_arena_radius_1": 92.0, "world_arena_radius_2": 92.0, "ai_leash_radius": 40.0,
-	"anime_step_fps": 12.0, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
+	"anime_step_fps": 12.0, "hitstop_light_f": 4.0, "hitstop_heavy_f": 8.0, "hitstop_parry_f": 10.0, "shake_px_light": 12.0, "shake_px_heavy": 24.0, "shake_px_parry": 34.0, "shake_f_light": 5.0, "shake_f_heavy": 6.0, "shake_f_parry": 8.0, "fx_onebit_heavy_f": 2.0, "fx_onebit_parry_f": 4.0, "fx_hud_shards": 7.0, "beat_parry_dist": 1.85, "beat_parry_fov": 40.0, "beat_parry_dutch": 6.0, "beat_parry_f": 13.0, "beat_parry_side": 0.6, "beat_guard_dist": 2.0, "beat_guard_fov": 42.0, "beat_guard_f": 10.0, "beat_return_s": 0.165, "beat_cooldown_s": 1.3, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
 	"hitstop_scale": 1.0, "shake_scale": 1.0,
 	"parry_window": 0.24, "super_parry_window": 0.09, "combo_grace": 1.4,
@@ -468,7 +492,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"impact_slash_enabled": true, "impact_slash_intensity": 1.0,
 	"water_ripple_strength": 1.0,
 	"cel_smoke_enabled": true, "cel_smoke_density": 1.0,
-	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 0.5, "a4_smear_life": 0.09, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
+	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 0.5, "a4_smear_life": 0.04, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
 	"ai_habit_adapt_enabled": true,
 	# V10 Wave 4 (Tab 8) defaults
 	"haptics_enabled": true, "lut_grading_enabled": true,
@@ -477,7 +501,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "low_scale_055": false,
 	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_line_ms": 14.0, "fx_speed_flash_s": 0.15, "fx_speed_width": 0.5, "fx_speed_margin": 0.18, "fx_puff_scale": 0.35, "fx_hit_shards": 5.0, "c1_floor": 1.0,
-	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 20.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.5, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
+	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 12.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.5, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
 	"magic_mana_growth": 1.6, "magic_blast_radius": 3.2, "magic_fire_burn_s": 3.0, "magic_water_slow_s": 3.0, "magic_fire_size": 0.8,
 	"magic_fire_size_max": 2.8, "magic_fire_speed": 42.0, "magic_fire_speed_max": 62.0, "magic_fire_dmg": 120.0, "magic_fire_mana": 16.0,
 	"magic_water_size": 1.0, "magic_water_size_max": 2.6, "magic_water_speed": 34.0, "magic_water_speed_max": 52.0, "magic_water_dmg": 90.0,

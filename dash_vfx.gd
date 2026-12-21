@@ -161,6 +161,8 @@ class ScreenSlash extends Control:
 	var bone: Color = Color(0.96, 0.94, 0.88)
 	var ink: Color = Color(0.40, 0.03, 0.06)
 	var crimson: Color = Color(0.88, 0.11, 0.15)
+	var shard_count: int = 0 # C1 stage 3: angular ink shards thrown off a heavy hit / parry (set by the host)
+	var shards: Array = [] # [dir angle, start, length, width] per shard
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -170,6 +172,10 @@ class ScreenSlash extends Control:
 	func fire(at: Vector2, tilt: float, power: float) -> void:
 		if not enabled:
 			return
+		shards.clear()
+		if power >= 1.0:
+			for i in range(shard_count):
+				shards.append([tilt + randf_range(-1.5, 1.5), randf_range(0.03, 0.09), randf_range(0.08, 0.26), randf_range(0.012, 0.03)])
 		centre = at
 		angle = tilt
 		strength = clampf(power, 0.4, 1.6)
@@ -204,6 +210,18 @@ class ScreenSlash extends Control:
 			draw_colored_polygon(PackedVector2Array([a, centre + perp * wide, b, centre - perp * wide * 0.6]), Color(ink.r, ink.g, ink.b, 0.72 * fade))
 			draw_line(a.lerp(centre, 0.4), b.lerp(centre, 0.4), Color(crimson.r, crimson.g, crimson.b, 0.7 * fade), 4.0 * strength)
 		draw_line(a, b, Color(bone.r, bone.g, bone.b, fade), 2.0 * strength)
+		# Angular ink shards: hard black blades with a bone edge, thrown out of the hit and cut away in steps.
+		if not shards.is_empty() and age < 0.85:
+			var grow: float = 1.0 + age * 0.6
+			for sh in shards:
+				var d := Vector2(cos(float(sh[0])), sin(float(sh[0])))
+				var pp := Vector2(-d.y, d.x)
+				var p0: Vector2 = centre + d * vp.y * float(sh[1]) * grow
+				var p1: Vector2 = centre + d * vp.y * (float(sh[1]) + float(sh[2])) * grow
+				var w: float = vp.y * float(sh[3])
+				var poly := PackedVector2Array([p0 + pp * w, p1, p0 - pp * w * 0.5])
+				draw_colored_polygon(poly, Color(0.02, 0.02, 0.03, 0.95))
+				draw_line(p0 + pp * w, p1, Color(bone.r, bone.g, bone.b, 0.9), 1.5)
 
 # =============================================================================
 #  V8 ACCOUNT 2 - STEPPED COMIC IMPACT FRAMES + "BREAK" FRACTURE + SHOCKWAVES
@@ -1409,6 +1427,8 @@ func trigger_screen_slash(world_pos: Vector3, angle_deg: float = -35.0, power: f
 		screen_slash.enabled = slash_enabled
 		screen_slash.reduced = low_tier
 		screen_slash.total = SCREEN_SLASH_TIME
+		var ds_s: Variant = get_parent().get("data_store") if get_parent() != null else null
+		screen_slash.shard_count = int(ds_s.tuning_get("fx_hud_shards", 7.0)) if ds_s != null else 0
 		screen_slash.fire(at, deg_to_rad(angle_deg + randf_range(-7.0, 7.0)), power * slash_intensity)
 	# V8 Account 2: the hit that the ink slash bisects also punches the stepped
 	# crimson/bone/eclipse comic frames, so a crit never reads as a soft wash.

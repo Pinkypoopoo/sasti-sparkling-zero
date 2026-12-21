@@ -106,6 +106,11 @@ var swing_target_rot: Vector3 = Vector3.ZERO
 var hitstop_timer: float = 0.0
 var p5_camera_override: bool = false
 var cam_shake_trauma: float = 0.0
+var _dshake_dir: Vector2 = Vector2.RIGHT
+var _dshake_px: float = 0.0
+var _dshake_t: float = 0.0
+var _dshake_total: float = 0.1
+var _dshake_frame: int = 0
 
 # --- Parkour wall-run state (video_2.mp4) ---------------------------------
 # The capsule always stays upright (up_direction = UP). Only VisualRoot and the
@@ -795,7 +800,10 @@ void fragment() {
 		float shadow_rim = rim * (1.0 - smoothstep(-0.1, 0.3, dot(n, l))) * a5_look.y;
 		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost)) + rim_src * shadow_rim * 0.55;
 	}
-	if (hit_flash.a > 0.001) {
+	if (hit_flash.a > 1.5) {
+		// C1 stage 3: the impact frame. The fighter drops to flat 1-bit black and white for a couple of frames.
+		ALBEDO = vec3(step(0.3, dot(ALBEDO, vec3(0.299, 0.587, 0.114))));
+	} else if (hit_flash.a > 0.001) {
 		ALBEDO = mix(ALBEDO, hit_flash.rgb, hit_flash.a);
 	}
 	ALBEDO = GRADE_VIEW(ALBEDO);
@@ -1283,6 +1291,26 @@ func trigger_hitstop(duration: float = 0.048, shake: float = 0.42) -> void:
 		hitstop_timer = maxf(hitstop_timer, duration * hs)
 	if ss > 0.0:
 		cam_shake_trauma = minf(1.0, cam_shake_trauma + shake * ss)
+
+# C1 stage 3: one entry for the feel of a landed hit. kind: "light" | "heavy" | "parry". Hitstop in 60 Hz frames (4 / 8 / 10),
+# plus a stepped directional screen shake (12 / 24 / 34 px over 5-8 frames) along `dir_world` (the blow's direction).
+func hit_feel(kind: String, dir_world: Vector3 = Vector3.ZERO) -> void:
+	if data_store == null:
+		return
+	var frames: float = data_store.tuning_get("hitstop_" + kind + "_f", 4.0)
+	if frames > 0.0:
+		trigger_hitstop(frames / 60.0, 0.0)
+	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
+	if px <= 0.0 or camera == null:
+		return
+	var cam_basis: Basis = camera.global_transform.basis
+	var d := Vector2(dir_world.dot(cam_basis.x), dir_world.dot(cam_basis.y))
+	if d.length() < 0.2:
+		d = Vector2.RIGHT if randf() < 0.5 else Vector2.LEFT
+	_dshake_dir = d.normalized()
+	_dshake_px = px
+	_dshake_total = data_store.tuning_get("shake_f_" + kind, 6.0) / 60.0
+	_dshake_t = _dshake_total
 
 func take_damage(amount: float, flash_event: String = "") -> bool:
 	# Returns true when this hit killed the player. Sandbox immortal clamps at 1 HP.
@@ -3613,6 +3641,14 @@ func _process(delta: float) -> void:
 		cam_shake_trauma = maxf(0.0, cam_shake_trauma - delta * 3.2)
 	var shake_mag := cam_shake_trauma * cam_shake_trauma * 0.48
 	var shake_offset := Vector3(randf_range(-shake_mag, shake_mag), randf_range(-shake_mag, shake_mag), 0.0)
+	if _dshake_t > 0.0:
+		_dshake_t = maxf(0.0, _dshake_t - delta)
+		_dshake_frame += 1
+		var vp_h: float = maxf(1.0, get_viewport().get_visible_rect().size.y)
+		var metres: float = _dshake_px / vp_h * 2.0 * tan(deg_to_rad(camera.fov) * 0.5) * maxf(1.0, spring_arm.spring_length)
+		var sgn: float = 1.0 if (_dshake_frame >> 1) % 2 == 0 else -1.0 # a hard back-and-forth every two frames, decaying
+		var amp: float = metres * (_dshake_t / maxf(0.001, _dshake_total)) * sgn
+		shake_offset += Vector3(_dshake_dir.x * amp, _dshake_dir.y * amp, 0.0)
 
 	# F1.5 combat framing: close on the fighter, pulling out only for launches,
 	# dashes and big spells; lock-on widens just enough to keep both in frame.
@@ -3663,13 +3699,13 @@ func _process(delta: float) -> void:
 		else:
 			camera_pivot.position = camera_pivot.position.lerp(tpp_pivot + shake_offset, 18.0 * delta)
 	if spring_arm and fpp_w > 0.0:
-		spring_arm.position = Vector3(_cam_tune("cam_shoulder_x", 0.45) * (1.0 - fpp_w), 0.0, 0.0)
+		spring_arm.position = Vector3(_cam_tune("cam_shoulder_x", 0.45) * (1.0 - fpp_w) + (fight_director.shot_side if fight_director != null else 0.0) * (1.0 - fpp_w), 0.0, 0.0)
 		spring_arm.spring_length = frame_dist * (1.0 - fpp_w)
 		# The body faces where the eyes do, so both hands stay in frame.
 		if visual_root:
 			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, deg_to_rad(cam_rot_y), fpp_w)
 	elif spring_arm:
-		spring_arm.position = spring_arm.position.lerp(Vector3(_cam_tune("cam_shoulder_x", 0.45), 0.0, 0.0), 14.0 * delta)
+		spring_arm.position = spring_arm.position.lerp(Vector3(_cam_tune("cam_shoulder_x", 0.45) + (fight_director.shot_side if fight_director != null else 0.0), 0.0, 0.0), 14.0 * delta)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, frame_dist, 10.0 * delta)
 
 	_camera_clearance()
@@ -3876,7 +3912,18 @@ func fx_hit_flash(root_node: Node3D, event_id: String) -> void:
 	var ev: Dictionary = CombatData.get_feel_event(event_id)
 	if ev.is_empty():
 		return
-	fx_rig.flash(root_node, str(ev.get("flash_kind", "white")), int(ev.get("flash_f", 2)))
+	var kind: String = str(ev.get("flash_kind", "white"))
+	var frames: int = int(ev.get("flash_f", 2))
+	# C1 stage 3: heavy hits flip to 1-bit for 2 frames, parries / finishers / KOs for 4.
+	var onebit_f: int = 0
+	if event_id == "heavy_hit":
+		onebit_f = int(data_store.tuning_get("fx_onebit_heavy_f", 2.0)) if data_store else 0
+	elif event_id == "parry" or event_id == "ko" or event_id == "finisher":
+		onebit_f = int(data_store.tuning_get("fx_onebit_parry_f", 4.0)) if data_store else 0
+	if onebit_f > 0:
+		kind = FxRigScript.ONEBIT_KIND
+		frames = onebit_f
+	fx_rig.flash(root_node, kind, frames)
 
 # =============================================================================
 #  BLOCK 2A: SPATIAL VERTEX DENT + BONE RECOIL
