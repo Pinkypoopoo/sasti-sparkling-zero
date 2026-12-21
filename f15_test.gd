@@ -136,7 +136,7 @@ func _check_framing() -> void:
 	combat.reset_duel()
 	await wait(2.0)
 	var frac: float = _screen_fraction()
-	check(frac > 0.28 and frac < 0.45, "the fighter fills %.0f%% of screen height in normal combat" % (frac * 100.0))
+	check(frac > 0.42 and frac < 0.62, "the fighter fills %.0f%% of screen height in normal combat (C1 stage 1: 45-55%%)" % (frac * 100.0))
 	var rival: Node3D = combat.primary_rival()
 	player.is_locked_on = true
 	player.lock_target = rival
@@ -160,7 +160,7 @@ func _check_tiers() -> void:
 func _check_hud() -> void:
 	check(not player.data_store.tuning_bool("hud_dev", true), "the Player HUD is the default")
 	check(CombatData.TUNING_BOOLS.has("hud_dev"), "Dev HUD is a Tab 8 toggle")
-	for key in ["cam_frame_distance", "cam_frame_height", "cam_frame_fov", "cam_pullout", "cam_lock_spread"]:
+	for key in ["cam_tpp_dist", "cam_tpp_height", "cam_tpp_fov", "cam_air_pullout", "cam_lock_spread"]:
 		check(CombatData.TUNING_SPEC.has(key), "Tab 8 has a %s slider" % key)
 
 func _check_warmup() -> void:

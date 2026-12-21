@@ -2098,7 +2098,7 @@ func _run() -> void:
 	var t36_saved_pos: Vector3 = player.global_position
 	player.set_free_roam(true)
 	check(bool(player.data_store.tuning["free_roam_enabled"]) and player.free_roam_active, "set_free_roam(true) syncs the tuning key and the live flag")
-	check(is_equal_approx(player.camera_pitch_min, -42.0) and is_equal_approx(player.camera_pitch_max, 12.0), "... and keeps the camera pitch clamp (Block 3)")
+	check(player.camera_pitch_min <= -15.9 and player.camera_pitch_min >= -45.1 and is_equal_approx(player.camera_pitch_max, 12.0), "... and keeps the camera pitch clamp (C1: -16 on the ground, up to -45 in the air, +12)")
 	player.global_position = Vector3(60.0, 1.6, 0.0)
 	player.velocity = Vector3.ZERO
 	check(not player.clamp_arena_bounds(), "free roam lets the player stand 60 m out")

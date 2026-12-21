@@ -165,7 +165,7 @@ func _check_zones() -> void:
 	var zone: CameraZone = store.add_zone(CameraZone.Kind.SPHERE, Vector3(0.0, 1.0, 30.0), 8.0, 0.22)
 	await _frames(0.5)
 	check(player.fpp_view_active and is_equal_approx(player.fpp_blend, 1.0), "standing inside an FPP zone is first person")
-	check(player.whip_duration > 0.0 and player.whip_amount() >= 0.0 and is_equal_approx(player.whip_duration, 0.12), "the switch runs the 0.12 s FOV whip (no blink)")
+	check(player.whip_duration > 0.0 and player.whip_amount() >= 0.0 and absf(player.whip_duration - 0.267) < 0.01, "the switch runs the FOV kick, 6 frames out and 10 frames back (no blink)")
 	combat.left_weave_touch_id = 7
 	check(player.view_action_now(), "a WEAVE charge (left thumb down) holds the view")
 	combat.left_weave_touch_id = -1

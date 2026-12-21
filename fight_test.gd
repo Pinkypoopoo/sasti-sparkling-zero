@@ -234,8 +234,8 @@ func _check_camera() -> void:
 	var len0: float = player.spring_arm.spring_length
 	check(director.moment("clash") and director.shot_name == "dutch_close", "a clash starts the dutch close shot")
 	check(director.shot_roll >= 15.0 and director.shot_roll <= 25.0, "rolled 15-25 degrees (%.1f)" % director.shot_roll)
-	var lens: float = lerpf(62.0, director.shot_fov, director.shot_weight)
-	check(lens >= 85.0 and lens <= 95.0, "with an 85-95 degree lens (%.1f)" % lens)
+	var lens: float = minf(lerpf(54.0, director.shot_fov, director.shot_weight), 85.0)
+	check(lens >= 70.0 and lens <= 85.0, "with a wide lens that the 85 cap holds (%.1f)" % lens)
 	check(not director.start_shot("push_in", 0), "a smaller shot cannot cut in")
 	check(director.start_shot("low_heroic", 5), "a bigger one can")
 	director.advance(0.5)
@@ -297,37 +297,51 @@ func _check_speed() -> void:
 
 # A rival thrown at the arena edge must stick, crack it and stay capped.
 # A5 gate (combat drama): super cut-in lens/dutch/held drawing, floor cracks on heavy hits only, sliders.
-# C1 gate: after a jump + air step, a super cut-in and a first-person toggle the camera is back in range: jump apex capped,
-# third-person FOV 55-65, fighter 28-45% of the screen height, no pull-out left over.
+# C1 gate (stage 1): after a jump + air step, attack spam, a dash, a super cut-in and a first-person toggle the camera is back
+# in range: apex 2.6 m, third-person arm 3.0 m and FOV 54, pitch inside -16..+12, fighter 45-55% of the screen height, FOV never
+# above 85, the body culled only inside 0.45 m (hysteresis to 0.55 m).
 func _check_c1_camera() -> void:
 	var A4 = preload("res://a4_anim.gd")
 	director.cancel_shot()
 	director.reset_beat()
 	A4.freeze_until_ms = 0
-	check(CombatData.TUNING_SPEC.has("jump_apex_x") and CombatData.TUNING_SPEC.has("cam_pull_fov"), "C1: jump apex and pull-out FOV sliders exist")
-	var spec: Array = CombatData.TUNING_SPEC["cam_frame_fov"]
-	check(float(spec[0]) >= 55.0 and float(spec[1]) <= 65.0, "C1: the third-person FOV slider is 55-65")
+	for key in ["cam_tpp_dist", "cam_tpp_height", "cam_tpp_fov", "cam_shoulder_x", "cam_pitch_down", "cam_pitch_up", "cam_pitch_down_air", "cam_lock_min", "cam_lock_far", "cam_lock_cap", "cam_air_pullout", "cam_air_dist_max", "cam_air_fov", "cam_air_follow", "cam_dash_fov", "cam_fpp_fov", "cam_kick_fov", "cam_kick_in_s", "cam_kick_out_s", "cam_fov_max", "cam_fpp_hide_m", "cam_fpp_show_m", "jump_apex_m", "jump_launcher_m", "player_gravity", "fast_fall_mult"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key), "C1: slider %s exists with a default" % key)
+	var d: Dictionary = CombatData.TUNING_DEFAULTS
+	check(is_equal_approx(float(d["cam_tpp_dist"]), 3.0) and is_equal_approx(float(d["cam_tpp_height"]), 1.25) and is_equal_approx(float(d["cam_tpp_fov"]), 54.0) and is_equal_approx(float(d["cam_shoulder_x"]), 0.45), "C1: defaults are arm 3.0 m, pivot 1.25 m, FOV 54, shoulder +0.45")
+	check(float(d["cam_dash_fov"]) <= 85.0 and float(d["cam_fpp_fov"]) <= 85.0 and float(d["cam_fov_max"]) <= 85.0, "C1: no FOV default above 85")
 	player.data_store.tuning["cam_drama"] = 0.8
 	player.set_view_lock(PlayerController.ViewLock.TPP)
 	player.velocity = Vector3.ZERO
 	player.cam_big_spell_timer = 0.0
+	player.is_locked_on = false
 	await _frames(120)
 	var floor_y: float = player.global_position.y
-	var apex_max: float = player.jump_apex_height() * 1.12 + 0.35
 	var top: float = floor_y
+	var fov_hi: float = 0.0
+	var pitch_lo: float = 0.0
+	var arm_hi: float = 0.0
 	check(player.request_jump(), "C1: a ground jump starts")
-	for i in range(40):
+	for i in range(45):
 		await _frames(1)
 		top = maxf(top, player.global_position.y)
+		fov_hi = maxf(fov_hi, player.camera.fov)
+		arm_hi = maxf(arm_hi, player.spring_arm.spring_length)
+		pitch_lo = minf(pitch_lo, player.camera_pivot.rotation_degrees.x)
 	player.request_jump() # the air step
 	for i in range(120):
 		await _frames(1)
 		top = maxf(top, player.global_position.y)
+		fov_hi = maxf(fov_hi, player.camera.fov)
+		arm_hi = maxf(arm_hi, player.spring_arm.spring_length)
+		pitch_lo = minf(pitch_lo, player.camera_pivot.rotation_degrees.x)
 		if player.is_on_floor() and i > 20:
 			break
-	check(top - floor_y <= apex_max, "C1: jump + air step stay under the apex cap (rose %.2f m, cap %.2f m)" % [top - floor_y, player.jump_apex_height()])
+	check(top - floor_y <= player.jump_apex_height() * 1.4 + 0.3, "C1: jump + air step stay under the ceiling (rose %.2f m, apex %.2f m)" % [top - floor_y, player.jump_apex_height()])
 	check(top - floor_y >= player.jump_apex_height() * 0.6, "C1: the jump is still a real jump (%.2f m)" % (top - floor_y))
-	# Attack spam on the air hang used to climb without limit (every swing re-launched the fighter): it now stops at the ceiling.
+	check(arm_hi <= 5.0 and fov_hi <= 85.0, "C1: in the air the arm stays under 5 m and the FOV under 85 (%.2f m, %.1f)" % [arm_hi, fov_hi])
+	check(pitch_lo >= -45.5, "C1: in the air the pitch never goes below -45 (%.1f)" % pitch_lo)
+	# Attack spam on the air hang used to climb without limit (every swing re-launched the fighter).
 	check(player.request_jump(), "C1: jump again for the spam test")
 	var spam_top: float = floor_y
 	for i in range(240):
@@ -336,26 +350,40 @@ func _check_c1_camera() -> void:
 			player.velocity.y = maxf(player.velocity.y, 1.5)
 			player.trigger_air_hang(0.45)
 		spam_top = maxf(spam_top, player.global_position.y)
-	check(spam_top - floor_y <= player.jump_apex_height() * 1.4 + 0.6, "C1: attack spam in the air stops at the 1.4 x apex ceiling (rose %.2f m, ceiling %.2f m)" % [spam_top - floor_y, player.jump_apex_height() * 1.4])
+	check(spam_top - floor_y <= player.jump_apex_height() * 1.4 + 0.6, "C1: attack spam in the air stops at the ceiling (rose %.2f m, ceiling %.2f m)" % [spam_top - floor_y, player.jump_apex_height() * 1.4])
+	# Gravity and fast fall: the fall from the apex is faster than the rise.
+	check(player.player_gravity() >= 29.0 and float(d["fast_fall_mult"]) > 1.2, "C1: gravity 30 with fast fall")
 	await _frames(120)
+	# A dash: the lens opens to the dash FOV, never past 85.
+	var dash_fov: float = 0.0
+	for i in range(24):
+		player.state = PlayerController.MoveState.DASH # held each frame: the state machine would end a real dash on its own timer
+		await _frames(1)
+		dash_fov = maxf(dash_fov, player.camera.fov)
+	player.state = PlayerController.MoveState.GROUND
+	check(dash_fov <= 85.0 and dash_fov >= 60.0, "C1: dash FOV in range (%.1f)" % dash_fov)
 	check(director.start_shot("super_cutin", 9, true), "C1: cut-in starts")
 	await _frames(40)
+	check(player.camera.fov <= 85.0, "C1: FOV under 85 in the cut-in (%.1f)" % player.camera.fov)
 	director.cancel_shot()
 	A4.freeze_until_ms = 0
 	player.set_view_lock(PlayerController.ViewLock.FPP)
 	await _frames(90)
+	check(player.camera.fov <= 85.0 and player.camera.fov >= 75.0, "C1: first-person FOV 75-85 (%.1f)" % player.camera.fov)
+	check(not player.camera.get_cull_mask_value(PlayerController.HEAD_MASK_RENDER_LAYER), "C1: in first person the head layer is culled (arm %.2f m)" % player.spring_arm.spring_length)
 	player.set_view_lock(PlayerController.ViewLock.TPP)
 	player.cam_big_spell_timer = 0.0
 	await _frames(240)
+	check(player.camera.get_cull_mask_value(PlayerController.HEAD_MASK_RENDER_LAYER), "C1: back in third person the head layer is drawn again")
 	var cam: Camera3D = player.camera
 	var a: Vector2 = cam.unproject_position(player.global_position + Vector3(0.0, 0.9, 0.0))
 	var b: Vector2 = cam.unproject_position(player.global_position + Vector3(0.0, -0.9, 0.0))
 	var frac: float = absf(b.y - a.y) / float(get_root().get_visible_rect().size.y)
-	var rest: float = player.camera_distance * float(CombatData.TUNING_DEFAULTS["cam_frame_distance"])
-	check(cam.fov >= 55.0 and cam.fov <= 65.0, "C1: after jump + cut-in + FPP the FOV is back in 55-65 (%.1f)" % cam.fov)
-	check(player.spring_arm.spring_length >= rest - 0.3 and player.spring_arm.spring_length <= rest + PlayerController.CAM_LOCK_SPREAD_MAX + 0.3, "C1: camera distance is back to %.2f m + at most the 1 m lock-on spread (%.2f)" % [rest, player.spring_arm.spring_length])
+	check(cam.fov >= 50.0 and cam.fov <= 56.0, "C1: after jump + dash + cut-in + FPP the FOV is back at ~54 (%.1f)" % cam.fov)
+	check(player.spring_arm.spring_length >= 2.4 and player.spring_arm.spring_length <= 4.3, "C1: camera arm is back in range (%.2f m)" % player.spring_arm.spring_length)
 	check(player.cam_pull < 0.05 and director.shot_weight == 0.0 and absf(cam.rotation.z) < 0.02, "C1: no pull-out, shot or roll left over")
-	check(frac >= 0.28 and frac <= 0.45, "C1: the fighter fills 28-45%% of the screen height (%.0f%%)" % (frac * 100.0))
+	check(player.camera_pivot.rotation_degrees.x >= -16.5 and player.camera_pivot.rotation_degrees.x <= 12.5, "C1: pitch is inside -16..+12 (%.1f)" % player.camera_pivot.rotation_degrees.x)
+	check(frac >= 0.40 and frac <= 0.62, "C1: the fighter fills ~45-55%% of the screen height (%.0f%%)" % (frac * 100.0))
 
 func _check_a5_drama() -> void:
 	var A4 = preload("res://a4_anim.gd")

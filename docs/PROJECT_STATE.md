@@ -1,4 +1,4 @@
-As of 2026-12-21 · block C1 (gameplay camera: jump apex cap, TPP framing) · HEAD 278f06e · base 79bc075
+As of 2026-12-21 · block C1 stage 1 (camera + jump, Gemini-ref framing) · HEAD 37f8be5 · base 37f8be5
 # Project state (rewritten at the end of every block)
 **HEAD:** code 79bc075 (A5 stages 1-3, SK1 ink sketch with its perf fix), pushed on `Pinkypoopoo-patch-1`. All shipped as patches on base apk-40a2c0d (no new APK needed). Stills `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-79bc075 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.9 fps avg, 1% low 20.5, GPU 19.77 ms; pre-A5 patch-7e3291e was 48.4 fps / GPU 18.43, so A5 costs about 4.5 fps on the Redmi LOW).
@@ -30,7 +30,7 @@ As of 2026-12-21 · block C1 (gameplay camera: jump apex cap, TPP framing) · HE
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
-- C1: jump apex capped at `jump_apex_x` (1.5 fighter heights), TPP FOV 55-65 even when pulled out, pull-out 1.15, forced FOV reset after cut-ins / FPP, gate in `fight_test.gd`.
+- C1 stage 1: TPP arm 3.0 m / pivot 1.25 / FOV 54 / shoulder +0.45, fighter ~50% of the screen, air arm <= 4.4 m, FOV <= 85, jump apex 2.6 m, gravity 30 + fast fall, FPP cull hysteresis, forced FOV reset; every number a `cam_*` / `jump_*` slider; gate in `fight_test.gd`.
 - SK1: `ink_sketch` switch (OFF by default): boiling uneven outline held during A4 holds, arena paper grain + sketch lines + muted palette; sliders `sketch_*` in VISUALS. Not built: fighter skin hatching, fighter accent colour, smooth idle/intro motion note.
 - A5: VRM faces (win/scream/surprised, blush, under-eye, forehead shadow, eye pin, lash width), core shadow + shadow-side rim + silhouette width, pooled motes/debris/aura layers (`a5_fx.gd`), painted sky, arena desat + flat shadow, charge speed lines, floor cracks on heavy hits, super cut-in (FOV 35-45, dutch, held drawing); all sliders `a5_*` in VISUALS.
 - RB4: `export_patch.sh` runs `tools/post_patch_check.sh`: cold start + label check + remote bench + one summary line vs the previous run (LOW Redmi, HIGH iQOO, optional scrcpy clip).

@@ -2228,7 +2228,7 @@ func _commit_strike(dir: Vector2) -> void:
 
 	var lift := float(data.get("vertical_lift", 0.0))
 	var roll_deg := float(data.get("roll_deg", 0.0))
-	player.velocity = fwd * float(data.get("lunge_force", 16.0)) + Vector3(0, player.jump_apex_speed(lift) if lift > 0.0 else lift, 0) # C1: an uppercut launch obeys the apex cap too
+	player.velocity = fwd * float(data.get("lunge_force", 16.0)) + Vector3(0, player.launch_speed(lift) if lift > 0.0 else lift, 0) # C1: launches obey the apex caps (a launcher has its own ceiling)
 	player.trigger_weapon_swing(roll_deg, Color(0.98, 0.96, 0.92))
 	_play_melee_clip(attack_kind == "HEAVY" or slot_key == "Slot_7_Burst")
 

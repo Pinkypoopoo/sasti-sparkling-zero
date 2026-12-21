@@ -2520,19 +2520,31 @@ func _trigger_jump() -> void:
 # C1: a jump never rises more than `jump_apex_x` fighter heights above the last floor (default 1.5, about 2.7 m). Before this
 # the raw 13.5 m/s launch under 9.8 gravity rose 9.4 m (11.7 m with the air step), far out of frame. `jump_velocity` stays the
 # ceiling. The air step is guaranteed at least 40% of the apex so it never turns into a no-op near the top of the first jump.
-const FIGHTER_HEIGHT_M: float = 1.8
 var _floor_y: float = 0.9
+var _launcher_t: float = 0.0
+
+# Player gravity (m/s^2): code side, so it ships in a patch (the project setting would need a new APK).
+func player_gravity() -> float:
+	return data_store.tuning_get("player_gravity", 30.0) if data_store else 30.0
 
 func jump_apex_height() -> float:
-	var mult: float = data_store.tuning_get("jump_apex_x", 1.5) if data_store else 1.5
-	return mult * FIGHTER_HEIGHT_M * char_height if mult > 0.0 else 0.0
+	var apex: float = data_store.tuning_get("jump_apex_m", 2.6) if data_store else 2.6
+	return apex * char_height
+
+# An uppercut / launcher may carry the fighter higher than a jump (the only thing that may pass 4 m).
+func launch_speed(lift: float) -> float:
+	if lift <= 4.0 or data_store == null:
+		return jump_apex_speed(lift)
+	_launcher_t = 1.4
+	var apex: float = data_store.tuning_get("jump_launcher_m", 4.6) * char_height
+	return minf(lift, sqrt(2.0 * player_gravity() * apex))
 
 func jump_apex_speed(base_speed: float) -> float:
 	var apex: float = jump_apex_height()
 	if apex <= 0.0:
 		return base_speed
 	var room: float = maxf(apex * 0.4, _floor_y + apex - global_position.y)
-	return minf(base_speed, sqrt(2.0 * absf(get_gravity().y) * room))
+	return minf(base_speed, sqrt(2.0 * player_gravity() * room))
 
 # V9 Wave 1: one jump entry point for every button. A ground jump always resets
 # the air budget, so a landing can never bank a free second hop. The A/B switch
@@ -3141,7 +3153,7 @@ func _physics_process(delta: float) -> void:
 				ragdoll_timer -= delta
 				velocity.x = lerpf(velocity.x, 0.0, 2.5 * delta)
 				velocity.z = lerpf(velocity.z, 0.0, 2.5 * delta)
-				velocity.y += get_gravity().y * delta
+				velocity.y -= player_gravity() * delta
 				if is_on_floor() and velocity.y < -2.0:
 					velocity.y = absf(velocity.y) * ragdoll_bouncy
 					if dash_vfx: dash_vfx.check_destruction(global_position, 3.2, Vector3.DOWN, true)
@@ -3157,7 +3169,7 @@ func _physics_process(delta: float) -> void:
 				velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
 				velocity.z = lerpf(velocity.z, 0.0, 8.0 * delta)
 				if not is_on_floor():
-					velocity.y += get_gravity().y * delta
+					velocity.y -= player_gravity() * delta
 			if hitstun_timer <= 0.0:
 				ragdoll_timer = 0.0
 				_reset_dash_visuals()
@@ -3196,9 +3208,13 @@ func _physics_process(delta: float) -> void:
 
 			if not is_on_floor():
 				var g_scale := air_combo_gravity_scale if air_hang_timer > 0.0 else 1.0
-				velocity.y += get_gravity().y * g_scale * delta
-				# C1: nothing in the air (jump, air step, uppercut, attack spam on the air hang) climbs past 1.4 apex heights above the floor.
+				if velocity.y < 0.0 and air_hang_timer <= 0.0 and data_store != null:
+					g_scale *= data_store.tuning_get("fast_fall_mult", 1.35) # fast fall
+				velocity.y -= player_gravity() * g_scale * delta
+				# C1: nothing in the air (jump, air step, attack spam on the air hang) climbs past 1.4 apex heights; a launcher gets its own ceiling.
 				var ceiling_rise: float = jump_apex_height() * 1.4
+				if _launcher_t > 0.0 and data_store != null:
+					ceiling_rise = data_store.tuning_get("jump_launcher_m", 4.6) * char_height
 				if ceiling_rise > 0.0 and not is_wall_running and wall_run_latch <= 0.0 and velocity.y > 0.0 and global_position.y > _floor_y + ceiling_rise:
 					velocity.y = 0.0
 			elif velocity.y < 0.0:
@@ -3396,7 +3412,7 @@ func tick_camera_mode(real_delta: float) -> void:
 		view_blend_time = from_zone.blend_time if lock == ViewLock.AUTO and from_zone != null else FPP_BLEND_TIME
 		fpp_view_active = want
 		view_hold_left = _cam_tune("cam_fpp_min_hold", 0.8)
-		whip_duration = _cam_tune("cam_whip_s", 0.12)
+		whip_duration = _cam_tune("cam_kick_in_s", 0.1) + _cam_tune("cam_kick_out_s", 0.167)
 		whip_timer = whip_duration
 		_face_pending = want and source == "proximity" and not is_locked_on and tune_bool("cam_fpp_face_rival", true)
 	active_zone = zone
@@ -3404,8 +3420,14 @@ func tick_camera_mode(real_delta: float) -> void:
 	_log_view(lock)
 	fpp_blend = move_toward(fpp_blend, 1.0 if fpp_view_active else 0.0, real_delta / maxf(0.01, view_blend_time))
 	if camera:
-		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, fpp_blend < 0.5)
-		camera.set_cull_mask_value(TORSO_RENDER_LAYER, fpp_blend < 0.5 or _shows_torso())
+		# C1: the body is hidden once the lens is within 0.45 m of the head and comes back beyond 0.55 m (hysteresis: no flicker).
+		var arm_now: float = _cam_tune("cam_tpp_dist", 3.0) * (1.0 - smoothstep(0.0, 1.0, fpp_blend)) # the arm the camera tick is easing to
+		if arm_now <= _cam_tune("cam_fpp_hide_m", 0.45):
+			_fpp_body_hidden = true
+		elif arm_now >= _cam_tune("cam_fpp_show_m", 0.55):
+			_fpp_body_hidden = false
+		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not _fpp_body_hidden)
+		camera.set_cull_mask_value(TORSO_RENDER_LAYER, not _fpp_body_hidden or _shows_torso())
 
 # Proximity can switch with the rival behind you: turn to them while the lids
 # are shut, so first person never opens on a blank wall.
@@ -3449,7 +3471,9 @@ func _shows_torso() -> bool:
 func whip_amount() -> float:
 	if whip_timer <= 0.0 or whip_duration <= 0.0:
 		return 0.0
-	return sin(PI * (1.0 - whip_timer / whip_duration))
+	var up: float = _cam_tune("cam_kick_in_s", 0.1)
+	var t: float = whip_duration - whip_timer
+	return smoothstep(0.0, 1.0, t / maxf(up, 0.01)) if t < up else 1.0 - smoothstep(0.0, 1.0, (t - up) / maxf(whip_duration - up, 0.01))
 
 # Eye position in player space. It takes the Head bone's height only: following
 # the head forward through a punch swings the lens past the fists.
@@ -3543,6 +3567,7 @@ func _restore_view() -> void:
 	_view_saved = []
 
 const CAM_LOCK_SPREAD_MAX: float = 1.0
+const CAM_ARM_HARD_MAX: float = 5.0 # the arm never exceeds this, shots included
 const CAM_LAUNCH_HEIGHT: float = 4.0
 const CAM_LAUNCH_SPEED: float = 9.0
 const CAM_LOCK_NEAR: float = 7.0
@@ -3573,6 +3598,7 @@ func _sync_sketch(delta: float) -> void:
 	vrm_outline_mat.set_shader_parameter("sketch_ink", ink)
 
 func _process(delta: float) -> void:
+	_launcher_t = maxf(0.0, _launcher_t - delta)
 	if is_on_floor():
 		_floor_y = global_position.y
 	_sync_sketch(delta)
@@ -3595,12 +3621,18 @@ func _process(delta: float) -> void:
 	if state == MoveState.DASH or cam_big_spell_timer > 0.0 or global_position.y > CAM_LAUNCH_HEIGHT or velocity.y > CAM_LAUNCH_SPEED:
 		pull_target = 1.0
 	cam_pull = lerpf(cam_pull, pull_target, minf(1.0, (7.0 if pull_target > cam_pull else 3.0) * delta))
-	var frame_dist: float = camera_distance * _cam_tune("cam_frame_distance", 0.78) * (1.0 + (_cam_tune("cam_pullout", 1.55) - 1.0) * cam_pull)
-	if is_locked_on and is_instance_valid(lock_target):
+	# C1 stage 1: over-the-shoulder arm 3.0 m; locked on it scales 2.5 -> 3.1 m with the rival's distance (then spreads to at most 4.2 m);
+	# in the air it opens to 3.6-4.4 m and never past 5 m.
+	var frame_dist: float = _cam_tune("cam_tpp_dist", 3.0)
+	var locked: bool = is_locked_on and is_instance_valid(lock_target)
+	if locked:
 		var apart: float = global_position.distance_to(lock_target.global_position)
-		frame_dist += clampf((apart - CAM_LOCK_NEAR) * _cam_tune("cam_lock_spread", 0.12), 0.0, CAM_LOCK_SPREAD_MAX) # C1: was 2.5 m, which left a locked, far rival at 22% of the screen
-	# C1: the pull-out lifts the pivot by 30% only (it used to go to the full 2.65 m: a camera hanging overhead).
-	var frame_height: float = camera_offset_y * lerpf(_cam_tune("cam_frame_height", 0.46), _cam_tune("cam_frame_height", 0.46) * 1.3, cam_pull)
+		var near_t: float = clampf((apart - CAM_LOCK_NEAR) / 9.0, 0.0, 1.0)
+		frame_dist = lerpf(_cam_tune("cam_lock_min", 2.5), _cam_tune("cam_lock_far", 3.1), near_t)
+		frame_dist += clampf((apart - 12.0) * _cam_tune("cam_lock_spread", 0.12), 0.0, 1.1)
+	frame_dist = minf(frame_dist, _cam_tune("cam_lock_cap", 4.2))
+	frame_dist = lerpf(frame_dist, minf(frame_dist * _cam_tune("cam_air_pullout", 1.25), _cam_tune("cam_air_dist_max", 4.4)), cam_pull)
+	var frame_height: float = _cam_tune("cam_tpp_height", 1.25) * (1.0 + 0.3 * cam_pull) # pivot metres (x char_height below)
 
 	# A camera shot adds to the framing; in first person it may only roll and
 	# change the lens, so the view never leaves the eyes.
@@ -3615,27 +3647,36 @@ func _process(delta: float) -> void:
 		shot_roll = deg_to_rad(fight_director.shot_roll) * (1.0 - 0.5 * fpp_w)
 		shot_pitch = fight_director.shot_pitch * (1.0 - fpp_w)
 		shot_height = fight_director.shot_height
-		frame_dist *= fight_director.shot_dist
+		frame_dist = minf(frame_dist * fight_director.shot_dist, CAM_ARM_HARD_MAX)
 		whip_lag_timer = maxf(whip_lag_timer, fight_director.shot_lag)
 
-	var tpp_pivot := Vector3(0.0, frame_height * shot_height * char_height, 0.0)
+	# C1: in the air the pivot follows the player's height at 65% (the rival, or the floor, supplies the other 35%), so a jump
+	# never carries the lens up with it.
+	var air_lift: float = 0.0
+	if cam_pull > 0.0 and not is_on_floor():
+		var ref_y: float = lock_target.global_position.y if locked else _floor_y
+		air_lift = clampf((1.0 - _cam_tune("cam_air_follow", 0.65)) * (ref_y - global_position.y), -3.0, 3.0) * cam_pull
+	var tpp_pivot := Vector3(0.0, frame_height * shot_height * char_height + air_lift, 0.0)
 	if camera_pivot:
 		if fpp_w > 0.0:
 			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
 		else:
 			camera_pivot.position = camera_pivot.position.lerp(tpp_pivot + shake_offset, 18.0 * delta)
 	if spring_arm and fpp_w > 0.0:
-		spring_arm.position = Vector3(camera_offset_x * (1.0 - fpp_w), 0.0, 0.0)
+		spring_arm.position = Vector3(_cam_tune("cam_shoulder_x", 0.45) * (1.0 - fpp_w), 0.0, 0.0)
 		spring_arm.spring_length = frame_dist * (1.0 - fpp_w)
 		# The body faces where the eyes do, so both hands stay in frame.
 		if visual_root:
 			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, deg_to_rad(cam_rot_y), fpp_w)
 	elif spring_arm:
-		spring_arm.position = spring_arm.position.lerp(Vector3(camera_offset_x, 0.0, 0.0), 14.0 * delta)
+		spring_arm.position = spring_arm.position.lerp(Vector3(_cam_tune("cam_shoulder_x", 0.45), 0.0, 0.0), 14.0 * delta)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, frame_dist, 10.0 * delta)
 
 	_camera_clearance()
 
+	# C1: third-person pitch -16..+12 on the ground; -45 in the air (so the arena void never fills the view); first person keeps its own.
+	camera_pitch_min = -lerpf(lerpf(_cam_tune("cam_pitch_down", 16.0), _cam_tune("cam_pitch_down_air", 45.0), cam_pull), CAMERA_PITCH_DOWN_MAX, fpp_w)
+	camera_pitch_max = lerpf(_cam_tune("cam_pitch_up", 12.0), CAMERA_PITCH_UP_MAX, fpp_w)
 	var pitch_max_now: float = camera_pitch_max
 	if is_locked_on and is_instance_valid(lock_target):
 		# Aim from wherever the lens really is: the eye sits a metre under the
@@ -3672,9 +3713,9 @@ func _process(delta: float) -> void:
 	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
 	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x + shot_pitch, minf(1.0, cam_lerp * delta))
 	# C1: third person stays in 55-65 degrees even pulled out; only first person opens to base_fov.
-	var tpp_fov: float = lerpf(clampf(_cam_tune("cam_frame_fov", 62.0), 55.0, 65.0), clampf(_cam_tune("cam_pull_fov", 65.0), 55.0, 65.0), cam_pull)
-	var combat_fov: float = lerpf(tpp_fov, base_fov, fpp_w)
-	var target_fov := dash_fov_kick if state == MoveState.DASH else combat_fov
+	var tpp_fov: float = lerpf(_cam_tune("cam_tpp_fov", 54.0), _cam_tune("cam_air_fov", 58.0), cam_pull)
+	var combat_fov: float = lerpf(tpp_fov, _cam_tune("cam_fpp_fov", 82.0), fpp_w)
+	var target_fov: float = lerpf(_cam_tune("cam_dash_fov", 78.0), _cam_tune("cam_fpp_fov", 82.0), fpp_w) if state == MoveState.DASH else combat_fov
 	if shot_fov > 0.0:
 		target_fov = lerpf(target_fov, shot_fov, shot_w)
 	if _fov_base <= 0.0:
@@ -3690,13 +3731,14 @@ func _process(delta: float) -> void:
 		if _fov_force_t <= 0.0 and shot_w <= 0.0 and state != MoveState.DASH and not in_fpp:
 			_fov_base = target_fov
 	# The FOV whip rides the view switch on top of the settled lens.
-	camera.fov = _fov_base + _cam_tune("cam_whip_fov", 9.0) * whip_amount()
+	camera.fov = minf(_fov_base + _cam_tune("cam_kick_fov", 14.0) * whip_amount(), _cam_tune("cam_fov_max", 85.0))
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
 	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else 0.0
 
 var _fov_force_t: float = 0.0
+var _fpp_body_hidden: bool = false
 var _was_fpp: bool = false
 
 # Called when a camera beat ends (shot cancelled, first person left): 0.45 s later the lens snaps onto the resting FOV.
