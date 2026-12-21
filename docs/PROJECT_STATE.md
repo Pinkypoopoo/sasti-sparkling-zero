@@ -1,7 +1,7 @@
-As of 2026-12-21 · block RB4 (post-patch phone check, OTA proven on the Redmi) · HEAD 7e3291e · base 40a2c0d
+As of 2026-12-21 · block A5 (beast mode: faces, environment, drama) · HEAD 7cc6943 · base 711eeba
 # Project state (rewritten at the end of every block)
-**HEAD:** code 7e3291e (RB4 post-patch check; RB3 OTA release picking; RB2 OTA_BOOT line; RB1 args fix; icon), pushed on `Pinkypoopoo-patch-1`. Redmi is a permanent USB test rig (`svc power stayon usb`, screen_off_timeout max).
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-7e3291e (base apk-40a2c0d; mounted on the Redmi: label `apk 40a2c0d + patch 7e3291e`; LOW bench 48.4 fps avg, 1% low 23.7, GPU 18.43 ms).
+**HEAD:** code 7cc6943 (A5 stages 1-3), pushed on `Pinkypoopoo-patch-1`. A5 shipped as patches on base apk-40a2c0d; stills in `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-7cc6943 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.3 fps avg, 1% low 20.1, GPU 19.87 ms; before A5 patch-7e3291e was 48.4 fps / GPU 18.43).
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1 + RB2 + RB3; sideload it; older: apk-8fb2316, apk-3bfd4a3). apk-63583b6 carries ssz-compat.apk.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-3bfd4a3 (FIRST OTA APK: last one to sideload; apk-9458d5a = A3 follow-ups; apk-ca27ce1 = A3 parts 1 + 2; apk-1b9a4b2 = A1/D follow-ups). apk-63583b6 carries ssz-compat.apk.
 
@@ -30,6 +30,7 @@ As of 2026-12-21 · block RB4 (post-patch phone check, OTA proven on the Redmi) 
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
+- A5: VRM faces (win/scream/surprised, blush, under-eye, forehead shadow, eye pin, lash width), core shadow + shadow-side rim + silhouette width, pooled motes/debris/aura layers (`a5_fx.gd`), painted sky, arena desat + flat shadow, charge speed lines, floor cracks on heavy hits, super cut-in (FOV 35-45, dutch, held drawing); all sliders `a5_*` in VISUALS.
 - RB4: `export_patch.sh` runs `tools/post_patch_check.sh`: cold start + label check + remote bench + one summary line vs the previous run (LOW Redmi, HIGH iQOO, optional scrcpy clip).
 - RB3: OTA picks the manifest release with the newest `published_at` (GitHub lists out of date order).
 - RB2: every boot prints one `OTA_BOOT check:` line (fetch error or verdict + the seqs); `remote_bench.sh` waits ~15 s for the game pid; gate checks in ota_test.gd / verify.sh.
