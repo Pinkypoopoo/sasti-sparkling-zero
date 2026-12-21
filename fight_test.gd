@@ -327,6 +327,17 @@ func _check_c1_camera() -> void:
 			break
 	check(top - floor_y <= apex_max, "C1: jump + air step stay under the apex cap (rose %.2f m, cap %.2f m)" % [top - floor_y, player.jump_apex_height()])
 	check(top - floor_y >= player.jump_apex_height() * 0.6, "C1: the jump is still a real jump (%.2f m)" % (top - floor_y))
+	# Attack spam on the air hang used to climb without limit (every swing re-launched the fighter): it now stops at the ceiling.
+	check(player.request_jump(), "C1: jump again for the spam test")
+	var spam_top: float = floor_y
+	for i in range(240):
+		await _frames(1)
+		if i % 18 == 0 and not player.is_on_floor():
+			player.velocity.y = maxf(player.velocity.y, 1.5)
+			player.trigger_air_hang(0.45)
+		spam_top = maxf(spam_top, player.global_position.y)
+	check(spam_top - floor_y <= player.jump_apex_height() * 1.4 + 0.6, "C1: attack spam in the air stops at the 1.4 x apex ceiling (rose %.2f m, ceiling %.2f m)" % [spam_top - floor_y, player.jump_apex_height() * 1.4])
+	await _frames(120)
 	check(director.start_shot("super_cutin", 9, true), "C1: cut-in starts")
 	await _frames(40)
 	director.cancel_shot()

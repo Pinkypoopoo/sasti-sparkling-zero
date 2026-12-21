@@ -3197,6 +3197,10 @@ func _physics_process(delta: float) -> void:
 			if not is_on_floor():
 				var g_scale := air_combo_gravity_scale if air_hang_timer > 0.0 else 1.0
 				velocity.y += get_gravity().y * g_scale * delta
+				# C1: nothing in the air (jump, air step, uppercut, attack spam on the air hang) climbs past 1.4 apex heights above the floor.
+				var ceiling_rise: float = jump_apex_height() * 1.4
+				if ceiling_rise > 0.0 and not is_wall_running and wall_run_latch <= 0.0 and velocity.y > 0.0 and global_position.y > _floor_y + ceiling_rise:
+					velocity.y = 0.0
 			elif velocity.y < 0.0:
 				velocity.y = 0.0
 
