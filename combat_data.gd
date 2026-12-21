@@ -112,6 +112,8 @@ const TUNING_SPEC: Dictionary = {
 	"cam_fpp_max_height_diff":[0.5, 12.0, 0.5,   "Auto FPP: Max Height Difference (m)"],
 	"fpp_cast_forward_m":    [0.5,  1.2,  0.02,  "FPP Cast: Hands Forward (m)"],
 	"fpp_cast_drop_m":       [0.0,  0.4,  0.01,  "FPP Cast: Hands Drop (m)"],
+	"fpp_orb_scale":         [0.05, 0.6,  0.01,  "FPP Charge Orb: Size"],
+	"fpp_orb_drop_m":        [0.0,  0.3,  0.01,  "FPP Charge Orb: Drop Below The Palm (m)"],
 	"magic_release_fwd_m":   [0.3,  3.0,  0.05,  "WEAVE Release: Min Forward (m)"],
 	"fx_word_floor_px":      [60.0, 200.0, 2.0,  "Callouts (CLANNG!): Keep Above Bottom (px)"],
 	"fx_dome_max_scale":     [1.2,  3.0,  0.05,  "Phase II Dome: Largest Size"],
@@ -377,6 +379,7 @@ const TUNING_SPEC: Dictionary = {
 }
 
 const TUNING_BOOLS: Dictionary = {
+	"fpp_arms_always":           "First Person: hands stay in view while running and when hit",
 	"fpp_show_torso":            "First Person: show torso + cloak (can block the view)",
 	"ink_sketch":                "Ink sketch experiment: boiling uneven outline, paper grain, sketch lines, muted palette (off by default)",
 	"cam_show_fpp_ring":         "Auto FPP: show the radius rings",
@@ -457,7 +460,7 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"fpp_show_torso": false, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
+	"fpp_show_torso": false, "fpp_arms_always": true, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,

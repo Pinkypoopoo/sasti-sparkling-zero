@@ -2288,6 +2288,12 @@ func _update_locomotion_clips() -> void:
 	if is_defeated:
 		play_locomotion_clip("ko_collapse", 0.08)
 		return
+	# First person: the recoil and run clips are third-person poses that take the hands below the lens, so the raised-fist
+	# clip stays on (only the arms are drawn there, and the camera itself carries the hit and the run).
+	var fpp_hands: bool = fpp_view_active and tune_bool("fpp_arms_always", true) and is_unarmed() and active_anim_player.has_animation("fist_idle_fpp")
+	if fpp_hands and (state == MoveState.HITSTUN or state == MoveState.GROUND or state == MoveState.SPRINT):
+		play_locomotion_clip("fist_idle_fpp", 0.08)
+		return
 	if state == MoveState.HITSTUN:
 		play_locomotion_clip("hit_recoil", 0.05)
 		return

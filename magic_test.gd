@@ -246,6 +246,15 @@ func _check_orb() -> void:
 	magic._process(0.016)
 	var fpp: float = orb.global_position.distance_to(player.camera.global_position)
 	check(tpp < 2.0 and fpp < 1.2, "visible beside the hand in third person (%.2f m) and first (%.2f m)" % [tpp, fpp])
+	# The orb must not hide the view: its width at full charge, as a share of the screen height (h list, 2026-12-22).
+	var orb_r: float = magic.BASE_RADIUS * orb.scale.x
+	var share: float = orb_r / maxf(0.05, fpp * tan(deg_to_rad(player.camera.fov) * 0.5))
+	check(share < 0.22, "the full charge orb covers under 22%% of the screen height in first person (%.0f%%)" % (share * 100.0))
+	player.state = PlayerController.MoveState.HITSTUN
+	player.slash_anim_lock = 0.0
+	player._update_locomotion_clips()
+	check(not player.is_unarmed() or player.current_anim_clip == "fist_idle_fpp", "first person keeps the hands in view when hit (%s)" % player.current_anim_clip)
+	player.state = PlayerController.MoveState.GROUND
 	check(orb.get_parent() == magic._anchor and player.vfx_near_plane_offenders().is_empty(), "the orb rides the palm anchor and never sits at the near plane (first person)")
 	var aim: Vector3 = -player.camera.global_transform.basis.z
 	var released: Vector3 = magic.release_origin(player.camera.global_position + aim * 0.2, aim)

@@ -23,7 +23,7 @@ const LIGHT_EVERY_S: float = 0.12
 const HAND_TPP := Vector3(-0.45, 1.25, -0.45)
 const HAND_FPP := Vector3(-0.42, -0.34, -0.95)
 # Close to the lens the orb would fill the screen, so it is drawn smaller there.
-const FPP_ORB_SCALE: float = 0.38
+const FPP_ORB_SCALE: float = 0.18 # default of the `fpp_orb_scale` slider (was 0.38: it hid the lower right of the screen)
 
 var combat: Node = null
 var player: Node3D = null
@@ -354,9 +354,10 @@ func _process(_delta: float) -> void:
 	var edge: Color = look.get("edge", NEUTRAL.darkened(0.3))
 	_orb_mat.set_shader_parameter("core_color", core)
 	_orb_mat.set_shader_parameter("edge_color", edge)
-	_anchor.global_position = palm_world()
+	var in_fpp: bool = player.fpp_view_active
+	_anchor.global_position = palm_world() - (player.camera.global_transform.basis.y * _tune("fpp_orb_drop_m", 0.05) if in_fpp else Vector3.ZERO)
 	# Small at first, then it swells; each threshold gives it a visible jump.
-	_orb.scale = Vector3.ONE * (0.25 + 0.9 * i + 0.12 * float(stage)) * (FPP_ORB_SCALE if player.fpp_view_active else 1.0)
+	_orb.scale = Vector3.ONE * (0.25 + 0.9 * i + 0.12 * float(stage)) * (_tune("fpp_orb_scale", FPP_ORB_SCALE) if in_fpp else 1.0)
 	_orb.visible = true
 	if stage > _stage_shown and not dual:
 		player.fx_light_pulse(_anchor.global_position, edge, 1.2 + 0.3 * float(stage), 0.1)

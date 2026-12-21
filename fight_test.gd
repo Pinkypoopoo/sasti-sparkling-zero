@@ -547,6 +547,7 @@ func _check_auto_pvp() -> void:
 	check(AP.parse_words(PackedStringArray(["--fixed-fps"])).is_empty() and AP.parse_words(PackedStringArray([])).is_empty(), "PvP hook: no launch words, no run")
 	var w: Dictionary = AP.parse_words(PackedStringArray(["ssz_pvp role=join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=bag\n"]))
 	check(str(w.get("role", "")) == "join" and str(w.get("ip", "")) == "192.168.0.225" and str(w.get("ai", "")) == "bag" and str(w.get("seconds", "")) == "60", "PvP hook: the launch words parse (trailing newline too)")
+	check(not studio.fp_mod.send_via_broadcast and studio.fp_mod._dest_for("192.168.0.9") == "192.168.0.9", "PvP hook: a normal match sends straight to the peer")
 	check(studio.auto_pvp != null and not studio.auto_pvp.is_processing(), "PvP hook: present in the studio and idle in a normal run")
 
 func _collect_meshes_c1(n: Node, out: Array[MeshInstance3D]) -> void:

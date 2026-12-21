@@ -870,6 +870,13 @@ func join_by_ip(ip: String, port: int, r_code: String, r_pass: String) -> void:
 	p2p_status = "CONNECTING TO %s ROOM '%s'..." % [clean_ip, pending_join_code]
 	_send_join_packet()
 
+# Routers with client isolation drop direct packets between two Wi-Fi clients but still pass broadcasts (measured 2026-12-22).
+# Only the test hook (auto_pvp.gd, via=broadcast) turns this on; a normal match always sends straight to the peer.
+var send_via_broadcast: bool = false
+
+func _dest_for(ip: String) -> String:
+	return "255.255.255.255" if send_via_broadcast else ip
+
 func _send_join_packet() -> void:
 	if not udp_beacon: return
 	var pkt: PackedByteArray = ("P2PJOIN:%s:%s" % [pending_join_code, pending_join_pass]).to_utf8_buffer()
@@ -1039,12 +1046,12 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
 				peer_port = sender_port
-				udp_beacon.set_dest_address(sender_ip, sender_port)
+				udp_beacon.set_dest_address(_dest_for(sender_ip), sender_port)
 				udp_beacon.put_packet(("P2PACCEPT:" + active_room_code).to_utf8_buffer())
 				if not is_p2p_connected:
 					_on_link_established(sender_ip, active_room_code)
 			"DENY":
-				udp_beacon.set_dest_address(sender_ip, sender_port)
+				udp_beacon.set_dest_address(_dest_for(sender_ip), sender_port)
 				udp_beacon.put_packet(("P2PDENY:" + active_room_code + ":ACCESS DENIED — WRONG PASSWORD!").to_utf8_buffer())
 
 	elif m.begins_with("P2PACCEPT:") and (is_joining or not is_p2p_connected) and not is_p2p_host:
@@ -1203,7 +1210,7 @@ func _process(delta: float) -> void:
 			# Keep the rematch flag up until the peer has caught up with the round we started.
 			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
 			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no]
-			udp_beacon.set_dest_address(peer_ip, peer_port)
+			udp_beacon.set_dest_address(_dest_for(peer_ip), peer_port)
 			udp_beacon.put_packet(sync_str.to_utf8_buffer())
 			sync_packets_out += 1
 

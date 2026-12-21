@@ -86,6 +86,7 @@ func _read_cfg() -> Dictionary:
 	found["pass"] = str(found.get("pass", "pw"))
 	found["seconds"] = float(str(found.get("seconds", "60")))
 	found["ai"] = str(found.get("ai", "live"))
+	found["via"] = str(found.get("via", "direct")) # broadcast: for routers that isolate Wi-Fi clients
 	return found
 
 func _emit(line: String) -> void:
@@ -175,6 +176,7 @@ func _start() -> void:
 	player.global_position = pin_at
 	t_start_ms = Time.get_ticks_msec()
 	_emit("SSZ_PVP start role=%s ip=%s port=%d code=%s ai=%s seconds=%.0f os=%s" % [cfg["role"], cfg["ip"], cfg["port"], cfg["code"], cfg["ai"], cfg["seconds"], OS.get_name()])
+	_mod().send_via_broadcast = str(cfg["via"]) == "broadcast"
 	if cfg["role"] == "host":
 		_mod().host_custom_room(cfg["code"], cfg["pass"])
 	else:
@@ -240,6 +242,7 @@ func _finish(ok: bool) -> void:
 	if t_link_ms >= 0:
 		_shot()
 	_mod().disconnect_p2p()
+	_mod().send_via_broadcast = false
 	studio.player.max_hp = max_hp_before
 	studio.player.hp = max_hp_before
 	studio.combat.set("ai_mode", ai_mode_before)
