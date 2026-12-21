@@ -1146,8 +1146,8 @@ func _setup_destructible_arena() -> void:
 	flora_mat.shader.code = """
 shader_type spatial;
 render_mode cull_disabled, unshaded;
-uniform vec4 top_col : source_color = vec4(0.25, 0.85, 0.65, 1.0);
-uniform vec4 bot_col : source_color = vec4(0.02, 0.05, 0.08, 1.0);
+uniform vec4 top_col : source_color = vec4(0.235, 0.267, 0.239, 1.0); // #3C443D (was neon mint)
+uniform vec4 bot_col : source_color = vec4(0.145, 0.169, 0.149, 1.0); // #252B26
 #include "res://grade.gdshaderinc"
 void vertex() {
 	float sway = sin(TIME * 3.2 + NODE_POSITION_WORLD.x * 0.8 + VERTEX.x * 2.0) * 0.18;
@@ -1627,7 +1627,11 @@ func spawn_cel_smoke(pos: Vector3, count: int = 5, dir: Vector3 = Vector3.UP, sc
 		scale_mult *= host.data_store.tuning_get("punch_smoke_size", 0.25)
 		if scale_mult <= 0.01:
 			return
-	_spawn_smoke_slots(pos, count, dir, scale_mult, fx_core_color, fx_edge_color)
+	# C1: round puffs are thinned (`fx_puff_scale`); hits read as angular shards and ink slashes instead.
+	var puffs: int = int(round(float(count) * (host.data_store.tuning_get("fx_puff_scale", 0.35) if host != null and host.get("data_store") != null else 1.0)))
+	if puffs <= 0:
+		return
+	_spawn_smoke_slots(pos, puffs, dir, scale_mult, fx_core_color, fx_edge_color)
 
 # V10: pooled Void Ink Aura wisps drifting off the hero's head/collar during
 # combat and Eclipse Awakening. Reuses the SAME cel-smoke pool (so there is no
@@ -1944,7 +1948,11 @@ func load_serialized_blocks(arr: Array) -> void:
 
 func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3, spawn_crater: bool = false) -> void:
 	if spawn_crater:
-		spawn_cel_smoke(impact_pos + Vector3(0, 0.3, 0), 5, impulse_dir if impulse_dir.length_squared() > 0.01 else Vector3.UP, 0.9)
+		var shard_dir: Vector3 = impulse_dir if impulse_dir.length_squared() > 0.01 else Vector3.UP
+		spawn_cel_smoke(impact_pos + Vector3(0, 0.3, 0), 5, shard_dir, 0.9)
+		var host_ds: Variant = get_parent().get("data_store") if get_parent() != null else null
+		if host_ds != null:
+			burst_chunks(impact_pos + Vector3(0, 0.3, 0), shard_dir, int(host_ds.tuning_get("fx_hit_shards", 5.0))) # angular shards (C1)
 	if spawn_crater and impact_pos.y <= 2.2:
 		var cm := crater_pool[crater_idx]
 		cm.global_position = Vector3(impact_pos.x, 0.54, impact_pos.z)

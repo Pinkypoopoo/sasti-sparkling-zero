@@ -49,6 +49,9 @@ var _shot_time: float = 0.0
 var _shot_rank: int = 0
 var _shot_gap_left: float = 0.0
 var _tunnel: MeshInstance3D = null
+var _speed_flash: float = 0.0
+var _speed_gap: float = 0.0
+var _speed_was_fast: bool = false
 var _tunnel_mat: ShaderMaterial = null
 var _dash_clock: float = 0.0
 
@@ -234,12 +237,22 @@ func _advance_speed(dt: float) -> void:
 	if _tunnel == null or player.data_store == null:
 		return
 	var dashing: bool = int(player.state) == int(player.MoveState.DASH)
-	var fast: bool = dashing or player.velocity.length() > _tune("fx_speed_threshold", 16.0)
+	var fast_now: bool = dashing or player.velocity.length() > _tune("fx_speed_line_ms", 14.0)
+	# C1: the lines are a flash of 6-10 frames at the start of a dash / burst / fast move, not a sustained tunnel.
+	if fast_now and not _speed_was_fast and _speed_gap <= 0.0:
+		_speed_flash = _tune("fx_speed_flash_s", 0.15)
+		_speed_gap = 0.6 # no strobing: a new flash needs a pause
+	_speed_was_fast = fast_now
+	var fast: bool = fast_now and _speed_flash > 0.0
+	_speed_flash = maxf(0.0, _speed_flash - dt)
+	_speed_gap = maxf(0.0, _speed_gap - dt)
 	var charge_power: float = _tune("a5_charge_lines", 0.6) if VrmFighter.is_charging(player) else 0.0
 	var on: bool = (fast or charge_power > 0.0) and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() > 0
 	speed_amount = move_toward(speed_amount, 1.0 if on else 0.0, dt * (12.0 if on else 5.0))
 	_tunnel.visible = speed_amount > 0.01
 	if _tunnel.visible:
+		_tunnel_mat.set_shader_parameter("width_k", _tune("fx_speed_width", 0.5))
+		_tunnel_mat.set_shader_parameter("margin", _tune("fx_speed_margin", 0.18))
 		_tunnel_mat.set_shader_parameter("intensity", speed_amount * (_tune("fx_speed_strength", 0.7) if fast else charge_power))
 	_dash_clock += dt
 	if dashing and _dash_clock >= DASH_STEP_S and player.punch_fx != null:

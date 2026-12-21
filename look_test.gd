@@ -47,6 +47,7 @@ func _main() -> void:
 	await _check_materials()
 	await _check_a5_world()
 	await _check_ink_sketch()
+	await _check_c1_floor()
 	await _check_fight()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -215,6 +216,19 @@ func _check_ink_sketch() -> void:
 	check(_v4(arena, "sketch_world") == Vector4.ZERO and _v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "switching it off restores zero uniforms")
 	check(is_equal_approx(_v4(arena, "a5_world").x, base_world.x), "and the A5 palette")
 	ds.tuning.erase("ink_sketch")
+
+# C1 stage 2: the obsidian floor is compiled in only while `c1_floor` is on.
+func _check_c1_floor() -> void:
+	var ds: Object = player.data_store
+	var arena: ShaderMaterial = ArenaCel.material(0)
+	ds.tuning["c1_floor"] = 1.0
+	await create_timer(0.7).timeout
+	check(arena.shader.code.contains("0.0152, 0.0137, 0.0232") and arena.shader.code.contains("&& !(n.y > 0.7 && true)"), "C1: the obsidian floor (#16151C / #211F2A) is compiled in and the floor lip lines are off")
+	ds.tuning["c1_floor"] = 0.0
+	await create_timer(0.7).timeout
+	check(not arena.shader.code.contains("0.0152, 0.0137, 0.0232"), "C1: with c1_floor 0 the look's own floor returns")
+	ds.tuning["c1_floor"] = 1.0
+	await create_timer(0.7).timeout
 
 func _check_fight() -> void:
 	var cam: Camera3D = player.camera

@@ -1,0 +1,176 @@
+{
+	"build": {
+		"apk": "40a2c0d",
+		"hash": "218c4b0",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 220.0,
+		"subject": "C1 stage 1: camera + jump from the Gemini ref (TPP arm 3.0 m / pivot 1.25 / FOV 54 / shoulder +0.45, lock-on 2.5-3.1, air arm <= 4.4, pitch -16..+12, FOV <= 85, jump apex 2.6 m, gravity 30 + fast fall, FPP cull hysteresis), every number a slider, gate"
+	},
+	"request": {
+		"mode": "bench",
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-21T20:41:17",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 45.7689219110881,
+				"bake": "file",
+				"cpu_ms": 6.05444782608696,
+				"draws_3d": 33,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 22,
+				"est_outline": 0,
+				"est_transparent": 14,
+				"feature": "",
+				"fpp_pct": 0.0,
+				"frames": 230,
+				"gpu_ms": 18.346695642886,
+				"late_pct": 23.9130434782609,
+				"load_ms": 266.761,
+				"load_parts": {
+					"landmarks+lut": 14.7,
+					"props": 15.2,
+					"sky+look": 2.1,
+					"walls+rival": 38.1
+				},
+				"low1_fps": 7.82184954707724,
+				"min_fps": 5.37374399311751,
+				"objects_3d": 33,
+				"objects_canvas": 179,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 15.0434673383585,
+				"top_sources": [
+					"Player/VisualRoot/BoxMesh 8",
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/DashVFX/PrismMesh 4",
+					"Player/DashVFX/QuadMesh 2",
+					"Player/VisualRoot/FlameAura 1",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow0 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1"
+				],
+				"worst_ms": 186.089996337891
+			},
+			{
+				"avg_fps": 47.3095724681331,
+				"bake": "file",
+				"cpu_ms": 6.41575949367088,
+				"draws_3d": 29,
+				"draws_canvas": 19,
+				"draws_shadow": 0,
+				"est_opaque": 14,
+				"est_outline": 0,
+				"est_transparent": 15,
+				"feature": "",
+				"fpp_pct": 0.0,
+				"frames": 237,
+				"gpu_ms": 18.4151856627645,
+				"late_pct": 20.6751054852321,
+				"load_ms": 436.504,
+				"load_parts": {
+					"landmarks+lut": 13.7,
+					"props": 43.1,
+					"sky+look": 2.5,
+					"walls+rival": 41.0
+				},
+				"low1_fps": 27.7934771391695,
+				"min_fps": 27.0657979807616,
+				"objects_3d": 29,
+				"objects_canvas": 179,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 6.35255083121945,
+				"top_sources": [
+					"Player/DashVFX/QuadMesh 7",
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow0 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Player/DashVFX/PrismMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1"
+				],
+				"worst_ms": 36.9469985961914
+			},
+			{
+				"avg_fps": 43.4568790977357,
+				"bake": "file",
+				"cpu_ms": 7.02693577981652,
+				"draws_3d": 42,
+				"draws_canvas": 20,
+				"draws_shadow": 0,
+				"est_opaque": 22,
+				"est_outline": 2,
+				"est_transparent": 21,
+				"feature": "",
+				"fpp_pct": 0.0,
+				"frames": 218,
+				"gpu_ms": 20.2281835013573,
+				"late_pct": 3.21100917431193,
+				"load_ms": 336.898,
+				"load_parts": {
+					"landmarks+lut": 17.5,
+					"props": 9.1,
+					"sky+look": 2.8,
+					"walls+rival": 47.0
+				},
+				"low1_fps": 26.3601858867194,
+				"min_fps": 25.8973439969146,
+				"objects_3d": 42,
+				"objects_canvas": 199,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 7.09541087162742,
+				"top_sources": [
+					"Player/DashVFX/QuadMesh 10",
+					"Player/VisualRoot/BoxMesh 8",
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 6",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/DashVFX/TorusMesh 4",
+					"Player/DashVFX/PrismMesh 2",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Player/VisualRoot/FlameAura 1",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1"
+				],
+				"worst_ms": 38.6139984130859
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "spell / BOSS PHASE II: ECLIPSE WRATH!! / 11 vfx / 1 compiles [script 21.7, engine proc 49.8 phys 5.5, gpu 21.6, mem 135 MB]",
+				"ms": 186.09,
+				"region": "INK_CATHEDRAL",
+				"t": 1.751445
+			},
+			{
+				"doing": "tap attack / VOID FINISHER!! / 14 vfx / 1 compiles",
+				"ms": 58.204,
+				"region": "INK_CATHEDRAL",
+				"t": 0.499908
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 4 vfx / 0 compiles",
+				"ms": 46.625,
+				"region": "INK_CATHEDRAL",
+				"t": 1.238282
+			}
+		],
+		"tier": "LOW"
+	}
+}

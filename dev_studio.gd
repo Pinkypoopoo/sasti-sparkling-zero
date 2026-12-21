@@ -882,7 +882,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "cam_", "hud_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
-	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "sketch_", "ink_sketch"],
+	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch"],
 	3: ["sfx_", "perf_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []
@@ -1069,7 +1069,12 @@ func _sync_live_tuner() -> void:
 		_tuner_paused_tree = false
 	var paused: bool = (get_tree() and get_tree().paused and not _tuner_paused_tree) or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 	var shown: bool = hud_chrome_visible() and not paused and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active()
-	tuner_pill.visible = shown
+	# C1: the pill leaves the screen while a duel is on (rival alive and within 14 m); an open tuner keeps it.
+	var duel_on: bool = false
+	if combat.tune_bool("hud_hide_tune", true) and not tuner_open and combat.player != null:
+		var rv: Node3D = combat.primary_rival()
+		duel_on = is_instance_valid(rv) and rv.global_position.distance_to(combat.player.global_position) < 14.0
+	tuner_pill.visible = shown and not duel_on
 	tuner_panel.visible = shown and tuner_open
 	combat.tuner_exclusion_rects.clear()
 	if not shown:

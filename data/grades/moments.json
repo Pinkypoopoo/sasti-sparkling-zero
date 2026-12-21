@@ -96,7 +96,7 @@
 		"priority": 2
 	},
 	"boss_phase2": {
-		"grade": "sickly_yellow",
+		"grade": "phase2_rim",
 		"seconds": 4.0,
 		"blend": 0.3,
 		"camera": "low_heroic",

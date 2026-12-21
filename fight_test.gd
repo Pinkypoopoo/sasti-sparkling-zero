@@ -62,6 +62,7 @@ func _main() -> void:
 	await _check_blood()
 	await _check_a5_drama()
 	await _check_c1_camera()
+	await _check_c1_stage2()
 	_finish()
 
 func _check_shaders() -> void:
@@ -282,8 +283,8 @@ func _check_speed() -> void:
 	check(tunnel != null and not tunnel.visible, "the speed tunnel is hidden at rest")
 	var ghosts_before: int = player.punch_fx.ghost_count
 	player.velocity = Vector3(30.0, 0.0, 0.0)
-	director.advance(0.2)
-	check(tunnel.visible and director.speed_amount > 0.9, "and shows at speed")
+	director.advance(0.1)
+	check(tunnel.visible and director.speed_amount > 0.5, "and flashes at speed")
 	player.punch_fx.dash_multiples(player.global_position, player.velocity)
 	check(player.punch_fx.ghost_count > ghosts_before, "a dash leaves ink copies from the punch pool")
 	var tier: float = player.data_store.tuning_get("quality_tier")
@@ -293,6 +294,7 @@ func _check_speed() -> void:
 	player.data_store.tuning["quality_tier"] = tier
 	player.velocity = Vector3.ZERO
 	director.advance(0.5)
+	director._speed_gap = 0.0
 	await _frames(2)
 
 # A rival thrown at the arena edge must stick, crack it and stay capped.
@@ -384,6 +386,46 @@ func _check_c1_camera() -> void:
 	check(player.cam_pull < 0.05 and director.shot_weight == 0.0 and absf(cam.rotation.z) < 0.02, "C1: no pull-out, shot or roll left over")
 	check(player.camera_pivot.rotation_degrees.x >= -16.5 and player.camera_pivot.rotation_degrees.x <= 12.5, "C1: pitch is inside -16..+12 (%.1f)" % player.camera_pivot.rotation_degrees.x)
 	check(frac >= 0.40 and frac <= 0.62, "C1: the fighter fills ~45-55%% of the screen height (%.0f%%)" % (frac * 100.0))
+
+# C1 stage 2 gate: no full-screen Phase II wash, dark flora, thinned round puffs, speed lines that flash 6-10 frames, flat ink blob
+# shadow, the [TUNE] pill out of the way during a duel.
+func _check_c1_stage2() -> void:
+	var m: Dictionary = Grade.moments().get("boss_phase2", {})
+	var g: Dictionary = Grade.load_grade(str(m.get("grade", "")))
+	check(not g.is_empty() and Grade.num(g, "strength") <= 0.001 and Grade.num(g, "vignette") <= 0.001 and Grade.num(g, "rim_boost") > 0.3, "C1: Phase II no longer washes the screen (grade strength %.2f, rim boost %.2f)" % [Grade.num(g, "strength"), Grade.num(g, "rim_boost")])
+	var flora: String = player.dash_vfx.flora_mat.shader.code
+	check(not flora.contains("0.25, 0.85, 0.65") and flora.contains("0.235, 0.267, 0.239"), "C1: the flora is #3C443D / #252B26, not neon mint")
+	var d: Dictionary = CombatData.TUNING_DEFAULTS
+	for key in ["fx_puff_scale", "fx_hit_shards", "fx_speed_line_ms", "fx_speed_flash_s", "fx_speed_width", "fx_speed_margin", "c1_floor"]:
+		check(CombatData.TUNING_SPEC.has(key) and d.has(key), "C1: slider %s exists" % key)
+	check(float(d["fx_puff_scale"]) < 0.5 and is_equal_approx(float(d["fx_speed_line_ms"]), 14.0) and float(d["fx_speed_flash_s"]) <= 0.17, "C1: puffs thinned, lines from 14 m/s, flash <= 10 frames")
+	var ds = player.data_store
+	ds.tuning["quality_tier"] = 2
+	ds.tuning["auto_quality"] = false
+	ds.tuning["fx_speed_lines"] = true
+	player.velocity = Vector3.ZERO
+	var peak: float = 0.0
+	director._speed_gap = 0.0
+	for i in range(34):
+		player.state = PlayerController.MoveState.DASH # held: the lines must still stop after the flash
+		director.advance(1.0 / 60.0) # stepped by hand: the test's time scale may still be slowed from an earlier KO beat
+		peak = maxf(peak, director.speed_amount)
+	check(peak > 0.3, "C1: the speed lines flash on a dash (%.2f)" % peak)
+	check(director.speed_amount < 0.1, "C1: and are gone ~0.55 s later although the dash goes on (%.2f)" % director.speed_amount)
+	player.state = PlayerController.MoveState.GROUND
+	var tun: ShaderMaterial = director._tunnel_mat
+	check(is_equal_approx(float(tun.get_shader_parameter("margin")), 0.18) and float(tun.get_shader_parameter("width_k")) <= 0.6, "C1: speed lines hug the outer 18%% and are thin")
+	check((preload("res://fx_rig.gd") as GDScript).get_script_constant_map()["BLOB_SHADER"].contains("0.0027, 0.0027, 0.0037"), "C1: the contact shadow is flat #09090C")
+	# [TUNE] pill: hidden while a duel is on, back when the rival is far.
+	var rv: Node3D = combat.primary_rival()
+	player.global_position = Vector3(0.0, 1.6, 0.0)
+	rv.global_position = Vector3(0.0, 1.0, -6.0)
+	await _frames(20)
+	check(not studio.tuner_pill.visible, "C1: [TUNE] is hidden during a duel")
+	rv.global_position = Vector3(0.0, 1.0, -40.0)
+	await _frames(20)
+	check(studio.tuner_pill.visible, "C1: [TUNE] is back when no fight is on")
+	rv.global_position = Vector3(0.0, 1.0, -6.0)
 
 func _check_a5_drama() -> void:
 	var A4 = preload("res://a4_anim.gd")

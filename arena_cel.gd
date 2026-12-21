@@ -9,6 +9,13 @@ const FxRigScript := preload("res://fx_rig.gd")
 
 # Ink sketch (grain + construction lines). Compiled in only while the switch is on: a per-pixel hash behind a uniform `if`
 # still costs GPU time on the phone (Redmi LOW bench: +4 ms with the switch off), so with it off the shader never contains it.
+# C1: low-contrast obsidian floor (#16151C shadow, #211F2A lit). Compiled in only while `c1_floor` is on (a uniform if costs GPU).
+const FLOOR_GLSL: String = """
+	if (n.y > 0.7) {
+		color = mix(vec3(0.0080, 0.0075, 0.0116), vec3(0.0152, 0.0137, 0.0232), clamp(dot(color, vec3(0.333)) * 1.6, 0.0, 1.0));
+	}
+"""
+
 const SKETCH_GLSL: String = """
 	if (sketch_world.x > 0.0) {
 		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
@@ -131,6 +138,7 @@ void fragment() {
 	if (a5_world.x > 0.0) {
 		color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))), a5_world.x);
 	}
+//FLOOR_GLSL
 //SKETCH_GLSL
 	// Ink on big box edges, and a lighter lip on the edges that face the key.
 	if (v_edge.z > 1.5 && v_edge.w > 1.5) {
@@ -142,7 +150,7 @@ void fragment() {
 		vec3 grad = dFdx(VERTEX) * dFdx(along) + dFdy(VERTEX) * dFdy(along);
 		if (d < arena_style.y) {
 			color = anime_outline_color.rgb;
-		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0) {
+		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0 && !(n.y > 0.7 && FLOOR_ON)) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
 			if (dot(out_dir, normalize(anime_key_dir)) > 0.25) {
 				color = mix(color, lit * 1.8 + 0.04, min(1.0, arena_style.w * (1.0 + grade_rim_boost)));
@@ -194,11 +202,19 @@ static var _materials: Dictionary = {}
 static var _inks: Dictionary = {}
 static var outlines_on: bool = true
 static var sketch_on: bool = false
+static var floor_on: bool = true
 
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+
+static func set_floor(on: bool) -> void:
+	if floor_on == on:
+		return
+	floor_on = on
+	if _cel != null:
+		_cel.code = _cel_code()
 
 # The ink sketch switch: recompiles the shared arena shader once when it flips (no cost per frame, none while off).
 static func set_sketch(on: bool) -> void:
