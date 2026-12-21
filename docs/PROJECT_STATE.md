@@ -1,4 +1,4 @@
-As of 2026-12-21 · block SK1 + overnight A5 run done · HEAD 79bc075 · base 2883a4f
+As of 2026-12-21 · block SK1 + overnight A5 run done · HEAD 5e43780 · base 79bc075
 # Project state (rewritten at the end of every block)
 **HEAD:** code 79bc075 (A5 stages 1-3, SK1 ink sketch with its perf fix), pushed on `Pinkypoopoo-patch-1`. All shipped as patches on base apk-40a2c0d (no new APK needed). Stills `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-79bc075 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.9 fps avg, 1% low 20.5, GPU 19.77 ms; pre-A5 patch-7e3291e was 48.4 fps / GPU 18.43, so A5 costs about 4.5 fps on the Redmi LOW).

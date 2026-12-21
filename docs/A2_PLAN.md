@@ -17,3 +17,10 @@ Source of truth: BACKLOG 0b. Inputs: `docs/A1_COST_LOG.md` (A1, A3 and shadow-sh
 - Each step is one commit with verify.sh + playtest + a bench row; HIGH stills compared against the current ones (same 2400x1080 key-45 set) so the look cannot drift.
 - Tab 8 A/B row gets a `LOW VARIANT` toggle so the iQOO can preview LOW's look.
 - Risks: LOW look differing from HIGH (mitigate with the stills diff), shader permutation count (keep it to one extra variant), no Redmi footage yet (step 1 blocks the rest).
+
+## A5 leftovers (not built, recorded 2026-12-21; plan only, no code)
+Each is per-material uniforms (patch-safe) with a slider in an existing tab and a gate check, like the rest of A5. The A2 pass must price each on the Redmi LOW before it ships.
+1. **aa / ih / ou mouth shapes.** The face has one mouth-open value, so only open/closed mouths show. Needs a viseme set in the face shader (or morph targets in the VRM) and `expression_for` mappings. Cost: one more uniform vec4 on the face material.
+2. **Per-arena accent colour.** A5 tints motes and debris only. Add one accent per arena look (`data/grades/looks.json`) and feed it to rim, aura, crack glow, sky ring and props, so each arena has exactly one saturated colour.
+3. **Foliage / cloth wind.** `a5_wind` only sways motes. Add vertex sway in the arena shader (per-material uniform, TIME based, stepped to 12 Hz on attacks) for foliage cards and hanging cloth props.
+4. **Cel props on the fighter ramp.** Arena props (pillars, crates, banners) use the arena cel shader, not the fighter tone ramp. Move them onto the same 2-band ramp + rim so props and fighters share one light.

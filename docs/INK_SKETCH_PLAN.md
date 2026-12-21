@@ -31,3 +31,10 @@ Idle, intro and camera moves are SMOOTH (not stepped): hair and ear trailing mot
 - Hair/ear trail: existing VRM spring bones (hair / cloak); add a slider for stiffness + a small ear chain only if the model has ear bones (otherwise hair only). No PhysicalBone3D.
 - Camera: the existing `push_in` shot in `data/grades/shots.json` slowed down for idle/intro (slider for push-in distance and time), not for attack camera moves.
 - Attacks: A4 holds (`a4_hold_<clip>`), key poses, smear and impact frame unchanged.
+
+## A5 leftovers (not built, recorded 2026-12-21; plan only, no code)
+Each is per-material uniforms (patch-safe) with a slider in an existing tab and a gate check, like the rest of A5. The A2 pass must price each on the Redmi LOW before it ships.
+1. **aa / ih / ou mouth shapes.** The face has one mouth-open value, so only open/closed mouths show. Needs a viseme set in the face shader (or morph targets in the VRM) and `expression_for` mappings. Cost: one more uniform vec4 on the face material.
+2. **Per-arena accent colour.** A5 tints motes and debris only. Add one accent per arena look (`data/grades/looks.json`) and feed it to rim, aura, crack glow, sky ring and props, so each arena has exactly one saturated colour.
+3. **Foliage / cloth wind.** `a5_wind` only sways motes. Add vertex sway in the arena shader (per-material uniform, TIME based, stepped to 12 Hz on attacks) for foliage cards and hanging cloth props.
+4. **Cel props on the fighter ramp.** Arena props (pillars, crates, banners) use the arena cel shader, not the fighter tone ramp. Move them onto the same 2-band ramp + rim so props and fighters share one light.
