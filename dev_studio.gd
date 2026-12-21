@@ -3180,20 +3180,30 @@ func _draw_mana_arc(_snap: Dictionary) -> void:
 	# Tail marker at the current fill.
 	_hb.draw_line(base + Vector2(0.0, -radius), base + Vector2(0.0, -radius - 5.0), arc_c, 2.0, true)
 
+const WEAVE_BONE: Color = Color(0.93, 0.90, 0.82, 0.95)
+const WEAVE_CRIMSON: Color = Color(0.80, 0.10, 0.16, 0.95)
+
+# Diameter of the single ATK ring in px (slider `hud_atk_ring_px`).
+func atk_ring_px() -> float:
+	if combat != null and combat.player != null and combat.player.data_store != null:
+		return float(combat.player.data_store.tuning_get("hud_atk_ring_px", 96.0))
+	return 96.0
+
 func _draw_gesture_pads() -> void:
 	var l_pos := combat.left_dot_pos
 	var l_open := combat.is_left_dot_active or combat.left_dot_pinned
-	_hb.draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.15, 0.55, 1.0, 0.45))
-	_hb.draw_arc(l_pos, combat.left_dot_collapsed_r, 0.0, TAU, 32, Color(0.5, 0.85, 1.0, 0.9), 2.5)
-	_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-20, 5), "WEAVE", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
+	# C1 stage 4: WEAVE is an ink disc with a bone rim (crimson while the sequence pad is open), not a blue orb.
+	_hb.draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.07, 0.05, 0.06, 0.72))
+	_hb.draw_arc(l_pos, combat.left_dot_collapsed_r, 0.0, TAU, 32, WEAVE_CRIMSON if l_open else WEAVE_BONE, 2.5)
+	_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-20, 5), "WEAVE", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, WEAVE_BONE)
 	if l_open:
-		_hb.draw_circle(l_pos, combat.left_dot_expanded_r, Color(0.05, 0.08, 0.14, 0.72))
-		_hb.draw_arc(l_pos, combat.left_dot_expanded_r, 0.0, TAU, 48, Color(0.95, 0.2, 0.3, 0.9), 2.5)
+		_hb.draw_circle(l_pos, combat.left_dot_expanded_r, Color(0.05, 0.04, 0.05, 0.72))
+		_hb.draw_arc(l_pos, combat.left_dot_expanded_r, 0.0, TAU, 48, WEAVE_CRIMSON, 2.5)
 		var dirs := [["UP", Vector2(0, -85)], ["DOWN", Vector2(0, 85)], ["LEFT", Vector2(-85, 0)], ["RIGHT", Vector2(85, 0)]]
 		for d in dirs:
 			var dp: Vector2 = l_pos + d[1]
 			var active_d := combat.current_swipe_chain.has(d[0])
-			_hb.draw_circle(dp, 22.0, Color(0.95, 0.15, 0.25, 0.9) if active_d else Color(0.2, 0.3, 0.45, 0.75))
+			_hb.draw_circle(dp, 22.0, WEAVE_CRIMSON if active_d else Color(0.16, 0.14, 0.15, 0.78))
 			_hb.draw_string(ThemeDB.fallback_font, dp + Vector2(-14, 5), str(d[0]).substr(0, 2), HORIZONTAL_ALIGNMENT_CENTER, -1, 11, Color.WHITE)
 		var chain_str := " -> ".join(combat.current_swipe_chain) if not combat.current_swipe_chain.is_empty() else "SWIPE SEQUENCE"
 		_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-55, -combat.left_dot_expanded_r - 12), chain_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(1.0, 0.85, 0.2))
@@ -3206,10 +3216,10 @@ func _draw_gesture_pads() -> void:
 	_hb.draw_string(ThemeDB.fallback_font, r_pos + Vector2(-18, 5), "SWAY" if combat.sonic_sway_holding else "ATK", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
 	if r_open:
 		var center := combat.right_touch_start if combat.is_right_dot_active else r_pos
-		_hb.draw_circle(center, combat.right_dot_expanded_r, Color(0.08, 0.04, 0.06, 0.55))
-		_hb.draw_arc(center, 32.0, 0.0, TAU, 32, Color(0.3, 0.95, 1.0, 0.85), 2.0)
-		_hb.draw_arc(center, player.feint_threshold_px, 0.0, TAU, 48, Color(1.0, 0.85, 0.15, 0.85), 2.5)
-		_hb.draw_arc(center, combat.right_dot_expanded_r, 0.0, TAU, 48, Color(1.0, 0.3, 0.35, 0.85), 2.5)
+		# C1 stage 4: ONE ring about 96 px across (the three-ring cluster covered the fight). The touch logic still uses the old radii.
+		var ring_r: float = atk_ring_px() * 0.5
+		_hb.draw_circle(center, ring_r, Color(0.08, 0.04, 0.06, 0.35))
+		_hb.draw_arc(center, ring_r, 0.0, TAU, 40, Color(WEAVE_BONE.r, WEAVE_BONE.g, WEAVE_BONE.b, 0.9), 2.0)
 
 # Which HUD groups the last _draw() actually painted; the playtests read it.
 var drawn_hud_layers: Dictionary = {}

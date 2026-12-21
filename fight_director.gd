@@ -9,6 +9,7 @@ extends Control
 # framing, so nothing has to be saved or restored when one ends.
 
 const Grade := preload("res://grade.gd")
+const ArenaCelScript := preload("res://arena_cel.gd")
 const ImpactFx := preload("res://impact_fx.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
 
@@ -261,6 +262,19 @@ func _advance_shot(dt: float) -> void:
 		return
 	_pose_shot()
 
+# C1 stage 4: tells the arena shader where the player is on screen, so walls and pillars in front of them dither away.
+func _advance_occlude() -> void:
+	if player == null or player.camera == null or not is_instance_valid(player.camera):
+		return
+	var radius: float = _tune("c1_occlude_radius", 0.2)
+	if player.fpp_blend > 0.3 or _tune("c1_occlude", 1.0) < 0.5:
+		radius = 0.0
+	var head: Vector3 = player.global_position + Vector3(0.0, 1.1, 0.0)
+	var vp: Vector2 = player.get_viewport().get_visible_rect().size
+	var uv: Vector2 = player.camera.unproject_position(head) / Vector2(maxf(1.0, vp.x), maxf(1.0, vp.y))
+	var depth: float = -(player.camera.global_transform.affine_inverse() * head).z
+	ArenaCelScript.set_occlude_focus(uv, depth, radius, _tune("c1_occlude_max", 0.9))
+
 # Streaks and dash ink copies while the fighter is dashing or flying.
 func _advance_speed(dt: float) -> void:
 	if _tunnel == null or player.data_store == null:
@@ -435,6 +449,7 @@ func advance(dt: float, paused: bool = false) -> void:
 		return
 	_advance_shot(dt)
 	_advance_speed(dt)
+	_advance_occlude()
 	# The editor's preview comes back after a region change cleared it.
 	if preview_name != "" and grade_name == "":
 		show_grade(preview_name, 0.0)

@@ -51,6 +51,14 @@ func _wait(seconds: float) -> void:
 			player.velocity = Vector3.ZERO
 		await process_frame
 
+# Diagnostics for the host HP check: what the proxy fighter was doing when HP came out wrong.
+func _proxy_ai_state() -> String:
+	var ts: Variant = combat.get("target_stats") if combat != null else null
+	if not (ts is Dictionary) or (ts as Dictionary).is_empty():
+		return "none"
+	var st: Dictionary = (ts as Dictionary).values()[0]
+	return "%s/telegraph %s" % [str(st.get("ai_state", "?")), str(st.get("telegraph_kind", "?"))]
+
 func _rival_proxy() -> Node3D:
 	var stats: Dictionary = combat.get("target_stats")
 	return stats.keys()[0] as Node3D if not stats.is_empty() else null
@@ -121,7 +129,7 @@ func _main() -> void:
 		await _wait(0.9)
 		var ratio: float = expected / 1000.0
 		if role == "host":
-			check(is_equal_approx(player.hp, expected), "hit %d: host HP is %.0f (is %.0f)" % [hit + 1, expected, player.hp])
+			check(is_equal_approx(player.hp, expected), "hit %d: host HP is %.0f (is %.0f; pulses in %d, hits taken %d, proxy AI state %s)" % [hit + 1, expected, player.hp, mod.attack_pulses_in, mod.pvp_hits_taken, _proxy_ai_state()])
 		else:
 			var seen: float = float(mod.match_state.remote_hp_ratio)
 			check(absf(seen - ratio) < 0.002, "hit %d: client sees the host at %.3f (expected %.3f)" % [hit + 1, seen, ratio])

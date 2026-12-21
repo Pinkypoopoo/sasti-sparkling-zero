@@ -64,6 +64,7 @@ func _main() -> void:
 	await _check_c1_camera()
 	await _check_c1_stage2()
 	await _check_c1_stage3()
+	_check_c1_stage4()
 	_finish()
 
 func _check_shaders() -> void:
@@ -510,6 +511,34 @@ func _check_c1_stage3() -> void:
 	director.clear_cooldowns()
 	await _frames(40)
 	check(absf(player.camera.fov - 54.0) < 3.0 and absf(player.spring_arm.spring_length - arm) < 0.6, "C1-3: after the beats the lens and arm are back (FOV %.1f, arm %.2f)" % [player.camera.fov, player.spring_arm.spring_length])
+
+# C1 stage 4 gate: no round hit puffs, single ATK ring, WEAVE in bone/crimson, occluder fade pushed from the camera.
+func _check_c1_stage4() -> void:
+	var ds = player.data_store
+	var d: Dictionary = CombatData.TUNING_DEFAULTS
+	for key in ["hud_atk_ring_px", "c1_occlude", "c1_occlude_radius", "c1_occlude_max"]:
+		check(CombatData.TUNING_SPEC.has(key) and d.has(key), "C1-4: slider %s exists" % key)
+	check(is_zero_approx(float(d["fx_puff_scale"])), "C1-4: round hit puffs default to none")
+	var old: Dictionary = CombatData.migrate_profile({"schema_version": 7, "tuning": {"fx_puff_scale": 0.35}})
+	check(is_zero_approx(float(old["tuning"]["fx_puff_scale"])), "C1-4: a profile still on the stage 2 puff default moves to none")
+	ds.tuning["fx_puff_scale"] = 0.0
+	player.dash_vfx.spawn_cel_smoke(player.global_position + Vector3(0, 1, -2), 5, Vector3.UP, 1.0)
+	check(player.dash_vfx.active_smoke_count() == 0, "C1-4: a hit spawns no round puff (%d)" % player.dash_vfx.active_smoke_count())
+	check(is_equal_approx(studio.atk_ring_px(), 96.0), "C1-4: the ATK ring is one ~96 px ring")
+	var src: String = FileAccess.get_file_as_string("res://dev_studio.gd")
+	check(not src.contains("draw_arc(center, player.feint_threshold_px") and src.contains("WEAVE_CRIMSON") and not src.contains("Color(0.15, 0.55, 1.0, 0.45)"), "C1-4: the three-ring cluster and the blue WEAVE orb are gone")
+	# Occluder fade: the camera tells the arena shader where the player is on screen.
+	ds.tuning["c1_occlude"] = 1.0
+	player.fpp_blend = 0.0
+	director._advance_occlude()
+	var mat: ShaderMaterial = preload("res://arena_cel.gd").material(0)
+	var focus: Vector4 = mat.get_shader_parameter("occ_focus")
+	check(focus.w > 0.1 and focus.z > 1.0 and focus.x > 0.0 and focus.x < 1.0 and focus.y > 0.0 and focus.y < 1.0, "C1-4: the arena shader is told where the player is on screen (uv %.2f, %.2f, depth %.1f m, radius %.2f)" % [focus.x, focus.y, focus.z, focus.w])
+	player.fpp_blend = 1.0
+	director._advance_occlude()
+	check(is_zero_approx((mat.get_shader_parameter("occ_focus") as Vector4).w), "C1-4: the fade is off in first person")
+	player.fpp_blend = 0.0
+	director._advance_occlude()
 
 func _collect_meshes_c1(n: Node, out: Array[MeshInstance3D]) -> void:
 	if n == null:

@@ -1,4 +1,4 @@
-As of 2026-12-21 · block C1 stage 3 (anime timing) · HEAD 494f707 · base 494f707
+As of 2026-12-21 · block C1 stage 4 (HUD ring, no puffs, occluder fade) · HEAD f96f30a · base f96f30a
 # Project state (rewritten at the end of every block)
 **HEAD:** code 79bc075 (A5 stages 1-3, SK1 ink sketch with its perf fix), pushed on `Pinkypoopoo-patch-1`. All shipped as patches on base apk-40a2c0d (no new APK needed). Stills `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-79bc075 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.9 fps avg, 1% low 20.5, GPU 19.77 ms; pre-A5 patch-7e3291e was 48.4 fps / GPU 18.43, so A5 costs about 4.5 fps on the Redmi LOW).
@@ -30,6 +30,7 @@ As of 2026-12-21 · block C1 stage 3 (anime timing) · HEAD 494f707 · base 494f
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
+- C1 stage 4: single ~96 px ATK ring, WEAVE bone/crimson, no round hit puffs, occluder dither fade on the arena shader (`c1_occlude`).
 - C1 stage 3: attacks step at 12 fps, hitstop 4/8/10 frames, directional shake 12/24/34 px, 1-bit impact frame + HUD ink shards, parry 2-shot and guard-break low-angle beats (return 0.165 s, cooldown 1.3 s).
 - C1 stage 2: no Phase II wash (rim tint only), dark flora, thinned round puffs + shards, 6-10 frame speed-line flash on the outer 18%, flat #09090C contact shadow, obsidian floor (`c1_floor`), [TUNE] hidden in duels (`hud_hide_tune`).
 - C1 stage 1: TPP arm 3.0 m / pivot 1.25 / FOV 54 / shoulder +0.45, fighter ~50% of the screen, air arm <= 4.4 m, FOV <= 85, jump apex 2.6 m, gravity 30 + fast fall, FPP cull hysteresis, forced FOV reset; every number a `cam_*` / `jump_*` slider; gate in `fight_test.gd`.

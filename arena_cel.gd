@@ -16,6 +16,24 @@ const FLOOR_GLSL: String = """
 	}
 """
 
+# C1 stage 4: occluder fade. Walls and pillars between the camera and the player dissolve in an ordered dither around the player's
+# screen position (no snapping: the radius falls off smoothly). One shader covers every arena piece, so one switch does them all.
+# Compiled in only while `c1_occlude` is on (a `discard` in the arena shader is not free on the phone).
+const OCCLUDE_UNIFORM: String = """
+uniform vec4 occ_focus = vec4(0.0); // xy player screen uv, z player view depth (m), w radius (viewport heights, 0 = off)
+uniform float occ_max = 0.9;
+"""
+
+const OCCLUDE_FRAG: String = """
+	if (occ_focus.w > 0.0 && OCC_NORMAL_TEST) {
+		vec2 occ_d = (SCREEN_UV - occ_focus.xy) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
+		float occ_fade = (1.0 - smoothstep(occ_focus.w * 0.55, occ_focus.w, length(occ_d))) * step(-VERTEX.z, occ_focus.z - 0.6);
+		if (occ_fade * occ_max > fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
+	}
+"""
+
 const SKETCH_GLSL: String = """
 	if (sketch_world.x > 0.0) {
 		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
@@ -51,6 +69,7 @@ global uniform float perf_cheap;          // 1: flat half-tone, no lit edge lip
 
 // Smashed pieces collapse to nothing, so the merged mesh never has to be rebuilt.
 uniform float piece_gone[64];
+//OCCLUDE_UNIFORM
 uniform float paint_off = 0.0;     // benchmark A/B only
 uniform vec4 sketch_world = vec4(0.0); // ink sketch (off = 0): x paper grain, y sketch lines
 uniform vec4 a5_world = vec4(0.0);  // x desaturate, z flat black shadow (A5 seinen palette; 0 = unchanged)
@@ -111,6 +130,7 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(v_wnrm);
+//OCCLUDE_FRAG
 	vec3 base = ref_desat(v_base) * npr_ref2.x;
 	vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
 	vec3 shade = ref_shade(base, max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012));
@@ -177,6 +197,7 @@ global uniform vec4 anime_outline_color;
 #include "res://grade.gdshaderinc"
 uniform float width_px = 3.0; // at 1080p
 uniform float piece_gone[64];
+//OCCLUDE_UNIFORM
 
 void vertex() {
 	// Batched pieces carry the direction from their own centre, so hard-edged
@@ -192,6 +213,7 @@ void vertex() {
 }
 
 void fragment() {
+//OCCLUDE_FRAG
 	ALBEDO = GRADE_VIEW(mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert));
 }
 """
@@ -203,11 +225,35 @@ static var _inks: Dictionary = {}
 static var outlines_on: bool = true
 static var sketch_on: bool = false
 static var floor_on: bool = true
+static var occlude_on: bool = true
 
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+
+static func _outline_code() -> String:
+	return OUTLINE_CODE.replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "true") if occlude_on else "")
+
+static func set_occlude(on: bool) -> void:
+	if occlude_on == on:
+		return
+	occlude_on = on
+	if _cel != null:
+		_cel.code = _cel_code()
+		_outline.code = _outline_code()
+
+# Where the player is on screen this frame, pushed to every region's material and its ink pass. radius 0 = off.
+static func set_occlude_focus(uv: Vector2, depth: float, radius: float, max_alpha: float) -> void:
+	if not occlude_on:
+		return
+	var v := Vector4(uv.x, uv.y, depth, radius)
+	for mat in _materials.values():
+		(mat as ShaderMaterial).set_shader_parameter("occ_focus", v)
+		(mat as ShaderMaterial).set_shader_parameter("occ_max", max_alpha)
+	for ink in _inks.values():
+		(ink as ShaderMaterial).set_shader_parameter("occ_focus", v)
+		(ink as ShaderMaterial).set_shader_parameter("occ_max", max_alpha)
 
 static func set_floor(on: bool) -> void:
 	if floor_on == on:
@@ -236,7 +282,7 @@ static func material(region: int) -> ShaderMaterial:
 			_cel = Shader.new()
 			_cel.code = _cel_code()
 			_outline = Shader.new()
-			_outline.code = OUTLINE_CODE
+			_outline.code = _outline_code()
 		var mat := ShaderMaterial.new()
 		mat.shader = _cel
 		mat.resource_name = "ArenaCel_%d" % region

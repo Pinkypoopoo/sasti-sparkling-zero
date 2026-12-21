@@ -220,7 +220,7 @@ func _process(delta: float) -> void:
 		return
 	_clock = 0.0
 	var sig: Array = [ds.tuning_bool("ink_sketch", false), ds.tuning_get("sketch_sat", 0.7), ds.tuning_get("sketch_grain", 0.5), ds.tuning_get("sketch_lines", 0.5),
-		ds.tuning_get("a5_sky_paint", 1.0), ds.tuning_get("a5_world_desat", 0.35), ds.tuning_get("a5_flat_shadow", 0.6), ds.tuning_get("c1_floor", 1.0)]
+		ds.tuning_get("a5_sky_paint", 1.0), ds.tuning_get("a5_world_desat", 0.35), ds.tuning_get("a5_flat_shadow", 0.6), ds.tuning_get("c1_floor", 1.0), ds.tuning_get("c1_occlude", 1.0)]
 	if sig != _sig:
 		var first: bool = _sig.is_empty()
 		_sig = sig

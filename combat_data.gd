@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 7
+const PROFILE_SCHEMA_VERSION: int = 8
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -15,6 +15,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 		"npr_outline_px": [2.0, 1.4], "npr_outline_min_px": [1.0, 0.75], "npr_outline_max_px": [4.0, 3.0]},
 	# 7 (C1 stage 3): attacks step at the same 12 fps as motion; the smear crescent lasts 2-3 frames.
 	7: {"anime_hit_fps": [20.0, 12.0], "a4_smear_life": [0.09, 0.04]},
+	# 8 (C1 stage 4): no round hit puffs at all (angular shards and ink slashes carry the hit).
+	8: {"fx_puff_scale": [0.35, 0.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -321,9 +323,13 @@ const TUNING_SPEC: Dictionary = {
 	"fx_speed_flash_s":      [0.05,  0.5,  0.01,  "Speed lines: flash length (s; 0.15 = 9 frames)"],
 	"fx_speed_width":        [0.2,   1.2,  0.05,  "Speed lines: width (1.5-3.5 px at 0.5)"],
 	"fx_speed_margin":       [0.05,  0.5,  0.01,  "Speed lines: outer screen margin (0.18 = outer 18%)"],
-	"fx_puff_scale":         [0.0,   1.0,  0.05,  "Hit puffs: round smoke amount (shards replace it)"],
+	"fx_puff_scale":         [0.0,   1.0,  0.05,  "Round cel-smoke puffs: amount (0 = none; hit shards + ink slashes replace them)"],
 	"fx_hit_shards":         [0.0,   12.0, 1.0,   "Hit: angular shards on crater hits"],
 	"c1_floor":              [0.0,   1.0,  1.0,   "Floor: low-contrast obsidian (1 = on, 0 = look's own)"],
+	"hud_atk_ring_px":       [48.0,  200.0, 2.0,  "HUD: ATK ring size while held (px across)"],
+	"c1_occlude":            [0.0,   1.0,  1.0,   "Occluder fade: walls between camera and player dither away (1 = on)"],
+	"c1_occlude_radius":     [0.05,  0.5,  0.01,  "Occluder fade: radius around the player (viewport heights)"],
+	"c1_occlude_max":        [0.2,   1.0,  0.05,  "Occluder fade: how see-through at the centre"],
 	"punch_light_mult":      [0.0,   1.0,  0.05,  "Punch: hit light on fighters x"],
 	"fpp_near_cut":          [0.0,   0.8,  0.01,  "First Person: hide own parts nearer than (m)"],
 	"fpp_punch_kick":        [0.0,   3.0,  0.1,   "First Person: camera kick per hit x"],
@@ -500,7 +506,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "low_scale_055": false,
-	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_line_ms": 14.0, "fx_speed_flash_s": 0.15, "fx_speed_width": 0.5, "fx_speed_margin": 0.18, "fx_puff_scale": 0.35, "fx_hit_shards": 5.0, "c1_floor": 1.0,
+	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_line_ms": 14.0, "fx_speed_flash_s": 0.15, "fx_speed_width": 0.5, "fx_speed_margin": 0.18, "fx_puff_scale": 0.0, "fx_hit_shards": 5.0, "c1_floor": 1.0, "hud_atk_ring_px": 96.0, "c1_occlude": 1.0, "c1_occlude_radius": 0.2, "c1_occlude_max": 0.9,
 	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 12.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.5, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
 	"magic_mana_growth": 1.6, "magic_blast_radius": 3.2, "magic_fire_burn_s": 3.0, "magic_water_slow_s": 3.0, "magic_fire_size": 0.8,
 	"magic_fire_size_max": 2.8, "magic_fire_speed": 42.0, "magic_fire_speed_max": 62.0, "magic_fire_dmg": 120.0, "magic_fire_mana": 16.0,

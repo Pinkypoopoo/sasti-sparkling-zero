@@ -281,6 +281,7 @@ func _run() -> void:
 	for p in player.dash_vfx.cel_smoke_pool:
 		if float(p["timer"]) > 0.0:
 			smoke_before += 1
+	player.data_store.tuning["fx_puff_scale"] = 1.0 # the puff pool itself is under test here (the default is no puffs)
 	player.dash_vfx.spawn_cel_smoke(Vector3(0, 1, -2), 4, Vector3.UP, 1.0)
 	var smoke_after := 0
 	for p in player.dash_vfx.cel_smoke_pool:
@@ -323,6 +324,7 @@ func _run() -> void:
 	for p in player.dash_vfx.cel_smoke_pool:
 		p["timer"] = 0.0
 	player.dash_vfx.set_fx_budget(2, true, true, 1.0, true, 1.0)
+	player.data_store.tuning["fx_puff_scale"] = 1.0
 	player.dash_vfx.spawn_cel_smoke(Vector3(0, 1, -2), 8, Vector3.UP, 1.0)
 	var smoke_capped := 0
 	for p in player.dash_vfx.cel_smoke_pool:

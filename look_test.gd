@@ -229,6 +229,15 @@ func _check_c1_floor() -> void:
 	check(not arena.shader.code.contains("0.0152, 0.0137, 0.0232"), "C1: with c1_floor 0 the look's own floor returns")
 	ds.tuning["c1_floor"] = 1.0
 	await create_timer(0.7).timeout
+	# Occluder fade: one shader covers every arena piece (walls, pillars); the dither is compiled in only while `c1_occlude` is on.
+	ds.tuning["c1_occlude"] = 1.0
+	await create_timer(0.7).timeout
+	check(arena.shader.code.contains("uniform vec4 occ_focus") and arena.shader.code.contains("discard;") and arena.next_pass != null and (arena.next_pass as ShaderMaterial).shader.code.contains("occ_focus"), "C1-4: the occluder dither is in the arena shader and in its ink pass")
+	ds.tuning["c1_occlude"] = 0.0
+	await create_timer(0.7).timeout
+	check(not arena.shader.code.contains("occ_focus") and not (arena.next_pass != null and (arena.next_pass as ShaderMaterial).shader.code.contains("occ_focus")), "C1-4: with c1_occlude 0 neither the arena shader nor its ink pass has the dither")
+	ds.tuning["c1_occlude"] = 1.0
+	await create_timer(0.7).timeout
 
 func _check_fight() -> void:
 	var cam: Camera3D = player.camera
@@ -241,6 +250,7 @@ func _check_fight() -> void:
 		if tick % 40 == 0:
 			player.mana = player.max_mana
 			combat._spawn_spell_projectile(Color(0.5, 0.2, 0.9), 6.0, 1.0, 1.0)
+			player.data_store.tuning["fx_puff_scale"] = 1.0
 			player.dash_vfx.spawn_cel_smoke(player.global_position + Vector3(0.0, 1.0, 0.0), 6, Vector3.UP, 1.5)
 		if tick % 100 == 10:
 			studio.fp_mod.trigger_flame_explosion(player.global_position)
