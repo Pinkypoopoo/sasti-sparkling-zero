@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block A5 stage 3 combat drama (2026-12-21, base apk-40a2c0d)
+- Aura flames: third pooled MultiMesh in `a5_fx.gd` (14 hard-edged flame cards, 12 fps redraw, additive, rim-colour tinted) while `VrmFighter.is_charging` (left thumb spell charge), eased in/out; slider `a5_aura`.
+- Charge speed lines: `fight_director._advance_speed` also turns the existing speed tunnel on while charging (`a5_charge_lines`); like dash lines it needs quality tier > 0 (so the Redmi LOW never shows it; iQOO does).
+- Ground cracks: `ImpactFx.ground_crack` (pooled with the wall cracks, floor-aligned, a few chunks, no sfx) fires from `hit()` on heavy blows within 2.4 m of the floor; skipped for 0.3 s after a wall slam (which draws its own crack); `a5_ground_cracks`.
+- Super cut-in: shot `super_cutin` in `data/grades/shots.json` (FOV 35-45 slider `a5_cutin_fov` default 40, dutch `a5_cutin_roll` 9 deg, push-in dist 0.72) and the `ultimate` moment now uses it; held drawing = `A4Anim.freeze(a5_cutin_hold frames @24)` at shot start. Existing test updated: six shots; the cinematic-FOV check now uses the KO beat (ultimate has its own lens slider).
+- Impact stars: existing comic layer left as is. Gates: `fight_test.gd` `_check_a5_drama`, `look_test.gd` (three pooled layers, aura hidden when idle).
+
 ### Block A5 stage 2 environment (2026-12-21, base apk-40a2c0d)
 - `a5_fx.gd` (new, listed in fight_test SHADER_FILES): two pooled MultiMeshes (motes = dust/ash/embers billboard dots with wind sway, 160 max; foreground debris = 28 flat dark chunks with an accent-lit top), positioned in the vertex shader from TIME around a `center` uniform (one uniform set per frame, no per-instance CPU). Counts follow sliders and the quality tier (LOW 0.45 / 0.4 of HIGH). Colours from the look (`rim_color`, `outline_color`).
 - `look_sky.gdshader`: `a5_paint` (far ridge silhouette = farthest depth layer, moon ring, ink stars; no TIME). `arena_cel.gd`: `a5_world` per-material uniform (x desaturate, z flat black shadow). Wired in `look_director._apply_a5`. All per-material uniforms: patch-safe, no globals.

@@ -158,7 +158,8 @@ func _check_a5_world() -> void:
 		var mmi := n as MultiMeshInstance3D
 		layers += 1
 		check(mmi.multimesh.instance_count <= 200 and mmi.material_override is ShaderMaterial, "%s is one pooled MultiMesh with its own material (%d instances)" % [mmi.name, mmi.multimesh.instance_count])
-	check(layers == 2, "two pooled layers: motes and foreground debris")
+	check(layers == 3, "three pooled layers: motes, foreground debris and the aura flame cards")
+	check(not fx.get_node("A5Aura").visible and fx.aura_power < 0.01, "the aura is hidden when nobody is charging")
 	await _frames(20)
 	var ds: Object = player.data_store
 	var motes: MultiMeshInstance3D = fx.get_node("A5Motes")

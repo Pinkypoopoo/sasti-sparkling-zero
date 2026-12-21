@@ -14,6 +14,8 @@ const CRIMSON: Color = Color(0.45, 0.005, 0.03)
 
 var player: Node3D = null
 var slam_count: int = 0
+var ground_crack_count: int = 0
+var _last_slam_frame: int = -1000
 var cracks: Array[Dictionary] = []
 var splats: Array[Dictionary] = []
 var drops: Array[Dictionary] = []
@@ -86,6 +88,7 @@ func _low() -> bool:
 # --- wall slam ---------------------------------------------------------------
 func slam(point: Vector3, normal: Vector3) -> void:
 	slam_count += 1
+	_last_slam_frame = Engine.get_process_frames()
 	var n: Vector3 = normal.normalized()
 	var slot: Dictionary = cracks[_next_crack]
 	var at: int = _next_crack
@@ -109,7 +112,30 @@ func slam(point: Vector3, normal: Vector3) -> void:
 
 # --- blood -------------------------------------------------------------------
 # A hit from `dir`: a fan of drops, and on heavy hits a pool under the victim.
+# A5: a heavy blow that lands near the floor cracks it. Same pooled crack quads as the wall slam, a few chunks, no extra sound.
+func ground_crack(point: Vector3) -> void:
+	var strength: float = _tune("a5_ground_cracks", 1.0)
+	if strength <= 0.0 or point.y > 2.4 or Engine.get_process_frames() - _last_slam_frame < 20:
+		return # off, in the air, or the wall slam that just happened already drew its own crack
+	ground_crack_count += 1
+	var floor_point := Vector3(point.x, _floor_under(point) + 0.02, point.z)
+	var slot: Dictionary = cracks[_next_crack]
+	var at: int = _next_crack
+	_next_crack = (_next_crack + 1) % CRACK_POOL
+	slot["life"] = _tune("fx_slam_crack_s", 10.0)
+	slot["t"] = slot["life"]
+	slot["seed"] = _rng.randf()
+	var span: float = _tune("fx_slam_crack_size", 4.0) * 0.55 * strength
+	var turned := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP).scaled_local(Vector3(span, span, 1.0)).rotated(Vector3.UP, _rng.randf() * TAU)
+	_crack_mm.multimesh.set_instance_transform(at, Transform3D(turned, floor_point))
+	_crack_mm.multimesh.set_instance_custom_data(at, Color(1.0, slot["seed"], 0.0, 0.0))
+	_crack_mm.visible = true
+	if player.dash_vfx != null:
+		player.dash_vfx.burst_chunks(floor_point + Vector3.UP * 0.3, Vector3.UP, int(_tune("fx_slam_chunks", 8.0) * 0.5 * minf(strength, 1.5)))
+
 func hit(point: Vector3, dir: Vector3, heavy: bool, ko: bool = false) -> void:
+	if heavy:
+		ground_crack(point)
 	var level: int = blood_level()
 	if level == 0:
 		return

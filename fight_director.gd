@@ -10,6 +10,7 @@ extends Control
 
 const Grade := preload("res://grade.gd")
 const ImpactFx := preload("res://impact_fx.gd")
+const VrmFighter := preload("res://vrm_fighter.gd")
 
 const GRAIN_FPS: float = 12.0
 # Ink copies left behind a dash, per second.
@@ -167,6 +168,8 @@ func start_shot(wanted: String, rank: int = 0, forced: bool = false) -> bool:
 	shot_name = wanted
 	_shot_rank = rank
 	_shot_time = 0.0
+	if wanted == "super_cutin":
+		A4Anim.freeze(_tune("a5_cutin_hold", 5.0)) # the held drawing: the pose stops for a few frames while the lens pushes in
 	_pose_shot()
 	return true
 
@@ -203,6 +206,9 @@ func _pose_shot() -> void:
 	shot_fov = float(spec.get("fov", 0.0))
 	if shot_cinematic and _tune("cam_cinematic_fov", 40.0) > 0.0:
 		shot_fov = _tune("cam_cinematic_fov", 40.0) # a flatter lens for victory, finisher and intro beats; combat FOV is untouched
+	if shot_name == "super_cutin":
+		shot_fov = clampf(_tune("a5_cutin_fov", 40.0), 35.0, 45.0)
+		shot_roll = _tune("a5_cutin_roll", 9.0) * w
 	shot_dist = lerpf(1.0, float(spec.get("dist", 1.0)), w)
 	shot_height = lerpf(1.0, float(spec.get("height", 1.0)), w)
 	shot_pitch = float(spec.get("pitch", 0.0)) * w
@@ -227,11 +233,12 @@ func _advance_speed(dt: float) -> void:
 		return
 	var dashing: bool = int(player.state) == int(player.MoveState.DASH)
 	var fast: bool = dashing or player.velocity.length() > _tune("fx_speed_threshold", 16.0)
-	var on: bool = fast and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() > 0
+	var charge_power: float = _tune("a5_charge_lines", 0.6) if VrmFighter.is_charging(player) else 0.0
+	var on: bool = (fast or charge_power > 0.0) and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() > 0
 	speed_amount = move_toward(speed_amount, 1.0 if on else 0.0, dt * (12.0 if on else 5.0))
 	_tunnel.visible = speed_amount > 0.01
 	if _tunnel.visible:
-		_tunnel_mat.set_shader_parameter("intensity", speed_amount * _tune("fx_speed_strength", 0.7))
+		_tunnel_mat.set_shader_parameter("intensity", speed_amount * (_tune("fx_speed_strength", 0.7) if fast else charge_power))
 	_dash_clock += dt
 	if dashing and _dash_clock >= DASH_STEP_S and player.punch_fx != null:
 		_dash_clock = 0.0

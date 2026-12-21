@@ -8,6 +8,8 @@ extends Node3D
 
 const MOTE_MAX: int = 160
 const DEBRIS_MAX: int = 28
+const VrmFighter := preload("res://vrm_fighter.gd")
+const AURA_CARDS: int = 14
 const VOLUME: Vector3 = Vector3(26.0, 9.0, 26.0)
 
 const MOTE_CODE: String = """
@@ -44,6 +46,40 @@ void fragment() {
 	float dot_mask = step(length(UV - vec2(0.5)), 0.5);
 	ALBEDO = grade_glow(tint * strength * v_flick);
 	ALPHA = dot_mask;
+}
+"""
+
+const AURA_CODE: String = """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://grade.gdshaderinc"
+uniform vec3 center = vec3(0.0);
+uniform float power = 0.0;
+uniform vec3 edge_col : source_color = vec3(1.0, 0.55, 0.2);
+uniform vec3 core_col : source_color = vec3(1.0, 0.95, 0.8);
+varying float v_id;
+float h11(float n) {
+	return fract(sin(n * 127.1) * 43758.5453);
+}
+void vertex() {
+	vec3 off = MODEL_MATRIX[3].xyz;
+	v_id = off.x * 9.1 + off.z * 4.3;
+	vec3 at = center + off + vec3(0.0, -0.95, 0.0);
+	vec3 to_cam = CAMERA_POSITION_WORLD - at;
+	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), to_cam) + vec3(0.00001, 0.0, 0.0));
+	float tall = (0.5 + 1.1 * power) * (0.8 + 0.5 * h11(v_id));
+	vec3 world = at + side * VERTEX.x * 0.7 + vec3(0.0, (VERTEX.y + 0.5) * tall, 0.0);
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
+}
+void fragment() {
+	// Hand-drawn flame: hard edged tongue redrawn 12 times a second, a bright core inside.
+	float t = 1.0 - UV.y;
+	float frame_id = floor(TIME * 12.0) + v_id;
+	float width = (1.0 - t) * (0.5 + 0.35 * sin(t * 9.0 + frame_id * 5.0)) + 0.05;
+	float across = abs(UV.x - 0.5) * 2.0;
+	float body = step(across, width) * step(t, 0.78 + 0.2 * h11(frame_id));
+	float core = step(across, width * 0.45) * step(t, 0.5);
+	ALBEDO = grade_glow(mix(edge_col, core_col, core * 0.6) * body * power * 0.5);
 }
 """
 
@@ -88,6 +124,9 @@ var motes: MultiMeshInstance3D = null
 var debris: MultiMeshInstance3D = null
 var _mote_mat: ShaderMaterial = null
 var _debris_mat: ShaderMaterial = null
+var aura: MultiMeshInstance3D = null
+var _aura_mat: ShaderMaterial = null
+var aura_power: float = 0.0
 var _clock: float = 0.0
 var look_data: Dictionary = {}
 
@@ -103,6 +142,16 @@ func setup(p_studio: Node, p_player: Node) -> void:
 	debris = _build(DEBRIS_MAX, box, DEBRIS_CODE)
 	debris.name = "A5Debris"
 	_debris_mat = debris.material_override as ShaderMaterial
+	var card := QuadMesh.new()
+	card.size = Vector2(1.0, 1.0)
+	aura = _build(AURA_CARDS, card, AURA_CODE)
+	aura.name = "A5Aura"
+	_aura_mat = aura.material_override as ShaderMaterial
+	# Cards stand on a ring round the fighter (instance origin = offset from the player).
+	for i in range(AURA_CARDS):
+		var a: float = TAU * float(i) / float(AURA_CARDS)
+		var r: float = 0.55 + 0.25 * float(i % 3)
+		aura.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(cos(a) * r, 0.0, sin(a) * r)))
 
 func _build(count: int, mesh: Mesh, code: String) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -139,6 +188,9 @@ func apply_look(data: Dictionary) -> void:
 		rim = Color(str(data["rim_color"]))
 	if data.has("outline_color"):
 		ink = Color(str(data["outline_color"]))
+	if _aura_mat != null:
+		_aura_mat.set_shader_parameter("edge_col", rim.lerp(Color(1.0, 0.3, 0.08), 0.6))
+		_aura_mat.set_shader_parameter("core_col", rim.lerp(Color(1.0, 0.9, 0.6), 0.5))
 	if _mote_mat != null:
 		_mote_mat.set_shader_parameter("tint", rim)
 	if _debris_mat != null:
@@ -161,6 +213,7 @@ func _process(delta: float) -> void:
 	var center: Vector3 = player.global_position
 	_mote_mat.set_shader_parameter("center", center)
 	_debris_mat.set_shader_parameter("center", center)
+	_tick_aura(delta, ds, center)
 	_clock += delta
 	if _clock < 0.25:
 		return
@@ -177,3 +230,14 @@ func _process(delta: float) -> void:
 	_mote_mat.set_shader_parameter("wind", wind_vec)
 	_debris_mat.set_shader_parameter("wind", wind_vec)
 	_mote_mat.set_shader_parameter("strength", ds.tuning_get("a5_mote_glow", 0.7))
+
+# Aura flames while the left thumb charges a spell: the cards ease in and out, strength is the a5_aura slider.
+func _tick_aura(delta: float, ds: Object, center: Vector3) -> void:
+	var want: float = ds.tuning_get("a5_aura", 1.0) if VrmFighter.is_charging(player) else 0.0
+	aura_power = move_toward(aura_power, want, delta * (6.0 if want > aura_power else 3.0))
+	var on: bool = aura_power > 0.01
+	aura.visible = on
+	if on:
+		aura.multimesh.visible_instance_count = AURA_CARDS
+		_aura_mat.set_shader_parameter("center", center)
+		_aura_mat.set_shader_parameter("power", minf(aura_power, 1.5))

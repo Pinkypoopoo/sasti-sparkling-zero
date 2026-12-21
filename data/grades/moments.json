@@ -83,7 +83,7 @@
 		"grade": "violet_night",
 		"seconds": 2.0,
 		"blend": 0.25,
-		"camera": "low_heroic",
+		"camera": "super_cutin",
 		"cooldown": 4.0,
 		"priority": 4
 	},

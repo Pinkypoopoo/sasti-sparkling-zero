@@ -60,6 +60,7 @@ func _main() -> void:
 	await _check_speed()
 	await _check_slam()
 	await _check_blood()
+	await _check_a5_drama()
 	_finish()
 
 func _check_shaders() -> void:
@@ -219,7 +220,7 @@ func _check_camera() -> void:
 	for id in Grade.moments():
 		if not shots.has(str(Grade.moments()[id].get("camera", ""))):
 			missing.append(id)
-	check(shots.size() == 5 and missing.is_empty() and not Grade.names().has("shots"), "five shots, every moment names one %s" % str(missing))
+	check(shots.size() == 6 and missing.is_empty() and not Grade.names().has("shots"), "six shots (A5 added super_cutin), every moment names one %s" % str(missing))
 	director.reset_beat()
 	director.clear_cooldowns()
 	player.set_view_lock(1)
@@ -245,8 +246,8 @@ func _check_camera() -> void:
 	director.clear_cooldowns()
 	director.reset_beat()
 	player.data_store.tuning["cam_cinematic_fov"] = 38.0
-	director.moment("ultimate")
-	check(director.shot_cinematic and is_equal_approx(director.shot_fov, 38.0), "a finisher beat uses the cinematic FOV slider (%.0f)" % director.shot_fov)
+	director.moment("ko")
+	check(director.shot_cinematic and is_equal_approx(director.shot_fov, 38.0), "a KO beat uses the cinematic FOV slider (%.0f)" % director.shot_fov)
 	director.reset_beat()
 	director.clear_cooldowns()
 	director.moment("clash")
@@ -294,6 +295,46 @@ func _check_speed() -> void:
 	await _frames(2)
 
 # A rival thrown at the arena edge must stick, crack it and stay capped.
+# A5 gate (combat drama): super cut-in lens/dutch/held drawing, floor cracks on heavy hits only, sliders.
+func _check_a5_drama() -> void:
+	var A4 = preload("res://a4_anim.gd")
+	check(Grade.shots().has("super_cutin"), "the super cut-in shot exists")
+	check(str((Grade.moments().get("ultimate", {}) as Dictionary).get("camera", "")) == "super_cutin", "an ultimate cuts to the super cut-in")
+	director.cancel_shot()
+	A4.freeze_until_ms = 0
+	player.data_store.tuning["cam_drama"] = 0.8
+	check(director.start_shot("super_cutin", 9, true), "the cut-in starts")
+	for i in range(60):
+		await _frames(1)
+		if director.shot_weight > 0.4:
+			break
+	check(director.shot_fov >= 35.0 and director.shot_fov <= 45.0, "cut-in lens stays in 35-45 (%.0f)" % director.shot_fov)
+	check(absf(director.shot_roll) > 1.0, "cut-in carries a dutch angle (%.1f deg)" % director.shot_roll)
+	check(A4.frozen(), "the held drawing freezes the pose")
+	player.data_store.tuning["a5_cutin_fov"] = 36.0
+	await _frames(3)
+	check(is_equal_approx(director.shot_fov, 36.0), "the cut-in lens follows its slider")
+	player.data_store.tuning.erase("a5_cutin_fov")
+	director.cancel_shot()
+	A4.freeze_until_ms = 0
+	await _frames(30) # past the wall-slam guard window (20 frames)
+	var impacts: Node3D = director.impacts
+	var cracks: int = impacts.ground_crack_count
+	impacts.hit(Vector3(1.0, 1.2, 1.0), Vector3.RIGHT, false)
+	check(impacts.ground_crack_count == cracks, "a light hit leaves the floor alone")
+	impacts.hit(Vector3(1.0, 1.2, 1.0), Vector3.RIGHT, true)
+	check(impacts.ground_crack_count == cracks + 1, "a heavy hit near the floor cracks it")
+	impacts.hit(Vector3(1.0, 5.0, 1.0), Vector3.RIGHT, true)
+	check(impacts.ground_crack_count == cracks + 1, "a heavy hit high in the air does not")
+	player.data_store.tuning["a5_ground_cracks"] = 0.0
+	impacts.hit(Vector3(1.0, 1.2, 1.0), Vector3.RIGHT, true)
+	check(impacts.ground_crack_count == cracks + 1, "the slider at 0 turns the floor cracks off")
+	player.data_store.tuning.erase("a5_ground_cracks")
+	for key in ["a5_aura", "a5_charge_lines", "a5_ground_cracks", "a5_cutin_fov", "a5_cutin_roll", "a5_cutin_hold"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key), "slider %s is registered with a default" % key)
+	var spec_fov: Array = CombatData.TUNING_SPEC["a5_cutin_fov"]
+	check(float(spec_fov[0]) >= 35.0 and float(spec_fov[1]) <= 45.0, "the cut-in lens slider cannot leave 35-45")
+
 func _check_slam() -> void:
 	combat.reset_duel()
 	await _frames(5)
