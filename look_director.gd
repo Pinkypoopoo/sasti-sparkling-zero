@@ -128,9 +128,15 @@ func _apply_a5(data: Dictionary) -> void:
 		player.get_parent().add_child(a5_fx)
 	a5_fx.apply_look(data)
 	var ds: Object = player.data_store
-	var world := Vector4(ds.tuning_get("a5_world_desat", 0.35), 0.0, ds.tuning_get("a5_flat_shadow", 0.6), 0.0)
+	var sketch: bool = ds.tuning_bool("ink_sketch", false)
+	var desat: float = ds.tuning_get("a5_world_desat", 0.35)
+	if sketch:
+		desat = maxf(desat, ds.tuning_get("sketch_sat", 0.7)) # muted palette: flat desaturated colours
+	var world := Vector4(desat, 0.0, ds.tuning_get("a5_flat_shadow", 0.6), 0.0)
+	var paper := Vector4(ds.tuning_get("sketch_grain", 0.5) if sketch else 0.0, ds.tuning_get("sketch_lines", 0.5) if sketch else 0.0, 0.0, 0.0)
 	for r in range(3):
 		ArenaCelScript.material(r).set_shader_parameter("a5_world", world)
+		ArenaCelScript.material(r).set_shader_parameter("sketch_world", paper)
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:

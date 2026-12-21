@@ -1,4 +1,4 @@
-As of 2026-12-21 · block A5 (beast mode: faces, environment, drama) · HEAD 7cc6943 · base 711eeba
+As of 2026-12-21 · block SK1 (ink sketch experiment, off by default) · HEAD 8d56c1d · base 7cc6943
 # Project state (rewritten at the end of every block)
 **HEAD:** code 7cc6943 (A5 stages 1-3), pushed on `Pinkypoopoo-patch-1`. A5 shipped as patches on base apk-40a2c0d; stills in `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-7cc6943 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.3 fps avg, 1% low 20.1, GPU 19.87 ms; before A5 patch-7e3291e was 48.4 fps / GPU 18.43).
@@ -30,6 +30,7 @@ As of 2026-12-21 · block A5 (beast mode: faces, environment, drama) · HEAD 7cc
 - OTA-2: auto update on boot (thin "Updating... X%" bar, silent offline/failure, Tab 8 `auto_update` default ON, OFF = prompt).
 - A4 animation: per-clip holds (jab/cross/hook/cleave), key-pose overlay, pooled smear ribbon, 1-2 frame impact freeze, locked shadow while a drawing holds; `a4_anim.gd`, gate [24]; docs/A4_ANIMATION.md.
 - FX1: `VrmFighter.audit_materials` gate (no null/stub/flat fighter texture, gate [19]); a failed albedo atlas load falls back to palette colours. Launcher icon = hero bust (`icon.png`, adaptive 432 layers, `tools/icon_render.gd` + `tools/icon_composite.py`).
+- SK1: `ink_sketch` switch (OFF by default): boiling uneven outline held during A4 holds, arena paper grain + sketch lines + muted palette; sliders `sketch_*` in VISUALS. Not built: fighter skin hatching, fighter accent colour, smooth idle/intro motion note.
 - A5: VRM faces (win/scream/surprised, blush, under-eye, forehead shadow, eye pin, lash width), core shadow + shadow-side rim + silhouette width, pooled motes/debris/aura layers (`a5_fx.gd`), painted sky, arena desat + flat shadow, charge speed lines, floor cracks on heavy hits, super cut-in (FOV 35-45, dutch, held drawing); all sliders `a5_*` in VISUALS.
 - RB4: `export_patch.sh` runs `tools/post_patch_check.sh`: cold start + label check + remote bench + one summary line vs the previous run (LOW Redmi, HIGH iQOO, optional scrcpy clip).
 - RB3: OTA picks the manifest release with the newest `published_at` (GitHub lists out of date order).

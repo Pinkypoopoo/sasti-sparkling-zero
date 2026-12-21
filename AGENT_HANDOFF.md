@@ -235,6 +235,15 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block SK1 ink sketch experiment (2026-12-21, base apk-40a2c0d)
+- Master switch `ink_sketch` (TUNING_BOOLS, default OFF; with it off every sketch uniform is zero and nothing runs). Per-material uniforms only, patch-safe.
+- Outline (character_body_3d.gd outline shader, `sketch_ink`): uneven line weight (`sketch_line_noise`) and boil (`sketch_boil_amp`, vertex jitter along the normal) that changes at `sketch_boil_fps` (8 = every 3rd frame @24) and STANDS STILL while `A4Anim.frozen()` (held drawings / impact frame). Driven per character in `_sync_sketch`.
+- Arena (`arena_cel.gd`, `sketch_world`): world-space pencil grain (`sketch_grain`) and wobbly 2 m construction lines on floors and walls (`sketch_lines`); muted palette = arena desaturation raised to `sketch_sat` through the A5 `a5_world` uniform. `a5_fx.gd` re-applies the look when the switch or a world slider moves.
+- Existing (reused, not rebuilt): arena hatching (`anime_hatch`), fighter hatch on armor/cloth.
+- NOT built (honest): hatching on fighter skin / VRM body, the one-accent colour rule for fighters, the smooth idle/intro + hair/ear trail + slow push-in motion note (needs the 12 Hz pose-step exception in `character_body_3d.gd` and a slower `push_in`; left in docs/INK_SKETCH_PLAN.md).
+- Gate: `look_test.gd` `_check_ink_sketch` (off = zero uniforms, on = uniforms reach arena + outline, boil frozen during a hold and resumes, off restores, sliders registered).
+- Still: `bench/M2101K6P/a5/ink_sketch_off_on.png` (desktop, off left / on right). 20 s clip of the ink sketch not recorded.
+
 ### Block A5 stage 3 combat drama (2026-12-21, base apk-40a2c0d)
 - Aura flames: third pooled MultiMesh in `a5_fx.gd` (14 hard-edged flame cards, 12 fps redraw, additive, rim-colour tinted) while `VrmFighter.is_charging` (left thumb spell charge), eased in/out; slider `a5_aura`.
 - Charge speed lines: `fight_director._advance_speed` also turns the existing speed tunnel on while charging (`a5_charge_lines`); like dash lines it needs quality tier > 0 (so the Redmi LOW never shows it; iQOO does).

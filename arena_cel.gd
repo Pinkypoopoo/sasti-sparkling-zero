@@ -25,6 +25,7 @@ global uniform float perf_cheap;          // 1: flat half-tone, no lit edge lip
 // Smashed pieces collapse to nothing, so the merged mesh never has to be rebuilt.
 uniform float piece_gone[64];
 uniform float paint_off = 0.0;     // benchmark A/B only
+uniform vec4 sketch_world = vec4(0.0); // ink sketch (off = 0): x paper grain, y sketch lines
 uniform vec4 a5_world = vec4(0.0);  // x desaturate, z flat black shadow (A5 seinen palette; 0 = unchanged)
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;
@@ -109,6 +110,21 @@ void fragment() {
 	}
 	if (a5_world.x > 0.0) {
 		color = mix(color, vec3(dot(color, vec3(0.299, 0.587, 0.114))), a5_world.x);
+	}
+	if (sketch_world.x > 0.0) {
+		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
+		float g = fract(sin(dot(floor(v_wpos * 52.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		color *= 1.0 - sketch_world.x * 0.18 * g;
+		color += vec3(0.05) * sketch_world.x * step(0.965, g);
+	}
+	if (sketch_world.y > 0.0) {
+		// Construction lines: a wobbly 2 m grid on floors, verticals and bands on walls, uneven weight, ink coloured.
+		vec2 suv = abs(n.y) > 0.7 ? v_wpos.xz : vec2(v_wpos.x + v_wpos.z, v_wpos.y);
+		float wob = sin(suv.y * 3.1 + suv.x * 1.7) * 0.05 + sin(suv.x * 7.3) * 0.02;
+		vec2 cell = fract((suv + wob) * 0.5);
+		float edge = min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y));
+		float w = 0.011 * (1.0 + 0.6 * sin(suv.x * 11.0 + suv.y * 5.0));
+		color = mix(color, anime_outline_color.rgb, step(edge, w) * sketch_world.y * 0.75);
 	}
 	// Ink on big box edges, and a lighter lip on the edges that face the key.
 	if (v_edge.z > 1.5 && v_edge.w > 1.5) {

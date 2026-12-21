@@ -810,6 +810,8 @@ global uniform vec4 anime_outline_color;
 // Character look: rgb ink colour, a = width multiplier. Zero = region default.
 instance uniform vec4 char_outline : instance_index(5) = vec4(0.0);
 uniform float width_mult = 1.0;
+// Ink sketch experiment (off = zeros): x uneven line weight, y boil amplitude (m), z boil step (changes every held frame).
+uniform vec4 sketch_ink = vec4(0.0);
 // VRM hands (UV2.y) in first person: thicker ink, and never near-cut.
 uniform float hand_boost = 1.0;
 varying flat float v_hand;
@@ -846,6 +848,10 @@ void vertex() {
 		VERTEX -= smear_vec.xyz * near * back;
 		VERTEX += NORMAL * sin(dot(VERTEX, vec3(91.0, 57.0, 73.0)) + floor(TIME * 24.0) * 2.1) * smear_vec.w * near;
 	}
+	if (sketch_ink.y > 0.0) {
+		float boil = fract(sin(dot(floor(VERTEX * 14.0) + vec3(sketch_ink.z), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		VERTEX += NORMAL * (boil - 0.5) * 2.0 * sketch_ink.y;
+	}
 	vec4 view_pos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 view_n = normalize(mat3(MODELVIEW_MATRIX) * NORMAL);
 	v_away = dot(view_n, normalize(-view_pos.xyz));
@@ -867,6 +873,7 @@ void vertex() {
 			taper = mix(clamp(fpp_cut_params.z, 0.0, 1.0), 1.0, smoothstep(0.0, fpp_cut_params.y, from_cut));
 		}
 		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * taper;
+		px *= 1.0 + sketch_ink.x * 0.8 * sin(dot(VERTEX, vec3(23.0, 17.0, 29.0)) + sin(VERTEX.y * 41.0));
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -3523,7 +3530,28 @@ var cam_big_spell_timer: float = 0.0
 func _cam_tune(key: String, fallback: float) -> float:
 	return data_store.tuning_get(key) if data_store != null and data_store.tuning.has(key) else fallback
 
+# Ink sketch experiment: boil step advances at sketch_boil_fps and stands still during A4 held drawings, so the line and
+# the pose change together. Off by default: nothing runs and the outline uniforms stay zero.
+var _sketch_t: float = 0.0
+var _sketch_was_on: bool = false
+
+func _sync_sketch(delta: float) -> void:
+	if data_store == null or outline_mat == null or vrm_outline_mat == null:
+		return
+	var on: bool = data_store.tuning_bool("ink_sketch", false)
+	if not on and not _sketch_was_on:
+		return
+	_sketch_was_on = on
+	if on and not A4Anim.frozen():
+		_sketch_t += delta
+	var ink := Vector4(0.0, 0.0, 0.0, 0.0)
+	if on:
+		ink = Vector4(data_store.tuning_get("sketch_line_noise", 0.6), data_store.tuning_get("sketch_boil_amp", 0.004), floorf(_sketch_t * data_store.tuning_get("sketch_boil_fps", 8.0)), 0.0)
+	outline_mat.set_shader_parameter("sketch_ink", ink)
+	vrm_outline_mat.set_shader_parameter("sketch_ink", ink)
+
 func _process(delta: float) -> void:
+	_sync_sketch(delta)
 	if p5_camera_override:
 		_reset_fpp_view()
 		return

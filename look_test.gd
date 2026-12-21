@@ -46,6 +46,7 @@ func _main() -> void:
 	await _check_editor()
 	await _check_materials()
 	await _check_a5_world()
+	await _check_ink_sketch()
 	await _check_fight()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -173,6 +174,44 @@ func _check_a5_world() -> void:
 	check(world.x > 0.0 and world.z > 0.0, "the arena palette uniforms (desaturate %.2f, flat shadow %.2f) reach the arena material" % [world.x, world.z])
 	for key in ["a5_motes", "a5_mote_count", "a5_mote_glow", "a5_wind", "a5_debris", "a5_sky_paint", "a5_world_desat", "a5_flat_shadow"]:
 		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key) and studio.tuning_section_of(key) == 2, "slider %s is registered, section VISUALS" % key)
+
+# Ink sketch experiment gate: off by default (zero uniforms), on = boiling uneven outline that holds during A4 held drawings,
+# arena paper grain + sketch lines + muted palette; sliders registered in VISUALS.
+# get_shader_parameter returns null for a never-set uniform: read it as a zero vector.
+func _v4(mat: ShaderMaterial, key: String) -> Vector4:
+	var v: Variant = mat.get_shader_parameter(key)
+	return v if v is Vector4 else Vector4.ZERO
+
+func _check_ink_sketch() -> void:
+	var ds: Object = player.data_store
+	check(CombatData.TUNING_BOOLS.has("ink_sketch") and CombatData.TUNING_DEFAULTS.get("ink_sketch", true) == false, "the ink sketch switch exists and is off by default")
+	for key in ["sketch_boil_amp", "sketch_boil_fps", "sketch_line_noise", "sketch_grain", "sketch_lines", "sketch_sat"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key) and studio.tuning_section_of(key) == 2, "slider %s is registered, section VISUALS" % key)
+	var arena: ShaderMaterial = ArenaCel.material(0)
+	var base_world: Vector4 = _v4(arena, "a5_world")
+	check(_v4(arena, "sketch_world") == Vector4.ZERO, "off: the arena sketch uniforms are zero")
+	check(_v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "off: the outline sketch uniforms are zero")
+	ds.tuning["ink_sketch"] = true
+	await create_timer(0.7).timeout
+	var paper: Vector4 = _v4(arena, "sketch_world")
+	check(paper.x > 0.0 and paper.y > 0.0, "on: paper grain and sketch lines reach the arena material (%.2f, %.2f)" % [paper.x, paper.y])
+	check(_v4(arena, "a5_world").x >= 0.7 - 0.001, "on: the palette is muted (desaturation %.2f)" % _v4(arena, "a5_world").x)
+	var ink: Vector4 = _v4(player.outline_mat, "sketch_ink")
+	check(ink.x > 0.0 and ink.y > 0.0, "on: the outline gets uneven weight and boil (%.2f, %.4f)" % [ink.x, ink.y])
+	var A4 = preload("res://a4_anim.gd")
+	A4.freeze_until_ms = Time.get_ticks_msec() + 60000
+	await create_timer(0.3).timeout
+	var held: float = _v4(player.outline_mat, "sketch_ink").z
+	await create_timer(0.6).timeout
+	check(is_equal_approx(_v4(player.outline_mat, "sketch_ink").z, held), "the line boil stands still during a held drawing")
+	A4.freeze_until_ms = 0
+	await create_timer(0.8).timeout
+	check(_v4(player.outline_mat, "sketch_ink").z > held, "and boils again once the hold ends")
+	ds.tuning["ink_sketch"] = false
+	await create_timer(0.7).timeout
+	check(_v4(arena, "sketch_world") == Vector4.ZERO and _v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "switching it off restores zero uniforms")
+	check(is_equal_approx(_v4(arena, "a5_world").x, base_world.x), "and the A5 palette")
+	ds.tuning.erase("ink_sketch")
 
 func _check_fight() -> void:
 	var cam: Camera3D = player.camera

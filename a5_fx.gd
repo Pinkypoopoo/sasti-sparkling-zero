@@ -129,6 +129,7 @@ var _aura_mat: ShaderMaterial = null
 var aura_power: float = 0.0
 var _clock: float = 0.0
 var look_data: Dictionary = {}
+var _sig: Array = []
 
 func setup(p_studio: Node, p_player: Node) -> void:
 	name = "A5Fx"
@@ -218,6 +219,13 @@ func _process(delta: float) -> void:
 	if _clock < 0.25:
 		return
 	_clock = 0.0
+	var sig: Array = [ds.tuning_bool("ink_sketch", false), ds.tuning_get("sketch_sat", 0.7), ds.tuning_get("sketch_grain", 0.5), ds.tuning_get("sketch_lines", 0.5),
+		ds.tuning_get("a5_sky_paint", 1.0), ds.tuning_get("a5_world_desat", 0.35), ds.tuning_get("a5_flat_shadow", 0.6)]
+	if sig != _sig:
+		var first: bool = _sig.is_empty()
+		_sig = sig
+		if not first and studio != null and studio.get("look_director") != null:
+			studio.look_director.apply() # a world slider or the sketch switch moved: push the look again
 	var tier: int = int(ds.quality_tier_index())
 	var m_count: int = mote_count(ds.tuning_get("a5_motes", 0.8), ds.tuning_get("a5_mote_count", 110.0), tier)
 	var d_count: int = debris_count(ds.tuning_get("a5_debris", 0.6), tier)

@@ -1,6 +1,6 @@
 # Look experiment "ink sketch" (plan, no code yet)
 
-Status 2026-12-21: report + plan only. Off by default, no post-processing, all in materials, every value a slider in an existing Dev Studio tab,
+Status 2026-12-21: SK1 built (outline boil/weight, arena grain + lines, muted palette, switch off by default); fighter skin hatching, fighter accent colour and the smooth-idle motion note remain. Earlier: report + plan only. Off by default, no post-processing, all in materials, every value a slider in an existing Dev Studio tab,
 pooled objects, no new CanvasLayer, no 9th tab. Target iQOO HIGH. Ships as patches on the CURRENT base **apk-40a2c0d**
 (apk-8fb2316 cannot pick the right patch: its `Ota.pick_release` takes the first listed release; fixed in 40a2c0d).
 Patch-safety rule: new shader parameters are plain material uniforms set from GDScript (a patch cannot add `global uniform`s: they live in project.godot, read at start).
