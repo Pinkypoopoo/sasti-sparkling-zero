@@ -713,14 +713,9 @@ func trigger_feint_break(from_dir: Vector2, to_dir: Vector2) -> bool:
 	duel_feint_breaks += 1
 	habit_feint_count += 1
 	_grant_mana(MANA_FEINT_GAIN)
+	_cancel_strike() # a feint drops whatever was winding up
 	_commit_strike(b)
 	feint_bonus_pending = false
-	_play_player_combat_clip("feint_snap", "slash_side", 0.36)
-	if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
-		last_combat_action = "FEINT BREAK!!"
-	if player.dash_vfx:
-		player.dash_vfx.play_sfx("clash")
-		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.85, 0.25), 1.9)
 	return true
 
 func trigger_resonance_cleave() -> bool:
@@ -732,6 +727,12 @@ func trigger_resonance_cleave() -> bool:
 	s["ai_state"] = AIState.STAGGERED
 	s["state_timer"] = 1.2
 	s["combo_left"] = 0
+	_begin_strike(_play_player_combat_clip("cleave_arc", "slash_down", 0.52), windup_s(true), _land_resonance_cleave.bind(td))
+	return true
+
+func _land_resonance_cleave(td: Node3D) -> void:
+	if not is_instance_valid(td) or not target_stats.has(td):
+		return
 	var shove: Vector3 = (td.global_position - player.global_position).normalized() * 8.0 + Vector3(0.0, 4.0, 0.0)
 	apply_damage(td, RESONANCE_CLEAVE_DAMAGE, RESONANCE_CLEAVE_POSTURE, shove, true)
 	if result_state.is_empty():
@@ -739,8 +740,6 @@ func trigger_resonance_cleave() -> bool:
 	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4)
 	if player.dash_vfx and player.dash_vfx.has_method("trigger_parry_shockwave"):
 		player.dash_vfx.call("trigger_parry_shockwave", player.global_position + Vector3(0.0, 1.0, 0.0), 1.8)
-	_play_player_combat_clip("cleave_arc", "slash_down", 0.52)
-	return true
 
 func trigger_eclipse_awakening() -> bool:
 	if player == null or player.is_defeated: return false
@@ -799,6 +798,10 @@ func resolve_air_slam_impact(world_pos: Vector3) -> void:
 	if player == null:
 		return
 	player.air_slam_active = false
+	if player.active_anim_player != null and player.active_anim_player.has_animation("air_slam"):
+		var slam_at: float = _contact_time(player.custom_model_root, "air_slam")
+		ContactSync.strike(player.active_anim_player, "air_slam", slam_at)
+		_log_contact("player", player.active_anim_player, "air_slam", slam_at)
 	var strike_dmg: float = 130.0
 	if player.data_store and player.data_store.move_slots.has("Slot_2_Down"):
 		strike_dmg = float((player.data_store.move_slots["Slot_2_Down"] as Dictionary).get("dmg", 130.0))
@@ -1369,12 +1372,40 @@ func _begin_telegraph(s: Dictionary, td: Node3D) -> void:
 	s["telegraph_kind"] = kind
 	s["strike_hit_done"] = false
 	var swing_clips: Array[String] = ["slash_side", "slash_up", "slash_down"]
-	_boss_anim(s, swing_clips[(int(s["telegraph_seq"]) - 1) % swing_clips.size()])
+	_rival_windup(s, swing_clips[(int(s["telegraph_seq"]) - 1) % swing_clips.size()], float(s["state_timer"]))
 	if player and player.dash_vfx:
 		var cue: Color = BOSS_TELEGRAPH_PARRIABLE_COL if kind == BOSS_TELEGRAPH_PARRIABLE else BOSS_TELEGRAPH_UNBLOCKABLE_COL
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 			player.dash_vfx.play_sfx(DashVFX.SFX_UNBLOCKABLE_WARN)
 		player.dash_vfx.spawn_step_sigil(td.global_position + Vector3(0.0, 0.9, 0.0), cue, 1.6)
+
+# The rival's warning time is his wind-up: its drawings are spread over it, and the contact drawing goes up on the tick his
+# blow reaches (or misses) the player.
+func _rival_windup(s: Dictionary, clip: String, wind: float) -> void:
+	s["swing_clip"] = clip
+	s["swing_wind"] = maxf(0.05, wind)
+	s["swing_t"] = 0.0
+	_pose_rival_swing(s, 0.0)
+
+func _pose_rival_swing(s: Dictionary, delta: float) -> void:
+	var clip: String = str(s.get("swing_clip", ""))
+	var ap: Variant = s.get("anim", null)
+	if clip == "" or not is_instance_valid(ap) or not (ap is AnimationPlayer):
+		return
+	s["swing_t"] = float(s["swing_t"]) + delta
+	ContactSync.pose(ap, clip, s["swing_t"], s["swing_wind"], _contact_time(s.get("weapon", null), clip))
+
+func _rival_contact(td: Node3D, s: Dictionary) -> void:
+	var clip: String = str(s.get("swing_clip", ""))
+	var ap: Variant = s.get("anim", null)
+	s["swing_clip"] = ""
+	if clip != "" and is_instance_valid(ap) and ap is AnimationPlayer:
+		ContactSync.strike(ap, clip, _contact_time(s.get("weapon", null), clip))
+		_log_contact("rival", ap, clip, _contact_time(s.get("weapon", null), clip))
+	if player and player.dash_vfx:
+		var ahead: Vector3 = player.global_position - td.global_position
+		ahead = Vector3(ahead.x, 0.0, ahead.z).normalized() if Vector2(ahead.x, ahead.z).length() > 0.05 else Vector3.FORWARD
+		player.dash_vfx.spawn_slash_arc(td.global_position + Vector3(0, 1.1, 0) + ahead * 0.7, ahead, 25.0 * float(s["combo_left"]), Color(0.98, 0.18, 0.22))
 
 func _awaken_phase_two(t: Node3D, s: Dictionary) -> void:
 	s["boss_phase"] = 2
@@ -2212,8 +2243,84 @@ func _trigger_feint() -> void:
 			target_stats[t]["state_timer"] = 1.1
 			target_stats[t]["combo_left"] = 0
 
+# --- Contact sync (contact_sync.gd): one strike of the player at a time, the next taps wait in a short queue -------------------
+const ContactSync := preload("res://contact_sync.gd")
+const STRIKE_QUEUE_MAX: int = 2
+const STRIKE_STAND_OFF: float = 1.3 # metres between the bodies when the step in ends
+var _strike: Dictionary = {}        # clip, wind, t, contact, land
+var _strike_queue: Array[Array] = [] # [dir, tap of the string]
+var contact_log: Array[Dictionary] = [] # the last strikes, for the gate: clip, frame, position in the clip
+
+func _contact_time(model: Variant, clip: String) -> float:
+	var own: Dictionary = player.VrmFighter.move_of(model, clip) if is_instance_valid(model) and model is Node else {}
+	return ContactSync.contact_of(clip, model == player.custom_model_root and player.is_demo_fighter_active(), own)
+
+# Seconds from the press to the contact drawing.
+func windup_s(heavy: bool) -> float:
+	return tune("contact_heavy_f", 10.0) / 60.0 if heavy else tune("contact_light_f", 5.0) / 60.0
+
+func strike_pending() -> bool:
+	return not _strike.is_empty()
+
+func _begin_strike(clip: String, wind: float, land: Callable) -> void:
+	_cancel_strike(false)
+	var ap: AnimationPlayer = player.active_anim_player
+	_strike = {"clip": clip, "wind": wind, "t": 0.0, "contact": _contact_time(player.custom_model_root, clip), "land": land, "ap": ap}
+	player.slash_anim_lock = maxf(player.slash_anim_lock, wind + 0.12)
+	ContactSync.pose(ap, clip, 0.0, wind, float(_strike["contact"]))
+
+func _cancel_strike(drop_queue: bool = true) -> void:
+	if not _strike.is_empty():
+		ContactSync.release(_strike["ap"])
+	_strike = {}
+	if drop_queue:
+		_strike_queue.clear()
+
+func _tick_strike(delta: float) -> void:
+	if _strike.is_empty():
+		if not _strike_queue.is_empty() and player.hitstop_timer <= 0.0:
+			var next: Array = _strike_queue.pop_front()
+			_tap_string_at = int(next[1])
+			_commit_strike(next[0])
+			_tap_string_at = -1
+		return
+	# A hit taken, a dash or the end of the fight stops the arm before it lands.
+	if player.is_defeated or player.state == PlayerController.MoveState.HITSTUN or player.state == PlayerController.MoveState.DASH or not result_state.is_empty():
+		_cancel_strike()
+		return
+	if player.hitstop_timer > 0.0:
+		return
+	_strike["t"] = float(_strike["t"]) + delta
+	if float(_strike["t"]) >= float(_strike["wind"]) - 0.001:
+		_contact_now()
+	elif is_instance_valid(_strike["ap"]):
+		ContactSync.pose(_strike["ap"], _strike["clip"], _strike["t"], _strike["wind"], _strike["contact"])
+
+func _contact_now() -> void:
+	var done: Dictionary = _strike
+	_strike = {}
+	if is_instance_valid(done["ap"]):
+		ContactSync.strike(done["ap"], done["clip"], done["contact"])
+		player.contact_drawn(done["ap"])
+		_log_contact("player", done["ap"], done["clip"], done["contact"])
+	(done["land"] as Callable).call()
+
+func _log_contact(who: String, ap: AnimationPlayer, clip: String, contact: float) -> void:
+	contact_log.append({"who": who, "clip": clip, "frame": Engine.get_physics_frames(), "at": ap.current_animation_position if ap.current_animation == clip else -1.0, "contact": contact})
+	if contact_log.size() > 24:
+		contact_log.pop_front()
+
+# Tests and scripted scenes: the pending blow lands now, on its contact drawing.
+func flush_strikes() -> void:
+	while not _strike.is_empty():
+		_contact_now()
+
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
+	if strike_pending():
+		if _strike_queue.size() < STRIKE_QUEUE_MAX:
+			_strike_queue.append([dir, _tap_string_at])
+		return
 	cancel_aura_flex()
 	if is_ai_counter_glinting() and ai_pending_punish == "DEFLECT_RIPOSTE":
 		# The read deflects the mashed hit: zero damage to the rival, sparks and a
@@ -2255,23 +2362,55 @@ func _commit_strike(dir: Vector2) -> void:
 		if player.visual_root:
 			player.visual_root.rotation.y = atan2(-fwd.x, -fwd.z)
 
-	var lift := float(data.get("vertical_lift", 0.0))
 	var roll_deg := float(data.get("roll_deg", 0.0))
-	player.velocity = fwd * float(data.get("lunge_force", 16.0)) + Vector3(0, player.launch_speed(lift) if lift > 0.0 else lift, 0) # C1: launches obey the apex caps (a launcher has its own ceiling)
-	player.trigger_weapon_swing(roll_deg, Color(0.98, 0.96, 0.92))
-	_play_melee_clip(attack_kind == "HEAVY" or slot_key == "Slot_7_Burst")
-
-	if player.dash_vfx:
-		player.dash_vfx.check_destruction(player.global_position + fwd * 2.5, 4.2, fwd, slot_key == "Slot_2_Down" or slot_key == "Slot_7_Burst")
-
-	if lift > 4.0 or not player.is_on_floor():
+	var heavy: bool = attack_kind == "HEAVY" or slot_key == "Slot_7_Burst"
+	var wind: float = windup_s(heavy)
+	# The step in never carries the fist past the target before it lands.
+	var step: float = float(data.get("lunge_force", 16.0))
+	for t in target_stats.keys():
+		if is_instance_valid(t) and t is Node3D and player.is_target_in_blade_arc(t):
+			var gap := Vector2((t as Node3D).global_position.x - player.global_position.x, (t as Node3D).global_position.z - player.global_position.z).length()
+			step = minf(step, maxf(0.0, gap - STRIKE_STAND_OFF) / maxf(wind, 0.016))
+	player.velocity = fwd * step + Vector3(0.0, player.velocity.y if player.is_on_floor() else maxf(player.velocity.y, 0.0), 0.0)
+	player.trigger_weapon_swing(roll_deg, Color(0.98, 0.96, 0.92), false)
+	var clip: String = str(player.current_anim_clip)
+	if attack_kind == "FEINT":
+		clip = _play_player_combat_clip("feint_snap", "slash_side", 0.36)
+	else:
+		var fist: String = _play_melee_clip(heavy)
+		clip = fist if fist != "" else clip
+	if not player.is_on_floor():
 		player.state = PlayerController.MoveState.AIR
 		player.trigger_air_hang(0.45)
 
 	player_habits[slot_key] = player_habits.get(slot_key, 0.0) + ai_adaptation_rate
 	for k in player_habits.keys():
 		if k != slot_key: player_habits[k] = maxf(0.0, player_habits[k] - 0.1)
+	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd))
 
+# The blow itself, on the contact drawing: sparks, sound, hitstop and damage in one tick.
+func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3) -> void:
+	var data: Dictionary = player.data_store.move_slots[slot_key]
+	var lift := float(data.get("vertical_lift", 0.0))
+	feint_bonus_pending = attack_kind == "FEINT"
+	if lift != 0.0:
+		player.velocity.y = player.launch_speed(lift) if lift > 0.0 else lift # C1: launches obey the apex caps (a launcher has its own ceiling)
+	if lift > 4.0:
+		player.state = PlayerController.MoveState.AIR
+		player.trigger_air_hang(0.45)
+	player.spawn_weapon_arc(float(data.get("roll_deg", 0.0)), Color(0.98, 0.96, 0.92))
+	if player.dash_vfx:
+		player.dash_vfx.check_destruction(player.global_position + fwd * 2.5, 4.2, fwd, slot_key == "Slot_2_Down" or slot_key == "Slot_7_Burst")
+	_resolve_strike(slot_key, attack_kind, fwd, data)
+	feint_bonus_pending = false
+	if attack_kind == "FEINT":
+		if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
+			last_combat_action = "FEINT BREAK!!"
+		if player.dash_vfx:
+			player.dash_vfx.play_sfx("clash")
+			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.85, 0.25), 1.9)
+
+func _resolve_strike(slot_key: String, attack_kind: String, fwd: Vector3, data: Dictionary) -> void:
 	var hit_any := false
 	for t in target_stats.keys():
 		if is_instance_valid(t) and t is Node3D:
@@ -2343,8 +2482,7 @@ func _commit_strike(dir: Vector2) -> void:
 			if ai_mode == AIMode.ADAPTIVE_RIVAL and combo_count > 0 and combo_count % 3 == 0:
 				dmg_out *= VOID_FINISHER_MULT
 				posture_out += VOID_FINISHER_POSTURE
-				_play_player_combat_clip("cleave_arc", "slash_down", 0.52)
-				trigger_impact_slash(td.global_position + Vector3(0, 1.2, 0), -62.0, 1.25)
+				trigger_impact_slash(td.global_position + Vector3(0, 1.2, 0), -62.0, 1.25) # his third drawing stays: a new clip here would start after the blow
 				duel_void_finishers += 1
 				if result_state.is_empty():
 					last_combat_action = "VOID FINISHER!!"
@@ -2535,6 +2673,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	_cancel_strike()
 	A4Anim.clear_all(get_tree())
 	if player != null and player.get("fight_director") != null:
 		player.fight_director.reset_beat()
@@ -2627,6 +2766,8 @@ func _tick_rival_pose_steps(delta: float) -> void:
 		var ap = (target_stats[t] as Dictionary).get("anim", null)
 		if is_instance_valid(ap) and ap is AnimationPlayer:
 			var rival_state: int = int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))
+			if rival_state != AIState.TELEGRAPH and rival_state != AIState.STRIKE_ACTIVE:
+				ContactSync.release(ap) # staggered, launched or done: nothing is winding up any more
 			var rival_impact: bool = rival_state == AIState.STAGGERED or rival_state == AIState.STRIKE_ACTIVE or rival_state == AIState.LAUNCHED
 			player._step_anime_pose(ap as AnimationPlayer, delta, rival_impact)
 		# A VRM rival blinks and reacts like the player does (stepped, 12 Hz).
@@ -2780,11 +2921,10 @@ func _rival_feint_cancel(td: Node3D, s: Dictionary, to_p: Vector3) -> void:
 	s["telegraph_kind"] = BOSS_TELEGRAPH_PARRIABLE
 	s["guard_timer"] = 0.0
 	s["vel"] = flat_dir * 18.0 * _boss_cadence(s)
-	_boss_anim(s, "slash_side")
+	_rival_windup(s, "slash_side", RIVAL_FEINT_TIME)
 	if player and player.dash_vfx:
 		player.dash_vfx.play_sfx("vanish")
 		player.dash_vfx.spawn_cel_smoke(td.global_position + Vector3(0.0, 1.0, 0.0), 3, side, 0.8)
-		player.dash_vfx.spawn_slash_arc(td.global_position + Vector3(0.0, 1.1, 0.0) + flat_dir * 0.7, flat_dir, 20.0, Color(0.98, 0.72, 0.22))
 		player.dash_vfx.spawn_step_sigil(td.global_position + Vector3(0.0, 1.0, 0.0), Color(0.98, 0.72, 0.22), 1.2)
 	if result_state.is_empty():
 		last_combat_action = "RIVAL FEINT!"
@@ -2892,6 +3032,8 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 		s["posture"] = maxf(0.0, float(s["posture"]) - regen * delta)
 
 	s["state_timer"] -= delta
+	if str(s.get("swing_clip", "")) != "" and int(s["ai_state"]) in [AIState.TELEGRAPH, AIState.STRIKE_ACTIVE]:
+		_pose_rival_swing(s, delta)
 	match int(s["ai_state"]):
 		AIState.IDLE, AIState.PURSUIT:
 			if _rival_leash(td, s, delta):
@@ -2921,16 +3063,15 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 				if str(s.get("telegraph_kind", "NONE")) == BOSS_TELEGRAPH_UNBLOCKABLE:
 					lunge_speed *= 1.15
 				s["vel"] = lunge_dir * lunge_speed
-				# The GLB boss now actually swings its baked slash animation.
-				_boss_anim(s, "slash_down" if (int(s["combo_left"]) % 2 == 0) else "slash_side")
-				if player.dash_vfx:
-					player.dash_vfx.spawn_slash_arc(td.global_position + Vector3(0, 1.1, 0) + lunge_dir * 0.7, lunge_dir, 25.0 * float(s["combo_left"]), Color(0.98, 0.18, 0.22))
 				if player.global_position.y > 1.8:
 					s["vel"].y = maxf(s["vel"].y, 4.5)
 		AIState.STRIKE_ACTIVE:
 			if not s["strike_hit_done"] and dist <= 4.2:
 				s["strike_hit_done"] = true
+				_rival_contact(td, s)
 				_resolve_enemy_strike_on_player(td, s)
+			elif not s["strike_hit_done"] and s["state_timer"] <= 0.0:
+				_rival_contact(td, s) # a miss: the arm still goes through
 			if s["state_timer"] <= 0.0:
 				s["combo_left"] -= 1
 				if s["combo_left"] > 0 and dist <= 6.5:
@@ -3112,6 +3253,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_duel_metrics(delta)
 	_tick_aura(delta)
+	if player != null:
+		_tick_strike(delta)
 	_tick_win_pose()
 	_tick_rival_pose_steps(delta)
 	_tick_dual_cast(delta)
@@ -3485,7 +3628,11 @@ func _tick_riposte(delta: float) -> void:
 	riposte_target = null
 	if td == null or not is_instance_valid(td) or not target_stats.has(td) or player.is_defeated or not result_state.is_empty():
 		return
-	_play_player_combat_clip("parry_riposte", "slash_side", 0.5)
+	_begin_strike(_play_player_combat_clip("parry_riposte", "slash_side", 0.5), windup_s(false), _land_riposte.bind(td))
+
+func _land_riposte(td: Node3D) -> void:
+	if not is_instance_valid(td) or not target_stats.has(td):
+		return
 	var dir: Vector3 = (td.global_position - player.global_position).normalized()
 	var dmg: float = RIPOSTE_BASE_DAMAGE * player.physical_strength * tune("deflect_riposte_mult", 1.35) * tune("player_damage_mult", 1.0)
 	apply_damage(td, dmg, 40.0, Vector3(dir.x, 0.0, dir.z) * 5.0, true, "HEAVY")

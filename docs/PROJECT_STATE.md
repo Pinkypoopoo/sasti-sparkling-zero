@@ -13,6 +13,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 - Block M2 movement (2026-12-22): per-fighter clip sets (json `moves`, `models/moves/`, `tools/roster/build_moves.py`), shared clip as fallback; Zevrik has 18 own clips incl. intro and win pose; clips loop, player stands on the floor in third person; gate [19].
 - PvP room arena (2026-12-22): the host picks it, the joiner gets the same one (ACCEPT + SYNC); gate [21].
 - Original fighters in the select (2026-12-22): Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign as slots 11-14 (json `model` + `outfit`; the last two only with Tab 8 `menu_show_bosses`), old models and shared clips; gate [25].
+- Contact sync (2026-12-23): every melee blow of either fighter lands on its contact drawing (`contact_sync.gd`), 5 / 10 frames after the press; gate [26].
 - LOW arena shader (2026-12-22): `perf_low_arena` (ON): colour maths per vertex, no unused derivatives, no beat-grade grain on walls and floor; same picture (no pixel over 8 / 255 apart from moving water); `remote_bench.sh --only`.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].

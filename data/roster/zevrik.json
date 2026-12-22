@@ -81,7 +81,7 @@
 			"hit_recoil": {"hold": 2, "trail": 30},
 			"slash_side": {"trail": 24},
 			"slash_up": {"trail": 20},
-			"slash_down": {"trail": 44},
+			"slash_down": {"trail": 44, "contact": 0.2},
 			"intro": {"hold": 2, "trail": 40},
 			"win_pose": {"hold": 3, "trail": 16}
 		}

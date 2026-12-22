@@ -9,8 +9,6 @@ const GHOST_POOL: int = 8
 const BURST_POOL: int = 4
 const WINDOW_S: float = 0.6
 const BURST_S: float = 0.14
-# A burst whose punch never snaps (clip cut short) still lands.
-const PENDING_S: float = 0.2
 const SNAP_MIN_M: float = 0.12
 const SMEAR_RADIUS: float = 0.34
 
@@ -61,7 +59,6 @@ var _side: String = "R"
 var _window: float = 0.0
 var _prev: Vector3 = Vector3.ZERO
 var _last_ms: int = -100000
-var _pending: Array = []
 
 func setup(p_player: Node) -> void:
 	player = p_player
@@ -114,20 +111,15 @@ func punch(clip: String) -> void:
 	_last_ms = now
 	_window = WINDOW_S
 	_prev = _local_fist()
-	# In a barrage the next tap would cut the wind-up off before the arm ever
-	# extends, so chained punches open on the extended drawing.
-	if chain >= 2 and player.active_anim_player != null:
-		var heavy: bool = clip.begins_with("hook") or clip.begins_with("upper") or clip.begins_with("light_3")
-		player.active_anim_player.seek((3.0 if heavy else 1.0) / 12.0, true)
 
 func punching() -> bool:
 	return _window > 0.0
 
-# A punch connected at `at`; the burst waits for the drawing that reaches it.
+# A punch connected at `at`: the contact drawing is already up (contact_sync.gd), so the burst comes with it.
 func contact(at: Vector3, heavy: bool) -> void:
 	if not enabled:
 		return
-	_pending.append({"at": at, "heavy": heavy, "wait": PENDING_S})
+	_burst(at, heavy)
 
 func _fist_world() -> Vector3:
 	var skel: Skeleton3D = player.active_skeleton
@@ -151,11 +143,6 @@ func _process(delta: float) -> void:
 	if player == null or player.data_store == null:
 		return
 	_fade(delta)
-	for i in range(_pending.size() - 1, -1, -1):
-		_pending[i]["wait"] -= delta
-		if _pending[i]["wait"] <= 0.0:
-			_burst(_pending[i]["at"], _pending[i]["heavy"])
-			_pending.remove_at(i)
 	var model: Node3D = player.custom_model_root
 	if _window > 0.0 and model != null:
 		_window -= delta
@@ -199,9 +186,6 @@ func _snap(from: Vector3, to: Vector3) -> void:
 			# A shallow arc, so the copies read as one swinging path.
 			var at: Vector3 = from.lerp(to, k) + Vector3.UP * sin(PI * k) * 0.06
 			_ghost(at, to - from, 0.25 + 0.5 * k)
-	for i in range(_pending.size() - 1, -1, -1):
-		_burst(_pending[i]["at"], _pending[i]["heavy"])
-		_pending.remove_at(i)
 
 func _set_smear(motion: Vector3) -> void:
 	_smear_motion = motion

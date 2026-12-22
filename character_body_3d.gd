@@ -1796,7 +1796,8 @@ func trigger_weapon_windup(dir: Vector2) -> void:
 	if weapon_pivot:
 		weapon_pivot.rotation_degrees = Vector3(65.0 + dir.y * 35.0, dir.x * 45.0, -55.0 * signf(dir.x if absf(dir.x) > 0.1 else 1.0))
 
-func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92)) -> void:
+# arc = false: the caller draws the blade's arc itself, on the contact drawing (spawn_weapon_arc).
+func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92), arc: bool = true) -> void:
 	if absf(roll_deg - 90.0) < 25.0:
 		play_character_anim("slash_up")
 	elif absf(roll_deg + 90.0) < 25.0:
@@ -1807,6 +1808,10 @@ func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0
 	swing_target_rot = Vector3(-95.0, deg_to_rad(roll_deg) * 25.0, roll_deg * 0.65)
 	if weapon_pivot:
 		weapon_pivot.rotation_degrees = swing_target_rot
+	if arc:
+		spawn_weapon_arc(roll_deg, core_col)
+
+func spawn_weapon_arc(roll_deg: float, core_col: Color) -> void:
 	if dash_vfx and not is_unarmed():
 		var fwd := -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z
 		dash_vfx.spawn_slash_arc(global_position + Vector3(0, 1.2 * char_height, 0) + fwd * 0.8, fwd, roll_deg, core_col)
@@ -3117,6 +3122,12 @@ func a4_impact_frame() -> void:
 func player_in_impact() -> bool:
 	return state == MoveState.HITSTUN or swing_anim_timer > 0.0
 
+# The contact drawing just went up: the held-drawing effects (smear ribbon) see it like any other new drawing.
+func contact_drawn(ap: AnimationPlayer) -> void:
+	var key: String = A4Anim.key_of(ap.current_animation)
+	if key != "" and tune_bool("anim_stepped_12fps", true):
+		A4Anim.on_step(ap, self, key)
+
 func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> void:
 	if ap == null:
 		return
@@ -3129,6 +3140,9 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	# A4: key attack clips are drawn on twos or threes, and an impact frame freezes every pose.
 	A4Anim.ensure(ap, self)
+	if ap.has_meta("swing"): # a wind-up is on: the combat tick shows its drawings and the contact (contact_sync.gd)
+		ap.set_meta("a4_held", true)
+		return
 	var a4_key: String = A4Anim.key_of(ap.current_animation)
 	# Block M2: a roster fighter's own clip brings its own hold and striking limb.
 	var own: Dictionary = VrmFighter.move_of(ap.get_parent(), ap.current_animation)

@@ -785,6 +785,7 @@ func _run() -> void:
 	combat.player_habits.clear()
 	var t9_base_hp: float = float(t9_s["hp"])
 	combat._commit_strike(Vector2(0.0, 1.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	var t9_base_dmg: float = t9_base_hp - float(t9_s["hp"])
 	t9_s["posture"] = float(t9_s["max_posture"]) - 1.0
 	combat.apply_damage(t9_rival, 5.0, 40.0, Vector3.ZERO)
@@ -792,6 +793,7 @@ func _run() -> void:
 	check(is_equal_approx(float(t9_s["posture"]), 0.0) and str(t9_s["telegraph_kind"]) == "NONE", "the posture break empties the bar and drops the telegraph")
 	var t9_fin_hp: float = float(t9_s["hp"])
 	combat._commit_strike(Vector2(0.0, 1.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	var t9_fin_dmg: float = t9_fin_hp - float(t9_s["hp"])
 	check(t9_base_dmg > 0.0 and t9_fin_dmg >= t9_base_dmg * 1.9, "a strike on a STAGGERED rival deals finisher bonus damage")
 	check(int(t9_s["ai_state"]) != combat.AIState.STAGGERED, "the stagger finisher consumes the STAGGERED window")
@@ -976,6 +978,7 @@ func _run() -> void:
 	player.hitstop_timer = 0.0
 	t11_vfx.sfx_history.clear()
 	combat._commit_strike(Vector2(0.0, 1.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	check(t11_vfx.sfx_history.has("stagger_finisher") and float(player.cam_shake_trauma) > 0.0 and float(player.hitstop_timer) > 0.0, "the stagger finisher fires STAGGER_FINISHER with hitstop and a camera kick")
 
 	# Sealed gate: one thud, then the 1.2 s cooldown, then allowed again.
@@ -1106,6 +1109,7 @@ func _run() -> void:
 	player.state = PlayerController.MoveState.GROUND
 	combat.player_habits.clear()
 	combat._commit_strike(Vector2(0.0, 1.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	check(combat.duel_stagger_finishers == 1, "landing a stagger finisher increments its metric")
 	combat.reset_duel()
 	check(is_equal_approx(combat.duel_elapsed, 0.0) and is_equal_approx(combat.duel_damage_taken, 0.0) and combat.duel_parries_landed == 0 and combat.duel_stagger_finishers == 0 and combat.last_victory_summary.is_empty(), "reset_duel clears every metric and the cached summary")
@@ -1802,6 +1806,7 @@ func _run() -> void:
 	t19_stats["max_hp"] = 9000.0
 	var t19_before_buff: float = float(t19_stats["hp"])
 	combat._commit_strike(t19_strike)
+	combat.flush_strikes() # the blow lands on its contact drawing
 	var t19_buffed: float = t19_before_buff - float(t19_stats["hp"])
 	check(t19_buffed > 0.0, "the pursuit follow-up strike connects")
 	check(is_equal_approx(float(combat.pursuit_bonus_timer), 0.0), "... and consumes the damage window")
@@ -1810,6 +1815,7 @@ func _run() -> void:
 	t19_stats["whiff_timer"] = 0.0
 	t19_stats["posture"] = 0.0
 	combat._commit_strike(t19_strike)
+	combat.flush_strikes() # the blow lands on its contact drawing
 	var t19_plain: float = t19_after_buff - float(t19_stats["hp"])
 	check(t19_plain > 0.0 and absf(t19_buffed - t19_plain * 1.35) < 0.5, "the window deals 1.35x while an unbuffed strike stays 1.0x")
 
@@ -2277,6 +2283,7 @@ func _run() -> void:
 	t37_s["guard_timer"] = 1.5
 	var t37_heavy_hp: float = float(t37_s["hp"])
 	combat._commit_strike(Vector2(0.0, 1.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	check(not combat.is_rival_guarding() and t37_heavy_hp - float(t37_s["hp"]) > 60.0, "a Heavy Overhead (DOWN) shatters the guard end to end")
 
 	# 37d. Directional strings: 2-3 chained hits with an advancing combo step.
@@ -2448,11 +2455,13 @@ func _run() -> void:
 	combat.combo_hits = 1
 	combat.combo_timer = 1.4
 	combat._commit_strike(Vector2(1.0, 0.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	check(str(combat.last_combat_action) != "VOID FINISHER!!", "the 2nd connected cut stays a normal cut")
 	var t38_fin_hp0: float = float(t38_s["hp"])
 	var t38_base: float = float((player.data_store.move_slots["Slot_4_Right"] as Dictionary).get("dmg", 85.0))
 	combat.combo_timer = 1.4
 	combat._commit_strike(Vector2(1.0, 0.0))
+	combat.flush_strikes() # the blow lands on its contact drawing
 	var t38_fin: float = t38_fin_hp0 - float(t38_s["hp"])
 	check(str(combat.last_combat_action) == "VOID FINISHER!!", "the 3rd connected cut fires VOID FINISHER!!")
 	check(t38_fin > t38_base * player.physical_strength * 1.2, "... scaling past 1.35x the base cut (%.1f > %.1f)" % [t38_fin, t38_base * player.physical_strength])
@@ -2763,6 +2772,7 @@ func _run_block_2a() -> void:
 		var rival_hp: float = float(rs["hp"])
 		player.hitstop_timer = 0.0
 		combat._tick_riposte(combat.RIPOSTE_DELAY + 0.01)
+		combat.flush_strikes()
 		var expected: float = combat.RIPOSTE_BASE_DAMAGE * player.physical_strength * 1.35
 		check(float(rs["hp"]) <= rival_hp - expected + 0.01 and player.current_anim_clip == "parry_riposte", "40d. ... and the riposte lands scaled by deflect_riposte_mult")
 		var heavy: bool = kind == combat.BOSS_TELEGRAPH_UNBLOCKABLE
@@ -3505,6 +3515,7 @@ func _run_block_6() -> void:
 	combat.flow_chain_timer = 0.0
 	combat.feint_bonus_pending = false
 	combat.trigger_heavy_attack()
+	combat.flush_strikes()
 	check(is_equal_approx(float(s["posture"]), base_posture * 1.35), "46d. the invited Heavy deals +35%% posture (%.2f)" % float(s["posture"]))
 	check(not combat.aura_heavy_ready and combat.aura_flash_frames == 1, "46d. ... spends the buff and flashes one ink frame")
 
