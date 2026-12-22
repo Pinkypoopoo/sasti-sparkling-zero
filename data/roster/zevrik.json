@@ -8,6 +8,7 @@
 	"sheet": "docs/roster/03_zevrik.png",
 	"sheet_front": {"box": [60, 340, 780, 2220], "threshold": 50},
 	"sheet_side": {"box": [840, 340, 560, 2220], "threshold": 50},
+	"sheet_face": {"box": [322, 526, 260, 260]},
 	"base_vrm": "AvatarSample_D_Darkness",
 	"out": "Zevrik",
 	"parts": "res://models/roster/zevrik_parts.glb",
@@ -46,6 +47,7 @@
 		"brow_tilt": 0.14, "brow_drop": 0.001,
 		"brow_px": [3, 14], "brow_color": "#17181B",
 		"line_color": "#17181B", "line_open_px": 2,
+		"eyes": {"dx": -1, "dy": 1, "w": 42, "top": 6.6, "bot": 6.5, "slant": 0.2, "lid_pow": 3, "lid_w": 2.6, "low_w": 0.6, "iris_r": 6.2, "pupil_r": 1.8, "iris_y": 0.8, "white": "#DEDAD4", "lid": "#8F7F75", "brow": [[-32, 5, 1.6], [-4, 14.5, 2.8], [30, 27, 0.8]]},
 		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
 		"paint": {"note": "Sheet face: light #DFCCBC, shadow #B39E93. skin / shadow are those x the arena-light compensation measured on Varkhen (see varkhen.json), checked on the still.",
 			"shadow": "#8B8089", "ink": "#17181B", "nose_side": -1, "line_m": 0.0016, "jaw_line_m": 0.0045, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}

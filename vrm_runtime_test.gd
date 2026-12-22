@@ -404,6 +404,7 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 		check(float(hm.get_shader_parameter("skin_tex")) == 1.0 and float(hm.get_shader_parameter("ic_own_skin")) == 1.0, "Varkhen's skin reads the painted atlas, and Ink Comic keeps it")
 		check((hm.get_shader_parameter("ic_skin_tint") as Color).b < 0.95, "Varkhen's Ink Comic skin tint (json face.paint.ic_tint) reaches the material")
 		check(is_equal_approx(float(hm.get_shader_parameter("face_rim")), ds.tuning_get("roster_face_rim", 0.15)), "Varkhen's face rim follows roster_face_rim (%.2f)" % float(hm.get_shader_parameter("face_rim")))
+	_check_drawn_eyes(player, vroot, "Varkhen")
 	rival.free()
 	# Every other roster fighter: found by his slot (not by list position), loads, takes the hero's clips, painted face on.
 	ds.tuning["vrm_model"] = 99.0
@@ -421,6 +422,7 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 		check(froot.scale.y > 0.8 and froot.scale.y < 1.3, "%s's height fit is sane (%.3f)" % [who, froot.scale.y])
 		var fmat: ShaderMaterial = _first_cel(froot) as ShaderMaterial
 		check(fmat != null and float(fmat.get_shader_parameter("skin_tex")) == 1.0 and float(fmat.get_shader_parameter("ic_own_accent")) == 1.0 and float(fmat.get_shader_parameter("ic_own_skin")) == 1.0, "%s has his painted skin and keeps skin + accent in Ink Comic" % who)
+		_check_drawn_eyes(player, froot, who)
 	ds.tuning["vrm_model"] = 0.0
 	check(player.swap_custom_model("res://models/hero.glb"), "back to the default VRM")
 	var sample_mat: Material = _first_cel(player.custom_model_root)
@@ -428,6 +430,28 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	if sample_mat != null:
 		var sm: ShaderMaterial = sample_mat as ShaderMaterial
 		check(float(sm.get_shader_parameter("skin_tex")) == 0.0 and float(sm.get_shader_parameter("ic_own_skin")) == 0.0 and float(sm.get_shader_parameter("face_rim")) == 1.0 and (sm.get_shader_parameter("ic_skin_tint") as Color) == Color.WHITE, "the sample keeps palette skin, the global Ink Comic skin and its full face rim")
+
+# Eye pass: the drawn eye's numbers reach the face material, and blink + combat expressions drive it.
+func _check_drawn_eyes(who_player: Node, froot: Node3D, who: String) -> void:
+	var eyes: Dictionary = (froot.get_meta("vrm_fighter", {}) as Dictionary).get("eyes", {})
+	var head: MeshInstance3D = froot.find_child("Slot_HeadMask_HERO", true, false) as MeshInstance3D
+	check(not eyes.is_empty() and head != null, "%s has drawn eyes" % who)
+	if eyes.is_empty() or head == null:
+		return
+	var face_mat: ShaderMaterial = null
+	for s in range(head.mesh.get_surface_count()):
+		if head.mesh.surface_get_name(s) == "VrmFace":
+			face_mat = head.get_surface_override_material(s) as ShaderMaterial
+	check(face_mat != null and face_mat.get_shader_parameter("eye_open") == eyes["eye_open"], "%s's eye shape reaches the face material" % who)
+	var ok: bool = true
+	for key in range(1, VrmFighter.EXPRESSIONS.size()):
+		froot.set_meta("vrm_expr_timer", 0.0)
+		froot.set_meta("vrm_expr_key", -1)
+		VrmFighter.tick_expression(who_player, froot, 0.0, key)
+		var shown: Vector4 = head.get_instance_shader_parameter("expr")
+		var want: Vector3 = VrmFighter.EXPRESSIONS[key]
+		ok = ok and absf(shown.x - want.x) < 0.001 and absf(shown.y - want.y) < 0.001
+	check(ok, "%s: blink and every combat expression reach the drawn eyes and brows" % who)
 
 # Worst limb-direction error of a fighter's retargeted clips against the hero reference (same frames as step 5).
 func _pose_error(skel: Skeleton3D, ap: AnimationPlayer, reference: Dictionary) -> Array:

@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block H eye pass + Zevrik hair (2026-12-22, base aac7e3e)
+- Existing before: `roster_shape.gd face_field` eye_open (vertical squash of eye + socket), `vrm_converter.gd` iris scale / brow tilt / lash hide. They only squashed the base model's quads: eyes stayed wide, and a blink showed an open dark socket with a white slit.
+- New: json `face.eyes` (defaults + docs in `roster_shape.gd EYE_DEFAULTS`, mm). The converter measures the socket holes (open mesh edges round each iris), closes them round the new eye (`eye_field`), drops the base eyes / brows, lays one card per eye (features 6 / 7) and one strip per brow (8) on the skin. `FACE_GLSL drawn_eye` draws lid line, white, iris, pupil; the lid closes onto the lower line with `expr.x`; look and brow travel are scaled by `eye_move`. The shadow under the brow and an eye bag go into the painted face tile. No new surface: same draw calls. Base model: no `eyes` = old path.
+- Also: the thin light line across the cheek (a gap between two paint shapes) is gone on every roster face. Zevrik's hair: head band 1.38 -> 1.09 (front), side unchanged at 1.40.
+- Tools: `roster_stills.gd ... face` (close-ups, all expressions, fight distance), `tools/roster/face_look.sh`, `face_set.sh`.
+- Gates: [18] drawn eyes present, base eyes gone, iris visible, sample keeps its own; [19] eye uniforms, blink and every expression reach the four fighters.
+
 ### Block H 04 Dromak, the Burial King (2026-12-22, base ef5ffbe) — STOPPED for user review of Zevrik, Kharzul, Dromak
 - Heavyweight: shoulder span x1.42, tomb-stone gauntlets (rock blocks with bevelled faces, gold runes on the outer slab, stone fists), slab breastplate and yokes on ropes over a ragged sleeveless vest, stone hip slabs, hide apron over a torn skirt (4 spring panels), stone knees, wrapped shins, shaved head with a short crest, face scars.
 - `roster_parts.py`: json `trunk_min` [half width, front, back] gives the trunk surface a minimum bulk (the base torso is hollow at the small of the back; cover it with a full vest), `trunk_cap` raises the shoulder-row limit.

@@ -6,12 +6,16 @@ extends SceneTree
 # Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
 # "mask" writes only <id>_mask.png (front) and <id>_mask_side.png: the fighter alone, flat black on white, orthographic,
 # MASK_SIZE_M tall, Prop_* objects hidden (tools/roster/silhouette.sh measures them against the sheet).
+# "face" writes close-ups only (use --resolution 900x900): <id>_{closeup,closeup_34}.png with the neutral face, one
+# <id>_expr_<name>.png per expression key (VrmFighter.EXPRESSIONS: blink, fierce, pain...), and <id>_fight.png: the fighter
+# as a rival 3 m away looks in third person (the game camera's own boom, height and field of view).
 # The user's profile is restored afterwards.
 
 const WATCHDOG_MS: int = 150000
 const GPU_FRAMES: int = 90
 const MASK_SIZE_M: float = 2.4
 const MASK_LAYER: int = 1 << 19
+const FIGHT_GAP_M: float = 3.0
 # [name, yaw around the fighter (0 = in front), distance, camera height, look-at height, fov]: full body, like the sheet.
 const VIEWS: Array = [
 	["front", 0.0, 3.6, 1.1, 1.08, 36.0],   # pulled back in step 1b: a 1.80 m roster build with blades over his head
@@ -25,6 +29,7 @@ var fighter_id: String = "varkhen"
 var tier: float = 2.0
 var ink_comic: bool = false
 var mask_only: bool = false
+var face_only: bool = false
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
 var lines: PackedStringArray = PackedStringArray()
@@ -41,6 +46,7 @@ func _initialize() -> void:
 	tier = float(args[2]) if args.size() > 2 else 2.0
 	ink_comic = args.size() > 3 and args[3] == "1"
 	mask_only = args.size() > 4 and args[4] == "mask"
+	face_only = args.size() > 4 and args[4] == "face"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:
@@ -128,6 +134,62 @@ func _mask_shot(player: Node3D, cam: Camera3D) -> void:
 		await _shot(str(view[0]))
 	print("ROSTER_MASK size_m=%.2f fit=%.3f" % [MASK_SIZE_M, keep.scale.y])
 
+const EXPR_NAMES: Array[String] = ["neutral", "blink_half", "blink_shut", "focus", "fierce", "guard", "pain", "ko", "joy", "scream", "surprised"]
+
+# Holds one expression key on the fighter: runs the game's own expression tick once, then parks its timer.
+func _hold_expression(player: Node3D, key: int) -> void:
+	var model: Node = player.custom_model_root
+	for _i in range(60): # the neutral key may start inside an idle blink: ask again until the eyes are open
+		model.set_meta("vrm_expr_timer", 0.0)
+		model.set_meta("vrm_expr_key", -1)
+		player.VrmFighter.tick_expression(player, model, 0.0, key, null)
+		if int(model.get_meta("vrm_expr_key", -1)) == key:
+			break
+		await process_frame
+	model.set_meta("vrm_expr_timer", 1.0e9)
+
+func _face_shots(player: Node3D, cam: Camera3D) -> void:
+	var skel: Skeleton3D = player.active_skeleton
+	var head: int = skel.find_bone("Head")
+	cam.fov = 20.0
+	free_cam = cam
+	for shot in [["closeup", 0.0, 0], ["closeup_34", 32.0, 0]] + range(1, EXPR_NAMES.size()).map(func(k: int) -> Array: return ["expr_" + EXPR_NAMES[k], 12.0, k]):
+		await _hold_expression(player, int(shot[2]))
+		var forward: Vector3 = (skel.global_basis * skel.get_bone_global_pose(head).basis).z
+		if forward.dot(-player.tilt_pivot.global_basis.z) < 0.0:
+			forward = -forward
+		forward.y = 0.0
+		forward = forward.normalized().rotated(Vector3.UP, deg_to_rad(float(shot[1])))
+		var eye: Vector3 = (skel.global_transform * skel.get_bone_global_pose(head)).origin + Vector3.UP * 0.06
+		cam.global_position = eye + forward * 0.95
+		cam.look_at(eye, Vector3.UP)
+		cam.make_current()
+		player.light_rig._primed = false
+		player.light_rig.tick(1.0)
+		await _wait(0.25)
+		await _shot(str(shot[0]))
+	# Fight distance: what the player sees of a rival 3 m away in third person. The game camera gives the boom length,
+	# height and field of view; the still camera takes them, plus FIGHT_GAP_M, in front of the fighter.
+	free_cam = null
+	player.camera.make_current()
+	await _wait(1.0)
+	var feet: Vector3 = player.global_position
+	feet.y = player.custom_model_root.global_position.y
+	var boom: Vector3 = player.camera.global_position - feet
+	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
+	ahead.y = 0.0
+	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(12.0))
+	var reach: float = Vector2(boom.x, boom.z).length() + FIGHT_GAP_M
+	cam.fov = player.camera.fov
+	cam.global_position = feet + ahead * reach + Vector3.UP * boom.y
+	cam.look_at(feet + Vector3.UP * 1.1, Vector3.UP)
+	free_cam = cam
+	player.light_rig._primed = false
+	player.light_rig.tick(1.0)
+	await _wait(0.4)
+	print("ROSTER_FIGHT boom=%.2f reach=%.2f height=%.2f fov=%.0f" % [reach - FIGHT_GAP_M, reach, boom.y, cam.fov])
+	await _shot("fight")
+
 func _main() -> void:
 	await _wait(1.5)
 	var player: Node3D = scene_node.get_node("Player")
@@ -162,6 +224,12 @@ func _main() -> void:
 	rival.visible = false
 	if mask_only:
 		await _mask_shot(player, cam)
+		_restore()
+		print("ROSTER_STILLS_PASS " + out_dir)
+		quit(0)
+		return
+	if face_only:
+		await _face_shots(player, cam)
 		_restore()
 		print("ROSTER_STILLS_PASS " + out_dir)
 		quit(0)

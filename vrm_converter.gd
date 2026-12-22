@@ -86,6 +86,8 @@ var _props: PackedStringArray = PackedStringArray()
 var _shape: Dictionary = {}                                    # roster_shape.gd plan (empty = the base build)
 var _vertex_thick: PackedFloat32Array = PackedFloat32Array()  # props: -1 / 0 / +1 = which slab face (rest -Z / none / +Z)
 var _skin_count: int = 0 # palette entries of the skin group (set by _quantise)
+var _eyes: Dictionary = {} # drawn eyes (roster_shape.gd EYE_DEFAULTS), empty = the base model's
+var _eye_at: Array = []     # their centres, [left, right] (Vector2, rest XY)
 var _face_paint_tile: int = -1 # Block H 1c: albedo tile of the painted face skin (roster "face" -> "paint"), -1 = none
 const FACE_PAINT_PX: int = 1024 # painted at the base face texture's size; the atlas scales it with the other tiles
 
@@ -115,6 +117,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 		return false
 	_shape_face()
 	_paint_face_skin()
+	_draw_eyes()
 	_rename_bones(root)
 	for need in VrmMap.REQUIRED_BONES:
 		if _skel.find_bone(need) < 0:
@@ -460,6 +463,10 @@ func _shape_face() -> void:
 				w_head += _weights[v * 4 + j]
 		if w_head > 0.0:
 			_pos[v] = _pos[v].lerp(RosterShape.face_field(f, lm, _pos[v]), minf(w_head, 1.0))
+	_eyes = RosterShape.eye_spec(f)
+	if not _eyes.is_empty():
+		_close_sockets(head, on_head)
+		return
 	# Iris + highlight shrink round the iris centre; brows drop and angle down toward the nose.
 	boxes = _feature_boxes()
 	var iris: float = float(f.get("iris", 1.0))
@@ -476,6 +483,178 @@ func _shape_face() -> void:
 			var dy: float = -drop + tilt * (absf(_pos[v].x) - absf(bc.x))
 			# Moving down the brow ridge: come forward with the skin so the brow never sinks under it.
 			_pos[v] += Vector3(0.0, dy, maxf(-dy, 0.0) * 0.5)
+
+# Eye pass: measures the socket holes in the face skin (open mesh edges round each iris) and closes them round the drawn eye.
+func _close_sockets(head: int, on_head: Dictionary) -> void:
+	var boxes: Dictionary = _feature_boxes()
+	var welded: Dictionary = {}
+	var edges: Dictionary = {}
+	for t in _face_skin_tris():
+		var ids: Array[int] = []
+		for i in [t.x, t.y, t.z]:
+			var key := Vector3i((_pos[i] * 50000.0).round())
+			if not welded.has(key):
+				welded[key] = i
+			ids.append(int(welded[key]))
+		for e in [[ids[0], ids[1]], [ids[1], ids[2]], [ids[2], ids[0]]]:
+			var ek := Vector2i(mini(e[0], e[1]), maxi(e[0], e[1]))
+			edges[ek] = int(edges.get(ek, 0)) + 1
+	var holes: Array = []
+	var sizes: Array = []
+	for s in ["L", "R"]:
+		var iris_box: AABB = boxes["4" + s]
+		var c3: Vector3 = iris_box.get_center()
+		var hole := Rect2()
+		var n: int = 0
+		for ek in edges:
+			if int(edges[ek]) != 1:
+				continue
+			var m: Vector3 = (_pos[ek.x] + _pos[ek.y]) * 0.5
+			if absf(m.x - c3.x) > iris_box.size.x * 1.4 or absf(m.y - c3.y) > iris_box.size.y * 1.4 or m.z < c3.z - 0.03:
+				continue
+			for i in [ek.x, ek.y]:
+				var p := Vector2(_pos[i].x, _pos[i].y)
+				hole = Rect2(p, Vector2.ZERO) if n == 0 else hole.expand(p)
+				n += 1
+		if n < 12:
+			errors.append("roster eyes: no socket found in the face skin (%s, %d edges)" % [s, n])
+			return
+		var side: float = 1.0 if s == "L" else -1.0
+		var at := Vector2(hole.get_center().x + side * float(_eyes["dx"]) * 0.001, hole.get_center().y + float(_eyes["dy"]) * 0.001)
+		_eye_at.append(at)
+		# The hole ends inside the drawn opening, so only the card shows there.
+		var th := Vector2(float(_eyes["w"]) * 0.5 * 0.8, (float(_eyes["top"]) + float(_eyes["bot"])) * 0.5 * 0.7) * 0.001
+		var mid: float = (float(_eyes["top"]) - float(_eyes["bot"])) * 0.0005
+		holes.append({"c": hole.get_center(), "h": hole.size * 0.5, "tc": at + Vector2(0.0, mid), "th": th})
+		sizes.append([snappedf(hole.size.x * 1000.0, 0.1), snappedf(hole.size.y * 1000.0, 0.1), snappedf(th.x * 2000.0, 0.1), snappedf(th.y * 2000.0, 0.1)])
+	var head_z: float = _skel.get_bone_global_rest(head).origin.z
+	for v in range(_pos.size()):
+		if VrmMap.is_eye_feature(_vertex_feat[v]) or _vertex_feat[v] == 2:
+			continue
+		var w_head: float = 0.0
+		for j in range(4):
+			if on_head.has(_bones[v * 4 + j]):
+				w_head += _weights[v * 4 + j]
+		if w_head > 0.0:
+			_pos[v] = _pos[v].lerp(RosterShape.eye_field(holes, head_z, _pos[v]), minf(w_head, 1.0))
+	report["eyes"] = {"socket_mm": sizes}
+
+func _face_skin_tris() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for t in _tris:
+		if not bool(t["detail"]) and int(t["group"]) == 3 and not t.has("roster"):
+			out.append(t["i"])
+	return out
+
+# Eye pass: the base eyes and brows go, one card per eye (features 6 left / 7 right) and one strip per brow (feature 8)
+# lie on the face skin instead. UV = 0.5 + (outward, up) / EYE_UV_M from the eye's centre: the face shader draws from it.
+const EYE_UV_M: float = 0.1
+const EYE_LIFT: float = 0.0014
+func _draw_eyes() -> void:
+	if _eyes.is_empty() or not errors.is_empty():
+		return
+	var skin := PackedVector3Array()
+	for tri in _face_skin_tris():
+		skin.append_array([_pos[tri.x], _pos[tri.y], _pos[tri.z]])
+	var bvh := TriangleMesh.new()
+	bvh.create_from_faces(skin)
+	var kept: Array = []
+	for t in _tris:
+		var feat: int = _vertex_feat[(t["i"] as Vector3i).x]
+		if not (VrmMap.is_eye_feature(feat) or feat == 2):
+			kept.append(t)
+	_tris = kept
+	var half_w: float = float(_eyes["w"]) * 0.0005
+	var out_x: float = half_w * (1.02 + float(_eyes["wing"]))
+	var rise: float = absf(float(_eyes["slant"])) * out_x
+	var y_hi: float = float(_eyes["top"]) * 0.001 + float(_eyes["lid_w"]) * 0.0012 + rise
+	var y_lo: float = -float(_eyes["bot"]) * 0.001 - float(_eyes["low_w"]) * 0.0015 - rise
+	for s in range(2):
+		var side: float = 1.0 if s == 0 else -1.0
+		var pts := PackedVector2Array()
+		for r in range(6):
+			for c in range(9):
+				pts.append(Vector2(lerpf(-out_x, out_x, float(c) / 8.0), lerpf(y_lo, y_hi, float(r) / 5.0)))
+		_add_face_card(bvh, pts, 9, side, 6 + s, EYE_LIFT, 0)
+		var ctl: Array = _eyes["brow"]
+		var strip := PackedVector2Array()
+		for r in range(3):
+			for c in range(13):
+				var q: Vector3 = _brow_at(ctl, float(c) / 12.0)
+				strip.append(Vector2(q.x, q.y + q.z * float(r - 1)) * 0.001)
+		_add_face_card(bvh, strip, 13, side, 8, EYE_LIFT * 1.6, 1)
+
+# Brow centre and half thickness at t (0 inner end .. 1 outer end): a quadratic through the three control points.
+static func _brow_at(ctl: Array, t: float) -> Vector3:
+	var a := Vector3(ctl[0][0], ctl[0][1], ctl[0][2])
+	var m := Vector3(ctl[1][0], ctl[1][1], ctl[1][2])
+	var b := Vector3(ctl[2][0], ctl[2][1], ctl[2][2])
+	var bend: Vector3 = m * 2.0 - (a + b) * 0.5
+	return a.lerp(bend, t).lerp(bend.lerp(b, t), t)
+
+func _add_face_card(bvh: TriangleMesh, pts: PackedVector2Array, cols: int, side: float, feat: int, lift: float, rank: int) -> void:
+	var at: Vector2 = _eye_at[0] if side > 0.0 else _eye_at[1]
+	var head: int = _skel.find_bone("Head")
+	var z := PackedFloat32Array()
+	z.resize(pts.size())
+	z.fill(-1.0e9)
+	var known: Array[int] = []
+	for i in range(pts.size()):
+		var hit: Dictionary = bvh.intersect_ray(Vector3(at.x + side * pts[i].x, at.y + pts[i].y, 10.0), Vector3(0.0, 0.0, -1.0))
+		if not hit.is_empty():
+			z[i] = (hit["position"] as Vector3).z
+			known.append(i)
+	if known.is_empty():
+		errors.append("roster eyes: a card misses the face skin")
+		return
+	# Over the closed socket there is no skin: take the depth of the skin around it (inverse distance).
+	for i in range(pts.size()):
+		if z[i] > -1.0e8:
+			continue
+		var sum: float = 0.0
+		var total: float = 0.0
+		for k in known:
+			var w: float = 1.0 / maxf(pts[i].distance_squared_to(pts[k]), 1e-8)
+			sum += z[k] * w
+			total += w
+		z[i] = sum / total
+	var base: int = _pos.size()
+	for i in range(pts.size()):
+		_pos.append(Vector3(at.x + side * pts[i].x, at.y + pts[i].y, z[i] + lift))
+		_nor.append(Vector3(0.0, 0.0, 1.0))
+		_uv.append(Vector2(0.5, 0.5) + pts[i] / EYE_UV_M)
+		_vertex_thick.append(0.0)
+		_vertex_group.append(4)
+		_vertex_feat.append(feat)
+		_vertex_gloss.append(0.0)
+		_vertex_tex.append(-1)
+		_vertex_btex.append(-1)
+		_vertex_color.append(Color.WHITE)
+		for j in range(4):
+			_bones.append(head)
+			_weights.append(1.0 if j == 0 else 0.0)
+	_surf_size.append(0.05)
+	for i in range(pts.size() - cols):
+		if i % cols == cols - 1:
+			continue
+		for tri in [Vector3i(i, i + cols, i + 1), Vector3i(i + 1, i + cols, i + cols + 1)]:
+			_tris.append({"i": Vector3i(tri.x + base, tri.y + base, tri.z + base), "detail": true, "rank": 20 + rank, "surf": _surf_size.size() - 1, "group": 4})
+
+# Uniforms of the drawn eye for the face shader (metres), kept in the scene's "vrm_fighter" meta.
+func _eye_uniforms() -> Dictionary:
+	if _eyes.is_empty():
+		return {}
+	var mm := func(key: String) -> float: return float(_eyes[key]) * 0.001
+	var iris := Color(str(roster.get("iris_tint", "#6A5A48")))
+	var dark: Color = Color(str(_eyes["iris_dark"])) if not str(_eyes["iris_dark"]).is_empty() else Color(iris.r * 0.35, iris.g * 0.35, iris.b * 0.35)
+	var ink := Color(str(((roster["face"] as Dictionary).get("paint", {}) as Dictionary).get("ink", "#17120F")))
+	return {
+		"eye_open": Vector4(mm.call("w") * 0.5, mm.call("top"), mm.call("bot"), float(_eyes["slant"])),
+		"eye_line": Vector4(mm.call("lid_w"), mm.call("low_w"), float(_eyes["wing"]), float(_eyes["lid_pow"])),
+		"eye_iris": Vector4(mm.call("iris_r"), mm.call("pupil_r"), mm.call("iris_x"), mm.call("iris_y")),
+		"eye_move": Vector2(float(_eyes["look"]), float(_eyes["brow_move"])),
+		"eye_iris_col": iris, "eye_iris_dark": dark, "eye_white": Color(str(_eyes["white"])), "eye_lid": Color(str(_eyes["lid"])), "eye_ink": ink,
+	}
 
 # Box of each detail feature per side ("1L" = eye line/white on the model's left, "4R" = right iris...).
 func _feature_boxes() -> Dictionary:
@@ -520,16 +699,36 @@ func _paint_face_skin() -> void:
 	var ba: float = lm["brow_a"]
 	var bb: float = lm["brow_b"]
 	var by := func(x: float) -> float: return ba + bb * x
+	var under_brow := PackedVector2Array([Vector2(ex - hx * 1.12, by.call(ex - hx * 1.12) - 0.003), Vector2(ex + hx * 1.0, by.call(ex + hx) - 0.003), Vector2(ex + hx * 1.0, ey + hy * 0.5), Vector2(ex - hx * 1.12, ey + hy * 0.05)])
+	var bag := PackedVector2Array()
+	if not _eyes.is_empty():
+		# Drawn eyes: the shadow fills everything between the brow and the lid line, and runs down beside the nose.
+		var ctl: Array = _eyes["brow"]
+		var hw: float = float(_eyes["w"]) * 0.0005
+		var sl: float = float(_eyes["slant"])
+		under_brow = PackedVector2Array()
+		for i in range(7):
+			var q: Vector3 = _brow_at(ctl, float(i) / 6.0) * 0.001
+			under_brow.append(Vector2(ex + q.x, ey + q.y))
+		under_brow.append(Vector2(ex + hw * 1.15, ey + sl * hw + 0.001))
+		under_brow.append(Vector2(ex, ey))
+		under_brow.append(Vector2(ex - hw * 0.95, ey - sl * hw - 0.0015))
+		under_brow.append(Vector2(maxf(ex + float(ctl[0][0]) * 0.001, 0.009), ey - hw * 0.35))
+		var bag_h: float = float(_eyes["bag"]) * 0.001
+		if bag_h > 0.0:
+			var low: float = -float(_eyes["bot"]) * 0.001
+			bag = PackedVector2Array([Vector2(ex - hw * 1.1, ey - sl * hw), Vector2(ex, ey), Vector2(ex + hw * 0.9, ey + sl * hw), Vector2(ex + hw * 0.55, ey + low - bag_h * 0.7), Vector2(ex - hw * 0.1, ey + low - bag_h), Vector2(ex - hw * 0.8, ey + low - bag_h * 0.8)])
 	# Shadow shapes on one side, in (|x|, y): convex-or-not polygons, tested by crossings.
 	var shapes: Array[PackedVector2Array] = [
 		# under the brow: a band from the brow down to the top of the eye, a little wider at the inner end
-		PackedVector2Array([Vector2(ex - hx * 1.12, by.call(ex - hx * 1.12) - 0.003), Vector2(ex + hx * 1.0, by.call(ex + hx) - 0.003), Vector2(ex + hx * 1.0, ey + hy * 0.5), Vector2(ex - hx * 1.12, ey + hy * 0.05)]),
+		under_brow,
+		bag,
 		# temple: beside the eye, up to the hair
 		PackedVector2Array([Vector2(ex + hx * 1.22, by.call(ex + hx * 1.22) + 0.008), Vector2(fw + 0.03, by.call(fw) + 0.03), Vector2(fw + 0.03, ey - hy * 1.1), Vector2(ex + hx * 1.28, ey - hy * 0.55)]),
 		# below the cheekbone: a wedge from high on the face side down to the mouth corner (the cheekbone above stays lit)
 		PackedVector2Array([Vector2(fw + 0.03, ey - hy * 1.2), Vector2(fw + 0.03, my - 0.006), Vector2(mx + 0.008, my - 0.001), Vector2(ex + hx * 0.25, ny - 0.003)]),
 		# jaw: the lower side of the face, the chin's centre stays lit
-		PackedVector2Array([Vector2(mx + 0.006, my - 0.002), Vector2(fw + 0.03, my - 0.006), Vector2(fw + 0.03, cy - 0.05), Vector2(0.02, cy - 0.012), Vector2(0.024, cy + 0.005)]),
+		PackedVector2Array([Vector2(mx + 0.006, my + 0.001), Vector2(fw + 0.03, my - 0.003), Vector2(fw + 0.03, cy - 0.05), Vector2(0.02, cy - 0.012), Vector2(0.024, cy + 0.005)]),
 		# under the nose tip (both sides)
 		PackedVector2Array([Vector2(-0.001, ny - 0.0008), Vector2(0.0065, ny - 0.0008), Vector2(0.004, ny - 0.0055), Vector2(-0.001, ny - 0.0055)]),
 	]
@@ -696,6 +895,12 @@ func _face_landmarks(boxes: Dictionary) -> Dictionary:
 	lm["ey"] = (i_l.get_center().y + i_r.get_center().y) * 0.5
 	lm["hx"] = maxf(i_l.size.x, i_r.size.x) * 1.0
 	lm["hy"] = maxf(i_l.size.y, i_r.size.y) * 0.5
+	if not _eyes.is_empty():
+		# The base irises are only a ruler here (drawn eyes replace them): the same share of them 1b's narrowed eyes had.
+		lm["ex"] = (absf((_eye_at[0] as Vector2).x) + absf((_eye_at[1] as Vector2).x)) * 0.5
+		lm["ey"] = ((_eye_at[0] as Vector2).y + (_eye_at[1] as Vector2).y) * 0.5
+		lm["hx"] = float(lm["hx"]) * 0.8
+		lm["hy"] = float(lm["hy"]) * 0.55
 	var mouth: AABB = boxes["3L"] if boxes.has("3L") else boxes["3R"]
 	if boxes.has("3L") and boxes.has("3R"):
 		mouth = (boxes["3L"] as AABB).merge(boxes["3R"])
@@ -742,6 +947,10 @@ func _face_landmarks(boxes: Dictionary) -> Dictionary:
 	var den: float = float(nb) * sxx - sx * sx
 	lm["brow_b"] = (float(nb) * sxy - sx * sy) / den if absf(den) > 1e-12 else 0.0
 	lm["brow_a"] = (sy - float(lm["brow_b"]) * sx) / float(nb)
+	if not _eyes.is_empty():
+		var ctl: Array = _eyes["brow"]
+		lm["brow_b"] = (float(ctl[2][1]) - float(ctl[0][1])) / (float(ctl[2][0]) - float(ctl[0][0]))
+		lm["brow_a"] = float(lm["ey"]) + float(ctl[0][1]) * 0.001 - float(lm["brow_b"]) * (float(lm["ex"]) + float(ctl[0][0]) * 0.001)
 	lm["fw"] = fw
 	lm["ny"] = ny
 	lm["cy"] = cy
@@ -1781,6 +1990,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"skin_painted": _face_paint_tile >= 0, # Block H 1c: face skin painted into the atlas (_paint_face_skin)
 		# Ink Comic draws the painted skin without the arena key the albedo was compensated for: this tint brings it back to the sheet.
 		"ic_skin_tint": str(((roster.get("face", {}) as Dictionary).get("paint", {}) as Dictionary).get("ic_tint", "#FFFFFF")),
+		"eyes": _eye_uniforms(), # drawn eyes (roster_shape.gd EYE_DEFAULTS): face-shader uniforms, {} = the base model's eyes
 		"a5": (roster.get("face", {}) as Dictionary).get("a5_scale", {}), # per-fighter A5 multipliers (blush, lash width...)
 	})
 	# The VRM's licence data stays; its thumbnail picture does not ship.
@@ -1812,6 +2022,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			flat_tris += n2
 	var atlas_scale: Variant = report.get("albedo_scale", 1.0)
 	var face_paint: Variant = report.get("face_paint", null)
+	var eyes_report: Variant = report.get("eyes", null)
 	report = {
 		"albedo_scale": atlas_scale,
 		"tiles": _tiles.size(),
@@ -1831,6 +2042,8 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 	}
 	if face_paint != null:
 		report["face_paint"] = face_paint
+	if eyes_report != null:
+		report["eyes"] = eyes_report
 
 func _merge_skin(existing: Skin, unit: Dictionary) -> Skin:
 	var extra: Skin = unit["skin"]

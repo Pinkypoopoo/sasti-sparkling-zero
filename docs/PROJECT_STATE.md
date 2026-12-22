@@ -1,12 +1,13 @@
-As of 2026-12-22 · block H "04 Dromak" · base ef5ffbe
+As of 2026-12-22 · block H "eye pass" · base aac7e3e
 # Project state (rewritten at the end of every block)
-**HEAD:** the Dromak commit on top of ef5ffbe, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
+**HEAD:** the eye-pass commit on top of aac7e3e, pushed on `Pinkypoopoo-patch-1`. It becomes the new base APK (patches on 40a2c0d had grown to 43.5 MB).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-ef5ffbe; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1-RB3; sideload once, patches mount on top). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
 - Block H 03 Zevrik + 08 Kharzul + 04 Dromak (2026-12-22): `tools/roster/roster_parts.py` shared part builders + `build_<id>.py`, `look.sh`, `reconvert_all.sh`; `vrm_model` = roster slot (0 sample, 1 Varkhen, 3 Zevrik, 4 Dromak, 8 Kharzul); exact palettes for flat-coloured parts; gate [19] checks every roster fighter.
+- Block H eye pass (2026-12-22): roster faces wear drawn eyes and brows (`roster_shape.gd` EYE_DEFAULTS, json `face.eyes`; converter `_close_sockets` + `_draw_eyes`; face-shader `drawn_eye` with a real closing lid); Zevrik's hair narrowed to 1.09x the sheet; `face_look.sh`, `face_set.sh`; gates [18] + [19] check eyes, blink and every expression.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].
 - Profile schema 10: `anime_step_fps` 24 -> 12 for profiles still on the old default.
@@ -27,14 +28,14 @@ As of 2026-12-22 · block H "04 Dromak" · base ef5ffbe
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
 
 ## In progress
-- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). 03 Zevrik, 08 Kharzul, 04 Dromak done on PC, WAITING FOR USER REVIEW of those three. Later batch: 07, 05, 06, 02, 09, 10.
+- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). Bodies of 03 Zevrik, 08 Kharzul, 04 Dromak ACCEPTED (2026-12-22). Eye pass done on PC, faces WAITING FOR USER APPROVAL. Later batch: 07, 05, 06, 02, 09, 10.
 - Queued after H: k (frame pacing + Redmi GPU savers), l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. User review of Zevrik, Kharzul, Dromak -> Block H 07, 05, 06, 02, 09, 10  2. k: iQOO pacing cap + Redmi GPU savers  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. User approval of the four faces (eye pass) -> Block H 07, 05, 06, 02, 09, 10  2. k: iQOO pacing cap + Redmi GPU savers  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Roster faces keep the base model's large eyes and lashes, so Kharzul and Dromak read softer than their sheets.
+- Roster faces: the mouth is still the base model's (small, ragged lip patches), not the sheets' hard frown line.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.
 - VRM first-person hands are pale fists with long forearms (bell sleeves of the test model).
@@ -46,7 +47,7 @@ As of 2026-12-22 · block H "04 Dromak" · base ef5ffbe
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (badfb1b): 45.1 avg / 21.7 1% low / GPU 19.68 ms; target 55 / 40, missed.
 - iQOO I2220 ULTRA 120 Hz (315ca0c): about 97-102 avg / 39-42 1% low / GPU 6.3-6.5 ms, 14.6-15.7% late frames (pacing, not GPU); target 120, missed.
-- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. TPP idle HIGH / LOW / Ink Comic: Varkhen 2.87 / 1.93 / 2.79 ms (17,977 / 5,945 tris, 11 draws), Zevrik 2.74 / 1.91 / 2.66 ms (16,714 / 4,982 tris, 9 draws), Kharzul 2.83 / 2.00 / 2.80 ms (19,445 / 5,361 tris, 9 draws), Dromak 2.80 / 1.96 / 2.73 ms (18,589 / 5,828 tris, 9 draws); sample HIGH 2.67.
+- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. TPP idle HIGH / LOW / Ink Comic (eye pass): Varkhen 2.86 / 1.93 / 2.78 ms (17,145 / 5,539 tris, 11 draws), Zevrik 2.72 / 1.90 / 2.64 ms (15,902 / 5,490 tris, 9 draws), Kharzul 2.86 / 1.98 / 2.79 ms (18,613 / 5,955 tris, 9 draws), Dromak 2.80 / 1.95 / 2.71 ms (17,757 / 5,438 tris, 9 draws); sample HIGH 2.67.
 
 ## Locked rules
 - Branch `Pinkypoopoo-patch-1` only; never main; no rebase; only Claude Code pushes it; `verify.sh` green before every commit.

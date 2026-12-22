@@ -8,6 +8,7 @@
 	"sheet": "docs/roster/01_varkhen.png",
 	"sheet_front": {"box": [0, 300, 900, 2180], "threshold": 50},
 	"sheet_side": {"box": [960, 300, 560, 2180], "threshold": 50},
+	"sheet_face": {"box": [344, 519, 260, 260]},
 	"base_vrm": "AvatarSample_D_Darkness",
 	"out": "Varkhen",
 	"parts": "res://models/roster/varkhen_parts.glb",
@@ -46,13 +47,14 @@
 		"brow_tilt": 0.12, "brow_drop": 0.001,
 		"brow_px": [4, 24], "brow_color": "#1E120E",
 		"line_color": "#1E120E", "line_open_px": 2,
+		"eyes": {"dx": -1, "dy": 2, "w": 40, "top": 5.2, "bot": 5.2, "slant": 0.19, "lid_pow": 3.5, "lid_w": 3.2, "iris_r": 5.0, "pupil_r": 1.5, "iris_y": 0.8, "bag": 4, "white": "#D0C4B6", "lid": "#8A685C", "brow": [[-30, 4, 3.5], [-2, 12, 5.2], [30, 25, 1.5]]},
 		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
 		"paint": {"note": "Block H 1c: 2-tone face skin painted into the atlas (vrm_converter.gd _paint_face_skin). Sheet face (k-means): light #DEBA9D, shadow #AF8A76, ink #120B08. The albedo here is pre-compensated so the arena render (region 0, HIGH) lands on the sheet's values: skin and shadow were measured on the still and scaled per channel. ic_tint does the same for Ink Comic (no arena key there). jaw_line_m / jaw_facing: the jaw ink width and how far round the jaw it sits (normal z).",
 			"shadow": "#88706E", "ink": "#1E120E", "nose_side": -1, "line_m": 0.0018, "jaw_line_m": 0.005, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}
 	},
 	"ink_comic_own_skin": true,
 	"trim": {"material": "Face_00_SKIN", "max_abs_x": 0.093},
-	"iris_tint": "#D8261C",
+	"iris_tint": "#B83A28",
 	"drop_springs": ["HairJoint", "Skirt", "Sleeve", "Bust"],
 	"springs": [
 		{"name": "CoatSkirt_L", "joints": ["CoatSkirt_L_0", "CoatSkirt_L_1", "CoatSkirt_L_2"]},

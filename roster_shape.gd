@@ -13,6 +13,8 @@ extends RefCounted
 #     plane z = z0 (keep = share of the depth past it that stays), a flat male chest instead of the base bust.
 #   "face": a male face on the base head (see face_field), after the body: jaw_long, jaw_wide, chin_square, brow_fwd,
 #     brow_down, eye_open (vertical scale of each eye and its socket), and in vrm_converter.gd: iris, brow_tilt, brow_drop.
+#     "eyes": {...} replaces the base model's eyes and brows by drawn ones (see EYE_DEFAULTS; eye_open, iris, brow_tilt,
+#     brow_drop, brow_px and line_* are then unused): the socket in the face skin closes round the new, smaller eye.
 # Used by vrm_converter.gd (moves the base meshes, rests and bind poses) and tools/roster/dump_rig.gd (measures the
 # reshaped body, so Blender builds the plates on the body the game will show).
 
@@ -143,6 +145,46 @@ static func apply_rests(skel: Skeleton3D, shape: Dictionary) -> void:
 		skel.reset_bone_pose(b)
 
 # ---- face ----------------------------------------------------------------------------------------------------------
+# The drawn eye (all mm unless noted, x = outward from the eye's centre, y = up). The converter lays one card per eye and
+# one strip per brow on the face; the face shader (vrm_fighter.gd) draws lid line, white, iris and pupil from these numbers.
+const EYE_DEFAULTS: Dictionary = {
+	"dx": 0.0, "dy": 0.0,          # eye centre against the base model's
+	"w": 40.0,                     # corner to corner
+	"top": 6.0, "bot": 4.0,        # opening above / below the corner line
+	"slant": 0.12,                 # rise per mm outward (outer corner up)
+	"lid_pow": 3.0,                # 2 = round upper lid, 5 = flat with hard corners
+	"lid_w": 2.6, "low_w": 0.8,    # upper lid line / lower line thickness
+	"wing": 0.18,                  # how far the lid line runs past the corners (share of the half width)
+	"iris_r": 4.6, "pupil_r": 1.6, "iris_x": 0.0, "iris_y": 0.5,
+	"look": 0.45, "brow_move": 0.4, # share of the base model's iris travel / brow travel in expressions
+	"brow": [[-26.0, 6.0, 4.0], [0.0, 13.0, 5.0], [24.0, 20.0, 2.0]], # inner, middle, outer: [x, y, half thickness]
+	"bag": 0.0,                    # shadow under the eye (height)
+	"white": "#D9D2C6", "lid": "#7A6058", "iris_dark": "", # iris_dark empty = 0.35 x iris_tint
+}
+
+static func eye_spec(face: Dictionary) -> Dictionary:
+	if not face.has("eyes"):
+		return {}
+	var spec: Dictionary = EYE_DEFAULTS.duplicate(true)
+	spec.merge(face["eyes"] as Dictionary, true)
+	return spec
+
+# Closes the socket (the hole in the face skin the base eye sits in) down to the drawn eye. holes: one per side,
+# {"c": hole centre, "h": hole half size, "tc": new centre, "th": new half size} (Vector2, rest XY); the skin around
+# follows and fades out, never past the nose.
+static func eye_field(holes: Array, head_z: float, p: Vector3) -> Vector3:
+	if p.z < head_z:
+		return p
+	for hole in holes:
+		var c: Vector2 = hole["c"]
+		var h: Vector2 = hole["h"]
+		var d := Vector2(p.x - c.x, p.y - c.y)
+		var k: float = (1.0 - smoothstep(h.x, h.x * 1.7, absf(d.x))) * (1.0 - smoothstep(h.y, h.y * 2.6, absf(d.y)))
+		if k > 0.0:
+			var to: Vector2 = (hole["tc"] as Vector2) + d * (hole["th"] as Vector2) / h
+			return Vector3(lerpf(p.x, to.x, k), lerpf(p.y, to.y, k), p.z)
+	return p
+
 # lm (landmarks, measured by the converter on the reshaped head): "head" = Head bone origin, "eye_y" = mean eye height,
 # "eyes" = [left eye centre, right eye centre], "eye_half" = Vector2(half width, half height) of one eye.
 # A smooth field over the front of the head; the caller blends it by each vertex's Head weight, and applies it to the

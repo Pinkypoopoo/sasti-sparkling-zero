@@ -18,5 +18,6 @@ differ; the accents below come from `roster_sheet.png`. This folder has a `.gdig
 
 Build a fighter: `bash tools/roster/build_fighter.sh <id>` (data in `data/roster/<id>.json`, parts in `tools/roster/build_<id>.py`
 on `roster_parts.py`). Build + quick look next to the sheet: `bash tools/roster/look.sh <id> <label>`. In game: Tab 8 `vrm_model` = the # above.
+Face work (json `face.eyes`, no Blender): `bash tools/roster/face_look.sh <id> <label> --convert`; review sheet: `bash tools/roster/face_set.sh <id> <label> [before_label]`.
 Stills next to the sheet: `godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1]`,
 then `bash tools/roster/compare_sheet.sh docs/roster/NN_<id>.png /tmp/ssz_stills/<label> <id> <caption> <out.png>`.

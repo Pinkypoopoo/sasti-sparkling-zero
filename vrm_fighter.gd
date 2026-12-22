@@ -33,6 +33,57 @@ instance uniform vec4 look : instance_index(13) = vec4(0.0);
 uniform float hl_pin = 0.0;
 uniform float lash_w = 0.0;
 varying float v_feat;
+// Roster eye pass: drawn eyes on a card (features 6 left / 7 right, UV = 0.5 + (outward, up) m / 0.1) and a brow strip (8).
+uniform vec4 eye_open = vec4(0.02, 0.006, 0.004, 0.12);  // half width, opening above / below the corner line, slant
+uniform vec4 eye_line = vec4(0.0026, 0.0008, 0.18, 3.0); // upper / lower line width, wing (share of half width), lid power
+uniform vec4 eye_iris = vec4(0.0046, 0.0016, 0.0, 0.0005); // iris / pupil radius, iris centre x, y
+uniform vec2 eye_move = vec2(0.45, 0.4);                 // share of the look travel, share of the brow travel
+uniform vec4 eye_iris_col : source_color = vec4(1.0);
+uniform vec4 eye_iris_dark : source_color = vec4(0.1, 0.1, 0.1, 1.0);
+uniform vec4 eye_white : source_color = vec4(1.0);
+uniform vec4 eye_lid : source_color = vec4(0.5, 0.4, 0.35, 1.0);
+uniform vec4 eye_ink : source_color = vec4(0.05, 0.04, 0.04, 1.0);
+
+// 1 where d > 0, with a one-pixel soft edge.
+float ink_edge(float d, float px) {
+	return clamp(d / px + 0.5, 0.0, 1.0);
+}
+
+// One drawn eye. The upper lid comes down onto the lower one as expr.x falls, so shut = one closed lid line, no hole.
+vec4 drawn_eye(vec2 p, float side, float opening, vec2 look_m) {
+	float hw = eye_open.x;
+	float u = p.x / hw;
+	float au = abs(u);
+	float y = p.y - eye_open.w * p.x;
+	float px = max(fwidth(p.y), 0.00002);
+	float o = clamp((opening - 0.08) / 0.92, 0.0, 1.0);
+	float inside = step(au, 1.0);
+	float lo = -eye_open.z * (1.0 - min(au * au, 1.0));
+	float up_full = eye_open.y * (1.0 - pow(min(au, 1.0), eye_line.w));
+	float up = mix(lo, up_full, o);
+	float taper = clamp((1.0 + eye_line.z - au) / max(eye_line.z, 0.01), 0.0, 1.0);
+	float lid_w = eye_line.x * mix(0.65, 1.0, smoothstep(-1.0, 0.6, u)) * taper;
+	float low_w = eye_line.y * smoothstep(-0.7, 0.5, u) * inside;
+	float cover = ink_edge(y - (lo - low_w), px) * ink_edge(up_full + lid_w - y, px) * step(au, 1.0 + eye_line.z);
+	if (cover < 0.5) {
+		return vec4(0.0);
+	}
+	vec3 c = eye_lid.rgb;
+	float open_here = inside * ink_edge(y - lo, px) * ink_edge(up - y, px);
+	// White, darker under the lid.
+	vec3 ball = mix(eye_white.rgb, eye_white.rgb * vec3(0.5, 0.48, 0.52), ink_edge(y - (up - eye_open.y * 0.35), px));
+	vec2 centre = vec2(eye_iris.z + clamp(look_m.x * side, eye_iris.x - hw * 0.8, hw * 0.8 - eye_iris.x), eye_iris.w + look_m.y);
+	centre.y = mix((lo + up) * 0.5, centre.y, o);
+	float r = length(vec2(p.x, y) - centre);
+	float rp = px * 1.2;
+	float iris = ink_edge(eye_iris.x - r, rp);
+	vec3 ic = mix(eye_iris_col.rgb, eye_iris_dark.rgb, max(ink_edge(r - eye_iris.x * 0.8, rp), ink_edge(y - centre.y - eye_iris.x * 0.3, rp) * 0.6));
+	ic = mix(ic, eye_iris_dark.rgb * 0.35, ink_edge(eye_iris.y - r, rp));
+	c = mix(c, mix(ball, ic, iris), open_here);
+	c = mix(c, eye_ink.rgb, ink_edge(y - (lo - low_w), px) * ink_edge(lo - y, px) * step(0.00001, low_w));
+	c = mix(c, eye_ink.rgb, ink_edge(y - (up - lid_w * 0.25), px) * ink_edge(up + lid_w - y, px));
+	return vec4(c, 1.0);
+}
 void vertex() {
 	int feat = int(UV2.x + 0.5);
 	v_feat = float(feat);
@@ -48,12 +99,23 @@ void vertex() {
 		VERTEX.y += expr.y;
 	} else if (feat == 3) {
 		VERTEX.y -= UV2.y * (1.0 - expr.z);
+	} else if (feat == 8) {
+		VERTEX.y += expr.y * eye_move.y;
+		VERTEX += NORMAL * (max(expr.y, 0.0) * 0.7 + 0.0004); // up the slope of the forehead, never under the skin
 	}
 }
 void fragment() {
 	vec4 t = texture(atlas, UV);
 	vec3 c = t.rgb;
-	if (t.a < 0.5) {
+	if (v_feat > 7.5) {
+		c = eye_ink.rgb;
+	} else if (v_feat > 5.5) {
+		vec4 e = drawn_eye((UV - vec2(0.5)) * 0.1, v_feat < 6.5 ? 1.0 : -1.0, expr.x, look.xy * look.z * eye_move.x);
+		if (e.a < 0.5) {
+			discard;
+		}
+		c = e.rgb;
+	} else if (t.a < 0.5) {
 		// Thicker lash / brow line: a transparent texel next to a dark one is painted ink (eye whites and iris excluded).
 		float near = 0.0;
 		if (lash_w > 0.0 && v_feat < 1.5) {
@@ -330,6 +392,9 @@ static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
 	mat.shader = _face_shader
 	if ResourceLoader.exists(path):
 		mat.set_shader_parameter("atlas", load(path))
+	var eyes: Dictionary = meta.get("eyes", {}) # drawn roster eyes (vrm_converter.gd _eye_uniforms)
+	for key in eyes:
+		mat.set_shader_parameter(key, eyes[key])
 	_face_materials[path] = mat
 	return mat
 

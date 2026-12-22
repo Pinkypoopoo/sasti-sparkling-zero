@@ -83,6 +83,7 @@ func _check_scene(path: String) -> void:
 	var tris_low: int = 0
 	var draw_calls: int = 0
 	var slot_nodes: int = 0
+	var face_feats: Dictionary = {}
 	var bad_skin: bool = false
 	var bad_weights: bool = false
 	var bad_palette: bool = false
@@ -140,6 +141,9 @@ func _check_scene(path: String) -> void:
 			for n in normals:
 				if not is_finite(n.x) or absf(n.length() - 1.0) > 0.05:
 					bad_normals = true
+			if sname == VrmMap.SURFACE_FACE:
+				for p in uv2:
+					face_feats[int(p.x + 0.5)] = true
 			if sname == VrmMap.SURFACE_CEL or sname == VrmMap.SURFACE_FLAT:
 				var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 				for c in colors:
@@ -183,6 +187,16 @@ func _check_scene(path: String) -> void:
 	print("  info cuff vertices hidden in first person: %d" % cuff_verts)
 	check(hand_verts > 0 and not flat_hand, "hand vertices are flagged (%d) and always on an outlined surface" % hand_verts)
 	check(cel_surfaces >= 1 and face_surfaces <= 1, "one face-detail surface at most (%d cel, %d face)" % [cel_surfaces, face_surfaces])
+	# Eye pass: a roster fighter with "eyes" in his face json wears drawn eyes (6 / 7) and brows (8) and none of the base ones.
+	var eyes: Dictionary = meta.get("eyes", {})
+	if eyes.is_empty():
+		check(face_feats.has(1) and face_feats.has(4) and not face_feats.has(6), "the base model keeps its own eyes")
+	else:
+		check(face_feats.has(6) and face_feats.has(7) and face_feats.has(8) and face_feats.has(3), "drawn eyes, brows and the mouth are on the face surface")
+		check(not (face_feats.has(1) or face_feats.has(2) or face_feats.has(4) or face_feats.has(5)), "the base eyes, lashes and brows are gone")
+		var eye_open: Vector4 = eyes["eye_open"]
+		var eye_iris: Vector4 = eyes["eye_iris"]
+		check(eye_iris.x >= 0.0035 and eye_iris.x < eye_open.x * 0.5 and eye_open.y + eye_open.z >= eye_iris.x * 1.5, "the iris stays visible (radius %.1f mm in a %.1f mm opening)" % [eye_iris.x * 1000.0, (eye_open.y + eye_open.z) * 1000.0])
 	check(palette.size() >= 1 and palette.size() <= Converter.MAX_PALETTE and kinds.size() == palette.size(), "palette: %d colours, kinds match" % palette.size())
 	check(not bad_palette, "every vertex palette index is inside the palette")
 	check(kinds.has(VrmMap.KIND_HAIR), "hair colours carry the hair kind (stronger rim)")

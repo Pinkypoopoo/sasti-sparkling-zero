@@ -131,6 +131,16 @@ for side, sgn in SIDES:
 
 # ---- hair: swept up, back and to his left; a long fringe over the right eye ---------------------------------------------
 cap(HAIR)
+
+
+def swept(p, d, keep=0.3):
+	"""Eye pass: a strand that starts beside the head runs up/back instead of out (sheet: a narrow head from the front)."""
+	x = p.x - SKULL_C.x
+	keep = keep + 0.25 if x > 0 else keep # his left keeps more of the sweep
+	k = min(1.0, abs(x) / (SKULL_R.x * 0.6))
+	return Vector((d.x * (1.0 - (1.0 - keep) * k), d.y, d.z)) if d.x * x > 0 else d
+
+
 # crown and back: big wedges combed back and to his left; lower rows lie closer to the neck
 for el, count, ln, wd in ((70, 6, 0.15, 0.046), (46, 9, 0.17, 0.044), (20, 8, 0.13, 0.04), (-8, 6, 0.1, 0.032)):
 	for k in range(count):
@@ -139,19 +149,19 @@ for el, count, ln, wd in ((70, 6, 0.15, 0.046), (46, 9, 0.17, 0.044), (20, 8, 0.
 		out = (p - SKULL_C).normalized()
 		low = max(0.0, min(1.0, (46 - el) / 54.0))
 		comb = Vector((0.2, 0.55, -0.75)).lerp(Vector((0.05, -0.55, -0.6)), low)
-		lock(HAIR, p, out * 0.4 + comb, ln * random.uniform(0.85, 1.2), wd, Vector((0.03, 0.12 * (1.0 - low), -0.12)))
+		lock(HAIR, p, swept(p, out * 0.4 + comb), ln * random.uniform(0.85, 1.2), wd, Vector((0.03, 0.12 * (1.0 - low), -0.12)))
 # from the forehead line up and over, so the hair starts at strands and not at an edge
 for k in range(9):
 	az = 50 + 11 * k
 	p = skull(az, 25 + random.uniform(-2, 3), -0.004)
 	lean = 0.3 if az < 105 else -0.45
-	lock(HAIR, p, Vector((lean, 0.85, 0.3)), random.uniform(0.13, 0.17), 0.034, Vector((lean * 0.4, 0.05, -0.55)))
+	lock(HAIR, p, swept(p, Vector((lean, 0.85, 0.3)), 0.3), random.uniform(0.13, 0.17), 0.034, Vector((lean * 0.1, 0.05, -0.55)))
 # two flicks out over the right temple, one on the left (sheet)
-for az, el, d, ln, wd in ((146, 40, (-0.8, 0.45, 0.0), 0.13, 0.032), (158, 30, (-0.55, -0.1, -0.55), 0.1, 0.028), (20, 36, (0.7, 0.55, -0.35), 0.14, 0.034)):
+for az, el, d, ln, wd in ((146, 40, (-0.5, 0.7, -0.05), 0.12, 0.028), (158, 30, (-0.25, 0.2, -0.6), 0.1, 0.026), (32, 44, (0.6, 0.8, -0.3), 0.16, 0.036), (14, 24, (0.42, 0.5, -0.5), 0.1, 0.026)):
 	lock(HAIR, skull(az, el, -0.004), Vector(d), ln, wd, Vector((0.0, 0.0, -0.15)))
 # the long fringe over the right eye, one strand down between the eyes, short sideburns
-for az, el, d, ln, wd in ((94, 34, (-0.05, -0.5, 0.6), 0.12, 0.018), (106, 34, (-0.28, -0.6, 0.55), 0.16, 0.027), (118, 32, (-0.42, -0.65, 0.45), 0.18, 0.03), (131, 28, (-0.42, -0.8, 0.3), 0.17, 0.027),
-		(158, 4, (-0.15, -1.0, 0.1), 0.09, 0.02), (22, 4, (0.15, -1.0, 0.1), 0.08, 0.018)):
+for az, el, d, ln, wd in ((94, 34, (-0.05, -0.5, 0.6), 0.12, 0.018), (106, 34, (-0.28, -0.6, 0.55), 0.16, 0.027), (118, 32, (-0.26, -0.7, 0.45), 0.18, 0.03), (131, 28, (-0.14, -0.85, 0.3), 0.17, 0.025),
+		(158, 4, (0.0, -1.0, 0.1), 0.09, 0.016), (22, 4, (0.0, -1.0, 0.1), 0.08, 0.014)):
 	lock(HAIR, skull(az, el, 0.004), Vector(d), ln, wd, Vector((0.06, -0.35, -0.2)))
 
 finish()
