@@ -1,6 +1,7 @@
 extends RefCounted
 
 const VrmMap = preload("res://vrm_map.gd")
+const RosterShape = preload("res://roster_shape.gd")
 
 # Turns an imported .vrm (godot-vrm addon) into OUR fighter scene:
 #   models/vrm/<name>.fighter.scn   skeleton with our bone names, one mesh per body region
@@ -82,6 +83,9 @@ var tint_notes: PackedStringArray = PackedStringArray()
 # Block H roster fighter (data/roster/<id>.json): parts grafted onto the base VRM before it is flattened.
 var roster: Dictionary = {}
 var _props: PackedStringArray = PackedStringArray()
+var _shape: Dictionary = {}                                    # roster_shape.gd plan (empty = the base build)
+var _vertex_thick: PackedFloat32Array = PackedFloat32Array()  # props: -1 / 0 / +1 = which slab face (rest -Z / none / +Z)
+var _skin_count: int = 0 # palette entries of the skin group (set by _quantise)
 
 func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW, mode: String = "texture", atlas_px: int = ALBEDO_SIZE) -> bool:
 	albedo_mode = mode
@@ -99,6 +103,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 		return false
 	_skel = skels[0] as Skeleton3D
 	if not roster.is_empty():
+		_reshape_base(root)
 		if not _graft(root):
 			root.free()
 			return false
@@ -106,6 +111,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 	if not _collect(root):
 		root.free()
 		return false
+	_shape_face()
 	_rename_bones(root)
 	for need in VrmMap.REQUIRED_BONES:
 		if _skel.find_bone(need) < 0:
@@ -189,7 +195,7 @@ func _collect(root: Node3D) -> bool:
 			if group == 4 and img != null:
 				if not _detail_tex_ids.has(tex):
 					_detail_tex_ids[tex] = _detail_tex.size()
-					_detail_tex.append(_roster_iris(img) if mat_name.contains("Iris") else img)
+					_detail_tex.append(_roster_detail(img, mat_name))
 				tex_id = _detail_tex_ids[tex]
 			var tile_id: int = -1
 			if group != 4:
@@ -214,9 +220,22 @@ func _collect(root: Node3D) -> bool:
 			# Roster undersuit: body skin below the neck and above the wrists becomes one flat cloth colour.
 			var suit_on: bool = group == 0 and roster.has("suit") and mat_name.contains("Body")
 			var suit_tile: int = _flat_tile(Color(str((roster.get("suit", {}) as Dictionary).get("color", "#16141b")))) if suit_on else -1
+			var is_part: bool = mi.has_meta("roster_part")
+			# Roster skin: one flat tone on face and hands (the sample's texture carries painted blush and eye shadow).
+			var skin_on: bool = not is_part and roster.has("skin") and (group == 0 or group == 3)
+			var skin_col: Color = Color(str(roster.get("skin", "#ffffff")))
+			var skin_tile: int = _flat_tile(skin_col) if skin_on else -1
+			# Prop slab faces, painted by the Blender build: red = the +Z face, green = the -Z face (thickness slider).
+			var slab: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if mi.has_meta("roster_prop") and arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+			var raw_x: PackedFloat32Array = PackedFloat32Array()
 			for v in range(verts.size()):
 				_pos.append(to_skel * verts[v])
+				raw_x.append(absf(_pos[_pos.size() - 1].x))
 				_nor.append((to_skel.basis * norms[v]).normalized() if v < norms.size() else Vector3.UP)
+				var side: float = 0.0
+				if v < slab.size():
+					side = 1.0 if (slab[v].r > 0.5 and slab[v].g < 0.5) else (-1.0 if (slab[v].g > 0.5 and slab[v].r < 0.5) else 0.0)
+				_vertex_thick.append(side)
 				var uv: Vector2 = uvs[v] if v < uvs.size() else Vector2.ZERO
 				_uv.append(uv)
 				var v_group: int = group
@@ -226,10 +245,12 @@ func _collect(root: Node3D) -> bool:
 				_vertex_feat.append(VrmMap.detail_feature(mat_name) if group == 4 else 0)
 				_vertex_gloss.append(1.0 if (group == 2 and VrmMap.is_gloss_material(mat_name)) else 0.0)
 				_vertex_tex.append(tex_id)
-				_vertex_btex.append(suit_tile if v_group != group else tile_id)
+				_vertex_btex.append(suit_tile if v_group != group else (skin_tile if skin_on else tile_id))
 				var col: Color = Color.WHITE
 				if v_group != group:
 					col = Color(str((roster["suit"] as Dictionary).get("color", "#16141b")))
+				elif skin_on:
+					col = skin_col
 				elif group != 4:
 					col = (_sample(img, uv) if img != null else Color.WHITE) * tint
 					col.a = 1.0
@@ -254,17 +275,24 @@ func _collect(root: Node3D) -> bool:
 				for j in range(4):
 					_bones.append(best_b[j])
 					_weights.append(best_w[j] / total if total > 0.0 else (1.0 if j == 0 else 0.0))
+				# Roster build (roster_shape.gd): the base body takes the fighter's shape; his own parts were built on it.
+				if not _shape.is_empty() and not is_part and total > 0.0:
+					var at: int = _pos.size() - 1
+					var ids := PackedInt32Array(best_b)
+					var ws := PackedFloat32Array(best_w)
+					_pos[at] = RosterShape.move(_shape, _pos[at], ids, ws)
+					_nor[at] = RosterShape.move_normal(_shape, _nor[at], ids, ws)
 			var rank: int = VrmMap.detail_rank(mat_name)
 			var trim: float = _roster_trim(mat_name)
 			var prop: String = str(mi.get_meta("roster_prop", ""))
 			for t in range(0, idx.size() - 2, 3):
 				var tri := Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base)
-				if trim > 0.0 and (absf(_pos[tri.x].x) > trim or absf(_pos[tri.y].x) > trim or absf(_pos[tri.z].x) > trim):
+				if trim > 0.0 and (raw_x[tri.x - base] > trim or raw_x[tri.y - base] > trim or raw_x[tri.z - base] > trim):
 					continue
 				var entry: Dictionary = {"i": tri, "detail": group == 4, "rank": rank, "surf": surf_id, "group": _vertex_group[tri.x]}
 				if not prop.is_empty():
 					entry["prop"] = prop
-				if mi.has_meta("roster_part"):
+				if is_part:
 					entry["roster"] = mat_name.contains("Scar") # true = an inkless painted decal
 				_tris.append(entry)
 	if _pos.is_empty():
@@ -300,6 +328,156 @@ func _roster_iris(img: Image) -> Image:
 			var l: float = clampf(p.get_luminance() * 1.7, 0.0, 1.0)
 			out.set_pixel(x, y, Color(minf(tint.r * l + l * l * 0.25, 1.0), minf(tint.g * l + l * l * 0.25, 1.0), minf(tint.b * l + l * l * 0.25, 1.0), p.a))
 	return out
+
+# Roster face textures (data/roster/<id>.json "face"): red iris, thick dark brows, a plain dark eye line.
+func _roster_detail(img: Image, mat_name: String) -> Image:
+	if roster.is_empty():
+		return img
+	if mat_name.contains("Iris"):
+		return _roster_iris(img)
+	var face: Dictionary = roster.get("face", {})
+	if mat_name.contains("Brow") and face.has("brow_px"):
+		var px: Array = face["brow_px"] # [across, up/down] texels of growth at 256 px texture height
+		return _roster_ink(img, Color(str(face.get("brow_color", "#141217"))), int(px[0]), int(px[1]), 0)
+	if mat_name.contains("Eyeline") and face.has("line_color"):
+		return _roster_ink(img, Color(str(face["line_color"])), 0, 0, int(face.get("line_open_px", 0)))
+	return img
+
+# Recolours every opaque texel to one ink colour; grow_x/grow_y thicken the stroke (texel radius), open_r removes
+# strokes thinner than 2 * open_r (lash flicks) and keeps the thick lid line. Radii are in texels at 256 px height.
+func _roster_ink(img: Image, ink: Color, grow_x: int, grow_y: int, open_r: int) -> Image:
+	var out: Image = img.duplicate()
+	if out.is_compressed():
+		out.decompress()
+	out.convert(Image.FORMAT_RGBA8)
+	var w: int = out.get_width()
+	var h: int = out.get_height()
+	var k: float = float(h) / 256.0
+	var data: PackedByteArray = out.get_data()
+	var alpha := PackedByteArray()
+	alpha.resize(w * h)
+	for i in range(w * h):
+		alpha[i] = 255 if data[i * 4 + 3] > 127 else 0
+	if open_r > 0:
+		var r: int = maxi(int(round(float(open_r) * k)), 1)
+		alpha = _morph(_morph(alpha, w, h, r, r, false), w, h, r, r, true)
+	if grow_x > 0 or grow_y > 0:
+		alpha = _morph(alpha, w, h, int(round(float(grow_x) * k)), int(round(float(grow_y) * k)), true)
+	var c: PackedByteArray = PackedByteArray([int(ink.r8), int(ink.g8), int(ink.b8)])
+	for i in range(w * h):
+		data[i * 4] = c[0]
+		data[i * 4 + 1] = c[1]
+		data[i * 4 + 2] = c[2]
+		data[i * 4 + 3] = alpha[i]
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
+
+# Separable square dilation (grow) or erosion of a 0/255 mask.
+static func _morph(src: PackedByteArray, w: int, h: int, rx: int, ry: int, grow: bool) -> PackedByteArray:
+	var mid := PackedByteArray()
+	mid.resize(w * h)
+	var keep: int = 255 if grow else 0
+	for y in range(h):
+		for x in range(w):
+			var v: int = 255 - keep
+			for dx in range(-rx, rx + 1):
+				var xx: int = clampi(x + dx, 0, w - 1)
+				if src[y * w + xx] == keep:
+					v = keep
+					break
+			mid[y * w + x] = v
+	var out := PackedByteArray()
+	out.resize(w * h)
+	for y in range(h):
+		for x in range(w):
+			var v: int = 255 - keep
+			for dy in range(-ry, ry + 1):
+				var yy: int = clampi(y + dy, 0, h - 1)
+				if mid[yy * w + x] == keep:
+					v = keep
+					break
+			out[y * w + x] = v
+	return out
+
+# Block H 1b: the roster's own build (roster_shape.gd). Bone heads move, rest rotations stay, every base skin's bind
+# poses follow, so the base vertices (moved in _collect) and the grafted parts (built on the dumped new rig) agree.
+func _reshape_base(root: Node3D) -> void:
+	_shape = RosterShape.plan(_skel, roster)
+	if not bool(_shape["on"]):
+		_shape = {}
+		return
+	var meshes: Array[Node] = root.find_children("*", "MeshInstance3D", true, false)
+	for node in meshes:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.skin != null:
+			mi.skin = mi.skin.duplicate() as Skin # never edit the cached import
+	RosterShape.apply_rests(_skel, _shape)
+	for node in meshes:
+		var skin: Skin = (node as MeshInstance3D).skin
+		if skin == null:
+			continue
+		for i in range(skin.get_bind_count()):
+			var b: int = skin.get_bind_bone(i)
+			if b < 0:
+				b = _skel.find_bone(skin.get_bind_name(i))
+			skin.set_bind_pose(i, RosterShape.bind_after(_shape, _skel, b, skin.get_bind_pose(i)))
+
+# Block H 1b: the roster's face. A smooth field (jaw, chin, brow ridge, narrower eyes) over every vertex the head
+# carries, the fighter's own head parts included, then a smaller iris and lower, angled brows on the detail quads.
+func _shape_face() -> void:
+	var f: Dictionary = roster.get("face", {})
+	var head: int = _skel.find_bone("Head")
+	if f.is_empty() or head < 0:
+		return
+	var on_head: Dictionary = {head: true}
+	for b in range(_skel.get_bone_count()):
+		if RosterShape._descends(_skel, b, head):
+			on_head[b] = true
+	var boxes: Dictionary = _feature_boxes()
+	if not (boxes.has("1L") and boxes.has("1R") and boxes.has("4L") and boxes.has("4R")):
+		errors.append("roster face: the base model has no eye whites / irises to measure")
+		return
+	var eyes: Array = []
+	var half := Vector2.ZERO
+	for s in ["L", "R"]:
+		var white: AABB = boxes["1" + s]
+		var iris_box: AABB = boxes["4" + s]
+		eyes.append(Vector3(white.get_center().x, iris_box.get_center().y, iris_box.get_center().z))
+		half = Vector2(maxf(half.x, white.size.x * 0.5), maxf(half.y, iris_box.size.y * 0.5))
+	var lm: Dictionary = {"head": _skel.get_bone_global_rest(head).origin, "eye_y": ((eyes[0] as Vector3).y + (eyes[1] as Vector3).y) * 0.5, "eyes": eyes, "eye_half": half}
+	for v in range(_pos.size()):
+		var w_head: float = 0.0
+		for j in range(4):
+			if on_head.has(_bones[v * 4 + j]):
+				w_head += _weights[v * 4 + j]
+		if w_head > 0.0:
+			_pos[v] = _pos[v].lerp(RosterShape.face_field(f, lm, _pos[v]), minf(w_head, 1.0))
+	# Iris + highlight shrink round the iris centre; brows drop and angle down toward the nose.
+	boxes = _feature_boxes()
+	var iris: float = float(f.get("iris", 1.0))
+	var tilt: float = float(f.get("brow_tilt", 0.0))
+	var drop: float = float(f.get("brow_drop", 0.0))
+	for v in range(_pos.size()):
+		var feat: int = _vertex_feat[v]
+		var s: String = "L" if _pos[v].x > 0.0 else "R"
+		if (feat == 4 or feat == 5) and iris != 1.0:
+			var c: Vector3 = (boxes["4" + s] as AABB).get_center()
+			_pos[v] = Vector3(c.x + (_pos[v].x - c.x) * iris, c.y + (_pos[v].y - c.y) * iris, _pos[v].z)
+		elif feat == 2 and boxes.has("2" + s):
+			var bc: Vector3 = (boxes["2" + s] as AABB).get_center()
+			var dy: float = -drop + tilt * (absf(_pos[v].x) - absf(bc.x))
+			# Moving down the brow ridge: come forward with the skin so the brow never sinks under it.
+			_pos[v] += Vector3(0.0, dy, maxf(-dy, 0.0) * 0.5)
+
+# Box of each detail feature per side ("1L" = eye line/white on the model's left, "4R" = right iris...).
+func _feature_boxes() -> Dictionary:
+	var boxes: Dictionary = {}
+	for v in range(_pos.size()):
+		var feat: int = _vertex_feat[v]
+		if feat == 0:
+			continue
+		var key: String = "%d%s" % [feat, "L" if _pos[v].x > 0.0 else "R"]
+		boxes[key] = (boxes[key] as AABB).expand(_pos[v]) if boxes.has(key) else AABB(_pos[v], Vector3.ZERO)
+	return boxes
 
 func _flat_tile(c: Color) -> int:
 	var key: String = "0|%s" % c.to_html()
@@ -719,6 +897,8 @@ func _quantise() -> PackedColorArray:
 			palette.append_array(_median_cut(samples, int(PALETTE_GROUPS[key])))
 		group_range[group] = Vector2i(start, palette.size())
 	group_range[3] = group_range[0]
+	# The skin group can hold fewer than its share (a roster's single flat tone): the next groups start right after it.
+	_skin_count = (group_range[0] as Vector2i).y - (group_range[0] as Vector2i).x
 	for v in range(_pos.size()):
 		if _vertex_group[v] == 4:
 			_vertex_palette.append(0)
@@ -1107,7 +1287,26 @@ func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Ar
 		im.generate_lods(25.0, 60.0, bone_xf)
 		for l in range(im.get_surface_lod_count(0)):
 			lods.append(im.get_surface_lod_indices(0, l))
-	return {"region": region, "detail": detail, "outline": outline, "arrays": arrays, "lods": lods, "skin": skin}
+	var unit: Dictionary = {"region": region, "detail": detail, "outline": outline, "arrays": arrays, "lods": lods, "skin": skin}
+	# Prop slab sides, per unit vertex (the game thickens the prop along rest Z when Tab 8 asks for it).
+	var thick := PackedFloat32Array()
+	var any_thick: bool = false
+	for old in order:
+		thick.append(_vertex_thick[old] if old < _vertex_thick.size() else 0.0)
+		any_thick = any_thick or thick[thick.size() - 1] != 0.0
+	if any_thick:
+		unit["thick"] = thick
+	return unit
+
+# The same vertex subset and order as _compact, for a per-vertex float list.
+static func _compact_floats(src: PackedFloat32Array, indices: PackedInt32Array) -> PackedFloat32Array:
+	var seen: Dictionary = {}
+	var out := PackedFloat32Array()
+	for old in indices:
+		if not seen.has(old):
+			seen[old] = true
+			out.append(src[old])
+	return out
 
 static func _idiv(a: int, b: int) -> int:
 	@warning_ignore("integer_division")
@@ -1230,6 +1429,12 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 			# One Skin per node: bind the extra unit's bones into it.
 			mi.skin = _merge_skin(mi.skin, unit)
 		var lods: Array = unit["lods"]
+		if unit.has("thick"):
+			# One unit per prop node: its slab sides for the high and the low mesh (vrm_fighter.gd thickens on demand).
+			mi.set_meta("vrm_thick", {
+				"high": _compact_floats(unit["thick"], lods[int((high["level"] as Array)[i])]),
+				"low": _compact_floats(unit["thick"], lods[int((low["level"] as Array)[i])]),
+			})
 		var surface_name: String = VrmMap.SURFACE_FACE if bool(unit["detail"]) else (VrmMap.SURFACE_CEL if bool(unit["outline"]) else VrmMap.SURFACE_FLAT)
 		for pair in [[high_mesh, int((high["level"] as Array)[i])], [low_mesh, int((low["level"] as Array)[i])]]:
 			var target: ArrayMesh = pair[0]
@@ -1251,7 +1456,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 	for p in range(palette.size()):
 		kinds[p] = VrmMap.KIND_CEL
 	# Hair colours are the second palette group (skin first), see _quantise.
-	var skin_n: int = mini(int(PALETTE_GROUPS["skin"]), palette.size())
+	var skin_n: int = mini(_skin_count, palette.size())
 	var hair_n: int = 0
 	for v in range(_pos.size()):
 		if _vertex_group[v] == 1:
@@ -1295,6 +1500,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"props": roster.get("props", {}),
 		"accent": str(roster.get("accent", "")),
 		"ink_comic_own_accent": bool(roster.get("ink_comic_own_accent", false)),
+		"a5": (roster.get("face", {}) as Dictionary).get("a5_scale", {}), # per-fighter A5 multipliers (blush, lash width...)
 	})
 	# The VRM's licence data stays; its thumbnail picture does not ship.
 	var vrm_meta: Variant = root.get("vrm_meta")
@@ -1533,4 +1739,4 @@ func _bake_strive_masks() -> void:
 # Stamp of the converter sources. vrm_test compares it with the committed scene, so a converter edit without a reconvert
 # fails verify.sh and the APK can never ship a stale fighter scene (no manual step on the phone).
 static func source_hash() -> int:
-	return (FileAccess.get_file_as_string("res://vrm_converter.gd") + FileAccess.get_file_as_string("res://vrm_map.gd")).hash()
+	return (FileAccess.get_file_as_string("res://vrm_converter.gd") + FileAccess.get_file_as_string("res://vrm_map.gd") + FileAccess.get_file_as_string("res://roster_shape.gd")).hash()

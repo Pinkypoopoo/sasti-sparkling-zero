@@ -259,3 +259,51 @@ func _check_roster(fighter: Node3D, meta: Dictionary, secondary: Node, roster_id
 	check(found, "the accent %s is in the palette" % str(entry.get("accent", "")))
 	check(str(meta.get("accent", "")) == str(entry.get("accent", "")), "accent travels with the model meta")
 	print("  info roster %s: palette %d, props %d, spring chains %d" % [roster_id, (meta.get("palette", PackedColorArray()) as PackedColorArray).size(), props.size(), chains.size()])
+	for prop_name in (entry.get("props", {}) as Dictionary):
+		var spec2: Dictionary = (entry["props"] as Dictionary)[prop_name]
+		if not spec2.has("thick_slider"):
+			continue
+		check(CombatData.TUNING_SPEC.has(str(spec2["thick_slider"])), "prop %s thickness slider is registered in Tab 8" % prop_name)
+		var node2: Node = fighter.find_child(str(prop_name), true, false)
+		var sides: PackedFloat32Array = ((node2.get_meta("vrm_thick", {}) as Dictionary).get("high", PackedFloat32Array())) if node2 != null else PackedFloat32Array()
+		var up: int = 0
+		var down: int = 0
+		for s in sides:
+			up += 1 if s > 0.5 else 0
+			down += 1 if s < -0.5 else 0
+		check(up > 0 and down > 0, "prop %s knows its slab faces (+%d / -%d vertices)" % [prop_name, up, down])
+	if (entry as Dictionary).has("body"):
+		_check_build(fighter, entry)
+
+# Block H 1b: a roster build reshapes the base skeleton without new bones and without turning a rest (so every
+# retargeted clip still fits); the json's "expect" numbers say how far the shoulders and the head moved.
+func _check_build(fighter: Node3D, entry: Dictionary) -> void:
+	var base_path: String = "res://models/vrm/%s.fighter.scn" % str(entry.get("base_vrm", ""))
+	var base_scene: PackedScene = load(base_path) as PackedScene
+	check(base_scene != null, "the base fighter %s loads" % base_path)
+	if base_scene == null:
+		return
+	var base: Node = base_scene.instantiate()
+	var bs: Skeleton3D = base.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var fs: Skeleton3D = fighter.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var own: Dictionary = {}
+	for spring in (entry.get("springs", []) as Array):
+		for joint in (spring["joints"] as Array):
+			own[str(joint)] = true
+	var extra: int = 0
+	var turned: int = 0
+	for b in range(fs.get_bone_count()):
+		var ob: int = bs.find_bone(fs.get_bone_name(b))
+		if ob < 0:
+			extra += 0 if own.has(fs.get_bone_name(b)) else 1
+		elif not fs.get_bone_global_rest(b).basis.is_equal_approx(bs.get_bone_global_rest(ob).basis):
+			turned += 1
+	check(extra == 0, "the build adds no bones but the roster's own chains (%d extra)" % extra)
+	check(turned == 0, "every rest rotation is the base's (%d turned)" % turned)
+	var expect: Dictionary = (entry["body"] as Dictionary).get("expect", {})
+	var span_b: float = bs.get_bone_global_rest(bs.find_bone("Arm_L")).origin.x - bs.get_bone_global_rest(bs.find_bone("Arm_R")).origin.x
+	var span_f: float = fs.get_bone_global_rest(fs.find_bone("Arm_L")).origin.x - fs.get_bone_global_rest(fs.find_bone("Arm_R")).origin.x
+	var rise: float = fs.get_bone_global_rest(fs.find_bone("Head")).origin.y - bs.get_bone_global_rest(bs.find_bone("Head")).origin.y
+	check(absf(span_f / span_b - float(expect.get("shoulder_span_ratio", 1.0))) < 0.03, "shoulder span x%.3f (expect x%.2f)" % [span_f / span_b, float(expect.get("shoulder_span_ratio", 1.0))])
+	check(absf(rise - float(expect.get("head_bone_rise_m", 0.0))) < 0.01, "head bone %.3f m higher (expect %.3f: longer legs and spine)" % [rise, float(expect.get("head_bone_rise_m", 0.0))])
+	base.free()

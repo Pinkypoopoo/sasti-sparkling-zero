@@ -92,8 +92,9 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - **N3** (backlog only): 5v5 + 5-player co-op labyrinth on top of N1's data-driven players/teams/spawns.
 - **N4** (backlog only): online play / ranked with a dedicated server, anti-cheat.
 
-11. **Block H "Roster 10"**: step 1 Varkhen DONE on PC (2026-12-22), WAITING FOR USER APPROVAL before chars 02-10
-   (sheets in `docs/roster/`, `bash tools/roster/build_fighter.sh <id>`). Phone look + Redmi LOW numbers: PENDING PHONE.
+11. **Block H "Roster 10"**: step 1 Varkhen DONE on PC (2026-12-22); step 1b (adult male build via `roster_shape.gd`,
+   male face, thicker wider blades + Tab 8 `fighter_blade_thick_cm`) DONE on PC (2026-12-22). WAITING FOR USER APPROVAL
+   before chars 02-10 (sheets in `docs/roster/`, `bash tools/roster/build_fighter.sh <id>`). Phone look + Redmi LOW numbers: PENDING PHONE.
    Next APK: add `models/roster/*` to every preset's `exclude_filter` (the 500 KB parts GLB is a build input, never
    loaded in game; a preset change cannot ride an OTA patch, so it ships in patches until then).
 
@@ -104,6 +105,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Block D: elemental WEAVE feel and cost.
 - Block V/V2/V3: VRM colour mode, fists, FPP hands, outline, face at 512 on LOW, spring cost.
 - Block S "Ink Comic" (2026-12-22, PC done, off by default): phone screencaps off/on (face close, full body, mid-hit, arena wide), 10 s clip, Redmi + iQOO bench lines; user approval before it becomes default. Stop if Redmi LOW drops > 5 fps with it on.
+- Block H step 1/1b Varkhen (2026-12-22, PC done): Tab 8 `vrm_model` = Varkhen on the phone; face close-up (brows, eyes, scar), full body front/side,
+  blades from the side at `fighter_blade_thick_cm` 2.4 / 4 / 8, LOW blade hide; Redmi LOW + iQOO bench lines with Varkhen vs the sample.
 
 ## DONE (see AGENT_HANDOFF.md for details)
 

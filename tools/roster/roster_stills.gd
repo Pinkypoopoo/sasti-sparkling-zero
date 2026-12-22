@@ -10,8 +10,8 @@ const WATCHDOG_MS: int = 150000
 const GPU_FRAMES: int = 90
 # [name, yaw around the fighter (0 = in front), distance, camera height, look-at height, fov]: full body, like the sheet.
 const VIEWS: Array = [
-	["front", 0.0, 3.2, 1.05, 1.02, 36.0],
-	["side", 90.0, 3.2, 1.05, 1.02, 36.0],
+	["front", 0.0, 3.6, 1.1, 1.08, 36.0],   # pulled back in step 1b: a 1.80 m roster build with blades over his head
+	["side", 90.0, 3.6, 1.1, 1.08, 36.0],
 	["face", 15.0, 1.05, 1.76, 1.72, 32.0],
 ]
 
@@ -141,7 +141,10 @@ func _main() -> void:
 	var hit_fwd: Vector3 = -player.tilt_pivot.global_basis.z
 	hit_fwd.y = 0.0
 	hit_fwd = hit_fwd.normalized().rotated(Vector3.UP, deg_to_rad(70.0))
-	var hit_feet: Vector3 = player.global_position
+	# Aim at the hips, not the body origin: the attack clip carries the hips forward.
+	var skel: Skeleton3D = player.active_skeleton
+	var hips: int = skel.find_bone("Hips") if skel != null else -1
+	var hit_feet: Vector3 = (skel.global_transform * skel.get_bone_global_pose(hips)).origin if hips >= 0 else player.global_position
 	hit_feet.y = player.custom_model_root.global_position.y
 	cam.global_position = hit_feet + hit_fwd * 3.0 + Vector3.UP * 1.3
 	cam.look_at(hit_feet + Vector3.UP * 1.1, Vector3.UP)

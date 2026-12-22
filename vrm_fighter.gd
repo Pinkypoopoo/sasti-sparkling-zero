@@ -79,11 +79,13 @@ void fragment() {
 static var _libraries: Dictionary = {}
 static var _face_shader: Shader = null
 static var _face_materials: Dictionary = {}
+static var _thick_cache: Dictionary = {} # "<source mesh id>:<extra>" -> thickened prop mesh (see _thickened)
 
 # Drops the cached libraries and shared materials (tests call this before quitting).
 static func clear_caches() -> void:
 	_libraries.clear()
 	_face_materials.clear()
+	_thick_cache.clear()
 	_face_shader = null
 
 static func is_fighter(root: Node) -> bool:
@@ -155,11 +157,46 @@ static func apply_lod(player: Node, root: Node3D) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = node as MeshInstance3D
 		var want: Mesh = low_meshes[String(mi.name)] if low and low_meshes.has(String(mi.name)) else mi.get_meta("vrm_high_mesh", mi.mesh)
+		if mi.has_meta("vrm_thick"):
+			want = _thickened(player, mi, meta, want, low and low_meshes.has(String(mi.name)))
 		if mi.mesh != want:
 			mi.mesh = want
 		if (meta.get("props", {}) as Dictionary).has(String(mi.name)): # only props: slot / FPP visibility is not ours
 			mi.visible = prop_shown(player, meta, String(mi.name))
 		_apply_materials(player, mi, meta, owner)
+
+# Roster props with slab sides (vrm_converter.gd meta "vrm_thick": +1 / -1 / 0 per vertex): the prop's "thick_slider"
+# (Tab 8, cm) is its minimum total thickness. Past the built "thick_base_cm" the two faces move apart along rest Z,
+# rebuilt on the CPU only when the value changes (cached per source mesh and value): nothing per frame, no shader change,
+# and the ink hull follows because it is drawn from the same mesh.
+static func _thickened(player: Node, mi: MeshInstance3D, meta: Dictionary, src: Mesh, low: bool) -> Mesh:
+	var spec: Dictionary = (meta.get("props", {}) as Dictionary).get(String(mi.name), {})
+	var ds: Object = player.data_store
+	if ds == null or not spec.has("thick_slider") or not (src is ArrayMesh) or src.get_surface_count() != 1:
+		return src
+	var base_cm: float = float(spec.get("thick_base_cm", 0.0))
+	var extra: float = maxf(ds.tuning_get(str(spec["thick_slider"]), base_cm) - base_cm, 0.0) * 0.005 # total cm -> m per face
+	if extra <= 0.0:
+		return src
+	var key: String = "%d:%d" % [src.get_instance_id(), int(round(extra * 100000.0))]
+	if _thick_cache.has(key):
+		return _thick_cache[key]
+	var sides: PackedFloat32Array = (mi.get_meta("vrm_thick") as Dictionary).get("low" if low else "high", PackedFloat32Array())
+	var arrays: Array = src.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	if sides.size() != verts.size():
+		return src
+	for i in range(verts.size()):
+		var p: Vector3 = verts[i]
+		p.z += sides[i] * extra
+		verts[i] = p
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, src.surface_get_material(0))
+	out.surface_set_name(0, src.surface_get_name(0))
+	_thick_cache[key] = out
+	return out
 
 # Roster props (data/roster/<id>.json "props"): each has a Tab 8 show slider and a LOW-tier keep slider.
 static func prop_shown(player: Node, meta: Dictionary, node_name: String) -> bool:
@@ -185,7 +222,7 @@ static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary,
 			mi.set_surface_override_material(s, flat)
 		elif sname == VrmMap.SURFACE_FACE:
 			mi.set_surface_override_material(s, _face_material(meta, player))
-	apply_a5(player, _face_material(meta, player), [cel, flat])
+	apply_a5(player, _face_material(meta, player), [cel, flat], meta)
 
 # Texture mode needs the atlas; Tab 8 "vrm_albedo" can force palette (1) or texture (2) over the model's own default.
 static func texture_mode(player: Node, meta: Dictionary) -> bool:
@@ -316,17 +353,19 @@ static func _flat_texture(tex: Texture2D) -> bool:
 			return false
 	return true
 
-# A5 sliders into the face + cel materials of a VRM fighter (cheap: a handful of uniforms).
-static func apply_a5(player: Node, face_mat: ShaderMaterial, cel_mats: Array) -> void:
+# A5 sliders into the face + cel materials of a VRM fighter (cheap: a handful of uniforms). A roster fighter scales
+# them with its own "a5_scale" (Varkhen: no blush, a thin lash line), so the Tab 8 sliders still move every fighter.
+static func apply_a5(player: Node, face_mat: ShaderMaterial, cel_mats: Array, meta: Dictionary = {}) -> void:
 	var ds: Object = player.data_store
 	if ds == null:
 		return
+	var own: Dictionary = meta.get("a5", {})
 	if face_mat != null:
 		face_mat.set_shader_parameter("hl_pin", ds.tuning_get("a5_eye_pin", 1.0))
-		face_mat.set_shader_parameter("lash_w", ds.tuning_get("a5_lash_w", 0.004))
+		face_mat.set_shader_parameter("lash_w", ds.tuning_get("a5_lash_w", 0.004) * float(own.get("lash_w", 1.0)))
 	for m in cel_mats:
 		var mat: ShaderMaterial = m
-		mat.set_shader_parameter("a5_face", Vector4(ds.tuning_get("a5_blush", 0.9), ds.tuning_get("a5_under_eye", 0.7), ds.tuning_get("a5_forehead_shadow", 0.9), 0.0))
+		mat.set_shader_parameter("a5_face", Vector4(ds.tuning_get("a5_blush", 0.9) * float(own.get("blush", 1.0)), ds.tuning_get("a5_under_eye", 0.7) * float(own.get("under_eye", 1.0)), ds.tuning_get("a5_forehead_shadow", 0.9), 0.0))
 		mat.set_shader_parameter("a5_look", Vector4(ds.tuning_get("a5_core_shadow", 0.5), ds.tuning_get("a5_rim_shadow", 1.0), 0.0, 0.0))
 
 # ---- clips ------------------------------------------------------------------------------

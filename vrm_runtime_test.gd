@@ -310,7 +310,7 @@ func _run() -> void:
 
 	# 11. Block H roster: Varkhen by the vrm_model slider, his back blades follow Tab 8 + LOW, and a rival on the
 	# same model gets its own palette materials (never the hero's).
-	_check_roster(ds)
+	_check_roster(ds, reference)
 
 	# 12. back to procedural
 	ds.tuning["fighter_model"] = 0.0
@@ -327,7 +327,7 @@ func _run() -> void:
 			print("   - " + f)
 		quit(1)
 
-func _check_roster(ds: Object) -> void:
+func _check_roster(ds: Object, reference: Dictionary) -> void:
 	var list: PackedStringArray = VrmFighter.available()
 	var idx: int = list.find("res://models/vrm/Varkhen.fighter.scn")
 	check(idx >= 0, "Varkhen is a shipped VRM fighter")
@@ -340,6 +340,11 @@ func _check_roster(ds: Object) -> void:
 	check(player.swap_custom_model("res://models/hero.glb"), "Varkhen loads")
 	var vroot: Node3D = player.custom_model_root
 	check(VrmFighter.is_fighter(vroot) and str((vroot.get_meta("vrm_fighter", {}) as Dictionary).get("roster", "")) == "varkhen", "Varkhen is the active fighter")
+	# Step 1b: his own build on the same skeleton still takes every clip like the hero, and his fit stays sane.
+	var pose: Array = _pose_error(player.active_skeleton, player.active_anim_player, reference)
+	print("  Varkhen worst limb error %.1f deg at %s" % [float(pose[0]), str(pose[1])])
+	check(float(pose[0]) <= MAX_POSE_ERROR_DEG, "Varkhen's retargeted poses within %.0f deg of the hero" % MAX_POSE_ERROR_DEG)
+	check(vroot.scale.y > 0.8 and vroot.scale.y < 1.3, "Varkhen's height fit is sane (%.3f)" % vroot.scale.y)
 	var blades: Node3D = vroot.find_child("Prop_BackBlades", true, false) as Node3D
 	check(blades != null, "back blades node present")
 	if blades == null:
@@ -362,6 +367,22 @@ func _check_roster(ds: Object) -> void:
 	ds.tuning["fighter_back_blades"] = true
 	VrmFighter.refresh(player)
 	check(blades.visible, "blades back on")
+	# Tab 8 minimum thickness: at the built 2.4 cm the shipped mesh stays; past it the faces move apart, cached per value.
+	var bmi: MeshInstance3D = blades as MeshInstance3D
+	ds.tuning["fighter_blade_thick_cm"] = 2.4
+	VrmFighter.refresh(player)
+	var built: Mesh = bmi.mesh
+	check(built == bmi.get_meta("vrm_high_mesh", null), "at the built thickness the shipped mesh is used")
+	ds.tuning["fighter_blade_thick_cm"] = 6.4
+	VrmFighter.refresh(player)
+	var thick: Mesh = bmi.mesh
+	# Each face moves (6.4 - 2.4) / 2 = 2 cm; the harness (no slab) stays, so the prop's depth grows by at least one face's travel.
+	check(thick != built and thick.get_aabb().size.z > built.get_aabb().size.z + 0.018, "fighter_blade_thick_cm thickens the blades (%.3f -> %.3f m deep)" % [built.get_aabb().size.z, thick.get_aabb().size.z])
+	check(thick.get_surface_count() == 1 and bmi.get_surface_override_material(0) != null, "the thick blades keep their material")
+	VrmFighter.refresh(player)
+	check(bmi.mesh == thick, "the thick mesh is cached (no rebuild on the next refresh)")
+	ds.tuning["fighter_blade_thick_cm"] = 4.0
+	VrmFighter.refresh(player)
 	var head: Node3D = vroot.find_child("Slot_HeadMask_HERO", true, false) as Node3D
 	if head != null:
 		head.visible = false
@@ -376,9 +397,30 @@ func _check_roster(ds: Object) -> void:
 	var rival_mat: Material = _first_cel(rival)
 	check(hero_mat != null and rival_mat != null and hero_mat != rival_mat, "the rival does not share the hero's material")
 	check(hero_mat != null and float((hero_mat as ShaderMaterial).get_shader_parameter("ic_own_accent")) == 1.0, "Ink Comic keeps Varkhen's own accent")
+	check(hero_mat != null and ((hero_mat as ShaderMaterial).get_shader_parameter("a5_face") as Vector4).x == 0.0, "Varkhen's face has no blush (a5_scale)")
 	rival.free()
 	ds.tuning["vrm_model"] = 0.0
 	check(player.swap_custom_model("res://models/hero.glb"), "back to the default VRM")
+	var sample_mat: Material = _first_cel(player.custom_model_root)
+	check(sample_mat != null and ((sample_mat as ShaderMaterial).get_shader_parameter("a5_face") as Vector4).x > 0.0, "the sample keeps its blush")
+
+# Worst limb-direction error of a fighter's retargeted clips against the hero reference (same frames as step 5).
+func _pose_error(skel: Skeleton3D, ap: AnimationPlayer, reference: Dictionary) -> Array:
+	var worst: float = 0.0
+	var where: String = ""
+	for clip in CLIPS:
+		var clip_len: float = ap.get_animation(clip).length
+		var i: int = 0
+		for f in [0.0, 0.5, 0.95]:
+			var got: Array[Vector3] = _limb_dirs(skel, ap, clip, clip_len * f)
+			var want: Array = reference[clip][i]
+			for j in range(got.size()):
+				var deg: float = rad_to_deg(got[j].angle_to(VrmFighter.FRAME_TURN * (want[j] as Vector3)))
+				if deg > worst:
+					worst = deg
+					where = "%s@%.2f %s>%s" % [clip, f, LIMBS[j][0], LIMBS[j][1]]
+			i += 1
+	return [worst, where]
 
 func _first_cel(fighter: Node) -> Material:
 	for node in fighter.find_children("Slot_*", "MeshInstance3D", true, false):
