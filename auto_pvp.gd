@@ -12,7 +12,6 @@ extends Node
 const ARGS_PATH: String = "user://remote_pvp.args"
 const LOG_PATH: String = "user://remote_pvp.log"
 const RESULT_PATH: String = "user://remote_pvp.json"
-const HIT_DAMAGE: float = 65.0
 const BOOT_S: float = 6.0
 const LINK_TIMEOUT_S: float = 30.0
 
@@ -155,7 +154,7 @@ func _process(delta: float) -> void:
 			if t_run >= next_swing:
 				next_swing += 3.0
 				swings += 1
-				player.swing_anim_timer = 0.3 # the same trigger the gate uses: one pulse per swing
+				studio.combat._note_move(1) # the same trigger the gate uses: one first tap per beat
 			if t_run >= next_tick:
 				next_tick += 1.0
 				_tick(player)
@@ -200,7 +199,7 @@ func _tick(player: PlayerController) -> void:
 	var p_out: int = int(m.sync_packets_out)
 	var hit_d: int = hits - last_hits
 	var dmg: float = player.max_hp - player.hp
-	var expect: float = float(hit_d) * HIT_DAMAGE
+	var expect: float = float(hit_d) * _mod().FighterStats.damage(_mod().FighterStats.of(_mod().peer_slot), 1)
 	var extra: float = maxf(0.0, dmg - expect)
 	pvp_dmg_total += expect
 	extra_dmg_total += extra

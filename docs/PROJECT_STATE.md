@@ -15,6 +15,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 - Original fighters in the select (2026-12-22): Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign as slots 11-14 (json `model` + `outfit`; the last two only with Tab 8 `menu_show_bosses`), old models and shared clips; gate [25].
 - Contact sync (2026-12-23): every melee blow of either fighter lands on its contact drawing (`contact_sync.gd`), 5 / 10 frames after the press; gate [26].
 - Fighter stats (2026-12-23): own health, speed, damage, reach, wind-up and one trait for Varkhen, Zevrik, Dromak, Kharzul, Void Wanderer, Gilded Veil (`data/fighter_stats.json`, `fighter_stats.gd`), bars on the select screen, bot-fight table (`tools/bot_fights.sh`); gate [27].
+- PvP on the stats file (2026-12-23): checksum on connect ("UPDATE BOTH PHONES"), numbered move messages repeated in every packet (`pvp_blows.gd`), per-move damage, guard / parry / dash / traits judged on the phone that is hit, the peer's wind-up is shown; gate [21].
 - LOW arena shader (2026-12-22): `perf_low_arena` (ON): colour maths per vertex, no unused derivatives, no beat-grade grain on walls and floor; same picture (no pixel over 8 / 255 apart from moving water); `remote_bench.sh --only`.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].
@@ -44,7 +45,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 
 ## Known bugs / flaws
 - Redmi: the 150 ms first-spell frame is fixed (stale shader warm-up); the worst frame is now 74 ms, a tap with one compile (on the PC a HUD draw compiles at that moment; not proven on the phone).
-- PvP: every hit is a flat 65 damage, and a lost packet loses the hit (docs/STATS_PLAN.md).
+- PvP: thrown spells are not simulated on the other phone; a cast counts as one 65-damage blow in arm's reach, as before.
 - Ink-Vein Oni and Eclipse Sovereign are rough box models.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.

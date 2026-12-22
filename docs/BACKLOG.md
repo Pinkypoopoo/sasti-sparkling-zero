@@ -109,6 +109,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Block D: elemental WEAVE feel and cost.
 - Block V/V2/V3: VRM colour mode, fists, FPP hands, outline, face at 512 on LOW, spring cost.
 - Block S "Ink Comic" (2026-12-22, PC done, off by default): phone screencaps off/on (face close, full body, mid-hit, arena wide), 10 s clip, Redmi + iQOO bench lines; user approval before it becomes default. Stop if Redmi LOW drops > 5 fps with it on.
+- PvP on the stats (2026-12-23, PC done): two phones, both updated: health bars agree after every move, guard and parry work, a phone on the old patch gets the update text.
+- Fighter stats + contact sync (2026-12-23, PC done): tap feel (5-7 frames to the blow), recovery after a string, one air dash, trait of each fighter.
 - PvP room arena (2026-12-22, PC done): two phones, host picks each arena once, joiner lands in the same one.
 - Original fighters (2026-12-22, PC done): cards 11-14 readable at 7 per row on both phones, Redmi LOW fps with each.
 - Block M2 Zevrik movement (2026-12-22, PC done; user review pending): stance, run, combo and dash feel in third person, feet on the floor, camera height (`cam_ground_follow`), win pose beside the result card, LOW tier.

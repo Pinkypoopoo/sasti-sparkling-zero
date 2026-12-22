@@ -7,8 +7,8 @@ extends SceneTree
 # Env: PVP_ROLE=host|client, PVP_PORT=<my port>, PVP_PEER_PORT=<other port>.
 # Run by hand: PVP_ROLE=host PVP_PORT=7778 godot --headless --path . --script res://pvp_net_test.gd
 
-const START_HP: float = 200.0
-const HIT: float = 65.0
+const START_HP: float = 400.0
+const FighterStats := preload("res://fighter_stats.gd")
 const WAIT_S: float = 25.0
 
 var role: String = "host"
@@ -114,6 +114,19 @@ func _main() -> void:
 	mod.pick_room_region(2 if role == "host" else 1) # the joiner's own pick must not matter
 	check(role != "host" or mod.room_arena_btn.text.ends_with("GOTHIC ECLIPSE"), "the room shows the host's arena (%s)" % mod.room_arena_btn.text)
 
+	# --- 0d. Blows on the wire: repeats count once, a lost packet loses nothing, junk does nothing.
+	var out = mod.PvpBlows.new()
+	var inn = mod.PvpBlows.new()
+	for m in [1, 2, 3]:
+		out.add(m)
+	check(inn.take(out.text()) == [1, 2, 3] and inn.take(out.text()).is_empty(), "three blows arrive once, the repeat counts for nothing")
+	out.add(4) # this packet is lost
+	out.add(5)
+	check(inn.take(out.text()) == [4, 5] and inn.take("3.1,x.y,,9,99999.1").is_empty(), "the next packet brings the lost blow too; old, broken and far-off numbers are refused")
+	for m in range(40):
+		out.add(1)
+	check(out.text().length() < 90, "the list stays short (%d characters)" % out.text().length())
+
 	# --- 1. Link: room code + password, over a bad password first --------------------
 	if role == "host":
 		mod.host_custom_room("TEST1", "pw")
@@ -124,6 +137,13 @@ func _main() -> void:
 		mod.join_by_ip("127.0.0.1", peer_port, "TEST1", "wrong")
 		var denied: bool = await _until(func() -> bool: return not mod.is_joining, 6.0)
 		check(denied and not mod.is_p2p_connected and "WRONG PASSWORD" in mod.p2p_status, "client: a wrong password is refused with a clear text (%s)" % mod.p2p_status)
+		# Another version of the fighter numbers: turned away with words, not with a dead room.
+		var sum: String = mod.stats_sum
+		mod.stats_sum = "0ld0ld0ld0"
+		mod.join_by_ip("127.0.0.1", peer_port, "TEST1", "pw")
+		await _until(func() -> bool: return not mod.is_joining, 6.0)
+		check(not mod.is_p2p_connected and "UPDATE BOTH PHONES" in mod.p2p_status, "client: other fighter numbers are refused with a clear text (%s)" % mod.p2p_status.left(60))
+		mod.stats_sum = sum
 		# The first two ACCEPTs are lost on purpose: the handshake must retry past them.
 		mod.drop_accepts = 2
 		mod.join_by_ip("127.0.0.1", peer_port, "TEST1", "pw")
@@ -170,8 +190,11 @@ func _main() -> void:
 		await _wait(0.5)
 	for hit in range(3):
 		if role == "client":
-			player.swing_anim_timer = 0.3
-		expected -= HIT
+			combat._note_move([1, 2, 4][hit]) # a tap, the second tap, the heavy: each with its own damage
+		else:
+			mod.drop_syncs = 3 if hit == 1 else 0 # the packets round the second blow are lost
+			mod.double_syncs = hit == 2           # and every packet of the third is handled twice
+		expected -= FighterStats.damage(FighterStats.of(8), [1, 2, 4][hit])
 		if role == "host":
 			var give_up: int = Time.get_ticks_msec() + 4000
 			while mod.pvp_hits_taken < hits_before + hit + 1 and Time.get_ticks_msec() < give_up:
@@ -179,7 +202,7 @@ func _main() -> void:
 			await _wait(0.5)
 		else:
 			await _wait(1.2)
-		var ratio: float = expected / float(preload("res://fighter_stats.gd").of(4)["health"]) # the host is Dromak
+		var ratio: float = expected / float(FighterStats.of(4)["health"])
 		if role == "host":
 			check(mod.pvp_hits_taken == hits_before + hit + 1, "hit %d: one swing is one hit (hits taken %d)" % [hit + 1, mod.pvp_hits_taken - hits_before])
 			check(is_equal_approx(player.hp, expected),"hit %d: host HP is %.0f (is %.0f; pulses in %d, hits taken %d, proxy AI state %s)" % [hit + 1, expected, player.hp, mod.attack_pulses_in, mod.pvp_hits_taken, _proxy_ai_state()])
@@ -188,7 +211,8 @@ func _main() -> void:
 			check(absf(seen - ratio) < 0.002, "hit %d: client sees the host at %.3f (expected %.3f)" % [hit + 1, seen, ratio])
 	# --- 4. KO and round end -----------------------------------------------------------
 	if role == "client":
-		player.swing_anim_timer = 0.3
+		await _wait(0.4)
+		combat._note_move(4)
 	var ko_seen: bool = await _until(func() -> bool: return mod.match_state.round_state in ["KO", "REMATCH_READY"], 6.0)
 	check(ko_seen, "round ends in KO")
 	if role == "host":
@@ -256,7 +280,7 @@ func _main() -> void:
 		var ghost := PacketPeerUDP.new()
 		check(ghost.bind(7790, "127.0.0.1") == OK, "host: a second socket stands in for a joiner that goes silent")
 		ghost.set_dest_address("127.0.0.1", int(OS.get_environment("PVP_PORT")))
-		ghost.put_packet("P2PJOIN:TEST2:".to_utf8_buffer())
+		ghost.put_packet(("P2PJOIN:TEST2:::1:" + mod.stats_sum).to_utf8_buffer())
 		await _wait(1.2)
 		var accepts: int = 0
 		while ghost.get_available_packet_count() > 0:

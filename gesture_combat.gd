@@ -728,6 +728,7 @@ func trigger_resonance_cleave() -> bool:
 	s["state_timer"] = 1.2
 	s["combo_left"] = 0
 	_begin_strike(_play_player_combat_clip("cleave_arc", "slash_down", 0.52), windup_s(true), _land_resonance_cleave.bind(td))
+	_strike["move"] = FighterStats.Move.CLEAVE
 	return true
 
 func _land_resonance_cleave(td: Node3D) -> void:
@@ -2186,6 +2187,7 @@ func _cast_matched_spell(seq_key: String) -> void:
 
 	last_combat_action = "%s [%s]" % [chosen_key, seq_key]
 	active_infusion = chosen_key
+	_note_move(FighterStats.Move.SPELL)
 	player.velocity.y = float(sp_data.get("vertical_hop", 5.0))
 	player.trigger_air_hang(0.55)
 	player.trigger_weapon_swing(0.0, col)
@@ -2290,9 +2292,109 @@ func armour_holds() -> bool:
 	_armour_used = true
 	return true
 
+signal blow_landed(move: int) # PvP puts it on the wire
+
 func _note_move(move: int) -> void:
 	last_move = move
 	move_count += 1
+	blow_landed.emit(move)
+
+# --- PvP: a blow of the other phone, judged here with this phone's own copy of the numbers. ------------------------------
+# from / yaw = where the peer stood and looked in the same packet. Returns "hit", "block", "parry", "evade" or "miss".
+const NET_REACH_SLACK_M: float = 0.5 # two packets of movement
+const NET_BLOCK_SHARE: float = 0.25
+
+func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3, yaw: float) -> String:
+	if player == null or player.is_defeated or not target_stats.has(td):
+		return "miss"
+	var s: Dictionary = target_stats[td]
+	var clip: String = _net_clip(td, move)
+	var contact: float = _contact_time(s.get("weapon", null), clip)
+	if is_instance_valid(s.get("anim", null)):
+		ContactSync.strike(s["anim"], clip, contact)
+	s["net_swing"] = false
+	var ahead: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	if move == FighterStats.Move.CRACK:
+		_send_fault_line("rival", from, ahead, FighterStats.damage(peer_stats, move))
+		return "miss" # the crack itself will tell
+	var gap: Vector3 = player.global_position - from
+	var reach: float = 5.5 if move == FighterStats.Move.SLAM else (float(peer_stats["reach"]) if not peer_stats.is_empty() else 5.2)
+	var flat := Vector2(gap.x, gap.z)
+	if gap.length() > reach + NET_REACH_SLACK_M or (flat.length() > 0.6 and move != FighterStats.Move.SLAM and Vector2(ahead.x, ahead.z).dot(flat.normalized()) < 0.2):
+		return "miss"
+	if player.state == PlayerController.MoveState.DASH:
+		last_combat_action = "DASH EVADE!"
+		return "evade"
+	if parry_window_timer > 0.0 and player.state != PlayerController.MoveState.HITSTUN:
+		_perform_deflect_parry(td, s, move == FighterStats.Move.HEAVY)
+		return "parry"
+	var dmg: float = FighterStats.damage(peer_stats, move)
+	var grip: bool = move == FighterStats.Move.TAP3 and str(peer_stats.get("trait", "")) == "grave_grip" and gap.length() <= FighterStats.GRIP_REACH_M + NET_REACH_SLACK_M
+	var breaks: bool = grip or move in [FighterStats.Move.HEAVY, FighterStats.Move.FEINT, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
+	var blocked: bool = (sonic_sway_holding or player.state == PlayerController.MoveState.GUARD) and not breaks
+	if blocked:
+		dmg *= NET_BLOCK_SHARE
+	var big: bool = move in [FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
+	var lethal: bool = player.take_damage(dmg, "heavy_hit" if big else "light_hit")
+	_pop_damage_number(player.global_position + Vector3(0, 1.9, 0), dmg, Color(1.0, 0.32, 0.28))
+	var knock: Vector3 = Vector3(gap.x, 0.0, gap.z).normalized() * (12.0 if big else 6.0) + Vector3(0, 3.0 if big else 1.0, 0)
+	if lethal:
+		player.trigger_ragdoll_ko(1.4, knock * 1.5)
+	elif not blocked:
+		player.apply_hitstun(0.3 if big else 0.2, knock)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if big else DashVFX.SFX_PUNCH_LIGHT)
+	last_combat_action = "BLOCKED" if blocked else "HIT!"
+	return "block" if blocked else "hit"
+
+# Aureate Cage: the peer parried our move and sends a quarter of it back. It never kills.
+func take_net_cage(move: int) -> void:
+	var back: float = FighterStats.damage(player.stats, move) * FighterStats.CAGE_SHARE
+	player.take_damage(minf(back, maxf(0.0, player.hp - 1.0)), "light_hit")
+	last_combat_action = "AUREATE CAGE!"
+
+# What is winding up here, for the peer's screen: "move.percent", "0.0" = nothing.
+func net_windup() -> String:
+	if _strike.is_empty():
+		return "0.0"
+	return "%d.%d" % [int(_strike.get("move", 1)), clampi(int(100.0 * float(_strike["t"]) / maxf(0.01, float(_strike["wind"]))), 0, 99)]
+
+func show_net_windup(td: Node3D, txt: String) -> void:
+	var s: Dictionary = target_stats[td]
+	var two: PackedStringArray = txt.split(".")
+	var move: int = int(two[0]) if two.size() == 2 and two[0].is_valid_int() else 0
+	s["net_swing"] = move > 0 and move <= FighterStats.Move.SPELL
+	if not bool(s["net_swing"]) or not is_instance_valid(s.get("anim", null)):
+		return
+	var clip: String = _net_clip(td, move)
+	ContactSync.pose(s["anim"], clip, clampf(float(two[1]) / 100.0, 0.0, 0.99), 1.0, _contact_time(s.get("weapon", null), clip))
+
+# The clip a move wears on the peer's own model.
+func _net_clip(td: Node3D, move: int) -> String:
+	var s: Dictionary = target_stats[td]
+	var ap: Variant = s.get("anim", null)
+	var model: Variant = s.get("weapon", null)
+	var own: Dictionary = player.VrmFighter.moves_of(model) if is_instance_valid(model) and model is Node else {}
+	var tap: Array = own.get("tap", ["jab_l", "cross_r", "hook_heavy"])
+	var clip: String = "slash_side"
+	match move:
+		FighterStats.Move.TAP1, FighterStats.Move.TAP2, FighterStats.Move.TAP3:
+			clip = str(tap[move - FighterStats.Move.TAP1])
+		FighterStats.Move.HEAVY, FighterStats.Move.CRACK:
+			clip = str((own.get("heavy", ["hook_heavy"]) as Array)[0])
+		FighterStats.Move.SWIPE:
+			clip = "cross_r"
+		FighterStats.Move.FEINT:
+			clip = "feint_snap"
+		FighterStats.Move.RIPOSTE:
+			clip = "parry_riposte"
+		FighterStats.Move.CLEAVE:
+			clip = "cleave_arc"
+		FighterStats.Move.SLAM:
+			clip = "air_slam"
+	if is_instance_valid(ap) and ap is AnimationPlayer and not (ap as AnimationPlayer).has_animation(clip):
+		clip = "slash_down" if move in [FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CRACK] else "slash_side"
+	return clip
 
 # Kharzul's Fault Line: a crack runs along the floor and hurts once whoever stands on it. sender = "player" or "rival".
 func _send_fault_line(sender: String, from: Vector3, dir: Vector3, dmg: float) -> void:
@@ -2477,6 +2579,7 @@ func _commit_strike(dir: Vector2) -> void:
 		if k != slot_key: player_habits[k] = maxf(0.0, player_habits[k] - 0.1)
 	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd, move))
 	_strike["heavy"] = heavy
+	_strike["move"] = move
 
 # The blow itself, on the contact drawing: sparks, sound, hitstop and damage in one tick.
 func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3, move: int = 0) -> void:
@@ -2649,7 +2752,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	if float(s.get("guard_shattered_timer", 0.0)) > 0.0 and attack_kind != "FEINT" and attack_kind != "HEAVY" and attack_kind != "AIR_SLAM":
 		dmg *= RIVAL_GUARD_SHATTER_DAMAGE_MULT
 
-	s["hp"] = maxf(0.0, s["hp"] - dmg)
+	s["hp"] = maxf(1.0 if player != null and player.pvp_rules else 0.0, s["hp"] - dmg) # linked: the other phone owns its health and its KO
 	# A stagger finisher leaves a short chain-lock so posture cannot be re-broken
 	# on the very next hit.
 	if float(s.get("stagger_immunity", 0.0)) <= 0.0:
@@ -2881,7 +2984,7 @@ func _tick_rival_pose_steps(delta: float) -> void:
 		var ap = (target_stats[t] as Dictionary).get("anim", null)
 		if is_instance_valid(ap) and ap is AnimationPlayer:
 			var rival_state: int = int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))
-			if rival_state != AIState.TELEGRAPH and rival_state != AIState.STRIKE_ACTIVE:
+			if rival_state != AIState.TELEGRAPH and rival_state != AIState.STRIKE_ACTIVE and not bool((target_stats[t] as Dictionary).get("net_swing", false)):
 				ContactSync.release(ap) # staggered, launched or done: nothing is winding up any more
 			var rival_impact: bool = rival_state == AIState.STAGGERED or rival_state == AIState.STRIKE_ACTIVE or rival_state == AIState.LAUNCHED
 			player._step_anime_pose(ap as AnimationPlayer, delta, rival_impact)
@@ -3756,6 +3859,7 @@ func _tick_riposte(delta: float) -> void:
 	if td == null or not is_instance_valid(td) or not target_stats.has(td) or player.is_defeated or not result_state.is_empty():
 		return
 	_begin_strike(_play_player_combat_clip("parry_riposte", "slash_side", 0.5), windup_s(false), _land_riposte.bind(td))
+	_strike["move"] = FighterStats.Move.RIPOSTE
 
 func _land_riposte(td: Node3D) -> void:
 	if not is_instance_valid(td) or not target_stats.has(td):

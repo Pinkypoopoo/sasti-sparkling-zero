@@ -80,6 +80,7 @@ func _main() -> void:
 	for slot in RosterInfo.pick_slots(false):
 		await _check_numbers(int(slot))
 	await _check_traits()
+	await _check_net_blows()
 	ds.tuning["fighter_stats"] = false
 	await _wear(4, 4)
 	check(player.stats.is_empty() and is_equal_approx(player.max_hp, 1000.0) and is_equal_approx(float(combat.target_stats[rival]["max_hp"]), 1500.0), "Tab 8 fighter_stats off: everyone has the shared numbers again")
@@ -198,3 +199,44 @@ func _check_traits() -> void:
 		var mana: float = player.mana - 10.0
 		var back: float = hp - float(s["hp"])
 		check(is_equal_approx(mana, 50.0 if slot == 11 else 20.0) and (back > 5.0) == (slot == 12), "%s: a parry gives %.0f mana and returns %.0f damage" % [FighterStats.of(int(slot))["name"], mana, back])
+
+# PvP: how a blow of the other phone is judged here (no socket: the function the network module calls).
+func _check_net_blows() -> void:
+	var m: Dictionary = {"tap": FighterStats.Move.TAP1, "tap3": FighterStats.Move.TAP3, "heavy": FighterStats.Move.HEAVY}
+	var varkhen: Dictionary = FighterStats.of(1)
+	var bad := PackedStringArray()
+	for row in [
+			["open", 1, "tap", 2.5, "hit", float(varkhen["taps"][0])], ["out of reach", 1, "tap", 7.5, "miss", 0.0], ["dash", 1, "heavy", 2.5, "evade", 0.0],
+			["guard", 1, "tap", 2.5, "block", float(varkhen["taps"][0]) * 0.25], ["guard", 1, "tap3", 2.0, "block", float(varkhen["taps"][2]) * 0.25],
+			["guard", 1, "heavy", 2.5, "hit", float(varkhen["heavy"])], ["guard", 4, "tap3", 2.0, "hit", float(FighterStats.of(4)["taps"][2])],
+			["parry", 1, "heavy", 2.5, "parry", 0.0]]:
+		await _wear(12, int(row[1]))
+		player.pvp_rules = true
+		player.data_store.tuning["immortal_mode"] = true # Tab 8 must not matter in a linked fight
+		player.data_store.tuning["enemy_damage"] = 999.0
+		player.refresh_stats()
+		player.hp = player.max_hp
+		match str(row[0]):
+			"dash":
+				player.state = PlayerController.MoveState.DASH
+			"guard":
+				player.state = PlayerController.MoveState.GUARD
+			"parry":
+				combat.parry_window_timer = 0.2
+		var from: Vector3 = player.global_position + Vector3(0.0, 0.0, -float(row[3]))
+		var did: String = combat.take_net_blow(rival, FighterStats.of(int(row[1])), int(m[str(row[2])]), from, PI)
+		if did != str(row[4]) or absf(player.max_hp - player.hp - float(row[5])) > 0.6:
+			bad.append("%s %s from %d: %s, %.1f lost (want %s, %.1f)" % [row[0], row[2], row[1], did, player.max_hp - player.hp, row[4], row[5]])
+		player.pvp_rules = false
+		player.state = PlayerController.MoveState.GROUND
+		combat.parry_window_timer = 0.0
+		player.data_store.tuning["immortal_mode"] = false
+		player.data_store.tuning["enemy_damage"] = 55.0
+	check(bad.is_empty(), "PvP: hit, block, guard break, grip, dash and parry are judged by the file alone %s" % "; ".join(bad))
+	await _wear(1, 12)
+	player.pvp_rules = true
+	player.hp = 20.0
+	combat.take_net_cage(FighterStats.Move.HEAVY)
+	check(is_equal_approx(player.hp, 1.0), "PvP: Aureate Cage sends a quarter back and never kills")
+	player.pvp_rules = false
+	player.hp = player.max_hp

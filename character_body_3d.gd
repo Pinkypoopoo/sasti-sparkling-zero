@@ -1361,7 +1361,7 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 	if is_defeated: return false
 	var applied := maxf(0.0, amount)
 	var event_id: String = flash_event if flash_event != "" else ("heavy_hit" if applied >= 60.0 else "light_hit")
-	if data_store and data_store.tuning_bool("immortal_mode", false):
+	if data_store and data_store.tuning_bool("immortal_mode", false) and not pvp_rules:
 		hp = maxf(1.0, hp - applied)
 		if applied > 0.0:
 			fx_hit_flash(custom_model_root, event_id)
@@ -3133,9 +3133,12 @@ func player_in_impact() -> bool:
 # --- Own numbers (fighter_stats.gd). {} = the shared numbers of old.
 const FighterStats := preload("res://fighter_stats.gd")
 var stats: Dictionary = {}
+var pvp_rules: bool = false # linked: only the stats file counts, no Tab 8 damage, health, speed or immortal
 var _air_dashes: int = 0
 
 func stat_slot() -> int:
+	if pvp_rules and data_store != null:
+		return int(round(data_store.tuning_get("vrm_model", 0.0)))
 	if data_store == null or not tune_bool("fighter_stats", true) or data_store.tuning_get("fighter_model", 0.0) < 0.5:
 		return 0
 	return int(round(data_store.tuning_get("vrm_model", 0.0)))
@@ -3143,11 +3146,11 @@ func stat_slot() -> int:
 func refresh_stats() -> void:
 	var had: bool = not stats.is_empty()
 	stats = FighterStats.of(stat_slot())
-	if stats.is_empty() and not had:
+	if stats.is_empty() and not had and not pvp_rules:
 		return
 	var share: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 	var profile: Dictionary = data_store.profiles.get(active_race_name, {}) if data_store.profiles.get(active_race_name, {}) is Dictionary else {}
-	var base: float = float(profile.get("max_hp", 1000.0))
+	var base: float = float(profile.get("max_hp", 1000.0)) if not pvp_rules else 1000.0
 	max_hp = base * (float(stats["health"]) / 1000.0 if not stats.is_empty() else 1.0)
 	hp = max_hp * share
 
@@ -3374,7 +3377,7 @@ func _physics_process(delta: float) -> void:
 	clamp_arena_bounds()
 	_tick_shortcut_gates(delta)
 	if not is_defeated:
-		hp = minf(max_hp, hp + hp_regen * delta)
+		hp = minf(max_hp, hp + (hp_regen if not pvp_rules else 0.0) * delta)
 	mana = minf(max_mana, mana + mana_regen * delta)
 	if dash_cd_timer > 0.0: dash_cd_timer -= delta
 	if whip_lag_timer > 0.0: whip_lag_timer -= delta
@@ -3462,7 +3465,7 @@ func _physics_process(delta: float) -> void:
 			var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
 			var t_dir := (cr * mv_vec.x + cf * -mv_vec.y).normalized()
 			var spd := (sprint_speed if is_sprint_drag else run_speed) * minf(1.0, mv_vec.length())
-			if data_store:
+			if data_store and not pvp_rules:
 				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
 			if not stats.is_empty():
 				spd *= float(stats["run"]) / 16.0

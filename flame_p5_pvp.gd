@@ -356,7 +356,6 @@ var pending_join_pass: String = ""
 var discovered_rooms: Dictionary = {}
 var p2p_status: String = "Enter a Room Code to Create or Join"
 var beacon_timer: float = 0.0
-var last_sent_swing: bool = false
 # State sync is throttled: it used to send a formatted UDP string every rendered
 # frame (up to 165/s). 30 Hz is smooth for a background rival and 5x cheaper.
 const P2P_PORT: int = 7778
@@ -431,6 +430,50 @@ func _seat_peer(slot: int) -> void:
 var room_region: int = 0       # the host's pick
 var host_region: int = -1      # joiner: what the host said
 var room_arena_btn: Button = null
+
+# --- Same numbers on both phones (docs/STATS_PLAN.md): JOIN and ACCEPT carry the checksum of data/fighter_stats.json. Different or
+# missing = no link and a text that says what to do. Blows travel as move numbers, each repeated in several packets.
+const FighterStats := preload("res://fighter_stats.gd")
+const PvpBlows := preload("res://pvp_blows.gd")
+const UPDATE_TEXT: String = "UPDATE BOTH PHONES: the two games have different fighter numbers. Open the game on each phone with internet on, let it update and restart, then join again."
+var blows := PvpBlows.new()
+var blow_results: Array[String] = [] # what the peer's last blows did here, for the test and the log
+var stats_sum: String = FighterStats.checksum() # the gate changes it to play an older phone
+# Test hooks (gate [21]): this many incoming SYNCs are lost / every SYNC is handled twice.
+var drop_syncs: int = 0
+var double_syncs: bool = false
+
+func _set_pvp_rules(on: bool) -> void:
+	if player_ref == null or bool(player_ref.get("pvp_rules")) == on:
+		return
+	player_ref.set("pvp_rules", on)
+	player_ref.call("refresh_stats")
+	if combat_ref != null:
+		var landed: Callable = _on_own_blow
+		if on and not combat_ref.is_connected("blow_landed", landed):
+			combat_ref.connect("blow_landed", landed)
+		elif not on and combat_ref.is_connected("blow_landed", landed):
+			combat_ref.disconnect("blow_landed", landed)
+
+func _on_own_blow(move: int) -> void:
+	if is_p2p_connected and match_state.round_state == "ACTIVE":
+		blows.add(move)
+
+func _take_blows(txt: String, td: Node3D, from: Vector3, yaw: float, live: bool) -> void:
+	for move in blows.take(txt):
+		if not live or match_state.round_state != "ACTIVE":
+			continue # thrown in a round that is over: seen, but it hurts nobody
+		attack_pulses_in += 1
+		if move > FighterStats.CAGE:
+			combat_ref.call("take_net_cage", move - FighterStats.CAGE)
+			blow_results.append("cage")
+			continue
+		var did: String = combat_ref.call("take_net_blow", td, FighterStats.of(peer_slot), move, from, yaw)
+		blow_results.append(did)
+		if did == "hit" or did == "block":
+			pvp_hits_taken += 1
+		elif did == "parry" and bool(player_ref.call("has_trait", "aureate_cage")):
+			blows.add(FighterStats.CAGE + move)
 
 func _region_count() -> int:
 	return (studio_ref.get("REGION_NAMES") as Array).size() if studio_ref != null else 1
@@ -991,7 +1034,7 @@ func _dest_for(ip: String) -> String:
 func _send_join_packet() -> void:
 	if not udp_beacon: return
 	# "R" marks a rejoin after a lost link, so the host restarts its side too; then our roster slot. An old host ignores both.
-	var pkt: PackedByteArray = ("P2PJOIN:%s:%s:%s:%d" % [pending_join_code, pending_join_pass, "R" if rejoining else "", local_slot()]).to_utf8_buffer()
+	var pkt: PackedByteArray = ("P2PJOIN:%s:%s:%s:%d:%s" % [pending_join_code, pending_join_pass, "R" if rejoining else "", local_slot(), stats_sum]).to_utf8_buffer()
 	if not peer_ip.is_empty() and (peer_ip != "127.0.0.1" or allow_loopback):
 		udp_beacon.set_dest_address(peer_ip, peer_port)
 		udp_beacon.put_packet(pkt)
@@ -1016,6 +1059,7 @@ func disconnect_p2p() -> void:
 	host_pending = false
 	rejoining = false
 	host_region = -1
+	_set_pvp_rules(false)
 	_sync_room_arena_btn()
 	peer_ip = ""
 	match_state.reset_match()
@@ -1026,7 +1070,7 @@ func disconnect_p2p() -> void:
 
 func _send_accept(ip: String, port: int) -> void:
 	udp_beacon.set_dest_address(_dest_for(ip), port)
-	udp_beacon.put_packet(("P2PACCEPT:%s:%d:%d" % [active_room_code, local_slot(), room_region]).to_utf8_buffer())
+	udp_beacon.put_packet(("P2PACCEPT:%s:%d:%d:%s" % [active_room_code, local_slot(), room_region, stats_sum]).to_utf8_buffer())
 	accepts_sent += 1
 
 # While a match (or its handshake) is live, the stand-in for the peer runs no AI. Anything that switches the AI back on
@@ -1049,6 +1093,7 @@ func _drop_link() -> void:
 	is_p2p_connected = false
 	host_pending = false
 	link_losses += 1
+	_set_pvp_rules(false)
 	match_state.reset_match()
 
 # Watchdog: nothing from the linked peer for P2P_LINK_TIMEOUT_S. The host keeps its room open; the client retries the
@@ -1077,6 +1122,9 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	peer_silence = 0.0
 	links_made += 1
 	is_p2p_connected = true
+	blows.reset()
+	blow_results.clear()
+	_set_pvp_rules(true)
 	_go_to_match_region()
 	if studio_ref != null and studio_ref.get("menu") != null:
 		studio_ref.get("menu").call("on_pvp_linked")
@@ -1161,6 +1209,7 @@ func _refill_fighters() -> void:
 	if combat_ref and combat_ref.has_method("reset_duel"):
 		combat_ref.call("reset_duel")
 	if player_ref:
+		player_ref.call("refresh_stats") # a fighter changed between rounds brings his own health
 		player_ref.set("hp", float(player_ref.get("max_hp")))
 		player_ref.set("hitstun_timer", 0.0)
 		if player_ref.get("is_defeated") != null:
@@ -1230,6 +1279,11 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		var rejoin: bool = sp_j.size() > 3 and sp_j[3] == "R"
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
+				if sp_j.size() < 6 or sp_j[5] != stats_sum:
+					p2p_status = "A challenger was turned away. " + UPDATE_TEXT
+					udp_beacon.set_dest_address(_dest_for(sender_ip), sender_port)
+					udp_beacon.put_packet(("P2PDENY:" + active_room_code + ":" + UPDATE_TEXT.replace(":", ",")).to_utf8_buffer())
+					return
 				peer_port = sender_port
 				_seat_peer(_read_slot(sp_j, 4))
 				_send_accept(sender_ip, sender_port)
@@ -1257,6 +1311,11 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 				drop_accepts -= 1
 				accepts_dropped += 1
 				return
+			if sp_a.size() < 5 or sp_a[4] != stats_sum:
+				is_joining = false
+				p2p_status = UPDATE_TEXT
+				pvp_net_error = UPDATE_TEXT
+				return
 			peer_port = sender_port
 			_seat_peer(_read_slot(sp_a, 2))
 			host_region = _read_region(sp_a, 3)
@@ -1268,7 +1327,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 			return
 		is_joining = false
 		is_p2p_connected = false
-		p2p_status = sp_d[2].left(96)
+		p2p_status = sp_d[2].left(240)
 		pvp_net_error = p2p_status
 
 	elif m.begins_with("P2PSYNC:") and (is_p2p_connected or host_pending) and sender_ip == peer_ip and sender_port == peer_port:
@@ -1278,6 +1337,9 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		if host_pending:
 			# The client's first SYNC answers our ACCEPT: now packets flow both ways, so the link is real.
 			_on_link_established(peer_ip, active_room_code)
+		if drop_syncs > 0:
+			drop_syncs -= 1
+			return
 		peer_silence = 0.0
 		sync_packets_in += 1
 		# Clamped: a hostile or garbled packet must not teleport the rival to infinity.
@@ -1286,7 +1348,6 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		var rz: float = clampf(_safe_float(sp_s[3]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
 		var ryaw: float = _safe_float(sp_s[4])
 		var rhp: float = clampf(_safe_float(sp_s[5]), 0.0, 99999.0)
-		var ratk: int = 1 if _safe_float(sp_s[6]) >= 0.5 else 0
 		# V7 Task 2 trailing fields are optional: an older peer stops at index 6
 		# and every extra field is range-clamped before it is trusted.
 		var r_ratio: float = 1.0
@@ -1337,20 +1398,13 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 				match_state.remote_rematch_ready = r_rematch
 				if r_rematch:
 					_try_start_next_round()
-		if ratk != 1 or not player_ref:
+		if player_ref == null:
 			return
-		attack_pulses_in += 1
-		if player_ref.get("dash_vfx"):
-			var fwd: Vector3 = -td.global_transform.basis.z
-			player_ref.get("dash_vfx").call("spawn_slash_arc", td.global_position + Vector3(0, 1.1, 0), fwd, 25.0, Color(1.0, 0.25, 0.15))
-		if player_ref.global_position.distance_to(td.global_position) <= 5.2 and int(player_ref.get("state")) != 6:
-			pvp_hits_taken += 1
-			var lethal: bool = bool(player_ref.call("take_damage", 65.0))
-			var knock: Vector3 = (player_ref.global_position - td.global_position).normalized() * 12.0 + Vector3(0, 3.0, 0)
-			if lethal:
-				player_ref.call("trigger_ragdoll_ko", 1.4, knock * 1.5)
-			else:
-				player_ref.call("apply_hitstun", 0.28, knock)
+		if sp_s.size() > 14:
+			combat_ref.call("show_net_windup", td, sp_s[14])
+		if sp_s.size() > 13:
+			for _again in range(2 if double_syncs else 1):
+				_take_blows(sp_s[13], td, Vector3(rx, ry, rz), ryaw, not behind and not ahead)
 
 func _process(delta: float) -> void:
 	if pvp_status_lbl and pvp_modal.visible:
@@ -1444,9 +1498,6 @@ func _process(delta: float) -> void:
 			p2p_send_accum = minf(p2p_send_accum - 1.0 / P2P_SEND_HZ, 1.0 / P2P_SEND_HZ)
 			var vis: Node3D = player_ref.get("visual_root") as Node3D
 			var yaw: float = vis.rotation.y if vis else 0.0
-			var is_swinging: bool = float(player_ref.get("swing_anim_timer")) > 0.15
-			var atk_pulse: int = 1 if (is_swinging and not last_sent_swing) else 0
-			last_sent_swing = is_swinging
 			var pos: Vector3 = player_ref.global_position
 			# V7 Task 2: own HP ratio, KO signal and rematch flag ride the packet.
 			var l_ratio: float = clampf(float(player_ref.get("hp")) / maxf(1.0, float(player_ref.get("max_hp"))), 0.0, 1.0)
@@ -1454,7 +1505,7 @@ func _process(delta: float) -> void:
 			var ko_sig: int = 1 if match_state.round_state in ["KO", "REMATCH_READY"] else 0
 			# Keep the rematch flag up until the peer has caught up with the round we started.
 			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
-			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot(), room_region if is_p2p_host else -1]
+			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d:%d:%s:%s" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), 0, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot(), room_region if is_p2p_host else -1, blows.text(), str(combat_ref.call("net_windup"))]
 			udp_beacon.set_dest_address(_dest_for(peer_ip), peer_port)
 			udp_beacon.put_packet(sync_str.to_utf8_buffer())
 			sync_packets_out += 1

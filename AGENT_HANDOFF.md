@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### PvP on the same stats (2026-12-23, base dbc2695)
+- JOIN (field 5) and ACCEPT (field 4) carry `FighterStats.checksum()`. Different or missing = P2PDENY / no link with "UPDATE BOTH PHONES ..." on both screens. An older build is turned away the same way.
+- SYNC field 13 = the last 6 blows as "number.move" (`pvp_blows.gd`), field 14 = the move winding up and how far. The receiver counts each number once; a lost packet is covered by the next one. The phone that is hit judges the blow (`gesture_combat.take_net_blow`): reach + 0.5 m, facing, dash, timed parry, guard (0.25x; heavy, feint, cleave, slam and Dromak's grip break it). Aureate Cage sends a quarter back as move 32 + n.
+- While linked (`player.pvp_rules`): no Tab 8 damage / health / speed / immortal, no health regeneration, the other phone owns its health and its KO.
+- Not covered: thrown spells (one 65-damage blow in reach, as before). Gate [21]: refused version, lost packets round a blow, every packet handled twice, three different moves, both bars equal; gate [27]: guard, grip, parry, dash, cage.
+
 ### Fighter stats, solo (2026-12-23, base abefd9a)
 - `data/fighter_stats.json` (one line per fighter) read by `fighter_stats.gd` (`of`, `damage(move)`, `power`, `bars`, `checksum`); `player.stats`, rival `s["stats"]`. Traits: Second Wind, Ember Plate, Fault Line, Grave Grip, Clean Read, Aureate Cage; the rival has them too. Tab 8 `fighter_stats`, `rival_hp_mult`. Table + changes against the plan: docs/STATS_PLAN.md.
 - Tuning: three rounds of bot fights; Zevrik was at 31% and Kharzul at 61% with the plan's numbers. Final: every fighter 47.5-52.5% overall, 12 of 15 pairings inside 45-55% (Kharzul over Zevrik 58%).
