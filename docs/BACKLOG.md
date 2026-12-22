@@ -94,6 +94,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 11. **Block H "Roster 10"**: step 1 Varkhen DONE on PC (2026-12-22), WAITING FOR USER APPROVAL before chars 02-10
    (sheets in `docs/roster/`, `bash tools/roster/build_fighter.sh <id>`). Phone look + Redmi LOW numbers: PENDING PHONE.
+   Next APK: add `models/roster/*` to every preset's `exclude_filter` (the 500 KB parts GLB is a build input, never
+   loaded in game; a preset change cannot ride an OTA patch, so it ships in patches until then).
 
 ## PENDING PHONE (built, verified on PC)
 
