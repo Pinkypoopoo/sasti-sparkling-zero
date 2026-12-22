@@ -170,6 +170,13 @@ func blade_skew_px(vp_size: Vector2) -> float:
 	# can never push a blade outside its own tap target.
 	return clampf(vp_size.y * 0.024, 3.0, 12.0)
 
+# Block U: the way out of a fight, in the header band right of the title (the 20 rows keep their places).
+func main_menu_rect(vp_size: Vector2) -> Rect2:
+	var band: Vector2 = _blade_margin(vp_size)
+	var h: float = blade_header_h(vp_size) * 0.66
+	var w: float = clampf(vp_size.x * 0.2, 130.0, 260.0)
+	return Rect2(vp_size.x - band.x - w, band.y, w, h)
+
 func blade_font_px(vp_size: Vector2) -> int:
 	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
 	if rects.is_empty():
@@ -396,6 +403,32 @@ var handshakes_timed_out: int = 0
 var drop_accepts: int = 0
 var accepts_dropped: int = 0
 var mute_sync: bool = false
+
+# --- Block U: whose fighter is whose. The roster slot rides JOIN (client -> host) and ACCEPT (host -> client), so both screens
+# show the right fighters from the first frame, and SYNC repeats it for a change between two rounds. -1 = an older build that
+# sends none: the rival keeps the profile's own pick. A slot this build has no model for shows the base model.
+const RosterInfo := preload("res://roster_info.gd")
+var peer_slot: int = -1
+
+func local_slot() -> int:
+	return clampi(int(round(player_ref.get("data_store").tuning_get("vrm_model", 0.0))), 0, RosterInfo.SLOTS) if player_ref != null else 0
+
+func _read_slot(fields: PackedStringArray, at: int) -> int:
+	if fields.size() <= at or not fields[at].is_valid_int():
+		return -1
+	var slot: int = int(fields[at])
+	return slot if slot >= 0 and slot <= RosterInfo.SLOTS else -1
+
+func _seat_peer(slot: int) -> void:
+	if slot == peer_slot and combat_ref.get("rival_slot_forced") == slot:
+		return
+	peer_slot = slot
+	if combat_ref != null and combat_ref.has_method("seat_rival_slot"):
+		combat_ref.call("seat_rival_slot", slot)
+
+func peer_name() -> String:
+	var fighter: String = RosterInfo.full_name(peer_slot)
+	return "PVP CHALLENGER [%s]" % active_room_code if fighter == "" else "%s [%s]" % [fighter, active_room_code]
 
 # --- V7 Task 2: pure, decoupled match state ---------------------------------
 # Telemetry and round bookkeeping live here and never touch a fighting
@@ -683,7 +716,7 @@ func _build_custom_room_pvp_modal() -> void:
 	if not studio_ref: return
 	pvp_modal = PanelContainer.new()
 	pvp_modal.anchor_left = 0.5; pvp_modal.anchor_top = 0.5; pvp_modal.anchor_right = 0.5; pvp_modal.anchor_bottom = 0.5
-	pvp_modal.offset_left = -270; pvp_modal.offset_top = -165; pvp_modal.offset_right = 270; pvp_modal.offset_bottom = 165
+	pvp_modal.offset_left = -340; pvp_modal.offset_top = -190; pvp_modal.offset_right = 340; pvp_modal.offset_bottom = 190
 	pvp_modal.visible = false
 
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -699,15 +732,17 @@ func _build_custom_room_pvp_modal() -> void:
 	pvp_modal.add_child(vb)
 
 	var t_lbl: Label = Label.new()
-	t_lbl.text = "=== CUSTOM ROOM PVP LOBBY ==="
+	t_lbl.text = "CUSTOM ROOM"
 	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	t_lbl.add_theme_color_override("font_color", P5_BONE)
+	t_lbl.add_theme_font_size_override("font_size", 24)
 	vb.add_child(t_lbl)
 
 	pvp_status_lbl = Label.new()
 	pvp_status_lbl.text = "Status: " + p2p_status
 	pvp_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pvp_status_lbl.add_theme_color_override("font_color", Color(0.3, 0.95, 1.0))
+	pvp_status_lbl.add_theme_color_override("font_color", P5_BONE_DIM)
+	pvp_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(pvp_status_lbl)
 
 	var code_row: HBoxContainer = HBoxContainer.new()
@@ -753,9 +788,8 @@ func _build_custom_room_pvp_modal() -> void:
 
 	var b_host: Button = Button.new()
 	b_host.text = "[ CREATE ROOM ]"
-	b_host.custom_minimum_size = Vector2(0, 44)
+	b_host.custom_minimum_size = Vector2(0, 60)
 	b_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_host.modulate = Color(0.3, 1.0, 0.5)
 	b_host.pressed.connect(func():
 		var r_code: String = room_code_edit.text.strip_edges().to_upper()
 		if r_code.is_empty(): r_code = default_room_code
@@ -766,9 +800,8 @@ func _build_custom_room_pvp_modal() -> void:
 
 	var b_join: Button = Button.new()
 	b_join.text = "[ JOIN ]"
-	b_join.custom_minimum_size = Vector2(0, 44)
+	b_join.custom_minimum_size = Vector2(0, 60)
 	b_join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_join.modulate = Color(0.35, 0.88, 1.0)
 	b_join.pressed.connect(func():
 		var r_code: String = room_code_edit.text.strip_edges().to_upper()
 		var r_pass: String = room_pass_edit.text.strip_edges() if pass_lock_chk.button_pressed else ""
@@ -783,6 +816,15 @@ func _build_custom_room_pvp_modal() -> void:
 	b_disc.pressed.connect(disconnect_p2p); h_bot.add_child(b_disc)
 	var b_close: Button = Button.new(); b_close.text = "[ Close ]"; b_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_close.pressed.connect(func(): pvp_modal.visible = false); h_bot.add_child(b_close)
+	# Block U: the menu's look and finger-sized rows.
+	h_bot.add_theme_constant_override("separation", 10)
+	for b in [b_host, b_join, b_disc, b_close]:
+		if studio_ref.has_method("_style_result_button"):
+			studio_ref.call("_style_result_button", b, b == b_host)
+	for b in [b_disc, b_close]:
+		(b as Button).custom_minimum_size = Vector2(0, 52)
+	for edit in [room_code_edit, room_pass_edit]:
+		(edit as LineEdit).custom_minimum_size = Vector2(0, 46)
 
 # The lobby pauses a solo fight while it is open and gives the fight back when it closes.
 # Linked to a live challenger it never pauses: the other player is still fighting.
@@ -793,7 +835,8 @@ func _on_lobby_visibility() -> void:
 	if tree == null or pvp_modal == null:
 		return
 	if pvp_modal.visible:
-		if not is_p2p_connected and not tree.paused:
+		var in_menu: bool = studio_ref != null and studio_ref.has_method("in_menu") and bool(studio_ref.call("in_menu")) # nothing to pause
+		if not is_p2p_connected and not tree.paused and not in_menu:
 			lobby_paused_tree = true
 			if studio_ref != null and studio_ref.has_method("_set_paused"):
 				studio_ref.call("_set_paused", true)
@@ -906,8 +949,8 @@ func _dest_for(ip: String) -> String:
 
 func _send_join_packet() -> void:
 	if not udp_beacon: return
-	# ":R" marks a rejoin after a lost link, so the host restarts its side too (an old host ignores the extra field).
-	var pkt: PackedByteArray = ("P2PJOIN:%s:%s%s" % [pending_join_code, pending_join_pass, ":R" if rejoining else ""]).to_utf8_buffer()
+	# "R" marks a rejoin after a lost link, so the host restarts its side too; then our roster slot. An old host ignores both.
+	var pkt: PackedByteArray = ("P2PJOIN:%s:%s:%s:%d" % [pending_join_code, pending_join_pass, "R" if rejoining else "", local_slot()]).to_utf8_buffer()
 	if not peer_ip.is_empty() and (peer_ip != "127.0.0.1" or allow_loopback):
 		udp_beacon.set_dest_address(peer_ip, peer_port)
 		udp_beacon.put_packet(pkt)
@@ -934,11 +977,13 @@ func disconnect_p2p() -> void:
 	peer_ip = ""
 	match_state.reset_match()
 	_restore_ai()
+	if peer_slot != -1:
+		_seat_peer(-1) # the rival is the profile's own pick again
 	p2p_status = "SOLO MODE (Disconnected)"
 
 func _send_accept(ip: String, port: int) -> void:
 	udp_beacon.set_dest_address(_dest_for(ip), port)
-	udp_beacon.put_packet(("P2PACCEPT:" + active_room_code).to_utf8_buffer())
+	udp_beacon.put_packet(("P2PACCEPT:%s:%d" % [active_room_code, local_slot()]).to_utf8_buffer())
 	accepts_sent += 1
 
 # While a match (or its handshake) is live, the stand-in for the peer runs no AI. Anything that switches the AI back on
@@ -989,6 +1034,8 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	peer_silence = 0.0
 	links_made += 1
 	is_p2p_connected = true
+	if studio_ref != null and studio_ref.get("menu") != null:
+		studio_ref.get("menu").call("on_pvp_linked")
 	match_state.active = true
 	match_state.room_code = active_room_code
 	match_state.reset_round()
@@ -1139,6 +1186,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
 				peer_port = sender_port
+				_seat_peer(_read_slot(sp_j, 4))
 				_send_accept(sender_ip, sender_port)
 				if is_p2p_connected and rejoin:
 					# The linked peer lost the link and joins again: both sides start a fresh handshake and a fresh match.
@@ -1165,6 +1213,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 				accepts_dropped += 1
 				return
 			peer_port = sender_port
+			_seat_peer(_read_slot(sp_a, 2))
 			_on_link_established(sender_ip, acc_code)
 
 	elif m.begins_with("P2PDENY:") and is_joining and not is_p2p_host:
@@ -1206,6 +1255,8 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		var r_round: int = match_state.round_no
 		if sp_s.size() > 10:
 			r_round = clampi(int(_safe_float(sp_s[10])), 0, 1000000)
+		if sp_s.size() > 11:
+			_seat_peer(_read_slot(sp_s, 11))
 		var behind: bool = r_round < match_state.round_no
 		var ahead: bool = r_round > match_state.round_no
 		match_state.peer_round_seen = r_round
@@ -1223,7 +1274,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		td.rotation.y = ryaw
 		# The ratio is authoritative when present; raw HP is the legacy fallback.
 		ts[td]["hp"] = r_ratio * td_max_hp if sp_s.size() > 7 else clampf(rhp, 0.0, td_max_hp)
-		ts[td]["boss_name"] = "PVP CHALLENGER [%s]" % active_room_code
+		ts[td]["boss_name"] = peer_name()
 		match_state.remote_name = str(ts[td]["boss_name"])
 		if sp_s.size() > 7 and not behind and not ahead:
 			match_state.remote_hp_ratio = r_ratio
@@ -1252,7 +1303,11 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 				player_ref.call("apply_hitstun", 0.28, knock)
 
 func _process(delta: float) -> void:
-	if pvp_status_lbl: pvp_status_lbl.text = "Status: " + p2p_status
+	if pvp_status_lbl and pvp_modal.visible:
+		pvp_status_lbl.text = p2p_status
+		var rematch: Node = pvp_modal.get_child(0).get_node_or_null("PvpRematchButton")
+		if rematch != null:
+			(rematch as Control).visible = match_state.active and match_state.round_state != "ACTIVE"
 	if dome_timer > 0.0:
 		dome_timer -= delta
 		# F1.5: capped so the awakening burst never swallows the screen.
@@ -1349,7 +1404,7 @@ func _process(delta: float) -> void:
 			var ko_sig: int = 1 if match_state.round_state in ["KO", "REMATCH_READY"] else 0
 			# Keep the rematch flag up until the peer has caught up with the round we started.
 			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
-			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no]
+			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot()]
 			udp_beacon.set_dest_address(_dest_for(peer_ip), peer_port)
 			udp_beacon.put_packet(sync_str.to_utf8_buffer())
 			sync_packets_out += 1

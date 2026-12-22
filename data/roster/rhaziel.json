@@ -1,0 +1,11 @@
+{
+	"id": "rhaziel",
+	"slot": 9,
+	"name": "Rhaziel",
+	"title": "the Furnace Pilgrim",
+	"element": "fire",
+	"style": "Iron-clad wrecker",
+	"accent": "#FF8329",
+	"sheet": "docs/roster/09_rhaziel.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}

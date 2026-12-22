@@ -9,6 +9,7 @@ extends SceneTree
 # "face" writes close-ups only (use --resolution 900x900): <id>_{closeup,closeup_34}.png with the neutral face, one
 # <id>_expr_<name>.png per expression key (VrmFighter.EXPRESSIONS: blink, fierce, pain...), and <id>_fight.png: the fighter
 # as a rival 3 m away looks in third person (the game camera's own boom, height and field of view).
+# "portrait" (--resolution 768x960) writes <id>_portrait.png: the bust on a flat backdrop, for ui/roster (build_cards.sh).
 # The user's profile is restored afterwards.
 
 const WATCHDOG_MS: int = 150000
@@ -30,6 +31,7 @@ var tier: float = 2.0
 var ink_comic: bool = false
 var mask_only: bool = false
 var face_only: bool = false
+var portrait_only: bool = false
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
 var lines: PackedStringArray = PackedStringArray()
@@ -47,6 +49,7 @@ func _initialize() -> void:
 	ink_comic = args.size() > 3 and args[3] == "1"
 	mask_only = args.size() > 4 and args[4] == "mask"
 	face_only = args.size() > 4 and args[4] == "face"
+	portrait_only = args.size() > 4 and args[4] == "portrait"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:
@@ -190,6 +193,31 @@ func _face_shots(player: Node3D, cam: Camera3D) -> void:
 	print("ROSTER_FIGHT boom=%.2f reach=%.2f height=%.2f fov=%.0f" % [reach - FIGHT_GAP_M, reach, boom.y, cam.fov])
 	await _shot("fight")
 
+func _portrait_shot(player: Node3D, cam: Camera3D) -> void:
+	var keep: Node3D = player.custom_model_root
+	for node in keep.find_children("*", "GeometryInstance3D", true, false):
+		(node as GeometryInstance3D).layers = MASK_LAYER
+	cam.cull_mask = MASK_LAYER
+	var env: Environment = (scene_node.get_node("WorldEnvironment") as WorldEnvironment).environment.duplicate()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.0, 1.0, 0.0)
+	env.fog_enabled = false
+	cam.environment = env
+	var skel: Skeleton3D = player.active_skeleton
+	var eye: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Head"))).origin
+	var forward: Vector3 = -player.tilt_pivot.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized().rotated(Vector3.UP, deg_to_rad(18.0))
+	_hold_expression(player, 0)
+	cam.fov = 22.0
+	cam.global_position = eye + forward * 2.0 + Vector3.UP * 0.02
+	cam.look_at(eye - Vector3.UP * 0.04, Vector3.UP)
+	free_cam = cam
+	player.light_rig._primed = false
+	player.light_rig.tick(1.0)
+	await _wait(0.6)
+	await _shot("portrait")
+
 func _main() -> void:
 	await _wait(1.5)
 	var player: Node3D = scene_node.get_node("Player")
@@ -224,6 +252,12 @@ func _main() -> void:
 	rival.visible = false
 	if mask_only:
 		await _mask_shot(player, cam)
+		_restore()
+		print("ROSTER_STILLS_PASS " + out_dir)
+		quit(0)
+		return
+	if portrait_only:
+		await _portrait_shot(player, cam)
 		_restore()
 		print("ROSTER_STILLS_PASS " + out_dir)
 		quit(0)

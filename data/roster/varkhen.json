@@ -4,6 +4,7 @@
 	"name": "Varkhen",
 	"title": "the Ash Warden",
 	"element": "fire",
+	"style": "Armoured pressure brawler",
 	"accent": "#FF482B",
 	"sheet": "docs/roster/01_varkhen.png",
 	"sheet_front": {"box": [0, 300, 900, 2180], "threshold": 50},

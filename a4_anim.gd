@@ -228,6 +228,8 @@ static func ensure(ap: AnimationPlayer, host: Node) -> void:
 	var smear := Smear.new()
 	smear.ap = ap
 	host.add_child(smear)
+	# The ribbon hangs on the host, not on the model: a model swap (fighter select) must take it along.
+	ap.tree_exiting.connect(smear.queue_free, CONNECT_ONE_SHOT)
 	ap.set_meta("a4_smear", smear)
 
 # Round reset / duel retry / revive / pause: every pooled ribbon goes at once.

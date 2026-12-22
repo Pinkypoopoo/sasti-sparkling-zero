@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 bash tools/reconvert_vrm.sh 2>&1 | grep -o -E "VRM_CONVERT_(OK|FAIL|ERROR)" | sed 's/$/ sample/'
 for json in data/roster/*.json; do
 	id=$(basename "$json" .json)
+	grep -q '"base_vrm"' "$json" || continue # not built yet (Block U: data for the locked slot only)
 	base=$(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['base_vrm'])" "$json")
 	godot --headless --path . -s res://tools/vrm_convert.gd -- "$base" --roster "$id" 2>&1 | grep -o -E "VRM_CONVERT_(OK|FAIL|ERROR)" | sed "s/\$/ $id/"
 done

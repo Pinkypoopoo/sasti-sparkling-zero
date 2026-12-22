@@ -1,0 +1,244 @@
+extends SceneTree
+
+# Gate [25] (Block U): boot > main menu > pick each built fighter > fight > result card > menu, through the real boot scene and
+# real touches. No script errors (verify.sh scans the log), no leaked nodes, one live 3D fighter in the menus, Android back
+# works on every screen, the choice lands in the profile.
+# Run: godot --headless --path . --script res://menu_test.gd        (the user's profile is restored)
+
+const RosterInfo := preload("res://roster_info.gd")
+const MainMenu := preload("res://main_menu.gd")
+
+var failures: Array[String] = []
+var studio: Control = null
+var menu: Control = null
+var player: Node3D = null
+var combat: Node = null
+var saved_profile := PackedByteArray()
+var had_profile: bool = false
+
+func check(cond: bool, label: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + label)
+	if not cond:
+		failures.append(label)
+
+func _initialize() -> void:
+	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
+	if had_profile:
+		saved_profile = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH)) # a new player's first start
+	_main.call_deferred()
+
+func _frames(n: int) -> void:
+	for _i in range(n):
+		await process_frame
+
+func _until(cond: Callable, seconds: float) -> bool:
+	var end: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if cond.call():
+			return true
+		await process_frame
+	return bool(cond.call())
+
+# A finger tap in the middle of a button, through the viewport like a real one.
+func _tap(id: String) -> void:
+	await _frames(2)
+	var r: Rect2 = menu.button_rect(id)
+	if r.size == Vector2.ZERO:
+		check(false, "button '%s' is on page %d (%s)" % [id, menu.page, ", ".join(menu.button_ids())])
+		return
+	for down in [true, false]:
+		var ev := InputEventScreenTouch.new()
+		ev.position = root.get_screen_transform() * r.get_center()
+		ev.pressed = down
+		root.push_input(ev)
+		await process_frame
+
+func _back() -> void:
+	studio.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(2)
+
+func _live_fighters() -> int:
+	var n: int = 0
+	for node in root.find_children("*", "Node3D", true, false):
+		if player.VrmFighter.is_fighter(node) and not node.is_queued_for_deletion() and (node as Node3D).is_visible_in_tree():
+			n += 1
+	return n
+
+func _restore() -> void:
+	if had_profile:
+		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(saved_profile)
+		f.close()
+	elif FileAccess.file_exists(CombatData.SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH))
+
+func _main() -> void:
+	# --- 1. Data -------------------------------------------------------------------------------------
+	var all: Array[Dictionary] = RosterInfo.all()
+	var full: bool = all.size() == 10
+	for i in range(all.size()):
+		full = full and int(all[i]["slot"]) == i + 1 and str(all[i]["name"]) != "?" and str(all[i]["element"]) != "" and str(all[i]["style"]) != "" and str(all[i]["card"]) != ""
+	check(full, "ten roster slots, each with name, element, style and a picture")
+	check(RosterInfo.built_slots() == [1, 3, 4, 8], "built fighters: %s" % str(RosterInfo.built_slots()))
+	var m: Vector4 = MainMenu.margins(Rect2i(100, 0, 2200, 1080), Vector2i(2400, 1080), Vector2(1440.0, 648.0))
+	check(m.is_equal_approx(Vector4(60.0, 0.0, 60.0, 0.0)), "safe area: a cut-out on either side moves the buttons in (%s)" % str(m))
+
+	# --- 2. Boot opens the menu ------------------------------------------------------------------------
+	change_scene_to_file("res://boot.tscn")
+	check(await _until(func() -> bool: return current_scene != null and current_scene.has_node("DevStudio") and current_scene.get_node("DevStudio").is_node_ready(), 20.0), "the boot scene starts the game")
+	studio = current_scene.get_node("DevStudio")
+	menu = studio.menu
+	player = studio.player
+	combat = studio.combat
+	check(await _until(func() -> bool: return menu.is_open(), 5.0) and menu.page == menu.Page.MAIN, "the game starts in the main menu")
+	await _until(func() -> bool: return not studio.arena_loading(), 20.0)
+	check(not quit_on_go_back, "Android back never quits the app by itself")
+	check(menu.get_parent() == studio and menu.find_children("*", "CanvasLayer", true, false).is_empty(), "the menu is a Control in the HUD, no CanvasLayer")
+	check(_live_fighters() == 1, "one live fighter behind the menu (%d)" % _live_fighters())
+	check(player.p5_camera_override, "the fight is frozen behind the menu")
+	check(menu.button_rect("fight").size.y >= 44.0, "menu buttons are finger sized (%.0f)" % menu.button_rect("fight").size.y)
+	for id in ["fight", "training", "settings", "quit"]:
+		check(menu.button_rect(id).size.y > 0.0, "main menu offers %s" % id)
+	check((menu.button_rect("pvp").size.y > 0.0) == (studio.fp_mod.udp_beacon != null), "MULTIPLAYER is offered only with a working socket")
+	studio.fp_mod.open_socket(7795)
+	menu._go(menu.Page.MAIN)
+	await _frames(2)
+
+	# --- 3. Back on every screen ---------------------------------------------------------------------------
+	await _back()
+	check(menu.page == menu.Page.QUIT, "back on the main page asks before quitting")
+	await _back()
+	check(menu.page == menu.Page.MAIN, "back again stays")
+	await _tap("settings")
+	check(menu.page == menu.Page.SETTINGS, "settings open")
+	var tier: int = player.data_store.quality_tier_index()
+	await _tap("set_quality")
+	check(player.data_store.quality_tier_index() != tier, "the graphics row changes the tier")
+	await _tap("set_all")
+	check(studio.dev_panel.visible and menu.is_open(), "all sliders open over the menu")
+	await _back()
+	check(not studio.dev_panel.visible and menu.page == menu.Page.SETTINGS, "back closes the sliders first")
+	await _back()
+	await _tap("pvp")
+	check(menu.page == menu.Page.PLAYER and menu.intent == "pvp", "multiplayer picks a fighter first")
+	await _tap("next")
+	check(menu.page == menu.Page.ROOM and studio.fp_mod.pvp_modal.visible and not paused, "then the Custom Room opens")
+	await _back()
+	check(menu.page == menu.Page.PLAYER and not studio.fp_mod.pvp_modal.visible, "back closes the room")
+	await _back()
+	await _tap("fight")
+	await _tap("slot:2")
+	check(menu.pick_player != 2, "a locked fighter cannot be picked")
+	await _tap("next")
+	check(menu.page == menu.Page.RIVAL, "player, then rival")
+	await _tap("next")
+	check(menu.page == menu.Page.ARENA, "rival, then arena")
+	await _back()
+	await _back()
+	await _back()
+	check(menu.page == menu.Page.MAIN, "back walks arena > rival > player > main")
+
+	# --- 4. Every built fighter: pick, fight, KO, back to the menu ------------------------------------------
+	var built: Array[int] = RosterInfo.built_slots()
+	var nodes_first: int = -1
+	var round_no: int = 0
+	for _lap in range(2):
+		for i in range(built.size()):
+			var mine: int = built[i]
+			var theirs: int = built[(i + 1) % built.size()] # the same pairs each lap, so the node counts compare exactly
+			var arena: int = i % 3
+			await _tap("fight")
+			await _tap("slot:%d" % mine)
+			await _until(func() -> bool: return menu.shown_slot == mine, 2.0)
+			var preview_ok: bool = str(player.active_model_path) == str(RosterInfo.of(mine)["path"]) and _live_fighters() == 1
+			await _tap("next")
+			await _tap("slot:%d" % theirs)
+			await _tap("next")
+			await _tap("arena:%d" % arena)
+			await _tap("next")
+			await _frames(5)
+			var rival: Node3D = combat.primary_rival()
+			var worn: Node = rival.get_node_or_null("BossVeilModel")
+			var worn_path: String = str(worn.get_meta("v10_model_path", "")) if worn != null else ""
+			var who: String = str(RosterInfo.of(mine)["name"])
+			check(preview_ok and not menu.is_open() and str(player.active_model_path) == str(RosterInfo.of(mine)["path"]), "%s: preview, then the fight with that fighter" % who)
+			check(worn_path == str(RosterInfo.of(theirs)["path"]) and rival.visible and str(combat.target_stats[rival]["boss_name"]).begins_with(str(RosterInfo.of(theirs)["name"]).to_upper()), "%s: the rival is %s" % [who, RosterInfo.of(theirs)["name"]])
+			check(studio.region_idx == arena and not player.p5_camera_override and player.camera.is_current() and player.hp == player.max_hp, "%s: arena %d, fresh round, own camera" % [who, arena])
+			var ds: Node = player.data_store
+			var doc: Dictionary = CombatData.read_profile()
+			check(int(ds.tuning["vrm_model"]) == mine and int(doc["tuning"]["vrm_model"]) == mine and int(doc["tuning"]["vrm_rival_model"]) == theirs, "%s: slots %d / %d are in the profile" % [who, mine, theirs])
+			# Win one, lose one.
+			if i % 2 == 0:
+				combat.target_stats[rival]["hp"] = 0.0
+				combat.result_state = "VICTORY"
+			else:
+				player.is_defeated = true
+				combat.result_state = "DEFEAT"
+			check(await _until(func() -> bool: return studio.result_overlay.visible, 2.0), "%s: the result card comes up" % who)
+			if round_no == 0:
+				studio._on_retry_pressed()
+				await _frames(5)
+				check(combat.result_state == "" and not studio.result_overlay.visible and player.hp == player.max_hp, "Rematch starts a fresh duel")
+				combat.result_state = "VICTORY"
+				await _frames(5)
+				menu.change_fighter()
+				await _frames(3)
+				check(menu.page == menu.Page.PLAYER and not studio.result_overlay.visible and _live_fighters() == 1, "Change fighter opens the select")
+				await _back()
+			else:
+				menu.to_main()
+			round_no += 1
+			await _frames(4)
+			check(menu.page == menu.Page.MAIN and not studio.result_overlay.visible and combat.result_state == "", "%s: back in the main menu" % who)
+		# Same screen, same fighters loaded: the second lap must not leave anything behind.
+		await _frames(30)
+		var now: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+		if nodes_first < 0:
+			nodes_first = now
+		else:
+			check(absi(now - nodes_first) <= 1, "no leaked nodes: %d after lap 1, %d after lap 2" % [nodes_first, now])
+
+	# --- 5. Random rival, training, pause > main menu --------------------------------------------------------
+	seed(7)
+	await _tap("fight")
+	await _tap("next")
+	await _tap("random")
+	check(menu.pick_rival == 0, "RANDOM is a choice")
+	await _tap("next")
+	await _tap("next")
+	await _frames(3)
+	var rolled: int = int(player.data_store.tuning["vrm_rival_model"])
+	check(RosterInfo.is_built(rolled) and rolled != menu.pick_player and player.data_store.tuning_bool("menu_rival_random"), "random gives a built rival that is not you (slot %d)" % rolled)
+	await _back()
+	check(studio.fp_mod.p5_pause_active, "back in a fight opens the pause menu")
+	studio._handle_p5_blade_tap((studio.fp_mod.main_menu_rect(studio.get_viewport_rect().size) as Rect2).get_center())
+	await _frames(3)
+	check(menu.page == menu.Page.MAIN and not studio.fp_mod.p5_pause_active, "MAIN MENU in the pause menu leaves the fight")
+	var immortal: bool = player.data_store.tuning_bool("immortal_mode", false)
+	var ai: int = combat.ai_mode
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+	await _tap("training")
+	await _tap("next")
+	await _tap("next")
+	await _tap("next")
+	await _frames(3)
+	check(player.data_store.tuning_bool("immortal_mode", false) and combat.ai_mode == combat.AIMode.STATIC_BAG and not menu.is_open(), "training: a still rival and you cannot die")
+	menu.to_main()
+	await _frames(3)
+	check(player.data_store.tuning_bool("immortal_mode", false) == immortal and combat.ai_mode == combat.AIMode.ADAPTIVE_RIVAL, "leaving training gives the rules back")
+	combat.ai_mode = ai
+	for key in ["menu_btn_h", "menu_btn_gap", "menu_pad", "menu_text_scale", "menu_ink_px", "menu_shade", "menu_grid_share", "menu_cam_dist", "menu_select_dist", "menu_cam_yaw", "menu_fade_s", "menu_swap_s"]:
+		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key), "slider %s" % key)
+	_restore()
+	studio = null
+	menu = null
+	player = null
+	combat = null
+	if failures.is_empty():
+		print("MENU_TEST_PASS")
+	else:
+		print("MENU_TEST_FAIL: %d" % failures.size())
+		for f in failures:
+			print("   - " + f)
+	quit(0 if failures.is_empty() else 1)

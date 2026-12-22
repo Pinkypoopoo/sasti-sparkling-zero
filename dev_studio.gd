@@ -18,6 +18,8 @@ const PerfGovernor = preload("res://perf_governor.gd")
 const FightDirector = preload("res://fight_director.gd")
 const AutoBench = preload("res://auto_bench.gd")
 const AutoPvp = preload("res://auto_pvp.gd")
+const MainMenu := preload("res://main_menu.gd")
+var menu: Control = null
 const GradeEditor = preload("res://grade_editor.gd")
 const DisplayRefresh = preload("res://display_refresh.gd")
 const Calibration = preload("res://calibration.gd")
@@ -149,6 +151,11 @@ func _ready() -> void:
 	auto_pvp.setup(self)
 	add_child(auto_pvp)
 	player.fight_director = director
+	menu = MainMenu.new()
+	menu.setup(self)
+	add_child(menu)
+	move_child(menu, 0) # above the HUD this node paints, below its panels and popups
+	get_tree().quit_on_go_back = false # Android back walks the screens (go_back), it never drops the player out
 	apply_frame_cap()
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
 		perf_hud.calib_pending = Calibration.record_for(OS.get_model_name()).is_empty()
@@ -169,6 +176,7 @@ func _ready() -> void:
 	# V8 Task 8/11: the initial arena boot runs the same region path as travel, so
 	# region 0 spawns its landmark silhouettes + atmosphere on the first frame.
 	call_deferred("_apply_region", region_idx)
+	_open_menu_at_start.call_deferred()
 	# V11: the initial arena boot also picks up the region LUT the same way travel does.
 	# All three are built here: the first visit to a region used to pay for it.
 	for r in range(3):
@@ -224,7 +232,47 @@ func run_benchmark(ab: bool = false) -> void:
 	if not (perf_hud.start_ab() if ab else perf_hud.start_benchmark()):
 		_show_toast("Benchmark unavailable (already running, or in a PvP match)")
 
+func in_menu() -> bool:
+	return menu != null and menu.is_open()
+
+# The menu opens when the game was started for a person: from the boot scene, not from a test, a bench or a PvP rehearsal.
+# (OtaConfirm is the timer boot.gd leaves at the root; APKs built before the menu existed have it too.)
+func _open_menu_at_start() -> void:
+	if not get_tree().root.has_node("OtaConfirm") or not _tune_bool("menu_at_start", true):
+		return
+	if not auto_pvp.cfg.is_empty() or FileAccess.file_exists(AutoBench.REMOTE_ARGS_PATH) or not AutoBench.parse_remote(OS.get_cmdline_user_args()).is_empty():
+		return
+	menu.open()
+
+# Android back button and Esc: closes the top-most thing. From a fight it opens the pause menu, from there back to the fight.
+func go_back() -> void:
+	var modal: Control = fp_mod.get("pvp_modal") if fp_mod != null else null
+	if dev_panel.visible:
+		_toggle_dev_panel()
+	elif in_menu():
+		menu.back()
+	elif modal != null and modal.visible:
+		modal.visible = false
+	elif tuner_open:
+		toggle_live_tuner()
+	elif result_visible:
+		menu.to_main()
+	elif fp_mod != null:
+		_abort_active_ink_cut_safe("pause")
+		fp_mod.call("toggle_p5_pause")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		go_back()
+
 func _input(event: InputEvent) -> void:
+	if in_menu():
+		var esc: bool = event is InputEventKey and (event as InputEventKey).pressed and not event.is_echo() and (event as InputEventKey).keycode == KEY_ESCAPE
+		if esc:
+			go_back()
+		if esc or menu.handle(event):
+			get_viewport().set_input_as_handled()
+		return
 	if player and player.is_captured_mouse_touch(event):
 		return
 	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and fp_mod and bool(fp_mod.get("p5_pause_active")):
@@ -282,11 +330,7 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_T and not (get_viewport().gui_get_focus_owner() is LineEdit):
 			toggle_live_tuner()
 		elif event.keycode == KEY_ESCAPE:
-			if dev_panel.visible:
-				_toggle_dev_panel()
-			elif fp_mod:
-				_abort_active_ink_cut_safe("pause")
-				fp_mod.call("toggle_p5_pause")
+			go_back()
 
 # PC only: the pointer is captured while fighting and freed for any UI. Applied on
 # change, so a menu that frees the mouse is never overridden mid-frame.
@@ -316,6 +360,7 @@ func _attach_pvp_rematch_button() -> void:
 		return
 	var rematch: Button = Button.new()
 	rematch.name = "PvpRematchButton"
+	rematch.visible = false # only between two rounds of a live match (flame_p5_pvp.gd)
 	rematch.text = "[ REQUEST REMATCH ]"
 	rematch.custom_minimum_size = Vector2(0, TOUCH_ROW_H)
 	rematch.focus_mode = Control.FOCUS_NONE
@@ -507,10 +552,10 @@ func _build_result_overlay() -> void:
 	result_overlay.anchor_top = 0.5
 	result_overlay.anchor_right = 0.5
 	result_overlay.anchor_bottom = 0.5
-	result_overlay.offset_left = -250
-	result_overlay.offset_top = -135
-	result_overlay.offset_right = 250
-	result_overlay.offset_bottom = 135
+	result_overlay.offset_left = -330
+	result_overlay.offset_top = -105
+	result_overlay.offset_right = 330
+	result_overlay.offset_bottom = 105
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.02, 0.04, 0.96)
 	sb.border_color = Color(0.95, 0.15, 0.22, 0.95)
@@ -538,23 +583,45 @@ func _build_result_overlay() -> void:
 	vb.add_child(row)
 
 	var b_retry := Button.new()
-	b_retry.text = "[ RETRY DUEL ]"
-	b_retry.custom_minimum_size = Vector2(0, 52)
+	b_retry.text = "REMATCH"
+	b_retry.custom_minimum_size = Vector2(0, 64)
 	b_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_retry.pressed.connect(_on_retry_pressed)
 	row.add_child(b_retry)
 
-	var b_tune := Button.new()
-	b_tune.text = "[ COMBAT FEEL ]"
-	b_tune.custom_minimum_size = Vector2(0, 52)
-	b_tune.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_tune.pressed.connect(_on_tune_pressed)
-	row.add_child(b_tune)
+	# Block U: the two other ways on. Combat Feel stays in Tab 8 (Settings > All sliders).
+	for entry in [["CHANGE FIGHTER", func() -> void: menu.change_fighter()], ["MAIN MENU", func() -> void: menu.to_main()]]:
+		var b := Button.new()
+		b.text = entry[0]
+		b.custom_minimum_size = Vector2(0, 64)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(entry[1])
+		row.add_child(b)
+	for b in row.get_children():
+		_style_result_button(b as Button, b == b_retry)
+
+# The result card's buttons wear the menu's look: near-black slabs, bone text, one crimson edge.
+func _style_result_button(b: Button, lead: bool) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_color_override("font_color", SEINEN_INK_BONE)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = SEINEN_INK_BONE if state == "pressed" else (Color(0.3, 0.04, 0.06) if lead else Color(0.085, 0.075, 0.095))
+		box.border_color = SEINEN_INK_CRIMSON if lead else Color(SEINEN_INK_BONE, 0.55)
+		box.border_width_left = 6
+		box.border_width_bottom = 2
+		box.set_content_margin_all(8)
+		b.add_theme_stylebox_override(state, box)
+	b.add_theme_color_override("font_pressed_color", Color(0.03, 0.02, 0.04))
 
 func _on_retry_pressed() -> void:
 	# V11: a RETRY is a fresh duel; tear down any live Ink Cut first so the next
 	# round can never start with a half-committed cut stroke attached.
 	_abort_active_ink_cut_safe("mode_switch")
+	if fp_mod != null and fp_mod.is_p2p_connected:
+		fp_mod.request_rematch() # both players have to ask
+		return
 	if combat: combat.reset_duel()
 
 func _on_tune_pressed() -> void:
@@ -577,13 +644,23 @@ var _result_at_ms: int = 0
 # VICTORY and the rank card come one after the other: the title first for ui_victory_s, then the rank card
 # (the overlay keeps only its RETRY / COMBAT FEEL row).
 func _victory_title_phase() -> bool:
-	if not result_visible or combat == null or combat.result_state != "VICTORY":
+	if not result_visible or combat == null or _match_result() != "VICTORY":
 		return false
 	return Time.get_ticks_msec() - _result_at_ms < int(_tune_float("ui_victory_s", 1.6) * 1000.0)
 
+# "" | "VICTORY" | "DEFEAT". In a linked match the round decides (the local stand-in has no KO of its own).
+func _match_result() -> String:
+	if in_menu():
+		return ""
+	if fp_mod != null and fp_mod.is_p2p_connected:
+		if fp_mod.match_state.round_state in ["KO", "REMATCH_READY"]:
+			return "VICTORY" if fp_mod.match_state.remote_hp_ratio <= fp_mod.match_state.local_hp_ratio else "DEFEAT"
+		return ""
+	return combat.result_state
+
 func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
-	var want: String = combat.result_state
+	var want: String = _match_result()
 	if result_visible and result_title != null:
 		var title_on: bool = want != "VICTORY" or _victory_title_phase()
 		result_title.visible = title_on
@@ -597,17 +674,21 @@ func _sync_result_overlay() -> void:
 		if want == "VICTORY":
 			result_title.text = "VICTORY"
 			result_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
-			result_sub.text = "Rival down. Sandbox Immortal is %s." % ("ON" if immortal else "OFF")
+			result_sub.text = "%s is down.%s" % [_rival_title(), "  (Sandbox Immortal is on)" if immortal else ""]
 		else:
 			result_title.text = "DEFEAT"
 			result_title.add_theme_color_override("font_color", Color(1.0, 0.25, 0.3))
-			result_sub.text = "You reached 0 HP. Lower Enemy Hit Damage in Combat Feel, or turn Sandbox Immortal on to practise combos."
+			result_sub.text = "%s still stands." % _rival_title()
 	elif want == "" and result_visible:
 		result_visible = false
 		result_overlay.visible = false
 	# A menu opened after the result hides the card until it closes again.
 	if result_visible:
 		result_overlay.visible = not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+
+func _rival_title() -> String:
+	var td: Node3D = combat.primary_rival()
+	return str((combat.target_stats[td] as Dictionary).get("boss_name", "The rival")) if td != null else "The rival"
 
 func _close_pause_overlays() -> void:
 	if fp_mod and bool(fp_mod.get("p5_pause_active")):
@@ -1080,7 +1161,7 @@ func _sync_live_tuner() -> void:
 		# Something else unpaused the tree: the tuner no longer owns a pause.
 		_tuner_paused_tree = false
 	var paused: bool = (get_tree() and get_tree().paused and not _tuner_paused_tree) or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
-	var shown: bool = hud_chrome_visible() and not paused and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active()
+	var shown: bool = hud_chrome_visible() and not in_menu() and not paused and not dev_panel.visible and combat.result_state == "" and not combat.is_ink_cut_active()
 	# C1: the pill leaves the screen while a duel is on (rival alive and within 14 m); an open tuner keeps it.
 	var duel_on: bool = false
 	if combat.tune_bool("hud_hide_tune", true) and not tuner_open and combat.player != null:
@@ -2435,7 +2516,7 @@ func _process(delta: float) -> void:
 	elif _aura_flash_clear:
 		_aura_flash_clear = false
 		queue_redraw()
-	var menu_open: bool = fp_mod != null and bool(fp_mod.get("p5_pause_active"))
+	var menu_open: bool = in_menu() or (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 	if btn_menu:
 		btn_menu.visible = not menu_open
 		# Invisible, not hidden: on a phone this corner is the only way back out.
@@ -2526,7 +2607,7 @@ func _seinen_hud_active() -> bool:
 		return false
 	if dev_panel and dev_panel.visible:
 		return false
-	if fp_mod and bool(fp_mod.get("p5_pause_active")):
+	if in_menu() or (fp_mod and bool(fp_mod.get("p5_pause_active"))):
 		return false
 	return true
 
@@ -2535,9 +2616,9 @@ func _sync_seinen_visibility() -> void:
 	# cluster, so it steps aside while the cinematic HUD is on. It must also hide
 	# while the P5 pause menu is open.
 	if build_label != null:
-		build_label.visible = hud_chrome_visible() and OS.is_debug_build()
+		build_label.visible = hud_chrome_visible() and OS.is_debug_build() and (not in_menu() or menu.page == menu.Page.MAIN)
 	if telemetry:
-		telemetry.visible = hud_chrome_visible() and (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
+		telemetry.visible = hud_chrome_visible() and not in_menu() and (not _seinen_hud_active()) and not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 
 # False in trailer mode: telemetry and touch controls stop drawing, but every
 # hit zone stays live.
@@ -3316,6 +3397,7 @@ func _draw() -> void:
 func _draw_all() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
+	if in_menu(): return # the menu paints the whole screen
 	if arena_batch != null and arena_batch.baking():
 		_hb.draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
 	if combat.aura_flash_frames > 0:
@@ -3763,6 +3845,10 @@ func _handle_p5_blade_tap(pos: Vector2) -> bool:
 	# Exact inverse of the paint pass: the shared hit-test owns row mapping, so no
 	# replayed tap can land on a row the player did not see.
 	var vp: Vector2 = get_viewport_rect().size
+	if (fp_mod.main_menu_rect(vp) as Rect2).has_point(pos):
+		fp_mod.call("toggle_p5_pause")
+		menu.to_main()
+		return true
 	var hit: int = int(fp_mod.call("blade_hit_index", pos, vp))
 	if hit >= 0:
 		fp_mod.set("p5_selected_idx", hit)
@@ -3887,6 +3973,10 @@ func _draw_p5_menu() -> void:
 	var sub_px: int = int(clampf(header_h * 0.22, 10.0, 18.0))
 	var title_y: float = maxf(float(title_px) + 1.0, first.position.y - float(sub_px) - 10.0)
 	_hb.draw_string(font, Vector2(first.position.x, title_y), "SASTI // PAUSE", HORIZONTAL_ALIGNMENT_LEFT, -1, title_px, bone)
+	var out: Rect2 = fp_mod.main_menu_rect(vp)
+	_hb.draw_colored_polygon(_ink_quad(out.position, out.size, skew), Color(crimson.r * 0.34, crimson.g * 0.1, crimson.b * 0.1))
+	_hb.draw_line(Vector2(out.position.x, out.end.y), Vector2(out.end.x, out.end.y), crimson, 3.0)
+	_hb.draw_string(font, Vector2(out.position.x, out.position.y + out.size.y * 0.5 + 6.0), "MAIN MENU", HORIZONTAL_ALIGNMENT_CENTER, out.size.x, int(clampf(out.size.y * 0.42, 12.0, 20.0)), bone)
 	if two_cols:
 		var titles: Array = fp_mod.get("BLADE_SECTION_TITLES")
 		for col in range(2):

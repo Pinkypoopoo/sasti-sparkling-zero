@@ -4,6 +4,7 @@
 	"name": "Kharzul",
 	"title": "the Fault Walker",
 	"element": "earth",
+	"style": "Ground-breaking bruiser",
 	"accent": "#64E39B",
 	"sheet": "docs/roster/08_kharzul.png",
 	"sheet_front": {"box": [70, 440, 840, 2060], "threshold": 50},

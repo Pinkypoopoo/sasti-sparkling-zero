@@ -4,6 +4,7 @@
 	"name": "Zevrik",
 	"title": "the Hollow Gale",
 	"element": "wind",
+	"style": "High-speed aerial duelist",
 	"accent": "#B9F54A",
 	"sheet": "docs/roster/03_zevrik.png",
 	"sheet_front": {"box": [60, 340, 780, 2220], "threshold": 50},

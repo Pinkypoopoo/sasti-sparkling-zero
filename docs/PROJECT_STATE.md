@@ -1,6 +1,6 @@
-As of 2026-12-22 · block H "mouths" · base 0d5d527
+As of 2026-12-22 · block U "main menu + character select" · base fc32d44
 # Project state (rewritten at the end of every block)
-**HEAD:** the mouth commit on top of 0d5d527, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** the Block U commit on top of fc32d44, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -9,6 +9,7 @@ As of 2026-12-22 · block H "mouths" · base 0d5d527
 - Block H 03 Zevrik + 08 Kharzul + 04 Dromak (2026-12-22): `tools/roster/roster_parts.py` shared part builders + `build_<id>.py`, `look.sh`, `reconvert_all.sh`; `vrm_model` = roster slot (0 sample, 1 Varkhen, 3 Zevrik, 4 Dromak, 8 Kharzul); exact palettes for flat-coloured parts; gate [19] checks every roster fighter.
 - Block H eye pass (2026-12-22): roster faces wear drawn eyes and brows (`roster_shape.gd` EYE_DEFAULTS, json `face.eyes`; converter `_close_sockets` + `_draw_eyes`; face-shader `drawn_eye` with a real closing lid); Zevrik's hair narrowed to 1.09x the sheet; drawn frown mouths (json `face.mouth`, MOUTH_DEFAULTS, shader `drawn_mouth`: closed, clenched-teeth shout, win grin); `face_look.sh`, `face_set.sh`; gates [18] + [19] check eyes, mouth, blink and every expression.
 - k (2026-12-22): saved FPS cap 60/90/120/165 (`perf_fps_cap`), `perf_vsync_only`, LOW savers `perf_low_occluder_fade` / `perf_low_simple_cel` / `perf_low_layers` (all at today's look by default), priced on the phone by the A/B bench; `tools/perf_savers.gd`; OTA patches export changed files only + boot rehearsal (`tools/patch_rehearsal.sh`).
+- Block U main menu (2026-12-22): `main_menu.gd` in the DevStudio HUD (title, fighter / rival / arena select, settings, quit), `roster_info.gd` + `data/roster/*.json` for all 10 slots, `ui/roster/` cards (`build_cards.sh`), Training, result card Rematch / Change fighter / Main menu, Android back everywhere, roster slot in the PvP handshake; gate [25], gate [21] extended.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].
 - Profile schema 10: `anime_step_fps` 24 -> 12 for profiles still on the old default.
@@ -33,7 +34,7 @@ As of 2026-12-22 · block H "mouths" · base 0d5d527
 - k done; iQOO cap / pacing test pending. Next perf target: the arena shader (a third of the Redmi's GPU time). Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Block U main menu + character select, then Block H 07, 05, 06, 02, 09, 10  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: cheaper arena shader on LOW  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. User review of Block U, then Block H 07, 05, 06, 02, 09, 10  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: cheaper arena shader on LOW  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
 - Redmi: one 123 ms frame with a shader compile in a closing spell (INK_CATHEDRAL). No mesh enters the scene mid-fight; the trigger is not found.

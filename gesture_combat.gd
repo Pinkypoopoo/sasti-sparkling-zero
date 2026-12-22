@@ -1044,7 +1044,7 @@ func _attach_dummy_weapon(td: Node3D) -> Node3D:
 	var boss_node: Node3D = null
 	var b_path := "res://models/boss_veil.glb"
 	if player != null:
-		b_path = player.VrmFighter.override_path(b_path, player.data_store, "vrm_rival_model")
+		b_path = _rival_path(b_path)
 	if ResourceLoader.exists(b_path):
 		var res = ResourceLoader.load(b_path)
 		if res is PackedScene: boss_node = res.instantiate() as Node3D
@@ -1662,6 +1662,24 @@ func resolve_rival_model_path(stage_index: int) -> String:
 		return "res://models/boss_apex.glb"
 	return "res://models/boss_veil.glb"
 
+# Block U: whose fighter the rival wears. -1 = the profile's own pick (vrm_rival_model), else a PvP challenger's roster slot.
+var rival_slot_forced: int = -1
+
+func _rival_path(path: String) -> String:
+	return player.VrmFighter.override_path(path, player.data_store, "vrm_rival_model", rival_slot_forced)
+
+func seat_rival_slot(slot: int) -> void:
+	rival_slot_forced = slot
+	for t in target_stats.keys():
+		if is_instance_valid(t) and t is Node3D:
+			_seat_rival_model(t, target_stats[t], resolve_rival_model_path(_boss_rush_stage_index()))
+
+# The name over the rival's bar; region travel writes the guardian's own again. Empty = leave it.
+func name_rival(text: String) -> void:
+	var td: Node3D = primary_rival()
+	if td != null and text != "":
+		(target_stats[td] as Dictionary)["boss_name"] = text
+
 # Swaps the rival's silhouette in place and keeps the node name, so the story
 # slot overrides and the HUD keep finding "BossVeilModel".
 func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
@@ -1669,10 +1687,10 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 		return
 	if not ResourceLoader.exists(model_path):
 		return
+	model_path = _rival_path(model_path)
 	var existing := td.get_node_or_null("BossVeilModel")
 	if existing != null and str(existing.get_meta("v10_model_path", "")) == model_path:
-		return
-	model_path = player.VrmFighter.override_path(model_path, player.data_store, "vrm_rival_model")
+		return # the silhouette that is asked for already stands there
 	var res = ResourceLoader.load(model_path)
 	if not (res is PackedScene):
 		return

@@ -1,0 +1,11 @@
+{
+	"id": "ilyth",
+	"slot": 5,
+	"name": "Ilyth",
+	"title": "the Cinder Widow",
+	"element": "fire",
+	"style": "Claw rushdown",
+	"accent": "#FF245D",
+	"sheet": "docs/roster/05_ilyth.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}

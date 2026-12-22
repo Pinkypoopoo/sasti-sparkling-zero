@@ -225,7 +225,8 @@ static func slider_value(path: String) -> int:
 # Tab 8 "Fighter model": while it is on, the procedural fighter models resolve to a converted VRM, picked by
 # the "vrm_model" slider (the rival passes "vrm_rival_model") = roster slot; an empty slot gives the base. A model that is
 # already a VRM, or a user file, is left alone.
-static func override_path(path: String, data_store: Object, slider: String = "vrm_model") -> String:
+# forced_slot >= 0 beats the slider (a PvP challenger's own pick).
+static func override_path(path: String, data_store: Object, slider: String = "vrm_model", forced_slot: int = -1) -> String:
 	if data_store == null or data_store.tuning_get("fighter_model", 0.0) < 0.5:
 		return path
 	if is_fighter_path(path) or not path.begins_with("res://models/"):
@@ -233,7 +234,7 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 	var list: PackedStringArray = available()
 	if list.is_empty():
 		return path
-	var slot: int = int(round(data_store.tuning_get(slider, 0.0)))
+	var slot: int = forced_slot if forced_slot >= 0 else int(round(data_store.tuning_get(slider, 0.0)))
 	for candidate in list:
 		if slot > 0 and slider_value(candidate) == slot:
 			return candidate

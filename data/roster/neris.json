@@ -1,0 +1,11 @@
+{
+	"id": "neris",
+	"slot": 2,
+	"name": "Neris",
+	"title": "the Drowned Saint",
+	"element": "water",
+	"style": "Flowing counter fighter",
+	"accent": "#35D5DA",
+	"sheet": "docs/roster/02_neris.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}

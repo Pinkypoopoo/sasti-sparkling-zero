@@ -1,0 +1,11 @@
+{
+	"id": "saevra",
+	"slot": 7,
+	"name": "Saevra",
+	"title": "the Silent Vulture",
+	"element": "wind",
+	"style": "Evasive precision striker",
+	"accent": "#BD83FF",
+	"sheet": "docs/roster/07_saevra.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}

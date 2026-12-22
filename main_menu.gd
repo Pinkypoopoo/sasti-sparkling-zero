@@ -1,0 +1,708 @@
+extends Control
+
+# Block U: title / main menu, fighter select, arena select, settings. One Control inside the DevStudio HUD (no CanvasLayer,
+# no second viewport, no post-processing). It extends what exists: the pause menu's colours and draw batcher, the live player
+# model as the only 3D fighter on screen, travel_to_region() for the arena, the Custom Room popup for PvP, the roster slot
+# sliders (vrm_model / vrm_rival_model) for the choice, the profile for remembering it.
+# DevStudio owns it: _input() hands it every touch first, go_back() is the Android back button / Esc.
+
+const HudBatch := preload("res://hud_batch.gd")
+const RosterInfo := preload("res://roster_info.gd")
+
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT }
+
+const INK: Color = Color(0.028, 0.022, 0.034)
+const BONE: Color = Color(0.93, 0.90, 0.83)
+const BONE_DIM: Color = Color(0.58, 0.55, 0.51)
+const CRIMSON: Color = Color(0.88, 0.09, 0.13)
+const ARENAS: Array = [["INK CATHEDRAL", "Pillars, window light, a black floor"], ["MEGASTRUCTURE", "Endless steel, cold haze"], ["GOTHIC ECLIPSE", "Red sky over shallow water"]]
+const COLUMNS: int = 5
+const STANCE: String = "fist_idle"    # the guard he fights in
+
+var studio: Control = null
+var player: Node3D = null
+var combat: Node = null
+var page: int = Page.NONE
+var intent: String = "fight"          # "fight" | "training" | "pvp"
+var pick_player: int = 1
+var pick_rival: int = 0               # 0 = random
+var pick_arena: int = 0
+var shown_slot: int = -1              # fighter the live model shows now
+
+var _hb: HudBatch = HudBatch.new()
+var _buttons: Array[Dictionary] = []  # {rect, id, text, kind, on}
+var _pressed_id: String = ""
+var _finger: int = -1
+var _cam: Camera3D = null
+var _textures: Dictionary = {}
+var _want_slot: int = -1
+var _want_left: float = 0.0
+var _fade: float = 0.0
+var _clock: float = 0.0
+var _immortal_before: Variant = null
+var _ai_before: int = -1
+var _stage_wait: int = -1             # frames until the clear spot is looked for (after an arena load), -1 = found
+var _last_view: Vector2 = Vector2.ZERO
+var _last_insets: Vector4 = Vector4.ZERO
+
+func setup(p_studio: Control) -> void:
+	studio = p_studio
+	player = studio.player
+	combat = studio.combat
+	name = "MainMenu"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	visible = false
+
+func is_open() -> bool:
+	return page != Page.NONE
+
+func _tune(key: String, fallback: float) -> float:
+	return player.data_store.tuning_get(key, fallback)
+
+# --- Opening and closing -------------------------------------------------------------------------------------------
+
+func open(to: int = Page.MAIN) -> void:
+	if player == null or combat == null:
+		return
+	var ds: Node = player.data_store
+	if not is_open():
+		_end_mode()
+		pick_player = int(round(ds.tuning_get("vrm_model", 0.0)))
+		if not RosterInfo.is_built(pick_player):
+			pick_player = RosterInfo.built_slots()[0] if not RosterInfo.built_slots().is_empty() else 0
+		pick_rival = 0 if ds.tuning_bool("menu_rival_random", true) else int(round(ds.tuning_get("vrm_rival_model", 0.0)))
+		if pick_rival > 0 and not RosterInfo.is_built(pick_rival):
+			pick_rival = 0
+		pick_arena = clampi(int(round(ds.tuning_get("menu_arena", 0.0))), 0, ARENAS.size() - 1)
+		if get_tree().paused:
+			studio._set_paused(false)
+		if studio.boss_rush_active:
+			studio.abort_boss_rush()
+		if not studio.fp_mod.is_p2p_connected:
+			combat.reset_duel()
+			player.global_position = Vector3(0.0, 0.9, 0.0)
+		player.velocity = Vector3.ZERO
+		player.p5_camera_override = true
+		player.play_character_anim(STANCE)
+		_show_rival(false)
+		_stage_wait = 3
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		ds.tuning["fighter_model"] = 1.0
+		if _cam == null:
+			_cam = Camera3D.new()
+			_cam.name = "MenuCamera"
+			_cam.far = 300.0
+			_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			player.get_parent().add_child(_cam)
+		_cam.make_current()
+		visible = true
+	_go(to)
+
+func _go(to: int) -> void:
+	page = to
+	_pressed_id = ""
+	_finger = -1
+	_fade = 1.0
+	_last_view = Vector2.ZERO # rebuild the buttons
+	match page:
+		Page.RIVAL:
+			_preview(pick_rival if pick_rival > 0 else pick_player, true)
+		Page.NONE:
+			pass
+		_:
+			_preview(pick_player, true)
+	queue_redraw()
+
+# Leaves the menu for the arena; the caller has set the fight up.
+func close() -> void:
+	if not is_open():
+		return
+	page = Page.NONE
+	visible = false
+	_buttons.clear()
+	_show_rival(true)
+	player.p5_camera_override = false
+	player.camera.make_current()
+	if player.is_desktop_pc():
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	studio.queue_redraw()
+
+# One live 3D fighter in the menus: the rival is hidden and stops animating.
+func _show_rival(on: bool) -> void:
+	for t in combat.target_stats.keys():
+		if is_instance_valid(t) and t is Node3D:
+			(t as Node3D).visible = on
+			(t as Node3D).process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+# Training changes two rules for its own fight; every way out gives them back.
+func _end_mode() -> void:
+	if _immortal_before != null:
+		player.data_store.tuning["immortal_mode"] = _immortal_before
+		_immortal_before = null
+	if _ai_before >= 0:
+		combat.ai_mode = _ai_before
+		_ai_before = -1
+
+# --- The live fighter ----------------------------------------------------------------------------------------------
+
+# now = false waits for menu_swap_s, so running a finger over the grid does not load every fighter on the way.
+func _preview(slot: int, now: bool) -> void:
+	if slot <= 0 or not RosterInfo.is_built(slot):
+		return
+	_want_slot = slot
+	_want_left = 0.0 if now else _tune("menu_swap_s", 0.12)
+	if now:
+		_swap_now()
+
+func _swap_now() -> void:
+	var slot: int = _want_slot
+	_want_slot = -1
+	if slot <= 0 or slot == shown_slot and str(player.active_model_path) == str(RosterInfo.of(slot)["path"]):
+		return
+	_wear(slot)
+
+func _wear(slot: int) -> void:
+	player.data_store.tuning["vrm_model"] = float(slot)
+	player.swap_custom_model(player.requested_model_path if player.requested_model_path != "" else "res://models/hero.glb")
+	if is_open():
+		player.play_character_anim(STANCE)
+	shown_slot = slot
+
+# A spot in this arena with nothing between the fighter and the camera: the middle first, then rings round it.
+func _find_stage() -> void:
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var reach: float = maxf(_tune("menu_cam_dist", 3.6), _tune("menu_select_dist", 4.6)) + 0.6
+	for ring in [0.0, 6.0, 10.0, 14.0]:
+		for k in range(1 if ring == 0.0 else 8):
+			var spot: Vector3 = Vector3(0.0, 0.9, 0.0) + Vector3(sin(TAU * float(k) / 8.0), 0.0, cos(TAU * float(k) / 8.0)) * float(ring)
+			for turn in range(12):
+				if _clear(space, spot, TAU * float(turn) / 12.0, reach):
+					player.global_position = spot
+					player.visual_root.rotation.y = TAU * float(turn) / 12.0
+					player.reset_physics_interpolation()
+					return
+
+func _clear(space: PhysicsDirectSpaceState3D, spot: Vector3, yaw: float, reach: float) -> bool:
+	var toward: Vector3 = Vector3(0.0, 0.0, -1.0).rotated(Vector3.UP, yaw + deg_to_rad(_tune("menu_cam_yaw", 16.0)))
+	var side: Vector3 = toward.cross(Vector3.UP)
+	for from in [Vector3(0.0, -0.5, 0.0), Vector3(0.0, 0.2, 0.0), Vector3(0.0, 0.9, 0.0)]:
+		for off in [-1.1, -0.4, 0.4, 1.1]:
+			# Both ways: a ray that starts inside a block does not see it.
+			var a: Vector3 = spot + from + side * float(off) - toward * 0.8
+			var b: Vector3 = spot + Vector3(0.0, from.y * 0.4, 0.0) + side * float(off) * 0.6 + toward * reach
+			for pair in [[a, b], [b, a]]:
+				var q := PhysicsRayQueryParameters3D.create(pair[0], pair[1])
+				q.exclude = [player.get_rid()]
+				q.hit_from_inside = true
+				if not space.intersect_ray(q).is_empty():
+					return false
+	return true
+
+func _place_camera() -> void:
+	if _cam == null:
+		return
+	var view: Vector2 = _view()
+	var feet: Vector3 = player.global_position
+	if player.custom_model_root != null:
+		feet.y = player.custom_model_root.global_position.y
+	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
+	ahead.y = 0.0
+	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(_tune("menu_cam_yaw", 16.0)))
+	var close_up: bool = page == Page.MAIN or page == Page.QUIT or page == Page.SETTINGS
+	var dist: float = _tune("menu_cam_dist", 3.6) if close_up else _tune("menu_select_dist", 4.6)
+	_cam.fov = 32.0
+	var aim_y: float = 1.12 if close_up else 0.98
+	_cam.global_position = feet + ahead * dist + Vector3.UP * (aim_y - 0.12)
+	_cam.look_at(feet + Vector3.UP * aim_y, Vector3.UP)
+	# The fighter stands right of the middle, beside the text.
+	var wide: float = 2.0 * dist * tan(deg_to_rad(_cam.fov * 0.5)) * view.x / maxf(1.0, view.y)
+	_cam.h_offset = -wide * (0.2 if close_up else 0.255)
+
+func _process(delta: float) -> void:
+	if not is_open():
+		return
+	var dt: float = minf(delta, 0.1)
+	_clock += dt
+	if _want_slot > 0:
+		_want_left -= dt
+		if _want_left <= 0.0:
+			_swap_now()
+			queue_redraw()
+	if _fade > 0.0:
+		_fade = maxf(0.0, _fade - dt / maxf(0.01, _tune("menu_fade_s", 0.18)))
+		queue_redraw()
+	if _stage_wait >= 0 and not studio.arena_loading():
+		_stage_wait -= 1
+		if _stage_wait < 0:
+			_find_stage()
+	_place_camera()
+	if not _cam.is_current():
+		_cam.make_current()
+	if page == Page.ROOM and not studio.fp_mod.pvp_modal.visible and not studio.fp_mod.is_p2p_connected:
+		_go(Page.PLAYER) # the room popup was closed without a link
+	if _view() != _last_view or _insets() != _last_insets:
+		_layout()
+		queue_redraw()
+
+# --- Flow ----------------------------------------------------------------------------------------------------------
+
+# Android back / Esc. Always does something sensible, never quits without asking.
+func back() -> void:
+	match page:
+		Page.MAIN:
+			_go(Page.QUIT)
+		Page.QUIT, Page.SETTINGS:
+			_go(Page.MAIN)
+		Page.PLAYER:
+			if studio.fp_mod.is_p2p_connected:
+				studio.fp_mod.disconnect_p2p()
+			_go(Page.MAIN)
+		Page.RIVAL:
+			_go(Page.PLAYER)
+		Page.ARENA:
+			_go(Page.RIVAL)
+		Page.ROOM:
+			studio.fp_mod.pvp_modal.visible = false
+			studio.fp_mod.disconnect_p2p()
+			_go(Page.PLAYER)
+
+func act(id: String) -> void:
+	var ds: Node = player.data_store
+	if id.begins_with("slot:"):
+		var slot: int = int(id.get_slice(":", 1))
+		if not RosterInfo.is_built(slot):
+			return
+		if page == Page.RIVAL:
+			pick_rival = slot
+		else:
+			pick_player = slot
+		_preview(slot, false)
+		_layout()
+		queue_redraw()
+		return
+	if id.begins_with("arena:"):
+		pick_arena = int(id.get_slice(":", 1))
+		if studio.region_idx != pick_arena:
+			studio.travel_to_region(pick_arena)
+			_show_rival(false)
+			_stage_wait = 3
+		_layout()
+		queue_redraw()
+		return
+	match id:
+		"fight", "training", "pvp":
+			intent = id
+			_go(Page.PLAYER)
+		"settings":
+			_go(Page.SETTINGS)
+		"quit":
+			_go(Page.QUIT)
+		"quit_yes":
+			get_tree().quit()
+		"back":
+			back()
+		"random":
+			pick_rival = 0
+			_layout()
+			queue_redraw()
+		"next":
+			_next()
+		"set_quality":
+			studio._cycle_quality_tier()
+			_setting_changed()
+		"set_fps":
+			studio._cycle_fps()
+			_setting_changed()
+		"set_haptics":
+			ds.tuning["haptics_enabled"] = not ds.tuning_bool("haptics_enabled", true)
+			_setting_changed()
+		"set_ink":
+			ds.tuning["ink_comic"] = not ds.tuning_bool("ink_comic", false)
+			studio.look_director.apply()
+			_setting_changed()
+		"set_all":
+			studio._toggle_dev_panel()
+			studio._select_tab(7)
+
+func _setting_changed() -> void:
+	_save()
+	_layout()
+	queue_redraw()
+
+func _save() -> void:
+	player.data_store.save_to_disk(player, combat)
+
+func _next() -> void:
+	match page:
+		Page.PLAYER:
+			if intent == "pvp":
+				_store_choice(pick_player, -1)
+				if studio.fp_mod.is_p2p_connected:
+					_resume_pvp()
+				else:
+					_go(Page.ROOM)
+					studio.fp_mod.pvp_modal.visible = true
+			else:
+				_go(Page.RIVAL)
+		Page.RIVAL:
+			if ARENAS.size() > 1:
+				_go(Page.ARENA)
+			else:
+				start_fight()
+		Page.ARENA:
+			start_fight()
+
+# rival -1 = leave the saved rival alone (PvP: the other player decides).
+func _store_choice(mine: int, rival: int) -> void:
+	var ds: Node = player.data_store
+	ds.tuning["fighter_model"] = 1.0
+	ds.tuning["vrm_model"] = float(mine)
+	if rival >= 0:
+		ds.tuning["menu_rival_random"] = pick_rival == 0
+		ds.tuning["vrm_rival_model"] = float(rival)
+		ds.tuning["menu_arena"] = float(pick_arena)
+	_save()
+	_wear(mine)
+
+func start_fight() -> void:
+	var rival: int = pick_rival if pick_rival > 0 else RosterInfo.random_slot(pick_player)
+	_store_choice(pick_player, rival)
+	if studio.region_idx != pick_arena:
+		studio.travel_to_region(pick_arena)
+	close()
+	combat.seat_rival_slot(-1)
+	combat.name_rival(RosterInfo.full_name(rival))
+	combat.reset_duel()
+	if intent == "training":
+		_immortal_before = player.data_store.tuning_bool("immortal_mode", false)
+		_ai_before = combat.ai_mode
+		player.data_store.tuning["immortal_mode"] = true
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+	combat.last_combat_action = "TRAINING" if intent == "training" else "FIGHT"
+
+# Called by the PvP module when a link stands: straight into the match.
+func on_pvp_linked() -> void:
+	if is_open():
+		_wear(pick_player)
+		if studio.region_idx != 0:
+			studio.travel_to_region(0) # both players must stand in the same arena; the room has no arena pick yet
+		close()
+
+# "Change fighter" between two rounds of a live match: the new slot travels in the next SYNC.
+func _resume_pvp() -> void:
+	close()
+	studio.fp_mod.request_rematch()
+
+# --- After a match (result card) -----------------------------------------------------------------------------------
+
+func change_fighter() -> void:
+	intent = "pvp" if studio.fp_mod.is_p2p_connected else ("training" if _ai_before >= 0 else "fight")
+	open(Page.PLAYER)
+
+func to_main() -> void:
+	if studio.fp_mod.is_p2p_connected or studio.fp_mod.is_p2p_host or studio.fp_mod.is_joining:
+		studio.fp_mod.disconnect_p2p()
+	open(Page.MAIN)
+
+# --- Touch ---------------------------------------------------------------------------------------------------------
+
+# True = the event belonged to the menu. A popup above it (room, all sliders) keeps its own touches.
+func handle(event: InputEvent) -> bool:
+	if not is_open():
+		return false
+	if studio.dev_panel.visible or studio.fp_mod.pvp_modal.visible:
+		return false
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event
+		if touch.pressed and _finger == -1:
+			_finger = touch.index
+			_pressed_id = button_at(touch.position)
+		elif not touch.pressed and touch.index == _finger:
+			var id: String = _pressed_id
+			_finger = -1
+			_pressed_id = ""
+			if id != "" and not touch.is_canceled() and button_at(touch.position) == id:
+				_click()
+				act(id)
+		queue_redraw()
+	return true
+
+func _click() -> void:
+	if player.dash_vfx != null:
+		player.dash_vfx.play_sfx("slash")
+
+func button_at(at: Vector2) -> String:
+	for b in _buttons:
+		if (b["rect"] as Rect2).has_point(at):
+			return str(b["id"])
+	return ""
+
+func button_rect(id: String) -> Rect2:
+	for b in _buttons:
+		if b["id"] == id:
+			return b["rect"]
+	return Rect2()
+
+func button_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for b in _buttons:
+		out.append(str(b["id"]))
+	return out
+
+# --- Layout --------------------------------------------------------------------------------------------------------
+
+func _view() -> Vector2:
+	return get_viewport_rect().size
+
+# Cut-outs and rounded corners: left, top, right, bottom in HUD units (phones only; a desktop "safe area" is the taskbar).
+static func margins(safe: Rect2i, screen: Vector2i, view: Vector2) -> Vector4:
+	if screen.x <= 0 or screen.y <= 0 or safe.size.x <= 0:
+		return Vector4.ZERO
+	var k := Vector2(view.x / float(screen.x), view.y / float(screen.y))
+	return Vector4(maxf(0.0, float(safe.position.x)) * k.x, maxf(0.0, float(safe.position.y)) * k.y,
+		maxf(0.0, float(screen.x - safe.end.x)) * k.x, maxf(0.0, float(screen.y - safe.end.y)) * k.y)
+
+func _insets() -> Vector4:
+	if not OS.has_feature("mobile"):
+		return Vector4.ZERO
+	return margins(DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), _view())
+
+func _area() -> Rect2:
+	var m: Vector4 = _insets()
+	var pad: float = _tune("menu_pad", 28.0)
+	var v: Vector2 = _view()
+	return Rect2(m.x + pad, m.y + pad * 0.7, v.x - m.x - m.z - pad * 2.0, v.y - m.y - m.w - pad * 1.4 - 8.0)
+
+func _add(id: String, rect: Rect2, text: String, kind: String = "button", on: bool = false, value: String = "") -> void:
+	_buttons.append({"id": id, "rect": rect, "text": text, "kind": kind, "on": on, "value": value})
+
+func _layout() -> void:
+	_buttons.clear()
+	_last_view = _view()
+	_last_insets = _insets()
+	var a: Rect2 = _area()
+	var h: float = _tune("menu_btn_h", 64.0)
+	var gap: float = _tune("menu_btn_gap", 10.0)
+	var col_w: float = minf(a.size.x * 0.4, 430.0)
+	match page:
+		Page.MAIN:
+			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["settings", "SETTINGS"], ["quit", "QUIT"]]
+			if studio.fp_mod.udp_beacon == null:
+				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
+			h = minf(h, (a.size.y * 0.7 - gap * float(rows.size() - 1)) / float(rows.size()))
+			var y: float = a.end.y - (h + gap) * float(rows.size()) + gap
+			for i in range(rows.size()):
+				_add(rows[i][0], Rect2(a.position.x, y + (h + gap) * float(i), col_w, h), rows[i][1], "button", i == 0)
+		Page.QUIT:
+			var y2: float = a.end.y - h * 2.0 - gap
+			_add("quit_yes", Rect2(a.position.x, y2, col_w, h), "QUIT GAME", "button", true)
+			_add("back", Rect2(a.position.x, y2 + h + gap, col_w, h), "STAY")
+		Page.SETTINGS:
+			var ds: Node = player.data_store
+			var rows3: Array = [
+				["set_quality", "GRAPHICS", str(ds.tier_label(ds.quality_tier_index()))],
+				["set_fps", "FRAME RATE", studio._fps_text()],
+				["set_ink", "INK COMIC LOOK", "ON" if ds.tuning_bool("ink_comic", false) else "OFF"],
+				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
+				["set_all", "ALL SLIDERS", "OPEN"],
+				["back", "BACK", ""]]
+			h = minf(h, (a.size.y * 0.76 - gap * float(rows3.size() - 1)) / float(rows3.size()))
+			var y3: float = a.end.y - (h + gap) * float(rows3.size()) + gap
+			for i in range(rows3.size()):
+				_add(rows3[i][0], Rect2(a.position.x, y3 + (h + gap) * float(i), minf(a.size.x * 0.5, 520.0), h), rows3[i][1], "button", false, rows3[i][2])
+		Page.PLAYER, Page.RIVAL:
+			var grid_w: float = a.size.x * clampf(_tune("menu_grid_share", 0.58), 0.4, 0.7)
+			var top: float = a.position.y + _title_px() * 1.5
+			var bottom: float = a.end.y - h - gap * 1.6
+			var cell := Vector2((grid_w - gap * float(COLUMNS - 1)) / float(COLUMNS), (bottom - top - gap) * 0.5)
+			var chosen: int = pick_rival if page == Page.RIVAL else pick_player
+			for e in RosterInfo.all():
+				var i: int = int(e["slot"]) - 1
+				var at := Vector2(a.position.x + float(i % COLUMNS) * (cell.x + gap), top + floorf(float(i) / float(COLUMNS)) * (cell.y + gap))
+				_add("slot:%d" % int(e["slot"]), Rect2(at, cell), str(e["name"]), "card", int(e["slot"]) == chosen)
+			_bottom_row(a, h, gap, "NEXT" if page == Page.PLAYER or ARENAS.size() > 1 else "FIGHT")
+		Page.ARENA:
+			var y4: float = a.position.y + _title_px() * 1.7
+			var row_h: float = minf(h * 1.5, (a.end.y - h - gap * 2.0 - y4) / float(ARENAS.size()) - gap)
+			for i in range(ARENAS.size()):
+				_add("arena:%d" % i, Rect2(a.position.x, y4 + (row_h + gap) * float(i), minf(a.size.x * 0.5, 560.0), row_h), str(ARENAS[i][0]), "arena", i == pick_arena)
+			_bottom_row(a, h, gap, "FIGHT")
+		Page.ROOM:
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+
+func _bottom_row(a: Rect2, h: float, gap: float, next_text: String) -> void:
+	_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+	if page == Page.RIVAL:
+		_add("random", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 220.0, h), "RANDOM", "button", pick_rival == 0)
+	_add("next", Rect2(a.end.x - 260.0, a.end.y - h, 260.0, h), next_text, "button", true)
+
+# --- Painting ------------------------------------------------------------------------------------------------------
+
+func _title_px() -> float:
+	return clampf(_view().y * 0.06, 22.0, 44.0) * _tune("menu_text_scale", 1.0)
+
+# The one accent on screen: the shown fighter's own.
+func accent() -> Color:
+	var slot: int = pick_rival if page == Page.RIVAL and pick_rival > 0 else pick_player
+	var e: Dictionary = RosterInfo.of(slot)
+	return e["accent"] if not e.is_empty() else CRIMSON
+
+func _slab(r: Rect2, skew: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(r.position.x + skew, r.position.y), Vector2(r.end.x, r.position.y), Vector2(r.end.x - skew, r.end.y), Vector2(r.position.x, r.end.y)])
+
+func _text(at: Vector2, text: String, px: float, col: Color, edge: float = 0.0, width: float = -1.0, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var font: Font = ThemeDB.fallback_font
+	var size_px: int = maxi(8, int(px))
+	while width > 0.0 and size_px > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > width:
+		size_px -= 1
+	if edge > 0.0:
+		draw_string_outline(font, at, text, align as HorizontalAlignment, width, size_px, int(edge), INK)
+	draw_string(font, at, text, align as HorizontalAlignment, width, size_px, col)
+
+func _card_texture(e: Dictionary) -> Texture2D:
+	var path: String = str(e["card"])
+	if path == "":
+		return null
+	if not _textures.has(path):
+		_textures[path] = load(path)
+	return _textures[path]
+
+func _draw() -> void:
+	if not is_open():
+		return
+	var v: Vector2 = _view()
+	var a: Rect2 = _area()
+	var acc: Color = accent()
+	var ink_w: float = _tune("menu_ink_px", 5.0)
+	var shade: float = _tune("menu_shade", 0.9)
+	_hb.begin()
+	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
+	var top_x: float = v.x * (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5)
+	var low_x: float = top_x - v.y * 0.16
+	_hb.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(top_x, 0.0), Vector2(low_x, v.y), Vector2(0.0, v.y)]), Color(INK, shade))
+	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(v.x, 0.0), Vector2(v.x, v.y), Vector2(low_x, v.y)]), Color(INK, shade * 0.22))
+	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(top_x + ink_w * 1.6, 0.0), Vector2(low_x + ink_w * 1.6, v.y), Vector2(low_x, v.y)]), Color(acc, 0.9))
+	_hb.draw_rect(Rect2(0.0, v.y - v.y * 0.05, v.x, v.y * 0.05), Color(INK, 0.55))
+	for b in _buttons:
+		if b["kind"] == "card":
+			_card_box(b, acc, ink_w)
+		else:
+			_button_box(b, acc, ink_w)
+	_hb.flush(self)
+	# Pictures, then strips, then text: the canvas batches each group.
+	for step in range(3):
+		for b in _buttons:
+			if b["kind"] == "card":
+				_card_face(b, acc, step)
+	for b in _buttons:
+		if b["kind"] != "card":
+			_button_text(b)
+	_titles(a, acc)
+	if _fade > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, v), Color(INK, _fade))
+
+func _button_box(b: Dictionary, acc: Color, ink_w: float) -> void:
+	var r: Rect2 = b["rect"]
+	var skew: float = r.size.y * 0.18
+	var down: bool = b["id"] == _pressed_id
+	var hot: bool = bool(b["on"])
+	_hb.draw_colored_polygon(_slab(r.grow(ink_w * 0.5), skew), Color(0.0, 0.0, 0.0, 0.95))
+	_hb.draw_colored_polygon(_slab(r, skew), BONE if down else (Color(acc.r * 0.34, acc.g * 0.34, acc.b * 0.34) if hot else Color(0.085, 0.075, 0.095)))
+	var edge := PackedVector2Array([Vector2(r.position.x + skew, r.position.y), Vector2(r.position.x + skew + ink_w * 1.4, r.position.y), Vector2(r.position.x + ink_w * 1.4, r.end.y), Vector2(r.position.x, r.end.y)])
+	_hb.draw_colored_polygon(edge, acc if hot or down else Color(BONE, 0.55))
+	_hb.draw_line(Vector2(r.position.x, r.end.y), Vector2(r.end.x - skew, r.end.y), acc if hot else Color(BONE, 0.3), 2.0)
+
+func _button_text(b: Dictionary) -> void:
+	var r: Rect2 = b["rect"]
+	var down: bool = b["id"] == _pressed_id
+	var px: float = clampf(r.size.y * 0.4, 14.0, 30.0) * _tune("menu_text_scale", 1.0)
+	var col: Color = INK if down else BONE
+	var x: float = r.position.x + r.size.y * 0.42
+	if b["kind"] == "arena":
+		px = clampf(r.size.y * 0.3, 14.0, 30.0) * _tune("menu_text_scale", 1.0)
+		_text(Vector2(x, r.position.y + r.size.y * 0.46), str(b["text"]), px, col, 0.0, r.size.x - r.size.y)
+		_text(Vector2(x, r.position.y + r.size.y * 0.78), str(ARENAS[int(str(b["id"]).get_slice(":", 1))][1]), px * 0.6, INK if down else BONE_DIM, 0.0, r.size.x - r.size.y)
+		return
+	_text(Vector2(x, r.position.y + r.size.y * 0.5 + px * 0.36), str(b["text"]), px, col, 0.0, r.size.x * (0.6 if str(b["value"]) != "" else 0.9) - r.size.y * 0.42)
+	if str(b["value"]) != "":
+		_text(Vector2(r.position.x + r.size.x * 0.6, r.position.y + r.size.y * 0.5 + px * 0.36), str(b["value"]), px * 0.85, INK if down else accent(), 0.0, r.size.x * 0.36, HORIZONTAL_ALIGNMENT_RIGHT)
+
+func _card_box(b: Dictionary, acc: Color, ink_w: float) -> void:
+	var r: Rect2 = b["rect"]
+	var e: Dictionary = RosterInfo.of(int(str(b["id"]).get_slice(":", 1)))
+	var own: Color = e["accent"]
+	var built: bool = bool(e["built"])
+	_hb.draw_rect(r.grow(ink_w * 0.5), Color(0.0, 0.0, 0.0, 0.95))
+	if bool(b["on"]):
+		_hb.draw_rect(r.grow(ink_w * 0.9), acc)
+	_hb.draw_rect(r, Color(own.r * 0.16 + 0.03, own.g * 0.16 + 0.03, own.b * 0.16 + 0.03) if built else Color(0.05, 0.045, 0.055))
+	if b["id"] == _pressed_id and built:
+		_hb.draw_rect(r, Color(BONE, 0.18))
+
+func _card_face(b: Dictionary, acc: Color, step: int) -> void:
+	var r: Rect2 = b["rect"]
+	var e: Dictionary = RosterInfo.of(int(str(b["id"]).get_slice(":", 1)))
+	var built: bool = bool(e["built"])
+	var strip: float = clampf(r.size.y * 0.17, 18.0, 34.0)
+	var tex: Texture2D = _card_texture(e) if step == 0 else null
+	if tex != null:
+		# Fill the card, keep the picture's shape, crop from below.
+		var room := Rect2(r.position, Vector2(r.size.x, r.size.y - strip))
+		var src := tex.get_size()
+		var want: float = room.size.x / maxf(1.0, room.size.y)
+		var part := Rect2(0.0, 0.0, src.x, src.y)
+		if src.x / src.y > want:
+			part.size.x = src.y * want
+			part.position.x = (src.x - part.size.x) * 0.5
+		else:
+			part.size.y = src.x / want
+		draw_texture_rect_region(tex, room, part, Color.WHITE if built else Color(0.13, 0.12, 0.145))
+	if step == 1:
+		draw_rect(Rect2(r.position.x, r.end.y - strip, r.size.x, strip), INK if not bool(b["on"]) else Color(acc.r * 0.4, acc.g * 0.4, acc.b * 0.4))
+		draw_rect(Rect2(r.position.x, r.end.y - strip, r.size.x, 2.0), e["accent"] if built else Color(BONE_DIM, 0.4))
+	if step < 2:
+		return
+	var px: float = strip * 0.62
+	_text(Vector2(r.position.x + 8.0, r.end.y - strip * 0.27), str(e["name"]).to_upper(), px, BONE if built else BONE_DIM, 0.0, r.size.x - 16.0)
+	_text(Vector2(r.position.x + 7.0, r.position.y + px * 1.15), "%02d" % int(e["slot"]), px, BONE if built else BONE_DIM)
+	if not built:
+		_text(Vector2(r.position.x, r.position.y + (r.size.y - strip) * 0.6), "LOCKED", px * 0.95, BONE_DIM, 0.0, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _titles(a: Rect2, acc: Color) -> void:
+	var t: float = _title_px()
+	match page:
+		Page.MAIN:
+			_text(Vector2(a.position.x, a.position.y + t * 1.3), "SASTI", t * 1.75, BONE, 12.0)
+			_text(Vector2(a.position.x + 3.0, a.position.y + t * 2.3), "SPARKLING ZERO", t * 0.82, acc, 8.0)
+		Page.QUIT:
+			_text(Vector2(a.position.x, a.position.y + t * 1.3), "LEAVE THE ARENA?", t * 1.2, BONE, 10.0)
+		Page.SETTINGS:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SETTINGS", t * 1.2, BONE, 10.0)
+		Page.ARENA:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CHOOSE THE ARENA", t, BONE, 10.0)
+		Page.ROOM:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CUSTOM ROOM", t, BONE, 10.0)
+		Page.PLAYER, Page.RIVAL:
+			var mode: String = {"fight": "FIGHT", "training": "TRAINING", "pvp": "MULTIPLAYER"}[intent]
+			_text(Vector2(a.position.x, a.position.y + t * 0.95), "CHOOSE YOUR FIGHTER" if page == Page.PLAYER else "CHOOSE YOUR RIVAL", t, BONE, 10.0)
+			_text(Vector2(a.position.x + a.size.x * 0.4, a.position.y + t * 0.95), mode, t * 0.55, acc, 6.0, a.size.x * 0.18, HORIZONTAL_ALIGNMENT_RIGHT)
+			_info(a, t, acc)
+
+# Name, title, element, style beside the live fighter.
+func _info(a: Rect2, t: float, acc: Color) -> void:
+	var slot: int = pick_rival if page == Page.RIVAL else pick_player
+	var w: float = a.size.x * 0.34
+	var x: float = a.end.x - w
+	if slot == 0:
+		_text(Vector2(x, a.position.y + t * 0.95), "RANDOM", t * 1.3, BONE, 12.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(Vector2(x, a.position.y + t * 1.75), "Any fighter that is ready", t * 0.55, BONE_DIM, 6.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+		return
+	var e: Dictionary = RosterInfo.of(slot)
+	_text(Vector2(x, a.position.y + t * 0.95), str(e["name"]).to_upper(), t * 1.3, BONE, 12.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(x, a.position.y + t * 1.7), str(e["title"]).to_upper(), t * 0.58, acc, 8.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+	var y: float = _area().end.y - _tune("menu_btn_h", 64.0) - t * 1.3
+	draw_rect(Rect2(a.end.x - 8.0, y - t * 0.62, 8.0, t * 1.45), acc)
+	_text(Vector2(x, y), str(e["element"]).to_upper(), t * 0.62, acc, 8.0, w - 18.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(x, y + t * 0.72), str(e["style"]), t * 0.55, BONE, 8.0, w - 18.0, HORIZONTAL_ALIGNMENT_RIGHT)

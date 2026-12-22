@@ -1,0 +1,11 @@
+{
+	"id": "maelith",
+	"slot": 10,
+	"name": "Maelith",
+	"title": "the Frozen Oracle",
+	"element": "water",
+	"style": "Long-range zoner",
+	"accent": "#89EFFF",
+	"sheet": "docs/roster/roster_sheet.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}

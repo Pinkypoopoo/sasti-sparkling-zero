@@ -416,6 +416,16 @@ grep -q "VRM_RUNTIME_TEST_PASS" "$TMP_DIR/vrm_rt.log" \
     || fail "VRM runtime test did not reach VRM_RUNTIME_TEST_PASS (exit $VRMRT_RC): $(grep -m2 'FAIL' "$TMP_DIR/vrm_rt.log" | tr '\n' ' ')"
 ok "VRM fighter live: toggle, retargeted clips (<=12 deg), palette cel + face materials, near-cut, LOW LOD, spring cap, slots"
 
+# --- GUARDRAIL 25: main menu + fighter select -------------------------------------
+echo "[25] main menu"
+"$GODOT_BIN" --headless --path . --script res://menu_test.gd > "$TMP_DIR/menu.log" 2>&1
+MENU_RC=$?
+sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/menu.log"
+scan "main menu" "$TMP_DIR/menu.log"
+grep -q "MENU_TEST_PASS" "$TMP_DIR/menu.log" \
+    || fail "menu test did not reach MENU_TEST_PASS (exit $MENU_RC): $(grep -m2 'FAIL' "$TMP_DIR/menu.log" | tr '\n' ' ')"
+ok "boot > menu > each built fighter > fight > result > menu, back button, training, no leaked nodes"
+
 # --- GUARDRAIL 20: no combat event stalls a frame -------------------------------
 echo "[20] frame stalls"
 "$GODOT_BIN" --headless --path . --script res://stall_test.gd > "$TMP_DIR/stall.log" 2>&1
@@ -513,5 +523,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, bakes, warnings."
 exit 0

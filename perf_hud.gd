@@ -943,7 +943,7 @@ func _hold_duel_for_card() -> void:
 # --- First-launch tuning --------------------------------------------------------
 
 func _tick_calibration_wait(ms: float) -> void:
-	if get_tree().paused or studio.arena_loading():
+	if get_tree().paused or studio.arena_loading() or studio.in_menu():
 		_settled_for = 0.0
 		return
 	_settled_for += ms / 1000.0

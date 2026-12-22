@@ -63,6 +63,12 @@ func _rival_proxy() -> Node3D:
 	var stats: Dictionary = combat.get("target_stats")
 	return stats.keys()[0] as Node3D if not stats.is_empty() else null
 
+# Roster slot of the model the peer's stand-in wears.
+func _worn_slot() -> int:
+	var rival: Node3D = _rival_proxy()
+	var worn: Node = rival.get_node_or_null("BossVeilModel") if rival != null else null
+	return player.VrmFighter.slider_value(str(worn.get_meta("v10_model_path", ""))) if worn != null else -1
+
 func _main() -> void:
 	for _i in range(90):
 		await process_frame
@@ -93,6 +99,14 @@ func _main() -> void:
 	await process_frame
 	check(not tree.paused and not mod.lobby_paused_tree, "solo: closing the lobby resumes combat")
 
+	# --- 0b. Block U: each side picks its own fighter (roster slots); garbage and older packets carry none.
+	var my_slot: int = 4 if role == "host" else 8
+	var their_slot: int = 8 if role == "host" else 4
+	player.data_store.tuning["fighter_model"] = 1.0
+	player.data_store.tuning["vrm_model"] = float(my_slot)
+	player.data_store.tuning["vrm_rival_model"] = 1.0
+	check(mod._read_slot(PackedStringArray(["P2PACCEPT", "X"]), 2) == -1 and mod._read_slot(PackedStringArray(["a", "99"]), 1) == -1 and mod._read_slot(PackedStringArray(["a", "x"]), 1) == -1 and mod._read_slot(PackedStringArray(["a", "8"]), 1) == 8, "a missing, broken or unknown slot is refused")
+
 	# --- 1. Link: room code + password, over a bad password first --------------------
 	if role == "host":
 		mod.host_custom_room("TEST1", "pw")
@@ -110,6 +124,7 @@ func _main() -> void:
 		check(linked_c, "client: linked with the right password")
 		check(mod.accepts_dropped == 2, "client: the handshake retried past %d lost ACCEPTs" % mod.accepts_dropped)
 	check(mod.match_state.active and mod.match_state.round_state == "ACTIVE", "match state is ACTIVE on the link")
+	check(mod.peer_slot == their_slot and _worn_slot() == their_slot, "the handshake brought the peer's fighter: slot %d stands there (%d), mine is %d" % [their_slot, _worn_slot(), my_slot])
 	# A link starts a fresh match (full HP); the test then drops to START_HP so four hits end the round.
 	check(is_equal_approx(player.hp, player.max_hp), "the link starts the match with full HP (%.0f, was %.0f solo)" % [player.hp, START_HP])
 	player.hp = START_HP
@@ -131,6 +146,8 @@ func _main() -> void:
 	var want: Vector3 = Vector3(0.0, 1.6, 3.0) if role == "host" else Vector3(0.0, 1.6, 0.0)
 	check(proxy != null and proxy.global_position.distance_to(want) < 1.0, "the remote fighter shows up where the peer stands (%.2f m off)" % (proxy.global_position.distance_to(want) if proxy != null else -1.0))
 	check(is_equal_approx(player.hp, START_HP) and mod.pvp_hits_taken == 0, "no damage before the peer swings (HP %.0f, hits %d)" % [player.hp, mod.pvp_hits_taken])
+
+	check(str(combat.target_stats[proxy]["boss_name"]).begins_with(mod.RosterInfo.full_name(their_slot)), "the peer's bar carries the fighter's name (%s)" % str(combat.target_stats[proxy]["boss_name"]))
 
 	# --- 3. Hits and damage parity -----------------------------------------------------
 	# The client swings; the host takes the hit. Both sides must show the same HP ratio.
@@ -184,6 +201,12 @@ func _main() -> void:
 	check(again, "both asked for a rematch and the next round started")
 	check(is_equal_approx(player.hp, player.max_hp), "rematch: fresh HP (%.0f)" % player.hp)
 
+	# Between rounds the client changes fighter; the next SYNC tells the host.
+	if role == "client":
+		player.data_store.tuning["vrm_model"] = 3.0
+	else:
+		check(await _until(func() -> bool: return _worn_slot() == 3, 3.0), "a changed fighter reaches the other screen (slot %d)" % _worn_slot())
+
 	# --- 5b. A silent host: the client drops the link after P2P_LINK_TIMEOUT_S and rejoins (marked), the host
 	# restarts its handshake on that JOIN, and both sides link again.
 	var losses_before: int = mod.link_losses
@@ -215,6 +238,7 @@ func _main() -> void:
 	await _wait(1.0)
 	mod.disconnect_p2p()
 	check(not mod.is_p2p_connected and not mod.match_state.active, "disconnect returns to solo")
+	check(mod.peer_slot == -1 and _worn_slot() == 1, "disconnect gives the solo rival back (slot %d)" % _worn_slot())
 	check(combat.ai_mode == combat.AIMode.ADAPTIVE_RIVAL, "disconnect gives the solo AI back (%d)" % combat.ai_mode)
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 

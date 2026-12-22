@@ -4,6 +4,7 @@
 	"name": "Dromak",
 	"title": "the Burial King",
 	"element": "stone",
+	"style": "Heavy grappler, slow and crushing",
 	"accent": "#E8AC35",
 	"sheet": "docs/roster/04_dromak.png",
 	"sheet_front": {"box": [60, 690, 940, 1580], "threshold": 50},

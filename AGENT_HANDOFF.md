@@ -235,6 +235,16 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block U main menu + character select (2026-12-22, base fc32d44)
+- Existing before: 20-row in-fight pause menu (`flame_p5_pvp.gd`), OTA boot screen, Custom Room popup, result card (Retry / Combat Feel), `tools/key_art.gd` (dev only). No title, main menu or fighter picker.
+- `main_menu.gd`: one Control inside DevStudio, painted with `hud_batch.gd`. The live fighter is the player's own model (rival hidden and frozen, `p5_camera_override` freezes the fight); a second Camera3D frames him on a spot found clear by rays. Opens only when boot.gd started the game (root timer `OtaConfirm`), never for tests, remote bench or `ssz_pvp`; Tab 8 `menu_at_start` turns it off.
+- Choice = `vrm_model` / `vrm_rival_model` (roster slot), `menu_rival_random`, `menu_arena`, saved in the profile. `gesture_combat.gd` `seat_rival_slot` / `name_rival`. Sizes and timings: `menu_*` sliders.
+- `DevStudio.go_back()` = Android back + Esc; `quit_on_go_back` is off. Training = STATIC_BAG + immortal, both restored on the way out.
+- PvP: roster slot in JOIN field 4, ACCEPT field 2, SYNC field 11; a build without it leaves the peer's fighter to the own rival pick. Links from the menu start in arena 0 (no arena pick in the room yet).
+- Fixed on the way: every model swap leaked its A4 smear ribbon (2 nodes per match); a rival seated before `fighter_model` was on kept the old model.
+- Unbuilt fighters: json with name / element / style / accent only (no `base_vrm`; `reconvert_all.sh` skips them); locked silhouettes cut from roster_sheet. Styles are printed on the sheets for Zevrik and Saevra only, the other eight are my wording.
+- Gate [25] `menu_test.gd`; stills `tools/menu_stills.gd`.
+
 ### Block H mouths (2026-12-22, base 0d5d527)
 - json `face.mouth` (mm; defaults in `roster_shape.gd MOUTH_DEFAULTS`): the converter closes the lip slit, drops the base mouth and lays one card (feature 9); `FACE_GLSL drawn_mouth` draws the line from `expr.z` (1 closed, below 1 pressed, above 1 open with teeth) and `expr.w` (win grin, set for key 8 only; the base model ignores it). The "under the chin" shadow no longer paints the lips. Same draw calls; the sample has no `mouth` entry and is unchanged.
 - Redmi bench 2026-12-22_1922 (patch 0d5d527): 41.7 / 18.6 / 21.11 ms.

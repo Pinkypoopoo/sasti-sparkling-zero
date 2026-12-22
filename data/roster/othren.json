@@ -1,0 +1,11 @@
+{
+	"id": "othren",
+	"slot": 6,
+	"name": "Othren",
+	"title": "the Tide Collector",
+	"element": "water",
+	"style": "Patient mid-range controller",
+	"accent": "#467BFF",
+	"sheet": "docs/roster/06_othren.png",
+	"note": "Not built yet: the fighter select shows a locked silhouette until this entry has a base_vrm and a converted scene."
+}
