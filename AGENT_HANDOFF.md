@@ -238,8 +238,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### LOW arena shader (2026-12-22, base cbe073f)
 - `arena_cel.gd` `set_low` / `_tier_code`: on LOW with `perf_low_arena` (default ON) `ref_desat` / `ref_shade` (3 pow) / key colour run per vertex, the half-tone and edge-lip code with its derivatives is not compiled, the beat grade has no grain on the arena. Kept: hard bands, wall gradient, ink edges, floor tone, fake lights, vignette, water.
 - PC, LOW, 2400x1080: 0.67 -> 0.56 ms whole frame. `tools/perf_savers.gd -- arena` shoots the same frozen frame with both shaders: worst pixel 6 / 255 (region 2 differs by its moving water).
+- Redmi LOW: 41.0 / 18.0 / 21.26 ms (cbe073f) -> 51.9 / 21.8 / 15.25 ms (0f1e1c8). A/B in one run: old shader +5.23 / +4.53 / +6.52 ms (INK / BLAME / GOTHIC), scale 0.55 -2.36 / -2.32 / -3.39. bench/M2101K6P/2026-12-22_2033.md, _2034.md.
 - Phone A/B can price chosen rows only: `bash tools/remote_bench.sh --serial S --no-install --only low_arena,scale` (five rounds each).
-- `export_patch.sh` waits until GitHub's public list shows the new patch before the phone is cold-started (the two LABEL_FAILs of today were that lag; both patches mounted on the next start).
+- `export_patch.sh` waits until GitHub's public list shows the new patch, and `post_patch_check.sh` starts the phone once more if it still saw the old one (today's LABEL_FAILs were that lag; every patch mounted on the next start).
 
 ### Block U main menu + character select (2026-12-22, base fc32d44)
 - Existing before: 20-row in-fight pause menu (`flame_p5_pvp.gd`), OTA boot screen, Custom Room popup, result card (Retry / Combat Feel), `tools/key_art.gd` (dev only). No title, main menu or fighter picker.

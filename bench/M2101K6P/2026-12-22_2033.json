@@ -1,0 +1,177 @@
+{
+	"build": {
+		"apk": "b2da901",
+		"hash": "0f1e1c8",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 249.0,
+		"subject": "LOW tier: cheaper arena shader with the same picture (colour maths per vertex, dead derivatives and beat-grade grain compiled out, Tab 8 perf_low_arena), one-row phone A/B runs, patch check waits for GitHub's list"
+	},
+	"request": {
+		"mode": "bench",
+		"only": [],
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-22T20:34:41",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 48.5877686067084,
+				"bake": "file",
+				"cpu_ms": 6.08204508196722,
+				"draws_3d": 16,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 17,
+				"est_outline": 8,
+				"est_transparent": 7,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 244,
+				"gpu_ms": 15.5345451128287,
+				"late_pct": 18.8524590163934,
+				"load_ms": 4206.495,
+				"load_parts": {
+					"landmarks+lut": 14.2,
+					"props": 642.7,
+					"sky+look": 4.9,
+					"walls+rival": 22.0
+				},
+				"low1_fps": 11.0116391818618,
+				"min_fps": 6.72929378558919,
+				"objects_3d": 16,
+				"objects_canvas": 172,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 11.3402776815634,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/PrismMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1",
+					"A5Fx/A5Motes 1"
+				],
+				"worst_ms": 148.60400390625
+			},
+			{
+				"avg_fps": 55.9955377975052,
+				"bake": "file",
+				"cpu_ms": 5.43019928825623,
+				"draws_3d": 16,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 14,
+				"est_outline": 8,
+				"est_transparent": 7,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 281,
+				"gpu_ms": 14.2769893123586,
+				"late_pct": 7.82918149466192,
+				"load_ms": 358.788,
+				"load_parts": {
+					"landmarks+lut": 12.0,
+					"props": 44.4,
+					"sky+look": 3.0,
+					"walls+rival": 22.8
+				},
+				"low1_fps": 26.8084538914719,
+				"min_fps": 24.48699665413,
+				"objects_3d": 16,
+				"objects_canvas": 168,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 4.94460355442359,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Player/DashVFX/PrismMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1",
+					"A5Fx/A5Motes 1"
+				],
+				"worst_ms": 40.8380012512207
+			},
+			{
+				"avg_fps": 50.9779806788675,
+				"bake": "file",
+				"cpu_ms": 5.79018359375,
+				"draws_3d": 19,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 19,
+				"est_outline": 8,
+				"est_transparent": 9,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 256,
+				"gpu_ms": 15.9511601701379,
+				"late_pct": 18.359375,
+				"load_ms": 215.96,
+				"load_parts": {
+					"landmarks+lut": 13.7,
+					"props": 8.2,
+					"sky+look": 2.7,
+					"walls+rival": 22.1
+				},
+				"low1_fps": 27.5958500955043,
+				"min_fps": 26.5343485210317,
+				"objects_3d": 19,
+				"objects_canvas": 167,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 6.35968640128997,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"LightShafts/QuadMesh 4",
+					"Player/VisualRoot/BoxMesh 2",
+					"LightShafts/ArrayMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1"
+				],
+				"worst_ms": 37.6870002746582
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "spell (closing) / Spell_Slot_6 [DOWN,LEFT,UP] / 8 vfx / 1 compiles [script 23.0, engine proc 223.9 phys 9.4, gpu 17.2, mem 143 MB]",
+				"ms": 148.604,
+				"region": "INK_CATHEDRAL",
+				"t": 0.418498
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 1 vfx / 0 compiles",
+				"ms": 54.789,
+				"region": "INK_CATHEDRAL",
+				"t": 1.434617
+			},
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 4 vfx / 0 compiles",
+				"ms": 45.07,
+				"region": "INK_CATHEDRAL",
+				"t": 2.132449
+			}
+		],
+		"tier": "LOW"
+	}
+}

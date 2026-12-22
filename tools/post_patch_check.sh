@@ -49,7 +49,10 @@ for S in "${DEVS[@]}"; do
 	echo "== $MODEL ($S) tier $TIER, patch $COMMIT =="
 	phone_ready "before the cold start" || { FAILED=1; continue; }
 
-	# 1. cold start, wait for the boot line (the patch downloads and mounts in the same boot)
+	# 1. cold start, wait for the boot line (the patch downloads and mounts in the same boot). GitHub may still hand the phone
+	# a cached release list without the new patch: one more start a minute later settles it.
+	for TRY in 1 2; do
+	[ "$TRY" = 1 ] || { echo "  the phone still saw the previous patch; starting it once more in 60 s"; sleep 60; }
 	A shell am force-stop "$PKG" >/dev/null 2>&1
 	A logcat -c >/dev/null 2>&1
 	A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
@@ -59,6 +62,8 @@ for S in "${DEVS[@]}"; do
 		BOOT="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT mounted=" | tail -1)"
 		[ -n "$BOOT" ] && break
 		sleep 2
+	done
+	echo "$BOOT" | grep "patch $COMMIT" >/dev/null && break
 	done
 	CHECK="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT check" | tail -1 | sed 's/.*OTA_BOOT/OTA_BOOT/')"
 	echo "${CHECK:-OTA_BOOT check: (no line)}"

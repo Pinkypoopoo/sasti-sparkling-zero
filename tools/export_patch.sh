@@ -61,7 +61,8 @@ echo "PATCH_PUBLISHED: $(gh release view "$TAG" --json url -q .url)"
 # GitHub's public list lags a few seconds behind a new release; a phone started before that only sees the previous patch.
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 for _ in $(seq 1 24); do
-	curl -fsS "https://api.github.com/repos/$REPO/releases?per_page=8" 2>/dev/null | grep -q "\"$TAG\"" && { echo "  ok   $TAG is on the public list"; break; }
+	LIST="$(curl -fsS "https://api.github.com/repos/$REPO/releases?per_page=8" 2>/dev/null)" # captured first: grep -q under pipefail fails the pipe
+	[[ "$LIST" == *"\"$TAG\""* ]] && { echo "  ok   $TAG is on the public list"; break; }
 	sleep 5
 done
 # Phone on adb? Cold-start it, confirm the label shows this patch, bench it (tools/post_patch_check.sh; SSZ_NO_POST=1 skips).
