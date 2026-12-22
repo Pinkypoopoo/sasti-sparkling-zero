@@ -2056,6 +2056,7 @@ func swap_custom_model(path: String) -> bool:
 	update_eye_shader()
 	_ground_model()
 	refresh_stats()
+	slash_anim_lock = 0.0 # the old model's intro or blow does not hold the new one
 	play_character_anim("idle")
 	return true
 

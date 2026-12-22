@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Movement for Varkhen, Kharzul, Dromak (2026-12-23, base c72b54f) — for user review
+- 18 own clips each, original hand-keyed poses (`tools/roster/moves_varkhen.py`, `moves_kharzul.py`, `moves_dromak.py`), licence in each json. Varkhen: a gate that walks (upright forearm, shoulder ram, boot). Kharzul: a landslide behind the stone shoulder, bare hand near the floor, heavy = stamp (Fault Line). Dromak: a pair of jaws, both gauntlets open, third tap = clamp (Grave Grip), heavy = buried from above.
+- Torso Z+ = left shoulder forward: a right-hand blow turns Z-. First-person punches stay the shared ones.
+- `vrm_runtime_test.gd` ended on its third frame, so nothing after its first wait ever ran (since M2): it now runs to the end and checks win pose, intro, contact and fallback for all four. Found with it: a model swap kept the old model's intro lock for a second (`swap_custom_model` clears it).
+
 ### PvP on the same stats (2026-12-23, base dbc2695)
 - JOIN (field 5) and ACCEPT (field 4) carry `FighterStats.checksum()`. Different or missing = P2PDENY / no link with "UPDATE BOTH PHONES ..." on both screens. An older build is turned away the same way.
 - SYNC field 13 = the last 6 blows as "number.move" (`pvp_blows.gd`), field 14 = the move winding up and how far. The receiver counts each number once; a lost packet is covered by the next one. The phone that is hit judges the blow (`gesture_combat.take_net_blow`): reach + 0.5 m, facing, dash, timed parry, guard (0.25x; heavy, feint, cleave, slam and Dromak's grip break it). Aureate Cage sends a quarter back as move 32 + n.

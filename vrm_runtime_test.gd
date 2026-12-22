@@ -50,8 +50,7 @@ func _limb_dirs(skel: Skeleton3D, ap: AnimationPlayer, clip: String, t: float) -
 func _process(_delta: float) -> bool:
 	frames += 1
 	if frames == 3:
-		_run()
-		return true
+		_run() # waits inside, and quits by itself
 	return false
 
 func _run() -> void:
@@ -312,7 +311,7 @@ func _run() -> void:
 
 	# 11. Block H roster: Varkhen by the vrm_model slider, his back blades follow Tab 8 + LOW, and a rival on the
 	# same model gets its own palette materials (never the hero's).
-	_check_roster(ds, reference)
+	await _check_roster(ds, reference) # it waits inside: without this the gate passed before the roster was checked
 
 	# 12. back to procedural
 	ds.tuning["fighter_model"] = 0.0
@@ -343,6 +342,13 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	var vroot: Node3D = player.custom_model_root
 	check(VrmFighter.is_fighter(vroot) and str((vroot.get_meta("vrm_fighter", {}) as Dictionary).get("roster", "")) == "varkhen", "Varkhen is the active fighter")
 	# Step 1b: his own build on the same skeleton still takes every clip like the hero, and his fit stays sane.
+	if not VrmFighter.moves_of(vroot).is_empty():
+		await _check_own_moves(ds, "Varkhen")
+		ds.tuning["own_moves"] = false
+		player.swap_custom_model("res://models/hero.glb")
+		vroot = player.custom_model_root
+		check(VrmFighter.moves_of(vroot).is_empty(), "Varkhen: own_moves off gives the shared set back")
+		ds.tuning["own_moves"] = true
 	var pose: Array = _pose_error(player.active_skeleton, player.active_anim_player, reference)
 	print("  Varkhen worst limb error %.1f deg at %s" % [float(pose[0]), str(pose[1])])
 	check(float(pose[0]) <= MAX_POSE_ERROR_DEG, "Varkhen's retargeted poses within %.0f deg of the hero" % MAX_POSE_ERROR_DEG)
@@ -515,8 +521,9 @@ func _check_own_moves(ds: Object, who: String) -> void:
 	check(ds.tuning_bool("own_moves", false), "own movement is on by default")
 	check(is_equal_approx(player.ground_offset(), -player.BODY_HALF_M), "the camera pivot and the model come down together")
 	var before: String = str(player.combat.result_state)
+	player.combat.ai_mode = player.combat.AIMode.STATIC_BAG # a beaten rival does not hit back
 	player.combat.result_state = "VICTORY"
-	for i in range(40):
+	for i in range(90): # he turns, and the camera settles behind him
 		await physics_frame
 	check(player.active_anim_player.current_animation == "win_pose" and not player.fpp_view_active, "%s: a win plays his win pose in third person" % who)
 	var to_lens: Vector3 = player.camera.global_position - player.global_position

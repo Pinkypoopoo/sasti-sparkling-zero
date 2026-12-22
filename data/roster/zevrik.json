@@ -76,7 +76,7 @@
 			"light_3": {"hold": 2, "trail": 40, "limb": "Foot_R"},
 			"light_3_fpp": {"shared": "cross_r_fpp"},
 			"hook_heavy": {"hold": 2, "trail": 44, "limb": "Foot_R"},
-			"cleave_arc": {"hold": 2, "trail": 50},
+			"cleave_arc": {"hold": 2, "trail": 50, "contact": 0.2917},
 			"awaken_roar": {"hold": 2, "trail": 60},
 			"hit_recoil": {"hold": 2, "trail": 30},
 			"slash_side": {"trail": 24},

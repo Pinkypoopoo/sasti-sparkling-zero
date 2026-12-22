@@ -113,6 +113,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Fighter stats + contact sync (2026-12-23, PC done): tap feel (5-7 frames to the blow), recovery after a string, one air dash, trait of each fighter.
 - PvP room arena (2026-12-22, PC done): two phones, host picks each arena once, joiner lands in the same one.
 - Original fighters (2026-12-22, PC done): cards 11-14 readable at 7 per row on both phones, Redmi LOW fps with each.
+- Movement of Varkhen, Kharzul, Dromak (2026-12-23, PC done; user review pending): stance, run, string, heavy in third person, coat and kilt springs, LOW tier.
 - Block M2 Zevrik movement (2026-12-22, PC done; user review pending): stance, run, combo and dash feel in third person, feet on the floor, camera height (`cam_ground_follow`), win pose beside the result card, LOW tier.
 - Block U menus (2026-12-22, PC done): button sizes and safe area on both phones, Android back on every screen, first fighter load time in the select, PvP with two different fighters.
 - Item k (2026-12-22, PC done): iQOO Tab 8 `perf_fps_cap` 60 and 90 vs 0, then `perf_vsync_only` ON (late frames, 1% low); Redmi: `low_scale_055` (A/B `scale` row). Done on the Redmi 2026-12-22: small patch installs, A/B prices of the other savers. LOW arena shader DONE (-4.5 to -6.5 ms). NEXT PERF: the Redmi's 1% low (closing-spell compile stall).
