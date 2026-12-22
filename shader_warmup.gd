@@ -15,6 +15,7 @@ var warmed_total: int = 0
 var _seen: Dictionary = {}
 var _proxies: Array[GeometryInstance3D] = []
 var _pending: bool = false
+var _format: Array = [] # picture settings the warmed pipelines belong to
 
 func setup(player_ref: Node3D) -> void:
 	player = player_ref
@@ -50,6 +51,12 @@ func _start() -> void:
 	var cam: Camera3D = player.camera if player != null else null
 	if cam == null or not cam.is_inside_tree():
 		return
+	# A pipeline only fits the picture settings it was built for. After a tier or scale change everything counts as new: the old
+	# list made the first spell of a fight build its own (150 ms on the Redmi).
+	var now: Array = picture_format()
+	if now != _format:
+		_format = now
+		_seen.clear()
 	var at: Vector3 = cam.global_transform * Vector3(0.0, 0.0, -PROXY_DISTANCE)
 	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 		_proxy(node as GeometryInstance3D, at)
@@ -65,6 +72,13 @@ func _start() -> void:
 	frames_left = WARM_FRAMES
 	queue_redraw()
 
+func picture_format() -> Array:
+	var vp: Viewport = get_viewport()
+	var world: World3D = player.get_world_3d()
+	var env: Environment = world.environment if world != null else null
+	return [vp.msaa_3d, vp.screen_space_aa, vp.scaling_3d_mode, vp.scaling_3d_scale < 1.0, vp.use_hdr_2d, vp.use_debanding,
+		env != null and env.fog_enabled, env != null and env.glow_enabled, env.tonemap_mode if env != null else 0, env != null and env.adjustment_enabled]
+
 # One proxy per distinct (mesh format, materials) pair not warmed yet.
 func _proxy(source: GeometryInstance3D, at: Vector3) -> void:
 	var copy: GeometryInstance3D = null
@@ -75,7 +89,7 @@ func _proxy(source: GeometryInstance3D, at: Vector3) -> void:
 			return
 		key.append(mmi.multimesh.mesh)
 		var multi := MultiMeshInstance3D.new()
-		multi.multimesh = mmi.multimesh
+		multi.multimesh = _one_instance(mmi.multimesh)
 		copy = multi
 	elif source is MeshInstance3D:
 		var mi := source as MeshInstance3D
@@ -106,6 +120,25 @@ func _proxy(source: GeometryInstance3D, at: Vector3) -> void:
 	player.get_parent().add_child(copy)
 	copy.global_transform = Transform3D(Basis().scaled(Vector3.ONE * PROXY_SCALE), at)
 	_proxies.append(copy)
+
+# A pool at rest has every instance scaled to zero, so a proxy sharing it is culled and warms nothing: the cracks then built
+# their pipeline when the first spell landed (150 ms on the Redmi). One real instance in the same format is drawn instead.
+static func _one_instance(pool: MultiMesh) -> MultiMesh:
+	var one := MultiMesh.new()
+	one.transform_format = pool.transform_format
+	one.use_colors = pool.use_colors
+	one.use_custom_data = pool.use_custom_data
+	one.mesh = pool.mesh
+	one.instance_count = 1
+	if pool.transform_format == MultiMesh.TRANSFORM_3D:
+		one.set_instance_transform(0, Transform3D.IDENTITY)
+	else:
+		one.set_instance_transform_2d(0, Transform2D.IDENTITY)
+	if pool.use_colors:
+		one.set_instance_color(0, Color.WHITE)
+	if pool.use_custom_data:
+		one.set_instance_custom_data(0, Color(1.0, 0.5, 0.0, 0.0))
+	return one
 
 func _clear() -> void:
 	for p in _proxies:

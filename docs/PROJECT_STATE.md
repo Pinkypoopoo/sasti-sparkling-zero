@@ -1,4 +1,4 @@
-As of 2026-12-22 · block "Stall log" · base a0dd403
+As of 2026-12-22 · block "Stale shader warm-up" · base 7b5c545
 # Project state (rewritten at the end of every block)
 **HEAD:** the host's arena pick in the PvP room, on top of a3a54f3 (original fighters) and 68dd672 (Block M2), pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.

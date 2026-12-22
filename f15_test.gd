@@ -172,6 +172,23 @@ func _check_warmup() -> void:
 	warm.request()
 	await frames(10)
 	check(warm.warmed_total == total, "nothing is warmed twice")
+	# Another picture format needs its own pipelines: everything is warmed again, once.
+	var vp: Viewport = root.get_viewport()
+	var msaa: Viewport.MSAA = vp.msaa_3d
+	vp.msaa_3d = Viewport.MSAA_4X if msaa != Viewport.MSAA_4X else Viewport.MSAA_DISABLED
+	warm.request()
+	await wait(0.3)
+	check(warm.warmed_total > total + 20, "a changed picture format is warmed again (%d more)" % (warm.warmed_total - total))
+	vp.msaa_3d = msaa
+	warm.request()
+	await wait(0.3)
+	var pool := MultiMesh.new()
+	pool.use_custom_data = true
+	pool.transform_format = MultiMesh.TRANSFORM_3D
+	pool.mesh = QuadMesh.new()
+	pool.instance_count = 8
+	var one: MultiMesh = warm._one_instance(pool)
+	check(one.instance_count == 1 and one.use_custom_data and one.get_instance_transform(0).basis.get_scale().x > 0.9, "a pool at rest is warmed with one real instance")
 	check(PerfHud.top_sources({"a": 1, "b": 5, "c": 3}, 2) == [["b", 5], ["c", 3]], "top draw sources rank by draws")
 
 func _finish() -> void:
