@@ -334,8 +334,8 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	if idx < 0:
 		return
 	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[0], "vrm_model 0 keeps the default model")
-	ds.tuning["vrm_model"] = float(idx)
-	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[idx], "vrm_model picks Varkhen")
+	ds.tuning["vrm_model"] = 1.0
+	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[idx], "vrm_model 1 is Varkhen (saved profiles point at him)")
 	check(VrmFighter.override_path("res://models/boss_veil.glb", ds, "vrm_rival_model") == list[0], "the rival keeps its own slider")
 	check(player.swap_custom_model("res://models/hero.glb"), "Varkhen loads")
 	var vroot: Node3D = player.custom_model_root
@@ -405,6 +405,22 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 		check((hm.get_shader_parameter("ic_skin_tint") as Color).b < 0.95, "Varkhen's Ink Comic skin tint (json face.paint.ic_tint) reaches the material")
 		check(is_equal_approx(float(hm.get_shader_parameter("face_rim")), ds.tuning_get("roster_face_rim", 0.15)), "Varkhen's face rim follows roster_face_rim (%.2f)" % float(hm.get_shader_parameter("face_rim")))
 	rival.free()
+	# Every other roster fighter: found by his slot (not by list position), loads, takes the hero's clips, painted face on.
+	ds.tuning["vrm_model"] = 99.0
+	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[0], "an empty roster slot falls back to the base model")
+	for path in list:
+		var slot: int = VrmFighter.slider_value(path)
+		if slot == 0 or path == list[idx]:
+			continue
+		var who: String = path.get_file().trim_suffix(".fighter.scn")
+		ds.tuning["vrm_model"] = float(slot)
+		check(VrmFighter.override_path("res://models/hero.glb", ds) == path and player.swap_custom_model("res://models/hero.glb"), "vrm_model %d loads %s" % [slot, who])
+		var froot: Node3D = player.custom_model_root
+		var ferr: Array = _pose_error(player.active_skeleton, player.active_anim_player, reference)
+		check(float(ferr[0]) <= MAX_POSE_ERROR_DEG, "%s's poses within %.0f deg of the hero (worst %.1f at %s)" % [who, MAX_POSE_ERROR_DEG, float(ferr[0]), str(ferr[1])])
+		check(froot.scale.y > 0.8 and froot.scale.y < 1.3, "%s's height fit is sane (%.3f)" % [who, froot.scale.y])
+		var fmat: ShaderMaterial = _first_cel(froot) as ShaderMaterial
+		check(fmat != null and float(fmat.get_shader_parameter("skin_tex")) == 1.0 and float(fmat.get_shader_parameter("ic_own_accent")) == 1.0 and float(fmat.get_shader_parameter("ic_own_skin")) == 1.0, "%s has his painted skin and keeps skin + accent in Ink Comic" % who)
 	ds.tuning["vrm_model"] = 0.0
 	check(player.swap_custom_model("res://models/hero.glb"), "back to the default VRM")
 	var sample_mat: Material = _first_cel(player.custom_model_root)

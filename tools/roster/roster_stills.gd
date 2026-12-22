@@ -148,7 +148,7 @@ func _main() -> void:
 		_restore()
 		quit(1)
 		return
-	ds.tuning["vrm_model"] = float(idx)
+	ds.tuning["vrm_model"] = float(player.VrmFighter.slider_value(player.VrmFighter.available()[idx]))
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
 	combat.reset_duel()

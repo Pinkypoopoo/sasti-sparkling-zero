@@ -94,18 +94,35 @@ static func is_fighter(root: Node) -> bool:
 static func is_fighter_path(path: String) -> bool:
 	return path.ends_with(".fighter.scn")
 
-# The converted fighters that ship, sorted by name.
+# The converted fighters that ship: base models by name, then the roster by its "slot" (data/roster/<id>.json).
 static func available() -> PackedStringArray:
-	var found: PackedStringArray = PackedStringArray()
+	var keys: PackedStringArray = PackedStringArray()
 	for f in DirAccess.get_files_at(MODEL_DIR):
 		var plain: String = f.trim_suffix(".remap")
 		if plain.ends_with(".fighter.scn"):
-			found.append("%s/%s" % [MODEL_DIR, plain])
-	found.sort()
+			keys.append("%03d|%s/%s" % [_roster_slot(plain.trim_suffix(".fighter.scn")), MODEL_DIR, plain])
+	keys.sort()
+	var found: PackedStringArray = PackedStringArray()
+	for k in keys:
+		found.append(k.get_slice("|", 1))
 	return found
 
+static var _slots: Dictionary = {} # model name -> roster slot, read once
+
+static func _roster_slot(model_name: String) -> int:
+	if not _slots.has(model_name):
+		var data_path: String = "res://data/roster/%s.json" % model_name.to_lower()
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(data_path)) if FileAccess.file_exists(data_path) else null
+		_slots[model_name] = int((parsed as Dictionary).get("slot", 0)) if parsed is Dictionary else 0
+	return int(_slots[model_name])
+
+# The vrm_model slider value of a fighter scene: its roster slot (0 = the base model). Not a list index, so a fighter
+# added later never changes who a saved value points at.
+static func slider_value(path: String) -> int:
+	return _roster_slot(path.get_file().trim_suffix(".remap").trim_suffix(".fighter.scn"))
+
 # Tab 8 "Fighter model": while it is on, the procedural fighter models resolve to a converted VRM, picked by
-# the "vrm_model" slider (the rival passes "vrm_rival_model"); index into available(), clamped. A model that is
+# the "vrm_model" slider (the rival passes "vrm_rival_model") = roster slot; an empty slot gives the base. A model that is
 # already a VRM, or a user file, is left alone.
 static func override_path(path: String, data_store: Object, slider: String = "vrm_model") -> String:
 	if data_store == null or data_store.tuning_get("fighter_model", 0.0) < 0.5:
@@ -115,7 +132,11 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 	var list: PackedStringArray = available()
 	if list.is_empty():
 		return path
-	return list[clampi(int(round(data_store.tuning_get(slider, 0.0))), 0, list.size() - 1)]
+	var slot: int = int(round(data_store.tuning_get(slider, 0.0)))
+	for candidate in list:
+		if slot > 0 and slider_value(candidate) == slot:
+			return candidate
+	return list[0]
 
 static func _skeleton(root: Node) -> Skeleton3D:
 	var found: Array[Node] = root.find_children("*", "Skeleton3D", true, false)

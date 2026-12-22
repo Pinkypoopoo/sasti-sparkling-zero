@@ -1,0 +1,77 @@
+{
+	"id": "zevrik",
+	"slot": 3,
+	"name": "Zevrik",
+	"title": "the Hollow Gale",
+	"element": "wind",
+	"accent": "#B9F54A",
+	"sheet": "docs/roster/03_zevrik.png",
+	"sheet_front": {"box": [60, 340, 780, 2220], "threshold": 50},
+	"sheet_side": {"box": [840, 340, 560, 2220], "threshold": 50},
+	"base_vrm": "AvatarSample_D_Darkness",
+	"out": "Zevrik",
+	"parts": "res://models/roster/zevrik_parts.glb",
+	"build": "bash tools/roster/build_fighter.sh zevrik",
+	"hide_materials": ["_HAIR", "Tops_01", "Shoes_01", "FaceEyelash"],
+	"suit": {
+		"color": "#2F3230",
+		"keep_bones": ["Head", "Neck", "LeftEye", "RightEye", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"]
+	},
+	"skin": "#B2A3AD",
+	"body": {
+		"note": "Slim young male on the base skeleton (roster_shape.gd): narrow hips, a flat chest, slightly wider shoulders.",
+		"scale": {
+			"Hips": [0.86, 1.0, 0.92],
+			"Spine": [1.36, 1.06, 1.0],
+			"Chest": [1.32, 1.06, 1.02],
+			"UpperChest": [1.22, 1.04, 1.08],
+			"Neck": [1.24, 1.06, 1.22],
+			"Shoulder": [1.26, 1.06, 1.08],
+			"UpperArm": [1.04, 1.34, 1.34],
+			"LowerArm": [1.04, 1.34, 1.34],
+			"Hand": [1.06, 1.06, 1.06],
+			"UpperLeg": [0.94, 1.08, 1.1],
+			"LowerLeg": [1.12, 1.08, 1.12],
+			"Foot": [1.03, 1.03, 1.06],
+			"~Bust": [0.9, 0.9, 0.3]
+		},
+		"joint": {"Hips": [0.94, 1.0, 1.0]},
+		"flat_front": [1.08, 1.36, 0.08, 0.4],
+		"expect": {"shoulder_span_ratio": 1.25, "head_bone_rise_m": 0.092}
+	},
+	"face": {
+		"jaw_long": 0.2, "jaw_wide": 0.14, "chin_square": 0.26,
+		"brow_fwd": 0.003, "brow_down": 0.002,
+		"eye_open": 0.72, "iris": 0.8,
+		"brow_tilt": 0.14, "brow_drop": 0.001,
+		"brow_px": [3, 14], "brow_color": "#17181B",
+		"line_color": "#17181B", "line_open_px": 2,
+		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
+		"paint": {"note": "Sheet face: light #DFCCBC, shadow #B39E93. skin / shadow are those x the arena-light compensation measured on Varkhen (see varkhen.json), checked on the still.",
+			"shadow": "#8B8089", "ink": "#17181B", "nose_side": -1, "line_m": 0.0016, "jaw_line_m": 0.0045, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}
+	},
+	"ink_comic_own_skin": true,
+	"trim": {"material": "Face_00_SKIN", "max_abs_x": 0.093},
+	"iris_tint": "#A9E22C",
+	"drop_springs": ["HairJoint", "Skirt", "Sleeve", "Bust"],
+	"springs": [
+		{"name": "CoatSkirt_L", "joints": ["CoatSkirt_L_0", "CoatSkirt_L_1", "CoatSkirt_L_2"]},
+		{"name": "CoatSkirt_B", "joints": ["CoatSkirt_B_0", "CoatSkirt_B_1", "CoatSkirt_B_2"]},
+		{"name": "CoatSkirt_R", "joints": ["CoatSkirt_R_0", "CoatSkirt_R_1", "CoatSkirt_R_2"]},
+		{"name": "ScarfTail_L", "joints": ["ScarfTail_L_0", "ScarfTail_L_1", "ScarfTail_L_2", "ScarfTail_L_3"]},
+		{"name": "ScarfTail_R", "joints": ["ScarfTail_R_0", "ScarfTail_R_1", "ScarfTail_R_2", "ScarfTail_R_3"]}
+	],
+	"spring_settings": {"stiffness": 0.5, "drag": 0.45, "gravity": 0.3},
+	"props": {},
+	"palette": {
+		"accent": "#B9F54A",
+		"plate": "#626A6D",
+		"plate_lip": "#A0AAAE",
+		"scarf": "#51574B",
+		"cloth": "#5C5346",
+		"wrap": "#6E5D4C",
+		"ink_gap": "#0B0C0B",
+		"hair": "#22262B"
+	},
+	"ink_comic_own_accent": true
+}

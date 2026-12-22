@@ -235,6 +235,15 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block H 03 Zevrik, the Hollow Gale (2026-12-22, base 46c6698)
+- Shared builders: `tools/roster/roster_parts.py` (surfaces for trunk / arms / legs; bevelled plates, stone tiles, glow + ink lines, bands, wraps, rocks, spikes, skirts and ribbons on spring chains, scarf, hair cap + locks, face marks). Each fighter is now a short `build_<id>.py`; Varkhen's builder stays standalone (approved; sharing would reshuffle his random hair).
+- `tools/roster/look.sh <id> <label>`: build + HIGH stills + one strip next to the sheet.
+- `vrm_model` / `vrm_rival_model` now mean the roster SLOT (0 sample, 1 Varkhen, 3 Zevrik; empty slot = sample), read from `data/roster/<id>.json`, not a file-name list index: a new fighter never changes who a saved value points at. Range 0-10.
+- Zevrik: slim build (shoulder span x1.25), wound scarf + two spring tails with green burning tips, three-layer winged chest plate with green veins, crossed sash, torn half-skirt, hip plates, winged vambraces, tall pointed boots, hair combed back with the fringe over the right eye.
+- Silhouette game/sheet front: hem 1.03, coat 0.93, waist 0.99, chest 1.16, shoulders 0.83 (guard pose lifts the arms), head 1.38 (spiky hair wider than the sheet's from the front). Skin rendered #DDCBBD vs sheet #DFCCBC.
+- Dark cloth is navy under the shader's tint, so scarf / skirt / wraps are a step lighter than the sheet to stay separate from the suit.
+- Numbers: 16,714 / 4,982 tris, 9 draw calls; GPU HIGH 2.74 / LOW 1.91 / Ink Comic 2.66 ms. Gate [19] now checks every roster fighter (slot, load, pose error 6.1 deg, fit, painted skin).
+
 ### Block H Varkhen approved + 2 review fixes (2026-12-22, base 09e76f0)
 - User approved Varkhen (1c) with two fixes. Roster order after them: 03 Zevrik, 08 Kharzul, 04 Dromak, then STOP for review; later 07, 05, 06, 02, 09, 10 (Maelith has only `roster_sheet.png`).
 - Breastplate: the cream squares were the stepped highlight + MatCap on gloss-masked facets ("Armor" in the material name). The cuirass is now non-gloss (`Varkhen_Cuirass_Plate`): one keeled breastplate over 3 chevron lames, each overlapping the next, with a lit lower lip and an ink gap under it (`trunk_strip`). Tones sampled from the sheet (#5A5857 plate, #979491 lip): on near-black plates `vrm_black_floor` lifted the black gaps to the plate tone and they vanished.

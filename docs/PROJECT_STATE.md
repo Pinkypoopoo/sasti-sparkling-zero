@@ -1,11 +1,12 @@
-As of 2026-12-22 · block H "Varkhen approved + 2 fixes" · base 09e76f0
+As of 2026-12-22 · block H "03 Zevrik" · base 46c6698
 # Project state (rewritten at the end of every block)
-**HEAD:** the Varkhen review-fix commit on top of 09e76f0, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-9247d8b; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
+**HEAD:** the Zevrik commit on top of 46c6698, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-46c6698; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1-RB3; sideload once, patches mount on top). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
+- Block H 03 Zevrik (2026-12-22): `tools/roster/roster_parts.py` shared part builders + `build_zevrik.py`, `look.sh`; `vrm_model` = roster slot (0 sample, 1 Varkhen, 3 Zevrik); gate [19] checks every roster fighter.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].
 - Profile schema 10: `anime_step_fps` 24 -> 12 for profiles still on the old default.
@@ -26,7 +27,7 @@ As of 2026-12-22 · block H "Varkhen approved + 2 fixes" · base 09e76f0
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
 
 ## In progress
-- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). Building 03 Zevrik, 08 Kharzul, 04 Dromak (one commit + patch each), then STOP for review. Later batch: 07, 05, 06, 02, 09, 10.
+- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). 03 Zevrik done on PC; next 08 Kharzul, 04 Dromak (one commit + patch each), then STOP for review. Later batch: 07, 05, 06, 02, 09, 10.
 - Queued after H: k (frame pacing + Redmi GPU savers), l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
@@ -44,7 +45,7 @@ As of 2026-12-22 · block H "Varkhen approved + 2 fixes" · base 09e76f0
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (badfb1b): 45.1 avg / 21.7 1% low / GPU 19.68 ms; target 55 / 40, missed.
 - iQOO I2220 ULTRA 120 Hz (315ca0c): about 97-102 avg / 39-42 1% low / GPU 6.3-6.5 ms, 14.6-15.7% late frames (pacing, not GPU); target 120, missed.
-- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. Varkhen 1c TPP idle HIGH 2.85 / LOW 1.88 / HIGH + Ink Comic 2.77 ms (1b 2.76 / 1.89 / 2.67; sample 2.67); 17,733 / 5,197 tris, 11 draw calls.
+- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. TPP idle HIGH / LOW / Ink Comic: Varkhen 2.87 / 1.93 / 2.79 ms (17,977 / 5,945 tris, 11 draws), Zevrik 2.74 / 1.91 / 2.66 ms (16,714 / 4,982 tris, 9 draws); sample HIGH 2.67.
 
 ## Locked rules
 - Branch `Pinkypoopoo-patch-1` only; never main; no rebase; only Claude Code pushes it; `verify.sh` green before every commit.
