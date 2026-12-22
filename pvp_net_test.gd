@@ -107,6 +107,13 @@ func _main() -> void:
 	player.data_store.tuning["vrm_rival_model"] = 1.0
 	check(mod._read_slot(PackedStringArray(["P2PACCEPT", "X"]), 2) == -1 and mod._read_slot(PackedStringArray(["a", "99"]), 1) == -1 and mod._read_slot(PackedStringArray(["a", "x"]), 1) == -1 and mod._read_slot(PackedStringArray(["a", "8"]), 1) == 8, "a missing, broken or unknown slot is refused")
 
+	# --- 0c. The host picks the arena; junk and older packets carry none.
+	check(mod._read_region(PackedStringArray(["P2PACCEPT", "X", "4"]), 3) == -1 and mod._read_region(PackedStringArray(["9"]), 0) == -1 and mod._read_region(PackedStringArray(["x"]), 0) == -1 and mod._read_region(PackedStringArray(["2"]), 0) == 2, "a missing, broken or unknown arena is refused")
+	mod.host_region = -1
+	check(mod.match_region() == 0, "an older host that names no arena means the first one")
+	mod.pick_room_region(2 if role == "host" else 1) # the joiner's own pick must not matter
+	check(role != "host" or mod.room_arena_btn.text.ends_with("GOTHIC ECLIPSE"), "the room shows the host's arena (%s)" % mod.room_arena_btn.text)
+
 	# --- 1. Link: room code + password, over a bad password first --------------------
 	if role == "host":
 		mod.host_custom_room("TEST1", "pw")
@@ -125,6 +132,7 @@ func _main() -> void:
 		check(mod.accepts_dropped == 2, "client: the handshake retried past %d lost ACCEPTs" % mod.accepts_dropped)
 	check(mod.match_state.active and mod.match_state.round_state == "ACTIVE", "match state is ACTIVE on the link")
 	check(mod.peer_slot == their_slot and _worn_slot() == their_slot, "the handshake brought the peer's fighter: slot %d stands there (%d), mine is %d" % [their_slot, _worn_slot(), my_slot])
+	check(int(studio.region_idx) == 2, "both sides stand in the host's arena (region %d here)" % int(studio.region_idx))
 	# A link starts a fresh match (full HP); the test then drops to START_HP so four hits end the round.
 	check(is_equal_approx(player.hp, player.max_hp), "the link starts the match with full HP (%.0f, was %.0f solo)" % [player.hp, START_HP])
 	player.hp = START_HP

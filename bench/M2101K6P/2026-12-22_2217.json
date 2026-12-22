@@ -1,0 +1,177 @@
+{
+	"build": {
+		"apk": "b2da901",
+		"hash": "a3a54f3",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 252.0,
+		"subject": "The four original fighters join the select: Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign (slots 11-14, their own outfits, also over PvP)"
+	},
+	"request": {
+		"mode": "bench",
+		"only": [],
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-22T22:18:13",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 41.8837858449472,
+				"bake": "file",
+				"cpu_ms": 8.21761137440758,
+				"draws_3d": 17,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 16,
+				"est_outline": 10,
+				"est_transparent": 8,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 211,
+				"gpu_ms": 15.9257440838204,
+				"late_pct": 14.6919431279621,
+				"load_ms": 4226.06,
+				"load_parts": {
+					"landmarks+lut": 17.0,
+					"props": 68.4,
+					"sky+look": 5.7,
+					"walls+rival": 26.0
+				},
+				"low1_fps": 9.33082450675506,
+				"min_fps": 5.17362706971529,
+				"objects_3d": 17,
+				"objects_canvas": 176,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 14.3076750246506,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/TorusMesh 4",
+					"Player/VisualRoot/BoxMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1"
+				],
+				"worst_ms": 193.287994384766
+			},
+			{
+				"avg_fps": 49.9815068100673,
+				"bake": "file",
+				"cpu_ms": 7.076104,
+				"draws_3d": 17,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 15,
+				"est_outline": 8,
+				"est_transparent": 8,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 250,
+				"gpu_ms": 13.8402400360107,
+				"late_pct": 6.8,
+				"load_ms": 452.636,
+				"load_parts": {
+					"landmarks+lut": 13.6,
+					"props": 54.9,
+					"sky+look": 3.3,
+					"walls+rival": 26.0
+				},
+				"low1_fps": 27.88259522508,
+				"min_fps": 26.4774401289612,
+				"objects_3d": 17,
+				"objects_canvas": 172,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 5.36282314297834,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/PrismMesh 3",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/Node3D 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1",
+					"A5Fx/A5Motes 1"
+				],
+				"worst_ms": 37.7680015563965
+			},
+			{
+				"avg_fps": 47.5076851466013,
+				"bake": "file",
+				"cpu_ms": 7.18797907949791,
+				"draws_3d": 19,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 21,
+				"est_outline": 8,
+				"est_transparent": 9,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 239,
+				"gpu_ms": 15.431719628338,
+				"late_pct": 5.85774058577406,
+				"load_ms": 278.376,
+				"load_parts": {
+					"landmarks+lut": 16.3,
+					"props": 9.3,
+					"sky+look": 3.3,
+					"walls+rival": 26.3
+				},
+				"low1_fps": 23.561381387368,
+				"min_fps": 21.5656679541647,
+				"objects_3d": 19,
+				"objects_canvas": 167,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 5.5763986806541,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/VisualRoot/BoxMesh 4",
+					"LightShafts/QuadMesh 4",
+					"LightShafts/ArrayMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1"
+				],
+				"worst_ms": 46.3699989318848
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "spell (closing) / Spell_Slot_6 [DOWN,LEFT,UP] / 7 vfx / 1 compiles [script 34.8, engine proc 668.1 phys 11.8, gpu 14.0, mem 143 MB]",
+				"ms": 193.288,
+				"region": "INK_CATHEDRAL",
+				"t": 0.65683
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 1 vfx / 0 compiles",
+				"ms": 75.012,
+				"region": "INK_CATHEDRAL",
+				"t": 1.655696
+			},
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 3 vfx / 0 compiles",
+				"ms": 53.215,
+				"region": "INK_CATHEDRAL",
+				"t": 2.3397
+			}
+		],
+		"tier": "LOW"
+	}
+}

@@ -342,6 +342,7 @@ func _next() -> void:
 				if studio.fp_mod.is_p2p_connected:
 					_resume_pvp()
 				else:
+					studio.fp_mod.pick_room_region(pick_arena) # the host's first offer: the arena fought in last
 					_go(Page.ROOM)
 					studio.fp_mod.pvp_modal.visible = true
 			else:
@@ -387,8 +388,6 @@ func start_fight() -> void:
 func on_pvp_linked() -> void:
 	if is_open():
 		_wear(pick_player)
-		if studio.region_idx != 0:
-			studio.travel_to_region(0) # both players must stand in the same arena; the room has no arena pick yet
 		close()
 
 # "Change fighter" between two rounds of a live match: the new slot travels in the next SYNC.

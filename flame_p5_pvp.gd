@@ -426,6 +426,40 @@ func _seat_peer(slot: int) -> void:
 	if combat_ref != null and combat_ref.has_method("seat_rival_slot"):
 		combat_ref.call("seat_rival_slot", slot)
 
+# --- The room's arena. The host picks it in the room; it rides ACCEPT and every SYNC of the host, and the joiner travels to it.
+# -1 = nothing heard (an older host, whose matches always stand in the first arena).
+var room_region: int = 0       # the host's pick
+var host_region: int = -1      # joiner: what the host said
+var room_arena_btn: Button = null
+
+func _region_count() -> int:
+	return (studio_ref.get("REGION_NAMES") as Array).size() if studio_ref != null else 1
+
+func _read_region(fields: PackedStringArray, at: int) -> int:
+	if fields.size() <= at or not fields[at].is_valid_int():
+		return -1
+	var idx: int = int(fields[at])
+	return idx if idx >= 0 and idx < _region_count() else -1
+
+# Where this link is fought, on either phone.
+func match_region() -> int:
+	return room_region if is_p2p_host else maxi(0, host_region)
+
+func _go_to_match_region() -> void:
+	if studio_ref != null and int(studio_ref.get("region_idx")) != match_region():
+		studio_ref.call("travel_to_region", match_region())
+
+func pick_room_region(idx: int) -> void:
+	room_region = posmod(idx, _region_count())
+	_sync_room_arena_btn()
+
+func _sync_room_arena_btn() -> void:
+	if room_arena_btn == null:
+		return
+	var menu_script: Script = load("res://main_menu.gd")
+	room_arena_btn.text = "ARENA: %s" % str(menu_script.ARENAS[room_region][0]) if not is_joining else "ARENA: THE HOST PICKS"
+	room_arena_btn.disabled = is_joining or is_p2p_connected
+
 func peer_name() -> String:
 	var fighter: String = RosterInfo.full_name(peer_slot)
 	return "PVP CHALLENGER [%s]" % active_room_code if fighter == "" else "%s [%s]" % [fighter, active_room_code]
@@ -809,6 +843,12 @@ func _build_custom_room_pvp_modal() -> void:
 	)
 	act_row.add_child(b_join)
 
+	# The host's arena: one row, a tap goes to the next one. The joiner gets the host's.
+	room_arena_btn = Button.new()
+	room_arena_btn.custom_minimum_size = Vector2(0, 52)
+	room_arena_btn.pressed.connect(func() -> void: pick_room_region(room_region + 1))
+	vb.add_child(room_arena_btn)
+	vb.move_child(room_arena_btn, act_row.get_index())
 	pvp_modal.visibility_changed.connect(_on_lobby_visibility)
 	var h_bot: HBoxContainer = HBoxContainer.new()
 	vb.add_child(h_bot)
@@ -818,7 +858,7 @@ func _build_custom_room_pvp_modal() -> void:
 	b_close.pressed.connect(func(): pvp_modal.visible = false); h_bot.add_child(b_close)
 	# Block U: the menu's look and finger-sized rows.
 	h_bot.add_theme_constant_override("separation", 10)
-	for b in [b_host, b_join, b_disc, b_close]:
+	for b in [b_host, b_join, b_disc, b_close, room_arena_btn]:
 		if studio_ref.has_method("_style_result_button"):
 			studio_ref.call("_style_result_button", b, b == b_host)
 	for b in [b_disc, b_close]:
@@ -834,6 +874,7 @@ func _on_lobby_visibility() -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null or pvp_modal == null:
 		return
+	_sync_room_arena_btn()
 	if pvp_modal.visible:
 		var in_menu: bool = studio_ref != null and studio_ref.has_method("in_menu") and bool(studio_ref.call("in_menu")) # nothing to pause
 		if not is_p2p_connected and not tree.paused and not in_menu:
@@ -974,6 +1015,8 @@ func disconnect_p2p() -> void:
 	is_joining = false
 	host_pending = false
 	rejoining = false
+	host_region = -1
+	_sync_room_arena_btn()
 	peer_ip = ""
 	match_state.reset_match()
 	_restore_ai()
@@ -983,7 +1026,7 @@ func disconnect_p2p() -> void:
 
 func _send_accept(ip: String, port: int) -> void:
 	udp_beacon.set_dest_address(_dest_for(ip), port)
-	udp_beacon.put_packet(("P2PACCEPT:%s:%d" % [active_room_code, local_slot()]).to_utf8_buffer())
+	udp_beacon.put_packet(("P2PACCEPT:%s:%d:%d" % [active_room_code, local_slot(), room_region]).to_utf8_buffer())
 	accepts_sent += 1
 
 # While a match (or its handshake) is live, the stand-in for the peer runs no AI. Anything that switches the AI back on
@@ -1034,8 +1077,10 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	peer_silence = 0.0
 	links_made += 1
 	is_p2p_connected = true
+	_go_to_match_region()
 	if studio_ref != null and studio_ref.get("menu") != null:
 		studio_ref.get("menu").call("on_pvp_linked")
+	_sync_room_arena_btn()
 	match_state.active = true
 	match_state.room_code = active_room_code
 	match_state.reset_round()
@@ -1214,6 +1259,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 				return
 			peer_port = sender_port
 			_seat_peer(_read_slot(sp_a, 2))
+			host_region = _read_region(sp_a, 3)
 			_on_link_established(sender_ip, acc_code)
 
 	elif m.begins_with("P2PDENY:") and is_joining and not is_p2p_host:
@@ -1257,6 +1303,10 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 			r_round = clampi(int(_safe_float(sp_s[10])), 0, 1000000)
 		if sp_s.size() > 11:
 			_seat_peer(_read_slot(sp_s, 11))
+		# The host's arena again: a joiner that missed it (or stands elsewhere) follows.
+		if not is_p2p_host and _read_region(sp_s, 12) != -1:
+			host_region = _read_region(sp_s, 12)
+			_go_to_match_region()
 		var behind: bool = r_round < match_state.round_no
 		var ahead: bool = r_round > match_state.round_no
 		match_state.peer_round_seen = r_round
@@ -1404,7 +1454,7 @@ func _process(delta: float) -> void:
 			var ko_sig: int = 1 if match_state.round_state in ["KO", "REMATCH_READY"] else 0
 			# Keep the rematch flag up until the peer has caught up with the round we started.
 			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
-			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot()]
+			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d:%d" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), atk_pulse, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot(), room_region if is_p2p_host else -1]
 			udp_beacon.set_dest_address(_dest_for(peer_ip), peer_port)
 			udp_beacon.put_packet(sync_str.to_utf8_buffer())
 			sync_packets_out += 1

@@ -1,0 +1,176 @@
+{
+	"build": {
+		"apk": "b2da901",
+		"hash": "a3a54f3",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 252.0,
+		"subject": "The four original fighters join the select: Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign (slots 11-14, their own outfits, also over PvP)"
+	},
+	"request": {
+		"mode": "bench",
+		"only": [],
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-22T22:21:22",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 47.7287027695267,
+				"bake": "file",
+				"cpu_ms": 6.42220083682008,
+				"draws_3d": 14,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 9,
+				"est_outline": 4,
+				"est_transparent": 6,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 239,
+				"gpu_ms": 15.3601171262095,
+				"late_pct": 15.0627615062761,
+				"load_ms": 3615.492,
+				"load_parts": {
+					"landmarks+lut": 14.6,
+					"props": 57.2,
+					"sky+look": 4.9,
+					"walls+rival": 21.6
+				},
+				"low1_fps": 10.5586953850242,
+				"min_fps": 6.54835934801378,
+				"objects_3d": 14,
+				"objects_canvas": 172,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 11.6429718554874,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/Node/BoxMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow0 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/ShortcutGate 1",
+					"Node/ArenaBatch 1",
+					"A5Fx/A5Motes 1",
+					"A5Fx/A5Debris 1"
+				],
+				"worst_ms": 152.710006713867
+			},
+			{
+				"avg_fps": 52.5546120883959,
+				"bake": "file",
+				"cpu_ms": 5.84418181818182,
+				"draws_3d": 31,
+				"draws_canvas": 19,
+				"draws_shadow": 0,
+				"est_opaque": 20,
+				"est_outline": 10,
+				"est_transparent": 21,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 264,
+				"gpu_ms": 14.345064387177,
+				"late_pct": 8.71212121212121,
+				"load_ms": 373.068,
+				"load_parts": {
+					"landmarks+lut": 12.0,
+					"props": 44.2,
+					"sky+look": 2.8,
+					"walls+rival": 21.7
+				},
+				"low1_fps": 27.5626355031834,
+				"min_fps": 25.6318245133655,
+				"objects_3d": 31,
+				"objects_canvas": 195,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 5.33944934238116,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/PrismMesh 7",
+					"Player/DashVFX/TorusMesh 4",
+					"LightShafts/QuadMesh 4",
+					"Player/Node/BoxMesh 3",
+					"Player/DashVFX/Node3D 2",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"LightShafts/ArrayMesh 2",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 39.0139999389648
+			},
+			{
+				"avg_fps": 45.2946237242588,
+				"bake": "file",
+				"cpu_ms": 7.51711403508772,
+				"draws_3d": 27,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 20,
+				"est_outline": 9,
+				"est_transparent": 14,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 228,
+				"gpu_ms": 16.1878201794206,
+				"late_pct": 14.0350877192982,
+				"load_ms": 219.988,
+				"load_parts": {
+					"landmarks+lut": 14.0,
+					"props": 8.1,
+					"sky+look": 2.7,
+					"walls+rival": 21.6
+				},
+				"low1_fps": 24.4654307792274,
+				"min_fps": 22.6136899847916,
+				"objects_3d": 27,
+				"objects_canvas": 167,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 6.39128559271919,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/PrismMesh 8",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/Node3D 2",
+					"Player/Node/BoxMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/ShortcutGate 1"
+				],
+				"worst_ms": 44.2210006713867
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "spell (closing) / Spell_Slot_6 [DOWN,LEFT,UP] / 8 vfx / 1 compiles [script 24.0, engine proc 555.2 phys 11.1, gpu 15.7, mem 143 MB]",
+				"ms": 152.71,
+				"region": "INK_CATHEDRAL",
+				"t": 0.433719999999999
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 1 vfx / 0 compiles",
+				"ms": 61.823,
+				"region": "INK_CATHEDRAL",
+				"t": 1.452832
+			},
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 3 vfx / 0 compiles",
+				"ms": 54.062,
+				"region": "INK_CATHEDRAL",
+				"t": 2.147907
+			}
+		],
+		"tier": "LOW"
+	}
+}
