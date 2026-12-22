@@ -458,6 +458,7 @@ ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas a
 
 # --- GUARDRAIL 23: OTA patch -------------------------------------------------------
 echo "[23] OTA patch"
+bash -n tools/patch_rehearsal.sh && grep -q -- '--export-patch' tools/export_patch.sh && grep -q 'patch_rehearsal.sh' tools/export_patch.sh || fail "export_patch.sh no longer exports changed files only, or skips the boot rehearsal"
 bash -n tools/export_patch.sh && bash -n tools/make_patch.sh && bash -n tools/native_fp.sh || fail "an OTA tooling script has a syntax error"
 FP_A="$(bash tools/native_fp.sh)"; FP_B="$(bash tools/native_fp.sh)"
 [ -n "$FP_A" ] && [ "$FP_A" = "$FP_B" ] || fail "tools/native_fp.sh is empty or not stable"

@@ -46,6 +46,7 @@ const AB_FEATURES: Array = [
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
 	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["blood", "blood + wall slams"], ["drama", "camera shots"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
+	["occlude", "occluder fade (LOW)"], ["low_cel", "full fighter shading (LOW)"], ["layers", "motes + shafts + sky paint (LOW)"],
 ]
 const HISTORY: int = 600
 const BENCH_CAPACITY: int = 40000
@@ -617,7 +618,7 @@ func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) ->
 		studio.governor.forced = true
 	else:
 		studio.governor.release()
-		Engine.max_fps = studio.panel_hz_cached
+		Engine.max_fps = studio.paced(studio.panel_hz_cached)
 	if mode == "calib":
 		ds.tuning["quality_tier"] = Calibration.probe_tier(ds.detect_quality_tier())
 		ds.tuning["render_scale"] = 1.0
@@ -774,7 +775,7 @@ func _set_feature(key: String, off: bool) -> void:
 				Engine.max_fps = 30
 			else:
 				get_viewport().scaling_3d_scale = float(_off_backup)
-				Engine.max_fps = studio.panel_hz_cached
+				Engine.max_fps = studio.paced(studio.panel_hz_cached)
 		"outlines":
 			if off:
 				_off_backup = mat.next_pass
@@ -795,6 +796,15 @@ func _set_feature(key: String, off: bool) -> void:
 				get_viewport().scaling_3d_scale = float(_off_backup)
 		"arena":
 			studio.arena_batch.batch.visible = not off
+		"occlude":
+			ds.tuning["perf_low_occluder_fade"] = false if off else bool(_tuning_backup.get("perf_low_occluder_fade", true))
+			studio._sync_perf_sliders()
+		"low_cel":
+			ds.tuning["perf_low_simple_cel"] = true if off else bool(_tuning_backup.get("perf_low_simple_cel", false))
+			studio._sync_perf_sliders()
+		"layers":
+			ds.tuning["perf_low_layers"] = 0.0 if off else float(_tuning_backup.get("perf_low_layers", 1.0))
+			studio._sync_perf_sliders()
 
 func _physics_process(delta: float) -> void:
 	if not bench_running or get_tree().paused or str(_segments[_segment][1]) == "cooldown":

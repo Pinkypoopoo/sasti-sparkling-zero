@@ -64,6 +64,7 @@ func _main() -> void:
 	_check_tap()
 	await _check_overlay()
 	await _check_benchmark()
+	_check_pacing_and_savers()
 	await _check_ab()
 	await _check_sustained()
 	await _check_calibration()
@@ -282,6 +283,41 @@ func _check_benchmark() -> void:
 	check(orphans_after <= orphans_before, "no new orphan nodes (%d -> %d)" % [orphans_before, orphans_after])
 
 # Every switch must come back off: the card is worthless if one leaks into the next.
+# Item k: the FPS cap lives in the profile, the vsync-only rule, and the LOW savers act only on LOW and undo cleanly.
+func _check_pacing_and_savers() -> void:
+	var ds: Node = player.data_store
+	var backup: Dictionary = ds.tuning.duplicate(true)
+	var cap_before: int = Engine.max_fps
+	check(studio.pace_cap(120, 120, true) == 0 and studio.pace_cap(60, 120, true) == 60 and studio.pace_cap(120, 120, false) == 120, "vsync-only drops the engine limiter at the screen rate and nowhere else")
+	studio._sync_perf_sliders()
+	ds.tuning["perf_fps_cap"] = 1.0
+	studio._sync_perf_sliders()
+	check(studio.fps_mode_idx == 1 and Engine.max_fps == 60 and is_equal_approx(studio.user_cap_hz(), 60.0), "the cap slider caps at 60 at once")
+	ds.tuning["perf_fps_cap"] = 2.0
+	studio._sync_perf_sliders()
+	check(Engine.max_fps == 90 and is_equal_approx(studio.user_cap_hz(), 90.0), "90 is offered")
+	studio.refused_90 = true
+	check(is_equal_approx(studio.user_cap_hz(), 60.0), "a screen that refuses 90 falls back to 60")
+	studio.refused_90 = false
+	ds.tuning["perf_fps_cap"] = 0.0
+	ds.tuning["quality_tier"] = 0
+	ds.tuning["perf_low_occluder_fade"] = false
+	ds.tuning["perf_low_simple_cel"] = true
+	ds.tuning["perf_low_layers"] = 0.0
+	studio._sync_perf_sliders()
+	var arena: ShaderMaterial = preload("res://arena_cel.gd").material(studio.region_idx)
+	var cel: String = player.anime_mat.shader.code
+	check(not arena.shader.code.contains("discard;"), "LOW without the occluder fade has no discard in the arena shader")
+	check(not cel.contains("texture(matcap_tex") and not cel.contains("texture(tone_ramp") and cel.contains("hit_flash.a > 0.001"), "simple shading compiles the ramp and gloss out and keeps the hit flash")
+	check(ds.low_layer_share() == 0.0 and not studio.look_director.shafts._slab.visible, "layers 0 hides the light shafts")
+	ds.tuning["quality_tier"] = 2
+	studio._sync_perf_sliders()
+	check(arena.shader.code.contains("discard;") and player.anime_mat.shader.code.contains("texture(matcap_tex") and ds.low_layer_share() == 1.0 and studio.look_director.shafts._slab.visible, "HIGH ignores the LOW savers")
+	ds.tuning = backup
+	studio._sync_perf_sliders()
+	studio.apply_frame_cap()
+	check(Engine.max_fps == cap_before, "the cap is back")
+
 func _check_ab() -> void:
 	var tuning_before: int = player.data_store.tuning.hash()
 	var scale_before: float = root.scaling_3d_scale

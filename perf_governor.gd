@@ -258,7 +258,7 @@ func _apply() -> void:
 	if not is_equal_approx(vp.scaling_3d_scale, scale_now):
 		vp.scaling_3d_scale = scale_now
 	player.scale_override = scale_now
-	var cap: int = int(round(target_cap()))
+	var cap: int = studio.paced(int(round(target_cap())))
 	if Engine.max_fps != cap:
 		Engine.max_fps = cap
 	if player.lod_override != cheap_lod:

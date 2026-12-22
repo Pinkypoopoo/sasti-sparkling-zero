@@ -33,9 +33,15 @@ var telemetry: Label
 var btn_menu: Button
 var dev_panel: PanelContainer
 var tab_container: TabContainer
-var fps_mode_idx: int = 0
+# The chosen cap (index into FPS_CAPS) lives in the profile, so it survives a restart (Tab 8 perf_fps_cap, menu FPS row).
+var fps_mode_idx: int:
+	get:
+		return clampi(int(round(player.data_store.tuning_get("perf_fps_cap", 0.0))), 0, FPS_CAPS.size() - 1) if player != null and player.data_store != null else 0
+	set(value):
+		if player != null and player.data_store != null:
+			player.data_store.tuning["perf_fps_cap"] = float(clampi(value, 0, FPS_CAPS.size() - 1))
 var region_idx: int = 0
-const FPS_CAPS: Array[int] = [0, 60, 120, 165]   # 0 = match the display's refresh rate
+const FPS_CAPS: Array[int] = [0, 60, 90, 120, 165]   # 0 = match the display's refresh rate
 var story_mgr: Node = null
 var story_node_title: Label = null
 var story_node_desc: Label = null
@@ -191,6 +197,7 @@ var governor: Node = null
 var director: Control = null
 # The frame cap first-launch tuning chose for this phone (0 = none).
 var tuned_cap: float = 0.0
+var refused_90: bool = false # the screen stayed at another rate when 90 was asked for: 60 is used instead
 
 func run_sustained() -> void:
 	if perf_hud == null:
@@ -1597,6 +1604,7 @@ func _apply_region_atmosphere() -> void:
 # blade, the render-scale step, a region quality sync and the player's own
 # thermal step-down. Cached, so the 10 Hz telemetry tick costs one int compare.
 func _sync_dash_quality() -> void:
+	_sync_perf_sliders()
 	if player == null or player.data_store == null or player.dash_vfx == null:
 		return
 	var tier: int = clampi(int(round(player.data_store.tuning_get("quality_tier", 2.0))), 0, CombatData.QUALITY_TIERS.size() - 1)
@@ -1616,7 +1624,9 @@ func _apply_display_mode() -> int:
 	var cap: int = panel_hz_cached if target == 0 else target
 	if target == 0 and tuned_cap > 0.0:
 		cap = mini(cap, int(tuned_cap))
-	Engine.max_fps = cap
+	if target == 90 and refused_90:
+		cap = 60
+	Engine.max_fps = paced(cap)
 	# Render at the panel's native rate, simulate at a fixed 60 Hz: same feel, ~1/3 of the CPU.
 	# physics/common/physics_interpolation=true keeps 60 Hz movement smooth at 120-165 Hz.
 	Engine.physics_ticks_per_second = 60
@@ -1624,11 +1634,46 @@ func _apply_display_mode() -> int:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if cap >= panel_hz_cached else DisplayServer.VSYNC_DISABLED)
 	return cap
 
+# Engine.max_fps for a wanted cap. At the screen's own rate two clocks would pace the same frame (the engine's sleep and
+# vsync); they drift against each other and frames miss their slot. There the screen alone paces (0 = no engine limit).
+static func pace_cap(cap: int, panel_hz: int, vsync_only: bool) -> int:
+	return 0 if vsync_only and cap >= panel_hz else cap
+
+func paced(cap: int) -> int:
+	if DisplayServer.get_name() == "headless":
+		return cap
+	return pace_cap(cap, panel_hz_cached, _tune_bool("perf_vsync_only", false))
+
+# Tab 8 perf sliders (cap, limiter, LOW savers) act as soon as one moves. Polled with the tier, 10 times a second.
+var _perf_sig: Array = []
+
+func _sync_perf_sliders() -> void:
+	if player == null or player.data_store == null:
+		return
+	var ds: Node = player.data_store
+	var sig: Array = [fps_mode_idx, ds.tuning_bool("perf_vsync_only", false), ds.quality_tier_index(), ds.tuning_get("perf_low_layers", 1.0),
+		ds.tuning_bool("perf_low_occluder_fade", true), ds.tuning_bool("perf_low_simple_cel", false), ds.tuning_bool("low_scale_055", false)]
+	if sig == _perf_sig:
+		return
+	var before: Array = _perf_sig
+	_perf_sig = sig
+	if before.is_empty():
+		return # boot applied everything already
+	if before[0] != sig[0] or before[1] != sig[1]:
+		refused_90 = false
+		apply_frame_cap()
+	if before.slice(2) != sig.slice(2):
+		player.apply_quality_tier()
+		if look_director != null:
+			look_director.apply()
+
 # The cap the player (or first-launch tuning) asks for; the governor may go lower.
 func user_cap_hz() -> float:
 	# A phone that booted in its slow mode reports the fast one a moment later.
 	panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
 	var target: int = FPS_CAPS[fps_mode_idx]
+	if target == 90 and refused_90:
+		return 60.0
 	if target > 0:
 		return float(target)
 	return minf(float(panel_hz_cached), tuned_cap) if tuned_cap > 0.0 else float(panel_hz_cached)
@@ -1647,7 +1692,9 @@ func apply_frame_cap() -> void:
 # 90 only if the screen really switched; otherwise 60, which a 120 Hz panel can pace.
 func _confirm_screen_mode(cap: int) -> void:
 	if cap == 90 and absf(DisplayRefresh.current_hz() - 90.0) > 5.0:
-		tuned_cap = 60.0
+		refused_90 = true
+		if tuned_cap > 60.0:
+			tuned_cap = 60.0
 		_apply_display_mode()
 		DisplayRefresh.request(60.0)
 	elif cap >= panel_hz_cached:
@@ -1659,11 +1706,15 @@ func arena_loading() -> bool:
 
 func _cycle_fps() -> void:
 	fps_mode_idx = (fps_mode_idx + 1) % FPS_CAPS.size()
-	_apply_display_mode()
+	refused_90 = false
+	apply_frame_cap()
+	_perf_sig = [] # applied here
+	if player != null and player.data_store != null:
+		player.data_store.save_to_disk(player, combat)
 
 func _fps_text() -> String:
 	if Engine.max_fps <= 0:
-		return "NATIVE"
+		return "%d Hz" % panel_hz_cached
 	return "%d Hz" % Engine.max_fps
 
 func _cycle_ai() -> void:

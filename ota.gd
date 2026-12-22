@@ -1,6 +1,6 @@
 extends RefCounted
-# In-game OTA patches (debug builds only). A patch is a full project .pck (about 9 MB) that is mounted over the APK's own
-# pack with load_resource_pack(replace_files = true), so one sideloaded APK keeps taking new commits. Pure helpers: the
+# In-game OTA patches (debug builds only). A patch is a .pck with the files that changed since the APK it names as its
+# base (tools/export_patch.sh), mounted over the APK's own pack with load_resource_pack(replace_files = true), so one sideloaded APK keeps taking new commits. Pure helpers: the
 # boot scene (boot.gd), the Tab 8 row (dev_studio.gd) and the headless gate (ota_test.gd) all go through here.
 #
 # State file user://ota_state.json:

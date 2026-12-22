@@ -227,8 +227,8 @@ func _process(delta: float) -> void:
 		if not first and studio != null and studio.get("look_director") != null:
 			studio.look_director.apply() # a world slider or the sketch switch moved: push the look again
 	var tier: int = int(ds.quality_tier_index())
-	var m_count: int = mote_count(ds.tuning_get("a5_motes", 0.8), ds.tuning_get("a5_mote_count", 110.0), tier)
-	var d_count: int = debris_count(ds.tuning_get("a5_debris", 0.6), tier)
+	var m_count: int = mote_count(ds.tuning_get("a5_motes", 0.8) * ds.low_layer_share(), ds.tuning_get("a5_mote_count", 110.0), tier)
+	var d_count: int = debris_count(ds.tuning_get("a5_debris", 0.6) * ds.low_layer_share(), tier)
 	motes.multimesh.visible_instance_count = m_count
 	debris.multimesh.visible_instance_count = d_count
 	motes.visible = m_count > 0

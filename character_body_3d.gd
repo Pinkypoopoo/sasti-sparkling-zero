@@ -668,11 +668,14 @@ void fragment() {
 		kind = int(ink_kind[slot] + 0.5);
 		if (use_albedo_tex > 0.5 && (kind != 8 || skin_tex > 0.5)) {
 			vec3 tex = texture(albedo_tex, v_uv).rgb;
+//LOW_CUT{
 			// Painted folds: the local average as a flat colour, with hard dark shapes where the texel is darker than it.
 			// Painted skin keeps its own shapes (no fold filter): one condition, no extra branch on the phone.
 			vec3 avg = textureLod(albedo_tex, v_uv, 4.0).rgb;
 			float dark = step(dot(tex, vec3(0.299, 0.587, 0.114)), dot(avg, vec3(0.299, 0.587, 0.114)) * npr_ref2.w);
-			base = mix(tex, avg * mix(1.0, 0.5, dark), npr_ref2.z * float(kind != 8));
+			tex = mix(tex, avg * mix(1.0, 0.5, dark), npr_ref2.z * float(kind != 8));
+//LOW_CUT}
+			base = tex;
 		}
 		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15));
 	}
@@ -707,6 +710,7 @@ void fragment() {
 		}
 		shade *= 1.0 + boost * 0.8;
 		vec3 lit = max(base * anime_key_color.rgb * npr_rim.w, shade * 1.8);
+//LOW_CUT{
 		// Painted folds on dark cloth: hard radial bands. The lit plane is lifted a little, the fold between planes drops to shadow.
 		if (npr_ref2.z > 0.0 && (kind < 3 || kind > 8) && dot(base, vec3(0.299, 0.587, 0.114)) < 0.2) {
 			float ang = atan(v_obj.x, v_obj.z);
@@ -715,6 +719,7 @@ void fragment() {
 			vec3 plane = lit + vec3(0.04, 0.04, 0.055) * npr_ref2.z;
 			lit = mix(plane, max(shade * 1.5, base), fold * npr_ref2.z);
 		}
+//LOW_CUT}
 
 		vec3 color;
 		// Unmasked anime face: a horizontally shifted SDF mask, so the shadow edge
@@ -755,6 +760,7 @@ void fragment() {
 				cut = npr_strive.x + (0.5 - bias_map) * npr_strive.y + grade_shadow_crush * 1.5;
 			}
 			float ramp_v = -1.0;
+//LOW_CUT{
 			if (npr_strive.z > 0.5 && npr_strive.w > 0.5) {
 				// Tone ramp (A3 part 2): half-Lambert of the dot shifted by threshold and bias, so the ramp's edge sits at 0.5.
 				float dot_v = dot(n, l) - cut;
@@ -763,6 +769,7 @@ void fragment() {
 				ramp_v = texture(tone_ramp, vec2((rtype + 0.5) / ramp_dims.x, (fighter_ramp + hl) / ramp_dims.y)).r;
 				ndl = dot_v + cut; // keep ndl meaningful for the hatch and terminator maths below
 			}
+//LOW_CUT}
 //IC_BAND_BODY
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cut + hatch_width;
@@ -772,6 +779,7 @@ void fragment() {
 			if (npr_band.z > 0.0 && ndl >= edge && ndl < edge + npr_band.z) {
 				color = lit * mix(vec3(1.0), anime_terminator_color.rgb * 1.6, 0.7);
 			}
+//LOW_CUT{
 			if (ramp_v >= 0.0) {
 				color = mix(shade, lit, ramp_v);
 				if (ramp_v > 0.5 && ndl >= cut && ndl < edge) {
@@ -785,6 +793,7 @@ void fragment() {
 			if (a5_look.x > 0.0 && ndl < cut - 0.3) {
 				color = mix(color, color * 0.45, a5_look.x);
 			}
+//LOW_CUT}
 		}
 
 		// Block 0 fake VFX lights: two hard bands, world space, from fx_rig.gd.
@@ -795,11 +804,13 @@ void fragment() {
 		// B = metallic mask: stepped highlight on iron, gold and the visor only.
 		float spec = step(0.88, pow(max(dot(n, normalize(l + v)), 0.0), 16.0)) * ((face_vrm > 0.5 || face_proxy > 0.5) && v_col.a > 0.5 ? 0.0 : v_col.b);
 		color = mix(color, anime_key_color.rgb * (base * 3.0 + 0.25), spec);
+//LOW_CUT{
 		// View-space MatCap on the same mask (armour, gold, gloss): a stepped lobe from one small texture.
 		float gloss = ((face_vrm > 0.5 || face_proxy > 0.5) && v_col.a > 0.5) ? 0.0 : v_col.b;
 		if (matcap_strength > 0.0 && gloss > 0.01) {
 			color += texture(matcap_tex, n.xy * 0.5 + 0.5).rgb * anime_key_color.rgb * gloss * matcap_strength;
 		}
+//LOW_CUT}
 
 		// Rim reads as a back light: only on the side away from the key, unless the
 		// camera is staring into the sun, when the whole silhouette glows.
@@ -1054,6 +1065,10 @@ func apply_quality_tier() -> void:
 	if anime_mat:
 		anime_mat.next_pass = outline_mat if fighter_ink else null
 	ArenaCelScript.set_outlines(bool(prof["outline"]))
+	var simple: bool = tier == 0 and data_store.tuning_bool("perf_low_simple_cel", false)
+	if simple != low_cel_on:
+		low_cel_on = simple
+		_compile_fighter_shaders()
 	_quality_afterimage_ok = bool(prof["afterimage"])
 	afterimage_enabled = afterimage_profile and _quality_afterimage_ok
 	_sync_cel_materials()
@@ -2084,8 +2099,21 @@ const IC_INK_PX: String = "\t\tpx = ic_ink_px * COLOR.g * (char_outline.a > 0.0 
 const IC_INK_FRAG: String = "\tALBEDO = GRADE_VIEW(ic_ink.rgb);\n"
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
+# LOW tier, Tab 8 perf_low_simple_cel: the parts between //LOW_CUT{ and //LOW_CUT} are not compiled at all (a second
+# albedo fetch, the radial cloth folds, tone ramp, core shadow, MatCap). Bands, rim, face shapes and hit flash stay.
+var low_cel_on: bool = false
+
+static func low_cel(code: String) -> String:
+	var parts: PackedStringArray = code.split("//LOW_CUT{")
+	var out: String = parts[0]
+	for i in range(1, parts.size()):
+		out += parts[i].get_slice("//LOW_CUT}", 1)
+	return out
+
 func _ic_cel(code: String) -> String:
 	var on: bool = ink_comic_on
+	if low_cel_on:
+		code = low_cel(code)
 	return code.replace("//IC_DECL", IC_DECL if on else "").replace("//IC_BAND_FACE", IC_BAND_FACE if on else "").replace("//IC_BAND_BODY", IC_BAND_BODY if on else "").replace("//IC_FRAG", IC_FRAG if on else "")
 
 func _ic_ink(code: String) -> String:

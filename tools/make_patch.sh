@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns an exported project pack into the OTA files: build/ota/ssz-patch-<commit>.pck + manifest.json.
+# Turns an exported pack (the APK's full pack, or a changed-files-only patch) into the OTA files: build/ota/ssz-patch-<commit>.pck + manifest.json.
 #   bash tools/make_patch.sh <pack.pck> [out_dir]
 # Reads build_id.json (hash, subject, seq, apk, native_fp) that the export script wrote before exporting the pack.
 set -uo pipefail

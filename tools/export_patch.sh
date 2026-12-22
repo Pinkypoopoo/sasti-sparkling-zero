@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Patch-only release: no APK, no sideloading. Exports the project pack, checks that nothing a patch cannot change moved
+# Patch-only release: no APK, no sideloading. Exports ONLY the files that differ from the base APK's own pack (Godot
+# --export-patch; the phone mounts it over the APK, which has the rest), rehearses that boot here, and checks that nothing a patch cannot change moved
 # (engine, export preset, project settings: tools/native_fp.sh) against the newest APK release, and publishes a
 # `patch-<commit>` pre-release with ssz-patch-<commit>.pck + manifest.json. The phone picks it up at the next boot.
 #   bash tools/export_patch.sh
@@ -33,7 +34,18 @@ fi
 HASH="$(git rev-parse --short HEAD)"
 printf '{"hash": "%s", "apk": "%s", "seq": %s, "native_fp": "%s", "subject": "%s"}\n' "$HASH" "$BASE_APK" "$(git rev-list --count HEAD)" "$FP" "$(git log -1 --format=%s | tr -d '"\134')" > build_id.json
 "$GODOT_BIN" --headless --path . --import >"$LOG" 2>&1 || fail "asset import"
-"$GODOT_BIN" --headless --path . --export-pack "$PRESET" "$PACK" >"$LOG" 2>&1 || fail "pack export"
+# The base APK's full pack rides on its release as ssz-patch-<base>.pck; kept in build/base/ after the first download.
+BASE_PACK="build/base/ssz-patch-$BASE_APK.pck"
+mkdir -p build/base
+base_ok() { [ -f "$BASE_PACK" ] && [ "$(sha256sum "$BASE_PACK" | cut -d' ' -f1)" = "$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$BASE_JSON")" ]; }
+if ! base_ok; then
+	gh release download "$BASE_TAG" -p "ssz-patch-$BASE_APK.pck" -O "$BASE_PACK" --clobber >/dev/null 2>&1
+	base_ok || fail "cannot get the base pack of $BASE_TAG (missing or wrong checksum)"
+fi
+rm -f "$PACK"
+"$GODOT_BIN" --headless --path . --export-patch "$PRESET" "$PACK" --patches "$BASE_PACK" >"$LOG" 2>&1 || fail "patch export"
+[ -s "$PACK" ] || fail "no patch pack was written"
+bash tools/patch_rehearsal.sh "$BASE_PACK" "$PACK" "$BASE_APK" "$HASH" || fail "the base build does not boot with this patch"
 bash tools/make_patch.sh "$PACK" build/ota || fail "manifest"
 git checkout -- build_id.json 2>/dev/null || true
 

@@ -72,7 +72,7 @@ func apply() -> void:
 			_sky("cloud_amount", 0.0 if ab_off == "clouds" else LookLibrary.num(data, "cloud_amount", 0.5))
 			_sky("sun_color", atmo["sun_color"])
 			_sky("sun_dir", LookLibrary.sun_vector(data))
-			_sky("a5_paint", player.data_store.tuning_get("a5_sky_paint", 1.0) if player != null and player.data_store != null else 0.0)
+			_sky("a5_paint", player.data_store.tuning_get("a5_sky_paint", 1.0) * player.data_store.low_layer_share() if player != null and player.data_store != null else 0.0)
 		env.ambient_light_color = atmo["ambient_color"]
 		env.ambient_light_energy = atmo["ambient_energy"]
 		env.fog_light_color = atmo["fog_color"]
@@ -115,7 +115,7 @@ func _place_shafts(data: Dictionary, atmo: Dictionary) -> void:
 		shafts = LightShafts.new()
 		shafts.name = "LightShafts"
 		player.get_parent().add_child(shafts)
-	var strength: float = player.data_store.tuning_get("ref_shaft_strength", 0.55)
+	var strength: float = player.data_store.tuning_get("ref_shaft_strength", 0.55) * player.data_store.low_layer_share()
 	shafts.place(LookLibrary.sun_vector(data), player.arena_radius(), atmo["sun_color"], strength)
 
 # A5 environment: the pooled mote / debris layers follow the look colours; the arena palette is two per-material uniforms.
@@ -134,7 +134,8 @@ func _apply_a5(data: Dictionary) -> void:
 		desat = maxf(desat, ds.tuning_get("sketch_sat", 0.7)) # muted palette: flat desaturated colours
 	ArenaCelScript.set_sketch(sketch)
 	ArenaCelScript.set_floor(ds.tuning_get("c1_floor", 1.0) > 0.5)
-	ArenaCelScript.set_occlude(ds.tuning_get("c1_occlude", 1.0) > 0.5)
+	# The fade needs `discard`, about 1 ms on the Redmi (VISION_GAP section 6): LOW can leave it out.
+	ArenaCelScript.set_occlude(ds.tuning_get("c1_occlude", 1.0) > 0.5 and (ds.quality_tier_index() > 0 or ds.tuning_bool("perf_low_occluder_fade", true)))
 	var world := Vector4(desat, 0.0, ds.tuning_get("a5_flat_shadow", 0.6), 0.0)
 	var paper := Vector4(ds.tuning_get("sketch_grain", 0.5) if sketch else 0.0, ds.tuning_get("sketch_lines", 0.5) if sketch else 0.0, 0.0, 0.0)
 	for r in range(3):

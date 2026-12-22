@@ -109,6 +109,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Block D: elemental WEAVE feel and cost.
 - Block V/V2/V3: VRM colour mode, fists, FPP hands, outline, face at 512 on LOW, spring cost.
 - Block S "Ink Comic" (2026-12-22, PC done, off by default): phone screencaps off/on (face close, full body, mid-hit, arena wide), 10 s clip, Redmi + iQOO bench lines; user approval before it becomes default. Stop if Redmi LOW drops > 5 fps with it on.
+- Item k (2026-12-22, PC done): iQOO Tab 8 `perf_fps_cap` 60 and 90 vs 0, then `perf_vsync_only` ON (late frames, 1% low); Redmi LOW A/B bench rows occluder fade / simple shading / layers, plus `low_scale_055`; first small patch installs over apk-b2da901.
 - Block H eye pass (2026-12-22, PC done): faces at fight distance on both phones, blink and hit / guard / attack expressions, LOW tier.
 - Block H 03 Zevrik, 08 Kharzul, 04 Dromak (2026-12-22, PC done): Tab 8 `vrm_model` = 3 / 8 / 4; scarf tails, kilt and sash in motion (springs), green veins / faults readable, Redmi LOW + iQOO bench lines vs the sample.
 - Block H step 1/1b/1c Varkhen (2026-12-22, PC done): Tab 8 `vrm_model` = Varkhen on the phone; face close-up (brows, eyes, scar), full body front/side,
