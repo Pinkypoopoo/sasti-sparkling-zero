@@ -236,7 +236,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
 ### Stall log from 45 ms, state of the night run (2026-12-23, base 4724c5c)
-- `perf_hud.gd`: frames over 45 ms (was 100) say what they were made of. Open: the heavy parry (77 ms on the Redmi, no compile); the PC cannot show it (its compositor caps the frame rate).
+- `perf_hud.gd`: frames over 45 ms (was 100) say what they were made of. It named the heavy parry: script 10 ms, GPU 9 ms, about 50 ms inside the engine and 5 MB more memory = the outlined letters of CLANNG! built on first use. The letters are now built under the load curtain (`shader_warmup._warm_letters`), and the combo counter grows in four sizes instead of at every hit.
 
 ### Worst frames: 2D warm-up, no scene walk at a beat (2026-12-23, base 0fce593)
 - The 74 ms frame was a canvas compile: the first impact slash drawn across the screen. `shader_warmup.gd` now draws one speck of each 2D shape under the load curtain. PC bench replay on LOW: no compile of any kind in the first seconds of a fight.

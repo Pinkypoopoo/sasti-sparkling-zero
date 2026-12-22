@@ -56,7 +56,7 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 4724c5c
 
 ## Phone numbers
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
-- Redmi M2101K6P LOW (4724c5c, 2026-12-23, Zevrik): 53.4 avg / 24.0 1% low / GPU 15.45 ms; the run before (25320a2, Zevrik) 56.5 avg. Worst frame 77 ms, a heavy parry without any compile: not explained yet, the log now describes every frame over 45 ms.
+- Redmi M2101K6P LOW (4724c5c, 2026-12-23, Zevrik): 53.4 avg / 24.0 1% low / GPU 15.45 ms; the run before (25320a2, Zevrik) 56.5 avg. Worst frame 77 ms: the first heavy parry built the outlined letters of CLANNG!; they are built while loading since the commit after f71f5b4.
 - Redmi M2101K6P LOW (fab85a5, 2026-12-22): 51.2 avg / 24.4 1% low / GPU 15.27 ms, worst frame 74 ms (was 156).
 - Redmi M2101K6P LOW (0f1e1c8, 2026-12-22): 51.9 avg / 21.8 1% low / GPU 15.25 ms (cbe073f, before the LOW arena shader: 41.0 / 18.0 / 21.26); target 55 / 40: average close, 1% low missed.
 - Redmi A/B (0f1e1c8, five rounds): LOW arena shader saves 4.5-6.5 ms, render scale 0.55 (`low_scale_055`, off) would save 2.3-3.4 ms more.

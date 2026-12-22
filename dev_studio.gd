@@ -3525,7 +3525,7 @@ func _draw_all() -> void:
 			_hb.draw_string(ThemeDB.fallback_font, dn_sp + Vector2(-16, 0), str(d["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, dn_fs, dn_col)
 
 	if not bool(hud["visible"]) and combat.result_state == "" and combat.tune_bool("show_combo_counter", true) and combat.combo_hits >= 2:
-		var c_size: int = 30 + mini(18, combat.combo_hits)
+		var c_size: int = 30 + mini(18, int(combat.combo_hits / 5.0) * 6) # four sizes: a new size builds new digits, and it grew at every hit
 		var c_col := Color(1.0, 0.86, 0.25).lerp(Color(1.0, 0.25, 0.2), clampf(float(combat.combo_hits) / 20.0, 0.0, 1.0))
 		var c_pos := Vector2(get_viewport_rect().size.x * 0.5 - 70.0, 132.0)
 		_hb.draw_string(ThemeDB.fallback_font, c_pos, "%d HIT" % combat.combo_hits, HORIZONTAL_ALIGNMENT_LEFT, -1, c_size, c_col)

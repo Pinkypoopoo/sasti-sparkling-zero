@@ -153,6 +153,18 @@ func _exit_tree() -> void:
 			p.queue_free()
 	_proxies.clear()
 
+# The letters of the hit words and the combo counter at their own sizes (dash_vfx.gd _draw_word / _draw_break, dev_studio.gd):
+# the outlined CLANNG! of the first heavy parry built them on the spot (50 ms on the Redmi, inside the engine).
+func _warm_letters(speck: Color) -> void:
+	var font: Font = ThemeDB.fallback_font
+	var view: Vector2 = get_viewport_rect().size
+	var word_px: int = int(clampf(view.y * 0.075, 24.0, 72.0))
+	draw_string_outline(font, Vector2(0.0, view.y * 0.3), "CLANG!BREK", HORIZONTAL_ALIGNMENT_LEFT, -1, word_px, 10, speck)
+	draw_string(font, Vector2(0.0, view.y * 0.3), "CLANG!BREK", HORIZONTAL_ALIGNMENT_LEFT, -1, word_px, speck)
+	draw_string(font, Vector2(0.0, view.y * 0.6), "BREAK", HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(view.x * 0.085, 30.0, 96.0)), speck)
+	for px in [14, 20, 30, 36, 42, 48]:
+		draw_string(font, Vector2(0.0, view.y * 0.9), "0123456789 HIT", HORIZONTAL_ALIGNMENT_LEFT, -1, px, speck)
+
 func _draw() -> void:
 	if frames_left > 0:
 		draw_rect(get_viewport_rect(), Color(0.02, 0.015, 0.025))
@@ -168,3 +180,4 @@ func _draw() -> void:
 		draw_polyline(tri, speck, 2.0, true)
 		draw_circle(Vector2(3.0, 3.0), 2.0, speck)
 		draw_arc(Vector2(3.0, 3.0), 2.0, 0.0, 3.0, 6, speck, 2.0)
+		_warm_letters(speck)
