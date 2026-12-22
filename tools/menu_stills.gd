@@ -7,6 +7,8 @@ extends SceneTree
 
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
+var saved_bak := PackedByteArray()
+var had_bak: bool = false
 var out_dir: String = ""
 
 func _initialize() -> void:
@@ -14,6 +16,11 @@ func _initialize() -> void:
 	out_dir = "/tmp/ssz_stills/%s" % (args[0] if args.size() > 0 else "menu")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
+	# The menu saves for real, and each save leaves the one before as .bak, which the next "new player" start would load.
+	had_bak = FileAccess.file_exists(CombatData.SAVE_PATH + ".bak")
+	saved_bak = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH + ".bak") if had_bak else PackedByteArray()
+	if had_bak:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH + ".bak"))
 	if had_profile:
 		saved_profile = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH))
@@ -105,5 +112,11 @@ func _main(tier: float) -> void:
 		f.close()
 	elif FileAccess.file_exists(CombatData.SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH))
+	if had_bak:
+		var b := FileAccess.open(CombatData.SAVE_PATH + ".bak", FileAccess.WRITE)
+		b.store_buffer(saved_bak)
+		b.close()
+	elif FileAccess.file_exists(CombatData.SAVE_PATH + ".bak"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH + ".bak"))
 	print("MENU_STILLS_PASS " + out_dir)
 	quit(0)

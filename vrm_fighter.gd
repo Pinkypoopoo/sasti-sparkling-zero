@@ -223,6 +223,27 @@ static func _roster_slot(model_name: String) -> int:
 static func slider_value(path: String) -> int:
 	return _roster_slot(path.get_file().trim_suffix(".remap").trim_suffix(".fighter.scn"))
 
+# The game's original fighters (Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign) have slots of their own; their
+# json names the Blender model they always had. "" = not such a slot.
+static var _originals: Dictionary = {} # slot -> model path, read once
+static var _outfits: Dictionary = {}   # model path -> the style of its Slot_* pieces (json "outfit")
+
+static func original_path(slot: int) -> String:
+	if _originals.is_empty():
+		for f in DirAccess.get_files_at("res://data/roster"):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s" % f)) if f.ends_with(".json") else null
+			if parsed is Dictionary and str((parsed as Dictionary).get("model", "")) != "":
+				_originals[int((parsed as Dictionary)["slot"])] = str((parsed as Dictionary)["model"])
+				_outfits[str((parsed as Dictionary)["model"])] = str((parsed as Dictionary).get("outfit", "HERO"))
+	return str(_originals.get(slot, ""))
+
+# What an original wears when he was picked by slot; "" = the profile's own clothing choice stands.
+static func outfit_for(path: String, data_store: Object, slider: String = "vrm_model", forced_slot: int = -1) -> String:
+	if data_store == null or data_store.tuning_get("fighter_model", 0.0) < 0.5:
+		return ""
+	var slot: int = forced_slot if forced_slot >= 0 else int(round(data_store.tuning_get(slider, 0.0)))
+	return str(_outfits.get(path, "")) if original_path(slot) == path and path != "" else ""
+
 # Tab 8 "Fighter model": while it is on, the procedural fighter models resolve to a converted VRM, picked by
 # the "vrm_model" slider (the rival passes "vrm_rival_model") = roster slot; an empty slot gives the base. A model that is
 # already a VRM, or a user file, is left alone.
@@ -236,6 +257,8 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 	if list.is_empty():
 		return path
 	var slot: int = forced_slot if forced_slot >= 0 else int(round(data_store.tuning_get(slider, 0.0)))
+	if original_path(slot) != "" and ResourceLoader.exists(original_path(slot)):
+		return original_path(slot)
 	for candidate in list:
 		if slot > 0 and slider_value(candidate) == slot:
 			return candidate

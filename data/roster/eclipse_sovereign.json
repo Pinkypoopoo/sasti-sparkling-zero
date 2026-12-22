@@ -1,0 +1,12 @@
+{
+	"id": "eclipse_sovereign",
+	"slot": 14,
+	"name": "Eclipse Sovereign",
+	"title": "the Last Shadow",
+	"element": "eclipse",
+	"style": "Feint and pursuit",
+	"accent": "#B48CFF",
+	"model": "res://models/boss_apex.glb",
+	"note": "One of the game's original fighters: the shipped Blender model as it is, no VRM conversion.",
+	"outfit": "APEX"
+}

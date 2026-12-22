@@ -1432,8 +1432,13 @@ func apply_modular_clothing_slots(root_node: Node = null) -> void:
 			"Slot_LowerSkirt_": "HERO",
 			"Slot_Weapon_": "GAUNTLET" if tune_bool("demo_unarmed_gauntlets", true) else "HERO",
 		}
-	elif target_root == custom_model_root and is_unarmed():
-		slot_map["Slot_Weapon_"] = "NONE"
+	else:
+		var outfit: String = VrmFighter.outfit_for(active_model_path, data_store) if target_root == custom_model_root else ""
+		if outfit != "": # Block M2: an original fighter picked by slot wears his own set
+			for prefix in slot_map:
+				slot_map[prefix] = outfit
+		if target_root == custom_model_root and is_unarmed():
+			slot_map["Slot_Weapon_"] = "NONE"
 	_set_slot_visibility_recursive(target_root, slot_map)
 	if target_root == custom_model_root:
 		_tag_head_mask_layer(target_root)

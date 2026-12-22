@@ -1655,6 +1655,9 @@ func _dress_rival(boss_node: Node3D) -> void:
 		player.VrmFighter.set_fists(boss_node)
 	else:
 		player._apply_seinen_shader_to_glb(boss_node)
+		var outfit: String = player.VrmFighter.outfit_for(str(boss_node.get_meta("v10_model_path", "")), player.data_store, "vrm_rival_model", rival_slot_forced)
+		if outfit != "":
+			player._set_slot_visibility_recursive(boss_node, {"Slot_HeadMask_": outfit, "Slot_VeilCloak_": outfit, "Slot_UpperGarb_": outfit, "Slot_LowerSkirt_": outfit, "Slot_Weapon_": outfit})
 
 # 3-boss roster: Boss Rush stage 0/1/2 -> veil / oni / apex. A missing GLB falls
 # back to the veil silhouette instead of seating an invisible rival.

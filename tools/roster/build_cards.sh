@@ -10,7 +10,7 @@ mkdir -p ui/roster
 for json in data/roster/*.json; do
 	id=$(basename "$json" .json)
 	[ $# -eq 0 ] || [ "$1" = "$id" ] || continue
-	if grep -q '"base_vrm"' "$json"; then
+	if grep -qE '"(base_vrm|model)"' "$json"; then
 		godot --path . --resolution 768x960 -s res://tools/roster/roster_stills.gd -- "$id" cards 2 0 portrait 2>&1 | grep -E "ROSTER_STILLS_FAIL|SCRIPT ERROR" || true
 		python3 -I tools/roster/cut_card.py portrait "/tmp/ssz_stills/cards/${id}_portrait.png" "ui/roster/${id}.png"
 	else

@@ -231,14 +231,17 @@ func _main() -> void:
 	ds.tuning["fighter_model"] = 1.0
 	ds.tuning["quality_tier"] = tier
 	ds.tuning["ink_comic"] = ink_comic
-	# "sample" = the base VRM (index 0), as a control at the same framing.
-	var idx: int = 0 if fighter_id == "sample" else player.VrmFighter.available().find("res://models/vrm/%s.fighter.scn" % fighter_id.capitalize())
-	if idx < 0:
-		print("ROSTER_STILLS_FAIL: no converted fighter for " + fighter_id)
+	# "sample" = the base VRM (slot 0), as a control at the same framing.
+	var slot: int = 0 if fighter_id == "sample" else -1
+	for e in load("res://roster_info.gd").all():
+		if str(e["id"]) == fighter_id and bool(e["built"]):
+			slot = int(e["slot"])
+	if slot < 0:
+		print("ROSTER_STILLS_FAIL: no model for " + fighter_id)
 		_restore()
 		quit(1)
 		return
-	ds.tuning["vrm_model"] = float(player.VrmFighter.slider_value(player.VrmFighter.available()[idx]))
+	ds.tuning["vrm_model"] = float(slot)
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
 	combat.reset_duel()

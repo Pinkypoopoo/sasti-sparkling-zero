@@ -1,0 +1,12 @@
+{
+	"id": "gilded_veil",
+	"slot": 12,
+	"name": "Gilded Veil",
+	"title": "the Apostate",
+	"element": "gold",
+	"style": "Patient counter-duellist",
+	"accent": "#FFC94A",
+	"model": "res://models/boss_veil.glb",
+	"note": "One of the game's original fighters: the shipped Blender model as it is, no VRM conversion.",
+	"outfit": "VEIL"
+}

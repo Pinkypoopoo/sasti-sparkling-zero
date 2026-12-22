@@ -1,6 +1,6 @@
-As of 2026-12-22 · block "M2 Zevrik movement" · base 626b7c7
+As of 2026-12-22 · block "M2 Zevrik movement + original fighters" · base 68dd672
 # Project state (rewritten at the end of every block)
-**HEAD:** Block M2 on top of 626b7c7, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** the four original fighters in the select, on top of 68dd672 (Block M2), pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -11,6 +11,7 @@ As of 2026-12-22 · block "M2 Zevrik movement" · base 626b7c7
 - k (2026-12-22): saved FPS cap 60/90/120/165 (`perf_fps_cap`), `perf_vsync_only`, LOW savers `perf_low_occluder_fade` / `perf_low_simple_cel` / `perf_low_layers` (all at today's look by default), priced on the phone by the A/B bench; `tools/perf_savers.gd`; OTA patches export changed files only + boot rehearsal (`tools/patch_rehearsal.sh`).
 - Block U main menu (2026-12-22): `main_menu.gd` in the DevStudio HUD (title, fighter / rival / arena select, settings, quit), `roster_info.gd` + `data/roster/*.json` for all 10 slots, `ui/roster/` cards (`build_cards.sh`), Training, result card Rematch / Change fighter / Main menu, Android back everywhere, roster slot in the PvP handshake; gate [25], gate [21] extended.
 - Block M2 movement (2026-12-22): per-fighter clip sets (json `moves`, `models/moves/`, `tools/roster/build_moves.py`), shared clip as fallback; Zevrik has 18 own clips incl. intro and win pose; clips loop, player stands on the floor in third person; gate [19].
+- Original fighters in the select (2026-12-22): Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign as slots 11-14 (json `model` + `outfit`), old models and shared clips; gate [25].
 - LOW arena shader (2026-12-22): `perf_low_arena` (ON): colour maths per vertex, no unused derivatives, no beat-grade grain on walls and floor; same picture (no pixel over 8 / 255 apart from moving water); `remote_bench.sh --only`.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].

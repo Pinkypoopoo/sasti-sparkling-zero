@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### The four original fighters are selectable (2026-12-22, base 68dd672; user request)
+- Slots 11 Void Wanderer (`hero.glb` -> `demo_fighter.glb`), 12 Gilded Veil, 13 Ink-Vein Oni, 14 Eclipse Sovereign: `data/roster/*.json` with `model` + `outfit`, `VrmFighter.original_path / outfit_for`, `RosterInfo.SLOTS` 14, grid 7 x 2 ("OG"), cards by `build_cards.sh`. Old models as they are (no VRM, shared clips); Oni and Sovereign are rough box models. An older build reads slots 11-14 as "none sent".
+- `menu_test.gd` + `menu_stills.gd` now also put `dev_profile.json.bak` back: "new player" gates were starting from its leftovers (cause of the odd punch_test and a4_test failures).
+- Gate [25]: every fighter incl. the originals previewed, fought and left twice, own outfit only, no leak. The previous commit's push waited for this one: its verify tree held an untracked .uid file.
+
 ### Block M2 Zevrik's own movement (2026-12-22, base 626b7c7) — STOPPED for user review before Varkhen, Kharzul, Dromak
 - Existing before: 23 shared clips in `models/hero.glb` (our own scripted key poses, no mocap), retargeted to every VRM fighter; combat picks them by fixed name. No per-fighter clips.
 - New: json `moves` block (file, tap string, heavy string, per clip speed / hold / lean / trail / limb), read by `vrm_fighter.gd` (`moves_of`, `move_of`, `_own_clips`, `_shape_clip`); anything missing is the shared clip. Tab 8 `own_moves` (ON), `moves_walk_share`.

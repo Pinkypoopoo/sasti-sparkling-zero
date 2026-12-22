@@ -1,0 +1,12 @@
+{
+	"id": "void_wanderer",
+	"slot": 11,
+	"name": "Void Wanderer",
+	"title": "the First Blade",
+	"element": "void",
+	"style": "Balanced swordless duelist",
+	"accent": "#C8D2FF",
+	"model": "res://models/hero.glb",
+	"note": "One of the game's original fighters: the shipped Blender model as it is, no VRM conversion.",
+	"outfit": "HERO"
+}

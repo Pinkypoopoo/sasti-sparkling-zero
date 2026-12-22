@@ -1,12 +1,13 @@
 extends RefCounted
 
-# Block U: what the menus know about the ten fighters. One entry per data/roster/<id>.json, by slot (the number the
+# Block U: what the menus know about the fighters: the roster of ten (slots 1-10) and the game's four originals (11-14). One entry per data/roster/<id>.json, by slot (the number the
 # vrm_model / vrm_rival_model sliders use). "built" = a converted scene with that slot ships; the rest are locked.
 
 const VrmFighter := preload("res://vrm_fighter.gd")
 const DATA_DIR: String = "res://data/roster"
 const CARD_DIR: String = "res://ui/roster"
-const SLOTS: int = 10
+const SLOTS: int = 14
+const FIRST_ORIGINAL: int = 11 # from here on: the original Blender models (json "model"), always built
 
 static var _all: Array[Dictionary] = []
 
@@ -33,13 +34,13 @@ static func all() -> Array[Dictionary]:
 		by_slot[slot] = {
 			"slot": slot, "id": str(d.get("id", "")), "name": str(d.get("name", "?")), "title": str(d.get("title", "")),
 			"element": str(d.get("element", "")), "style": str(d.get("style", "")), "accent": Color.html(str(d.get("accent", "#E0171F"))),
-			"built": built.has(slot), "path": str(built.get(slot, "")), "card": card if ResourceLoader.exists(card) else "",
+			"built": built.has(slot) or VrmFighter.original_path(slot) != "", "path": str(built.get(slot, VrmFighter.original_path(slot))), "card": card if ResourceLoader.exists(card) else "",
 		}
 	for slot in range(1, SLOTS + 1):
 		_all.append(by_slot.get(slot, {"slot": slot, "id": "", "name": "?", "title": "", "element": "", "style": "", "accent": Color("#E0171F"), "built": false, "path": "", "card": ""}))
 	return _all
 
-# {} for a slot outside 1..10 (0 = the base model, which is not in the roster).
+# {} for a slot outside 1..SLOTS (0 = the base model, which is not in the roster).
 static func of(slot: int) -> Dictionary:
 	return all()[slot - 1] if slot >= 1 and slot <= SLOTS else {}
 

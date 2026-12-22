@@ -15,6 +15,8 @@ var player: Node3D = null
 var combat: Node = null
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
+var saved_bak := PackedByteArray()
+var had_bak: bool = false
 
 func check(cond: bool, label: String) -> void:
 	print(("  ok   " if cond else "  FAIL ") + label)
@@ -23,6 +25,11 @@ func check(cond: bool, label: String) -> void:
 
 func _initialize() -> void:
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
+	# The menu saves for real, and each save leaves the one before as .bak, which the next "new player" start would load.
+	had_bak = FileAccess.file_exists(CombatData.SAVE_PATH + ".bak")
+	saved_bak = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH + ".bak") if had_bak else PackedByteArray()
+	if had_bak:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH + ".bak"))
 	if had_profile:
 		saved_profile = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH)) # a new player's first start
@@ -60,10 +67,35 @@ func _back() -> void:
 
 func _live_fighters() -> int:
 	var n: int = 0
+	# The player's model and the rival's, converted or original.
+	var models: Array[Node] = [player.custom_model_root]
+	for t in combat.target_stats.keys():
+		if is_instance_valid(t):
+			models.append((t as Node).get_node_or_null("BossVeilModel"))
 	for node in root.find_children("*", "Node3D", true, false):
-		if player.VrmFighter.is_fighter(node) and not node.is_queued_for_deletion() and (node as Node3D).is_visible_in_tree():
+		if player.VrmFighter.is_fighter(node) and not models.has(node):
+			models.append(node)
+	for node in models:
+		if node != null and not node.is_queued_for_deletion() and (node as Node3D).is_visible_in_tree():
 			n += 1
 	return n
+
+# The file a slot really loads (the hero's name leads to the newer Void Wanderer build).
+func _model_of(slot: int) -> String:
+	return player._resolve_model_path(str(RosterInfo.of(slot)["path"]))
+
+# An original fighter shows exactly his own outfit: no piece of another style is left on.
+func _dressed(model: Node, slot: int) -> bool:
+	if slot < RosterInfo.FIRST_ORIGINAL:
+		return true
+	var style: String = {11: "HERO", 12: "VEIL", 13: "ONI", 14: "APEX"}[slot]
+	var worn: int = 0
+	for mi in model.find_children("Slot_*", "MeshInstance3D", true, false):
+		if (mi as Node3D).visible and not str(mi.name).begins_with("Slot_Weapon_"):
+			if not str(mi.name).ends_with("_" + style):
+				return false
+			worn += 1
+	return worn >= 3
 
 func _restore() -> void:
 	if had_profile:
@@ -72,15 +104,21 @@ func _restore() -> void:
 		f.close()
 	elif FileAccess.file_exists(CombatData.SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH))
+	if had_bak:
+		var b := FileAccess.open(CombatData.SAVE_PATH + ".bak", FileAccess.WRITE)
+		b.store_buffer(saved_bak)
+		b.close()
+	elif FileAccess.file_exists(CombatData.SAVE_PATH + ".bak"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH + ".bak"))
 
 func _main() -> void:
 	# --- 1. Data -------------------------------------------------------------------------------------
 	var all: Array[Dictionary] = RosterInfo.all()
-	var full: bool = all.size() == 10
+	var full: bool = all.size() == 14
 	for i in range(all.size()):
 		full = full and int(all[i]["slot"]) == i + 1 and str(all[i]["name"]) != "?" and str(all[i]["element"]) != "" and str(all[i]["style"]) != "" and str(all[i]["card"]) != ""
-	check(full, "ten roster slots, each with name, element, style and a picture")
-	check(RosterInfo.built_slots() == [1, 3, 4, 8], "built fighters: %s" % str(RosterInfo.built_slots()))
+	check(full, "fourteen slots (ten + the four originals), each with name, element, style and a picture")
+	check(RosterInfo.built_slots() == [1, 3, 4, 8, 11, 12, 13, 14], "built fighters: %s" % str(RosterInfo.built_slots()))
 	var m: Vector4 = MainMenu.margins(Rect2i(100, 0, 2200, 1080), Vector2i(2400, 1080), Vector2(1440.0, 648.0))
 	check(m.is_equal_approx(Vector4(60.0, 0.0, 60.0, 0.0)), "safe area: a cut-out on either side moves the buttons in (%s)" % str(m))
 
@@ -151,7 +189,7 @@ func _main() -> void:
 			await _tap("fight")
 			await _tap("slot:%d" % mine)
 			await _until(func() -> bool: return menu.shown_slot == mine, 2.0)
-			var preview_ok: bool = str(player.active_model_path) == str(RosterInfo.of(mine)["path"]) and _live_fighters() == 1
+			var preview_ok: bool = str(player.active_model_path) == _model_of(mine) and _live_fighters() == 1
 			await _tap("next")
 			await _tap("slot:%d" % theirs)
 			await _tap("next")
@@ -162,7 +200,8 @@ func _main() -> void:
 			var worn: Node = rival.get_node_or_null("BossVeilModel")
 			var worn_path: String = str(worn.get_meta("v10_model_path", "")) if worn != null else ""
 			var who: String = str(RosterInfo.of(mine)["name"])
-			check(preview_ok and not menu.is_open() and str(player.active_model_path) == str(RosterInfo.of(mine)["path"]), "%s: preview, then the fight with that fighter" % who)
+			check(_dressed(player.custom_model_root, mine) and _dressed(worn, theirs), "%s and the rival wear their own outfits" % who)
+			check(preview_ok and not menu.is_open() and str(player.active_model_path) == _model_of(mine), "%s: preview, then the fight with that fighter" % who)
 			check(worn_path == str(RosterInfo.of(theirs)["path"]) and rival.visible and str(combat.target_stats[rival]["boss_name"]).begins_with(str(RosterInfo.of(theirs)["name"]).to_upper()), "%s: the rival is %s" % [who, RosterInfo.of(theirs)["name"]])
 			check(studio.region_idx == arena and not player.p5_camera_override and player.camera.is_current() and player.hp == player.max_hp, "%s: arena %d, fresh round, own camera" % [who, arena])
 			var ds: Node = player.data_store

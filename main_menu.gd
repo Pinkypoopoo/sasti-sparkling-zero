@@ -16,7 +16,7 @@ const BONE: Color = Color(0.93, 0.90, 0.83)
 const BONE_DIM: Color = Color(0.58, 0.55, 0.51)
 const CRIMSON: Color = Color(0.88, 0.09, 0.13)
 const ARENAS: Array = [["INK CATHEDRAL", "Pillars, window light, a black floor"], ["MEGASTRUCTURE", "Endless steel, cold haze"], ["GOTHIC ECLIPSE", "Red sky over shallow water"]]
-const COLUMNS: int = 5
+const COLUMNS: int = 7 # two rows: the ten and the four originals
 const STANCE: String = "fist_idle"    # the guard he fights in
 
 var studio: Control = null
@@ -159,7 +159,7 @@ func _preview(slot: int, now: bool) -> void:
 func _swap_now() -> void:
 	var slot: int = _want_slot
 	_want_slot = -1
-	if slot <= 0 or slot == shown_slot and str(player.active_model_path) == str(RosterInfo.of(slot)["path"]):
+	if slot <= 0 or slot == shown_slot and str(player.active_model_path) == player._resolve_model_path(str(RosterInfo.of(slot)["path"])):
 		return
 	_wear(slot)
 
@@ -667,7 +667,7 @@ func _card_face(b: Dictionary, acc: Color, step: int) -> void:
 		return
 	var px: float = strip * 0.62
 	_text(Vector2(r.position.x + 8.0, r.end.y - strip * 0.27), str(e["name"]).to_upper(), px, BONE if built else BONE_DIM, 0.0, r.size.x - 16.0)
-	_text(Vector2(r.position.x + 7.0, r.position.y + px * 1.15), "%02d" % int(e["slot"]), px, BONE if built else BONE_DIM)
+	_text(Vector2(r.position.x + 7.0, r.position.y + px * 1.15), "%02d" % int(e["slot"]) if int(e["slot"]) < RosterInfo.FIRST_ORIGINAL else "OG", px, BONE if built else BONE_DIM)
 	if not built:
 		_text(Vector2(r.position.x, r.position.y + (r.size.y - strip) * 0.6), "LOCKED", px * 0.95, BONE_DIM, 0.0, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
