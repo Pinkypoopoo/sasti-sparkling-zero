@@ -261,7 +261,12 @@ func _check_tiers() -> void:
 	var tuning_backup: Dictionary = data.tuning.duplicate(true)
 	data.tuning["quality_tier"] = 0
 	player.apply_quality_tier()
-	check(player.anime_mat.next_pass == null, "LOW has no ink pass on fighters")
+	check(player.anime_mat.next_pass != null, "LOW keeps the ink pass on fighters (low_fighter_ink, 2026-12-22)")
+	data.tuning["low_fighter_ink"] = false
+	player.apply_quality_tier()
+	check(player.anime_mat.next_pass == null, "LOW drops the fighter ink when low_fighter_ink is off")
+	data.tuning["low_fighter_ink"] = true
+	player.apply_quality_tier()
 	check(ArenaCelScript.material(0).next_pass == null, "LOW has no ink hull on the arena")
 	check(not data.tuning_bool("npr_terminator_enabled", true), "LOW drops the terminator by default")
 	data.tuning["npr_terminator_enabled"] = true

@@ -562,6 +562,8 @@ uniform float face_sdf_enabled : hint_range(0.0, 1.0) = 0.0;
 uniform float face_proxy : hint_range(0.0, 1.0) = 0.0; // A3: 1 = VRM face lit by its clean proxy normals instead of the SDF mask
 uniform float face_vrm : hint_range(0.0, 1.0) = 0.0; // VRM face skin: SDF UV comes from COLOR.r / COLOR.b
 uniform float face_softness : hint_range(0.01, 0.25) = 0.06;
+// Anime face: the SDF threshold moves toward lit, so only a strong side or back light shades the face.
+uniform float face_lit_bias : hint_range(0.0, 0.6) = 0.0;
 // A5 beast mode (VRM only, set by VrmFighter): x blush, y under-eye tint, z forehead hair shadow, w unused.
 uniform vec4 a5_face = vec4(0.0);
 // x core shadow (deeper tone inside the shadow), y shadow-side accent rim.
@@ -705,7 +707,7 @@ void fragment() {
 			float r_dot_l = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), key_flat);
 			vec2 face_uv = face_vrm > 0.5 ? vec2(v_col.r, v_col.b) : v_uv;
 			vec2 suv = vec2(r_dot_l > 0.0 ? 1.0 - face_uv.x : face_uv.x, face_uv.y);
-			float thresh = 0.5 - f_dot_l * 0.5;
+			float thresh = 0.5 - f_dot_l * 0.5 - face_lit_bias;
 			float sdf = texture(sdf_face_tex, suv).r;
 			float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
 			color = mix(shade * 1.25, lit, face_lit);
@@ -1025,8 +1027,10 @@ func apply_quality_tier() -> void:
 	var we := get_node_or_null("../WorldEnvironment") as WorldEnvironment
 	if we and we.environment:
 		we.environment.fog_enabled = bool(prof["fog"])
+	# Fighters keep their ink on LOW (the anime read needs it); the arena hull lines stay a tier setting.
+	var fighter_ink: bool = bool(prof["outline"]) or (tier == 0 and data_store.tuning_bool("low_fighter_ink", true))
 	if anime_mat:
-		anime_mat.next_pass = outline_mat if bool(prof["outline"]) else null
+		anime_mat.next_pass = outline_mat if fighter_ink else null
 	ArenaCelScript.set_outlines(bool(prof["outline"]))
 	_quality_afterimage_ok = bool(prof["afterimage"])
 	afterimage_enabled = afterimage_profile and _quality_afterimage_ok
@@ -1811,7 +1815,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 		active_skeleton.set_bone_pose_rotation(int(rb["idx"]), Quaternion.from_euler(eul))
 
 const INK_WIDTH_REFERENCE: float = 0.018
-const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength"]
+const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -1826,6 +1830,7 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 		if data_store:
 			anime_mat.set_shader_parameter("vertex_bias", data_store.tuning_get("vertex_shadow_bias", 0.0))
 			anime_mat.set_shader_parameter("face_softness", data_store.tuning_get("sdf_face_softness", 0.06))
+			anime_mat.set_shader_parameter("face_lit_bias", data_store.tuning_get("face_lit_bias", 0.3))
 			anime_mat.set_shader_parameter("matcap_strength", data_store.tuning_get("matcap_strength", 0.6))
 	if outline_mat:
 		# The old world-space width survives as a multiplier on the pixel width.

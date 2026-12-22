@@ -146,7 +146,8 @@ static func refresh(player: Node) -> void:
 static func apply_lod(player: Node, root: Node3D) -> void:
 	var meta: Dictionary = root.get_meta("vrm_fighter")
 	var low_meshes: Dictionary = meta.get("low_meshes", {})
-	var low: bool = _tier(player) == 0
+	# The 6k LOD breaks the hair into shards; LOW wears the full mesh unless Tab 8 turns vrm_low_full_mesh off.
+	var low: bool = _tier(player) == 0 and not (player.data_store != null and player.data_store.tuning_bool("vrm_low_full_mesh", true))
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = node as MeshInstance3D
 		var want: Mesh = low_meshes[String(mi.name)] if low and low_meshes.has(String(mi.name)) else mi.get_meta("vrm_high_mesh", mi.mesh)

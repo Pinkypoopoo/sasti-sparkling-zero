@@ -273,13 +273,21 @@ func _run() -> void:
 	for proxy in proxies:
 		proxy.free()
 
-	# 8. LOW tier uses the 6k meshes and rigid hair; HIGH goes back
+	# 8. LOW tier: the full mesh by default (the 6k LOD broke the hair into shards), the 6k meshes when
+	# vrm_low_full_mesh is off; rigid hair either way; HIGH goes back
 	ds.tuning["quality_tier"] = 0.0
+	player.apply_quality_tier()
+	VrmFighter.refresh(player)
+	check(_tris(meshes) == tris_high, "LOW wears the full mesh by default (%d tris)" % _tris(meshes))
+	check(player.anime_mat.next_pass != null, "LOW keeps the fighters' ink outline (low_fighter_ink)")
+	ds.tuning["vrm_low_full_mesh"] = false
 	VrmFighter.refresh(player)
 	var tris_low: int = _tris(meshes)
-	check(tris_low <= 6000 and tris_low < tris_high, "LOW tris %d <= 6000" % tris_low)
+	check(tris_low <= 6000 and tris_low < tris_high, "LOW tris %d <= 6000 with vrm_low_full_mesh off" % tris_low)
 	check(VrmFighter.spring_joints(vrm_root) == 0, "springs off on LOW")
+	ds.tuning["vrm_low_full_mesh"] = true
 	ds.tuning["quality_tier"] = 3.0
+	player.apply_quality_tier()
 	VrmFighter.refresh(player)
 	check(_tris(meshes) == tris_high, "HIGH meshes restored")
 	var joints: int = VrmFighter.spring_joints(vrm_root)

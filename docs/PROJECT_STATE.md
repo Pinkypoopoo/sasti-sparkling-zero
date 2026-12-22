@@ -1,4 +1,4 @@
-As of 2026-12-22 · block PvP phone test + FPP orb/hands · base badfb1b
+As of 2026-12-22 · block anime look v2 (no blocky fighters) · base 2db90c4
 # Project state (rewritten at the end of every block)
 **HEAD:** code 79bc075 (A5 stages 1-3, SK1 ink sketch with its perf fix), pushed on `Pinkypoopoo-patch-1`. All shipped as patches on base apk-40a2c0d (no new APK needed). Stills `bench/M2101K6P/a5/`, 20 s clip `bench/M2101K6P/2026-12-21_1056_patch-7cc6943.mp4` (git-ignored, local).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-79bc075 (base apk-40a2c0d; mounted on the Redmi; LOW bench 43.9 fps avg, 1% low 20.5, GPU 19.77 ms; pre-A5 patch-7e3291e was 48.4 fps / GPU 18.43, so A5 costs about 4.5 fps on the Redmi LOW).
@@ -7,6 +7,7 @@ As of 2026-12-22 · block PvP phone test + FPP orb/hands · base badfb1b
 
 ## Built
 - P2 (perf): HUD batched (64 -> 13 canvas draws), LOW ink outlines off, stall gate [20] + stall black box, refresh-rate request, `low_scale_055`, Compat APK script.
+- Anime look v2: model colours, tinted shadows, lit faces (`face_lit_bias`), fighter ink + full mesh on LOW (`low_fighter_ink`, `vrm_low_full_mesh`).
 - PvP cross-device test hook: `auto_pvp.gd` (laptop <-> phone, logs + screenshots; inert without its launch words).
 - Combat/movement: lock-on, Z-vanish, wall-run, guard/punch/kick, hitstop, 60 Hz physics tick, bot fights.
 - Perf (O): 4-tier quality, perf governor, baked arenas (gate [14]); phone acceptance numbers pending.

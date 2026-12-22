@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 8
+const PROFILE_SCHEMA_VERSION: int = 9
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -17,6 +17,10 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	7: {"anime_hit_fps": [20.0, 12.0], "a4_smear_life": [0.09, 0.04]},
 	# 8 (C1 stage 4): no round hit puffs at all (angular shards and ink slashes carry the hit).
 	8: {"fx_puff_scale": [0.35, 0.0]},
+	# 9 (anime look, 2026-12-22): the model's own colours, tinted shadows instead of near-black slabs, no radial fold wedges,
+	# no extra core shadow, a quieter hair ring and hair rim (they broke the low-poly hair into white shards).
+	9: {"ref_saturation": [0.35, 1.0], "ref_shadow_flat": [0.8, 0.0], "ref_fold_strength": [0.8, 0.0], "a5_core_shadow": [0.5, 0.0],
+		"npr_hair_ring_strength": [0.8, 0.45], "vrm_hair_rim": [1.8, 1.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -149,6 +153,7 @@ const TUNING_SPEC: Dictionary = {
 	"npr_hair_ring_width":   [0.0,   0.3,  0.01,  "Hair: angel-ring band width"],
 	"npr_hair_ring_strength":[0.0,   1.0,  0.05,  "Hair: angel-ring band strength"],
 	"ref_saturation":        [0.0,   1.0,  0.05,  "Reference look: saturation (fighters + arena)"],
+	"face_lit_bias":         [0.0,   0.6,  0.01,  "Anime face: stays lit (0 = half the face shades under a side light)"],
 	"ref_shadow_flat":       [0.0,   1.0,  0.05,  "Reference look: flat shadow (0 = tinted)"],
 	"ref_shadow_tone":       [0.0,   0.3,  0.005, "Reference look: shadow tone value"],
 	"ref_shadow_blue":       [0.0,   1.0,  0.05,  "Reference look: shadow blue lean"],
@@ -380,6 +385,8 @@ const TUNING_SPEC: Dictionary = {
 
 const TUNING_BOOLS: Dictionary = {
 	"fpp_arms_always":           "First Person: hands stay in view while running and when hit",
+	"low_fighter_ink":           "LOW tier: ink outlines on the fighters (arena lines stay off)",
+	"vrm_low_full_mesh":         "LOW tier: full anime mesh (off = 6k LOD, which breaks the hair into shards)",
 	"fpp_show_torso":            "First Person: show torso + cloak (can block the view)",
 	"ink_sketch":                "Ink sketch experiment: boiling uneven outline, paper grain, sketch lines, muted palette (off by default)",
 	"cam_show_fpp_ring":         "Auto FPP: show the radius rings",
@@ -460,7 +467,7 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"fpp_show_torso": false, "fpp_arms_always": true, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
+	"fpp_show_torso": false, "fpp_arms_always": true, "low_fighter_ink": true, "vrm_low_full_mesh": true, "face_lit_bias": 0.3, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
@@ -510,7 +517,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "low_scale_055": false,
 	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_line_ms": 14.0, "fx_speed_flash_s": 0.15, "fx_speed_width": 0.5, "fx_speed_margin": 0.18, "fx_puff_scale": 0.0, "fx_hit_shards": 5.0, "c1_floor": 1.0, "hud_atk_ring_px": 96.0, "c1_occlude": 1.0, "c1_occlude_radius": 0.2, "c1_occlude_max": 0.9,
-	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 12.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.8, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.5, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
+	"fighter_model": 1.0, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 12.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.0, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.0, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
 	"magic_mana_growth": 1.6, "magic_blast_radius": 3.2, "magic_fire_burn_s": 3.0, "magic_water_slow_s": 3.0, "magic_fire_size": 0.8,
 	"magic_fire_size_max": 2.8, "magic_fire_speed": 42.0, "magic_fire_speed_max": 62.0, "magic_fire_dmg": 120.0, "magic_fire_mana": 16.0,
 	"magic_water_size": 1.0, "magic_water_size_max": 2.6, "magic_water_speed": 34.0, "magic_water_speed_max": 52.0, "magic_water_dmg": 90.0,
@@ -535,7 +542,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"light_key_smooth": 12.0, "light_backlit_boost": 0.5,
 	"npr_shadow_floor": 0.04, "npr_band_softness": 0.01,
 	"npr_terminator_enabled": true, "npr_terminator_width": 0.05,
-	"npr_rim_width": 0.3, "npr_rim_strength": 1.4, "npr_mid_tone": 0.0, "npr_rim_flat_guard": 1.0, "npr_hair_ring_width": 0.07, "npr_hair_ring_strength": 0.8, "npr_hair_ring_pos": 0.55, "ref_saturation": 0.35, "ref_shadow_flat": 0.8, "ref_shadow_tone": 0.08, "ref_shadow_blue": 0.35, "ref_arena_bright": 0.4, "ref_shaft_strength": 0.55, "ref_fold_strength": 0.8, "ref_fold_thr": 0.85,
+	"npr_rim_width": 0.3, "npr_rim_strength": 1.4, "npr_mid_tone": 0.0, "npr_rim_flat_guard": 1.0, "npr_hair_ring_width": 0.07, "npr_hair_ring_strength": 0.45, "npr_hair_ring_pos": 0.55, "ref_saturation": 1.0, "ref_shadow_flat": 0.0, "ref_shadow_tone": 0.08, "ref_shadow_blue": 0.35, "ref_arena_bright": 0.4, "ref_shaft_strength": 0.55, "ref_fold_strength": 0.0, "ref_fold_thr": 0.85,
 	"npr_outline_px": 1.4, "npr_outline_min_px": 0.75, "npr_outline_max_px": 3.0,
 	"npr_outline_tint": 0.03, "fx_max_screen": 0.3, "fx_step_fps": 12.0, "arena_bake_ms": 4.0,
 	"punch_smear_frames": 1.0, "punch_smear_len": 0.8, "fpp_smear_len": 0.12, "cam_clear_m": 0.2, "fx_lens_clear_m": 1.0, "cam_lock_center": 0.6, "punch_boil": 0.008,
