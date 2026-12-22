@@ -1,6 +1,6 @@
-As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · base 9b50140
+As of 2026-12-23 · block "Night run done, STOPPED for review" · base 4724c5c
 # Project state (rewritten at the end of every block)
-**HEAD:** docs on top of fab85a5 (stall fix), a0dd403 (room arena), a3a54f3 (original fighters), 68dd672 (Block M2); newest patch patch-fab85a5, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** the night run of 2026-12-23: 1 bosses hidden, 2 contact sync, 3 stats, 4 PvP on stats (c72b54f), 5 movement (25320a2), 6 phone check, 7 worst frames (4724c5c), then this docs + log commit; pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -41,7 +41,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 - k done; iQOO cap / pacing test pending. LOW arena shader done. Next perf target: the 1% low on the Redmi (compile stall in a closing spell). Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. User review of Zevrik's movement + the stats table, then movement for Varkhen, Kharzul, Dromak (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. User review: movement of Varkhen, Kharzul, Dromak; stats feel (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
 - Redmi: 1% low about 25 fps against the 40 target. First-use compiles (3D and 2D) and the director's scene walk at a beat are gone since 2026-12-23; see the phone numbers for what is left.
@@ -56,6 +56,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 
 ## Phone numbers
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
+- Redmi M2101K6P LOW (4724c5c, 2026-12-23, Zevrik): 53.4 avg / 24.0 1% low / GPU 15.45 ms; the run before (25320a2, Zevrik) 56.5 avg. Worst frame 77 ms, a heavy parry without any compile: not explained yet, the log now describes every frame over 45 ms.
 - Redmi M2101K6P LOW (fab85a5, 2026-12-22): 51.2 avg / 24.4 1% low / GPU 15.27 ms, worst frame 74 ms (was 156).
 - Redmi M2101K6P LOW (0f1e1c8, 2026-12-22): 51.9 avg / 21.8 1% low / GPU 15.25 ms (cbe073f, before the LOW arena shader: 41.0 / 18.0 / 21.26); target 55 / 40: average close, 1% low missed.
 - Redmi A/B (0f1e1c8, five rounds): LOW arena shader saves 4.5-6.5 ms, render scale 0.55 (`low_scale_055`, off) would save 2.3-3.4 ms more.

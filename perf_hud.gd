@@ -280,6 +280,7 @@ func _notification(what: int) -> void:
 # What a long frame drew for the first time: every mesh that was hidden when the first region stood ready is watched for the
 # opening seconds of the bench (the known stall sits there), then dropped. Off outside the bench.
 const FIRST_DRAW_WATCH_S: float = 6.0
+const STALL_LOG_MS: float = 45.0 # a frame this long says what it was made of
 var _unseen: Array[GeometryInstance3D] = []
 var _first_drawn: PackedStringArray = PackedStringArray()
 var _kinds_before: Array[int] = []
@@ -747,7 +748,7 @@ func _tick_benchmark(ms: float) -> void:
 	if mode == "bench" and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
-			"doing": "%s / %s / %d vfx / %d compiles%s" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles, (" [" + stall_context(ms) + "]") if ms > 100.0 else ""]})
+			"doing": "%s / %s / %d vfx / %d compiles%s" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles, (" [" + stall_context(ms) + "]") if ms > STALL_LOG_MS else ""]})
 	if t >= bench_seconds:
 		_close_segment()
 

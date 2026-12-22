@@ -1,0 +1,177 @@
+{
+	"build": {
+		"apk": "b2da901",
+		"hash": "4724c5c",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 263.0,
+		"subject": "No hitch at the first slash or at a clash: 2D shapes are warmed under the load curtain, the director renews its material list in slices"
+	},
+	"request": {
+		"mode": "bench",
+		"only": [],
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-23T02:35:39",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 55.4024760909522,
+				"bake": "file",
+				"cpu_ms": 6.11072759856631,
+				"draws_3d": 17,
+				"draws_canvas": 16,
+				"draws_shadow": 0,
+				"est_opaque": 7,
+				"est_outline": 5,
+				"est_transparent": 10,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 279,
+				"gpu_ms": 13.8758028878106,
+				"late_pct": 13.9784946236559,
+				"load_ms": 205.707,
+				"load_parts": {
+					"landmarks+lut": 14.5,
+					"props": 16.1,
+					"sky+look": 4.1,
+					"walls+rival": 22.2
+				},
+				"low1_fps": 17.3726730313215,
+				"min_fps": 13.0332221278799,
+				"objects_3d": 17,
+				"objects_canvas": 188,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 7.46767676368042,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 9",
+					"Player/Node/BoxMesh 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/PrismMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CylinderMesh 1",
+					"Node/ArenaBatch 1",
+					"A5Fx/A5Motes 1",
+					"A5Fx/A5Debris 1"
+				],
+				"worst_ms": 76.7269973754883
+			},
+			{
+				"avg_fps": 58.8558153034628,
+				"bake": "file",
+				"cpu_ms": 5.86962080536913,
+				"draws_3d": 17,
+				"draws_canvas": 33,
+				"draws_shadow": 0,
+				"est_opaque": 10,
+				"est_outline": 9,
+				"est_transparent": 8,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 298,
+				"gpu_ms": 13.3171577549621,
+				"late_pct": 11.4093959731544,
+				"load_ms": 373.503,
+				"load_parts": {
+					"landmarks+lut": 11.7,
+					"props": 43.4,
+					"sky+look": 4.3,
+					"walls+rival": 22.6
+				},
+				"low1_fps": 28.9706716302833,
+				"min_fps": 28.6647925962116,
+				"objects_3d": 17,
+				"objects_canvas": 218,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 6.27642586276577,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 9",
+					"Player/VisualRoot/TiltPivot 6",
+					"Player/DashVFX/TorusMesh 4",
+					"DevStudio/FightDirector/ImpactFx 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/Node/QuadMesh 1",
+					"Node/ArenaBatch 1",
+					"A5Fx/A5Motes 1",
+					"A5Fx/A5Debris 1"
+				],
+				"worst_ms": 34.8860015869141
+			},
+			{
+				"avg_fps": 45.8673699202075,
+				"bake": "file",
+				"cpu_ms": 6.38858695652174,
+				"draws_3d": 20,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 16,
+				"est_outline": 9,
+				"est_transparent": 15,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 230,
+				"gpu_ms": 19.1667348073876,
+				"late_pct": 6.08695652173913,
+				"load_ms": 204.961,
+				"load_parts": {
+					"landmarks+lut": 13.6,
+					"props": 8.6,
+					"sky+look": 2.9,
+					"walls+rival": 21.4
+				},
+				"low1_fps": 25.7228113522472,
+				"min_fps": 24.7635085125977,
+				"objects_3d": 20,
+				"objects_canvas": 175,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 6.65290725099346,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 9",
+					"Player/VisualRoot/TiltPivot 9",
+					"Player/VisualRoot/BoxMesh 3",
+					"Player/DashVFX/PrismMesh 3",
+					"Player/Node/BoxMesh 3",
+					"DevStudio/FightDirector/ImpactFx 3",
+					"Player/DashVFX/TorusMesh 2",
+					"Player/DashVFX/CylinderMesh 2",
+					"Player/VisualRoot/FlameAura 1",
+					"Player/FppRing/ArrayMesh 1"
+				],
+				"worst_ms": 40.3819999694824
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "heavy parry / HEAVY DEFLECT!! / 2 vfx / 0 compiles",
+				"ms": 76.727,
+				"region": "INK_CATHEDRAL",
+				"t": 2.043216
+			},
+			{
+				"doing": "feint break / FEINT BREAK!! / 3 vfx / 0 compiles",
+				"ms": 50.642,
+				"region": "INK_CATHEDRAL",
+				"t": 0.999988000000001
+			},
+			{
+				"doing": "tap attack / VOID FINISHER!! / 7 vfx / 0 compiles",
+				"ms": 40.382,
+				"region": "GOTHIC_ECLIPSE",
+				"t": 4.242048
+			}
+		],
+		"tier": "LOW"
+	}
+}
