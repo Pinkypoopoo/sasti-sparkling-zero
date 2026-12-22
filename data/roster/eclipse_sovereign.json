@@ -8,5 +8,6 @@
 	"accent": "#B48CFF",
 	"model": "res://models/boss_apex.glb",
 	"note": "One of the game's original fighters: the shipped Blender model as it is, no VRM conversion.",
-	"outfit": "APEX"
+	"outfit": "APEX",
+	"boss_only": true
 }

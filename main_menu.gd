@@ -16,7 +16,6 @@ const BONE: Color = Color(0.93, 0.90, 0.83)
 const BONE_DIM: Color = Color(0.58, 0.55, 0.51)
 const CRIMSON: Color = Color(0.88, 0.09, 0.13)
 const ARENAS: Array = [["INK CATHEDRAL", "Pillars, window light, a black floor"], ["MEGASTRUCTURE", "Endless steel, cold haze"], ["GOTHIC ECLIPSE", "Red sky over shallow water"]]
-const COLUMNS: int = 7 # two rows: the ten and the four originals
 const STANCE: String = "fist_idle"    # the guard he fights in
 
 var studio: Control = null
@@ -70,10 +69,10 @@ func open(to: int = Page.MAIN) -> void:
 	if not is_open():
 		_end_mode()
 		pick_player = int(round(ds.tuning_get("vrm_model", 0.0)))
-		if not RosterInfo.is_built(pick_player):
-			pick_player = RosterInfo.built_slots()[0] if not RosterInfo.built_slots().is_empty() else 0
+		if not RosterInfo.can_pick(pick_player, _bosses()):
+			pick_player = RosterInfo.pick_slots(_bosses())[0] if not RosterInfo.pick_slots(_bosses()).is_empty() else 0
 		pick_rival = 0 if ds.tuning_bool("menu_rival_random", true) else int(round(ds.tuning_get("vrm_rival_model", 0.0)))
-		if pick_rival > 0 and not RosterInfo.is_built(pick_rival):
+		if pick_rival > 0 and not RosterInfo.can_pick(pick_rival, _bosses()):
 			pick_rival = 0
 		pick_arena = clampi(int(round(ds.tuning_get("menu_arena", 0.0))), 0, ARENAS.size() - 1)
 		if get_tree().paused:
@@ -272,7 +271,7 @@ func act(id: String) -> void:
 	var ds: Node = player.data_store
 	if id.begins_with("slot:"):
 		var slot: int = int(id.get_slice(":", 1))
-		if not RosterInfo.is_built(slot):
+		if not RosterInfo.can_pick(slot, _bosses()):
 			return
 		if page == Page.RIVAL:
 			pick_rival = slot
@@ -334,6 +333,10 @@ func _setting_changed() -> void:
 func _save() -> void:
 	player.data_store.save_to_disk(player, combat)
 
+# Tab 8: the two rough boss models join the select.
+func _bosses() -> bool:
+	return player.data_store.tuning_bool("menu_show_bosses", false)
+
 func _next() -> void:
 	match page:
 		Page.PLAYER:
@@ -368,7 +371,7 @@ func _store_choice(mine: int, rival: int) -> void:
 	_wear(mine)
 
 func start_fight() -> void:
-	var rival: int = pick_rival if pick_rival > 0 else RosterInfo.random_slot(pick_player)
+	var rival: int = pick_rival if pick_rival > 0 else RosterInfo.random_slot(pick_player, _bosses())
 	_store_choice(pick_player, rival)
 	if studio.region_idx != pick_arena:
 		studio.travel_to_region(pick_arena)
@@ -516,11 +519,13 @@ func _layout() -> void:
 			var grid_w: float = a.size.x * clampf(_tune("menu_grid_share", 0.58), 0.4, 0.7)
 			var top: float = a.position.y + _title_px() * 1.5
 			var bottom: float = a.end.y - h - gap * 1.6
-			var cell := Vector2((grid_w - gap * float(COLUMNS - 1)) / float(COLUMNS), (bottom - top - gap) * 0.5)
+			var cards: Array[Dictionary] = RosterInfo.shown(_bosses())
+			var columns: int = ceili(float(cards.size()) * 0.5) # always two rows
+			var cell := Vector2((grid_w - gap * float(columns - 1)) / float(columns), (bottom - top - gap) * 0.5)
 			var chosen: int = pick_rival if page == Page.RIVAL else pick_player
-			for e in RosterInfo.all():
-				var i: int = int(e["slot"]) - 1
-				var at := Vector2(a.position.x + float(i % COLUMNS) * (cell.x + gap), top + floorf(float(i) / float(COLUMNS)) * (cell.y + gap))
+			for i in range(cards.size()):
+				var e: Dictionary = cards[i]
+				var at := Vector2(a.position.x + float(i % columns) * (cell.x + gap), top + floorf(float(i) / float(columns)) * (cell.y + gap))
 				_add("slot:%d" % int(e["slot"]), Rect2(at, cell), str(e["name"]), "card", int(e["slot"]) == chosen)
 			_bottom_row(a, h, gap, "NEXT" if page == Page.PLAYER or ARENAS.size() > 1 else "FIGHT")
 		Page.ARENA:

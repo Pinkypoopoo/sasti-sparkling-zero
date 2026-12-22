@@ -119,6 +119,7 @@ func _main() -> void:
 		full = full and int(all[i]["slot"]) == i + 1 and str(all[i]["name"]) != "?" and str(all[i]["element"]) != "" and str(all[i]["style"]) != "" and str(all[i]["card"]) != ""
 	check(full, "fourteen slots (ten + the four originals), each with name, element, style and a picture")
 	check(RosterInfo.built_slots() == [1, 3, 4, 8, 11, 12, 13, 14], "built fighters: %s" % str(RosterInfo.built_slots()))
+	check(RosterInfo.pick_slots(false) == [1, 3, 4, 8, 11, 12] and RosterInfo.pick_slots(true) == RosterInfo.built_slots() and RosterInfo.shown(false).size() == 12, "the two rough bosses are out of the select, the two good originals stay")
 	var m: Vector4 = MainMenu.margins(Rect2i(100, 0, 2200, 1080), Vector2i(2400, 1080), Vector2(1440.0, 648.0))
 	check(m.is_equal_approx(Vector4(60.0, 0.0, 60.0, 0.0)), "safe area: a cut-out on either side moves the buttons in (%s)" % str(m))
 
@@ -168,6 +169,12 @@ func _main() -> void:
 	await _tap("fight")
 	await _tap("slot:2")
 	check(menu.pick_player != 2, "a locked fighter cannot be picked")
+	check(menu.button_rect("slot:13").size.y == 0.0 and menu.button_rect("slot:14").size.y == 0.0 and menu.button_rect("slot:12").size.y > 0.0, "no card for the hidden bosses")
+	menu.act("slot:13")
+	check(menu.pick_player != 13, "a hidden boss cannot be picked")
+	player.data_store.tuning["menu_show_bosses"] = true
+	menu._layout()
+	check(menu.button_rect("slot:13").size.y > 0.0, "Tab 8 menu_show_bosses brings their cards back")
 	await _tap("next")
 	check(menu.page == menu.Page.RIVAL, "player, then rival")
 	await _tap("next")

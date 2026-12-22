@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Rough bosses out of the select (2026-12-22, base 9b50140)
+- json `boss_only` + Tab 8 `menu_show_bosses` (OFF): Ink-Vein Oni and Eclipse Sovereign have no card, cannot be picked and are never rolled; slots 13 / 14, the story and the boss rush are unchanged. The grid is always two rows. Gate [25].
+
 ### First-spell stall: stale shader warm-up (2026-12-22, base 7b5c545)
 - Cause: `shader_warmup.gd` kept its "already warmed" list across a change of picture settings (tier, MSAA, render scale, fog), but a pipeline only fits the settings it was built for. After such a change the first use of each pooled effect built its own mid-fight; the wall cracks of the first landing spell cost about 110 ms on the Adreno. Pools at rest (all instances scaled to zero) were not drawn by the warm-up either.
 - Fix: `picture_format()` starts the list over at the next region load after a change; `_one_instance()` warms a pool with one real instance. PC bench replay on LOW: 7-8 pipeline builds in the first seconds -> 0 (one canvas build left). Gate [10].

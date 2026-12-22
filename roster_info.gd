@@ -34,10 +34,11 @@ static func all() -> Array[Dictionary]:
 		by_slot[slot] = {
 			"slot": slot, "id": str(d.get("id", "")), "name": str(d.get("name", "?")), "title": str(d.get("title", "")),
 			"element": str(d.get("element", "")), "style": str(d.get("style", "")), "accent": Color.html(str(d.get("accent", "#E0171F"))),
+			"boss_only": bool(d.get("boss_only", false)),
 			"built": built.has(slot) or VrmFighter.original_path(slot) != "", "path": str(built.get(slot, VrmFighter.original_path(slot))), "card": card if ResourceLoader.exists(card) else "",
 		}
 	for slot in range(1, SLOTS + 1):
-		_all.append(by_slot.get(slot, {"slot": slot, "id": "", "name": "?", "title": "", "element": "", "style": "", "accent": Color("#E0171F"), "built": false, "path": "", "card": ""}))
+		_all.append(by_slot.get(slot, {"slot": slot, "id": "", "name": "?", "title": "", "element": "", "style": "", "accent": Color("#E0171F"), "built": false, "boss_only": false, "path": "", "card": ""}))
 	return _all
 
 # {} for a slot outside 1..SLOTS (0 = the base model, which is not in the roster).
@@ -46,6 +47,24 @@ static func of(slot: int) -> Dictionary:
 
 static func is_built(slot: int) -> bool:
 	return bool(of(slot).get("built", false))
+
+# What the select screen shows: rough boss models (json "boss_only") only while Tab 8 `menu_show_bosses` is on.
+static func shown(with_bosses: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e in all():
+		if with_bosses or not bool(e["boss_only"]):
+			out.append(e)
+	return out
+
+static func can_pick(slot: int, with_bosses: bool) -> bool:
+	return is_built(slot) and (with_bosses or not bool(of(slot)["boss_only"]))
+
+static func pick_slots(with_bosses: bool) -> Array[int]:
+	var out: Array[int] = []
+	for slot in built_slots():
+		if can_pick(slot, with_bosses):
+			out.append(slot)
+	return out
 
 static func built_slots() -> Array[int]:
 	var out: Array[int] = []
@@ -59,9 +78,9 @@ static func full_name(slot: int) -> String:
 	var e: Dictionary = of(slot)
 	return "" if e.is_empty() else ("%s, %s" % [e["name"], e["title"]]).to_upper()
 
-# A random built fighter, not `other` while there is a choice.
-static func random_slot(other: int) -> int:
-	var pool: Array[int] = built_slots()
+# A random fighter of the select screen, not `other` while there is a choice.
+static func random_slot(other: int, with_bosses: bool = false) -> int:
+	var pool: Array[int] = pick_slots(with_bosses)
 	if pool.size() > 1:
 		pool.erase(other)
 	return pool[randi() % pool.size()] if not pool.is_empty() else 0
