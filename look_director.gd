@@ -140,6 +140,53 @@ func _apply_a5(data: Dictionary) -> void:
 	for r in range(3):
 		ArenaCelScript.material(r).set_shader_parameter("a5_world", world)
 		ArenaCelScript.material(r).set_shader_parameter("sketch_world", paper)
+	_apply_ink_comic(data)
+
+# Block S "Ink Comic": the switch and sliders live in Tab 8, the palette in each region look (Tab 5, `ic_*`).
+# Arena materials take their own region's palette; the fighters (one shared material) take the current region's.
+var _ic_sig: Array = []
+
+func _ink_comic_sig() -> Array:
+	var ds: Object = player.data_store
+	var sig: Array = [ds.tuning_bool("ink_comic", false), region]
+	for key in CombatData.TUNING_SPEC:
+		if str(key).begins_with("ic_"):
+			sig.append(ds.tuning_get(key))
+	return sig
+
+func _ic_color(data: Dictionary, key: String) -> Color:
+	return LookLibrary.color(data, key, Color(str(LookLibrary.INK_COMIC_DEFAULTS[key])))
+
+func _apply_ink_comic(data: Dictionary) -> void:
+	if player == null or player.data_store == null:
+		return
+	var ds: Object = player.data_store
+	var on: bool = ds.tuning_bool("ink_comic", false)
+	_ic_sig = _ink_comic_sig()
+	ArenaCelScript.set_ink_comic(on)
+	if not on:
+		if player.has_method("set_ink_comic"):
+			player.set_ink_comic(false)
+		return
+	var angle: float = deg_to_rad(ds.tuning_get("ic_hatch_angle", 45.0))
+	var dir := Vector2(cos(angle), sin(angle))
+	var lines := Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_seam_m", 0.026), ds.tuning_get("ic_arena_hatch", 0.6))
+	var shape := Vector4(ds.tuning_get("ic_tile_m", 2.0), ds.tuning_get("ic_pillar_w", 2.6), ds.tuning_get("ic_pillar_shade", 0.62), ds.tuning_get("ic_cracks", 0.35))
+	for r in range(3):
+		var look_r: Dictionary = data if r == region else LookLibrary.region_look(r)
+		ArenaCelScript.set_ink_comic_values(r, {
+			"ic_wall_lit": _ic_color(look_r, "ic_wall_lit"), "ic_wall_shade": _ic_color(look_r, "ic_wall_shade"),
+			"ic_floor_lit": _ic_color(look_r, "ic_floor_lit"), "ic_floor_shade": _ic_color(look_r, "ic_floor_shade"),
+			"ic_pillar_col": _ic_color(look_r, "ic_pillar"), "ic_ink_col": _ic_color(look_r, "ic_ink"),
+			"ic_lines": lines, "ic_shape": shape, "ic_dir": dir})
+	if player.has_method("set_ink_comic"):
+		player.set_ink_comic(true, {
+			"ic_skin_lit": _ic_color(data, "ic_skin_lit"), "ic_skin_shade": _ic_color(data, "ic_skin_shade"),
+			"ic_cloth_lit": _ic_color(data, "ic_cloth_lit"), "ic_cloth_shade": _ic_color(data, "ic_cloth_shade"),
+			"ic_accent": _ic_color(data, "ic_accent"), "ic_rim": _ic_color(data, "ic_rim"), "ic_ink_fill": _ic_color(data, "ic_ink"),
+			"ic_params": Vector4(ds.tuning_get("ic_rim_px", 1.5), ds.tuning_get("ic_dark_luma", 0.18), ds.tuning_get("ic_accent_sat", 0.3), ds.tuning_get("ic_accent_shade", 0.55)),
+			"ic_hatch": Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_other_shade", 0.45), ds.tuning_get("ic_hatch_skin", 0.0)),
+			"ic_hatch_dir": dir, "ic_ink": _ic_color(data, "ic_ink"), "ic_ink_px": ds.tuning_get("ic_outline_px", 2.6)})
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:
@@ -238,6 +285,9 @@ func _process(delta: float) -> void:
 	var fpp: bool = player.fpp_lens_active()
 	if _fighter_timer <= 0.0 or (not _fighter_state.is_empty() and _fighter_state[0] != fpp):
 		_fighter_timer = CHARACTER_REFRESH_S
+		# A Tab 8 edit of the Ink Comic switch or a slider shows within half a second.
+		if _ink_comic_sig() != _ic_sig:
+			_apply_ink_comic(_blended())
 		var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
 		var state: Array = [fpp,
 			player.custom_model_root.get_instance_id() if player.custom_model_root != null else 0,

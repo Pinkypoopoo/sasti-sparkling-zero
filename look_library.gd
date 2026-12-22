@@ -34,7 +34,21 @@ const REGION_SPEC: Array = [
 	["p2_sky_top", 0, 0, 0, "Boss phase 2: sky top"], ["p2_sky_horizon", 0, 0, 0, "Boss phase 2: horizon"],
 	["p2_fog_color", 0, 0, 0, "Boss phase 2: fog"], ["p2_key_color", 0, 0, 0, "Boss phase 2: key light"],
 	["p2_shadow_tint", 0, 0, 0, "Boss phase 2: shadow tint"],
+	# Block S "Ink Comic" preset palette (used only while Tab 8 `ink_comic` is on): one scene palette per region,
+	# arena and fighters, because every fighter shares one cel material.
+	["ic_wall_lit", 0, 0, 0, "Ink Comic: wall lit"], ["ic_wall_shade", 0, 0, 0, "Ink Comic: wall shadow"],
+	["ic_floor_lit", 0, 0, 0, "Ink Comic: floor lit"], ["ic_floor_shade", 0, 0, 0, "Ink Comic: floor shadow"],
+	["ic_pillar", 0, 0, 0, "Ink Comic: pillars"], ["ic_ink", 0, 0, 0, "Ink Comic: ink lines"],
+	["ic_skin_lit", 0, 0, 0, "Ink Comic: skin lit"], ["ic_skin_shade", 0, 0, 0, "Ink Comic: skin shadow"],
+	["ic_cloth_lit", 0, 0, 0, "Ink Comic: dark cloth lit"], ["ic_cloth_shade", 0, 0, 0, "Ink Comic: dark cloth shadow"],
+	["ic_accent", 0, 0, 0, "Ink Comic: accent"], ["ic_rim", 0, 0, 0, "Ink Comic: inner rim on dark cloth"],
 ]
+# Ink Comic palette as specified (Block S); a region look may override any of them.
+const INK_COMIC_DEFAULTS: Dictionary = {
+	"ic_wall_lit": "#624535", "ic_wall_shade": "#442d26", "ic_floor_lit": "#877152", "ic_floor_shade": "#453c2b",
+	"ic_pillar": "#534732", "ic_ink": "#0b0a0c", "ic_skin_lit": "#d9bdb0", "ic_skin_shade": "#8a7076",
+	"ic_cloth_lit": "#0f0e14", "ic_cloth_shade": "#050508", "ic_accent": "#673a35", "ic_rim": "#d9bdb0",
+}
 const CHARACTER_SPEC: Array = [
 	["char_rim_color", 0, 0, 0, "Rim colour"], ["char_rim_mix", 0.0, 1.0, 0.05, "Rim colour strength"],
 	["char_outline_color", 0, 0, 0, "Outline colour"], ["char_outline_mult", 0.3, 2.5, 0.05, "Outline width x"],

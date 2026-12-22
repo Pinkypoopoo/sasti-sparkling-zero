@@ -618,6 +618,17 @@ uniform vec2 ramp_dims = vec2(4.0, 3.0);
 uniform sampler2D matcap_tex : source_color, filter_linear, repeat_disable;
 uniform float matcap_strength : hint_range(0.0, 2.0) = 0.0;
 global uniform vec4 anime_hatch; // x density, yz direction
+// Block S "Ink Comic" preset. Its fragment code (//IC_*) is compiled in only while Tab 8 `ink_comic` is on.
+uniform vec4 ic_skin_lit : source_color = vec4(0.851, 0.741, 0.690, 1.0);
+uniform vec4 ic_skin_shade : source_color = vec4(0.541, 0.439, 0.463, 1.0);
+uniform vec4 ic_cloth_lit : source_color = vec4(0.059, 0.055, 0.078, 1.0);
+uniform vec4 ic_cloth_shade : source_color = vec4(0.020, 0.020, 0.031, 1.0);
+uniform vec4 ic_accent : source_color = vec4(0.404, 0.227, 0.208, 1.0);
+uniform vec4 ic_rim : source_color = vec4(0.851, 0.741, 0.690, 1.0);
+uniform vec4 ic_ink_fill : source_color = vec4(0.043, 0.039, 0.047, 1.0);
+uniform vec4 ic_params = vec4(1.5, 0.18, 0.3, 0.55); // x inner rim px @1080p, y dark cloth luma, z accent saturation, w accent shadow
+uniform vec4 ic_hatch = vec4(26.0, 0.22, 0.45, 0.0); // x hatch lines per metre, y ink share, z other shadow brightness, w skin hatch
+uniform vec2 ic_hatch_dir = vec2(0.7071, 0.7071);
 
 void vertex() {
 	v_col = COLOR;
@@ -679,6 +690,7 @@ void fragment() {
 		vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
 		vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
 		float boost = npr_rim.z * anime_backlit;
+//IC_DECL
 
 		// Painted shadow: tinted, with a floor so no surface can reach pure black.
 		vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
@@ -711,6 +723,7 @@ void fragment() {
 			float sdf = texture(sdf_face_tex, suv).r;
 			float face_lit = step(0.5, smoothstep(thresh - face_softness, thresh + face_softness, sdf));
 			color = mix(shade * 1.25, lit, face_lit);
+//IC_BAND_FACE
 			if (face_vrm > 0.5) {
 				color = a5_face.x + a5_face.y + a5_face.z > 0.0 ? min(color, vec3(1.0)) : color; // a blown-out face would hide every painted shape
 				// A5: flat painted face shapes in the face-local coordinates (u across, v down). Hard edges, no gradients.
@@ -744,6 +757,7 @@ void fragment() {
 				ramp_v = texture(tone_ramp, vec2((rtype + 0.5) / ramp_dims.x, (fighter_ramp + hl) / ramp_dims.y)).r;
 				ndl = dot_v + cut; // keep ndl meaningful for the hatch and terminator maths below
 			}
+//IC_BAND_BODY
 			float hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.35 * anime_hatch.x)) : 1.0;
 			float edge = cut + hatch_width;
 			color = mix(shade, mix(shade, lit, hatch * npr_cel.x), smoothstep(cut - soft, cut + soft, ndl));
@@ -801,6 +815,7 @@ void fragment() {
 		}
 		float shadow_rim = rim * (1.0 - smoothstep(-0.1, 0.3, dot(n, l))) * a5_look.y;
 		ALBEDO = color + rim_tone * (kind_rim * rim * away * rim_str * npr_rim.y * (1.0 + boost) * 0.45 * (1.0 + 1.6 * grade_rim_boost)) + rim_src * shadow_rim * 0.55;
+//IC_FRAG
 	}
 	if (hit_flash.a > 1.5) {
 		// C1 stage 3: the impact frame. The fighter drops to flat 1-bit black and white for a couple of frames.
@@ -829,6 +844,9 @@ varying float v_away; // view-space facing of the ink shell: < 0 = a back face t
 uniform float hull_cull : hint_range(0.0, 1.0) = 0.4;
 uniform float ink_push = 0.0; // metres the hull is pushed away from the camera in close-ups (per-vertex share baked in UV2.y's fraction)
 uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
+// Block S "Ink Comic": one ink colour, constant screen width (//IC_INK_* compiled in only while the preset is on).
+uniform vec4 ic_ink : source_color = vec4(0.043, 0.039, 0.047, 1.0);
+uniform float ic_ink_px = 2.6;
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
@@ -884,6 +902,7 @@ void vertex() {
 		}
 		float px = clamp(npr_outline.x * width_mult * falloff, npr_outline.y, npr_outline.z) * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * taper;
 		px *= 1.0 + sketch_ink.x * 0.8 * sin(dot(VERTEX, vec3(23.0, 17.0, 29.0)) + sin(VERTEX.y * 41.0));
+//IC_INK_PX
 		// Pixels are authored at 1080p, so a lower render scale keeps the same look.
 		clip.xy += (dir / len) * px * (VIEWPORT_SIZE.y / 1080.0) * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
@@ -896,29 +915,24 @@ void fragment() {
 //NEAR_CUT
 //HULL_CULL
 	ALBEDO = GRADE_VIEW((char_outline.a > 0.0 ? pow(char_outline.rgb, vec3(2.2)) : anime_outline_color.rgb) * (0.35 + npr_outline.w * 22.0));
+//IC_INK_FRAG
 }
 """
 	# `discard` costs phones their early depth test even when the branch is never
 	# taken, so only the first-person variants contain it.
-	base_code = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
+	_cel_src = base_code.replace("//EYE_GLSL", EYE_GLSL).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL)
+	_ink_src = outline_code
 	outline_mat = ShaderMaterial.new()
 	outline_mat.shader = Shader.new()
-	outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "").replace("//HULL_CULL", "")
 	# VRM fighters: their cloth is single sided and open at the cuffs, so the ink shell must not paint the inside of a sleeve black.
 	vrm_outline_mat = ShaderMaterial.new()
 	vrm_outline_mat.shader = Shader.new()
-	vrm_outline_mat.shader.code = outline_code.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }")
 	anime_mat = ShaderMaterial.new()
 	anime_mat.shader = Shader.new()
-	anime_mat.shader.code = base_code.replace("//NEAR_CUT", "")
 	anime_mat.next_pass = outline_mat
 	_cut_shader = Shader.new()
-	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
-	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
-	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
-	_cut_shader.code = base_code.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }")
 	_cut_outline_shader = Shader.new()
-	_cut_outline_shader.code = outline_code.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }")
+	_compile_fighter_shaders()
 	_cut_mats.clear()
 	var eye_code := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n#include \"res://grade.gdshaderinc\"\n" + EYE_GLSL + "void fragment() { ALBEDO = GRADE_VIEW(eye_pattern(UV)); }\n"
 	eye_mat = ShaderMaterial.new()
@@ -1815,7 +1829,8 @@ func _update_ragdoll_bones(_dt: float) -> void:
 		active_skeleton.set_bone_pose_rotation(int(rb["idx"]), Quaternion.from_euler(eul))
 
 const INK_WIDTH_REFERENCE: float = 0.018
-const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength"]
+const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength",
+	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -2020,6 +2035,84 @@ const CEL_ALBEDO: Dictionary = {
 var _cel_mat_cache: Dictionary = {}
 var _cut_shader: Shader = null
 var _cut_outline_shader: Shader = null
+
+# --- Block S "Ink Comic" preset ------------------------------------------------------------------
+# Its GLSL is compiled into the five fighter shaders only while Tab 8 `ink_comic` is on: a uniform branch costs the
+# phone GPU time even when it is never taken (the arena learned this with the ink sketch: +4 ms on the Redmi).
+var _cel_src: String = ""
+var _ink_src: String = ""
+var ink_comic_on: bool = false
+
+const IC_DECL: String = "\t\tfloat ic_band = 1.0;\n"
+const IC_BAND_FACE: String = "\t\t\tic_band = face_lit;\n"
+const IC_BAND_BODY: String = "\t\t\tic_band = step(cut, ndl);\n"
+const IC_FRAG: String = """
+		{
+			// Ink Comic: flat palette colour per vertex, two hard tones, hatching inside the shadow in object space
+			// (it does not swim with the camera), a bone inner rim on dark cloth. Eyes and kinds 3-6 never come here.
+			vec3 ic_b = base;
+			if (use_palette > 0.5) { ic_b = ink_palette[clamp(int(v_ink + 0.5), 0, 47)].rgb; }
+			float ic_luma = dot(ic_b, vec3(0.299, 0.587, 0.114));
+			float ic_sat = max(max(ic_b.r, ic_b.g), ic_b.b) - min(min(ic_b.r, ic_b.g), ic_b.b);
+			bool ic_skin = kind == 8 || ((face_vrm > 0.5 || face_sdf_enabled > 0.5) && v_col.a > 0.5);
+			bool ic_dark = !ic_skin && ic_luma < ic_params.y;
+			bool ic_acc = !ic_skin && !ic_dark && kind != 7 && ic_sat > ic_params.z;
+			vec3 ic_l = ic_skin ? ic_skin_lit.rgb : (ic_dark ? ic_cloth_lit.rgb : (ic_acc ? ic_accent.rgb : ic_b));
+			vec3 ic_s = ic_skin ? ic_skin_shade.rgb : (ic_dark ? ic_cloth_shade.rgb : (ic_acc ? ic_accent.rgb * ic_params.w : ic_b * ic_hatch.z));
+			vec3 ic_c = mix(ic_s, ic_l, ic_band);
+			float ic_h = fract(dot(vec2(v_obj.x + v_obj.z, v_obj.y), ic_hatch_dir) * ic_hatch.x);
+			ic_c = mix(ic_c, ic_ink_fill.rgb, step(1.0 - ic_hatch.y, ic_h) * (1.0 - ic_band) * (ic_skin ? ic_hatch.w : 1.0));
+			float ic_ndv = clamp(dot(n, v), 0.0, 1.0);
+			float ic_px = ic_ndv / max(fwidth(ic_ndv), 0.0001);
+			ic_c = mix(ic_c, ic_rim.rgb, (ic_dark ? 1.0 : 0.0) * step(ic_px, ic_params.x * VIEWPORT_SIZE.y / 1080.0));
+			ALBEDO = ic_c + fx_lights_total(fx_wp, fx_wn) * 0.8;
+		}
+"""
+# Constant screen width: no distance falloff, no min/max clamp of the anime outline.
+const IC_INK_PX: String = "\t\tpx = ic_ink_px * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0));\n"
+const IC_INK_FRAG: String = "\tALBEDO = GRADE_VIEW(ic_ink.rgb);\n"
+const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
+
+func _ic_cel(code: String) -> String:
+	var on: bool = ink_comic_on
+	return code.replace("//IC_DECL", IC_DECL if on else "").replace("//IC_BAND_FACE", IC_BAND_FACE if on else "").replace("//IC_BAND_BODY", IC_BAND_BODY if on else "").replace("//IC_FRAG", IC_FRAG if on else "")
+
+func _ic_ink(code: String) -> String:
+	return code.replace("//IC_INK_PX", IC_INK_PX if ink_comic_on else "").replace("//IC_INK_FRAG", IC_INK_FRAG if ink_comic_on else "")
+
+# Writes the code of all five fighter shaders (cel, first-person cut copy, ink shell, VRM ink shell, cut ink shell).
+# Materials keep their parameters; every fighter shares these Shader objects (VRM materials are duplicates of anime_mat).
+func _compile_fighter_shaders() -> void:
+	if _cel_src.is_empty():
+		return
+	outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""))
+	vrm_outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }"))
+	anime_mat.shader.code = _ic_cel(_cel_src.replace("//NEAR_CUT", ""))
+	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
+	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
+	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
+	_cut_shader.code = _ic_cel(_cel_src.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }"))
+	_cut_outline_shader.code = _ic_ink(_ink_src.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }"))
+
+# Called by the look director. values: colours (region look) + numbers (Tab 8). The code flips only when `on` changes.
+func set_ink_comic(on: bool, values: Dictionary = {}) -> void:
+	if anime_mat == null:
+		return
+	if on != ink_comic_on:
+		ink_comic_on = on
+		_compile_fighter_shaders()
+		_cut_mats.clear()
+	if not on:
+		return
+	for key in IC_CEL_PARAMS:
+		if values.has(key):
+			anime_mat.set_shader_parameter(key, values[key])
+	for ink in [outline_mat, vrm_outline_mat]:
+		if values.has("ic_ink"):
+			(ink as ShaderMaterial).set_shader_parameter("ic_ink", values["ic_ink"])
+		if values.has("ic_ink_px"):
+			(ink as ShaderMaterial).set_shader_parameter("ic_ink_px", values["ic_ink_px"])
+	_sync_cel_materials()
 var _cut_mats: Dictionary = {} # ordinary material -> its near-cut copy
 
 # Swaps a fighter between the ordinary materials and the copies that drop pixels

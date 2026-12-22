@@ -52,6 +52,52 @@ const SKETCH_GLSL: String = """
 	}
 """
 
+# Block S "Ink Comic" preset: a flat two-tone palette per surface class (floor / wall / pillar), world-space diagonal
+# hatching inside shadows (no swim), hand-inked tile seams and sparse crack strokes on the floor. Compiled in only while
+# Tab 8 `ink_comic` is on, like the sketch and the floor above.
+const IC_GLSL: String = """
+	{
+		bool ic_lit = ndl >= 0.08 + grade_shadow_crush && v_kind > 0.6;
+		bool ic_floor = n.y > 0.7;
+		bool ic_pillar = abs(n.y) < 0.3 && (v_edge.z < 0.01 || min(v_edge.z, v_edge.w) < ic_shape.y);
+		vec3 ic_l = ic_floor ? ic_floor_lit.rgb : (ic_pillar ? ic_pillar_col.rgb : ic_wall_lit.rgb);
+		vec3 ic_s = ic_floor ? ic_floor_shade.rgb : (ic_pillar ? ic_pillar_col.rgb * ic_shape.z : ic_wall_shade.rgb);
+		color = ic_lit ? ic_l : ic_s;
+		vec2 ic_p = ic_floor ? v_wpos.xz : vec2(v_wpos.x + v_wpos.z, v_wpos.y);
+		// Metres per pixel here (derivatives taken before any branch). Lines thinner than a pixel fade out
+		// instead of breaking into dots and moire rings in the distance.
+		float ic_fw = max(length(fwidth(ic_p)), 0.00001);
+		float ic_h = fract(dot(ic_p, ic_dir) * ic_lines.x);
+		float ic_hfade = clamp((1.0 / (ic_lines.x * ic_fw) - 4.0) / 4.0, 0.0, 1.0);
+		if (!ic_lit) {
+			color = mix(color, ic_ink_col.rgb, step(1.0 - ic_lines.y, ic_h) * ic_lines.w * ic_hfade);
+		}
+		if (ic_floor) {
+			float ic_sfade = clamp(ic_lines.z / ic_fw, 0.0, 1.0);
+			vec2 t = v_wpos.xz / ic_shape.x;
+			vec2 cell = floor(t);
+			vec2 f = fract(t);
+			float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+			// Seams: drawn by hand, so the width wanders along the line and from tile to tile.
+			float wob = sin(t.y * 9.1 + cell.x * 3.7) * 0.5 + sin(t.x * 5.3 + cell.y * 2.9) * 0.5;
+			float seam = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * ic_shape.x;
+			color = mix(color, ic_ink_col.rgb, step(seam, max(ic_lines.z * (0.65 + 0.5 * rnd + 0.25 * wob), ic_fw * 0.6)) * ic_sfade);
+			// Sparse crack strokes: one jagged tapered line across some tiles.
+			float r2 = fract(sin(dot(cell, vec2(39.3468, 11.1353))) * 24634.6345);
+			if (r2 < ic_shape.w) {
+				float ang = r2 * 31.4;
+				vec2 d = vec2(cos(ang), sin(ang));
+				vec2 q = f - 0.5;
+				float along = dot(q, d);
+				float off = dot(q, vec2(-d.y, d.x)) + sin(along * 23.0 + r2 * 9.0) * 0.035 + sin(along * 57.0) * 0.012;
+				float w = (0.004 + 0.02 * (0.34 - abs(along))) * step(abs(along), 0.34);
+				float fw_t = ic_fw / ic_shape.x;
+				color = mix(color, ic_ink_col.rgb, step(abs(off), max(w, fw_t * 0.5)) * clamp(w / fw_t, 0.0, 1.0) * step(0.0001, w));
+			}
+		}
+	}
+"""
+
 const CEL_CODE: String = """
 shader_type spatial;
 render_mode unshaded;
@@ -73,6 +119,16 @@ uniform float piece_gone[64];
 uniform float paint_off = 0.0;     // benchmark A/B only
 uniform vec4 sketch_world = vec4(0.0); // ink sketch (off = 0): x paper grain, y sketch lines
 uniform vec4 a5_world = vec4(0.0);  // x desaturate, z flat black shadow (A5 seinen palette; 0 = unchanged)
+// Block S Ink Comic (used only by IC_GLSL, compiled in while the preset is on).
+uniform vec4 ic_wall_lit : source_color = vec4(0.384, 0.271, 0.208, 1.0);
+uniform vec4 ic_wall_shade : source_color = vec4(0.267, 0.176, 0.149, 1.0);
+uniform vec4 ic_floor_lit : source_color = vec4(0.529, 0.443, 0.322, 1.0);
+uniform vec4 ic_floor_shade : source_color = vec4(0.271, 0.235, 0.169, 1.0);
+uniform vec4 ic_pillar_col : source_color = vec4(0.325, 0.278, 0.196, 1.0);
+uniform vec4 ic_ink_col : source_color = vec4(0.043, 0.039, 0.047, 1.0);
+uniform vec4 ic_lines = vec4(26.0, 0.22, 0.026, 0.6); // x hatch lines/m, y ink share, z seam width m, w hatch strength
+uniform vec4 ic_shape = vec4(2.0, 2.6, 0.62, 0.35); // x tile m, y pillar width m, z pillar shadow, w crack share
+uniform vec2 ic_dir = vec2(0.7071, 0.7071);
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;
 uniform float water_wave = 0.12;
@@ -160,6 +216,7 @@ void fragment() {
 	}
 //FLOOR_GLSL
 //SKETCH_GLSL
+//IC_GLSL
 	// Ink on big box edges, and a lighter lip on the edges that face the key.
 	if (v_edge.z > 1.5 && v_edge.w > 1.5) {
 		float da = min(v_edge.x, v_edge.z - v_edge.x);
@@ -169,7 +226,7 @@ void fragment() {
 		float size = da < db ? v_edge.z : v_edge.w;
 		vec3 grad = dFdx(VERTEX) * dFdx(along) + dFdy(VERTEX) * dFdy(along);
 		if (d < arena_style.y) {
-			color = anime_outline_color.rgb;
+			color = IC_EDGE_INK;
 		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0 && !(n.y > 0.7 && FLOOR_ON)) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
 			if (dot(out_dir, normalize(anime_key_dir)) > 0.25) {
@@ -197,6 +254,7 @@ global uniform vec4 anime_outline_color;
 #include "res://grade.gdshaderinc"
 uniform float width_px = 3.0; // at 1080p
 uniform float piece_gone[64];
+uniform vec4 ic_ink_col : source_color = vec4(0.043, 0.039, 0.047, 1.0);
 //OCCLUDE_UNIFORM
 
 void vertex() {
@@ -214,7 +272,7 @@ void vertex() {
 
 void fragment() {
 //OCCLUDE_FRAG
-	ALBEDO = GRADE_VIEW(mix(anime_outline_color.rgb, vec3(1.0), fx_ink_invert));
+	ALBEDO = GRADE_VIEW(mix(IC_EDGE_INK, vec3(1.0), fx_ink_invert));
 }
 """
 
@@ -226,14 +284,15 @@ static var outlines_on: bool = true
 static var sketch_on: bool = false
 static var floor_on: bool = true
 static var occlude_on: bool = true
+static var ink_comic_on: bool = false
 
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "")
+	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC_GLSL", IC_GLSL if ink_comic_on else "").replace("IC_EDGE_INK", "ic_ink_col.rgb" if ink_comic_on else "anime_outline_color.rgb")
 
 static func _outline_code() -> String:
-	return OUTLINE_CODE.replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "true") if occlude_on else "")
+	return OUTLINE_CODE.replace("IC_EDGE_INK", "ic_ink_col.rgb" if ink_comic_on else "anime_outline_color.rgb").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "true") if occlude_on else "")
 
 static func set_occlude(on: bool) -> void:
 	if occlude_on == on:
@@ -269,6 +328,23 @@ static func set_sketch(on: bool) -> void:
 	sketch_on = on
 	if _cel != null:
 		_cel.code = _cel_code()
+
+# The Ink Comic switch: recompiles the shared arena shader and its ink hull once when it flips.
+static func set_ink_comic(on: bool) -> void:
+	if ink_comic_on == on:
+		return
+	ink_comic_on = on
+	if _cel != null:
+		_cel.code = _cel_code()
+		_outline.code = _outline_code()
+
+# Ink Comic values for one region's material and its hull (only read while the preset is compiled in).
+static func set_ink_comic_values(region: int, values: Dictionary) -> void:
+	var mat: ShaderMaterial = material(region)
+	for key in values:
+		mat.set_shader_parameter(key, values[key])
+	if values.has("ic_ink_col"):
+		(_inks[region] as ShaderMaterial).set_shader_parameter("ic_ink_col", values["ic_ink_col"])
 
 static func set_outlines(on: bool) -> void:
 	outlines_on = on

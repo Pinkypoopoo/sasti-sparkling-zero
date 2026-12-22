@@ -48,6 +48,7 @@ func _main() -> void:
 	await _check_a5_world()
 	await _check_ink_sketch()
 	await _check_c1_floor()
+	await _check_ink_comic()
 	await _check_fight()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -216,6 +217,40 @@ func _check_ink_sketch() -> void:
 	check(_v4(arena, "sketch_world") == Vector4.ZERO and _v4(player.outline_mat, "sketch_ink") == Vector4.ZERO, "switching it off restores zero uniforms")
 	check(is_equal_approx(_v4(arena, "a5_world").x, base_world.x), "and the A5 palette")
 	ds.tuning.erase("ink_sketch")
+
+# Block S "Ink Comic": a preset that is off by default; its code is compiled into the fighter and arena shaders only while on.
+func _check_ink_comic() -> void:
+	var ds: Object = player.data_store
+	check(CombatData.TUNING_BOOLS.has("ink_comic") and CombatData.TUNING_DEFAULTS.get("ink_comic", true) == false, "Ink Comic: the switch exists and is off by default")
+	for key in CombatData.TUNING_SPEC:
+		if str(key).begins_with("ic_"):
+			check(CombatData.TUNING_DEFAULTS.has(key) and studio.tuning_section_of(key) == 2, "Ink Comic: slider %s is registered, section VISUALS" % key)
+	for key in LookLibrary.INK_COMIC_DEFAULTS:
+		check(LookLibrary.region_look(0).has(key), "Ink Comic: region looks carry colour %s" % key)
+	var arena: ShaderMaterial = ArenaCel.material(0)
+	var cel: Shader = player.anime_mat.shader
+	var ink: Shader = player.outline_mat.shader
+	check(not arena.shader.code.contains("ic_pillar = ") and not cel.code.contains("float ic_band") and not ink.code.contains("ic_ink_px * COLOR.g"), "Ink Comic off: none of its code is compiled into the arena, cel or ink shaders")
+	ds.tuning["ink_comic"] = true
+	ds.tuning["ic_outline_px"] = 3.1
+	await create_timer(0.8).timeout
+	check(arena.shader.code.contains("ic_pillar = ") and (arena.next_pass as ShaderMaterial).shader.code.contains("ic_ink_col.rgb"), "Ink Comic on: the arena shader and its ink hull are recompiled with it")
+	check(cel.code.contains("float ic_band") and cel.code.contains("ic_band = face_lit") and cel.code.contains("ic_band = step(cut, ndl)"), "Ink Comic on: the fighter cel shader gets the hard two bands (face and body)")
+	check(ink.code.contains("ic_ink_px * COLOR.g") and player.vrm_outline_mat.shader.code.contains("ALBEDO = GRADE_VIEW(ic_ink.rgb)"), "Ink Comic on: the ink shells use one constant-width black ink")
+	check(is_equal_approx(float(player.outline_mat.get_shader_parameter("ic_ink_px")), 3.1), "Ink Comic: the outline width slider reaches the ink shell")
+	var look: Dictionary = LookLibrary.region_look(0)
+	check((arena.get_shader_parameter("ic_floor_lit") as Color).is_equal_approx(LookLibrary.color(look, "ic_floor_lit")), "Ink Comic: the region's floor colour reaches the arena material")
+	check((player.anime_mat.get_shader_parameter("ic_skin_lit") as Color).is_equal_approx(LookLibrary.color(look, "ic_skin_lit")), "Ink Comic: the region's skin colour reaches the fighter material")
+	var synced: int = 0
+	for mat in player._cel_mat_cache.values():
+		if mat is ShaderMaterial and (mat as ShaderMaterial).get_shader_parameter("ic_skin_lit") is Color and ((mat as ShaderMaterial).get_shader_parameter("ic_skin_lit") as Color).is_equal_approx(LookLibrary.color(look, "ic_skin_lit")):
+			synced += 1
+	check(synced == player._cel_mat_cache.size(), "Ink Comic: every cached fighter material copy has the palette (%d/%d)" % [synced, player._cel_mat_cache.size()])
+	ds.tuning["ink_comic"] = false
+	await create_timer(0.8).timeout
+	check(not arena.shader.code.contains("ic_pillar = ") and not cel.code.contains("float ic_band") and not ink.code.contains("ic_ink_px * COLOR.g"), "Ink Comic off again: its code is taken out")
+	ds.tuning.erase("ink_comic")
+	ds.tuning.erase("ic_outline_px")
 
 # C1 stage 2: the obsidian floor is compiled in only while `c1_floor` is on.
 func _check_c1_floor() -> void:

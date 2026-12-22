@@ -40,5 +40,17 @@
 	"p2_sky_horizon": "#e8e0d8",
 	"p2_fog_color": "#4a3a48",
 	"p2_key_color": "#ff6a6a",
-	"p2_shadow_tint": "#5a1a50"
+	"p2_shadow_tint": "#5a1a50",
+	"ic_wall_lit": "#624535",
+	"ic_wall_shade": "#442d26",
+	"ic_floor_lit": "#877152",
+	"ic_floor_shade": "#453c2b",
+	"ic_pillar": "#534732",
+	"ic_ink": "#0b0a0c",
+	"ic_skin_lit": "#d9bdb0",
+	"ic_skin_shade": "#8a7076",
+	"ic_cloth_lit": "#0f0e14",
+	"ic_cloth_shade": "#050508",
+	"ic_accent": "#673a35",
+	"ic_rim": "#d9bdb0"
 }
