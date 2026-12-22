@@ -1,6 +1,6 @@
-As of 2026-12-23 · block "Night run done, STOPPED for review" · base 4724c5c
+As of 2026-12-23 · block "Night run done, STOPPED for review" · base 48fa203
 # Project state (rewritten at the end of every block)
-**HEAD:** the night run of 2026-12-23: 1 bosses hidden, 2 contact sync, 3 stats, 4 PvP on stats (c72b54f), 5 movement (25320a2), 6 phone check, 7 worst frames (4724c5c), then this docs + log commit; pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** the night run of 2026-12-23: 1 bosses hidden, 2 contact sync, 3 stats, 4 PvP on stats (c72b54f), 5 movement (25320a2), 6 phone check, 7 worst frames (4724c5c), f71f5b4 stall log, 48fa203 letters warmed (newest patch), then a docs commit; pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -44,7 +44,8 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 4724c5c
 1. User review: movement of Varkhen, Kharzul, Dromak; stats feel (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Redmi: 1% low about 25 fps against the 40 target. First-use compiles (3D and 2D) and the director's scene walk at a beat are gone since 2026-12-23; see the phone numbers for what is left.
+- Redmi: 1% low 26 fps against the 40 target; no first-use hitch is left in the worst list, what remains is steady GPU load in GOTHIC_ECLIPSE and the feint-break frame (49 ms).
+- The rival's "read" counters (RIPOSTE, HYPER-ARMOR) take health from the rival himself (found 2026-12-23, not changed).
 - PvP: thrown spells are not simulated on the other phone; a cast counts as one 65-damage blow in arm's reach, as before.
 - Ink-Vein Oni and Eclipse Sovereign are rough box models.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
@@ -56,7 +57,7 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 4724c5c
 
 ## Phone numbers
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
-- Redmi M2101K6P LOW (4724c5c, 2026-12-23, Zevrik): 53.4 avg / 24.0 1% low / GPU 15.45 ms; the run before (25320a2, Zevrik) 56.5 avg. Worst frame 77 ms: the first heavy parry built the outlined letters of CLANNG!; they are built while loading since the commit after f71f5b4.
+- Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).
 - Redmi M2101K6P LOW (fab85a5, 2026-12-22): 51.2 avg / 24.4 1% low / GPU 15.27 ms, worst frame 74 ms (was 156).
 - Redmi M2101K6P LOW (0f1e1c8, 2026-12-22): 51.9 avg / 21.8 1% low / GPU 15.25 ms (cbe073f, before the LOW arena shader: 41.0 / 18.0 / 21.26); target 55 / 40: average close, 1% low missed.
 - Redmi A/B (0f1e1c8, five rounds): LOW arena shader saves 4.5-6.5 ms, render scale 0.55 (`low_scale_055`, off) would save 2.3-3.4 ms more.
