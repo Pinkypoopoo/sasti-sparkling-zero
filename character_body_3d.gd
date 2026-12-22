@@ -1312,7 +1312,7 @@ func is_target_in_blade_arc(target: Node3D) -> bool:
 			if b == target or b.is_ancestor_of(target) or target.is_ancestor_of(b):
 				return true
 	# 2. Continuous directional blade-arc cone check (Prevents hitting behind back & prevents 12-FPS tunneling)
-	var reach := 4.8 * weapon_scale * char_height
+	var reach := (4.8 if stats.is_empty() else float(stats["reach"])) * weapon_scale * char_height
 	var to_t := target.global_position - global_position
 	var dist := to_t.length()
 	if dist > reach: return false
@@ -1953,6 +1953,9 @@ func _finish_air_slam() -> void:
 	state = MoveState.GROUND if is_on_floor() else MoveState.AIR
 
 func apply_hitstun(duration: float, knock_vec: Vector3) -> void:
+	if combat != null and combat.has_method("armour_holds") and combat.armour_holds():
+		trigger_hitstop(0.04, 0.35) # Ember Plate: he feels it and swings on
+		return
 	if combat: combat.cancel_aura_flex()
 	_reset_dash_visuals()
 	state = MoveState.HITSTUN
@@ -2052,6 +2055,7 @@ func swap_custom_model(path: String) -> bool:
 	_apply_demo_loadout()
 	update_eye_shader()
 	_ground_model()
+	refresh_stats()
 	play_character_anim("idle")
 	return true
 
@@ -2793,6 +2797,10 @@ func trigger_dash(dir: Vector3) -> void:
 	# bypasses either lock; it only claims the dash when the pursuit really fires.
 	if combat and not is_defeated and combat.try_vanish_pursuit():
 		return
+	if not air_dash_left():
+		return
+	if not is_on_floor():
+		_air_dashes += 1
 	_reset_dash_visuals()
 	state = MoveState.DASH
 	dash_timer = dash_duration
@@ -3068,9 +3076,9 @@ func _travel_through_shortcut(gate: Dictionary) -> void:
 	var inward: Vector3 = Vector3(-arrival.x, 0.0, -arrival.z).normalized()
 	var combat_node: Node = get_node_or_null("../CombatManager")
 	if combat_node != null:
-		var stats = combat_node.get("target_stats")
-		if typeof(stats) == TYPE_DICTIONARY:
-			for t in (stats as Dictionary).keys():
+		var rivals = combat_node.get("target_stats")
+		if typeof(rivals) == TYPE_DICTIONARY:
+			for t in (rivals as Dictionary).keys():
 				if is_instance_valid(t) and t is Node3D:
 					(t as Node3D).global_position = arrival + inward * SHORTCUT_RIVAL_SEPARATION
 	if dash_vfx:
@@ -3121,6 +3129,34 @@ func a4_impact_frame() -> void:
 
 func player_in_impact() -> bool:
 	return state == MoveState.HITSTUN or swing_anim_timer > 0.0
+
+# --- Own numbers (fighter_stats.gd). {} = the shared numbers of old.
+const FighterStats := preload("res://fighter_stats.gd")
+var stats: Dictionary = {}
+var _air_dashes: int = 0
+
+func stat_slot() -> int:
+	if data_store == null or not tune_bool("fighter_stats", true) or data_store.tuning_get("fighter_model", 0.0) < 0.5:
+		return 0
+	return int(round(data_store.tuning_get("vrm_model", 0.0)))
+
+func refresh_stats() -> void:
+	var had: bool = not stats.is_empty()
+	stats = FighterStats.of(stat_slot())
+	if stats.is_empty() and not had:
+		return
+	var share: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
+	var profile: Dictionary = data_store.profiles.get(active_race_name, {}) if data_store.profiles.get(active_race_name, {}) is Dictionary else {}
+	var base: float = float(profile.get("max_hp", 1000.0))
+	max_hp = base * (float(stats["health"]) / 1000.0 if not stats.is_empty() else 1.0)
+	hp = max_hp * share
+
+func has_trait(id: String) -> bool:
+	return str(stats.get("trait", "")) == id
+
+# Fighters with own numbers dash once in the air, Zevrik twice. The floor, a wall or a landed blow gives the dash back.
+func air_dash_left() -> bool:
+	return stats.is_empty() or is_on_floor() or is_wall_running or _air_dashes < (2 if has_trait("second_wind") else 1)
 
 # The contact drawing just went up: the held-drawing effects (smear ribbon) see it like any other new drawing.
 func contact_drawn(ap: AnimationPlayer) -> void:
@@ -3406,6 +3442,8 @@ func _physics_process(delta: float) -> void:
 			if superdash_pierce_timer > 0.0:
 				spd_mult *= SUPERDASH_SPEED_MULT
 			if velocity.length_squared() > 1.0:
+				if not stats.is_empty():
+					spd_mult *= float(stats["dash"]) / 62.0
 				velocity = dash_dir * dash_speed * step_mult * spd_mult
 			if dash_vfx:
 				dash_vfx.check_destruction(global_position, 3.0, dash_dir, false)
@@ -3426,6 +3464,10 @@ func _physics_process(delta: float) -> void:
 			var spd := (sprint_speed if is_sprint_drag else run_speed) * minf(1.0, mv_vec.length())
 			if data_store:
 				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
+			if not stats.is_empty():
+				spd *= float(stats["run"]) / 16.0
+			if is_on_floor():
+				_air_dashes = 0
 			if state == MoveState.GUARD:
 				spd *= 0.35
 			velocity.x = lerpf(velocity.x, t_dir.x * spd, 14.0 * delta)
@@ -4057,12 +4099,13 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true), tune_bool("fighter_stats", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:
 		return
 	_demo_signature = sig
+	refresh_stats()
 	if _resolve_model_path(VrmFighter.override_path(requested_model_path, data_store)) != active_model_path:
 		swap_custom_model(requested_model_path)
 		return

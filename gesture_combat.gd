@@ -734,7 +734,8 @@ func _land_resonance_cleave(td: Node3D) -> void:
 	if not is_instance_valid(td) or not target_stats.has(td):
 		return
 	var shove: Vector3 = (td.global_position - player.global_position).normalized() * 8.0 + Vector3(0.0, 4.0, 0.0)
-	apply_damage(td, RESONANCE_CLEAVE_DAMAGE, RESONANCE_CLEAVE_POSTURE, shove, true)
+	_note_move(FighterStats.Move.CLEAVE)
+	apply_damage(td, RESONANCE_CLEAVE_DAMAGE * FighterStats.power(player.stats), RESONANCE_CLEAVE_POSTURE, shove, true)
 	if result_state.is_empty():
 		last_combat_action = "RESONANCE CLEAVE!!"
 	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4)
@@ -805,7 +806,8 @@ func resolve_air_slam_impact(world_pos: Vector3) -> void:
 	var strike_dmg: float = 130.0
 	if player.data_store and player.data_store.move_slots.has("Slot_2_Down"):
 		strike_dmg = float((player.data_store.move_slots["Slot_2_Down"] as Dictionary).get("dmg", 130.0))
-	var dmg: float = strike_dmg * player.physical_strength * AIR_SLAM_DAMAGE_MULT * tune("player_damage_mult", 1.0)
+	_note_move(FighterStats.Move.SLAM)
+	var dmg: float = strike_dmg * FighterStats.power(player.stats) * player.physical_strength * AIR_SLAM_DAMAGE_MULT * tune("player_damage_mult", 1.0)
 	var hit_any: bool = false
 	for t in target_stats.keys():
 		if not is_instance_valid(t) or not (t is Node3D):
@@ -1338,10 +1340,11 @@ func _boss_cadence(s: Dictionary) -> float:
 
 func _telegraph_duration(s: Dictionary) -> float:
 	var mult: float = maxf(0.5, float(s.get("archetype_telegraph", 1.0)))
-	return maxf(0.18, ai_telegraph_time * mult / _boss_cadence(s))
+	return maxf(0.18, ai_telegraph_time * mult * lerpf(1.0, _rival_num(s, "wind_heavy_f", 10.0), 0.6) / _boss_cadence(s))
 
 func _attack_cooldown_for(s: Dictionary) -> float:
-	return maxf(0.25, ai_attack_cooldown / _boss_cadence(s))
+	var st: Dictionary = s.get("stats", {})
+	return maxf(0.25, ai_attack_cooldown * (FighterStats.string_s(st) / 1.25 if not st.is_empty() else 1.0) / _boss_cadence(s))
 
 func _begin_telegraph(s: Dictionary, td: Node3D) -> void:
 	s["telegraph_seq"] = int(s.get("telegraph_seq", 0)) + 1
@@ -1706,6 +1709,29 @@ var rival_slot_forced: int = -1
 func _rival_path(path: String) -> String:
 	return player.VrmFighter.override_path(path, player.data_store, "vrm_rival_model", rival_slot_forced)
 
+# The rival fights with the numbers of the fighter he wears; solo gives him `rival_hp_mult` times that fighter's health.
+func rival_stat_slot() -> int:
+	if player == null or player.data_store == null or not tune_bool("fighter_stats", true) or player.data_store.tuning_get("fighter_model", 0.0) < 0.5:
+		return 0
+	return rival_slot_forced if rival_slot_forced >= 0 else int(round(player.data_store.tuning_get("vrm_rival_model", 0.0)))
+
+func _apply_rival_stats(s: Dictionary) -> void:
+	var had: bool = not (s.get("stats", {}) as Dictionary).is_empty()
+	var now: Dictionary = FighterStats.of(rival_stat_slot())
+	s["stats"] = now
+	if (now.is_empty() and not had) or bool(s.get("story_override", false)):
+		return
+	var share: float = clampf(float(s["hp"]) / maxf(1.0, float(s["max_hp"])), 0.0, 1.0)
+	s["max_hp"] = float(now["health"]) * tune("rival_hp_mult", 1.5) if not now.is_empty() else 1500.0
+	s["hp"] = float(s["max_hp"]) * share
+
+func _rival_trait(s: Dictionary, id: String) -> bool:
+	return str((s.get("stats", {}) as Dictionary).get("trait", "")) == id
+
+func _rival_num(s: Dictionary, key: String, ref: float) -> float:
+	var st: Dictionary = s.get("stats", {})
+	return float(st[key]) / ref if not st.is_empty() else 1.0
+
 func seat_rival_slot(slot: int) -> void:
 	rival_slot_forced = slot
 	for t in target_stats.keys():
@@ -1726,6 +1752,7 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 	if not ResourceLoader.exists(model_path):
 		return
 	model_path = _rival_path(model_path)
+	_apply_rival_stats(s)
 	var existing := td.get_node_or_null("BossVeilModel")
 	if existing != null and str(existing.get_meta("v10_model_path", "")) == model_path:
 		return # the silhouette that is asked for already stands there
@@ -2249,6 +2276,58 @@ const STRIKE_QUEUE_MAX: int = 2
 const STRIKE_STAND_OFF: float = 1.3 # metres between the bodies when the step in ends
 var _strike: Dictionary = {}        # clip, wind, t, contact, land
 var _strike_queue: Array[Array] = [] # [dir, tap of the string]
+var _strike_gap: float = 0.0         # recovery after a blow, from the fighter's numbers
+var _armour_used: bool = false
+var last_move: int = 0               # FighterStats.Move of the last blow that landed or missed (PvP sends it)
+var move_count: int = 0              # goes up with every blow
+var _fault_lines: Array[Dictionary] = []
+const FighterStats := preload("res://fighter_stats.gd")
+
+# Ember Plate: the first hit during his heavy wind-up does not stop it.
+func armour_holds() -> bool:
+	if _strike.is_empty() or not bool(_strike["heavy"]) or not player.has_trait("ember_plate") or _armour_used or player.is_defeated:
+		return false
+	_armour_used = true
+	return true
+
+func _note_move(move: int) -> void:
+	last_move = move
+	move_count += 1
+
+# Kharzul's Fault Line: a crack runs along the floor and hurts once whoever stands on it. sender = "player" or "rival".
+func _send_fault_line(sender: String, from: Vector3, dir: Vector3, dmg: float) -> void:
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length() < 0.05:
+		return
+	_fault_lines.append({"owner": sender, "at": Vector3(from.x, 0.1, from.z), "dir": flat.normalized(), "left": FighterStats.CRACK_REACH_M, "mark": 0.0, "dmg": dmg})
+
+func _tick_fault_lines(delta: float) -> void:
+	for i in range(_fault_lines.size() - 1, -1, -1):
+		var c: Dictionary = _fault_lines[i]
+		var step: float = minf(float(c["left"]), 24.0 * delta)
+		c["at"] = (c["at"] as Vector3) + (c["dir"] as Vector3) * step
+		c["left"] = float(c["left"]) - step
+		c["mark"] = float(c["mark"]) - step
+		if float(c["mark"]) <= 0.0:
+			c["mark"] = 1.6
+			if player.fight_director != null:
+				player.fight_director.impacts.ground_crack(c["at"])
+		var victim: Node3D = primary_rival() if c["owner"] == "player" else player
+		var done: bool = float(c["left"]) <= 0.001
+		if victim != null and is_instance_valid(victim):
+			var off: Vector3 = victim.global_position - (c["at"] as Vector3)
+			if Vector2(off.x, off.z).length() < 1.1 and off.y < 1.6: # jump over it
+				done = true
+				if c["owner"] == "player":
+					apply_damage(victim, float(c["dmg"]), 20.0, (c["dir"] as Vector3) * 4.0)
+				elif player.state != PlayerController.MoveState.DASH and not player.is_defeated:
+					if player.take_damage(float(c["dmg"]), "light_hit"):
+						player.trigger_ragdoll_ko(1.5, (c["dir"] as Vector3) * 10.0 + Vector3(0, 6.0, 0))
+						result_state = "DEFEAT"
+					else:
+						player.apply_hitstun(0.2, (c["dir"] as Vector3) * 5.0)
+		if done:
+			_fault_lines.remove_at(i)
 var contact_log: Array[Dictionary] = [] # the last strikes, for the gate: clip, frame, position in the clip
 
 func _contact_time(model: Variant, clip: String) -> float:
@@ -2257,6 +2336,8 @@ func _contact_time(model: Variant, clip: String) -> float:
 
 # Seconds from the press to the contact drawing.
 func windup_s(heavy: bool) -> float:
+	if not player.stats.is_empty():
+		return float(player.stats["wind_heavy_f" if heavy else "wind_light_f"]) / 60.0
 	return tune("contact_heavy_f", 10.0) / 60.0 if heavy else tune("contact_light_f", 5.0) / 60.0
 
 func strike_pending() -> bool:
@@ -2264,8 +2345,10 @@ func strike_pending() -> bool:
 
 func _begin_strike(clip: String, wind: float, land: Callable) -> void:
 	_cancel_strike(false)
+	_strike_gap = 0.0
+	_armour_used = false
 	var ap: AnimationPlayer = player.active_anim_player
-	_strike = {"clip": clip, "wind": wind, "t": 0.0, "contact": _contact_time(player.custom_model_root, clip), "land": land, "ap": ap}
+	_strike = {"clip": clip, "wind": wind, "t": 0.0, "contact": _contact_time(player.custom_model_root, clip), "land": land, "ap": ap, "heavy": false}
 	player.slash_anim_lock = maxf(player.slash_anim_lock, wind + 0.12)
 	ContactSync.pose(ap, clip, 0.0, wind, float(_strike["contact"]))
 
@@ -2278,6 +2361,9 @@ func _cancel_strike(drop_queue: bool = true) -> void:
 
 func _tick_strike(delta: float) -> void:
 	if _strike.is_empty():
+		if _strike_gap > 0.0:
+			_strike_gap = 0.0 if player.state == PlayerController.MoveState.DASH else _strike_gap - delta # a dash cuts the recovery
+			return
 		if not _strike_queue.is_empty() and player.hitstop_timer <= 0.0:
 			var next: Array = _strike_queue.pop_front()
 			_tap_string_at = int(next[1])
@@ -2317,7 +2403,7 @@ func flush_strikes() -> void:
 
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
-	if strike_pending():
+	if strike_pending() or _strike_gap > 0.0:
 		if _strike_queue.size() < STRIKE_QUEUE_MAX:
 			_strike_queue.append([dir, _tap_string_at])
 		return
@@ -2354,7 +2440,8 @@ func _commit_strike(dir: Vector2) -> void:
 	if feint_bonus_pending:
 		attack_kind = "FEINT"
 	elif slot_key == "Slot_2_Down":
-		attack_kind = "HEAVY"
+		# With own numbers the third tap is a tap: a guard catches it (Dromak's grip apart). The swipe down stays the guard breaker.
+		attack_kind = "TAP3" if _tap_string_at == 2 and not player.stats.is_empty() else "HEAVY"
 
 	var fwd := -player.visual_root.global_transform.basis.z if player.visual_root else -player.global_transform.basis.z
 	if player.is_locked_on and is_instance_valid(player.lock_target):
@@ -2363,7 +2450,9 @@ func _commit_strike(dir: Vector2) -> void:
 			player.visual_root.rotation.y = atan2(-fwd.x, -fwd.z)
 
 	var roll_deg := float(data.get("roll_deg", 0.0))
-	var heavy: bool = attack_kind == "HEAVY" or slot_key == "Slot_7_Burst"
+	var heavy: bool = attack_kind == "HEAVY" or attack_kind == "TAP3" or slot_key == "Slot_7_Burst"
+	var tap: int = _tap_string_at
+	var move: int = FighterStats.Move.FEINT if attack_kind == "FEINT" else (FighterStats.Move.TAP1 + tap if tap >= 0 else (FighterStats.Move.HEAVY if heavy else FighterStats.Move.SWIPE))
 	var wind: float = windup_s(heavy)
 	# The step in never carries the fist past the target before it lands.
 	var step: float = float(data.get("lunge_force", 16.0))
@@ -2386,11 +2475,18 @@ func _commit_strike(dir: Vector2) -> void:
 	player_habits[slot_key] = player_habits.get(slot_key, 0.0) + ai_adaptation_rate
 	for k in player_habits.keys():
 		if k != slot_key: player_habits[k] = maxf(0.0, player_habits[k] - 0.1)
-	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd))
+	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd, move))
+	_strike["heavy"] = heavy
 
 # The blow itself, on the contact drawing: sparks, sound, hitstop and damage in one tick.
-func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3) -> void:
+func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3, move: int = 0) -> void:
 	var data: Dictionary = player.data_store.move_slots[slot_key]
+	_note_move(move)
+	if not player.stats.is_empty():
+		data = data.duplicate()
+		data["dmg"] = FighterStats.damage(player.stats, move)
+		var gaps: Array = player.stats["gaps_f"]
+		_strike_gap = float(gaps[clampi(move - FighterStats.Move.TAP1, 0, 2)] if move <= FighterStats.Move.TAP3 else gaps[2 if move == FighterStats.Move.HEAVY else 1]) / 60.0
 	var lift := float(data.get("vertical_lift", 0.0))
 	feint_bonus_pending = attack_kind == "FEINT"
 	if lift != 0.0:
@@ -2412,9 +2508,13 @@ func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3) -> void:
 
 func _resolve_strike(slot_key: String, attack_kind: String, fwd: Vector3, data: Dictionary) -> void:
 	var hit_any := false
+	var kind_asked: String = attack_kind
 	for t in target_stats.keys():
 		if is_instance_valid(t) and t is Node3D:
 			var td := t as Node3D
+			attack_kind = kind_asked
+			if attack_kind == "TAP3":
+				attack_kind = "HEAVY" if player.has_trait("grave_grip") and player.global_position.distance_to(td.global_position) <= FighterStats.GRIP_REACH_M else "NORMAL"
 			# True Bone-Attached & Directional Blade Arc Check (Fixes hitting enemies behind back!)
 			if not player.is_target_in_blade_arc(td):
 				continue
@@ -2501,6 +2601,11 @@ func _resolve_strike(slot_key: String, attack_kind: String, fwd: Vector3, data: 
 				if staggered:
 					s["stagger_immunity"] = STAGGER_CHAIN_LOCK
 
+	if hit_any:
+		player._air_dashes = 0
+	elif attack_kind == "HEAVY" and player.has_trait("fault_line") and player.global_position.y < 1.6:
+		_note_move(FighterStats.Move.CRACK)
+		_send_fault_line("player", player.global_position, fwd, FighterStats.damage(player.stats, FighterStats.Move.CRACK) * player.physical_strength * tune("player_damage_mult", 1.0))
 	if not hit_any:
 		last_combat_action = slot_key + " (WHIFF)"
 		# V9 Wave 2: a whiffed swing is neutral lost, so the rival side-steps
@@ -2531,6 +2636,10 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 				if player.dash_vfx.has_method("spawn_rival_glint_ring"):
 					player.dash_vfx.call("spawn_rival_glint_ring", t.global_position + Vector3(0.0, 1.1, 0.0), true)
 		else:
+			if _rival_trait(s, "aureate_cage") and player != null and not player.is_defeated:
+				player.take_damage(minf(dmg * FighterStats.CAGE_SHARE, maxf(0.0, player.hp - 1.0)), "light_hit") # a block never kills
+			elif _rival_trait(s, "clean_read"):
+				s["state_timer"] = maxf(0.0, float(s["state_timer"]) - 0.3) # reads the blow and answers sooner
 			dmg *= RIVAL_GUARD_DAMAGE_MULT
 			post_dmg *= RIVAL_GUARD_POSTURE_MULT
 			if player and player.dash_vfx:
@@ -2561,7 +2670,11 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	if crit:
 		trigger_impact_slash(t.global_position + Vector3(0, 1.2, 0), -35.0, 1.0)
 	_bump_combo()
-	if launch_vec.y > 6.0 or launch_vec.length() > 14.0:
+	var plated: bool = _rival_trait(s, "ember_plate") and int(s["ai_state"]) == AIState.TELEGRAPH and str(s.get("telegraph_kind", "")) == BOSS_TELEGRAPH_UNBLOCKABLE and int(s.get("plate_seq", -1)) != int(s.get("telegraph_seq", 0))
+	if plated: # Ember Plate: the first hit does not stop his heavy
+		s["plate_seq"] = int(s.get("telegraph_seq", 0))
+		s["vel"] = Vector3.ZERO
+	elif launch_vec.y > 6.0 or launch_vec.length() > 14.0:
 		s["ai_state"] = AIState.LAUNCHED
 		s["state_timer"] = 0.75
 		s["combo_left"] = 0
@@ -2674,6 +2787,8 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 
 func reset_duel() -> void:
 	_cancel_strike()
+	_fault_lines.clear()
+	_strike_gap = 0.0
 	A4Anim.clear_all(get_tree())
 	if player != null and player.get("fight_director") != null:
 		player.fight_director.reset_beat()
@@ -2885,7 +3000,12 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 		s["gap_cd"] = RIVAL_GAP_CLOSE_COOLDOWN
 		s["ai_state"] = AIState.PURSUIT
 		s["guard_timer"] = 0.0
-		s["vel"] = flat_dir * RIVAL_GAP_CLOSE_SPEED * cadence * _rival_overdrive_speed()
+		s["vel"] = flat_dir * RIVAL_GAP_CLOSE_SPEED * cadence * _rival_overdrive_speed() * _rival_num(s, "run", 16.0)
+		if _rival_trait(s, "second_wind") and not bool(s.get("wind_used", false)):
+			s["gap_cd"] = 0.35 # Second Wind: one more dash right behind the first
+			s["wind_used"] = true
+		else:
+			s["wind_used"] = false
 		_boss_anim(s, "dash_lunge")
 		if player.dash_vfx:
 			player.dash_vfx.play_sfx("vanish")
@@ -2898,7 +3018,7 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 	var tangent: Vector3 = Vector3(-flat_dir.z, 0.0, flat_dir.x)
 	var sweep_sign: float = 1.0 if int(s.get("telegraph_seq", 0)) % 2 == 0 else -1.0
 	var strafe: Vector3 = (tangent * sweep_sign * 0.7 + flat_dir * 0.5).normalized()
-	_move_body(td, strafe * RIVAL_STRAFE_SPEED * cadence, delta)
+	_move_body(td, strafe * RIVAL_STRAFE_SPEED * cadence * _rival_num(s, "run", 16.0), delta)
 	s["ai_state"] = AIState.PURSUIT
 
 # A 0.18 s Rival Feint: the wind-up is cancelled into a side-step slash, so the
@@ -3066,12 +3186,14 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 				if player.global_position.y > 1.8:
 					s["vel"].y = maxf(s["vel"].y, 4.5)
 		AIState.STRIKE_ACTIVE:
-			if not s["strike_hit_done"] and dist <= 4.2:
+			if not s["strike_hit_done"] and dist <= 4.2 * _rival_num(s, "reach", 5.2):
 				s["strike_hit_done"] = true
 				_rival_contact(td, s)
 				_resolve_enemy_strike_on_player(td, s)
 			elif not s["strike_hit_done"] and s["state_timer"] <= 0.0:
 				_rival_contact(td, s) # a miss: the arm still goes through
+				if _rival_trait(s, "fault_line") and str(s.get("telegraph_kind", "")) == BOSS_TELEGRAPH_UNBLOCKABLE:
+					_send_fault_line("rival", td.global_position, to_p, tune("enemy_damage", 55.0) * _rival_num(s, "heavy", 135.0) * FighterStats.CRACK_SHARE)
 			if s["state_timer"] <= 0.0:
 				s["combo_left"] -= 1
 				if s["combo_left"] > 0 and dist <= 6.5:
@@ -3140,7 +3262,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 			else:
 				last_combat_action = "DASH EVADE — SLAM WHIFFED!"
 			return
-	elif guard_up:
+	elif guard_up and not (_rival_trait(s, "grave_grip") and int(s.get("combo_left", 0)) <= 1 and player.global_position.distance_to(td.global_position) <= FighterStats.GRIP_REACH_M):
 		_trigger_sonic_sway()
 		duel_parries_landed += 1
 		s["posture"] = minf(s["max_posture"], s["posture"] + 35.0)
@@ -3170,7 +3292,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 			last_combat_action = "DASH EVADE!"
 		return
 
-	var dmg_in := tune("enemy_damage", 55.0)
+	var dmg_in := tune("enemy_damage", 55.0) * (_rival_num(s, "heavy", 135.0) if kind == BOSS_TELEGRAPH_UNBLOCKABLE else FighterStats.power(s.get("stats", {})))
 	var hp_before: float = player.hp
 	var lethal := player.take_damage(dmg_in, "heavy_hit" if kind == BOSS_TELEGRAPH_UNBLOCKABLE else "light_hit")
 	duel_damage_taken += maxf(0.0, hp_before - player.hp)
@@ -3255,6 +3377,7 @@ func _physics_process(delta: float) -> void:
 	_tick_aura(delta)
 	if player != null:
 		_tick_strike(delta)
+		_tick_fault_lines(delta)
 	_tick_win_pose()
 	_tick_rival_pose_steps(delta)
 	_tick_dual_cast(delta)
@@ -3586,6 +3709,10 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	duel_parries_landed += 1
 	var side_basis: Node3D = player.visual_root if player.visual_root else player
 	var from_left: bool = (side_basis.global_transform.affine_inverse() * td.global_position).x < 0.0
+	if player.has_trait("clean_read"):
+		player.mana = minf(player.max_mana, player.mana + 30.0)
+	elif player.has_trait("aureate_cage"):
+		s["hp"] = maxf(1.0, float(s["hp"]) - tune("enemy_damage", 55.0) * (_rival_num(s, "heavy", 135.0) if is_heavy else FighterStats.power(s.get("stats", {}))) * FighterStats.CAGE_SHARE)
 	_play_player_combat_clip("parry_deflect_left" if from_left else "parry_deflect_right", "guard_sway", 0.3)
 	player.state = PlayerController.MoveState.GROUND
 	player.mana = minf(player.max_mana, player.mana + 20.0)
@@ -3634,7 +3761,8 @@ func _land_riposte(td: Node3D) -> void:
 	if not is_instance_valid(td) or not target_stats.has(td):
 		return
 	var dir: Vector3 = (td.global_position - player.global_position).normalized()
-	var dmg: float = RIPOSTE_BASE_DAMAGE * player.physical_strength * tune("deflect_riposte_mult", 1.35) * tune("player_damage_mult", 1.0)
+	_note_move(FighterStats.Move.RIPOSTE)
+	var dmg: float = RIPOSTE_BASE_DAMAGE * FighterStats.power(player.stats) * player.physical_strength * tune("deflect_riposte_mult", 1.35) * tune("player_damage_mult", 1.0)
 	apply_damage(td, dmg, 40.0, Vector3(dir.x, 0.0, dir.z) * 5.0, true, "HEAVY")
 	if result_state.is_empty():
 		last_combat_action = "PARRY RIPOSTE!!"

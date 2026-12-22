@@ -709,5 +709,18 @@ func _info(a: Rect2, t: float, acc: Color) -> void:
 	_text(Vector2(x, a.position.y + t * 1.7), str(e["title"]).to_upper(), t * 0.58, acc, 8.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
 	var y: float = _area().end.y - _tune("menu_btn_h", 64.0) - t * 1.3
 	draw_rect(Rect2(a.end.x - 8.0, y - t * 0.62, 8.0, t * 1.45), acc)
+	# Health, speed, power and the trait, under the title.
+	var st: Dictionary = player.FighterStats.of(slot)
+	if not st.is_empty():
+		var three: Vector3 = player.FighterStats.bars(slot)
+		var bw: float = a.size.x * 0.13
+		var bh: float = t * 0.24
+		for i in range(3):
+			var by: float = a.position.y + t * (2.2 + 0.52 * float(i))
+			_text(Vector2(a.end.x - bw - 10.0 - w, by + bh), ["HEALTH", "SPEED", "POWER"][i], t * 0.42, BONE_DIM, 6.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+			draw_rect(Rect2(a.end.x - bw - 2.0, by - 2.0, bw + 4.0, bh + 4.0), Color(0.0, 0.0, 0.0, 0.9))
+			draw_rect(Rect2(a.end.x - bw, by, bw * three[i], bh), acc)
+		_text(Vector2(x, a.position.y + t * 4.05), str(st["trait_name"]).to_upper(), t * 0.46, acc, 7.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(Vector2(x, a.position.y + t * 4.5), str(st["trait_text"]), t * 0.42, BONE, 7.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(x, y), str(e["element"]).to_upper(), t * 0.62, acc, 8.0, w - 18.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(x, y + t * 0.72), str(e["style"]), t * 0.55, BONE, 8.0, w - 18.0, HORIZONTAL_ALIGNMENT_RIGHT)

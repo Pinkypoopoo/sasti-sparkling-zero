@@ -501,6 +501,14 @@ grep -q "CONTACT_TEST_PASS" "$TMP_DIR/contact.log" \
     || fail "the contact test did not reach CONTACT_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/contact.log" | tr '\n' ' ')"
 ok "every fighter, every move: damage, hitstop and the contact drawing share one tick; quick taps queue, a dash or a hit cancels"
 
+# --- GUARDRAIL 27: fighter stats ----------------------------------------------
+echo "[27] fighter stats"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://stats_test.gd > "$TMP_DIR/stats.log" 2>&1
+scan "fighter stats" "$TMP_DIR/stats.log"
+grep -q "STATS_TEST_PASS" "$TMP_DIR/stats.log" \
+    || fail "the stats test did not reach STATS_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/stats.log" | tr '\n' ' ')"
+ok "health, damage, reach, wind-ups and the unique trait of every selectable fighter reach the fight, player and rival"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -531,5 +539,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, contact sync, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, bakes, warnings."
 exit 0

@@ -1,0 +1,200 @@
+extends SceneTree
+
+# Gate [27]: every fighter's own numbers and trait (data/fighter_stats.json) reach the fight, for the player and for the rival.
+# Run: godot --headless --fixed-fps 60 --path . --script res://stats_test.gd
+
+const FighterStats := preload("res://fighter_stats.gd")
+const RosterInfo := preload("res://roster_info.gd")
+var failures: PackedStringArray = PackedStringArray()
+var scene_node: Node = null
+var player: Node3D = null
+var combat: Node = null
+var rival: Node3D = null
+var _saved := PackedByteArray()
+var _had: bool = false
+
+func _initialize() -> void:
+	_had = FileAccess.file_exists(CombatData.SAVE_PATH)
+	if _had:
+		_saved = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
+	scene_node = (load("res://character_movement_test.tscn") as PackedScene).instantiate()
+	root.add_child(scene_node)
+	_main.call_deferred()
+
+func check(cond: bool, label: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + label)
+	if not cond:
+		failures.append(label)
+
+func _ticks(n: int) -> void:
+	for i in range(n):
+		await physics_frame
+
+func _wear(slot: int, rival_slot: int = 1) -> void:
+	player.data_store.tuning["vrm_model"] = float(slot)
+	player.data_store.tuning["vrm_rival_model"] = float(rival_slot)
+	player.swap_custom_model("res://models/hero.glb")
+	combat.seat_rival_slot(-1)
+	await _stand()
+
+func _stand(gap: float = 2.2) -> void:
+	combat.reset_duel()
+	combat.player_habits.clear()
+	combat.combo_hits = 0
+	combat.combo_timer = 0.0
+	combat.tap_combo_step = 0
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	player.hp = player.max_hp
+	player.velocity = Vector3.ZERO
+	player.hitstop_timer = 0.0
+	player.hitstun_timer = 0.0
+	player.state = PlayerController.MoveState.GROUND
+	player.is_locked_on = true
+	player.lock_target = rival
+	player.global_position = Vector3(0.0, 0.9, gap)
+	rival.global_position = Vector3(0.0, 1.0, 0.0)
+	player.visual_root.rotation.y = 0.0
+	await _ticks(4)
+
+func _damage_of(press: Callable, wait: int = 40) -> float:
+	var s: Dictionary = combat.target_stats[rival]
+	s["whiff_timer"] = 0.0
+	var before: float = float(s["hp"])
+	press.call()
+	for i in range(wait):
+		await physics_frame
+		if float(s["hp"]) < before:
+			return before - float(s["hp"])
+	return 0.0
+
+func _main() -> void:
+	await _ticks(40)
+	player = scene_node.get_node("Player")
+	combat = scene_node.get_node("CombatManager")
+	rival = combat.primary_rival()
+	var ds: Node = player.data_store
+	ds.tuning["fighter_model"] = 1.0
+	ds.tuning["cam_view_lock"] = 1
+	player.hp_regen = 0.0
+	_check_file()
+	for slot in RosterInfo.pick_slots(false):
+		await _check_numbers(int(slot))
+	await _check_traits()
+	ds.tuning["fighter_stats"] = false
+	await _wear(4, 4)
+	check(player.stats.is_empty() and is_equal_approx(player.max_hp, 1000.0) and is_equal_approx(float(combat.target_stats[rival]["max_hp"]), 1500.0), "Tab 8 fighter_stats off: everyone has the shared numbers again")
+	if _had:
+		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(_saved)
+		f.close()
+	elif FileAccess.file_exists(CombatData.SAVE_PATH):
+		DirAccess.remove_absolute(CombatData.SAVE_PATH)
+	print("STATS_TEST_PASS" if failures.is_empty() else "STATS_TEST_FAIL: %d check(s) failed" % failures.size())
+	scene_node.queue_free()
+	await _ticks(3)
+	quit(0 if failures.is_empty() else 1)
+
+func _check_file() -> void:
+	var seen: Dictionary = {}
+	var whole: bool = true
+	for slot in RosterInfo.pick_slots(false):
+		var st: Dictionary = FighterStats.of(int(slot))
+		whole = whole and not st.is_empty() and (st["taps"] as Array).size() == 3 and (st["gaps_f"] as Array).size() == 3 and str(st["trait_text"]) != "" and str(st["name"]) == str(RosterInfo.of(int(slot))["name"])
+		seen[str(st.get("trait", ""))] = true
+	check(whole and seen.size() == RosterInfo.pick_slots(false).size(), "every selectable fighter has numbers and a trait nobody else has")
+	check(FighterStats.checksum().length() == 10 and FighterStats.checksum() == FighterStats.checksum(), "the file has a checksum (%s)" % FighterStats.checksum())
+	check(FighterStats.of(0).is_empty() and FighterStats.of(13).is_empty(), "the sample model and the hidden bosses keep the shared numbers")
+
+func _check_numbers(slot: int) -> void:
+	await _wear(slot, slot)
+	var st: Dictionary = FighterStats.of(slot)
+	var who: String = str(st["name"])
+	var s: Dictionary = combat.target_stats[rival]
+	check(is_equal_approx(player.max_hp, float(st["health"])) and is_equal_approx(player.hp, player.max_hp) and is_equal_approx(float(s["max_hp"]), float(st["health"]) * 1.5), "%s: health %.0f, as the rival %.0f" % [who, player.max_hp, s["max_hp"]])
+	check(is_equal_approx(combat.windup_s(false) * 60.0, float(st["wind_light_f"])) and is_equal_approx(combat.windup_s(true) * 60.0, float(st["wind_heavy_f"])), "%s: wind-ups %d / %d frames" % [who, st["wind_light_f"], st["wind_heavy_f"]])
+	var got: Array = []
+	for i in range(3):
+		s["posture"] = 0.0
+		rival.global_position = Vector3(0.0, 1.0, 0.0)
+		player.global_position = Vector3(0.0, 0.9, 2.2)
+		player.state = PlayerController.MoveState.GROUND
+		got.append(snappedf(await _damage_of(func() -> void: combat.trigger_tap_attack()), 0.1))
+		await _ticks(20)
+	await _stand()
+	got.append(snappedf(await _damage_of(func() -> void: combat.trigger_fast_swipe(Vector2.DOWN, 500.0)), 0.1))
+	var want: Array = (st["taps"] as Array) + [st["heavy"]]
+	var same: bool = true
+	for i in range(4):
+		same = same and absf(float(got[i]) - float(want[i])) < 0.6
+	check(same, "%s: taps and heavy hurt as the file says %s" % [who, str(got)])
+	# Reach: a blow lands just inside it and misses just outside (measured without the step in).
+	await _stand()
+	rival.global_position = Vector3(0.0, 0.9, 2.2 - float(st["reach"]) + 0.15)
+	await _ticks(2)
+	var inside: bool = player.is_target_in_blade_arc(rival)
+	rival.global_position = Vector3(0.0, 0.9, 2.2 - float(st["reach"]) - 0.6)
+	await _ticks(2)
+	check(inside and not player.is_target_in_blade_arc(rival), "%s: reach %.1f m" % [who, st["reach"]])
+
+func _check_traits() -> void:
+	# Second Wind.
+	for pair in [[3, 2], [1, 1]]:
+		await _wear(int(pair[0]))
+		player.is_locked_on = false
+		player.global_position = Vector3(0.0, 9.0, 12.0)
+		await _ticks(3)
+		var dashes: int = 0
+		for i in range(4):
+			player.dash_cd_timer = 0.0
+			player.state = PlayerController.MoveState.AIR
+			player.trigger_dash(Vector3.RIGHT)
+			dashes += 1 if player.state == PlayerController.MoveState.DASH else 0
+			await _ticks(1)
+		check(dashes == int(pair[1]), "%s dashes %d time(s) in the air" % [FighterStats.of(int(pair[0]))["name"], dashes])
+	# Ember Plate.
+	for pair in [[1, true], [3, false]]:
+		await _wear(int(pair[0]))
+		combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		await _ticks(2)
+		player.apply_hitstun(0.3, Vector3.ZERO)
+		var stood: bool = combat.strike_pending() and player.state != PlayerController.MoveState.HITSTUN
+		player.apply_hitstun(0.3, Vector3.ZERO)
+		await _ticks(2)
+		check(stood == bool(pair[1]) and not combat.strike_pending(), "%s: a hit %s his heavy, the second one always does" % [FighterStats.of(int(pair[0]))["name"], "does not stop" if stood else "stops"])
+	# Fault Line: out of reach on the floor it hurts, in the air it does not.
+	for height in [1.0, 4.0]:
+		await _wear(8)
+		player.is_locked_on = false
+		rival.global_position = Vector3(0.0, float(height), 2.2 - 7.0)
+		combat.target_stats[rival]["vel"] = Vector3.ZERO
+		var hp: float = float(combat.target_stats[rival]["hp"])
+		player.visual_root.rotation.y = 0.0
+		combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		for i in range(50):
+			await physics_frame
+			rival.global_position = Vector3(0.0, float(height), 2.2 - 7.0)
+		var lost: float = hp - float(combat.target_stats[rival]["hp"])
+		check(absf(lost - (150.0 * 0.4 if height < 2.0 else 0.0)) < 12.0 and (lost > 0.0) == (height < 2.0), "Fault Line %s (%.0f damage)" % ["reaches 7 m along the floor" if height < 2.0 else "passes under a jump", lost])
+	# Grave Grip: the third tap against a raised guard.
+	for pair in [[4, true], [1, false]]:
+		await _wear(int(pair[0]))
+		combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+		var s: Dictionary = combat.target_stats[rival]
+		s["state_timer"] = 5.0
+		s["guard_timer"] = 5.0
+		player.global_position = Vector3(0.0, 0.9, 1.8)
+		combat.tap_combo_step = 2
+		combat.tap_combo_last_ms = Time.get_ticks_msec()
+		combat.trigger_tap_attack()
+		combat.flush_strikes()
+		check((float(s["guard_timer"]) <= 0.0) == bool(pair[1]), "%s: his third tap %s a guard" % [FighterStats.of(int(pair[0]))["name"], "goes through" if float(s["guard_timer"]) <= 0.0 else "is caught by"])
+	# Clean Read and Aureate Cage: a timed parry.
+	for slot in [11, 12, 1]:
+		await _wear(int(slot))
+		player.mana = 10.0
+		var s: Dictionary = combat.target_stats[rival]
+		var hp: float = float(s["hp"])
+		combat._perform_deflect_parry(rival, s, false)
+		var mana: float = player.mana - 10.0
+		var back: float = hp - float(s["hp"])
+		check(is_equal_approx(mana, 50.0 if slot == 11 else 20.0) and (back > 5.0) == (slot == 12), "%s: a parry gives %.0f mana and returns %.0f damage" % [FighterStats.of(int(slot))["name"], mana, back])

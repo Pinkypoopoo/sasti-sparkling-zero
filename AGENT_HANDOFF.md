@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Fighter stats, solo (2026-12-23, base abefd9a)
+- `data/fighter_stats.json` (one line per fighter) read by `fighter_stats.gd` (`of`, `damage(move)`, `power`, `bars`, `checksum`); `player.stats`, rival `s["stats"]`. Traits: Second Wind, Ember Plate, Fault Line, Grave Grip, Clean Read, Aureate Cage; the rival has them too. Tab 8 `fighter_stats`, `rival_hp_mult`. Table + changes against the plan: docs/STATS_PLAN.md.
+- Tuning: three rounds of bot fights; Zevrik was at 31% and Kharzul at 61% with the plan's numbers. Final: every fighter 47.5-52.5% overall, 12 of 15 pairings inside 45-55% (Kharzul over Zevrik 58%).
+- `vrm_runtime_test.gd` no longer depends on the PC's saved profile.
+
 ### Contact sync (2026-12-23, base 92de913)
 - `contact_sync.gd` + `gesture_combat.gd` (`_begin_strike`, `_tick_strike`, `_land_strike`): press = facing, step in and wind-up drawings; the contact drawing, damage, sparks, sound, hitstop and launch come in one physics tick. Wind-up 5 frames light / 10 heavy (Tab 8 `contact_light_f`, `contact_heavy_f`); the heavy drawings were squeezed from 15 frames to 10. Two taps queue behind a pending strike; a dash or a hit taken cancels it.
 - Covers taps, swipes, burst, feint, riposte, resonance cleave, air slam (contact = landing). Rival: his warning time is his wind-up, the contact drawing goes up on the tick he connects; his timing is unchanged. Not covered on purpose: thrown spells (they hurt when they arrive), nova and the ink-cut overlay (no arm swing).

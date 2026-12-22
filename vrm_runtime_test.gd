@@ -63,7 +63,9 @@ func _run() -> void:
 	# 1. tuning wiring
 	for key in ["fighter_model", "vrm_hair_rim", "vrm_spring_joints"]:
 		check(ds.TUNING_SPEC.has(key) and ds.TUNING_DEFAULTS.has(key), "tuning registered: " + key)
-	check(ds.tuning_get("fighter_model", -1.0) == 0.0, "fighter_model defaults to procedural")
+	check(float(ds.TUNING_DEFAULTS["fighter_model"]) == 1.0, "a new profile wears a VRM fighter")
+	ds.tuning["fighter_model"] = 0.0 # this gate starts from the procedural fighter, whatever the PC's profile holds
+	player.swap_custom_model("res://models/hero.glb")
 	check(VrmFighter.override_path("res://models/hero.glb", ds) == "res://models/hero.glb", "toggle off keeps the procedural path")
 	ds.tuning["fighter_model"] = 1.0
 	check(VrmFighter.override_path("res://models/hero.glb", ds) == vrm_path, "toggle on resolves to the VRM")

@@ -179,7 +179,7 @@ func _main() -> void:
 			await _wait(0.5)
 		else:
 			await _wait(1.2)
-		var ratio: float = expected / 1000.0
+		var ratio: float = expected / float(preload("res://fighter_stats.gd").of(4)["health"]) # the host is Dromak
 		if role == "host":
 			check(mod.pvp_hits_taken == hits_before + hit + 1, "hit %d: one swing is one hit (hits taken %d)" % [hit + 1, mod.pvp_hits_taken - hits_before])
 			check(is_equal_approx(player.hp, expected),"hit %d: host HP is %.0f (is %.0f; pulses in %d, hits taken %d, proxy AI state %s)" % [hit + 1, expected, player.hp, mod.attack_pulses_in, mod.pvp_hits_taken, _proxy_ai_state()])

@@ -131,7 +131,7 @@ func _fighter(slot: int) -> void:
 		_settle_rival()
 		var got: Array = await _watch(func() -> void: combat.trigger_tap_attack())
 		_judge("tap %d" % (tap + 1), got, heavy if tap == 2 else light, bad, said)
-		await _ticks(14)
+		await _ticks(36) # past the longest recovery
 	var moves: Array = [
 		["swipe up", func() -> void: combat.trigger_fast_swipe(Vector2(0.0, -1.0), 600.0), light],
 		["swipe side", func() -> void: combat.trigger_fast_swipe(Vector2(1.0, 0.0), 600.0), light],
