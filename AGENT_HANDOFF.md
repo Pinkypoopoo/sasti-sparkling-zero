@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Profile schema 10: anime_step_fps 24 -> 12 (2026-12-22, base a6dfe89)
+- User: "anime_step_fps: migrate my profile to 12 (the new default)". `DEFAULT_MIGRATIONS[10] = {"anime_step_fps": [24.0, 12.0]}`, `PROFILE_SCHEMA_VERSION` 10: a saved 24 (old default) moves to 12 on the next load, any other value stays. Gate: `fight_test.gd` (24 -> 12, a picked 18 stays, stamped 10). The Redmi profile moves when it mounts the patch.
+
 ### PvP: stand-in runs no AI, two-way handshake with retry + timeout, link watchdog, real 30 Hz (2026-12-22, base 59ab7db)
 - User: "the remote stand-in must never run AI (input from network only), and handshake needs a timeout + retry on both sides. Add both to gate [21]." Both OPEN BUGs of the entries below are fixed in `flame_p5_pvp.gd`.
 - Stand-in: while a match or its handshake is live the module holds `combat.ai_mode` at `NET_AI_MODE` (0 = STATIC_BAG) every frame and gives the solo mode back on disconnect / link loss / give-up. Before: a phone boots ADAPTIVE_RIVAL and the stand-in fought on its own.

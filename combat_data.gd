@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 9
+const PROFILE_SCHEMA_VERSION: int = 10
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -21,6 +21,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	# no extra core shadow, a quieter hair ring and hair rim (they broke the low-poly hair into white shards).
 	9: {"ref_saturation": [0.35, 1.0], "ref_shadow_flat": [0.8, 0.0], "ref_fold_strength": [0.8, 0.0], "a5_core_shadow": [0.5, 0.0],
 		"npr_hair_ring_strength": [0.8, 0.45], "vrm_hair_rim": [1.8, 1.0]},
+	# 10 (2026-12-22, user: "migrate my profile to 12"): poses step at 12 fps like the attacks (C1 stage 3); a saved 24 was the old default.
+	10: {"anime_step_fps": [24.0, 12.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
