@@ -248,6 +248,12 @@ func _check_benchmark() -> void:
 		check(float(row["load_ms"]) > 0.0 and float(row["cpu_ms"]) > 0.0 and (row["load_parts"] as Dictionary).has("props"), "%s reports its load (%.0f ms) and script time (%.2f ms)" % [row["region"], row["load_ms"], row["cpu_ms"]])
 	var spikes: Array = hud.bench_results.get("spikes", [])
 	check(spikes.size() == 3 and not str(spikes[0]["doing"]).is_empty(), "three spikes, each saying what was happening")
+	hud._kinds_before = [0, 0, 1, 0, 0] as Array[int]
+	hud._kinds_now = [0, 0, 2, 0, 0] as Array[int]
+	hud._first_drawn = PackedStringArray(["Cracks (wall_crack)"])
+	var why: String = hud.stall_context(150.0)
+	check("surface compile x1" in why and "first drawn: Cracks (wall_crack)" in why and "render cpu" in why, "a stall names the compile kind and what was drawn first (%s)" % why)
+	hud._first_drawn = PackedStringArray()
 	check(FileAccess.file_exists(hud.bench_path), "the run is saved as " + hud.bench_path)
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(hud.bench_path))
 	check(parsed is Dictionary and (parsed as Dictionary).has("regions"), "the saved JSON parses")

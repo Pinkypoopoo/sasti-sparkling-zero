@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Stall log names its cause (2026-12-22, base a0dd403)
+- `perf_hud.gd`: a bench frame over 100 ms now also says the compile kind (canvas / mesh / surface / draw / special), what was drawn for the first time (first region, first 6 s), and the render thread's CPU time. Gate [9].
+
 ### Room arena (2026-12-22, base a3a54f3)
 - The host picks the arena in the Custom Room (one row, a tap = the next one; first offer = the arena fought in last). It rides ACCEPT (field 3) and the host's SYNC (field 12); the joiner travels there on the link and follows if it missed it. An older host names none = first arena. `flame_p5_pvp.gd` (`room_region`, `host_region`, `match_region()`), gate [21] (host picks 2, joiner offers 1, both stand in 2).
 - Redmi bench a3a54f3 (LOW): 46.5 and 48.5 fps in two runs (51.9 before M2). On the PC, old and new code alternated: +0.03 ms script time (4%), so about 1 fps is real, the rest is spread between runs. Looping clips measured: no cost.

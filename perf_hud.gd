@@ -277,8 +277,61 @@ func _notification(what: int) -> void:
 
 # Where a long frame went: our scripts, the engine's own process and physics time, the
 # GPU, memory, and any OS pause that happened inside it.
+# What a long frame drew for the first time: every mesh that was hidden when the first region stood ready is watched for the
+# opening seconds of the bench (the known stall sits there), then dropped. Off outside the bench.
+const FIRST_DRAW_WATCH_S: float = 6.0
+var _unseen: Array[GeometryInstance3D] = []
+var _first_drawn: PackedStringArray = PackedStringArray()
+var _kinds_before: Array[int] = []
+var _kinds_now: Array[int] = []
+
+func _watch_first_draws() -> void:
+	_unseen.clear()
+	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		if not (node as GeometryInstance3D).is_visible_in_tree():
+			_unseen.append(node as GeometryInstance3D)
+
+func _tick_first_draws() -> void:
+	_first_drawn.clear()
+	if _bench_time > FIRST_DRAW_WATCH_S:
+		_unseen.clear()
+	for i in range(_unseen.size() - 1, -1, -1):
+		var gi: GeometryInstance3D = _unseen[i]
+		if not is_instance_valid(gi):
+			_unseen.remove_at(i)
+		elif gi.is_visible_in_tree():
+			_first_drawn.append(draw_label(gi))
+			_unseen.remove_at(i)
+
+# "Cracks (wall_crack)": the node and the shader it draws with.
+static func draw_label(gi: GeometryInstance3D) -> String:
+	var mat: Material = gi.material_override
+	if mat == null and gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null and (gi as MeshInstance3D).mesh.get_surface_count() > 0:
+		mat = (gi as MeshInstance3D).get_active_material(0)
+	var shader: String = "plain" if mat != null else "none"
+	if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+		var path: String = (mat as ShaderMaterial).shader.resource_path
+		shader = path.get_file().get_basename() if path != "" else "built in %s" % str(gi.get_parent().name)
+	return "%s (%s)" % [str(gi.name).trim_prefix("@"), shader]
+
+static func compile_kinds() -> Array[int]:
+	var out: Array[int] = []
+	for monitor in COMPILE_KINDS:
+		out.append(int(Performance.get_monitor(COMPILE_KINDS[monitor])))
+	return out
+
+const COMPILE_KINDS: Dictionary = {"canvas": Performance.PIPELINE_COMPILATIONS_CANVAS, "mesh": Performance.PIPELINE_COMPILATIONS_MESH,
+	"surface": Performance.PIPELINE_COMPILATIONS_SURFACE, "draw": Performance.PIPELINE_COMPILATIONS_DRAW, "special": Performance.PIPELINE_COMPILATIONS_SPECIALIZATION}
+
 func stall_context(ms: float) -> String:
 	var parts: Array[String] = []
+	parts.append("render cpu %.1f + setup %.1f" % [RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), RenderingServer.get_frame_setup_time_cpu()])
+	if _kinds_before.size() == _kinds_now.size():
+		for i in range(_kinds_now.size()):
+			if _kinds_now[i] > _kinds_before[i]:
+				parts.append("%s compile x%d" % [COMPILE_KINDS.keys()[i], _kinds_now[i] - _kinds_before[i]])
+	if not _first_drawn.is_empty():
+		parts.append("first drawn: " + "; ".join(_first_drawn))
 	parts.append("script %.1f" % (float(script_usec) / 1000.0))
 	parts.append("engine proc %.1f phys %.1f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 	parts.append("gpu %.1f" % RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
@@ -665,10 +718,15 @@ func _tick_benchmark(ms: float) -> void:
 	var compiles: int = compile_count()
 	var new_compiles: int = compiles - _last_compiles
 	_last_compiles = compiles
+	_kinds_before = _kinds_now
+	_kinds_now = compile_kinds()
+	_tick_first_draws()
 	if _loading:
 		_load_frames += 1
 		if _load_frames >= 2 and _loaded():
 			_loading = false
+			if mode == "bench" and _segment == 0:
+				_watch_first_draws()
 			_load_ms = float(Time.get_ticks_usec() - _load_usec) / 1000.0
 			_apply_feature()
 		return
