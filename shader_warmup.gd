@@ -156,3 +156,15 @@ func _exit_tree() -> void:
 func _draw() -> void:
 	if frames_left > 0:
 		draw_rect(get_viewport_rect(), Color(0.02, 0.015, 0.025))
+		# One speck of every 2D shape the hit overlays use (dash_vfx.gd ScreenSlash, ComicImpactLayer): the first impact slash of
+		# a fight built its canvas pipeline on the spot (74 ms on the Redmi).
+		var speck := Color(0.02, 0.015, 0.025)
+		var tri := PackedVector2Array([Vector2(2.0, 2.0), Vector2(4.0, 2.0), Vector2(2.0, 4.0)])
+		draw_colored_polygon(tri, speck)
+		draw_line(tri[0], tri[1], speck, 2.0)
+		draw_line(tri[0], tri[1], speck)
+		draw_line(tri[0], tri[1], speck, 2.0, true)
+		draw_polyline(tri, speck, 2.0)
+		draw_polyline(tri, speck, 2.0, true)
+		draw_circle(Vector2(3.0, 3.0), 2.0, speck)
+		draw_arc(Vector2(3.0, 3.0), 2.0, 0.0, 3.0, 6, speck, 2.0)

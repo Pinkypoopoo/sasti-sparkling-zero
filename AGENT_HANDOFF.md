@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Worst frames: 2D warm-up, no scene walk at a beat (2026-12-23, base 0fce593)
+- The 74 ms frame was a canvas compile: the first impact slash drawn across the screen. `shader_warmup.gd` now draws one speck of each 2D shape under the load curtain. PC bench replay on LOW: no compile of any kind in the first seconds of a fight.
+- The other worst frames (first clash, heavy parry, feint; no compiles) were `fight_director._engine_materials`: at a beat it walked the whole scene for its materials, again every 6 s, and the first beat also read the grade files. Now the files are read at start and the list is renewed 24 nodes per frame between beats. First clash on the PC 11 ms -> 2 ms. Gate [16] (fight_test).
+
 ### Phone check: scarf, camera, Varkhen's face (2026-12-23, base 25320a2)
 - Redmi, LOW, patch 25320a2, screenshots: Zevrik's scarf trails with its springs; locked on up close his legs ran out of the picture. `cam_ground_follow` 0.75 -> 1.0 (profile schema 11 moves saved profiles still on 0.75). In the menu Varkhen's raised forearm hid his face: it now stands out below his chin.
 - Redmi LOW bench: sample fighter 52.7 fps (25320a2), Zevrik 56.5 fps avg over the three arenas. The phone's own saved graphics setting is ULTRA at 120 Hz (left as it was).

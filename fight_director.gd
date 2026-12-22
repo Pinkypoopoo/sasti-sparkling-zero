@@ -95,6 +95,11 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	if DisplayServer.get_name() == "headless":
 		Grade.use_scratch_dir()
 	_current = Grade.globals_of({})
+	# Read now, not at the first clash of a fight.
+	Grade.moments()
+	Grade.shots()
+	for grade_file in Grade.names():
+		Grade.load_grade(grade_file)
 	_push(_current)
 	_build_tunnel()
 	impacts = ImpactFx.new()
@@ -205,6 +210,7 @@ func reset_beat() -> void:
 	_shot_gap_left = 0.0
 	clear_grade()
 	_mat_cache = []
+	_walk_at = -1
 	if impacts != null:
 		impacts.clear()
 
@@ -386,29 +392,58 @@ func _recolour(grade: Dictionary) -> void:
 		_lut_saved = world.environment.adjustment_enabled
 		world.environment.adjustment_enabled = false
 
-# Every StandardMaterial3D the scene draws with. Walking the whole tree costs a
-# frame, so the list is kept and rebuilt only after a region change or a while.
+# Every StandardMaterial3D the scene draws with. Walking the whole tree costs a frame (50 ms on the Redmi, at a clash or a
+# parry), so a beat only ever reads the list: it is rebuilt a slice per frame between beats, and at once only when there is none.
+const WALK_PER_FRAME: int = 24
+var _walk: Array = []
+var _walk_at: int = -1
+var _walk_seen: Dictionary = {}
+
 func _engine_materials(scene: Node) -> Array:
-	var now: int = Time.get_ticks_msec()
-	if _mat_cache.is_empty() or now - _mat_cache_at > MATERIAL_CACHE_MS:
-		_mat_cache_at = now
-		_mat_cache = []
+	if _mat_cache.is_empty():
+		_mat_cache_at = Time.get_ticks_msec()
 		var seen: Dictionary = {}
 		for node in scene.find_children("*", "GeometryInstance3D", true, false):
-			var geo := node as GeometryInstance3D
-			var list: Array = [geo.material_override]
-			if geo is MeshInstance3D and (geo as MeshInstance3D).mesh != null:
-				var mi := geo as MeshInstance3D
-				for surface in range(mi.mesh.get_surface_count()):
-					list.append(mi.get_active_material(surface))
-			for entry in list:
-				var mat := entry as Material
-				while mat != null:
-					if mat is BaseMaterial3D and not seen.has(mat):
-						seen[mat] = true
-						_mat_cache.append(mat)
-					mat = mat.next_pass
+			_collect_materials(node as GeometryInstance3D, seen)
+		_mat_cache = seen.keys()
 	return _mat_cache.filter(func(m: Variant) -> bool: return is_instance_valid(m))
+
+func _collect_materials(geo: GeometryInstance3D, seen: Dictionary) -> void:
+	var list: Array = [geo.material_override]
+	if geo is MeshInstance3D and (geo as MeshInstance3D).mesh != null:
+		var mi := geo as MeshInstance3D
+		for surface in range(mi.mesh.get_surface_count()):
+			list.append(mi.get_active_material(surface))
+	for entry in list:
+		var mat := entry as Material
+		while mat != null:
+			if mat is BaseMaterial3D:
+				seen[mat] = true
+			mat = mat.next_pass
+
+func _advance_material_walk() -> void:
+	if grade_name != "" or studio == null or not is_inside_tree():
+		return
+	if _walk_at < 0:
+		if not _mat_cache.is_empty() and Time.get_ticks_msec() - _mat_cache_at < MATERIAL_CACHE_MS:
+			return
+		if studio.has_method("arena_loading") and studio.arena_loading():
+			return
+		_walk = studio.get_parent().find_children("*", "GeometryInstance3D", true, false)
+		_walk_seen = {}
+		_walk_at = 0
+		return
+	var last: int = mini(_walk_at + WALK_PER_FRAME, _walk.size())
+	for i in range(_walk_at, last):
+		if is_instance_valid(_walk[i]):
+			_collect_materials(_walk[i] as GeometryInstance3D, _walk_seen)
+	_walk_at = last
+	if _walk_at >= _walk.size():
+		_mat_cache = _walk_seen.keys()
+		_mat_cache_at = Time.get_ticks_msec()
+		_walk = []
+		_walk_seen = {}
+		_walk_at = -1
 
 func _restore_materials() -> void:
 	for entry in _recoloured:
@@ -450,6 +485,7 @@ func advance(dt: float, paused: bool = false) -> void:
 	_advance_shot(dt)
 	_advance_speed(dt)
 	_advance_occlude()
+	_advance_material_walk()
 	# The editor's preview comes back after a region change cleared it.
 	if preview_name != "" and grade_name == "":
 		show_grade(preview_name, 0.0)

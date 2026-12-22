@@ -44,7 +44,7 @@ As of 2026-12-22 · block "Night run: stats, contact sync, PvP, movement" · bas
 1. User review of Zevrik's movement + the stats table, then movement for Varkhen, Kharzul, Dromak (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Redmi: the 150 ms first-spell frame is fixed (stale shader warm-up); the worst frame is now 74 ms, a tap with one compile (on the PC a HUD draw compiles at that moment; not proven on the phone).
+- Redmi: 1% low about 25 fps against the 40 target. First-use compiles (3D and 2D) and the director's scene walk at a beat are gone since 2026-12-23; see the phone numbers for what is left.
 - PvP: thrown spells are not simulated on the other phone; a cast counts as one 65-damage blow in arm's reach, as before.
 - Ink-Vein Oni and Eclipse Sovereign are rough box models.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.

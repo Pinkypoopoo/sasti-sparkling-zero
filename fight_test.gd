@@ -51,6 +51,7 @@ func _main() -> void:
 	studio = scene_node.get_node("DevStudio")
 	combat = scene_node.get_node("CombatManager")
 	director = studio.director
+	check(not director.Grade._moments.is_empty() and director.Grade._cache.size() >= director.Grade.names().size(), "every grade is read before the first beat")
 	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG
 	_check_shaders()
 	_check_data()
@@ -66,6 +67,7 @@ func _main() -> void:
 	await _check_c1_stage3()
 	_check_c1_stage4()
 	_check_auto_pvp()
+	await _check_material_walk()
 	_finish()
 
 func _check_shaders() -> void:
@@ -681,3 +683,18 @@ func _finish() -> void:
 	else:
 		print("FIGHT_TEST_FAIL: %d assertion(s), %d engine error(s)/warning(s)" % [failures.size(), trap.hits.size()])
 		quit(1)
+
+# A beat never walks the scene: the material list is renewed in slices between beats and comes out the same.
+func _check_material_walk() -> void:
+	director.clear_grade()
+	director._mat_cache = []
+	var whole: int = director._engine_materials(studio.get_parent()).size()
+	director._mat_cache_at = -1000000
+	var held: Array = director._mat_cache
+	director._engine_materials(studio.get_parent())
+	check(is_same(director._mat_cache, held), "a beat uses the list it has, even an old one")
+	var frames: int = 0
+	while is_same(director._mat_cache, held) and frames < 400:
+		await process_frame
+		frames += 1
+	check(frames > 3 and frames < 400 and absi(director._mat_cache.size() - whole) <= 3, "the list is renewed over %d frames and finds the same materials (%d of %d)" % [frames, director._mat_cache.size(), whole])
