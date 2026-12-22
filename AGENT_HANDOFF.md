@@ -235,6 +235,14 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block H 04 Dromak, the Burial King (2026-12-22, base ef5ffbe) — STOPPED for user review of Zevrik, Kharzul, Dromak
+- Heavyweight: shoulder span x1.42, tomb-stone gauntlets (rock blocks with bevelled faces, gold runes on the outer slab, stone fists), slab breastplate and yokes on ropes over a ragged sleeveless vest, stone hip slabs, hide apron over a torn skirt (4 spring panels), stone knees, wrapped shins, shaved head with a short crest, face scars.
+- `roster_parts.py`: json `trunk_min` [half width, front, back] gives the trunk surface a minimum bulk (the base torso is hollow at the small of the back; cover it with a full vest), `trunk_cap` raises the shoulder-row limit.
+- Ink Comic paints plain stone black: big blocks need lit bevels (`plate` on a flat surf) or they vanish.
+- Silhouette game/sheet front: hem 1.00, shoulders 1.01, chest 0.85, waist 0.81; coat / hips 0.55 / 0.52 and head 0.48 because the sheet's gauntlets hang there (head band: ragged shoulders) while the game holds them up in guard. Skin rendered #C3A18C vs sheet #BF9F88.
+- Numbers: 18,589 / 5,828 tris, 9 draw calls; GPU HIGH 2.80 / LOW 1.96 / Ink Comic 2.73 ms. Pose error 8.3 deg.
+- Open for all three: eyes keep the base model's large whites and lashes, so faces read softer than the sheets; phone look and Redmi / iQOO numbers PENDING PHONE.
+
 ### Block H 08 Kharzul, the Fault Walker (2026-12-22, base 0f65a0f)
 - Lopsided on purpose: one huge horned rock pauldron on his left with lit jade faults and two lames, stone vambrace on the left arm, bandages on the bare right arm; cracked stone cuirass with ink gaps, leather harness with an iron ring, sash with a spring tail, jade-trimmed overskirt over a torn kilt (4 spring panels), stone knees and shins, shoulder-length hair parted in the middle, face scars.
 - Parts are authored in T-pose: "up" on a lowered arm is back along the bone, so horns on a pauldron lean toward the body in the builder.

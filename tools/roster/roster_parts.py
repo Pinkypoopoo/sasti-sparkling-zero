@@ -187,6 +187,8 @@ def finish():
 _TORSO = sorted(RIG["torso"])
 TRUNK_CAP = SPEC.get("trunk_cap", 0.2)  # the shoulder rows of the dump include the arm roots
 
+TRUNK_MIN = SPEC.get("trunk_min", [0.0, -9.0, -9.0])  # half width, front, back: bulk for a barrel of a man (cover it with a full vest)
+
 
 def trunk(y):
 	"""Half width, centre z, half depth of the torso at height y."""
@@ -194,7 +196,8 @@ def trunk(y):
 	hi = min([t for t in _TORSO if t[0] >= y] or [_TORSO[-1]], key=lambda t: t[0])
 	k = 0.0 if hi[0] == lo[0] else (y - lo[0]) / (hi[0] - lo[0])
 	hw, zf, zb = (lo[i] + (hi[i] - lo[i]) * k for i in (1, 2, 3))
-	return min(hw, TRUNK_CAP), (zf + zb) * 0.5, (zf - zb) * 0.5
+	hw, zf, zb = max(min(hw, TRUNK_CAP), TRUNK_MIN[0]), max(zf, TRUNK_MIN[1]), min(zb, -TRUNK_MIN[2])
+	return hw, (zf + zb) * 0.5, (zf - zb) * 0.5
 
 
 def trunk_surf(deg, y, h):
