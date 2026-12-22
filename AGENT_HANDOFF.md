@@ -238,6 +238,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### First-spell stall: stale shader warm-up (2026-12-22, base 7b5c545)
 - Cause: `shader_warmup.gd` kept its "already warmed" list across a change of picture settings (tier, MSAA, render scale, fog), but a pipeline only fits the settings it was built for. After such a change the first use of each pooled effect built its own mid-fight; the wall cracks of the first landing spell cost about 110 ms on the Adreno. Pools at rest (all instances scaled to zero) were not drawn by the warm-up either.
 - Fix: `picture_format()` starts the list over at the next region load after a change; `_one_instance()` warms a pool with one real instance. PC bench replay on LOW: 7-8 pipeline builds in the first seconds -> 0 (one canvas build left). Gate [10].
+- Redmi LOW (fab85a5): worst frame 156 -> 74 ms, INK_CATHEDRAL 1% low 10.6 -> 16.3, overall 51.2 avg / 24.4 1% low. Stats plan: `docs/STATS_PLAN.md` (no code, waits for the user).
 
 ### Stall log names its cause (2026-12-22, base a0dd403)
 - `perf_hud.gd`: a bench frame over 100 ms now also says the compile kind (canvas / mesh / surface / draw / special), what was drawn for the first time (first region, first 6 s), and the render thread's CPU time. Gate [9].

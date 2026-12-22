@@ -1,6 +1,6 @@
-As of 2026-12-22 · block "Stale shader warm-up" · base 7b5c545
+As of 2026-12-22 · block "M2 + originals + room arena + stall fix, STOPPED for review" · base fab85a5
 # Project state (rewritten at the end of every block)
-**HEAD:** the host's arena pick in the PvP room, on top of a3a54f3 (original fighters) and 68dd672 (Block M2), pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** docs on top of fab85a5 (stall fix), a0dd403 (room arena), a3a54f3 (original fighters), 68dd672 (Block M2); newest patch patch-fab85a5, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -41,7 +41,9 @@ As of 2026-12-22 · block "Stale shader warm-up" · base 7b5c545
 1. User review of Zevrik's movement + the stats table, then movement for Varkhen, Kharzul, Dromak (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Redmi: one 123-149 ms frame with a shader compile in a closing spell (INK_CATHEDRAL). No mesh enters the scene mid-fight; the trigger is not found.
+- Redmi: the 150 ms first-spell frame is fixed (stale shader warm-up); the worst frame is now 74 ms, a tap with one compile (on the PC a HUD draw compiles at that moment; not proven on the phone).
+- PvP: every hit is a flat 65 damage, and a lost packet loses the hit (docs/STATS_PLAN.md).
+- Ink-Vein Oni and Eclipse Sovereign are rough box models.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.
 - VRM first-person hands are pale fists with long forearms (bell sleeves of the test model).
@@ -51,6 +53,7 @@ As of 2026-12-22 · block "Stale shader warm-up" · base 7b5c545
 
 ## Phone numbers
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
+- Redmi M2101K6P LOW (fab85a5, 2026-12-22): 51.2 avg / 24.4 1% low / GPU 15.27 ms, worst frame 74 ms (was 156).
 - Redmi M2101K6P LOW (0f1e1c8, 2026-12-22): 51.9 avg / 21.8 1% low / GPU 15.25 ms (cbe073f, before the LOW arena shader: 41.0 / 18.0 / 21.26); target 55 / 40: average close, 1% low missed.
 - Redmi A/B (0f1e1c8, five rounds): LOW arena shader saves 4.5-6.5 ms, render scale 0.55 (`low_scale_055`, off) would save 2.3-3.4 ms more.
 - Redmi A/B (781ae03, LOW, noise up to about 1.3 ms): arena drawing 6.1-8.6 ms, simple fighter shading saves 0.5-1.2 ms, beat grades 0.8-1.6, occluder fade -0.4..1.1 (inside noise), motes + shafts + sky paint nothing measurable.
