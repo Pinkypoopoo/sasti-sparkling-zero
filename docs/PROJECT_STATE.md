@@ -1,6 +1,6 @@
-As of 2026-12-22 · block H step 1c "Varkhen armour+face paint" · base 9247d8b
+As of 2026-12-22 · block H "Varkhen approved + 2 fixes" · base 09e76f0
 # Project state (rewritten at the end of every block)
-**HEAD:** the Block H step 1c commit on top of 9247d8b, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
+**HEAD:** the Varkhen review-fix commit on top of 09e76f0, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-9247d8b; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1-RB3; sideload once, patches mount on top). apk-63583b6 carries ssz-compat.apk.
 
@@ -26,14 +26,14 @@ As of 2026-12-22 · block H step 1c "Varkhen armour+face paint" · base 9247d8b
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
 
 ## In progress
-- Block H "Roster 10": step 1 + 1b + 1c (Varkhen build, face, blades, armour bulk, painted face) done on PC, WAITING FOR USER APPROVAL before chars 02-10.
+- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). Building 03 Zevrik, 08 Kharzul, 04 Dromak (one commit + patch each), then STOP for review. Later batch: 07, 05, 06, 02, 09, 10.
 - Queued after H: k (frame pacing + Redmi GPU savers), l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. User approval of Varkhen -> Block H chars 02-10  2. k: iQOO pacing cap + Redmi GPU savers  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. Block H: Zevrik, Kharzul, Dromak -> user review -> the other six  2. k: iQOO pacing cap + Redmi GPU savers  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Varkhen: breastplate reads as stacked bands with stepped cream MatCap squares, not the sheet's scale plates; face paint shapes are hard polygons; side-view coat stays narrow; bandaged forearms hidden in the guard pose.
+- Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.
 - VRM first-person hands are pale fists with long forearms (bell sleeves of the test model).
 - Block G over the 5% GPU limit with constant beats (bench bot only).

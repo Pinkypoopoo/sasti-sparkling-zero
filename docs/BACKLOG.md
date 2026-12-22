@@ -95,8 +95,10 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 11. **Block H "Roster 10"**: step 1 Varkhen DONE on PC (2026-12-22); step 1b (adult male build via `roster_shape.gd`,
    male face, thicker wider blades + Tab 8 `fighter_blade_thick_cm`) DONE on PC (2026-12-22); step 1c (armour bulk x1.6
    pauldrons, standing plates, coat flare; painted 2-tone face + jaw/nose ink; sheet skin hexes under the arena key and
-   in Ink Comic; Tab 8 `roster_face_rim`; `tools/roster/silhouette.sh`) DONE on PC (2026-12-22). WAITING FOR USER APPROVAL
-   before chars 02-10 (sheets in `docs/roster/`, `bash tools/roster/build_fighter.sh <id>`). Phone look + Redmi LOW numbers: PENDING PHONE.
+   in Ink Comic; Tab 8 `roster_face_rim`; `tools/roster/silhouette.sh`) DONE on PC (2026-12-22). APPROVED by the user
+   (2026-12-22; plate-edge cuirass + deeper coat added on review). Now: 03 Zevrik, 08 Kharzul, 04 Dromak (one commit +
+   patch + compare stills each), then STOP for review. Later: 07 Saevra, 05 Ilyth, 06 Othren, 02 Neris, 09 Rhaziel,
+   10 Maelith (no single sheet: use `roster_sheet.png`, flag it). Build: `bash tools/roster/build_fighter.sh <id>`. Phone look + Redmi LOW numbers: PENDING PHONE.
    Next APK: add `models/roster/*` to every preset's `exclude_filter` (the 500 KB parts GLB is a build input, never
    loaded in game; a preset change cannot ride an OTA patch, so it ships in patches until then).
 

@@ -7,6 +7,7 @@
 	"accent": "#FF482B",
 	"sheet": "docs/roster/01_varkhen.png",
 	"sheet_front": {"box": [0, 300, 900, 2180], "threshold": 50},
+	"sheet_side": {"box": [960, 300, 560, 2180], "threshold": 50},
 	"base_vrm": "AvatarSample_D_Darkness",
 	"out": "Varkhen",
 	"parts": "res://models/roster/varkhen_parts.glb",
@@ -65,6 +66,9 @@
 	"palette": {
 		"plate": "#24222A",
 		"plate_edge": "#4A4650",
+		"cuirass": "#5A5857",
+		"plate_lip": "#979491",
+		"ink_gap": "#060508",
 		"coat": "#121016",
 		"ember": "#FF482B",
 		"bandage": "#B8A894",

@@ -4,13 +4,14 @@ extends SceneTree
 # Needs a real display. Run:
 #   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1] [mask]
 # Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
-# "mask" writes only <id>_mask.png: the fighter alone, flat black on white, orthographic front, MASK_SIZE_M tall,
-# back blades hidden (tools/roster/silhouette.sh measures it against the sheet).
+# "mask" writes only <id>_mask.png (front) and <id>_mask_side.png: the fighter alone, flat black on white, orthographic,
+# MASK_SIZE_M tall, Prop_* objects hidden (tools/roster/silhouette.sh measures them against the sheet).
 # The user's profile is restored afterwards.
 
 const WATCHDOG_MS: int = 150000
 const GPU_FRAMES: int = 90
 const MASK_SIZE_M: float = 2.4
+const MASK_LAYER: int = 1 << 19
 # [name, yaw around the fighter (0 = in front), distance, camera height, look-at height, fov]: full body, like the sheet.
 const VIEWS: Array = [
 	["front", 0.0, 3.6, 1.1, 1.08, 36.0],   # pulled back in step 1b: a 1.80 m roster build with blades over his head
@@ -91,7 +92,7 @@ func _gpu_ms() -> float:
 		total += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 	return total / float(GPU_FRAMES)
 
-# Silhouette: everything but the fighter hidden, the fighter flat black (no ink shell), white background, orthographic
+# Silhouette: everything but the fighter culled (own render layer), the fighter flat black (no ink shell), white background, orthographic
 # from the front at feet height + MASK_SIZE_M / 2, so one pixel row = MASK_SIZE_M / viewport height metres.
 func _mask_shot(player: Node3D, cam: Camera3D) -> void:
 	var keep: Node3D = player.custom_model_root
@@ -102,11 +103,10 @@ func _mask_shot(player: Node3D, cam: Camera3D) -> void:
 		var gi: GeometryInstance3D = node as GeometryInstance3D
 		if keep.is_ancestor_of(gi):
 			gi.material_override = black
-		else:
-			gi.visible = false
-	var blades: Node3D = keep.find_child("Prop_BackBlades", true, false) as Node3D
-	if blades != null:
-		blades.visible = false
+			gi.layers = MASK_LAYER # the camera sees only this layer: hiding the rest fails, the arena re-shows its props
+	cam.cull_mask = MASK_LAYER
+	for prop in keep.find_children("Prop_*", "Node3D", true, false):
+		(prop as Node3D).visible = false
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color.WHITE
@@ -118,12 +118,14 @@ func _mask_shot(player: Node3D, cam: Camera3D) -> void:
 	forward = forward.normalized()
 	var feet: Vector3 = player.global_position
 	feet.y = keep.global_position.y
-	cam.global_position = feet + forward * 6.0 + Vector3.UP * (MASK_SIZE_M * 0.5)
-	cam.look_at(cam.global_position - forward, Vector3.UP)
-	free_cam = cam
-	cam.make_current()
-	await _wait(0.5)
-	await _shot("mask")
+	for view in [["mask", 0.0], ["mask_side", 90.0]]:
+		var dir: Vector3 = forward.rotated(Vector3.UP, deg_to_rad(float(view[1])))
+		cam.global_position = feet + dir * 6.0 + Vector3.UP * (MASK_SIZE_M * 0.5)
+		cam.look_at(cam.global_position - dir, Vector3.UP)
+		free_cam = cam
+		cam.make_current()
+		await _wait(0.5)
+		await _shot(str(view[0]))
 	print("ROSTER_MASK size_m=%.2f fit=%.3f" % [MASK_SIZE_M, keep.scale.y])
 
 func _main() -> void:

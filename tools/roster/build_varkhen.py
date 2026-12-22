@@ -109,6 +109,17 @@ def hip_point(deg, y, flare=1.0):
 	return Vector((math.cos(a) * HIP_RX * flare, y, HIP_CZ + math.sin(a) * HIP_RZ * flare))
 
 
+COAT_DEPTH = 1.3  # user review of 1c: the coat 30% deeper seen from the side (full at the hem, none at the belt)
+
+
+def coat_point(deg, y, inset=1.0):
+	"""A point of the coat panel: the flared hip ellipse, deepened front to back."""
+	p = hip_point(deg, y, coat_flare(y) * inset)
+	t = min(1.0, max(0.0, 1.0 - (y - TAIL_END) / (HIP_Y - TAIL_END)))
+	p.z = HIP_CZ + (p.z - HIP_CZ) * (1.0 + (COAT_DEPTH - 1.0) * t ** 0.5)
+	return p
+
+
 arm_data = bpy.data.armatures.new("VarkhenRig")
 arm_obj = bpy.data.objects.new("Armature", arm_data)
 bpy.context.scene.collection.objects.link(arm_obj)
@@ -130,7 +141,7 @@ for side, deg, _span, inset in PANELS:
 	for i, y in enumerate(TAIL_JOINTS):
 		bone = arm_data.edit_bones.new("CoatSkirt_%s_%d" % (side, i))
 		nxt = TAIL_JOINTS[i + 1] if i + 1 < len(TAIL_JOINTS) else TAIL_END
-		bone.head, bone.tail = G(hip_point(deg, y, coat_flare(y) * inset)), G(hip_point(deg, nxt, coat_flare(nxt) * inset))
+		bone.head, bone.tail = G(coat_point(deg, y, inset)), G(coat_point(deg, nxt, inset))
 		bone.parent = prev
 		prev = bone
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -321,13 +332,47 @@ def trunk_plate(name, material, rows, a0, a1, bone, segs=12, dip=0.0, keel=0.0):
 	return rigid(name, material, (verts, faces), bone)
 
 
-# Step 1c: the chest plate stands 4-5 cm off the body (sheet: a keeled breastplate, chevron lames below, each one
-# stepping out over the next) and closes in at the top under the cowl, so no gap shows from the third-person camera.
-trunk_plate("Breastplate", PLATE, [(Y(1.25), 0.046), (Y(1.34), 0.05), (Y(1.41), 0.042), (Y(1.445), 0.016)], -22, 202, "UpperChest", 16, dip=0.035, keel=0.022)
-trunk_plate("Backplate", PLATE, [(Y(1.22), 0.034), (Y(1.38), 0.036), (Y(1.44), 0.014)], 198, 342, "UpperChest", 10)
-trunk_plate("Fauld_0", EDGE, [(Y(1.185), 0.054), (Y(1.27), 0.038)], -8, 188, "Chest", 14, dip=0.04, keel=0.012)
-trunk_plate("Fauld_1", PLATE, [(Y(1.12), 0.05), (Y(1.2), 0.036)], -4, 184, "Chest", 14, dip=0.04, keel=0.01)
-trunk_plate("Fauld_2", EDGE, [(Y(1.055), 0.046), (Y(1.135), 0.032)], 2, 178, "Spine", 14, dip=0.04, keel=0.008)
+def trunk_strip(name, material, rows, a0, a1, bone, segs, dip, keel):
+	"""One-sided band on a trunk plate (same dip and keel rules, every row takes the full dip): a lit edge or an ink gap."""
+	verts, faces = [], []
+	cols = segs + 1
+	for y, pad in rows:
+		hw, cz, rz = trunk(y)
+		for si in range(cols):
+			a = math.radians(a0 + (a1 - a0) * si / segs)
+			front = max(0.0, math.sin(a))
+			verts.append(Vector((math.cos(a) * (hw + pad), y - dip * front ** 3, cz + math.sin(a) * (rz + pad) + keel * front ** 8)))
+	for ri in range(len(rows) - 1):
+		for si in range(segs):
+			faces.append((ri * cols + si, (ri + 1) * cols + si, (ri + 1) * cols + si + 1, ri * cols + si + 1))
+	return rigid(name, material, (verts, faces), bone)
+
+
+# Step 1c: the chest plate stands 4-5 cm off the body and closes in at the top under the cowl, so no gap shows from the
+# third-person camera. User review of 1c: no gloss on the cuirass (its flat facets lit up as cream squares). As on the
+# sheet it is one keeled breastplate over chevron lames: each plate overlaps the next, its lower edge catches the light
+# and a dark ink gap runs under it. Names without "Armor" = no gloss mask (vrm_map.gd is_gloss_material).
+CUIRASS = mat("Varkhen_Cuirass_Plate", PAL.get("cuirass", "#5A5857"))
+CUIRASS_EDGE = mat("Varkhen_CuirassLip_Plate", PAL.get("plate_lip", "#979491"))
+GAP = mat("Varkhen_CuirassGap_Ink", PAL.get("ink_gap", "#060508"))
+# (name, bottom y, bottom pad, top y, top pad, arc, bone, dip, keel), top to bottom
+LAMES = [
+	("Breastplate", Y(1.262), 0.05, Y(1.445), 0.016, (-22, 202), "UpperChest", 0.05, 0.022),
+	("Fauld_0", Y(1.198), 0.05, Y(1.285), 0.034, (-10, 190), "Chest", 0.052, 0.014),
+	("Fauld_1", Y(1.136), 0.05, Y(1.222), 0.032, (-6, 186), "Chest", 0.052, 0.012),
+	("Fauld_2", Y(1.072), 0.05, Y(1.16), 0.03, (0, 180), "Spine", 0.052, 0.01),
+]
+for li, (name, yb, pb, yt, pt, (a0, a1), bone, dip, keel) in enumerate(LAMES):
+	rows = [(yb, pb), (yt, pt)] if li else [(yb, pb), (Y(1.34), 0.05), (Y(1.41), 0.042), (yt, pt)]
+	trunk_plate(name, CUIRASS, rows, a0, a1, bone, 16 if li == 0 else 14, dip=dip, keel=keel)
+	trunk_strip(name + "Lip", CUIRASS_EDGE, [(yb - 0.001, pb + 0.003), (yb + 0.011, pb + 0.0025)], a0, a1, bone, 16, dip, keel)
+	if li + 1 < len(LAMES):
+		_n, nb, npb, nt, npt, (g0, g1), nbone, ndip, nkeel = LAMES[li + 1]
+		# On the next plate, right under this one's edge (which dips a little less / more than it: follow this edge).
+		pad = npt + (npb - npt) * (nt - yb + 0.008) / (nt - nb) + 0.003
+		trunk_strip(name + "Gap", GAP, [(yb - 0.022, pad + 0.002), (yb + 0.002, pad)], g0, g1, nbone, 16, dip, nkeel)
+trunk_plate("Backplate", CUIRASS, [(Y(1.22), 0.034), (Y(1.38), 0.036), (Y(1.44), 0.014)], 198, 342, "UpperChest", 10)
+trunk_strip("BackplateLip", CUIRASS_EDGE, [(Y(1.22) - 0.001, 0.037), (Y(1.22) + 0.011, 0.0372)], 198, 342, "UpperChest", 10, 0.0, 0.0)
 # Sheet: a thick black scarf wound round the neck up to the chin (the coat's cowl); grows with the thicker neck.
 neck = B["Neck"]
 neck_grow = R["Neck"] - 0.0377
@@ -457,7 +502,7 @@ for side, deg, span, inset in PANELS:
 		for ci in range(cols):
 			a = deg - span * 0.5 + span * ci / (cols - 1)
 			yy = y + (cut[ci] if ri == len(rows_y) - 1 else 0.0)
-			coat_v.append(hip_point(a, yy, coat_flare(yy) * inset))
+			coat_v.append(coat_point(a, yy, inset))
 			coat_w.append(tail_weight(side, yy))
 	for ri in range(len(rows_y) - 1):
 		for ci in range(cols - 1):
@@ -474,7 +519,7 @@ for side, deg, span, inset in PANELS:
 		base_y = rows_y[-1] + (cut[min(ti // 2, cols - 1)])
 		drop = EMBER_BAND * (random.uniform(0.9, 1.6) if ti % 2 == 1 else random.uniform(0.2, 0.55))
 		yy = base_y - drop
-		ember_v.append(hip_point(a, yy, coat_flare(yy) * inset))
+		ember_v.append(coat_point(a, yy, inset))
 		ember_w.append(tail_weight(side, yy))
 	for ci in range(cols - 1):
 		t0 = cols + ci * 2
