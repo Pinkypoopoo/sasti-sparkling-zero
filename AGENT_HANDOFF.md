@@ -235,6 +235,14 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block H 08 Kharzul, the Fault Walker (2026-12-22, base 0f65a0f)
+- Lopsided on purpose: one huge horned rock pauldron on his left with lit jade faults and two lames, stone vambrace on the left arm, bandages on the bare right arm; cracked stone cuirass with ink gaps, leather harness with an iron ring, sash with a spring tail, jade-trimmed overskirt over a torn kilt (4 spring panels), stone knees and shins, shoulder-length hair parted in the middle, face scars.
+- Parts are authored in T-pose: "up" on a lowered arm is back along the bone, so horns on a pauldron lean toward the body in the builder.
+- Converter fix (`_median_cut`): a colour group with no more distinct colours than palette slots keeps them exactly. The cut splits by vertex count, so small accents were averaged away (jade #64E39B came out #6ED999; gate [18] caught it). Sample + all roster fighters reconverted; Varkhen checked before/after in HIGH and Ink Comic: no visible change.
+- `bash tools/roster/reconvert_all.sh`: converter over the sample and every roster fighter (after any converter / map / shape edit).
+- Silhouette game/sheet front: hem 0.96, coat 0.70, waist 0.83, chest 0.99, shoulders 0.98, head 1.14 (coat / hips / waist: the sheet's hanging arms are in those bands). Skin rendered #B28D76 vs sheet #AE8A75.
+- Numbers: 19,445 / 5,361 tris, 9 draw calls; GPU HIGH 2.83 / LOW 2.00 / Ink Comic 2.80 ms. Pose error 7.2 deg.
+
 ### Block H 03 Zevrik, the Hollow Gale (2026-12-22, base 46c6698)
 - Shared builders: `tools/roster/roster_parts.py` (surfaces for trunk / arms / legs; bevelled plates, stone tiles, glow + ink lines, bands, wraps, rocks, spikes, skirts and ribbons on spring chains, scarf, hair cap + locks, face marks). Each fighter is now a short `build_<id>.py`; Varkhen's builder stays standalone (approved; sharing would reshuffle his random hair).
 - `tools/roster/look.sh <id> <label>`: build + HIGH stills + one strip next to the sheet.

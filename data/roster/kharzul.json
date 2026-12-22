@@ -1,0 +1,82 @@
+{
+	"id": "kharzul",
+	"slot": 8,
+	"name": "Kharzul",
+	"title": "the Fault Walker",
+	"element": "earth",
+	"accent": "#64E39B",
+	"sheet": "docs/roster/08_kharzul.png",
+	"sheet_front": {"box": [70, 440, 840, 2060], "threshold": 50},
+	"sheet_side": {"box": [980, 440, 480, 2060], "threshold": 50},
+	"base_vrm": "AvatarSample_D_Darkness",
+	"out": "Kharzul",
+	"parts": "res://models/roster/kharzul_parts.glb",
+	"build": "bash tools/roster/build_fighter.sh kharzul",
+	"hide_materials": ["_HAIR", "Tops_01", "Shoes_01", "FaceEyelash"],
+	"suit": {
+		"color": "#2E2F2A",
+		"keep_bones": ["Head", "Neck", "LeftEye", "RightEye", "Hand", "Thumb", "Index", "Middle", "Ring", "Little", "UpperArm", "LowerArm"]
+	},
+	"skin": "#8C7271",
+	"body": {
+		"note": "Heavy, bare-armed male: thick arms and neck, broad chest on the base skeleton (roster_shape.gd).",
+		"scale": {
+			"Hips": [0.92, 1.0, 0.98],
+			"Spine": [1.5, 1.08, 1.08],
+			"Chest": [1.44, 1.08, 1.1],
+			"UpperChest": [1.27, 1.05, 1.2],
+			"Neck": [1.42, 1.08, 1.4],
+			"Shoulder": [1.27, 1.16, 1.24],
+			"UpperArm": [1.04, 1.6, 1.6],
+			"LowerArm": [1.04, 1.6, 1.6],
+			"Hand": [1.16, 1.2, 1.16],
+			"UpperLeg": [0.94, 1.06, 1.16],
+			"LowerLeg": [1.2, 1.06, 1.2],
+			"Foot": [1.12, 1.06, 1.12],
+			"~Bust": [0.9, 0.9, 0.3]
+		},
+		"joint": {"Hips": [0.98, 1.0, 1.0]},
+		"flat_front": [1.08, 1.36, 0.085, 0.4],
+		"expect": {"shoulder_span_ratio": 1.27, "head_bone_rise_m": 0.085}
+	},
+	"face": {
+		"jaw_long": 0.24, "jaw_wide": 0.34, "chin_square": 0.66,
+		"brow_fwd": 0.006, "brow_down": 0.003,
+		"eye_open": 0.66, "iris": 0.82,
+		"brow_tilt": 0.14, "brow_drop": 0.002,
+		"brow_px": [4, 26], "brow_color": "#1A1612",
+		"line_color": "#1A1612", "line_open_px": 2,
+		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
+		"paint": {"note": "Sheet face: light #AE8A75, shadow #7E5F52. skin / shadow are those x the arena-light compensation measured on Varkhen (see varkhen.json), checked on the still.",
+			"shadow": "#6A564E", "ink": "#1A120E", "nose_side": -1, "line_m": 0.0018, "jaw_line_m": 0.005, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}
+	},
+	"ink_comic_own_skin": true,
+	"trim": {"material": "Face_00_SKIN", "max_abs_x": 0.093},
+	"iris_tint": "#4FE0A0",
+	"drop_springs": ["HairJoint", "Skirt", "Sleeve", "Bust"],
+	"springs": [
+		{"name": "CoatSkirt_F", "joints": ["CoatSkirt_F_0", "CoatSkirt_F_1", "CoatSkirt_F_2"]},
+		{"name": "CoatSkirt_L", "joints": ["CoatSkirt_L_0", "CoatSkirt_L_1", "CoatSkirt_L_2"]},
+		{"name": "CoatSkirt_B", "joints": ["CoatSkirt_B_0", "CoatSkirt_B_1", "CoatSkirt_B_2"]},
+		{"name": "CoatSkirt_R", "joints": ["CoatSkirt_R_0", "CoatSkirt_R_1", "CoatSkirt_R_2"]},
+		{"name": "SashTail", "joints": ["SashTail_0", "SashTail_1", "SashTail_2"]}
+	],
+	"spring_settings": {"stiffness": 0.6, "drag": 0.5, "gravity": 0.35},
+	"props": {},
+	"palette": {
+		"accent": "#64E39B",
+		"stone": "#5E6567",
+		"stone_lip": "#8A9394",
+		"vest": "#2E2F2A",
+		"kilt": "#574F45",
+		"overskirt": "#6E6350",
+		"sash": "#918B79",
+		"bandage": "#A7A08D",
+		"leather": "#6B5747",
+		"iron": "#9A9A95",
+		"ink_gap": "#0B0A08",
+		"hair": "#23201C",
+		"scar": "#5E4038"
+	},
+	"ink_comic_own_accent": true
+}

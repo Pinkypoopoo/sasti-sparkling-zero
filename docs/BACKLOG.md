@@ -96,8 +96,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    male face, thicker wider blades + Tab 8 `fighter_blade_thick_cm`) DONE on PC (2026-12-22); step 1c (armour bulk x1.6
    pauldrons, standing plates, coat flare; painted 2-tone face + jaw/nose ink; sheet skin hexes under the arena key and
    in Ink Comic; Tab 8 `roster_face_rim`; `tools/roster/silhouette.sh`) DONE on PC (2026-12-22). APPROVED by the user
-   (2026-12-22; plate-edge cuirass + deeper coat added on review). 03 Zevrik DONE on PC (2026-12-22). Now: 08 Kharzul,
-   04 Dromak (one commit + patch + compare stills each), then STOP for review. Later: 07 Saevra, 05 Ilyth, 06 Othren, 02 Neris, 09 Rhaziel,
+   (2026-12-22; plate-edge cuirass + deeper coat added on review). 03 Zevrik, 08 Kharzul DONE on PC (2026-12-22). Now:
+   04 Dromak (commit + patch + compare stills), then STOP for review. Later: 07 Saevra, 05 Ilyth, 06 Othren, 02 Neris, 09 Rhaziel,
    10 Maelith (no single sheet: use `roster_sheet.png`, flag it). Build: `bash tools/roster/build_fighter.sh <id>`. Phone look + Redmi LOW numbers: PENDING PHONE.
    Next APK: add `models/roster/*` to every preset's `exclude_filter` (the 500 KB parts GLB is a build input, never
    loaded in game; a preset change cannot ride an OTA patch, so it ships in patches until then).
@@ -109,7 +109,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Block D: elemental WEAVE feel and cost.
 - Block V/V2/V3: VRM colour mode, fists, FPP hands, outline, face at 512 on LOW, spring cost.
 - Block S "Ink Comic" (2026-12-22, PC done, off by default): phone screencaps off/on (face close, full body, mid-hit, arena wide), 10 s clip, Redmi + iQOO bench lines; user approval before it becomes default. Stop if Redmi LOW drops > 5 fps with it on.
-- Block H 03 Zevrik (2026-12-22, PC done): Tab 8 `vrm_model` = 3; scarf tails in motion (springs), green veins readable, Redmi LOW + iQOO bench lines vs the sample.
+- Block H 03 Zevrik, 08 Kharzul (2026-12-22, PC done): Tab 8 `vrm_model` = 3 / 8; scarf tails, kilt and sash in motion (springs), green veins / faults readable, Redmi LOW + iQOO bench lines vs the sample.
 - Block H step 1/1b/1c Varkhen (2026-12-22, PC done): Tab 8 `vrm_model` = Varkhen on the phone; face close-up (brows, eyes, scar), full body front/side,
   blades from the side at `fighter_blade_thick_cm` 2.4 / 4 / 8, LOW blade hide; Redmi LOW + iQOO bench lines with Varkhen vs the sample.
   1c: painted face shading + jaw ink readable at phone size, skin warm under the arena key and with `ink_comic` on, `roster_face_rim` 0 / 0.15 / 1.

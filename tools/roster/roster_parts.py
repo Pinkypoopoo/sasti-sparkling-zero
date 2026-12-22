@@ -69,7 +69,7 @@ def mat(name, key):
 
 
 # ---- armature: the bones the parts use + the fighter's own spring chains -------------------------------------------
-_USED = ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"] + [s + b for s in ("Left", "Right")
+USED_BONES = ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"] + [s + b for s in ("Left", "Right")
 	for b in ("Shoulder", "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot", "Toes")]
 _PARENT = {"Spine": "Hips", "Chest": "Spine", "UpperChest": "Chest", "Neck": "UpperChest", "Head": "Neck"}
 for _s in ("Left", "Right"):
@@ -89,7 +89,7 @@ def begin(chains):
 	bpy.ops.object.mode_set(mode="EDIT")
 	child = {v: k for k, v in _PARENT.items()}
 	eb = {}
-	for name in _USED:
+	for name in USED_BONES:
 		bone = arm_data.edit_bones.new(name)
 		tail = B[child[name]] if name in child else B[name] + Vector((0, 0.06, 0))
 		if (tail - B[name]).length < 0.01:
@@ -185,6 +185,7 @@ def finish():
 
 # ---- surfaces ------------------------------------------------------------------------------------------------------
 _TORSO = sorted(RIG["torso"])
+TRUNK_CAP = SPEC.get("trunk_cap", 0.2)  # the shoulder rows of the dump include the arm roots
 
 
 def trunk(y):
@@ -193,7 +194,7 @@ def trunk(y):
 	hi = min([t for t in _TORSO if t[0] >= y] or [_TORSO[-1]], key=lambda t: t[0])
 	k = 0.0 if hi[0] == lo[0] else (y - lo[0]) / (hi[0] - lo[0])
 	hw, zf, zb = (lo[i] + (hi[i] - lo[i]) * k for i in (1, 2, 3))
-	return min(hw, 0.2), (zf + zb) * 0.5, (zf - zb) * 0.5
+	return min(hw, TRUNK_CAP), (zf + zb) * 0.5, (zf - zb) * 0.5
 
 
 def trunk_surf(deg, y, h):

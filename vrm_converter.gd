@@ -1194,6 +1194,15 @@ func _quantise() -> PackedColorArray:
 	return palette
 
 func _median_cut(samples: PackedColorArray, k: int) -> PackedColorArray:
+	# Flat-coloured parts (the roster): no more colours than slots = keep them exactly. The cut below splits by vertex
+	# count, so it would double the large colours and average the small ones away (an accent stripe).
+	var distinct: Dictionary = {}
+	for c in samples:
+		distinct[c] = true
+		if distinct.size() > k:
+			break
+	if distinct.size() <= k:
+		return PackedColorArray(distinct.keys())
 	var boxes: Array = [Array(samples)]
 	while boxes.size() < k:
 		var pick: int = -1
