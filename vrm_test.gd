@@ -175,7 +175,10 @@ func _check_scene(path: String) -> void:
 	check(low_ok, "every slot mesh has a LOW twin with the same surfaces")
 	check(tris_low < tris_high, "LOW is lighter than HIGH")
 	check(draw_calls > 0 and draw_calls <= MAX_DRAW_CALLS, "%d draw calls (cel + ink pass, face detail) <= %d" % [draw_calls, MAX_DRAW_CALLS])
-	check(cel_surfaces >= 1 and flat_surfaces >= 1, "outline surfaces and outline-free surfaces both exist (%d ink, %d flat)" % [cel_surfaces, flat_surfaces])
+	# A roster fighter inks every part on purpose (the accessories that would go flat on the sample are hidden), so
+	# it may have no outline-free surface; the sample must still have both.
+	var roster_id: String = str(meta.get("roster", ""))
+	check(cel_surfaces >= 1 and (flat_surfaces >= 1 or roster_id != ""), "outline surfaces and outline-free surfaces both exist (%d ink, %d flat, roster '%s')" % [cel_surfaces, flat_surfaces, roster_id])
 	check(not bad_uv, "atlas UVs stay inside 0..1")
 	print("  info cuff vertices hidden in first person: %d" % cuff_verts)
 	check(hand_verts > 0 and not flat_hand, "hand vertices are flagged (%d) and always on an outlined surface" % hand_verts)
@@ -189,6 +192,10 @@ func _check_scene(path: String) -> void:
 		check(ResourceLoader.exists(apath), "%s exists (%s)" % [key, apath])
 		if ResourceLoader.exists(apath):
 			var tex: Texture2D = load(apath)
+			# Exists but does not load = the atlas was rewritten after the last import (the eyes then draw white).
+			check(tex != null, "%s loads (re-run the import after converting)" % key)
+			if tex == null:
+				continue
 			var img: Image = tex.get_image()
 			check(img != null and img.is_compressed() and img.has_mipmaps(), "%s is VRAM compressed with mipmaps" % key)
 			check(maxi(tex.get_width(), tex.get_height()) <= 2048, "%s <= 2048 (%dx%d)" % [key, tex.get_width(), tex.get_height()])
@@ -210,6 +217,8 @@ func _check_scene(path: String) -> void:
 				if j != "" and skel.find_bone(j) < 0:
 					lost += 1
 	check(lost == 0, "spring-bone joints all resolve (%d joints)" % joints)
+	if roster_id != "":
+		_check_roster(fighter, meta, secondary, roster_id)
 	var licence: Variant = fighter.get("vrm_meta")
 	check(licence != null and str(licence.get("license_name")) != "", "the VRM licence metadata travels with the model (%s)" % (str(licence.get("license_name")) if licence != null else "none"))
 	check(fighter.get_node_or_null("AnimationPlayer") != null, "an AnimationPlayer slot is ready for the retargeted clips")
@@ -218,3 +227,35 @@ func _check_scene(path: String) -> void:
 	await process_frame
 	var orphans_after: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	check(orphans_after <= orphans_before, "no orphan nodes left (%d -> %d)" % [orphans_before, orphans_after])
+
+# Block H roster fighters (data/roster/<id>.json): the grafted parts, props, coat springs and accent made it in.
+func _check_roster(fighter: Node3D, meta: Dictionary, secondary: Node, roster_id: String) -> void:
+	var data_path: String = "res://data/roster/%s.json" % roster_id
+	check(FileAccess.file_exists(data_path), "roster entry exists (%s)" % data_path)
+	var entry: Variant = JSON.parse_string(FileAccess.get_file_as_string(data_path)) if FileAccess.file_exists(data_path) else null
+	if not (entry is Dictionary):
+		check(false, "roster entry parses")
+		return
+	var props: Dictionary = meta.get("props", {})
+	for prop_name in (entry.get("props", {}) as Dictionary):
+		var node: Node = fighter.find_child(str(prop_name), true, false)
+		check(node is MeshInstance3D and props.has(prop_name), "prop %s is its own mesh node (hideable)" % prop_name)
+		var spec: Dictionary = props.get(prop_name, {})
+		check(CombatData.TUNING_BOOLS.has(str(spec.get("slider", ""))) and CombatData.TUNING_BOOLS.has(str(spec.get("low_slider", ""))), "prop %s sliders are registered in Tab 8" % prop_name)
+	var chains: Dictionary = {}
+	if secondary != null:
+		for chain in (secondary.get("spring_bones") as Array):
+			var nodes: PackedStringArray = chain.joint_nodes
+			if not nodes.is_empty():
+				chains[nodes[0]] = true
+	for spring in (entry.get("springs", []) as Array):
+		var first: String = str((spring["joints"] as Array)[0])
+		check(chains.has(first), "spring chain %s is live" % str(spring["name"]))
+	var accent: Color = Color.html(str(entry.get("accent", "#000000")))
+	var found: bool = false
+	for c in (meta.get("palette", PackedColorArray()) as PackedColorArray):
+		if absf(c.r - accent.r) + absf(c.g - accent.g) + absf(c.b - accent.b) < 0.06:
+			found = true
+	check(found, "the accent %s is in the palette" % str(entry.get("accent", "")))
+	check(str(meta.get("accent", "")) == str(entry.get("accent", "")), "accent travels with the model meta")
+	print("  info roster %s: palette %d, props %d, spring chains %d" % [roster_id, (meta.get("palette", PackedColorArray()) as PackedColorArray).size(), props.size(), chains.size()])

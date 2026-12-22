@@ -1,0 +1,632 @@
+# Block H step 1: Varkhen, the Ash Warden. Builds his parts on the base VRM rig and exports them as one GLB.
+#   blender -b --factory-startup --python-exit-code 1 --python tools/roster/build_varkhen.py -- <rig.json> <out.glb>
+# <rig.json> comes from tools/roster/dump_rig.gd (bone positions and body sizes of the base VRM, Y up, facing +Z).
+# Every part is authored in that rest space and weighted to bones BY NAME; vrm_converter.gd grafts them onto the
+# base skeleton (data/roster/varkhen.json says which base meshes are hidden and which spring chains are added).
+# Plates are rigid (one bone each). Coat tails hang on three 3-bone CoatSkirt chains (VRM springs at runtime).
+# The back blades are their own object "Prop_BackBlades" so the game can hide them (Tab 8, LOW).
+import bpy
+import bmesh
+import json
+import math
+import random
+import sys
+from mathutils import Vector, Matrix
+
+assert bpy.app.version >= (5, 2, 0), "Blender 5.2+ required"
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+RIG = json.load(open(argv[0]))
+OUT = argv[1]
+B = {k: Vector(v) for k, v in RIG["bones"].items()}
+R = RIG["radius"]
+random.seed(7)
+
+
+def G(p):
+	"""Rig space (Y up, +Z forward) -> Blender (Z up). The glTF exporter's +Y up maps it back."""
+	return Vector((p[0], -p[2], p[1]))
+
+
+def srgb(hexstr):
+	h = hexstr.lstrip("#")
+	c = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+	return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c] + [1.0]
+
+
+PAL = json.load(open(argv[2]))["palette"] if len(argv) > 2 else {}
+MATS = {}
+
+
+def mat(name, hexstr):
+	# The converter reads the role from the name: *_HAIR = hair, Armor/Metal/Belt/Boot = gloss mask, rest = cloth.
+	if name not in MATS:
+		m = bpy.data.materials.new(name)  # Blender 5: a new material already has its node tree
+		bsdf = m.node_tree.nodes.get("Principled BSDF")
+		bsdf.inputs["Base Color"].default_value = srgb(hexstr)
+		bsdf.inputs["Roughness"].default_value = 0.8
+		MATS[name] = m
+	return MATS[name]
+
+
+# ---- armature: the bones the parts use, plus the coat-tail chains ------------------------------------------
+USED = ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head",
+	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
+	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"]
+PARENT = {"Spine": "Hips", "Chest": "Spine", "UpperChest": "Chest", "Neck": "UpperChest", "Head": "Neck",
+	"LeftShoulder": "UpperChest", "LeftUpperArm": "LeftShoulder", "LeftLowerArm": "LeftUpperArm", "LeftHand": "LeftLowerArm",
+	"RightShoulder": "UpperChest", "RightUpperArm": "RightShoulder", "RightLowerArm": "RightUpperArm", "RightHand": "RightLowerArm",
+	"LeftUpperLeg": "Hips", "LeftLowerLeg": "LeftUpperLeg", "LeftFoot": "LeftLowerLeg", "LeftToes": "LeftFoot",
+	"RightUpperLeg": "Hips", "RightLowerLeg": "RightUpperLeg", "RightFoot": "RightLowerLeg", "RightToes": "RightFoot"}
+CHILD = {v: k for k, v in PARENT.items()}
+
+# Hip ring (the belt line) and the coat-tail panels: name, centre angle (0 = +X = the model's Left, 90 = front), span.
+HIP_Y = 1.0
+TORSO = {round(t[0], 2): t for t in RIG["torso"]}
+hip = TORSO[1.0]
+HIP_RX, HIP_CZ, HIP_RZ = hip[1] + 0.02, (hip[2] + hip[3]) * 0.5, (hip[2] - hip[3]) * 0.5 + 0.02
+TAIL_JOINTS = [0.98, 0.76, 0.54]
+TAIL_END = 0.30
+PANELS = [("L", 22.0, 92.0), ("B", -90.0, 110.0), ("R", 158.0, 92.0)]  # sheet: open at the front over the tabard
+
+
+def hip_point(deg, y, flare=1.0):
+	a = math.radians(deg)
+	return Vector((math.cos(a) * HIP_RX * flare, y, HIP_CZ + math.sin(a) * HIP_RZ * flare))
+
+
+arm_data = bpy.data.armatures.new("VarkhenRig")
+arm_obj = bpy.data.objects.new("Armature", arm_data)
+bpy.context.scene.collection.objects.link(arm_obj)
+bpy.context.view_layer.objects.active = arm_obj
+bpy.ops.object.mode_set(mode="EDIT")
+eb = {}
+for name in USED:
+	bone = arm_data.edit_bones.new(name)
+	head = B[name]
+	tail = B[CHILD[name]] if name in CHILD else head + Vector((0, 0.06, 0))
+	if (tail - head).length < 0.01:
+		tail = head + Vector((0, 0.05, 0))
+	bone.head, bone.tail = G(head), G(tail)
+	eb[name] = bone
+for name, parent in PARENT.items():
+	eb[name].parent = eb[parent]
+for side, deg, _span in PANELS:
+	prev = eb["Hips"]
+	for i, y in enumerate(TAIL_JOINTS):
+		bone = arm_data.edit_bones.new("CoatSkirt_%s_%d" % (side, i))
+		nxt = TAIL_JOINTS[i + 1] if i + 1 < len(TAIL_JOINTS) else TAIL_END
+		f0 = 1.0 + 0.35 * (1.0 - (y - TAIL_END) / (HIP_Y - TAIL_END))
+		f1 = 1.0 + 0.35 * (1.0 - (nxt - TAIL_END) / (HIP_Y - TAIL_END))
+		bone.head, bone.tail = G(hip_point(deg, y, f0)), G(hip_point(deg, nxt, f1))
+		bone.parent = prev
+		prev = bone
+bpy.ops.object.mode_set(mode="OBJECT")
+
+PARTS = []
+
+
+def part(name, material, verts, faces, weights, smooth=False):
+	"""verts in rig space; weights: one {bone: w} per vertex (or one dict for a rigid part)."""
+	me = bpy.data.meshes.new(name)
+	me.from_pydata([G(v) for v in verts], [], faces)
+	me.materials.append(material)
+	me.update()
+	obj = bpy.data.objects.new(name, me)
+	bpy.context.scene.collection.objects.link(obj)
+	if smooth:
+		me.shade_smooth()
+		me.set_sharp_from_angle(angle=math.radians(50))
+	else:
+		me.shade_flat()
+	per = weights if isinstance(weights, list) else [weights] * len(verts)
+	for i, wd in enumerate(per):
+		for bone, w in wd.items():
+			vg = obj.vertex_groups.get(bone) or obj.vertex_groups.new(name=bone)
+			vg.add([i], w, "REPLACE")
+	obj.parent = arm_obj
+	mod = obj.modifiers.new("Armature", "ARMATURE")
+	mod.object = arm_obj
+	PARTS.append(obj)
+	return obj
+
+
+def frame(axis):
+	"""Two unit vectors perpendicular to axis; u leans toward +Y (up), so arc angle 90 = top."""
+	axis = axis.normalized()
+	ref = Vector((0, 1, 0)) if abs(axis.y) < 0.9 else Vector((0, 0, 1))
+	v = axis.cross(ref).normalized()
+	u = v.cross(axis).normalized()
+	return u, v
+
+
+def shell(p0, p1, r0, r1, a0, a1, segs, thick, squash=1.0, rings=2, flare_fn=None):
+	"""A closed plate: part of a (tapered, elliptic) tube between p0 and p1, arc a0..a1 degrees, with thickness.
+	Angle 0 = the u axis (up-ish), 90 = v. Returns verts, faces."""
+	axis = p1 - p0
+	u, v = frame(axis)
+	verts, faces = [], []
+	cols = segs + 1
+	for layer, dr in enumerate((0.0, -thick)):
+		for ri in range(rings):
+			t = ri / (rings - 1)
+			c = p0 + axis * t
+			r = r0 + (r1 - r0) * t + dr
+			if flare_fn:
+				r *= flare_fn(t)
+			for si in range(cols):
+				a = math.radians(a0 + (a1 - a0) * si / segs)
+				verts.append(c + u * math.cos(a) * r + v * math.sin(a) * r * squash)
+	n = rings * cols
+
+	def idx(layer, ri, si):
+		return layer * n + ri * cols + si
+	full = abs(a1 - a0) >= 359.0
+	for ri in range(rings - 1):
+		for si in range(segs):
+			faces.append((idx(0, ri, si), idx(0, ri, si + 1), idx(0, ri + 1, si + 1), idx(0, ri + 1, si)))
+			faces.append((idx(1, ri, si), idx(1, ri + 1, si), idx(1, ri + 1, si + 1), idx(1, ri, si + 1)))
+	for si in range(segs):  # ring rims
+		faces.append((idx(0, 0, si), idx(1, 0, si), idx(1, 0, si + 1), idx(0, 0, si + 1)))
+		r_last = rings - 1
+		faces.append((idx(0, r_last, si), idx(0, r_last, si + 1), idx(1, r_last, si + 1), idx(1, r_last, si)))
+	if not full:  # side rims
+		for ri in range(rings - 1):
+			for si in (0, segs):
+				q = (idx(0, ri, si), idx(0, ri + 1, si), idx(1, ri + 1, si), idx(1, ri, si))
+				faces.append(q if si == 0 else tuple(reversed(q)))
+	return verts, faces
+
+
+def rigid(name, material, vf, bone, smooth=False):
+	return part(name, material, vf[0], vf[1], {bone: 1.0}, smooth)
+
+
+PLATE = mat("Varkhen_Plate_Armor", PAL.get("plate", "#24222A"))
+EDGE = mat("Varkhen_PlateEdge_Armor", PAL.get("plate_edge", "#4A4650"))
+COAT = mat("Varkhen_Coat_Cloth", PAL.get("coat", "#121016"))
+EMBER = mat("Varkhen_Ember_Cloth", PAL.get("ember", "#FF482B"))
+BANDAGE = mat("Varkhen_Bandage_Cloth", PAL.get("bandage", "#B8A894"))
+LEATHER = mat("Varkhen_Strap_Belt", PAL.get("leather", "#3B2A22"))
+HAIR = mat("Varkhen_Spikes_HAIR", PAL.get("hair", "#0E0D12"))
+SCAR = mat("Varkhen_Scar_Cloth", PAL.get("scar", "#7A3A36"))
+BLADE = mat("Varkhen_Blade_Metal", PAL.get("blade", "#2E2C34"))
+BLADE_EDGE = mat("Varkhen_BladeEdge_Metal", PAL.get("blade_edge", "#9A96A2"))
+
+def cones(name, material, specs, bone, sides=5):
+	"""specs: (base, direction, length, radius). One rigid object of pointed cones (spikes, horns)."""
+	verts, faces = [], []
+	for base, direction, length, radius in specs:
+		direction = direction.normalized()
+		u, v = frame(direction)
+		b0 = len(verts)
+		for s in range(sides):
+			a = 2 * math.pi * s / sides
+			verts.append(base + (u * math.cos(a) + v * math.sin(a)) * radius - direction * 0.008)
+		verts.append(base + direction * length)
+		for s in range(sides):
+			faces.append((b0 + s, b0 + (s + 1) % sides, b0 + sides))
+	return rigid(name, material, (verts, faces), bone)
+
+
+# ---- pauldrons (sheet: big, four layers stepping down the upper arm, spiked crest), rigid on the upper arm -------
+for side, sgn in (("Left", 1.0), ("Right", -1.0)):
+	ua, la = B[side + "UpperArm"], B[side + "LowerArm"]
+	along = (la - ua).normalized()
+	r = R[side + "UpperArm"]
+	layers = ((-0.07, 0.11, r + 0.088), (0.015, 0.09, r + 0.072), (0.085, 0.075, r + 0.06), (0.145, 0.065, r + 0.05))
+	for k, (start, length, rad) in enumerate(layers):
+		p0 = ua + along * start + Vector((0, 0.026 - 0.008 * k, 0))
+		p1 = p0 + along * length
+		rigid("Pauldron_%s_%d" % (side, k), PLATE if k % 2 == 0 else EDGE, shell(p0, p1, rad, rad * 0.88, -128, 128, 9, 0.009, 1.12), side + "UpperArm")
+	crest = []
+	for j, (t, ln) in enumerate(((-0.04, 0.085), (0.0, 0.075), (0.04, 0.06))):
+		base = ua + along * t + Vector((0, 0.026 + r + 0.085, 0))
+		crest.append((base, Vector((0, 1, 0)) + along * 0.55 + Vector((0, 0, -0.15 * (j - 1))), ln, 0.017))
+	cones("PauldronSpikes_%s" % side, EDGE, crest, side + "UpperArm")
+
+# ---- chest: breastplate (upper chest), two abdominal bands (chest), back plate, high coat collar ----------------
+def trunk(y):
+	keys = sorted(TORSO)
+	lo = max([k for k in keys if k <= y] or [keys[0]])
+	t = TORSO[lo]
+	hw = min(t[1], 0.13)
+	return hw, (t[2] + t[3]) * 0.5, (t[2] - t[3]) * 0.5
+
+
+def trunk_band(name, material, y0, y1, a0, a1, pad, bone, segs=12, dip=0.0):
+	"""A plate band round the trunk. dip > 0 pulls both edges down at the front centre: chevron (V) plates."""
+	hw0, cz0, rz0 = trunk(y0)
+	hw1, cz1, rz1 = trunk(y1)
+	verts, faces = [], []
+	cols = segs + 1
+	for layer, dr in enumerate((pad, pad - 0.008)):
+		for (y, hw, cz, rz) in ((y0, hw0, cz0, rz0), (y1, hw1, cz1, rz1)):
+			for si in range(cols):
+				a = math.radians(a0 + (a1 - a0) * si / segs)
+				v_dip = dip * max(0.0, math.sin(a)) ** 3
+				verts.append(Vector((math.cos(a) * (hw + dr), y - v_dip, cz + math.sin(a) * (rz + dr))))
+	n = 2 * cols
+	for si in range(segs):
+		faces.append((si, cols + si, cols + si + 1, si + 1))
+		faces.append((n + si, n + si + 1, n + cols + si + 1, n + cols + si))
+		faces.append((si, si + 1, n + si + 1, n + si))
+		faces.append((cols + si, n + cols + si, n + cols + si + 1, cols + si + 1))
+	for si in (0, segs):
+		q = (si, n + si, n + cols + si, cols + si)
+		faces.append(q if si == segs else tuple(reversed(q)))
+	return rigid(name, material, (verts, faces), bone)
+
+
+trunk_band("Breastplate", PLATE, 1.26, 1.41, -15, 195, 0.02, "UpperChest", 14, dip=0.035)
+trunk_band("Backplate", PLATE, 1.24, 1.40, 195, 345, 0.016, "UpperChest", 8)
+# Sheet: chevron abdominal plates, each a V pointing down, stepping out over the one below.
+trunk_band("Fauld_0", EDGE, 1.19, 1.265, -5, 185, 0.026, "Chest", 12, dip=0.04)
+trunk_band("Fauld_1", PLATE, 1.125, 1.2, 0, 180, 0.024, "Chest", 12, dip=0.04)
+trunk_band("Fauld_2", EDGE, 1.06, 1.135, 5, 175, 0.022, "Spine", 12, dip=0.04)
+# Sheet: a thick black scarf wound round the neck up to the chin (the coat's cowl).
+neck = B["Neck"]
+rigid("Cowl", COAT, shell(neck + Vector((0, -0.045, 0.005)), neck + Vector((0, 0.075, 0.012)), 0.092, 0.072, 0, 360, 14, 0.014, 0.92,
+	rings=3, flare_fn=lambda t: 1.0 + 0.08 * math.sin(math.pi * t)), "UpperChest")
+
+# ---- arms: bandaged forearms, gauntlets, hand plates -------------------------------------------------------------
+for side in ("Left", "Right"):
+	la, hd = B[side + "LowerArm"], B[side + "Hand"]
+	along = (hd - la)
+	r = R[side + "LowerArm"]
+	# Sheet: the whole forearm is wrapped, elbow to gauntlet: overlapping turns, every other one standing proud.
+	wrap_v, wrap_f = [], []
+	for k in range(7):
+		t0 = 0.03 + k * 0.078
+		vf = shell(la + along * t0, la + along * (t0 + 0.09), r + 0.007 + 0.003 * (k % 2), r + 0.009 + 0.003 * (k % 2), 0, 360, 8, 0.004, 1.0)
+		wrap_f += [tuple(i + len(wrap_v) for i in f) for f in vf[1]]
+		wrap_v += vf[0]
+	rigid("Bandage_%s" % side, BANDAGE, (wrap_v, wrap_f), side + "LowerArm")
+	rigid("Gauntlet_%s" % side, PLATE, shell(la + along * 0.6, hd + along * 0.02, r + 0.02, r + 0.032, 0, 360, 10, 0.008, 1.0), side + "LowerArm")
+	rigid("GauntletRim_%s" % side, EDGE, shell(hd - along * 0.02, hd + along * 0.03, r + 0.033, r + 0.035, 0, 360, 10, 0.006, 1.0), side + "LowerArm")
+	hand_dir = (B[side + "MiddleProximal"] - hd)
+	rigid("HandPlate_%s" % side, PLATE, shell(hd + hand_dir * 0.1, hd + hand_dir * 1.05, 0.03, 0.026, -70, 70, 6, 0.006, 1.35), side + "Hand")
+
+# ---- legs: greaves, knee cops, boot shafts, sabatons ---------------------------------------------------------------
+for side in ("Left", "Right"):
+	kn, ft = B[side + "LowerLeg"], B[side + "Foot"]
+	r = R[side + "LowerLeg"]
+	down = ft - kn
+	rigid("Greave_%s" % side, PLATE, shell(kn + down * 0.12, kn + down * 0.92, r + 0.022, r + 0.012, -10, 190, 10, 0.008, 1.0,
+		flare_fn=lambda t: 1.0 + 0.12 * math.sin(math.pi * t)), side + "LowerLeg")
+	rigid("KneeCop_%s" % side, EDGE, shell(kn + Vector((0, 0.06, 0.01)), kn + Vector((0, -0.05, 0.02)), r + 0.03, r + 0.026, 10, 170, 8, 0.008, 1.0), side + "LowerLeg")
+	box = RIG["feet"][side + "Foot"]
+	fx = box[0] + box[3] * 0.5
+	heel = Vector((fx, box[1] + box[4] * 0.85, box[2] + 0.01))
+	toe = Vector((fx, box[1] + 0.025, box[2] + box[5] - 0.005))
+	rigid("BootShaft_%s" % side, LEATHER, shell(ft + Vector((0, -0.01, 0)), ft + Vector((0, 0.13, 0)), 0.05, 0.047, 0, 360, 10, 0.006, 1.0), side + "LowerLeg")
+	mid = heel.lerp(toe, 0.45)
+	rigid("Sabaton_%s" % side, PLATE, shell(heel, mid, 0.046, 0.042, 0, 360, 10, 0.006, 0.75), side + "Foot")
+	rigid("SabatonToe_%s" % side, EDGE, shell(mid - (toe - heel) * 0.05, toe, 0.042, 0.026, 0, 360, 10, 0.006, 0.7), side + "Toes")
+
+# ---- leather belts: one level, one slung low across the left hip, a buckle ----------------------------------------
+def ring(name, material, y_at, width, pad, bone, segs=20):
+	verts, faces = [], []
+	cols = segs
+	for layer, dr in enumerate((pad, pad - 0.006)):
+		for dy in (0.0, width):
+			for si in range(cols):
+				a = 2 * math.pi * si / segs
+				x = math.cos(a) * (HIP_RX + dr - 0.02)
+				z = HIP_CZ + math.sin(a) * (HIP_RZ + dr - 0.02)
+				verts.append(Vector((x, y_at(x) + dy, z)))
+	n = 2 * cols
+	for si in range(segs):
+		s1 = (si + 1) % segs
+		faces.append((si, s1, cols + s1, cols + si))
+		faces.append((n + si, n + cols + si, n + cols + s1, n + s1))
+		faces.append((si, n + si, n + s1, s1))
+		faces.append((cols + si, cols + s1, n + cols + s1, n + cols + si))
+	return rigid(name, material, (verts, faces), bone)
+
+
+ring("Belt_0", LEATHER, lambda x: 1.005, 0.034, 0.012, "Hips")
+ring("Belt_1", LEATHER, lambda x: 0.955 - 0.11 * max(x, -0.05), 0.026, 0.02, "Hips")
+ring("Belt_2", LEATHER, lambda x: 0.955 - 0.11 * max(-x, -0.05), 0.024, 0.026, "Hips")  # sheet: two belts crossing low
+
+# Sheet: a torn dark tabard hanging in front from the belts (short, so a kick does not push through it).
+tab_v, tab_f, tab_w = [], [], []
+tab_rows = (1.0, 0.86, 0.72)
+tab_cols = 5
+for ri, y in enumerate(tab_rows):
+	for ci in range(tab_cols):
+		a = 90 - 24 + 48 * ci / (tab_cols - 1)
+		yy = y - (random.uniform(0.0, 0.06) if ri == len(tab_rows) - 1 and 0 < ci < tab_cols - 1 else 0.0)
+		p = hip_point(a, yy, 1.02 + 0.12 * (1.0 - (yy - 0.7) / 0.3))
+		tab_v.append(p + Vector((0, 0, 0.01)))
+		tab_w.append({"Hips": 1.0})
+for ri in range(len(tab_rows) - 1):
+	for ci in range(tab_cols - 1):
+		tab_f.append((ri * tab_cols + ci, ri * tab_cols + ci + 1, (ri + 1) * tab_cols + ci + 1, (ri + 1) * tab_cols + ci))
+n_tab = len(tab_v)
+part("Tabard", COAT, tab_v + [p - Vector((0, 0, 0.004)) for p in tab_v], tab_f + [tuple(reversed([i + n_tab for i in f])) for f in tab_f], tab_w + tab_w)
+
+# Sheet: layered plates over each hip (tassets), riding the thigh.
+for side, a0, a1 in (("Left", -165, -15), ("Right", 15, 165)):
+	ul = B[side + "UpperLeg"]
+	r = R[side + "UpperLeg"]
+	for k in range(2):
+		top = ul + Vector((0, 0.05 - 0.07 * k, 0))
+		rigid("Tasset_%s_%d" % (side, k), PLATE if k == 0 else EDGE, shell(top, top + Vector((0, -0.1, 0)), r + 0.05 - 0.006 * k, r + 0.06 - 0.006 * k, a0, a1, 8, 0.008, 1.0), side + "UpperLeg")
+front = hip_point(90, 1.005)
+bx = [Vector((front.x + dx, front.y + dy, front.z + 0.004 + dz)) for dz in (0.0, 0.012) for dy in (0.0, 0.034) for dx in (-0.022, 0.022)]
+rigid("Buckle", EDGE, (bx, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]), "Hips")
+
+# ---- torn coat tails: three panels on the CoatSkirt chains, frayed ember ends -------------------------------------
+def tail_weight(side, y):
+	if y >= TAIL_JOINTS[0]:
+		return {"Hips": 1.0}
+	j = TAIL_JOINTS + [TAIL_END]
+	for i in range(len(TAIL_JOINTS)):
+		if y >= j[i + 1]:
+			t = (j[i] - y) / (j[i] - j[i + 1])
+			w = {"CoatSkirt_%s_%d" % (side, i): 1.0 - t}
+			if i + 1 < len(TAIL_JOINTS):
+				w["CoatSkirt_%s_%d" % (side, i + 1)] = t
+			else:
+				w = {"CoatSkirt_%s_%d" % (side, i): 1.0}
+			return w
+	return {"CoatSkirt_%s_2" % side: 1.0}
+
+
+EMBER_BAND = 0.09
+for side, deg, span in PANELS:
+	cols = 7
+	rows_y = [HIP_Y + 0.02, 0.9, 0.76, 0.62, 0.48, TAIL_END + EMBER_BAND]
+	coat_v, coat_f, coat_w = [], [], []
+	ember_v, ember_f, ember_w = [], [], []
+	cut = [random.uniform(-0.05, 0.04) for _ in range(cols)]
+	cut[0] = cut[-1] = 0.03
+	for ri, y in enumerate(rows_y):
+		for ci in range(cols):
+			a = deg - span * 0.5 + span * ci / (cols - 1)
+			yy = y + (cut[ci] if ri == len(rows_y) - 1 else 0.0)
+			flare = 1.0 + 0.35 * (1.0 - (yy - TAIL_END) / (HIP_Y - TAIL_END))
+			coat_v.append(hip_point(a, yy, flare))
+			coat_w.append(tail_weight(side, yy))
+	for ri in range(len(rows_y) - 1):
+		for ci in range(cols - 1):
+			q = (ri * cols + ci, ri * cols + ci + 1, (ri + 1) * cols + ci + 1, (ri + 1) * cols + ci)
+			coat_f.append(q)
+	# Frayed ember ends: a band under the torn edge, cut into uneven teeth.
+	last = (len(rows_y) - 1) * cols
+	for ci in range(cols):
+		ember_v.append(coat_v[last + ci].copy())
+		ember_w.append(coat_w[last + ci])
+	teeth = (cols - 1) * 2
+	for ti in range(teeth + 1):
+		a = deg - span * 0.5 + span * ti / teeth
+		base_y = rows_y[-1] + (cut[min(ti // 2, cols - 1)])
+		drop = EMBER_BAND * (random.uniform(0.9, 1.6) if ti % 2 == 1 else random.uniform(0.2, 0.55))
+		yy = base_y - drop
+		flare = 1.0 + 0.35 * (1.0 - (yy - TAIL_END) / (HIP_Y - TAIL_END))
+		ember_v.append(hip_point(a, yy, flare))
+		ember_w.append(tail_weight(side, yy))
+	for ci in range(cols - 1):
+		t0 = cols + ci * 2
+		ember_f.append((ci, ci + 1, t0 + 1))
+		ember_f.append((ci, t0 + 1, t0))
+		ember_f.append((ci + 1, t0 + 2, t0 + 1))
+	# Cloth is drawn from both sides (the cel shader culls back faces): a mirrored copy, nudged inward.
+	for (vs, fs, ws, material, label) in ((coat_v, coat_f, coat_w, COAT, "Coat"), (ember_v, ember_f, ember_w, EMBER, "Ember")):
+		n = len(vs)
+		inner = []
+		for p in vs:
+			d = Vector((p.x, 0.0, p.z - HIP_CZ))
+			inner.append(p - d.normalized() * 0.004 if d.length > 0 else p.copy())
+		faces = list(fs) + [tuple(reversed([i + n for i in f])) for f in fs]
+		part("%sTail_%s" % (label, side), material, vs + inner, faces, ws + ws, smooth=True)
+
+# ---- hair: a cap over the skull with short spikes, swept back -----------------------------------------------------
+hb = RIG["head"]
+skull_c = Vector((0.0, hb[1] + hb[4] * 0.5 + 0.004, hb[2] + hb[5] * 0.5))
+skull_r = Vector((0.098, hb[4] * 0.5 + 0.012, hb[5] * 0.5 + 0.008))
+
+
+def hairline(d):
+	# Hair covers the top and back of the skull; the face stays clear, the temples come down to the ear line.
+	front = max(0.0, min(1.0, (d.z + 0.1) / 0.75))
+	return -0.62 * (1.0 - front) + 0.32 * front
+
+
+cap_v, cap_f = [], []
+ring_n, seg_n = 9, 16
+grid = {}
+for ri in range(ring_n + 1):
+	el = math.pi * 0.5 - math.pi * 0.9 * ri / ring_n
+	for si in range(seg_n):
+		az = 2 * math.pi * si / seg_n
+		d = Vector((math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)))
+		if d.y < hairline(d) and ri > 0:
+			continue
+		grid[(ri, si)] = len(cap_v)
+		cap_v.append(skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)))
+for ri in range(ring_n):
+	for si in range(seg_n):
+		s1 = (si + 1) % seg_n
+		k = [(ri, si), (ri, s1), (ri + 1, s1), (ri + 1, si)]
+		if all(q in grid for q in k):
+			cap_f.append(tuple(grid[q] for q in k))  # this order faces outward
+		elif ri == 0 and (ri + 1, si) in grid and (ri + 1, s1) in grid:
+			pass
+top = len(cap_v)
+cap_v.append(skull_c + Vector((0, skull_r.y, 0)))
+for si in range(seg_n):
+	s1 = (si + 1) % seg_n
+	if (1, si) in grid and (1, s1) in grid:
+		cap_f.append((top, grid[(1, s1)], grid[(1, si)]))
+part("HairCap", HAIR, cap_v, cap_f, {"Head": 1.0}, smooth=True)
+
+spk_v, spk_f = [], []
+
+
+def spike(base, direction, length, radius, sides=5):
+	direction = direction.normalized()
+	u, v = frame(direction)
+	b0 = len(spk_v)
+	for s in range(sides):
+		a = 2 * math.pi * s / sides
+		spk_v.append(base + (u * math.cos(a) + v * math.sin(a)) * radius - direction * 0.01)
+	spk_v.append(base + direction * length)
+	for s in range(sides):
+		spk_f.append((b0 + s, b0 + (s + 1) % sides, b0 + sides))
+
+
+# Sheet: short black hair standing up and swept back in sharp spikes (tallest on the crown).
+for i in range(64):
+	el = math.radians(random.uniform(-30, 85))
+	az = math.radians(random.uniform(0, 360))
+	d = Vector((math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)))
+	if d.y < hairline(d) + 0.08 or d.z > 0.8:
+		continue
+	base = skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)) * 0.98
+	sweep = (d * 0.5 + Vector((0, 0.75, -0.45))).normalized()
+	spike(base, sweep, random.uniform(0.06, 0.09) + 0.05 * max(0.0, d.y), random.uniform(0.018, 0.026))
+# Fringe: a few short strands over the forehead, falling forward and down; sideburns at the temples.
+for k in range(5):
+	x = -0.05 + 0.1 * k / 4
+	d = Vector((x / skull_r.x, 0.55, 0.72)).normalized()
+	base = skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z))
+	spike(base, Vector((x * 2.5, -0.8, 0.6)), random.uniform(0.045, 0.065), 0.016)
+for sgn in (1.0, -1.0):
+	base = skull_c + Vector((sgn * skull_r.x * 0.97, -0.25 * skull_r.y, 0.25 * skull_r.z))
+	spike(base, Vector((sgn * 0.2, -1.0, 0.15)), 0.07, 0.016)
+part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=True)  # smooth: flat facets caught the hair rim as grey
+
+# ---- face scar: a thin painted stroke over the left brow and cheek (the eye itself is left alone) ------------------
+face = [Vector(p[:3]) for p in RIG["face"]]
+face_n = [Vector(p[3:]) for p in RIG["face"]]
+
+
+def on_face(x, y):
+	best, bn, bd = None, None, 1e9
+	for p, n in zip(face, face_n):
+		dd = (p.x - x) ** 2 + (p.y - y) ** 2
+		if dd < bd:
+			best, bn, bd = p, n, dd
+	return Vector((x, y, best.z)), bn.normalized()
+
+
+# Sheet: a diagonal slash across his right cheek under the eye, and a nick through the right brow.
+eye = B["RightEye"]
+scar_v, scar_f = [], []
+for stroke in (((eye.x + 0.012, eye.y - 0.014), (eye.x - 0.026, eye.y - 0.05)), ((eye.x + 0.002, eye.y + 0.032), (eye.x - 0.012, eye.y + 0.014))):
+	steps = 6
+	b0 = len(scar_v)
+	(x0, y0), (x1, y1) = stroke
+	side = Vector((y1 - y0, -(x1 - x0), 0)).normalized()
+	for s in range(steps + 1):
+		t = s / steps
+		p, n = on_face(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+		w = 0.004 * math.sin(math.pi * max(0.08, min(0.92, t)))
+		p = p + n * 0.002
+		scar_v.append(p + side * w)
+		scar_v.append(p - side * w)
+	for s in range(steps):
+		a = b0 + s * 2
+		q = (a, a + 1, a + 3, a + 2)
+		# Face it outward (away from the skull) whatever way the stroke runs.
+		n_q = (scar_v[q[1]] - scar_v[q[0]]).cross(scar_v[q[2]] - scar_v[q[0]])
+		_p, n_face = on_face(*stroke[0])
+		scar_f.append(q if n_q.dot(n_face) > 0.0 else tuple(reversed(q)))
+part("Scar", SCAR, scar_v, scar_f, {"Head": 1.0})
+
+# ---- back blades (prop): sheet = two crescents rising from behind the shoulders like horns -----------------------
+# Each blade is a "C" opening inward: root hidden behind the pauldron, belly swinging out past the shoulder,
+# tip curling in above the head. Leans back a little (side view). Ember-red stripe along the inner edge.
+uc = B["UpperChest"]
+back_z = TORSO[1.3][3] - 0.07
+BLADE_CTRL = (Vector((0.15, 1.36, 0.0)), Vector((0.37, 1.53, 0.0)), Vector((0.33, 1.84, 0.0)), Vector((0.11, 1.90, 0.0)))
+BLADE_SEGS = 20
+
+
+def bezier(ctrl, t):
+	a, b, c, d = ctrl
+	u = 1.0 - t
+	return a * u * u * u + b * 3 * u * u * t + c * 3 * u * t * t + d * t * t * t
+
+
+def blade(sgn):
+	"""Returns (body, edge, ember) (verts, faces) for one blade; sgn +1 = model's left (+X)."""
+	mirror = lambda p: Vector((p.x * sgn, p.y, p.z))
+	outer, inner = [], []
+	for i in range(BLADE_SEGS + 1):
+		t = i / BLADE_SEGS
+		c = bezier(BLADE_CTRL, t)
+		tan = bezier(BLADE_CTRL, min(1.0, t + 0.01)) - bezier(BLADE_CTRL, max(0.0, t - 0.01))
+		n_out = Vector((tan.y, -tan.x, 0.0)).normalized()
+		w = 0.008 + 0.125 * math.sin(math.pi * t) ** 0.7 * (1.0 - 0.3 * t)  # sheet: heavy blades, widest low on the belly
+		# Lean back with height, and sweep the outer belly back (~30 deg) so the side view reads as a crescent too.
+		z = back_z - 0.11 * t * t - (c.x - BLADE_CTRL[0].x) * 0.6
+		outer.append(Vector((c.x, c.y, z)) + n_out * w * 0.3)
+		inner.append(Vector((c.x, c.y, z)) - n_out * w * 0.7)
+	body_v, body_f = [], []
+	for dz in (0.009, -0.009):
+		for i in range(BLADE_SEGS + 1):
+			body_v.append(mirror(outer[i] + Vector((0, 0, dz))))
+			body_v.append(mirror(inner[i] + Vector((0, 0, dz))))
+	m = 2 * (BLADE_SEGS + 1)
+	for i in range(BLADE_SEGS):
+		a, b, c, d = 2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2
+		body_f += [(a, d, c, b), (m + a, m + b, m + c, m + d), (a, m + a, m + d, d), (b, c, m + c, m + b)]
+	body_f += [(0, 1, m + 1, m), (2 * BLADE_SEGS, m + 2 * BLADE_SEGS, m + 2 * BLADE_SEGS + 1, 2 * BLADE_SEGS + 1)]
+	if sgn < 0:
+		body_f = [tuple(reversed(f)) for f in body_f]
+	# Honed outer edge: a thin ridge just outside the outer rim; ember stripe: a band on both faces at the inner rim.
+	edge_v, edge_f, emb_v, emb_f = [], [], [], []
+	for i in range(BLADE_SEGS + 1):
+		o, n_ = outer[i], (outer[i] - inner[i])
+		k = n_.length
+		n_ = n_.normalized() if k > 1e-6 else Vector((1, 0, 0))
+		edge_v += [mirror(o + Vector((0, 0, 0.006))), mirror(o + n_ * 0.012), mirror(o - Vector((0, 0, 0.006)))]
+		band = min(0.022, k * 0.45)
+		for dz in (0.0095, -0.0095):
+			emb_v += [mirror(inner[i] + Vector((0, 0, dz))), mirror(inner[i] + n_ * band + Vector((0, 0, dz)))]
+	for i in range(BLADE_SEGS):
+		a = 3 * i
+		edge_f += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
+		a = 4 * i
+		emb_f += [(a, a + 4, a + 5, a + 1), (a + 2, a + 3, a + 7, a + 6)]
+	if sgn > 0:  # the strips are built facing inward; the mirrored side flips back by itself
+		edge_f = [tuple(reversed(f)) for f in edge_f]
+		emb_f = [tuple(reversed(f)) for f in emb_f]
+	return (body_v, body_f), (edge_v, edge_f), (emb_v, emb_f)
+
+
+def merge(parts_vf):
+	vs, fs = [], []
+	for v, f in parts_vf:
+		fs += [tuple(i + len(vs) for i in q) for q in f]
+		vs += v
+	return vs, fs
+
+
+L, Rb = blade(1.0), blade(-1.0)
+# Harness: a leather bar across the upper back that both blade roots sit in.
+hx = [Vector((dx, 1.37 + dy, back_z + 0.012 + dz)) for dz in (0.0, 0.03) for dy in (-0.03, 0.03) for dx in (-0.19, 0.19)]
+blades = rigid("Prop_BackBlades", BLADE, merge([L[0], Rb[0]]), "UpperChest")
+edge_obj = rigid("Prop_BackBladesEdge", BLADE_EDGE, merge([L[1], Rb[1]]), "UpperChest")
+ember_obj = rigid("Prop_BackBladesEmber", EMBER, merge([L[2], Rb[2]]), "UpperChest")
+harness = rigid("Prop_BackBladesHarness", LEATHER, (hx, [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]), "UpperChest")
+# One object per prop: join the strips and harness into the blades (materials stay per face).
+bpy.ops.object.select_all(action="DESELECT")
+for o in (blades, edge_obj, ember_obj, harness):
+	o.select_set(True)
+bpy.context.view_layer.objects.active = blades
+bpy.ops.object.join()
+
+# ---- export --------------------------------------------------------------------------------------------------------
+tris = 0
+for o in bpy.context.scene.objects:
+	if o.type == "MESH":
+		o.data.calc_loop_triangles()
+		tris += len(o.data.loop_triangles)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_apply=False, export_skins=True,
+	export_animations=False, export_morph=False, export_materials="EXPORT", use_selection=False)
+print("ROSTER_PARTS_OK %s objects=%d tris=%d bones=%d" % (OUT, len([o for o in bpy.context.scene.objects if o.type == "MESH"]), tris, len(arm_data.bones)))

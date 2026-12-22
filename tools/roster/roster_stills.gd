@@ -1,0 +1,174 @@
+extends SceneTree
+
+# Block H: stills of one roster fighter for the side-by-side with its design sheet (docs/roster/NN_<id>.png).
+# Needs a real display. Run:
+#   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1]
+# Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
+# The user's profile is restored afterwards.
+
+const WATCHDOG_MS: int = 150000
+const GPU_FRAMES: int = 90
+# [name, yaw around the fighter (0 = in front), distance, camera height, look-at height, fov]: full body, like the sheet.
+const VIEWS: Array = [
+	["front", 0.0, 3.2, 1.05, 1.02, 36.0],
+	["side", 90.0, 3.2, 1.05, 1.02, 36.0],
+	["face", 15.0, 1.05, 1.76, 1.72, 32.0],
+]
+
+var scene_node: Node = null
+var out_dir: String = ""
+var fighter_id: String = "varkhen"
+var tier: float = 2.0
+var ink_comic: bool = false
+var saved_profile := PackedByteArray()
+var had_profile: bool = false
+var lines: PackedStringArray = PackedStringArray()
+var free_cam: Camera3D = null
+
+func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		print("ROSTER_STILLS_FAIL: needs a real display")
+		quit(1)
+		return
+	var args := OS.get_cmdline_user_args()
+	fighter_id = args[0] if args.size() > 0 else "varkhen"
+	out_dir = "/tmp/ssz_stills/%s" % (args[1] if args.size() > 1 else "roster")
+	tier = float(args[2]) if args.size() > 2 else 2.0
+	ink_comic = args.size() > 3 and args[3] == "1"
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
+	if had_profile:
+		saved_profile = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
+	scene_node = (load("res://character_movement_test.tscn") as PackedScene).instantiate()
+	root.add_child(scene_node)
+	_main.call_deferred()
+
+func _process(_delta: float) -> bool:
+	if Time.get_ticks_msec() > WATCHDOG_MS:
+		print("ROSTER_STILLS_FAIL: watchdog")
+		_restore()
+		quit(1)
+		return true
+	return false
+
+func _restore() -> void:
+	if had_profile:
+		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
+		f.store_buffer(saved_profile)
+		f.close()
+	elif FileAccess.file_exists(CombatData.SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(CombatData.SAVE_PATH))
+
+func _wait(seconds: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		if free_cam != null:
+			free_cam.make_current()
+		await process_frame
+
+func _shot(file_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s_%s.png" % [out_dir, fighter_id, file_name])
+
+func _count(label: String) -> void:
+	var vp: RID = root.get_viewport_rid()
+	var vis := RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE
+	var draws: int = RenderingServer.viewport_get_render_info(vp, vis, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	var tris: int = RenderingServer.viewport_get_render_info(vp, vis, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+	lines.append("%s draws=%d tris=%d" % [label, draws, tris])
+
+func _gpu_ms() -> float:
+	var vp: RID = root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var total: float = 0.0
+	for i in range(GPU_FRAMES):
+		await RenderingServer.frame_post_draw
+		total += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	return total / float(GPU_FRAMES)
+
+func _main() -> void:
+	await _wait(1.5)
+	var player: Node3D = scene_node.get_node("Player")
+	var combat: Node = scene_node.get_node("CombatManager")
+	var studio: Control = scene_node.get_node("DevStudio")
+	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG
+	var ds: Object = player.data_store
+	ds.tuning["auto_quality"] = false
+	ds.tuning["trailer_minimal_hud"] = true
+	ds.tuning["cam_view_lock"] = 1
+	ds.tuning["fighter_model"] = 1.0
+	ds.tuning["quality_tier"] = tier
+	ds.tuning["ink_comic"] = ink_comic
+	# "sample" = the base VRM (index 0), as a control at the same framing.
+	var idx: int = 0 if fighter_id == "sample" else player.VrmFighter.available().find("res://models/vrm/%s.fighter.scn" % fighter_id.capitalize())
+	if idx < 0:
+		print("ROSTER_STILLS_FAIL: no converted fighter for " + fighter_id)
+		_restore()
+		quit(1)
+		return
+	ds.tuning["vrm_model"] = float(idx)
+	player.apply_quality_tier()
+	studio.travel_to_region(0)
+	combat.reset_duel()
+	player.swap_custom_model("res://models/hero.glb")
+	await _wait(1.5)
+	var cam := Camera3D.new()
+	cam.far = 300.0
+	root.add_child(cam)
+	studio.visible = false
+	var rival: Node3D = combat.primary_rival()
+	rival.visible = false
+	for view in VIEWS:
+		var forward: Vector3 = -player.tilt_pivot.global_basis.z
+		forward.y = 0.0
+		forward = forward.normalized().rotated(Vector3.UP, deg_to_rad(float(view[1])))
+		var feet: Vector3 = player.global_position
+		feet.y = player.custom_model_root.global_position.y
+		cam.global_position = feet + forward * float(view[2]) + Vector3.UP * float(view[3])
+		cam.look_at(feet + Vector3.UP * float(view[4]), Vector3.UP)
+		cam.fov = float(view[5])
+		free_cam = cam
+		cam.make_current()
+		player.light_rig._primed = false
+		player.light_rig.tick(1.0)
+		await _wait(0.4)
+		_count(str(view[0]))
+		await _shot(str(view[0]))
+	# Mid-hit: a punch landing, seen from three-quarter side, rival in frame.
+	rival.visible = true
+	combat.trigger_tap_attack()
+	await _wait(0.14)
+	var hit_fwd: Vector3 = -player.tilt_pivot.global_basis.z
+	hit_fwd.y = 0.0
+	hit_fwd = hit_fwd.normalized().rotated(Vector3.UP, deg_to_rad(70.0))
+	var hit_feet: Vector3 = player.global_position
+	hit_feet.y = player.custom_model_root.global_position.y
+	cam.global_position = hit_feet + hit_fwd * 3.0 + Vector3.UP * 1.3
+	cam.look_at(hit_feet + Vector3.UP * 1.1, Vector3.UP)
+	cam.fov = 40.0
+	free_cam = cam
+	await _shot("mid_hit")
+	# TPP idle: the game's own third-person camera, locked on to the rival.
+	free_cam = null
+	studio.visible = true
+	studio.travel_to_region(0)
+	combat.reset_duel()
+	rival.global_position = Vector3(0.0, rival.global_position.y, -5.0)
+	player.global_position = Vector3(0.0, 1.6, -1.0)
+	player.cam_rot_y = 0.0
+	if not player.is_locked_on:
+		player.toggle_lock_on()
+	studio.visible = false
+	player.camera.make_current()
+	await _wait(2.0)
+	_count("tpp_idle")
+	await _shot("tpp_idle")
+	var ms: float = await _gpu_ms()
+	lines.append("tpp_idle gpu_ms=%.2f tier=%d ink_comic=%s" % [ms, int(tier), str(ink_comic)])
+	var f := FileAccess.open("%s/counts.txt" % out_dir, FileAccess.WRITE)
+	f.store_string("\n".join(lines) + "\n")
+	f.close()
+	print("\n".join(lines))
+	_restore()
+	print("ROSTER_STILLS_PASS " + out_dir)
+	quit(0)

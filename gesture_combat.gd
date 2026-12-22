@@ -1044,7 +1044,7 @@ func _attach_dummy_weapon(td: Node3D) -> Node3D:
 	var boss_node: Node3D = null
 	var b_path := "res://models/boss_veil.glb"
 	if player != null:
-		b_path = player.VrmFighter.override_path(b_path, player.data_store)
+		b_path = player.VrmFighter.override_path(b_path, player.data_store, "vrm_rival_model")
 	if ResourceLoader.exists(b_path):
 		var res = ResourceLoader.load(b_path)
 		if res is PackedScene: boss_node = res.instantiate() as Node3D
@@ -1644,6 +1644,7 @@ func get_duel_style_grade() -> Dictionary:
 # gets the seinen look. Both run before the model enters the tree.
 func _dress_rival(boss_node: Node3D) -> void:
 	if player.VrmFighter.is_fighter(boss_node):
+		boss_node.set_meta("vrm_owner", "rival") # own materials: never shares the hero's palette material
 		var fit: float = player.VrmFighter.prepare(player, boss_node)
 		boss_node.scale = Vector3.ONE * fit
 		boss_node.rotation.y = player.VrmFighter.FACING_TURN
@@ -1671,7 +1672,7 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 	var existing := td.get_node_or_null("BossVeilModel")
 	if existing != null and str(existing.get_meta("v10_model_path", "")) == model_path:
 		return
-	model_path = player.VrmFighter.override_path(model_path, player.data_store)
+	model_path = player.VrmFighter.override_path(model_path, player.data_store, "vrm_rival_model")
 	var res = ResourceLoader.load(model_path)
 	if not (res is PackedScene):
 		return

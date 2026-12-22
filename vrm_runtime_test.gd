@@ -5,6 +5,7 @@ extends SceneTree
 # Run: godot --headless --path . --script res://vrm_runtime_test.gd
 
 const VrmFighter = preload("res://vrm_fighter.gd")
+const VrmMap = preload("res://vrm_map.gd")
 const CLIPS: Array[String] = ["idle", "run_stride", "slash_side", "hit_recoil", "ko_collapse", "dash_lunge"]
 const LIMBS: Array = [["Arm_L", "Elbow_L"], ["Elbow_L", "Hand_L"], ["Arm_R", "Elbow_R"], ["Elbow_R", "Hand_R"], ["Hip_L", "Knee_L"], ["Knee_L", "Foot_L"], ["Hip_R", "Knee_R"], ["Knee_R", "Foot_R"], ["Spine", "Head"]]
 const MAX_POSE_ERROR_DEG: float = 12.0
@@ -307,7 +308,11 @@ func _run() -> void:
 	player._set_slot_visibility_recursive(vrm_root, {"Slot_HeadMask_": "NONE"})
 	check(not (vrm_root.find_child("Slot_HeadMask_HERO", true, false) as Node3D).visible, "NONE hides the head slot")
 
-	# 11. back to procedural
+	# 11. Block H roster: Varkhen by the vrm_model slider, his back blades follow Tab 8 + LOW, and a rival on the
+	# same model gets its own palette materials (never the hero's).
+	_check_roster(ds)
+
+	# 12. back to procedural
 	ds.tuning["fighter_model"] = 0.0
 	check(player.swap_custom_model("res://models/hero.glb"), "swap back to procedural")
 	check(not VrmFighter.is_fighter(player.custom_model_root), "procedural model restored")
@@ -321,6 +326,67 @@ func _run() -> void:
 		for f in failures:
 			print("   - " + f)
 		quit(1)
+
+func _check_roster(ds: Object) -> void:
+	var list: PackedStringArray = VrmFighter.available()
+	var idx: int = list.find("res://models/vrm/Varkhen.fighter.scn")
+	check(idx >= 0, "Varkhen is a shipped VRM fighter")
+	if idx < 0:
+		return
+	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[0], "vrm_model 0 keeps the default model")
+	ds.tuning["vrm_model"] = float(idx)
+	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[idx], "vrm_model picks Varkhen")
+	check(VrmFighter.override_path("res://models/boss_veil.glb", ds, "vrm_rival_model") == list[0], "the rival keeps its own slider")
+	check(player.swap_custom_model("res://models/hero.glb"), "Varkhen loads")
+	var vroot: Node3D = player.custom_model_root
+	check(VrmFighter.is_fighter(vroot) and str((vroot.get_meta("vrm_fighter", {}) as Dictionary).get("roster", "")) == "varkhen", "Varkhen is the active fighter")
+	var blades: Node3D = vroot.find_child("Prop_BackBlades", true, false) as Node3D
+	check(blades != null, "back blades node present")
+	if blades == null:
+		ds.tuning["vrm_model"] = 0.0
+		return
+	check(blades.visible, "blades shown on HIGH")
+	ds.tuning["quality_tier"] = 0.0
+	player.apply_quality_tier()
+	VrmFighter.refresh(player)
+	check(not blades.visible, "blades hidden on LOW by default (fighter_back_blades_low off)")
+	ds.tuning["fighter_back_blades_low"] = true
+	VrmFighter.refresh(player)
+	check(blades.visible, "fighter_back_blades_low keeps them on LOW")
+	ds.tuning["fighter_back_blades_low"] = false
+	ds.tuning["quality_tier"] = 3.0
+	player.apply_quality_tier()
+	ds.tuning["fighter_back_blades"] = false
+	VrmFighter.refresh(player)
+	check(not blades.visible, "fighter_back_blades off hides them on HIGH")
+	ds.tuning["fighter_back_blades"] = true
+	VrmFighter.refresh(player)
+	check(blades.visible, "blades back on")
+	var head: Node3D = vroot.find_child("Slot_HeadMask_HERO", true, false) as Node3D
+	if head != null:
+		head.visible = false
+		VrmFighter.refresh(player)
+		check(not head.visible, "a refresh leaves slot visibility alone (FPP head hide)")
+		head.visible = true
+	# Per-fighter materials: the same model as the rival gets its own cel materials, with the own-accent flag.
+	var rival: Node3D = (load(list[idx]) as PackedScene).instantiate() as Node3D
+	rival.set_meta("vrm_owner", "rival")
+	VrmFighter.prepare(player, rival)
+	var hero_mat: Material = _first_cel(vroot)
+	var rival_mat: Material = _first_cel(rival)
+	check(hero_mat != null and rival_mat != null and hero_mat != rival_mat, "the rival does not share the hero's material")
+	check(hero_mat != null and float((hero_mat as ShaderMaterial).get_shader_parameter("ic_own_accent")) == 1.0, "Ink Comic keeps Varkhen's own accent")
+	rival.free()
+	ds.tuning["vrm_model"] = 0.0
+	check(player.swap_custom_model("res://models/hero.glb"), "back to the default VRM")
+
+func _first_cel(fighter: Node) -> Material:
+	for node in fighter.find_children("Slot_*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = node as MeshInstance3D
+		for s in range(mi.mesh.get_surface_count()):
+			if mi.mesh.surface_get_name(s) == VrmMap.SURFACE_CEL:
+				return mi.get_surface_override_material(s)
+	return null
 
 func _teardown() -> void:
 	if player != null and player.custom_model_root != null and is_instance_valid(player.custom_model_root):

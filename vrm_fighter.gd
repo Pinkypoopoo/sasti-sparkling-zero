@@ -102,15 +102,18 @@ static func available() -> PackedStringArray:
 	found.sort()
 	return found
 
-# Tab 8 "Fighter model": while it is on, the procedural fighter models resolve to the first
-# converted VRM (a model that is already a VRM, or a user file, is left alone).
-static func override_path(path: String, data_store: Object) -> String:
+# Tab 8 "Fighter model": while it is on, the procedural fighter models resolve to a converted VRM, picked by
+# the "vrm_model" slider (the rival passes "vrm_rival_model"); index into available(), clamped. A model that is
+# already a VRM, or a user file, is left alone.
+static func override_path(path: String, data_store: Object, slider: String = "vrm_model") -> String:
 	if data_store == null or data_store.tuning_get("fighter_model", 0.0) < 0.5:
 		return path
 	if is_fighter_path(path) or not path.begins_with("res://models/"):
 		return path
 	var list: PackedStringArray = available()
-	return list[0] if not list.is_empty() else path
+	if list.is_empty():
+		return path
+	return list[clampi(int(round(data_store.tuning_get(slider, 0.0))), 0, list.size() - 1)]
 
 static func _skeleton(root: Node) -> Skeleton3D:
 	var found: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
@@ -148,16 +151,32 @@ static func apply_lod(player: Node, root: Node3D) -> void:
 	var low_meshes: Dictionary = meta.get("low_meshes", {})
 	# The 6k LOD breaks the hair into shards; LOW wears the full mesh unless Tab 8 turns vrm_low_full_mesh off.
 	var low: bool = _tier(player) == 0 and not (player.data_store != null and player.data_store.tuning_bool("vrm_low_full_mesh", true))
+	var owner: String = str(root.get_meta("vrm_owner", "hero"))
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = node as MeshInstance3D
 		var want: Mesh = low_meshes[String(mi.name)] if low and low_meshes.has(String(mi.name)) else mi.get_meta("vrm_high_mesh", mi.mesh)
 		if mi.mesh != want:
 			mi.mesh = want
-		_apply_materials(player, mi, meta)
+		if (meta.get("props", {}) as Dictionary).has(String(mi.name)): # only props: slot / FPP visibility is not ours
+			mi.visible = prop_shown(player, meta, String(mi.name))
+		_apply_materials(player, mi, meta, owner)
 
-static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary) -> void:
-	var cel: ShaderMaterial = _cel_material(player, meta, true)
-	var flat: ShaderMaterial = _cel_material(player, meta, false)
+# Roster props (data/roster/<id>.json "props"): each has a Tab 8 show slider and a LOW-tier keep slider.
+static func prop_shown(player: Node, meta: Dictionary, node_name: String) -> bool:
+	var props: Dictionary = meta.get("props", {})
+	if not props.has(node_name):
+		return true
+	var ds: Object = player.data_store
+	if ds == null:
+		return true
+	var spec: Dictionary = props[node_name]
+	if not ds.tuning_bool(str(spec.get("slider", "")), true):
+		return false
+	return _tier(player) != 0 or ds.tuning_bool(str(spec.get("low_slider", "")), false)
+
+static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary, owner: String = "hero") -> void:
+	var cel: ShaderMaterial = _cel_material(player, meta, true, owner)
+	var flat: ShaderMaterial = _cel_material(player, meta, false, owner)
 	for s in range(mi.mesh.get_surface_count()):
 		var sname: String = mi.mesh.surface_get_name(s)
 		if sname == VrmMap.SURFACE_CEL:
@@ -180,10 +199,10 @@ static func albedo_path(player: Node, meta: Dictionary) -> String:
 		return low
 	return str(meta.get("albedo_atlas", ""))
 
-# One palette material per model, registered with the player's cel-material cache so every
-# Tab 8 slider and tier change reaches it (character_body_3d.gd: _sync_cel_materials).
-static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> ShaderMaterial:
-	var key: String = "vrm:%s:%s" % [str(meta.get("name", "")), "ink" if outline else "flat"]
+# One palette material per model AND owner (hero / rival never share one, even on the same model), registered with
+# the player's cel-material cache so every Tab 8 slider and tier change reaches it (character_body_3d.gd: _sync_cel_materials).
+static func _cel_material(player: Node, meta: Dictionary, outline: bool, owner: String = "hero") -> ShaderMaterial:
+	var key: String = "vrm:%s:%s:%s" % [owner, str(meta.get("name", "")), "ink" if outline else "flat"]
 	var cache: Dictionary = player._cel_mat_cache
 	var mat: ShaderMaterial = cache.get(key, null)
 	if mat == null or not is_instance_valid(mat):
@@ -208,6 +227,7 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool) -> Shad
 	var proxy_face: bool = player.data_store.tuning_get("vrm_face_mode", 0.0) > 0.5
 	mat.set_shader_parameter("face_vrm", 0.0 if proxy_face else 1.0)
 	mat.set_shader_parameter("face_proxy", 1.0 if proxy_face else 0.0)
+	mat.set_shader_parameter("ic_own_accent", 1.0 if bool(meta.get("ink_comic_own_accent", false)) else 0.0)
 	mat.next_pass = player.vrm_ink_pass() if outline else null
 	if player.data_store != null:
 		mat.set_shader_parameter("hair_rim_boost", player.data_store.tuning_get("vrm_hair_rim", 1.8))

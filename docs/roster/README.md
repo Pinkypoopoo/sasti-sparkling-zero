@@ -1,0 +1,21 @@
+# Roster 10 design sheets (Block H)
+
+The user's design sheets, named by the title on each sheet. Single sheets win over `roster_sheet.png` where they
+differ; the accents below come from `roster_sheet.png`. This folder has a `.gdignore`: the sheets never ship.
+
+| # | Fighter | Sheet | Accent |
+|---|---------|-------|--------|
+| 01 | Varkhen, the Ash Warden (fire) | `01_varkhen.png` | #FF482B |
+| 02 | Neris | `02_neris.png` | #35D5DA |
+| 03 | Zevrik | `03_zevrik.png` | #B9F54A |
+| 04 | Dromak | `04_dromak.png` | #E8AC35 |
+| 05 | Ilyth | `05_ilyth.png` | #FF245D |
+| 06 | Othren | `06_othren.png` | #467BFF |
+| 07 | Saevra | `07_saevra.png` | #BD83FF |
+| 08 | Kharzul | `08_kharzul.png` | #64E39B |
+| 09 | Rhaziel | `09_rhaziel.png` | #FF8329 |
+| 10 | Maelith | none (only on `roster_sheet.png`) | #89EFFF |
+
+Build a fighter: `bash tools/roster/build_fighter.sh <id>` (data in `data/roster/<id>.json`).
+Stills next to the sheet: `godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1]`,
+then `bash tools/roster/compare_sheet.sh docs/roster/NN_<id>.png /tmp/ssz_stills/<label> <id> <caption> <out.png>`.

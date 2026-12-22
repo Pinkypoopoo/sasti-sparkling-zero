@@ -1,7 +1,8 @@
 extends SceneTree
 
-# godot --headless --path . -s res://tools/vrm_convert.gd -- <name> [--face-blend 1.0] [--proxy-blend 0.85] [--no-masks] [--face-flat <tilt deg>] [--high 20000] [--low 6000] [--mode texture|palette] [--atlas 2048]
+# godot --headless --path . -s res://tools/vrm_convert.gd -- <name> [--face-blend 1.0] [--proxy-blend 0.85] [--no-masks] [--face-flat <tilt deg>] [--high 20000] [--low 6000] [--mode texture|palette] [--atlas 2048] [--roster <id>]
 # Converts models/vrm/<name>.vrm into models/vrm/<name>.fighter.scn (+ <name>.face.png).
+# --roster <id>: a roster fighter (data/roster/<id>.json): its base VRM plus its grafted parts, saved under its "out" name.
 # Run `godot --headless --path . --import` once first so the .vrm is imported.
 
 const Converter = preload("res://vrm_converter.gd")
@@ -21,6 +22,7 @@ func _initialize() -> void:
 	var mode: String = "texture"
 	var atlas_px: int = Converter.ALBEDO_SIZE
 	var masks_on: bool = not args.has("--no-masks")
+	var roster_id: String = ""
 	var i: int = 1
 	while i < args.size() - 1:
 		match args[i]:
@@ -38,8 +40,20 @@ func _initialize() -> void:
 				mode = args[i + 1]
 			"--atlas":
 				atlas_px = int(args[i + 1])
+			"--roster":
+				roster_id = args[i + 1]
 		i += 2
 	var conv: RefCounted = Converter.new()
+	# Block H: a roster fighter = a base VRM + the parts its Blender script built (data/roster/<id>.json).
+	if not roster_id.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % roster_id))
+		if not (parsed is Dictionary):
+			print("VRM_CONVERT_ERROR: no data/roster/%s.json" % roster_id)
+			print("VRM_CONVERT_FAIL")
+			quit(1)
+			return
+		conv.roster = parsed
+		vrm_name = str((parsed as Dictionary).get("base_vrm", vrm_name))
 	conv.proxy_blend = proxy_blend
 	conv.face_flat_tilt = face_flat
 	conv.masks_on = masks_on

@@ -92,6 +92,9 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - **N3** (backlog only): 5v5 + 5-player co-op labyrinth on top of N1's data-driven players/teams/spawns.
 - **N4** (backlog only): online play / ranked with a dedicated server, anti-cheat.
 
+11. **Block H "Roster 10"**: step 1 Varkhen DONE on PC (2026-12-22), WAITING FOR USER APPROVAL before chars 02-10
+   (sheets in `docs/roster/`, `bash tools/roster/build_fighter.sh <id>`). Phone look + Redmi LOW numbers: PENDING PHONE.
+
 ## PENDING PHONE (built, verified on PC)
 
 - Block O: acceptance numbers (iQOO ULTRA avg >= 110 / 1% low >= 50, 15 min stable), Redmi pending.

@@ -629,6 +629,7 @@ uniform vec4 ic_ink_fill : source_color = vec4(0.043, 0.039, 0.047, 1.0);
 uniform vec4 ic_params = vec4(1.5, 0.18, 0.3, 0.55); // x inner rim px @1080p, y dark cloth luma, z accent saturation, w accent shadow
 uniform vec4 ic_hatch = vec4(26.0, 0.22, 0.45, 0.0); // x hatch lines per metre, y ink share, z other shadow brightness, w skin hatch
 uniform vec2 ic_hatch_dir = vec2(0.7071, 0.7071);
+uniform float ic_own_accent = 0.0; // 1 = a roster fighter keeps its own accent colour (Varkhen's ember) in Ink Comic; per material, not shared
 
 void vertex() {
 	v_col = COLOR;
@@ -2057,8 +2058,9 @@ const IC_FRAG: String = """
 			bool ic_skin = kind == 8 || ((face_vrm > 0.5 || face_sdf_enabled > 0.5) && v_col.a > 0.5);
 			bool ic_dark = !ic_skin && ic_luma < ic_params.y;
 			bool ic_acc = !ic_skin && !ic_dark && kind != 7 && ic_sat > ic_params.z;
-			vec3 ic_l = ic_skin ? ic_skin_lit.rgb : (ic_dark ? ic_cloth_lit.rgb : (ic_acc ? ic_accent.rgb : ic_b));
-			vec3 ic_s = ic_skin ? ic_skin_shade.rgb : (ic_dark ? ic_cloth_shade.rgb : (ic_acc ? ic_accent.rgb * ic_params.w : ic_b * ic_hatch.z));
+			vec3 ic_ac = mix(ic_accent.rgb, ic_b, ic_own_accent);
+			vec3 ic_l = ic_skin ? ic_skin_lit.rgb : (ic_dark ? ic_cloth_lit.rgb : (ic_acc ? ic_ac : ic_b));
+			vec3 ic_s = ic_skin ? ic_skin_shade.rgb : (ic_dark ? ic_cloth_shade.rgb : (ic_acc ? ic_ac * ic_params.w : ic_b * ic_hatch.z));
 			vec3 ic_c = mix(ic_s, ic_l, ic_band);
 			float ic_h = fract(dot(vec2(v_obj.x + v_obj.z, v_obj.y), ic_hatch_dir) * ic_hatch.x);
 			ic_c = mix(ic_c, ic_ink_fill.rgb, step(1.0 - ic_hatch.y, ic_h) * (1.0 - ic_band) * (ic_skin ? ic_hatch.w : 1.0));
@@ -3942,7 +3944,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

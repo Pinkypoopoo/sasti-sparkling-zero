@@ -1,0 +1,43 @@
+{
+	"id": "varkhen",
+	"slot": 1,
+	"name": "Varkhen",
+	"title": "the Ash Warden",
+	"element": "fire",
+	"accent": "#FF482B",
+	"sheet": "docs/roster/01_varkhen.png",
+	"base_vrm": "AvatarSample_D_Darkness",
+	"out": "Varkhen",
+	"parts": "res://models/roster/varkhen_parts.glb",
+	"build": "bash tools/roster/build_fighter.sh varkhen",
+	"hide_materials": ["_HAIR", "Tops_01", "Shoes_01"],
+	"suit": {
+		"color": "#16141B",
+		"keep_bones": ["Head", "Neck", "LeftEye", "RightEye", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"]
+	},
+	"trim": {"material": "Face_00_SKIN", "max_abs_x": 0.093},
+	"iris_tint": "#D8261C",
+	"drop_springs": ["HairJoint", "Skirt", "Sleeve", "Bust"],
+	"springs": [
+		{"name": "CoatSkirt_L", "joints": ["CoatSkirt_L_0", "CoatSkirt_L_1", "CoatSkirt_L_2"]},
+		{"name": "CoatSkirt_B", "joints": ["CoatSkirt_B_0", "CoatSkirt_B_1", "CoatSkirt_B_2"]},
+		{"name": "CoatSkirt_R", "joints": ["CoatSkirt_R_0", "CoatSkirt_R_1", "CoatSkirt_R_2"]}
+	],
+	"spring_settings": {"stiffness": 0.55, "drag": 0.45, "gravity": 0.35},
+	"props": {
+		"Prop_BackBlades": {"slider": "fighter_back_blades", "low_slider": "fighter_back_blades_low"}
+	},
+	"palette": {
+		"plate": "#24222A",
+		"plate_edge": "#4A4650",
+		"coat": "#121016",
+		"ember": "#FF482B",
+		"bandage": "#B8A894",
+		"leather": "#3B2A22",
+		"hair": "#0E0D12",
+		"scar": "#7A3A36",
+		"blade": "#2E2C34",
+		"blade_edge": "#9A96A2"
+	},
+	"ink_comic_own_accent": true
+}

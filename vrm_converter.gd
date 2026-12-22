@@ -79,6 +79,9 @@ var _surf_size: Array[float] = []
 var albedo_mode: String = "texture"
 var albedo_size: int = ALBEDO_SIZE
 var tint_notes: PackedStringArray = PackedStringArray()
+# Block H roster fighter (data/roster/<id>.json): parts grafted onto the base VRM before it is flattened.
+var roster: Dictionary = {}
+var _props: PackedStringArray = PackedStringArray()
 
 func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW, mode: String = "texture", atlas_px: int = ALBEDO_SIZE) -> bool:
 	albedo_mode = mode
@@ -95,6 +98,11 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 		root.free()
 		return false
 	_skel = skels[0] as Skeleton3D
+	if not roster.is_empty():
+		if not _graft(root):
+			root.free()
+			return false
+		vrm_name = str(roster.get("out", vrm_name))
 	if not _collect(root):
 		root.free()
 		return false
@@ -155,6 +163,8 @@ func _collect(root: Node3D) -> bool:
 				continue
 			var mat: Material = mi.get_active_material(s)
 			var mat_name: String = mat.resource_name if mat != null else ""
+			if not mi.has_meta("roster_part") and _roster_hides(mat_name): # hides base meshes only, never the grafted parts
+				continue
 			var role: String = VrmMap.material_role(mat_name)
 			var group: int = {"skin": 0, "hair": 1, "cloth": 2, "faceskin": 3, "detail": 4}[role]
 			var tint: Color = Color.WHITE
@@ -179,7 +189,7 @@ func _collect(root: Node3D) -> bool:
 			if group == 4 and img != null:
 				if not _detail_tex_ids.has(tex):
 					_detail_tex_ids[tex] = _detail_tex.size()
-					_detail_tex.append(img)
+					_detail_tex.append(_roster_iris(img) if mat_name.contains("Iris") else img)
 				tex_id = _detail_tex_ids[tex]
 			var tile_id: int = -1
 			if group != 4:
@@ -201,18 +211,26 @@ func _collect(root: Node3D) -> bool:
 			var weights_in: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
 			var per: int = _idiv(bones_in.size(), verts.size()) if verts.size() > 0 and not bones_in.is_empty() else 0
 			var base: int = _pos.size()
+			# Roster undersuit: body skin below the neck and above the wrists becomes one flat cloth colour.
+			var suit_on: bool = group == 0 and roster.has("suit") and mat_name.contains("Body")
+			var suit_tile: int = _flat_tile(Color(str((roster.get("suit", {}) as Dictionary).get("color", "#16141b")))) if suit_on else -1
 			for v in range(verts.size()):
 				_pos.append(to_skel * verts[v])
 				_nor.append((to_skel.basis * norms[v]).normalized() if v < norms.size() else Vector3.UP)
 				var uv: Vector2 = uvs[v] if v < uvs.size() else Vector2.ZERO
 				_uv.append(uv)
-				_vertex_group.append(group)
+				var v_group: int = group
+				if suit_on and not _keeps_skin(_strongest_bone(bones_in, weights_in, bind_bone, v, per)):
+					v_group = 2
+				_vertex_group.append(v_group)
 				_vertex_feat.append(VrmMap.detail_feature(mat_name) if group == 4 else 0)
 				_vertex_gloss.append(1.0 if (group == 2 and VrmMap.is_gloss_material(mat_name)) else 0.0)
 				_vertex_tex.append(tex_id)
-				_vertex_btex.append(tile_id)
+				_vertex_btex.append(suit_tile if v_group != group else tile_id)
 				var col: Color = Color.WHITE
-				if group != 4:
+				if v_group != group:
+					col = Color(str((roster["suit"] as Dictionary).get("color", "#16141b")))
+				elif group != 4:
 					col = (_sample(img, uv) if img != null else Color.WHITE) * tint
 					col.a = 1.0
 				_vertex_color.append(col)
@@ -237,12 +255,231 @@ func _collect(root: Node3D) -> bool:
 					_bones.append(best_b[j])
 					_weights.append(best_w[j] / total if total > 0.0 else (1.0 if j == 0 else 0.0))
 			var rank: int = VrmMap.detail_rank(mat_name)
+			var trim: float = _roster_trim(mat_name)
+			var prop: String = str(mi.get_meta("roster_prop", ""))
 			for t in range(0, idx.size() - 2, 3):
-				_tris.append({"i": Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base), "detail": group == 4, "rank": rank, "surf": surf_id, "group": group})
+				var tri := Vector3i(idx[t] + base, idx[t + 1] + base, idx[t + 2] + base)
+				if trim > 0.0 and (absf(_pos[tri.x].x) > trim or absf(_pos[tri.y].x) > trim or absf(_pos[tri.z].x) > trim):
+					continue
+				var entry: Dictionary = {"i": tri, "detail": group == 4, "rank": rank, "surf": surf_id, "group": _vertex_group[tri.x]}
+				if not prop.is_empty():
+					entry["prop"] = prop
+				if mi.has_meta("roster_part"):
+					entry["roster"] = mat_name.contains("Scar") # true = an inkless painted decal
+				_tris.append(entry)
 	if _pos.is_empty():
 		errors.append("the model has no geometry")
 		return false
 	return true
+
+# ---- Block H roster: graft a fighter's parts onto the base VRM ------------------------------------------------
+func _roster_hides(mat_name: String) -> bool:
+	for word in (roster.get("hide_materials", []) as Array):
+		if mat_name.contains(str(word)):
+			return true
+	return false
+
+# Triangles of this material farther than this from the centre line (|x|, metres) are dropped (0 = keep all).
+func _roster_trim(mat_name: String) -> float:
+	var trim: Dictionary = roster.get("trim", {})
+	if trim.is_empty() or str(trim.get("material", "")).is_empty():
+		return 0.0
+	return float(trim.get("max_abs_x", 0.0)) if mat_name.contains(str(trim["material"])) else 0.0
+
+func _roster_iris(img: Image) -> Image:
+	if not roster.has("iris_tint"):
+		return img
+	var tint := Color(str(roster["iris_tint"]))
+	var out: Image = img.duplicate()
+	if out.is_compressed():
+		out.decompress()
+	out.convert(Image.FORMAT_RGBA8)
+	for y in range(out.get_height()):
+		for x in range(out.get_width()):
+			var p: Color = out.get_pixel(x, y)
+			var l: float = clampf(p.get_luminance() * 1.7, 0.0, 1.0)
+			out.set_pixel(x, y, Color(minf(tint.r * l + l * l * 0.25, 1.0), minf(tint.g * l + l * l * 0.25, 1.0), minf(tint.b * l + l * l * 0.25, 1.0), p.a))
+	return out
+
+func _flat_tile(c: Color) -> int:
+	var key: String = "0|%s" % c.to_html()
+	if not _tile_ids.has(key):
+		_tile_ids[key] = _tiles.size()
+		_tiles.append({"img": null, "tint": c, "boost": 1.0})
+	return _tile_ids[key]
+
+func _strongest_bone(bones_in: PackedInt32Array, weights_in: PackedFloat32Array, bind_bone: PackedInt32Array, v: int, per: int) -> String:
+	var best: int = -1
+	var best_w: float = -1.0
+	for k in range(per):
+		var w: float = weights_in[v * per + k] if (v * per + k) < weights_in.size() else 0.0
+		if w > best_w:
+			best_w = w
+			var bi: int = bones_in[v * per + k]
+			best = bind_bone[bi] if bi < bind_bone.size() else -1
+	return _skel.get_bone_name(best) if best >= 0 else ""
+
+func _keeps_skin(bone_name: String) -> bool:
+	for word in ((roster.get("suit", {}) as Dictionary).get("keep_bones", []) as Array):
+		if bone_name.contains(str(word)):
+			return true
+	return false
+
+# Loads the parts scene (tools/roster/build_<id>.py), adds its new bones to the base skeleton and puts every part
+# under the base skeleton with a skin bound by bone NAME. Parts are authored in the base rest space, so they bind
+# with the base meshes' own bind poses and deform exactly like the body under them.
+func _graft(root: Node3D) -> bool:
+	var parts_path: String = str(roster.get("parts", ""))
+	var packed: PackedScene = load(parts_path) as PackedScene
+	if packed == null:
+		errors.append("roster parts %s do not load (build them: %s)" % [parts_path, roster.get("build", "")])
+		return false
+	var parts: Node = packed.instantiate()
+	var found: Array[Node] = parts.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		errors.append("roster parts have no skeleton")
+		parts.free()
+		return false
+	var pskel: Skeleton3D = found[0] as Skeleton3D
+	# Same rest space? The head must sit where the base head is.
+	var head_p: int = pskel.find_bone("Head")
+	var head_b: int = _skel.find_bone("Head")
+	var offset := Vector3.ZERO
+	if head_p >= 0 and head_b >= 0:
+		offset = _skel.get_bone_global_rest(head_b).origin - pskel.get_bone_global_rest(head_p).origin
+	if offset.length() > 0.05:
+		errors.append("roster parts are %.3f m away from the base rig (wrong rig.json?)" % offset.length())
+		parts.free()
+		return false
+	# Base bind poses by bone name (the parts bind with the same ones).
+	var base_bind: Dictionary = {}
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var bskin: Skin = (node as MeshInstance3D).skin
+		if bskin == null:
+			continue
+		for i in range(bskin.get_bind_count()):
+			var bname: String = bskin.get_bind_name(i)
+			if bname.is_empty() and bskin.get_bind_bone(i) >= 0:
+				bname = _skel.get_bone_name(bskin.get_bind_bone(i))
+			if not base_bind.has(bname):
+				base_bind[bname] = bskin.get_bind_pose(i)
+	# New bones (coat-tail chains), parented by name, rest = translation only.
+	for b in range(pskel.get_bone_count()):
+		var bname: String = pskel.get_bone_name(b)
+		if _skel.find_bone(bname) >= 0:
+			continue
+		var parent_name: String = pskel.get_bone_name(pskel.get_bone_parent(b)) if pskel.get_bone_parent(b) >= 0 else "Hips"
+		var parent: int = _skel.find_bone(parent_name)
+		if parent < 0:
+			errors.append("roster bone %s hangs from %s, which the base rig does not have" % [bname, parent_name])
+			parts.free()
+			return false
+		var idx: int = _skel.get_bone_count()
+		_skel.add_bone(bname)
+		_skel.set_bone_parent(idx, parent)
+		var global_rest := Transform3D(Basis.IDENTITY, pskel.get_bone_global_rest(b).origin + offset)
+		_skel.set_bone_rest(idx, _skel.get_bone_global_rest(parent).affine_inverse() * global_rest)
+		_skel.reset_bone_pose(idx)
+	var grafted: int = 0
+	for node in parts.find_children("*", "MeshInstance3D", true, false):
+		var pm: MeshInstance3D = node as MeshInstance3D
+		if pm.mesh == null or pm.skin == null:
+			continue
+		var to_p: Transform3D = Transform3D.IDENTITY
+		var cur: Node = pm
+		while cur != null and cur != pskel:
+			if cur is Node3D:
+				to_p = (cur as Node3D).transform * to_p
+			cur = cur.get_parent()
+		var mesh := ArrayMesh.new()
+		for s in range(pm.mesh.get_surface_count()):
+			var arrays: Array = pm.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for v in range(verts.size()):
+				verts[v] = to_p * verts[v] + offset
+				if v < norms.size():
+					norms[v] = (to_p.basis * norms[v]).normalized()
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = norms
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(s, pm.mesh.surface_get_material(s))
+		var skin := Skin.new()
+		for i in range(pm.skin.get_bind_count()):
+			var bname: String = pm.skin.get_bind_name(i)
+			if bname.is_empty():
+				bname = pskel.get_bone_name(pm.skin.get_bind_bone(i))
+			var bone: int = _skel.find_bone(bname)
+			skin.add_named_bind(bname, base_bind.get(bname, _skel.get_bone_global_rest(maxi(bone, 0)).affine_inverse()))
+		var mi := MeshInstance3D.new()
+		mi.name = "Roster_" + String(pm.name)
+		mi.mesh = mesh
+		mi.skin = skin
+		mi.set_meta("roster_part", true)
+		if String(pm.name).begins_with("Prop_"):
+			mi.set_meta("roster_prop", String(pm.name))
+			if not _props.has(String(pm.name)):
+				_props.append(String(pm.name))
+		_skel.add_child(mi)
+		mi.skeleton = NodePath("..")
+		grafted += 1
+	parts.free()
+	_graft_springs(root)
+	report["roster_parts"] = grafted
+	return grafted > 0
+
+# Spring chains: the ones that only moved hidden hair / skirt / sleeves go; the roster's own chains are added,
+# copied from a skirt chain so they keep its leg colliders.
+func _graft_springs(root: Node3D) -> void:
+	var secondary: Node = root.get_node_or_null("secondary")
+	if secondary == null:
+		return
+	var chains: Array = secondary.get("spring_bones")
+	var template: Resource = null
+	var kept: Array = chains.duplicate()
+	kept.clear()
+	for chain in chains:
+		var joints: PackedStringArray = chain.joint_nodes
+		if template == null and str(joints[0]).contains("Skirt"):
+			template = chain
+		var drop: bool = false
+		for word in (roster.get("drop_springs", []) as Array):
+			if str(joints[0]).contains(str(word)):
+				drop = true
+		if not drop:
+			kept.append(chain)
+	var settings: Dictionary = roster.get("spring_settings", {})
+	for spec in (roster.get("springs", []) as Array):
+		if template == null:
+			break
+		var chain: Resource = template.duplicate(true)
+		chain.resource_name = str(spec["name"])
+		var joints := PackedStringArray(spec["joints"] as Array)
+		var tail_blank: bool = (template.joint_nodes as PackedStringArray)[-1] == ""
+		if tail_blank:
+			joints.append("")
+		chain.joint_nodes = joints
+		for key in ["stiffness_force", "gravity_power", "gravity_dir", "drag_force", "hit_radius"]:
+			var arr: Variant = chain.get(key)
+			if not (arr is Array or arr is PackedFloat32Array or arr is PackedFloat64Array or arr is PackedVector3Array):
+				continue
+			var first: Variant = arr[0] if arr.size() > 0 else null
+			if first == null:
+				continue
+			var grown: Variant = arr.duplicate()
+			grown.resize(joints.size())
+			for j in range(joints.size()):
+				var val: Variant = first
+				if key == "stiffness_force" and settings.has("stiffness"):
+					val = float(settings["stiffness"])
+				elif key == "drag_force" and settings.has("drag"):
+					val = float(settings["drag"])
+				elif key == "gravity_power" and settings.has("gravity"):
+					val = float(settings["gravity"])
+				grown[j] = val
+			chain.set(key, grown)
+		kept.append(chain)
+	secondary.set("spring_bones", kept)
 
 # The scene is not in a tree here, so chain the local transforms by hand.
 func _relative_to_skeleton(node: Node3D) -> Transform3D:
@@ -443,6 +680,14 @@ func _classify_outline() -> void:
 		var outline: bool = true
 		if bool(t["detail"]):
 			outline = false
+		elif t.has("roster"):
+			# Roster parts are drawn as silhouette pieces: always on the ink surface (no extra flat draw call).
+			# A painted decal (the scar) rides that surface with zero ink width.
+			outline = true
+			if bool(t["roster"]):
+				var tri_s: Vector3i = t["i"]
+				for vi in [tri_s.x, tri_s.y, tri_s.z]:
+					_vertex_width[vi] = 0.0
 		elif int(t["group"]) == 1:
 			outline = surf_diag >= HAIR_STRAND_SIZE and (tri_bin[i] < 0 or tri_r[i] >= rmax[tri_bin[i]] * OUTER_SHELL)
 		else:
@@ -768,13 +1013,24 @@ func _build_meshes(rects: Array, tile_rects: Array) -> Dictionary:
 			var outline: bool = kind[1]
 			var tris: Array = []
 			for t in _tris:
-				if int(t["region"]) == region and bool(t["detail"]) == detail and (detail or bool(t["outline"]) == outline):
+				if not t.has("prop") and int(t["region"]) == region and bool(t["detail"]) == detail and (detail or bool(t["outline"]) == outline):
 					tris.append(t)
 			if tris.is_empty():
 				continue
 			if detail:
 				tris.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["rank"]) < int(b["rank"]))
 			units.append(_make_unit(region, detail, outline, tris, rects, tile_rects))
+	# Roster props (back blades...): one node each, so the game can hide them (Tab 8, LOW).
+	for prop in _props:
+		var ptris: Array = []
+		for t in _tris:
+			if str(t.get("prop", "")) == prop:
+				ptris.append(t)
+		if ptris.is_empty():
+			continue
+		var unit: Dictionary = _make_unit(VrmMap.REGION_TORSO, false, true, ptris, rects, tile_rects)
+		unit["node"] = prop
+		units.append(unit)
 	return {"units": units}
 
 func _make_unit(region: int, detail: bool, outline: bool, tris: Array, rects: Array, tile_rects: Array) -> Dictionary:
@@ -948,7 +1204,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 	var draw_calls: int = 0
 	for i in range(units.size()):
 		var unit: Dictionary = units[i]
-		var node_name: String = VrmMap.SLOT_NODES[int(unit["region"])]
+		var node_name: String = str(unit.get("node", VrmMap.SLOT_NODES[int(unit["region"])]))
 		var mi: MeshInstance3D = nodes.get(node_name, null)
 		var high_mesh: ArrayMesh = null
 		var low_mesh: ArrayMesh = null
@@ -1035,6 +1291,10 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"albedo_atlas_low": "%s%s.albedo_low.png" % [OUT_DIR, vrm_name],
 		"low_meshes": low_meshes,
 		"palette_skin_count": skin_hint,
+		"roster": str(roster.get("id", "")),
+		"props": roster.get("props", {}),
+		"accent": str(roster.get("accent", "")),
+		"ink_comic_own_accent": bool(roster.get("ink_comic_own_accent", false)),
 	})
 	# The VRM's licence data stays; its thumbnail picture does not ship.
 	var vrm_meta: Variant = root.get("vrm_meta")
