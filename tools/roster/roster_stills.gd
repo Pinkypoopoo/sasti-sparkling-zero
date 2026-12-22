@@ -2,12 +2,15 @@ extends SceneTree
 
 # Block H: stills of one roster fighter for the side-by-side with its design sheet (docs/roster/NN_<id>.png).
 # Needs a real display. Run:
-#   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1]
+#   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1] [mask]
 # Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
+# "mask" writes only <id>_mask.png: the fighter alone, flat black on white, orthographic front, MASK_SIZE_M tall,
+# back blades hidden (tools/roster/silhouette.sh measures it against the sheet).
 # The user's profile is restored afterwards.
 
 const WATCHDOG_MS: int = 150000
 const GPU_FRAMES: int = 90
+const MASK_SIZE_M: float = 2.4
 # [name, yaw around the fighter (0 = in front), distance, camera height, look-at height, fov]: full body, like the sheet.
 const VIEWS: Array = [
 	["front", 0.0, 3.6, 1.1, 1.08, 36.0],   # pulled back in step 1b: a 1.80 m roster build with blades over his head
@@ -20,6 +23,7 @@ var out_dir: String = ""
 var fighter_id: String = "varkhen"
 var tier: float = 2.0
 var ink_comic: bool = false
+var mask_only: bool = false
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
 var lines: PackedStringArray = PackedStringArray()
@@ -35,6 +39,7 @@ func _initialize() -> void:
 	out_dir = "/tmp/ssz_stills/%s" % (args[1] if args.size() > 1 else "roster")
 	tier = float(args[2]) if args.size() > 2 else 2.0
 	ink_comic = args.size() > 3 and args[3] == "1"
+	mask_only = args.size() > 4 and args[4] == "mask"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:
@@ -86,6 +91,41 @@ func _gpu_ms() -> float:
 		total += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 	return total / float(GPU_FRAMES)
 
+# Silhouette: everything but the fighter hidden, the fighter flat black (no ink shell), white background, orthographic
+# from the front at feet height + MASK_SIZE_M / 2, so one pixel row = MASK_SIZE_M / viewport height metres.
+func _mask_shot(player: Node3D, cam: Camera3D) -> void:
+	var keep: Node3D = player.custom_model_root
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.albedo_color = Color.BLACK
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		var gi: GeometryInstance3D = node as GeometryInstance3D
+		if keep.is_ancestor_of(gi):
+			gi.material_override = black
+		else:
+			gi.visible = false
+	var blades: Node3D = keep.find_child("Prop_BackBlades", true, false) as Node3D
+	if blades != null:
+		blades.visible = false
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.WHITE
+	cam.environment = env
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = MASK_SIZE_M
+	var forward: Vector3 = -player.tilt_pivot.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var feet: Vector3 = player.global_position
+	feet.y = keep.global_position.y
+	cam.global_position = feet + forward * 6.0 + Vector3.UP * (MASK_SIZE_M * 0.5)
+	cam.look_at(cam.global_position - forward, Vector3.UP)
+	free_cam = cam
+	cam.make_current()
+	await _wait(0.5)
+	await _shot("mask")
+	print("ROSTER_MASK size_m=%.2f fit=%.3f" % [MASK_SIZE_M, keep.scale.y])
+
 func _main() -> void:
 	await _wait(1.5)
 	var player: Node3D = scene_node.get_node("Player")
@@ -118,6 +158,12 @@ func _main() -> void:
 	studio.visible = false
 	var rival: Node3D = combat.primary_rival()
 	rival.visible = false
+	if mask_only:
+		await _mask_shot(player, cam)
+		_restore()
+		print("ROSTER_STILLS_PASS " + out_dir)
+		quit(0)
+		return
 	for view in VIEWS:
 		var forward: Vector3 = -player.tilt_pivot.global_basis.z
 		forward.y = 0.0
@@ -141,15 +187,20 @@ func _main() -> void:
 	var hit_fwd: Vector3 = -player.tilt_pivot.global_basis.z
 	hit_fwd.y = 0.0
 	hit_fwd = hit_fwd.normalized().rotated(Vector3.UP, deg_to_rad(70.0))
-	# Aim at the hips, not the body origin: the attack clip carries the hips forward.
+	# Aim at the hips, not the body origin: the attack clip carries the hips forward. The lunge keeps moving, so
+	# re-aim for a few frames and shoot from the last one (a single placement framed a stale hips point).
 	var skel: Skeleton3D = player.active_skeleton
 	var hips: int = skel.find_bone("Hips") if skel != null else -1
-	var hit_feet: Vector3 = (skel.global_transform * skel.get_bone_global_pose(hips)).origin if hips >= 0 else player.global_position
-	hit_feet.y = player.custom_model_root.global_position.y
-	cam.global_position = hit_feet + hit_fwd * 3.0 + Vector3.UP * 1.3
-	cam.look_at(hit_feet + Vector3.UP * 1.1, Vector3.UP)
 	cam.fov = 40.0
 	free_cam = cam
+	for _i in range(3):
+		var hit_feet: Vector3 = (skel.global_transform * skel.get_bone_global_pose(hips)).origin if hips >= 0 else player.global_position
+		hit_feet.y = player.custom_model_root.global_position.y
+		cam.global_position = hit_feet + hit_fwd * 3.4 + Vector3.UP * 1.3
+		cam.look_at(hit_feet + Vector3.UP * 1.1, Vector3.UP)
+		cam.make_current()
+		await process_frame
+	print("ROSTER_MIDHIT cam_to_hips=%.2f" % cam.global_position.distance_to((skel.global_transform * skel.get_bone_global_pose(hips)).origin if hips >= 0 else player.global_position))
 	await _shot("mid_hit")
 	# TPP idle: the game's own third-person camera, locked on to the rival.
 	free_cam = null

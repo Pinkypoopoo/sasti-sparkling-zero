@@ -1,11 +1,11 @@
-As of 2026-12-22 · block H step 1b "Varkhen body+face" · base 47e392e
+As of 2026-12-22 · block H step 1c "Varkhen armour+face paint" · base 9247d8b
 # Project state (rewritten at the end of every block)
-**HEAD:** the Block H step 1b commit on top of 47e392e, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-47e392e; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
+**HEAD:** the Block H step 1c commit on top of 9247d8b, pushed on `Pinkypoopoo-patch-1`. Shipped as an OTA patch on base apk-40a2c0d (no new APK needed).
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; previous patch-9247d8b; base apk-40a2c0d). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-40a2c0d (icon + RB1-RB3; sideload once, patches mount on top). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
-- Block H step 1 + 1b Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare), converter `--roster` graft, `roster_shape.gd` (per-fighter body bone scale + face reshape on the same skeleton, no new bones), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent; gates [18] + [19].
+- Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
 - PvP link safety (2026-12-22): stand-in runs no AI while linked, two-way handshake, 4 s watchdog + rejoin, real-time 30 Hz SYNC, fresh HP on every link; gate [21].
 - Profile schema 10: `anime_step_fps` 24 -> 12 for profiles still on the old default.
@@ -26,14 +26,14 @@ As of 2026-12-22 · block H step 1b "Varkhen body+face" · base 47e392e
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
 
 ## In progress
-- Block H "Roster 10": step 1 + 1b (Varkhen build, face, blades) done on PC, WAITING FOR USER APPROVAL before chars 02-10.
+- Block H "Roster 10": step 1 + 1b + 1c (Varkhen build, face, blades, armour bulk, painted face) done on PC, WAITING FOR USER APPROVAL before chars 02-10.
 - Queued after H: k (frame pacing + Redmi GPU savers), l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
 1. User approval of Varkhen -> Block H chars 02-10  2. k: iQOO pacing cap + Redmi GPU savers  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
-- Varkhen: torso still reads slimmer than the sheet's plate bulk (plates follow the body); face skin is flat (no painted shading); bandaged forearms hidden in the guard pose.
+- Varkhen: breastplate reads as stacked bands with stepped cream MatCap squares, not the sheet's scale plates; face paint shapes are hard polygons; side-view coat stays narrow; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.
 - VRM first-person hands are pale fists with long forearms (bell sleeves of the test model).
 - Block G over the 5% GPU limit with constant beats (bench bot only).
@@ -44,7 +44,7 @@ As of 2026-12-22 · block H step 1b "Varkhen body+face" · base 47e392e
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (badfb1b): 45.1 avg / 21.7 1% low / GPU 19.68 ms; target 55 / 40, missed.
 - iQOO I2220 ULTRA 120 Hz (315ca0c): about 97-102 avg / 39-42 1% low / GPU 6.3-6.5 ms, 14.6-15.7% late frames (pacing, not GPU); target 120, missed.
-- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. Varkhen 1b TPP idle HIGH 2.76 / LOW 1.89 / HIGH + Ink Comic 2.67 ms (sample 2.67); 16,248 / 5,764 tris, 11 draw calls.
+- PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. Varkhen 1c TPP idle HIGH 2.85 / LOW 1.88 / HIGH + Ink Comic 2.77 ms (1b 2.76 / 1.89 / 2.67; sample 2.67); 17,733 / 5,197 tris, 11 draw calls.
 
 ## Locked rules
 - Branch `Pinkypoopoo-patch-1` only; never main; no rebase; only Claude Code pushes it; `verify.sh` green before every commit.

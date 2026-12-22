@@ -581,6 +581,8 @@ uniform float ink_kind[48];
 uniform float hair_rim_boost = 1.0; // kind 7 (VRM hair): stronger rim
 // VRM fighters in texture mode: the merged albedo atlas replaces the palette colour (UV = atlas).
 uniform float use_albedo_tex = 0.0;
+uniform float skin_tex = 0.0; // Block H 1c: a roster fighter with a painted face; its skin (kind 8) reads the atlas too, per material
+uniform float face_rim = 1.0; // Block H 1c: share of the back-light rim on face skin (painted roster faces: Tab 8 roster_face_rim), per material
 uniform float albedo_floor = 0.0; // lifts pure-black texels (sleeve linings, covered skin) to a deep blue-black
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 gilded_rim : source_color = vec4(1.0, 0.92, 0.55, 1.0);
@@ -630,6 +632,8 @@ uniform vec4 ic_params = vec4(1.5, 0.18, 0.3, 0.55); // x inner rim px @1080p, y
 uniform vec4 ic_hatch = vec4(26.0, 0.22, 0.45, 0.0); // x hatch lines per metre, y ink share, z other shadow brightness, w skin hatch
 uniform vec2 ic_hatch_dir = vec2(0.7071, 0.7071);
 uniform float ic_own_accent = 0.0; // 1 = a roster fighter keeps its own accent colour (Varkhen's ember) in Ink Comic; per material, not shared
+uniform float ic_own_skin = 0.0; // 1 = a roster fighter keeps his own (painted) skin in Ink Comic, shaded by the look's lit/shade ratio; per material
+uniform vec4 ic_skin_tint : source_color = vec4(1.0); // per material: own skin x this in Ink Comic (the albedo is compensated for the arena key, Ink Comic has none)
 
 void vertex() {
 	v_col = COLOR;
@@ -662,12 +666,13 @@ void fragment() {
 		int slot = clamp(int(v_ink + 0.5), 0, 47);
 		base = ink_palette[slot].rgb;
 		kind = int(ink_kind[slot] + 0.5);
-		if (use_albedo_tex > 0.5 && kind != 8) {
+		if (use_albedo_tex > 0.5 && (kind != 8 || skin_tex > 0.5)) {
 			vec3 tex = texture(albedo_tex, v_uv).rgb;
 			// Painted folds: the local average as a flat colour, with hard dark shapes where the texel is darker than it.
+			// Painted skin keeps its own shapes (no fold filter): one condition, no extra branch on the phone.
 			vec3 avg = textureLod(albedo_tex, v_uv, 4.0).rgb;
 			float dark = step(dot(tex, vec3(0.299, 0.587, 0.114)), dot(avg, vec3(0.299, 0.587, 0.114)) * npr_ref2.w);
-			base = mix(tex, avg * mix(1.0, 0.5, dark), npr_ref2.z);
+			base = mix(tex, avg * mix(1.0, 0.5, dark), npr_ref2.z * float(kind != 8));
 		}
 		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15));
 	}
@@ -804,6 +809,8 @@ void fragment() {
 		// A flat face seen edge-on has a constant fres, so the whole face would glow (white shards on sleeves and
 		// skirts). A real silhouette changes fast across the pixel: keep the rim only where it does.
 		rim *= mix(1.0, smoothstep(0.004, 0.03, fwidth(fres)), npr_cel.y);
+		// A painted roster face: its sphere normals put the whole jaw in the rim; the sheet's face has none.
+		rim *= mix(1.0, face_rim, step(0.5, v_col.a) * step(0.5, face_vrm));
 		float away = max(1.0 - smoothstep(0.1, 0.45, dot(n, l)), anime_backlit);
 		vec3 rim_tone = mix(mix(anime_rim_color.rgb, rim_src, 0.55), pow(char_rim.rgb, vec3(2.2)), char_rim.a);
 		rim_tone = mix(rim_tone, grade_rim.rgb * grade_rim.rgb, grade_strength);
@@ -2059,8 +2066,10 @@ const IC_FRAG: String = """
 			bool ic_dark = !ic_skin && ic_luma < ic_params.y;
 			bool ic_acc = !ic_skin && !ic_dark && kind != 7 && ic_sat > ic_params.z;
 			vec3 ic_ac = mix(ic_accent.rgb, ic_b, ic_own_accent);
-			vec3 ic_l = ic_skin ? ic_skin_lit.rgb : (ic_dark ? ic_cloth_lit.rgb : (ic_acc ? ic_ac : ic_b));
-			vec3 ic_s = ic_skin ? ic_skin_shade.rgb : (ic_dark ? ic_cloth_shade.rgb : (ic_acc ? ic_ac * ic_params.w : ic_b * ic_hatch.z));
+			vec3 ic_sl = mix(ic_skin_lit.rgb, base * ic_skin_tint.rgb, ic_own_skin);
+			vec3 ic_ss = mix(ic_skin_shade.rgb, base * ic_skin_tint.rgb * ic_skin_shade.rgb / max(ic_skin_lit.rgb, vec3(0.001)), ic_own_skin);
+			vec3 ic_l = ic_skin ? ic_sl : (ic_dark ? ic_cloth_lit.rgb : (ic_acc ? ic_ac : ic_b));
+			vec3 ic_s = ic_skin ? ic_ss : (ic_dark ? ic_cloth_shade.rgb : (ic_acc ? ic_ac * ic_params.w : ic_b * ic_hatch.z));
 			vec3 ic_c = mix(ic_s, ic_l, ic_band);
 			float ic_h = fract(dot(vec2(v_obj.x + v_obj.z, v_obj.y), ic_hatch_dir) * ic_hatch.x);
 			ic_c = mix(ic_c, ic_ink_fill.rgb, step(1.0 - ic_hatch.y, ic_h) * (1.0 - ic_band) * (ic_skin ? ic_hatch.w : 1.0));
@@ -3944,7 +3953,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

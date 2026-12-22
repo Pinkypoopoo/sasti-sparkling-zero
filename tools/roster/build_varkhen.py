@@ -90,7 +90,18 @@ hip = level(HIP_Y)
 HIP_RX, HIP_CZ, HIP_RZ = hip[1] + 0.02, (hip[2] + hip[3]) * 0.5, (hip[2] - hip[3]) * 0.5 + 0.02
 TAIL_JOINTS = [Y(0.98), Y(0.76), Y(0.54)]
 TAIL_END = Y(0.30)
-PANELS = [("L", 22.0, 92.0), ("B", -90.0, 110.0), ("R", 158.0, 92.0)]  # sheet: open at the front over the tabard
+# Sheet: open at the front over the tabard. Step 1c: the side panels wrap further and overlap the back one (which
+# sits a little inside them, so the overlaps never z-fight), and the hem flares to ~2x the hip width: the sheet's
+# front silhouette is 0.63 m across at the hem (tools/roster/silhouette.sh), step 1b's was 0.40 m.
+PANELS = [("L", 14.0, 112.0, 1.0), ("B", -90.0, 124.0, 0.985), ("R", 166.0, 112.0, 1.0)]
+COAT_FLARE = 1.05
+
+
+def coat_flare(y):
+	"""Hem flare of the coat at height y: 1 at the hip line, 1 + COAT_FLARE at the hem; opens fast below the hips
+	(power 0.8), as the sheet's coat does over the thighs."""
+	t = min(1.0, max(0.0, 1.0 - (y - TAIL_END) / (HIP_Y - TAIL_END)))
+	return 1.0 + COAT_FLARE * t ** 0.8
 
 
 def hip_point(deg, y, flare=1.0):
@@ -114,14 +125,12 @@ for name in USED:
 	eb[name] = bone
 for name, parent in PARENT.items():
 	eb[name].parent = eb[parent]
-for side, deg, _span in PANELS:
+for side, deg, _span, inset in PANELS:
 	prev = eb["Hips"]
 	for i, y in enumerate(TAIL_JOINTS):
 		bone = arm_data.edit_bones.new("CoatSkirt_%s_%d" % (side, i))
 		nxt = TAIL_JOINTS[i + 1] if i + 1 < len(TAIL_JOINTS) else TAIL_END
-		f0 = 1.0 + 0.35 * (1.0 - (y - TAIL_END) / (HIP_Y - TAIL_END))
-		f1 = 1.0 + 0.35 * (1.0 - (nxt - TAIL_END) / (HIP_Y - TAIL_END))
-		bone.head, bone.tail = G(hip_point(deg, y, f0)), G(hip_point(deg, nxt, f1))
+		bone.head, bone.tail = G(hip_point(deg, y, coat_flare(y) * inset)), G(hip_point(deg, nxt, coat_flare(nxt) * inset))
 		bone.parent = prev
 		prev = bone
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -242,20 +251,30 @@ def cones(name, material, specs, bone, sides=5):
 	return rigid(name, material, (verts, faces), bone)
 
 
-# ---- pauldrons (sheet: big, four layers stepping down the upper arm, spiked crest), rigid on the upper arm -------
+# ---- pauldrons (sheet: massive, a domed cap with a spiked crest and lames stepping down the upper arm) ------------
+# Step 1c: ~1.6x step 1b (the user's call: oversize the armour, not the body). The cap is a bell, narrow where it
+# meets the cowl and full over the arm; each lame tucks under the one above and stands off the arm by its radius; the
+# arcs narrow down the arm so a bent forearm clears the front, and the last lame ends above the elbow.
+PAUL = 1.6
 for side, sgn in (("Left", 1.0), ("Right", -1.0)):
 	ua, la = B[side + "UpperArm"], B[side + "LowerArm"]
 	along = (la - ua).normalized()
 	r = R[side + "UpperArm"]
-	layers = ((-0.07, 0.11, r + 0.088), (0.015, 0.09, r + 0.072), (0.085, 0.075, r + 0.06), (0.145, 0.065, r + 0.05))
-	for k, (start, length, rad) in enumerate(layers):
-		p0 = ua + along * start + Vector((0, 0.026 - 0.008 * k, 0))
+	lift = Vector((0, 0.026 * PAUL, 0))
+	# (start along the arm, length, radius off the arm axis, arc half-angle, rings, bell profile)
+	layers = ((-0.07, 0.14, r + 0.088 * PAUL, 116, 4, True), (0.045, 0.085, r + 0.07 * PAUL, 110, 2, False),
+		(0.105, 0.07, r + 0.058 * PAUL, 104, 2, False), (0.155, 0.06, r + 0.046 * PAUL, 98, 2, False))
+	for k, (start, length, rad, half, rings, bell) in enumerate(layers):
+		p0 = ua + along * start + lift * (1.0 - 0.3 * k)
 		p1 = p0 + along * length
-		rigid("Pauldron_%s_%d" % (side, k), PLATE if k % 2 == 0 else EDGE, shell(p0, p1, rad, rad * 0.88, -128, 128, 9, 0.009, 1.12), side + "UpperArm")
+		prof = (lambda t: 0.58 + 0.42 * math.sin(t * math.pi * 0.5) ** 0.5) if bell else None
+		rigid("Pauldron_%s_%d" % (side, k), PLATE if k % 2 == 0 else EDGE,
+			shell(p0, p1, rad, rad * 0.92, -half, half, 12 if bell else 10, 0.012, 0.92, rings=rings, flare_fn=prof), side + "UpperArm")
 	crest = []
-	for j, (t, ln) in enumerate(((-0.04, 0.085), (0.0, 0.075), (0.04, 0.06))):
-		base = ua + along * t + Vector((0, 0.026 + r + 0.085, 0))
-		crest.append((base, Vector((0, 1, 0)) + along * 0.55 + Vector((0, 0, -0.15 * (j - 1))), ln, 0.017))
+	for j, (t, ln) in enumerate(((-0.03, 0.11), (0.02, 0.1), (0.07, 0.08))):
+		base = ua + along * t + lift + Vector((0, (r + 0.088 * PAUL) * (0.72 + 0.12 * j), 0))
+		# Up the arm toward the shoulder and outward: on a lowered arm the spikes stand up, as on the sheet.
+		crest.append((base, Vector((0, 0.7, 0)) - along * 0.6 + Vector((0, 0, -0.15 * (j - 1))), ln, 0.022))
 	cones("PauldronSpikes_%s" % side, EDGE, crest, side + "UpperArm")
 
 # ---- chest: breastplate (upper chest), two abdominal bands (chest), back plate, high coat collar ----------------
@@ -267,36 +286,48 @@ def trunk(y):
 	return hw, (t[2] + t[3]) * 0.5, (t[2] - t[3]) * 0.5
 
 
-def trunk_band(name, material, y0, y1, a0, a1, pad, bone, segs=12, dip=0.0):
-	"""A plate band round the trunk. dip > 0 pulls both edges down at the front centre: chevron (V) plates."""
-	hw0, cz0, rz0 = trunk(y0)
-	hw1, cz1, rz1 = trunk(y1)
+def trunk_plate(name, material, rows, a0, a1, bone, segs=12, dip=0.0, keel=0.0):
+	"""A plate round the trunk through rows [(height, standoff off the body)], bottom to top, 8 mm thick.
+	dip > 0 pulls the edges down at the front centre (chevron plates); keel > 0 raises a ridge down the front centre."""
 	verts, faces = [], []
 	cols = segs + 1
-	for layer, dr in enumerate((pad, pad - 0.008)):
-		for (y, hw, cz, rz) in ((y0, hw0, cz0, rz0), (y1, hw1, cz1, rz1)):
+	nr = len(rows)
+	last = nr - 1
+	for layer, dt in enumerate((0.0, -0.008)):
+		for ri, (y, pad) in enumerate(rows):
+			hw, cz, rz = trunk(y)
+			dr = pad + dt
 			for si in range(cols):
 				a = math.radians(a0 + (a1 - a0) * si / segs)
-				v_dip = dip * max(0.0, math.sin(a)) ** 3
-				verts.append(Vector((math.cos(a) * (hw + dr), y - v_dip, cz + math.sin(a) * (rz + dr))))
-	n = 2 * cols
-	for si in range(segs):
-		faces.append((si, cols + si, cols + si + 1, si + 1))
-		faces.append((n + si, n + si + 1, n + cols + si + 1, n + cols + si))
-		faces.append((si, si + 1, n + si + 1, n + si))
-		faces.append((cols + si, n + cols + si, n + cols + si + 1, cols + si + 1))
-	for si in (0, segs):
-		q = (si, n + si, n + cols + si, cols + si)
-		faces.append(q if si == segs else tuple(reversed(q)))
+				front = max(0.0, math.sin(a))
+				v_dip = dip * front ** 3 * (1.0 if ri in (0, last) else 0.5)
+				ridge = keel * front ** 8
+				verts.append(Vector((math.cos(a) * (hw + dr), y - v_dip, cz + math.sin(a) * (rz + dr) + ridge)))
+	n = nr * cols
+
+	def idx(layer, ri, si):
+		return layer * n + ri * cols + si
+	for ri in range(nr - 1):
+		for si in range(segs):
+			faces.append((idx(0, ri, si), idx(0, ri + 1, si), idx(0, ri + 1, si + 1), idx(0, ri, si + 1)))
+			faces.append((idx(1, ri, si), idx(1, ri, si + 1), idx(1, ri + 1, si + 1), idx(1, ri + 1, si)))
+	for si in range(segs):  # bottom and top rims
+		faces.append((idx(0, 0, si), idx(0, 0, si + 1), idx(1, 0, si + 1), idx(1, 0, si)))
+		faces.append((idx(0, last, si), idx(1, last, si), idx(1, last, si + 1), idx(0, last, si + 1)))
+	for ri in range(nr - 1):  # side rims
+		for si in (0, segs):
+			q = (idx(0, ri, si), idx(1, ri, si), idx(1, ri + 1, si), idx(0, ri + 1, si))
+			faces.append(q if si == segs else tuple(reversed(q)))  # same winding as step 1's bands
 	return rigid(name, material, (verts, faces), bone)
 
 
-trunk_band("Breastplate", PLATE, Y(1.26), Y(1.41), -15, 195, 0.02, "UpperChest", 14, dip=0.035)
-trunk_band("Backplate", PLATE, Y(1.24), Y(1.40), 195, 345, 0.016, "UpperChest", 8)
-# Sheet: chevron abdominal plates, each a V pointing down, stepping out over the one below.
-trunk_band("Fauld_0", EDGE, Y(1.19), Y(1.265), -5, 185, 0.026, "Chest", 12, dip=0.04)
-trunk_band("Fauld_1", PLATE, Y(1.125), Y(1.2), 0, 180, 0.024, "Chest", 12, dip=0.04)
-trunk_band("Fauld_2", EDGE, Y(1.06), Y(1.135), 5, 175, 0.022, "Spine", 12, dip=0.04)
+# Step 1c: the chest plate stands 4-5 cm off the body (sheet: a keeled breastplate, chevron lames below, each one
+# stepping out over the next) and closes in at the top under the cowl, so no gap shows from the third-person camera.
+trunk_plate("Breastplate", PLATE, [(Y(1.25), 0.046), (Y(1.34), 0.05), (Y(1.41), 0.042), (Y(1.445), 0.016)], -22, 202, "UpperChest", 16, dip=0.035, keel=0.022)
+trunk_plate("Backplate", PLATE, [(Y(1.22), 0.034), (Y(1.38), 0.036), (Y(1.44), 0.014)], 198, 342, "UpperChest", 10)
+trunk_plate("Fauld_0", EDGE, [(Y(1.185), 0.054), (Y(1.27), 0.038)], -8, 188, "Chest", 14, dip=0.04, keel=0.012)
+trunk_plate("Fauld_1", PLATE, [(Y(1.12), 0.05), (Y(1.2), 0.036)], -4, 184, "Chest", 14, dip=0.04, keel=0.01)
+trunk_plate("Fauld_2", EDGE, [(Y(1.055), 0.046), (Y(1.135), 0.032)], 2, 178, "Spine", 14, dip=0.04, keel=0.008)
 # Sheet: a thick black scarf wound round the neck up to the chin (the coat's cowl); grows with the thicker neck.
 neck = B["Neck"]
 neck_grow = R["Neck"] - 0.0377
@@ -316,28 +347,32 @@ for side in ("Left", "Right"):
 		wrap_f += [tuple(i + len(wrap_v) for i in f) for f in vf[1]]
 		wrap_v += vf[0]
 	rigid("Bandage_%s" % side, BANDAGE, (wrap_v, wrap_f), side + "LowerArm")
-	rigid("Gauntlet_%s" % side, PLATE, shell(la + along * 0.6, hd + along * 0.02, r + 0.02, r + 0.032, 0, 360, 10, 0.008, 1.0), side + "LowerArm")
-	rigid("GauntletRim_%s" % side, EDGE, shell(hd - along * 0.02, hd + along * 0.03, r + 0.033, r + 0.035, 0, 360, 10, 0.006, 1.0), side + "LowerArm")
+	# Step 1c: heavy flared gauntlets (sheet: blocky cuffs twice the forearm), a thick rim, a bigger hand plate.
+	rigid("Gauntlet_%s" % side, PLATE, shell(la + along * 0.56, hd + along * 0.02, r + 0.03, r + 0.05, 0, 360, 12, 0.01, 1.0,
+		rings=3, flare_fn=lambda t: 1.0 + 0.1 * t * t), side + "LowerArm")
+	rigid("GauntletRim_%s" % side, EDGE, shell(hd - along * 0.03, hd + along * 0.035, r + 0.056, r + 0.06, 0, 360, 12, 0.01, 1.0), side + "LowerArm")
 	hand_dir = (B[side + "MiddleProximal"] - hd)
 	hs = hand_dir.length / max((BB[side + "MiddleProximal"] - BB[side + "Hand"]).length, 1e-6)  # his hands are bigger
-	rigid("HandPlate_%s" % side, PLATE, shell(hd + hand_dir * 0.1, hd + hand_dir * 1.05, 0.03 * hs, 0.026 * hs, -70, 70, 6, 0.006, 1.35), side + "Hand")
+	rigid("HandPlate_%s" % side, PLATE, shell(hd + hand_dir * 0.05, hd + hand_dir * 1.05, 0.036 * hs, 0.031 * hs, -78, 78, 7, 0.008, 1.35), side + "Hand")
 
 # ---- legs: greaves, knee cops, boot shafts, sabatons ---------------------------------------------------------------
 for side in ("Left", "Right"):
 	kn, ft = B[side + "LowerLeg"], B[side + "Foot"]
 	r = R[side + "LowerLeg"]
 	down = ft - kn
-	rigid("Greave_%s" % side, PLATE, shell(kn + down * 0.12, kn + down * 0.92, r + 0.022, r + 0.012, -10, 190, 10, 0.008, 1.0,
-		flare_fn=lambda t: 1.0 + 0.12 * math.sin(math.pi * t)), side + "LowerLeg")
-	rigid("KneeCop_%s" % side, EDGE, shell(kn + Vector((0, 0.06, 0.01)), kn + Vector((0, -0.05, 0.02)), r + 0.03, r + 0.026, 10, 170, 8, 0.008, 1.0), side + "LowerLeg")
+	# Step 1c: thicker greaves standing ~3.5 cm off the shin, a big pointed knee cop, heavier boots.
+	rigid("Greave_%s" % side, PLATE, shell(kn + down * 0.1, kn + down * 0.92, r + 0.036, r + 0.026, -20, 200, 12, 0.01, 1.0,
+		rings=3, flare_fn=lambda t: 1.0 + 0.14 * math.sin(math.pi * t)), side + "LowerLeg")
+	rigid("KneeCop_%s" % side, EDGE, shell(kn + Vector((0, 0.08, 0.012)), kn + Vector((0, -0.065, 0.026)), r + 0.05, r + 0.04, 0, 180, 10, 0.01, 1.0,
+		rings=3, flare_fn=lambda t: 1.0 + 0.18 * math.sin(math.pi * t)), side + "LowerLeg")
 	box = RIG["feet"][side + "Foot"]
 	fx = box[0] + box[3] * 0.5
 	heel = Vector((fx, box[1] + box[4] * 0.85, box[2] + 0.01))
 	toe = Vector((fx, box[1] + 0.025, box[2] + box[5] - 0.005))
-	rigid("BootShaft_%s" % side, LEATHER, shell(ft + Vector((0, -0.01, 0)), ft + Vector((0, 0.13, 0)), 0.05, 0.047, 0, 360, 10, 0.006, 1.0), side + "LowerLeg")
+	rigid("BootShaft_%s" % side, LEATHER, shell(ft + Vector((0, -0.01, 0)), ft + Vector((0, 0.14, 0)), 0.06, 0.056, 0, 360, 12, 0.008, 1.0), side + "LowerLeg")
 	mid = heel.lerp(toe, 0.45)
-	rigid("Sabaton_%s" % side, PLATE, shell(heel, mid, 0.046, 0.042, 0, 360, 10, 0.006, 0.75), side + "Foot")
-	rigid("SabatonToe_%s" % side, EDGE, shell(mid - (toe - heel) * 0.05, toe, 0.042, 0.026, 0, 360, 10, 0.006, 0.7), side + "Toes")
+	rigid("Sabaton_%s" % side, PLATE, shell(heel, mid, 0.056, 0.05, 0, 360, 12, 0.008, 0.75), side + "Foot")
+	rigid("SabatonToe_%s" % side, EDGE, shell(mid - (toe - heel) * 0.05, toe, 0.05, 0.03, 0, 360, 12, 0.008, 0.7), side + "Toes")
 
 # ---- leather belts: one level, one slung low across the left hip, a buckle ----------------------------------------
 def ring(name, material, y_at, width, pad, bone, segs=20):
@@ -386,9 +421,9 @@ part("Tabard", COAT, tab_v + [p - Vector((0, 0, 0.004)) for p in tab_v], tab_f +
 for side, a0, a1 in (("Left", -165, -15), ("Right", 15, 165)):
 	ul = B[side + "UpperLeg"]
 	r = R[side + "UpperLeg"]
-	for k in range(2):
-		top = ul + Vector((0, 0.05 - 0.07 * k, 0))
-		rigid("Tasset_%s_%d" % (side, k), PLATE if k == 0 else EDGE, shell(top, top + Vector((0, -0.1, 0)), r + 0.05 - 0.006 * k, r + 0.06 - 0.006 * k, a0, a1, 8, 0.008, 1.0), side + "UpperLeg")
+	for k in range(3):  # step 1c: three lames standing further out, so the hips carry the silhouette into the coat
+		top = ul + Vector((0, 0.06 - 0.06 * k, 0))
+		rigid("Tasset_%s_%d" % (side, k), PLATE if k % 2 == 0 else EDGE, shell(top, top + Vector((0, -0.09, 0)), r + 0.07 - 0.006 * k, r + 0.084 - 0.006 * k, a0, a1, 10, 0.01, 1.0), side + "UpperLeg")
 front = hip_point(90, Y(1.005))
 bx = [Vector((front.x + dx, front.y + dy, front.z + 0.004 + dz)) for dz in (0.0, 0.012) for dy in (0.0, 0.034) for dx in (-0.022, 0.022)]
 rigid("Buckle", EDGE, (bx, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]), "Hips")
@@ -410,9 +445,9 @@ def tail_weight(side, y):
 	return {"CoatSkirt_%s_2" % side: 1.0}
 
 
-EMBER_BAND = 0.09
-for side, deg, span in PANELS:
-	cols = 7
+EMBER_BAND = 0.12  # step 1c: a heavier burnt hem (was 0.09)
+for side, deg, span, inset in PANELS:
+	cols = 9
 	rows_y = [HIP_Y + 0.02, Y(0.9), Y(0.76), Y(0.62), Y(0.48), TAIL_END + EMBER_BAND]
 	coat_v, coat_f, coat_w = [], [], []
 	ember_v, ember_f, ember_w = [], [], []
@@ -422,8 +457,7 @@ for side, deg, span in PANELS:
 		for ci in range(cols):
 			a = deg - span * 0.5 + span * ci / (cols - 1)
 			yy = y + (cut[ci] if ri == len(rows_y) - 1 else 0.0)
-			flare = 1.0 + 0.35 * (1.0 - (yy - TAIL_END) / (HIP_Y - TAIL_END))
-			coat_v.append(hip_point(a, yy, flare))
+			coat_v.append(hip_point(a, yy, coat_flare(yy) * inset))
 			coat_w.append(tail_weight(side, yy))
 	for ri in range(len(rows_y) - 1):
 		for ci in range(cols - 1):
@@ -440,8 +474,7 @@ for side, deg, span in PANELS:
 		base_y = rows_y[-1] + (cut[min(ti // 2, cols - 1)])
 		drop = EMBER_BAND * (random.uniform(0.9, 1.6) if ti % 2 == 1 else random.uniform(0.2, 0.55))
 		yy = base_y - drop
-		flare = 1.0 + 0.35 * (1.0 - (yy - TAIL_END) / (HIP_Y - TAIL_END))
-		ember_v.append(hip_point(a, yy, flare))
+		ember_v.append(hip_point(a, yy, coat_flare(yy) * inset))
 		ember_w.append(tail_weight(side, yy))
 	for ci in range(cols - 1):
 		t0 = cols + ci * 2

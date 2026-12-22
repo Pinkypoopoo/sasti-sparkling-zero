@@ -86,6 +86,8 @@ var _props: PackedStringArray = PackedStringArray()
 var _shape: Dictionary = {}                                    # roster_shape.gd plan (empty = the base build)
 var _vertex_thick: PackedFloat32Array = PackedFloat32Array()  # props: -1 / 0 / +1 = which slab face (rest -Z / none / +Z)
 var _skin_count: int = 0 # palette entries of the skin group (set by _quantise)
+var _face_paint_tile: int = -1 # Block H 1c: albedo tile of the painted face skin (roster "face" -> "paint"), -1 = none
+const FACE_PAINT_PX: int = 1024 # painted at the base face texture's size; the atlas scales it with the other tiles
 
 func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGET_HIGH, budget_low: int = BUDGET_LOW, mode: String = "texture", atlas_px: int = ALBEDO_SIZE) -> bool:
 	albedo_mode = mode
@@ -112,6 +114,7 @@ func convert(vrm_name: String, face_blend: float = 1.0, budget_high: int = BUDGE
 		root.free()
 		return false
 	_shape_face()
+	_paint_face_skin()
 	_rename_bones(root)
 	for need in VrmMap.REQUIRED_BONES:
 		if _skel.find_bone(need) < 0:
@@ -225,6 +228,12 @@ func _collect(root: Node3D) -> bool:
 			var skin_on: bool = not is_part and roster.has("skin") and (group == 0 or group == 3)
 			var skin_col: Color = Color(str(roster.get("skin", "#ffffff")))
 			var skin_tile: int = _flat_tile(skin_col) if skin_on else -1
+			# Block H 1c: face skin keeps its own UVs on a tile painted later (_paint_face_skin), after the face is reshaped.
+			if skin_on and group == 3 and ((roster.get("face", {}) as Dictionary).has("paint")):
+				if _face_paint_tile < 0:
+					_face_paint_tile = _tiles.size()
+					_tiles.append({"img": Image.create(FACE_PAINT_PX, FACE_PAINT_PX, false, Image.FORMAT_RGBA8), "tint": Color.WHITE, "boost": FACE_BOOST})
+				skin_tile = _face_paint_tile
 			# Prop slab faces, painted by the Blender build: red = the +Z face, green = the -Z face (thickness slider).
 			var slab: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if mi.has_meta("roster_prop") and arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 			var raw_x: PackedFloat32Array = PackedFloat32Array()
@@ -478,6 +487,265 @@ func _feature_boxes() -> Dictionary:
 		var key: String = "%d%s" % [feat, "L" if _pos[v].x > 0.0 else "R"]
 		boxes[key] = (boxes[key] as AABB).expand(_pos[v]) if boxes.has(key) else AABB(_pos[v], Vector3.ZERO)
 	return boxes
+
+# Block H 1c: the roster face painted into its own albedo tile (data/roster/<id>.json face.paint): two hard tones and
+# ink. Every face-skin triangle is drawn in its own UV space with the reshaped positions; shadow shapes in the paint's
+# tinted shadow colour (under the brow, temple, below the cheekbone, jaw, under the chin, one side of the nose) and ink
+# on the nose side and along the jaw. The shapes are placed from measured landmarks (eyes, brows, mouth, nose tip, chin,
+# face width), never from texel positions, so the same rules fit the next roster face.
+func _paint_face_skin() -> void:
+	if _face_paint_tile < 0:
+		return
+	var t0: int = Time.get_ticks_msec()
+	var paint: Dictionary = (roster.get("face", {}) as Dictionary).get("paint", {})
+	var light := Color(str(roster.get("skin", "#ffffff")))
+	var shadow := Color(str(paint.get("shadow", "#af8a76")))
+	var ink := Color(str(paint.get("ink", "#1e120e")))
+	var nose_side: float = float(paint.get("nose_side", -1.0)) # the nose shadow and line sit on this side (+1 = model's left)
+	var line_w: float = float(paint.get("line_m", 0.0011))
+	var boxes: Dictionary = _feature_boxes()
+	var lm: Dictionary = _face_landmarks(boxes)
+	if lm.is_empty():
+		errors.append("face paint: the base face has no eyes / brows / mouth to measure")
+		return
+	var ex: float = lm["ex"]
+	var ey: float = lm["ey"]
+	var hx: float = lm["hx"]
+	var hy: float = lm["hy"]
+	var fw: float = lm["fw"]
+	var mx: float = lm["mx"]
+	var my: float = lm["my"]
+	var ny: float = lm["ny"]
+	var cy: float = lm["cy"]
+	var ba: float = lm["brow_a"]
+	var bb: float = lm["brow_b"]
+	var by := func(x: float) -> float: return ba + bb * x
+	# Shadow shapes on one side, in (|x|, y): convex-or-not polygons, tested by crossings.
+	var shapes: Array[PackedVector2Array] = [
+		# under the brow: a band from the brow down to the top of the eye, a little wider at the inner end
+		PackedVector2Array([Vector2(ex - hx * 1.12, by.call(ex - hx * 1.12) - 0.003), Vector2(ex + hx * 1.0, by.call(ex + hx) - 0.003), Vector2(ex + hx * 1.0, ey + hy * 0.5), Vector2(ex - hx * 1.12, ey + hy * 0.05)]),
+		# temple: beside the eye, up to the hair
+		PackedVector2Array([Vector2(ex + hx * 1.22, by.call(ex + hx * 1.22) + 0.008), Vector2(fw + 0.03, by.call(fw) + 0.03), Vector2(fw + 0.03, ey - hy * 1.1), Vector2(ex + hx * 1.28, ey - hy * 0.55)]),
+		# below the cheekbone: a wedge from high on the face side down to the mouth corner (the cheekbone above stays lit)
+		PackedVector2Array([Vector2(fw + 0.03, ey - hy * 1.2), Vector2(fw + 0.03, my - 0.006), Vector2(mx + 0.008, my - 0.001), Vector2(ex + hx * 0.25, ny - 0.003)]),
+		# jaw: the lower side of the face, the chin's centre stays lit
+		PackedVector2Array([Vector2(mx + 0.006, my - 0.002), Vector2(fw + 0.03, my - 0.006), Vector2(fw + 0.03, cy - 0.05), Vector2(0.02, cy - 0.012), Vector2(0.024, cy + 0.005)]),
+		# under the nose tip (both sides)
+		PackedVector2Array([Vector2(-0.001, ny - 0.0008), Vector2(0.0065, ny - 0.0008), Vector2(0.004, ny - 0.0055), Vector2(-0.001, ny - 0.0055)]),
+	]
+	# One side of the nose bridge, in (x * nose_side, y).
+	var nose: PackedVector2Array = PackedVector2Array([Vector2(0.0012, ey - hy * 0.3), Vector2(0.0065, ey - hy * 0.3), Vector2(0.0085, ny + 0.0015), Vector2(0.0012, ny - 0.001)])
+	# Ink on the nose: [a, b] segments in (x * nose_side, y). The jaw line is traced from the face's own front contour.
+	var nose_ink: Array = [[Vector2(0.0058, ny + 0.015), Vector2(0.0078, ny + 0.0016)], [Vector2(0.0078, ny + 0.0016), Vector2(0.003, ny - 0.0022)]]
+	var jaw_w: float = float(paint.get("jaw_line_m", 0.0024))
+	# The jaw contour is traced where the face turns this far from forward (normal z): 0.5 = 60 deg, inside the
+	# silhouette, so it reads from the front instead of hiding under the outline and the cowl.
+	var jaw_facing: float = float(paint.get("jaw_facing", 0.5))
+	var img: Image = (_tiles[_face_paint_tile] as Dictionary)["img"]
+	var px: int = img.get_width()
+	var data := PackedByteArray()
+	data.resize(px * px * 4)
+	var cover := PackedByteArray()
+	cover.resize(px * px)
+	var sides := PackedByteArray()
+	sides.resize(px * px)
+	var tex_p := PackedVector3Array()
+	tex_p.resize(px * px)
+	var tex_n := PackedVector3Array()
+	tex_n.resize(px * px)
+	var cols: Array[Color] = [light, shadow, ink]
+	var tri_n: int = 0
+	for t in _tris:
+		if bool(t["detail"]) or int(t["group"]) != 3 or t.has("roster"):
+			continue
+		var tri: Vector3i = t["i"]
+		var ids: Array[int] = [tri.x, tri.y, tri.z]
+		var uv: Array[Vector2] = []
+		for i in ids:
+			uv.append(_uv[i] * float(px))
+		var area: float = (uv[1] - uv[0]).cross(uv[2] - uv[0])
+		if absf(area) < 1e-6:
+			continue
+		tri_n += 1
+		var side_bit: int = 1 if (_pos[tri.x].x + _pos[tri.y].x + _pos[tri.z].x) > 0.0 else 2
+		# Edge length in texels, so a texel up to 1.5 px outside an edge is still drawn (no seams at island borders).
+		var elen: Array[float] = [(uv[2] - uv[1]).length(), (uv[0] - uv[2]).length(), (uv[1] - uv[0]).length()]
+		var lo: Vector2i = Vector2i(clampi(int(floor(minf(uv[0].x, minf(uv[1].x, uv[2].x)) - 2.0)), 0, px - 1), clampi(int(floor(minf(uv[0].y, minf(uv[1].y, uv[2].y)) - 2.0)), 0, px - 1))
+		var hi: Vector2i = Vector2i(clampi(int(ceil(maxf(uv[0].x, maxf(uv[1].x, uv[2].x)) + 2.0)), 0, px - 1), clampi(int(ceil(maxf(uv[0].y, maxf(uv[1].y, uv[2].y)) + 2.0)), 0, px - 1))
+		for yy in range(lo.y, hi.y + 1):
+			for xx in range(lo.x, hi.x + 1):
+				var q := Vector2(float(xx) + 0.5, float(yy) + 0.5)
+				var w0: float = (uv[2] - uv[1]).cross(q - uv[1]) / area
+				var w1: float = (uv[0] - uv[2]).cross(q - uv[2]) / area
+				var w2: float = 1.0 - w0 - w1
+				var d_min: float = minf(w0 * absf(area) / elen[0], minf(w1 * absf(area) / elen[1], w2 * absf(area) / elen[2]))
+				if d_min < -1.5:
+					continue
+				var at: int = yy * px + xx
+				var inside: bool = d_min >= 0.0
+				if not inside and cover[at] != 0:
+					continue
+				cover[at] = 2 if inside else 1
+				if inside:
+					sides[at] |= side_bit
+				tex_p[at] = _pos[ids[0]] * w0 + _pos[ids[1]] * w1 + _pos[ids[2]] * w2
+				tex_n[at] = (_nor[ids[0]] * w0 + _nor[ids[1]] * w1 + _nor[ids[2]] * w2).normalized()
+	# Front contour of the lower face, in 1 mm bins: the outermost forward-facing |x| per height (the jaw's side edge)
+	# and the lowest forward-facing y per |x| (the chin's edge). The jaw ink runs just inside both.
+	var bin: float = 0.001
+	var y_lo: float = cy - 0.02
+	var nb_y: int = int((my + 0.02 - y_lo) / bin) + 1
+	var nb_x: int = int((fw + 0.01) / bin) + 1
+	var edge_x := PackedFloat32Array()
+	edge_x.resize(nb_y)
+	var edge_y := PackedFloat32Array()
+	edge_y.resize(nb_x)
+	edge_y.fill(1.0e9)
+	for at in range(px * px):
+		if cover[at] != 2 or tex_n[at].z < jaw_facing:
+			continue
+		var p: Vector3 = tex_p[at]
+		var by_i: int = int((p.y - y_lo) / bin)
+		if by_i >= 0 and by_i < nb_y:
+			edge_x[by_i] = maxf(edge_x[by_i], absf(p.x))
+		var bx_i: int = int(absf(p.x) / bin)
+		if bx_i < nb_x:
+			edge_y[bx_i] = minf(edge_y[bx_i], p.y)
+	var covered: int = 0
+	var overlap: int = 0
+	var inked: int = 0
+	var ink_box := AABB()
+	for at in range(px * px):
+		var c: Color = light
+		if cover[at] != 0:
+			var p: Vector3 = tex_p[at]
+			var n: Vector3 = tex_n[at]
+			var tone: int = _face_tone(p, n, shapes, nose, nose_ink, nose_side, line_w, my)
+			if tone != 2 and n.z > jaw_facing - 0.25 and p.y < my + 0.012:
+				# Jaw line: inside the side edge, tapering to nothing at mouth height; and along the chin's lower edge.
+				var by_i: int = int((p.y - y_lo) / bin)
+				var bx_i: int = int(absf(p.x) / bin)
+				var taper: float = clampf((my + 0.012 - p.y) / 0.03, 0.0, 1.0)
+				if by_i >= 0 and by_i < nb_y and edge_x[by_i] > 0.0 and absf(p.x) > edge_x[by_i] - jaw_w * taper:
+					tone = 2
+				elif bx_i < nb_x and edge_y[bx_i] < 1.0e8 and p.y < edge_y[bx_i] + jaw_w:
+					tone = 2
+				if tone == 2:
+					ink_box = AABB(p, Vector3.ZERO) if ink_box.size == Vector3.ZERO and ink_box.position == Vector3.ZERO else ink_box.expand(p)
+			inked += 1 if tone == 2 else 0
+			c = cols[tone]
+			covered += 1
+			overlap += 1 if sides[at] == 3 else 0
+		data[at * 4] = c.r8
+		data[at * 4 + 1] = c.g8
+		data[at * 4 + 2] = c.b8
+		data[at * 4 + 3] = 255
+	img.set_data(px, px, false, Image.FORMAT_RGBA8, data)
+	report["face_paint"] = {"tris": tri_n, "texels": covered, "inked": inked, "both_sides": overlap, "ms": Time.get_ticks_msec() - t0,
+		"jaw_ink_y": [snappedf(ink_box.position.y, 0.0001), snappedf(ink_box.end.y, 0.0001)], "jaw_ink_z": [snappedf(ink_box.position.z, 0.0001), snappedf(ink_box.end.z, 0.0001)],
+		"landmarks": {"eye": [snappedf(ex, 0.0001), snappedf(ey, 0.0001), snappedf(hx, 0.0001), snappedf(hy, 0.0001)], "face_w": snappedf(fw, 0.0001),
+		"mouth": [snappedf(mx, 0.0001), snappedf(my, 0.0001)], "nose_y": snappedf(ny, 0.0001), "chin_y": snappedf(cy, 0.0001), "brow": [snappedf(ba, 0.0001), snappedf(bb, 0.001)]}}
+
+# 0 light, 1 shadow, 2 ink for one face point (rest space: +Z forward, model's left on +X).
+static func _face_tone(p: Vector3, n: Vector3, shapes: Array[PackedVector2Array], nose: PackedVector2Array, nose_ink: Array, nose_side: float, line_w: float, my: float) -> int:
+	if n.z < -0.05:
+		return 0 # sides and back of the head: hair covers them, the lighting shades them
+	var q := Vector2(absf(p.x), p.y)
+	var qs := Vector2(p.x * nose_side, p.y)
+	for seg in nose_ink:
+		if _seg_dist(seg[0], seg[1], qs) < line_w:
+			return 2
+	if n.y < -0.45 and p.y < my:
+		return 1 # under the chin and jaw
+	if _in_poly(nose, qs):
+		return 1
+	for poly in shapes:
+		if _in_poly(poly, q):
+			return 1
+	return 0
+
+static func _in_poly(poly: PackedVector2Array, q: Vector2) -> bool:
+	var inside: bool = false
+	var j: int = poly.size() - 1
+	for i in range(poly.size()):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[j]
+		if (a.y > q.y) != (b.y > q.y) and q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x:
+			inside = not inside
+		j = i
+	return inside
+
+static func _seg_dist(a: Vector2, b: Vector2, q: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var t: float = clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-12), 0.0, 1.0)
+	return (a + ab * t).distance_to(q)
+
+# Face landmarks for the paint, from the reshaped detail boxes and the face-skin vertices (rest space, metres).
+func _face_landmarks(boxes: Dictionary) -> Dictionary:
+	for key in ["1L", "1R", "2L", "2R", "4L", "4R"]:
+		if not boxes.has(key):
+			return {}
+	if not (boxes.has("3L") or boxes.has("3R")):
+		return {}
+	# The iris boxes place the eye (the eyeline quad spans the whole face, so feature 1 cannot); an anime eye is about
+	# twice the iris wide.
+	var i_l: AABB = boxes["4L"]
+	var i_r: AABB = boxes["4R"]
+	var lm: Dictionary = {}
+	lm["ex"] = (absf(i_l.get_center().x) + absf(i_r.get_center().x)) * 0.5
+	lm["ey"] = (i_l.get_center().y + i_r.get_center().y) * 0.5
+	lm["hx"] = maxf(i_l.size.x, i_r.size.x) * 1.0
+	lm["hy"] = maxf(i_l.size.y, i_r.size.y) * 0.5
+	var mouth: AABB = boxes["3L"] if boxes.has("3L") else boxes["3R"]
+	if boxes.has("3L") and boxes.has("3R"):
+		mouth = (boxes["3L"] as AABB).merge(boxes["3R"])
+	lm["my"] = mouth.get_center().y
+	lm["mx"] = mouth.size.x * 0.25 # the mouth quad holds every expression; the closed mouth is about half its width
+	# Brow centre line y = a + b * |x| (least squares over both brows' vertices).
+	var sx: float = 0.0
+	var sy: float = 0.0
+	var sxx: float = 0.0
+	var sxy: float = 0.0
+	var nb: int = 0
+	var fw: float = 0.0
+	var ny: float = -1.0
+	var nz: float = -1.0e9
+	var cy: float = 1.0e9
+	var ey: float = lm["ey"]
+	# Face skin = vertices of the kept face triangles (the trimmed ears' vertices stay in the pool, far out at the sides).
+	var face_v: Dictionary = {}
+	for t in _tris:
+		if not bool(t["detail"]) and int(t["group"]) == 3 and not t.has("roster"):
+			var tri: Vector3i = t["i"]
+			face_v[tri.x] = true
+			face_v[tri.y] = true
+			face_v[tri.z] = true
+	for v in range(_pos.size()):
+		if _vertex_feat[v] == 2:
+			var x: float = absf(_pos[v].x)
+			sx += x
+			sy += _pos[v].y
+			sxx += x * x
+			sxy += x * _pos[v].y
+			nb += 1
+		elif face_v.has(v):
+			var p: Vector3 = _pos[v]
+			if absf(p.y - ey) < 0.012 and _nor[v].z > 0.3:
+				fw = maxf(fw, absf(p.x))
+			if absf(p.x) < 0.006 and p.y < ey - float(lm["hy"]) and p.y > float(lm["my"]) and p.z > nz:
+				nz = p.z
+				ny = p.y
+			if absf(p.x) < 0.01 and _nor[v].z > 0.35:
+				cy = minf(cy, p.y)
+	if nb < 4 or ny < 0.0 or cy > 1.0e8:
+		return {}
+	var den: float = float(nb) * sxx - sx * sx
+	lm["brow_b"] = (float(nb) * sxy - sx * sy) / den if absf(den) > 1e-12 else 0.0
+	lm["brow_a"] = (sy - float(lm["brow_b"]) * sx) / float(nb)
+	lm["fw"] = fw
+	lm["ny"] = ny
+	lm["cy"] = cy
+	return lm
 
 func _flat_tile(c: Color) -> int:
 	var key: String = "0|%s" % c.to_html()
@@ -1500,6 +1768,10 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"props": roster.get("props", {}),
 		"accent": str(roster.get("accent", "")),
 		"ink_comic_own_accent": bool(roster.get("ink_comic_own_accent", false)),
+		"ink_comic_own_skin": bool(roster.get("ink_comic_own_skin", false)),
+		"skin_painted": _face_paint_tile >= 0, # Block H 1c: face skin painted into the atlas (_paint_face_skin)
+		# Ink Comic draws the painted skin without the arena key the albedo was compensated for: this tint brings it back to the sheet.
+		"ic_skin_tint": str(((roster.get("face", {}) as Dictionary).get("paint", {}) as Dictionary).get("ic_tint", "#FFFFFF")),
 		"a5": (roster.get("face", {}) as Dictionary).get("a5_scale", {}), # per-fighter A5 multipliers (blush, lash width...)
 	})
 	# The VRM's licence data stays; its thumbnail picture does not ship.
@@ -1530,6 +1802,7 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		else:
 			flat_tris += n2
 	var atlas_scale: Variant = report.get("albedo_scale", 1.0)
+	var face_paint: Variant = report.get("face_paint", null)
 	report = {
 		"albedo_scale": atlas_scale,
 		"tiles": _tiles.size(),
@@ -1547,6 +1820,8 @@ func _assemble(root: Node3D, vrm_name: String, palette: PackedColorArray, built:
 		"spring_joints": spring_joints,
 		"atlas": atlas_path,
 	}
+	if face_paint != null:
+		report["face_paint"] = face_paint
 
 func _merge_skin(existing: Skin, unit: Dictionary) -> Skin:
 	var extra: Skin = unit["skin"]

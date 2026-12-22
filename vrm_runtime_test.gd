@@ -398,11 +398,20 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	check(hero_mat != null and rival_mat != null and hero_mat != rival_mat, "the rival does not share the hero's material")
 	check(hero_mat != null and float((hero_mat as ShaderMaterial).get_shader_parameter("ic_own_accent")) == 1.0, "Ink Comic keeps Varkhen's own accent")
 	check(hero_mat != null and ((hero_mat as ShaderMaterial).get_shader_parameter("a5_face") as Vector4).x == 0.0, "Varkhen's face has no blush (a5_scale)")
+	# Block H 1c: Varkhen's painted face: skin from the atlas, own skin in Ink Comic, the face rim cut to the Tab 8 share.
+	if hero_mat != null:
+		var hm: ShaderMaterial = hero_mat as ShaderMaterial
+		check(float(hm.get_shader_parameter("skin_tex")) == 1.0 and float(hm.get_shader_parameter("ic_own_skin")) == 1.0, "Varkhen's skin reads the painted atlas, and Ink Comic keeps it")
+		check((hm.get_shader_parameter("ic_skin_tint") as Color).b < 0.95, "Varkhen's Ink Comic skin tint (json face.paint.ic_tint) reaches the material")
+		check(is_equal_approx(float(hm.get_shader_parameter("face_rim")), ds.tuning_get("roster_face_rim", 0.15)), "Varkhen's face rim follows roster_face_rim (%.2f)" % float(hm.get_shader_parameter("face_rim")))
 	rival.free()
 	ds.tuning["vrm_model"] = 0.0
 	check(player.swap_custom_model("res://models/hero.glb"), "back to the default VRM")
 	var sample_mat: Material = _first_cel(player.custom_model_root)
 	check(sample_mat != null and ((sample_mat as ShaderMaterial).get_shader_parameter("a5_face") as Vector4).x > 0.0, "the sample keeps its blush")
+	if sample_mat != null:
+		var sm: ShaderMaterial = sample_mat as ShaderMaterial
+		check(float(sm.get_shader_parameter("skin_tex")) == 0.0 and float(sm.get_shader_parameter("ic_own_skin")) == 0.0 and float(sm.get_shader_parameter("face_rim")) == 1.0 and (sm.get_shader_parameter("ic_skin_tint") as Color) == Color.WHITE, "the sample keeps palette skin, the global Ink Comic skin and its full face rim")
 
 # Worst limb-direction error of a fighter's retargeted clips against the hero reference (same frames as step 5).
 func _pose_error(skel: Skeleton3D, ap: AnimationPlayer, reference: Dictionary) -> Array:

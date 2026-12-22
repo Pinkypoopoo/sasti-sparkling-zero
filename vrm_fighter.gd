@@ -265,6 +265,12 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool, owner: 
 	mat.set_shader_parameter("face_vrm", 0.0 if proxy_face else 1.0)
 	mat.set_shader_parameter("face_proxy", 1.0 if proxy_face else 0.0)
 	mat.set_shader_parameter("ic_own_accent", 1.0 if bool(meta.get("ink_comic_own_accent", false)) else 0.0)
+	# Block H 1c: a painted roster face (skin read from the atlas, own skin in Ink Comic); the sample keeps palette skin.
+	var painted: bool = bool(meta.get("skin_painted", false))
+	mat.set_shader_parameter("skin_tex", 1.0 if painted else 0.0)
+	mat.set_shader_parameter("ic_own_skin", 1.0 if bool(meta.get("ink_comic_own_skin", false)) else 0.0)
+	mat.set_shader_parameter("ic_skin_tint", Color.html(str(meta.get("ic_skin_tint", "#FFFFFF"))))
+	mat.set_shader_parameter("face_rim", player.data_store.tuning_get("roster_face_rim", 0.15) if painted and player.data_store != null else 1.0)
 	mat.next_pass = player.vrm_ink_pass() if outline else null
 	if player.data_store != null:
 		mat.set_shader_parameter("hair_rim_boost", player.data_store.tuning_get("vrm_hair_rim", 1.8))

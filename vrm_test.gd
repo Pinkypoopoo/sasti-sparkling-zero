@@ -200,6 +200,8 @@ func _check_scene(path: String) -> void:
 			check(img != null and img.is_compressed() and img.has_mipmaps(), "%s is VRAM compressed with mipmaps" % key)
 			check(maxi(tex.get_width(), tex.get_height()) <= 2048, "%s <= 2048 (%dx%d)" % [key, tex.get_width(), tex.get_height()])
 	check(str(meta.get("albedo_mode", "")) in ["texture", "palette"], "albedo mode recorded: " + str(meta.get("albedo_mode", "")))
+	if roster_id == "":
+		check(not bool(meta.get("skin_painted", false)) and not bool(meta.get("ink_comic_own_skin", false)), "the sample keeps palette skin (no painted face, global Ink Comic skin)")
 	check(VrmMap.is_hand_bone("Hand_L") and VrmMap.is_hand_bone("RightIndexProximal") and not VrmMap.is_hand_bone("Head"), "hand bone names")
 	var fingers: int = 0
 	for side in ["Left", "Right"]:
@@ -258,6 +260,10 @@ func _check_roster(fighter: Node3D, meta: Dictionary, secondary: Node, roster_id
 			found = true
 	check(found, "the accent %s is in the palette" % str(entry.get("accent", "")))
 	check(str(meta.get("accent", "")) == str(entry.get("accent", "")), "accent travels with the model meta")
+	# Block H 1c: a "paint" entry in the face gives a painted 2-tone face in the atlas; the shader then reads skin from it.
+	var paint_wanted: bool = (entry.get("face", {}) as Dictionary).has("paint")
+	check(bool(meta.get("skin_painted", false)) == paint_wanted, "painted face skin: %s (json face.paint %s)" % [str(meta.get("skin_painted", false)), str(paint_wanted)])
+	check(bool(meta.get("ink_comic_own_skin", false)) == bool(entry.get("ink_comic_own_skin", false)), "Ink Comic own-skin flag travels with the model meta")
 	print("  info roster %s: palette %d, props %d, spring chains %d" % [roster_id, (meta.get("palette", PackedColorArray()) as PackedColorArray).size(), props.size(), chains.size()])
 	for prop_name in (entry.get("props", {}) as Dictionary):
 		var spec2: Dictionary = (entry["props"] as Dictionary)[prop_name]
