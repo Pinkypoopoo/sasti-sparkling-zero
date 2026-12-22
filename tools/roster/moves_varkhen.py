@@ -1,6 +1,6 @@
 """Block M2: Varkhen's own key poses. Original work, hand-keyed here for this game (no mocap, no traced or copied animation).
 
-Read by tools/roster/build_moves.py. The idea: a gate that walks. He stands tall and square behind an upright forearm, the other
+Read by tools/roster/build_moves.py. The idea: a gate that walks. He stands tall and square, one forearm out in front below his chin, the other
 fist loaded at the hip, chest out, chin down. He never leans back and never gives ground: every blow is a short step INTO the
 other man (forearm, body straight, shoulder) and the finisher is the flat of his boot.
 Space and CONTACT: see moves_zevrik.py (torso Z+ = left shoulder forward: a right-hand blow turns Z-).
@@ -12,12 +12,12 @@ CONTACT = {"jab_l": 2, "cross_r": 2, "light_3": 6, "hook_heavy": 6, "slash_side"
 def clips(P, mirror):
     V = P(hips=(0, 0.00, -0.07), hips_rot=(0, 0, 14), spine=(3, 0, 5), chest=(5, 0, 9), neck=(-4, 0, -8), head=(-8, 0, -20),
           foot_l=(0.24, 0.34, 0.085), foot_r=(-0.29, -0.32, 0.085), knee_l=(0.3, 1.0, 0.1), knee_r=(-0.6, 1.0, 0.0), toe_r=0, yaw_l=-2, yaw_r=44,
-          hand_l=(-0.10, 0.36, 0.12), elbow_l=(0.5, 0.3, -1.0), wrist_l=(0, 0, 0),
+          hand_l=(0.00, 0.40, -0.14), elbow_l=(0.8, 0.0, -0.8), wrist_l=(0, 0, 0),
           hand_r=(-0.04, -0.12, -0.36), elbow_r=(-0.6, -1.0, 0.1), wrist_r=(0, 0, 0))
 
     # Idle: one slow breath through the whole armour. Only the chest and the fists move.
-    v_in = P(V, hips=(0, 0.01, -0.055), chest=(9, 0, 9), hand_l=(-0.10, 0.36, 0.15), hand_r=(-0.05, -0.14, -0.34), head=(-10, 0, -20))
-    v_out = P(V, hips=(0, 0.01, -0.09), spine=(0, 0, 5), chest=(1, 0, 9), hand_l=(-0.10, 0.37, 0.09), hand_r=(-0.03, -0.10, -0.38), head=(-4, 0, -20))
+    v_in = P(V, hips=(0, 0.01, -0.055), chest=(9, 0, 9), hand_l=(0.00, 0.40, -0.11), hand_r=(-0.05, -0.14, -0.34), head=(-10, 0, -20))
+    v_out = P(V, hips=(0, 0.01, -0.09), spine=(0, 0, 5), chest=(1, 0, 9), hand_l=(0.00, 0.41, -0.17), hand_r=(-0.03, -0.10, -0.38), head=(-4, 0, -20))
 
     # Guard: both forearms shut like two leaves of a door.
     guard = P(V, hips=(0, 0.03, -0.13), hips_rot=(0, 0, 0), spine=(-6, 0, 0), chest=(-4, 0, 0), neck=(0, 0, 0), head=(2, 0, 0), foot_l=(0.24, 0.20, 0.085), foot_r=(-0.26, -0.20, 0.085),

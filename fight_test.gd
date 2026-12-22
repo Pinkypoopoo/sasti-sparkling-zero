@@ -525,7 +525,7 @@ func _check_c1_stage4() -> void:
 	# Schema 10: poses step at 12 fps; a profile still on the old 24 moves, a value the user picked stays.
 	var step_old: Dictionary = CombatData.migrate_profile({"schema_version": 9, "tuning": {"anime_step_fps": 24.0}})
 	var step_kept: Dictionary = CombatData.migrate_profile({"schema_version": 9, "tuning": {"anime_step_fps": 18.0}})
-	check(is_equal_approx(float(d["anime_step_fps"]), 12.0) and is_equal_approx(float(step_old["tuning"]["anime_step_fps"]), 12.0) and is_equal_approx(float(step_kept["tuning"]["anime_step_fps"]), 18.0) and int(step_old["schema_version"]) == 10, "schema 10: anime_step_fps 24 moves to the 12 default, a picked 18 stays")
+	check(is_equal_approx(float(d["anime_step_fps"]), 12.0) and is_equal_approx(float(step_old["tuning"]["anime_step_fps"]), 12.0) and is_equal_approx(float(step_kept["tuning"]["anime_step_fps"]), 18.0) and int(step_old["schema_version"]) == CombatData.PROFILE_SCHEMA_VERSION, "schema 10: anime_step_fps 24 moves to the 12 default, a picked 18 stays")
 	ds.tuning["fx_puff_scale"] = 0.0
 	player.dash_vfx.spawn_cel_smoke(player.global_position + Vector3(0, 1, -2), 5, Vector3.UP, 1.0)
 	check(player.dash_vfx.active_smoke_count() == 0, "C1-4: a hit spawns no round puff (%d)" % player.dash_vfx.active_smoke_count())

@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 10
+const PROFILE_SCHEMA_VERSION: int = 11
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -23,6 +23,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 		"npr_hair_ring_strength": [0.8, 0.45], "vrm_hair_rim": [1.8, 1.0]},
 	# 10 (2026-12-22, user: "migrate my profile to 12"): poses step at 12 fps like the attacks (C1 stage 3); a saved 24 was the old default.
 	10: {"anime_step_fps": [24.0, 12.0]},
+	# 11: seen on the Redmi: locked on up close, the fighter's legs ran out of the picture. The pivot comes all the way down with him.
+	11: {"cam_ground_follow": [0.75, 1.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -590,7 +592,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_ground_follow": 0.75, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,
