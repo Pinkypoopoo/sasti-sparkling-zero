@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block H mouths (2026-12-22, base 0d5d527)
+- json `face.mouth` (mm; defaults in `roster_shape.gd MOUTH_DEFAULTS`): the converter closes the lip slit, drops the base mouth and lays one card (feature 9); `FACE_GLSL drawn_mouth` draws the line from `expr.z` (1 closed, below 1 pressed, above 1 open with teeth) and `expr.w` (win grin, set for key 8 only; the base model ignores it). The "under the chin" shadow no longer paints the lips. Same draw calls; the sample has no `mouth` entry and is unchanged.
+- Redmi bench 2026-12-22_1922 (patch 0d5d527): 41.7 / 18.6 / 21.11 ms.
+
 ### Item k follow-up: Redmi numbers, OTA base guard (2026-12-22, base 781ae03)
 - Redmi: apk-b2da901 installed over adb, patch-781ae03 (0.4 MB) downloaded and mounted by itself (LABEL_OK). Bench and A/B: bench/M2101K6P/2026-12-22_1855.md, _1856.md (numbers in PROJECT_STATE). The A/B `scale` row was a no-op on LOW (0.65 -> 0.65); it now tests 0.55 there.
 - OTA: state entries store `base`; a stored patch made for another APK is dropped at boot and skipped by roll back (`Ota.fits`). "New APK needed" links the release that has the APK. Both run from the APK's own boot code, so phones get them with the NEXT APK.

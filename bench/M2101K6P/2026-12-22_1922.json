@@ -1,0 +1,176 @@
+{
+	"build": {
+		"apk": "b2da901",
+		"hash": "0d5d527",
+		"native_fp": "5c98b24dc2c311ed0df5205ea0f45f602c8586dafd4849f499f7ba9484e9b148",
+		"seq": 246.0,
+		"subject": "Item k follow-up: Redmi LOW bench + A/B prices, stored patches only mount on their own base APK, New APK needed links the APK, bench leaves the phone's stay-awake setting alone"
+	},
+	"request": {
+		"mode": "bench",
+		"seconds": -1.0,
+		"seed": -1,
+		"tier": 0
+	},
+	"result": {
+		"date": "2026-12-22T19:23:13",
+		"device": "M2101K6P",
+		"mode": "bench",
+		"refresh_hz": 120.000007629395,
+		"refresh_note": "asked 165 Hz (3-arg, change always); screen now 120 Hz (panel max 120)",
+		"regions": [
+			{
+				"avg_fps": 39.0180198239648,
+				"bake": "file",
+				"cpu_ms": 6.82886734693877,
+				"draws_3d": 15,
+				"draws_canvas": 17,
+				"draws_shadow": 0,
+				"est_opaque": 16,
+				"est_outline": 8,
+				"est_transparent": 6,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 196,
+				"gpu_ms": 21.4950408448978,
+				"late_pct": 14.2857142857143,
+				"load_ms": 3604.673,
+				"load_parts": {
+					"landmarks+lut": 15.2,
+					"props": 17.2,
+					"sky+look": 5.1,
+					"walls+rival": 38.4
+				},
+				"low1_fps": 9.38337149050652,
+				"min_fps": 6.61559407047501,
+				"objects_3d": 15,
+				"objects_canvas": 176,
+				"objects_shadow": 0,
+				"region": "INK_CATHEDRAL",
+				"sd_ms": 12.6497030717493,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/VisualRoot/BoxMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/PrismMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1",
+					"A5Fx/A5Motes 1"
+				],
+				"worst_ms": 151.158004760742
+			},
+			{
+				"avg_fps": 46.2874936895972,
+				"bake": "file",
+				"cpu_ms": 5.94341810344828,
+				"draws_3d": 15,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 14,
+				"est_outline": 8,
+				"est_transparent": 6,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 232,
+				"gpu_ms": 18.6082327037022,
+				"late_pct": 27.5862068965517,
+				"load_ms": 426.099,
+				"load_parts": {
+					"landmarks+lut": 12.6,
+					"props": 44.2,
+					"sky+look": 2.9,
+					"walls+rival": 36.5
+				},
+				"low1_fps": 24.6814042507344,
+				"min_fps": 23.6764844813643,
+				"objects_3d": 15,
+				"objects_canvas": 168,
+				"objects_shadow": 0,
+				"region": "BLAME_MEGASTRUC",
+				"sd_ms": 7.44806455736779,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Node/ArenaBatch 1",
+					"TwinMoonPivot/Shukla 1",
+					"TwinMoonPivot/Krishna 1",
+					"A5Fx/A5Motes 1",
+					"A5Fx/A5Debris 1"
+				],
+				"worst_ms": 42.2360000610352
+			},
+			{
+				"avg_fps": 39.7170708351836,
+				"bake": "file",
+				"cpu_ms": 6.40348743718593,
+				"draws_3d": 20,
+				"draws_canvas": 15,
+				"draws_shadow": 0,
+				"est_opaque": 19,
+				"est_outline": 10,
+				"est_transparent": 12,
+				"feature": "",
+				"fpp_pct": 100.0,
+				"frames": 199,
+				"gpu_ms": 23.2241909132531,
+				"late_pct": 5.52763819095477,
+				"load_ms": 280.168,
+				"load_parts": {
+					"landmarks+lut": 14.6,
+					"props": 8.0,
+					"sky+look": 2.8,
+					"walls+rival": 35.8
+				},
+				"low1_fps": 21.6265314073469,
+				"min_fps": 21.6043387351048,
+				"objects_3d": 20,
+				"objects_canvas": 167,
+				"objects_shadow": 0,
+				"region": "GOTHIC_ECLIPSE",
+				"sd_ms": 7.15406841439972,
+				"top_sources": [
+					"TargetDummyGround/BossVeilModel/GeneralSkeleton 10",
+					"Player/VisualRoot/TiltPivot 10",
+					"Player/DashVFX/TorusMesh 4",
+					"LightShafts/QuadMesh 4",
+					"Player/VisualRoot/BoxMesh 2",
+					"LightShafts/ArrayMesh 2",
+					"Player/FppRing/ArrayMesh 1",
+					"Player/FxRig/BlobShadow1 1",
+					"Player/DashVFX/CapsuleMesh 1",
+					"Node/ArenaBatch 1"
+				],
+				"worst_ms": 46.2869987487793
+			}
+		],
+		"render_scale": 0.649999976158142,
+		"seconds_per_region": 5.0,
+		"spikes": [
+			{
+				"doing": "spell (closing) / Spell_Slot_6 [DOWN,LEFT,UP] / 8 vfx / 1 compiles [script 24.3, engine proc 559.1 phys 8.8, gpu 20.2, mem 141 MB]",
+				"ms": 151.158,
+				"region": "INK_CATHEDRAL",
+				"t": 0.523017999999999
+			},
+			{
+				"doing": "spell / BOSS PHASE II: ECLIPSE WRATH!! / 5 vfx / 0 compiles",
+				"ms": 54.415,
+				"region": "INK_CATHEDRAL",
+				"t": 2.128729
+			},
+			{
+				"doing": "clash / FEINT BREAK!! / 1 vfx / 0 compiles",
+				"ms": 54.385,
+				"region": "INK_CATHEDRAL",
+				"t": 1.516675
+			}
+		],
+		"tier": "LOW"
+	}
+}

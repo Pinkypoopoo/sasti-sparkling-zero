@@ -192,8 +192,8 @@ func _check_scene(path: String) -> void:
 	if eyes.is_empty():
 		check(face_feats.has(1) and face_feats.has(4) and not face_feats.has(6), "the base model keeps its own eyes")
 	else:
-		check(face_feats.has(6) and face_feats.has(7) and face_feats.has(8) and face_feats.has(3), "drawn eyes, brows and the mouth are on the face surface")
-		check(not (face_feats.has(1) or face_feats.has(2) or face_feats.has(4) or face_feats.has(5)), "the base eyes, lashes and brows are gone")
+		check(face_feats.has(6) and face_feats.has(7) and face_feats.has(8) and (face_feats.has(3) != face_feats.has(9)), "drawn eyes, brows and the mouth are on the face surface")
+		check(face_feats.has(9) == eyes.has("mouth_shape") and not (face_feats.has(1) or face_feats.has(2) or face_feats.has(4) or face_feats.has(5)), "the base eyes, lashes and brows are gone")
 		var eye_open: Vector4 = eyes["eye_open"]
 		var eye_iris: Vector4 = eyes["eye_iris"]
 		check(eye_iris.x >= 0.0035 and eye_iris.x < eye_open.x * 0.5 and eye_open.y + eye_open.z >= eye_iris.x * 1.5, "the iris stays visible (radius %.1f mm in a %.1f mm opening)" % [eye_iris.x * 1000.0, (eye_open.y + eye_open.z) * 1000.0])

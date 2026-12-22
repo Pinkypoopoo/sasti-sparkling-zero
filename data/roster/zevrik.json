@@ -48,6 +48,7 @@
 		"brow_px": [3, 14], "brow_color": "#17181B",
 		"line_color": "#17181B", "line_open_px": 2,
 		"eyes": {"dx": -1, "dy": 1, "w": 42, "top": 6.6, "bot": 6.5, "slant": 0.2, "lid_pow": 3, "lid_w": 2.6, "low_w": 0.6, "iris_r": 6.2, "pupil_r": 1.8, "iris_y": 0.8, "white": "#DEDAD4", "lid": "#8F7F75", "brow": [[-32, 5, 1.6], [-4, 14.5, 2.8], [30, 27, 0.8]]},
+		"mouth": {"dy": -1, "w": 36, "frown": 1.6, "line_w": 1.9, "lip_w": 10, "lip_y": 7, "open": 5, "shade": 0},
 		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
 		"paint": {"note": "Sheet face: light #DFCCBC, shadow #B39E93. skin / shadow are those x the arena-light compensation measured on Varkhen (see varkhen.json), checked on the still.",
 			"shadow": "#8B8089", "ink": "#17181B", "nose_side": -1, "line_m": 0.0016, "jaw_line_m": 0.0045, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}

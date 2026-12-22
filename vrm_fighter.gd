@@ -25,7 +25,7 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 instance uniform vec4 hit_flash : instance_index(3);
 instance uniform float fpp_near : instance_index(8) = 0.0;
-// Stepped expression: x eye opening (1 open .. 0 shut), y brow shift (m, + up), z mouth opening (1 = as drawn).
+// Stepped expression: x eye opening (1 open .. 0 shut), y brow shift (m, + up), z mouth opening (1 = as drawn), w win grin (drawn mouths only).
 instance uniform vec4 expr : instance_index(10) = vec4(1.0, 0.0, 1.0, 0.0);
 // Look target: xy = direction in the face mesh's axes (-1..1), z = how far the iris may travel (m).
 instance uniform vec4 look : instance_index(13) = vec4(0.0);
@@ -44,9 +44,42 @@ uniform vec4 eye_white : source_color = vec4(1.0);
 uniform vec4 eye_lid : source_color = vec4(0.5, 0.4, 0.35, 1.0);
 uniform vec4 eye_ink : source_color = vec4(0.05, 0.04, 0.04, 1.0);
 
+// The drawn mouth (feature 9, same card units): half width, frown, line width, opening at value 2; lip stroke half width + distance.
+uniform vec4 mouth_shape = vec4(0.024, 0.004, 0.0022, 0.007);
+uniform vec2 mouth_lip = vec2(0.008, 0.008);
+uniform vec4 mouth_teeth : source_color = vec4(0.8, 0.76, 0.7, 1.0);
+uniform vec4 mouth_inside : source_color = vec4(0.15, 0.06, 0.07, 1.0);
+
 // 1 where d > 0, with a one-pixel soft edge.
 float ink_edge(float d, float px) {
 	return clamp(d / px + 0.5, 0.0, 1.0);
+}
+
+// A hard mouth line, corners down. value: 1 closed as drawn, below 1 pressed tighter, above 1 open with clenched teeth.
+// grin 1 turns the corners up (the win grin).
+vec4 drawn_mouth(vec2 p, float value, float grin) {
+	float u = p.x / mouth_shape.x;
+	float au = abs(u);
+	float px = max(fwidth(p.y), 0.00002);
+	float bend = mix(-mouth_shape.y, mouth_shape.y * 0.9, grin);
+	float line = bend * u * u;
+	float gap = max(value - 1.0, 0.0) * mouth_shape.w * max(1.0 - u * u, 0.0);
+	float up = line + gap * 0.35;
+	float lo = line - gap * 0.65;
+	float w = mouth_shape.z * mix(1.0, 0.45, smoothstep(0.2, 1.0, au)) * step(au, 1.0) * mix(1.15, 1.0, step(1.0, value));
+	float ink = max(ink_edge(w * 0.5 - abs(p.y - up), px), ink_edge(w * 0.5 - abs(p.y - lo), px)) * step(au, 1.0);
+	float hole = ink_edge(up - p.y, px) * ink_edge(p.y - lo, px) * step(0.0002, gap) * step(au, 1.0);
+	// The short stroke under the lower lip goes down with the jaw.
+	float ly = -mouth_lip.y - max(value - 1.0, 0.0) * mouth_shape.w * 0.65;
+	float lu = abs(p.x) / max(mouth_lip.x, 0.0001);
+	ink = max(ink, ink_edge(mouth_shape.z * 0.32 * (1.0 - lu * lu) - abs(p.y - ly), px) * step(lu, 1.0) * step(0.0002, mouth_lip.x));
+	if (max(ink, hole) < 0.5) {
+		return vec4(0.0);
+	}
+	// Teeth: the upper part of the opening, one gap line between the rows.
+	float teeth = step(lo + (up - lo) * 0.28, p.y);
+	vec3 c = mix(mouth_inside.rgb, mouth_teeth.rgb, teeth);
+	return vec4(mix(c, eye_ink.rgb, ink), 1.0);
 }
 
 // One drawn eye. The upper lid comes down onto the lower one as expr.x falls, so shut = one closed lid line, no hole.
@@ -107,7 +140,13 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(atlas, UV);
 	vec3 c = t.rgb;
-	if (v_feat > 7.5) {
+	if (v_feat > 8.5) {
+		vec4 m = drawn_mouth((UV - vec2(0.5)) * 0.1, expr.z, expr.w);
+		if (m.a < 0.5) {
+			discard;
+		}
+		c = m.rgb;
+	} else if (v_feat > 7.5) {
 		c = eye_ink.rgb;
 	} else if (v_feat > 5.5) {
 		vec4 e = drawn_eye((UV - vec2(0.5)) * 0.1, v_feat < 6.5 ? 1.0 : -1.0, expr.x, look.xy * look.z * eye_move.x);
@@ -796,7 +835,7 @@ static func tick_expression(player: Node, root: Node, dt: float, forced_key: int
 	var shown: Vector3 = neutral.lerp(e, strength)
 	var head: Node = root.find_child("Slot_HeadMask_HERO", true, false)
 	if head is MeshInstance3D:
-		(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(shown.x, shown.y, shown.z, 0.0))
+		(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(shown.x, shown.y, shown.z, strength if key == 8 else 0.0))
 
 # Rival AI state -> expression key (indices of EXPRESSIONS). 0 lets the idle blink run.
 static func rival_expression(ai_state: int) -> int:

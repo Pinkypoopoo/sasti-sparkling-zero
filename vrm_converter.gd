@@ -87,6 +87,8 @@ var _shape: Dictionary = {}                                    # roster_shape.gd
 var _vertex_thick: PackedFloat32Array = PackedFloat32Array()  # props: -1 / 0 / +1 = which slab face (rest -Z / none / +Z)
 var _skin_count: int = 0 # palette entries of the skin group (set by _quantise)
 var _eyes: Dictionary = {} # drawn eyes (roster_shape.gd EYE_DEFAULTS), empty = the base model's
+var _mouth: Dictionary = {} # drawn mouth (roster_shape.gd MOUTH_DEFAULTS), empty = the base model's
+var _mouth_at := Vector2.ZERO
 var _eye_at: Array = []     # their centres, [left, right] (Vector2, rest XY)
 var _face_paint_tile: int = -1 # Block H 1c: albedo tile of the painted face skin (roster "face" -> "paint"), -1 = none
 const FACE_PAINT_PX: int = 1024 # painted at the base face texture's size; the atlas scales it with the other tiles
@@ -464,6 +466,7 @@ func _shape_face() -> void:
 		if w_head > 0.0:
 			_pos[v] = _pos[v].lerp(RosterShape.face_field(f, lm, _pos[v]), minf(w_head, 1.0))
 	_eyes = RosterShape.eye_spec(f)
+	_mouth = RosterShape.mouth_spec(f)
 	if not _eyes.is_empty():
 		_close_sockets(head, on_head)
 		return
@@ -527,9 +530,18 @@ func _close_sockets(head: int, on_head: Dictionary) -> void:
 		var mid: float = (float(_eyes["top"]) - float(_eyes["bot"])) * 0.0005
 		holes.append({"c": hole.get_center(), "h": hole.size * 0.5, "tc": at + Vector2(0.0, mid), "th": th})
 		sizes.append([snappedf(hole.size.x * 1000.0, 0.1), snappedf(hole.size.y * 1000.0, 0.1), snappedf(th.x * 2000.0, 0.1), snappedf(th.y * 2000.0, 0.1)])
+	if not _mouth.is_empty():
+		var slit: Rect2 = _mouth_slit(boxes, edges)
+		if slit.size.x <= 0.0:
+			errors.append("roster mouth: no mouth slit found in the face skin")
+			return
+		_mouth_at = Vector2(slit.get_center().x, slit.get_center().y + float(_mouth["dy"]) * 0.001)
+		# The lips close onto one line; the card draws everything the mouth does.
+		holes.append({"c": slit.get_center(), "h": Vector2(slit.size.x * 0.5, maxf(slit.size.y * 0.5, 0.002)), "tc": slit.get_center(), "th": Vector2(slit.size.x * 0.5, 0.0001)})
+		report["mouth_slit_mm"] = [snappedf(slit.size.x * 1000.0, 0.1), snappedf(slit.size.y * 1000.0, 0.1)]
 	var head_z: float = _skel.get_bone_global_rest(head).origin.z
 	for v in range(_pos.size()):
-		if VrmMap.is_eye_feature(_vertex_feat[v]) or _vertex_feat[v] == 2:
+		if VrmMap.is_eye_feature(_vertex_feat[v]) or _vertex_feat[v] == 2 or _vertex_feat[v] == 3:
 			continue
 		var w_head: float = 0.0
 		for j in range(4):
@@ -538,6 +550,25 @@ func _close_sockets(head: int, on_head: Dictionary) -> void:
 		if w_head > 0.0:
 			_pos[v] = _pos[v].lerp(RosterShape.eye_field(holes, head_z, _pos[v]), minf(w_head, 1.0))
 	report["eyes"] = {"socket_mm": sizes}
+
+# The lips' open edge: open mesh edges inside the front view of the base mouth.
+func _mouth_slit(boxes: Dictionary, edges: Dictionary) -> Rect2:
+	var box := AABB()
+	for key in ["3L", "3R"]:
+		if boxes.has(key):
+			box = boxes[key] if box.size == Vector3.ZERO else box.merge(boxes[key])
+	var out := Rect2()
+	var n: int = 0
+	for ek in edges:
+		if int(edges[ek]) != 1:
+			continue
+		for i in [ek.x, ek.y]:
+			var p: Vector3 = _pos[i]
+			if absf(p.x) > maxf(box.size.x * 0.5, 0.03) or absf(p.y - box.get_center().y) > 0.03 or _nor[i].z < -0.2 or p.z < box.position.z:
+				continue
+			out = Rect2(Vector2(p.x, p.y), Vector2.ZERO) if n == 0 else out.expand(Vector2(p.x, p.y))
+			n += 1
+	return out
 
 func _face_skin_tris() -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
@@ -561,7 +592,7 @@ func _draw_eyes() -> void:
 	var kept: Array = []
 	for t in _tris:
 		var feat: int = _vertex_feat[(t["i"] as Vector3i).x]
-		if not (VrmMap.is_eye_feature(feat) or feat == 2):
+		if not (VrmMap.is_eye_feature(feat) or feat == 2 or (feat == 3 and not _mouth.is_empty())):
 			kept.append(t)
 	_tris = kept
 	var half_w: float = float(_eyes["w"]) * 0.0005
@@ -584,6 +615,17 @@ func _draw_eyes() -> void:
 				strip.append(Vector2(q.x, q.y + q.z * float(r - 1)) * 0.001)
 		_add_face_card(bvh, strip, 13, side, 8, EYE_LIFT * 1.6, 1)
 
+	if not _mouth.is_empty():
+		# One card over the lips and the chin's upper part: room for the widest shout and for the stroke under the lip.
+		var mw: float = float(_mouth["w"]) * 0.00055
+		var low: float = -(float(_mouth["frown"]) + float(_mouth["open"]) * 1.7 + float(_mouth["lip_y"]) + 3.0) * 0.001
+		var high: float = (float(_mouth["frown"]) + float(_mouth["open"]) * 0.6 + float(_mouth["line_w"]) + 1.0) * 0.001
+		var mpts := PackedVector2Array()
+		for r in range(7):
+			for c in range(9):
+				mpts.append(Vector2(lerpf(-mw, mw, float(c) / 8.0), lerpf(low, high, float(r) / 6.0)))
+		_add_face_card(bvh, mpts, 9, 1.0, 9, EYE_LIFT * 1.4, 0)
+
 # Brow centre and half thickness at t (0 inner end .. 1 outer end): a quadratic through the three control points.
 static func _brow_at(ctl: Array, t: float) -> Vector3:
 	var a := Vector3(ctl[0][0], ctl[0][1], ctl[0][2])
@@ -593,7 +635,7 @@ static func _brow_at(ctl: Array, t: float) -> Vector3:
 	return a.lerp(bend, t).lerp(bend.lerp(b, t), t)
 
 func _add_face_card(bvh: TriangleMesh, pts: PackedVector2Array, cols: int, side: float, feat: int, lift: float, rank: int) -> void:
-	var at: Vector2 = _eye_at[0] if side > 0.0 else _eye_at[1]
+	var at: Vector2 = _mouth_at if feat == 9 else (_eye_at[0] if side > 0.0 else _eye_at[1])
 	var head: int = _skel.find_bone("Head")
 	var z := PackedFloat32Array()
 	z.resize(pts.size())
@@ -618,6 +660,13 @@ func _add_face_card(bvh: TriangleMesh, pts: PackedVector2Array, cols: int, side:
 			sum += z[k] * w
 			total += w
 		z[i] = sum / total
+	if feat == 9:
+		# Lips bulge between the card's points: every point takes the highest skin of its neighbourhood.
+		var raw: PackedFloat32Array = z.duplicate()
+		for i in range(pts.size()):
+			for j in range(pts.size()):
+				if absi(i % cols - j % cols) <= 1 and absi(_idiv(i, cols) - _idiv(j, cols)) <= 1:
+					z[i] = maxf(z[i], raw[j] - 0.0012 * float(absi(i % cols - j % cols)))
 	var base: int = _pos.size()
 	for i in range(pts.size()):
 		_pos.append(Vector3(at.x + side * pts[i].x, at.y + pts[i].y, z[i] + lift))
@@ -648,13 +697,21 @@ func _eye_uniforms() -> Dictionary:
 	var iris := Color(str(roster.get("iris_tint", "#6A5A48")))
 	var dark: Color = Color(str(_eyes["iris_dark"])) if not str(_eyes["iris_dark"]).is_empty() else Color(iris.r * 0.35, iris.g * 0.35, iris.b * 0.35)
 	var ink := Color(str(((roster["face"] as Dictionary).get("paint", {}) as Dictionary).get("ink", "#17120F")))
-	return {
+	var out: Dictionary = {}
+	if not _mouth.is_empty():
+		out = {
+			"mouth_shape": Vector4(float(_mouth["w"]) * 0.0005, float(_mouth["frown"]) * 0.001, float(_mouth["line_w"]) * 0.001, float(_mouth["open"]) * 0.001),
+			"mouth_lip": Vector2(float(_mouth["lip_w"]) * 0.0005, float(_mouth["lip_y"]) * 0.001),
+			"mouth_teeth": Color(str(_mouth["teeth"])), "mouth_inside": Color(str(_mouth["inside"])),
+		}
+	out.merge({
 		"eye_open": Vector4(mm.call("w") * 0.5, mm.call("top"), mm.call("bot"), float(_eyes["slant"])),
 		"eye_line": Vector4(mm.call("lid_w"), mm.call("low_w"), float(_eyes["wing"]), float(_eyes["lid_pow"])),
 		"eye_iris": Vector4(mm.call("iris_r"), mm.call("pupil_r"), mm.call("iris_x"), mm.call("iris_y")),
 		"eye_move": Vector2(float(_eyes["look"]), float(_eyes["brow_move"])),
 		"eye_iris_col": iris, "eye_iris_dark": dark, "eye_white": Color(str(_eyes["white"])), "eye_lid": Color(str(_eyes["lid"])), "eye_ink": ink,
-	}
+	})
+	return out
 
 # Box of each detail feature per side ("1L" = eye line/white on the model's left, "4R" = right iris...).
 func _feature_boxes() -> Dictionary:
@@ -718,6 +775,15 @@ func _paint_face_skin() -> void:
 		if bag_h > 0.0:
 			var low: float = -float(_eyes["bot"]) * 0.001
 			bag = PackedVector2Array([Vector2(ex - hw * 1.1, ey - sl * hw), Vector2(ex, ey), Vector2(ex + hw * 0.9, ey + sl * hw), Vector2(ex + hw * 0.55, ey + low - bag_h * 0.7), Vector2(ex - hw * 0.1, ey + low - bag_h), Vector2(ex - hw * 0.8, ey + low - bag_h * 0.8)])
+	var under_lip := PackedVector2Array()
+	var lips := Rect2()
+	if not _mouth.is_empty():
+		var lw: float = float(_mouth["lip_w"]) * 0.0005
+		var ly: float = _mouth_at.y - float(_mouth["lip_y"]) * 0.001
+		if float(_mouth["shade"]) > 0.0 and lw > 0.0:
+			under_lip = PackedVector2Array([Vector2(-0.001, ly), Vector2(lw * 1.1, ly), Vector2(lw * 0.6, ly - 0.0045), Vector2(-0.001, ly - 0.0055)])
+		# The lips' own undersides are not the chin's: no "under the chin" tone on them.
+		lips = Rect2(-0.04, _mouth_at.y - 0.022, 0.08, 0.05)
 	# Shadow shapes on one side, in (|x|, y): convex-or-not polygons, tested by crossings.
 	var shapes: Array[PackedVector2Array] = [
 		# under the brow: a band from the brow down to the top of the eye, a little wider at the inner end
@@ -729,6 +795,7 @@ func _paint_face_skin() -> void:
 		PackedVector2Array([Vector2(fw + 0.03, ey - hy * 1.2), Vector2(fw + 0.03, my - 0.006), Vector2(mx + 0.008, my - 0.001), Vector2(ex + hx * 0.25, ny - 0.003)]),
 		# jaw: the lower side of the face, the chin's centre stays lit
 		PackedVector2Array([Vector2(mx + 0.006, my + 0.001), Vector2(fw + 0.03, my - 0.003), Vector2(fw + 0.03, cy - 0.05), Vector2(0.02, cy - 0.012), Vector2(0.024, cy + 0.005)]),
+		under_lip,
 		# under the nose tip (both sides)
 		PackedVector2Array([Vector2(-0.001, ny - 0.0008), Vector2(0.0065, ny - 0.0008), Vector2(0.004, ny - 0.0055), Vector2(-0.001, ny - 0.0055)]),
 	]
@@ -819,7 +886,7 @@ func _paint_face_skin() -> void:
 		if cover[at] != 0:
 			var p: Vector3 = tex_p[at]
 			var n: Vector3 = tex_n[at]
-			var tone: int = _face_tone(p, n, shapes, nose, nose_ink, nose_side, line_w, my)
+			var tone: int = _face_tone(p, n, shapes, nose, nose_ink, nose_side, line_w, my, lips)
 			if tone != 2 and n.z > jaw_facing - 0.25 and p.y < my + 0.012:
 				# Jaw line: inside the side edge, tapering to nothing at mouth height; and along the chin's lower edge.
 				var by_i: int = int((p.y - y_lo) / bin)
@@ -846,7 +913,7 @@ func _paint_face_skin() -> void:
 		"mouth": [snappedf(mx, 0.0001), snappedf(my, 0.0001)], "nose_y": snappedf(ny, 0.0001), "chin_y": snappedf(cy, 0.0001), "brow": [snappedf(ba, 0.0001), snappedf(bb, 0.001)]}}
 
 # 0 light, 1 shadow, 2 ink for one face point (rest space: +Z forward, model's left on +X).
-static func _face_tone(p: Vector3, n: Vector3, shapes: Array[PackedVector2Array], nose: PackedVector2Array, nose_ink: Array, nose_side: float, line_w: float, my: float) -> int:
+static func _face_tone(p: Vector3, n: Vector3, shapes: Array[PackedVector2Array], nose: PackedVector2Array, nose_ink: Array, nose_side: float, line_w: float, my: float, lips: Rect2) -> int:
 	if n.z < -0.05:
 		return 0 # sides and back of the head: hair covers them, the lighting shades them
 	var q := Vector2(absf(p.x), p.y)
@@ -854,7 +921,7 @@ static func _face_tone(p: Vector3, n: Vector3, shapes: Array[PackedVector2Array]
 	for seg in nose_ink:
 		if _seg_dist(seg[0], seg[1], qs) < line_w:
 			return 2
-	if n.y < -0.45 and p.y < my:
+	if n.y < -0.45 and p.y < my and not lips.has_point(Vector2(p.x, p.y)):
 		return 1 # under the chin and jaw
 	if _in_poly(nose, qs):
 		return 1

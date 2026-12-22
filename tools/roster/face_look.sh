@@ -18,5 +18,5 @@ godot --path . --resolution 900x900 -s res://tools/roster/roster_stills.gd -- "$
 out="/tmp/ssz_stills/${label}"
 sheet=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); b=d["sheet_face"]["box"]; print("%s@%dx%d+%d+%d" % (d["sheet"], b[2], b[3], b[0], b[1]))' "data/roster/${id}.json")
 bash tools/roster/strip.sh "$out/${id}_face_look.png" 700 "$sheet" "$out/${id}_closeup.png@620x620+140+140" "$out/${id}_closeup_34.png@620x620+140+140"
-magick montage "$out/${id}"_expr_{blink_half,blink_shut,focus,fierce,guard,pain,ko,joy,scream,surprised}.png -crop 520x420+190+240 +repage -tile 5x2 -geometry 360x+4+4 -label '%t' "$out/${id}_expr_look.png"
+magick montage "$out/${id}"_expr_{blink_half,blink_shut,focus,fierce,guard,pain,ko,joy,scream,surprised}.png -crop 560x560+170+240 +repage -tile 5x2 -geometry 360x+4+4 -label '%t' "$out/${id}_expr_look.png"
 echo "FACE_LOOK_OK $out"

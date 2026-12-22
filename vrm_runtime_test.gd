@@ -450,8 +450,8 @@ func _check_drawn_eyes(who_player: Node, froot: Node3D, who: String) -> void:
 		VrmFighter.tick_expression(who_player, froot, 0.0, key)
 		var shown: Vector4 = head.get_instance_shader_parameter("expr")
 		var want: Vector3 = VrmFighter.EXPRESSIONS[key]
-		ok = ok and absf(shown.x - want.x) < 0.001 and absf(shown.y - want.y) < 0.001
-	check(ok, "%s: blink and every combat expression reach the drawn eyes and brows" % who)
+		ok = ok and absf(shown.x - want.x) < 0.001 and absf(shown.y - want.y) < 0.001 and absf(shown.z - want.z) < 0.001 and is_equal_approx(shown.w, 1.0 if key == 8 else 0.0)
+	check(ok, "%s: blink and every combat expression reach the drawn eyes, brows and mouth" % who)
 
 # Worst limb-direction error of a fighter's retargeted clips against the hero reference (same frames as step 5).
 func _pose_error(skel: Skeleton3D, ap: AnimationPlayer, reference: Dictionary) -> Array:

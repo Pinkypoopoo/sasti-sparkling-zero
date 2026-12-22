@@ -48,6 +48,7 @@
 		"brow_px": [4, 24], "brow_color": "#1E120E",
 		"line_color": "#1E120E", "line_open_px": 2,
 		"eyes": {"dx": -1, "dy": 2, "w": 40, "top": 5.2, "bot": 5.2, "slant": 0.19, "lid_pow": 3.5, "lid_w": 3.2, "iris_r": 5.0, "pupil_r": 1.5, "iris_y": 0.8, "bag": 4, "white": "#D0C4B6", "lid": "#8A685C", "brow": [[-30, 4, 3.5], [-2, 12, 5.2], [30, 25, 1.5]]},
+		"mouth": {"dy": -2, "w": 50, "frown": 4.5, "line_w": 3.2, "lip_w": 18, "lip_y": 9},
 		"a5_scale": {"blush": 0.0, "lash_w": 0.4, "under_eye": 0.0},
 		"paint": {"note": "Block H 1c: 2-tone face skin painted into the atlas (vrm_converter.gd _paint_face_skin). Sheet face (k-means): light #DEBA9D, shadow #AF8A76, ink #120B08. The albedo here is pre-compensated so the arena render (region 0, HIGH) lands on the sheet's values: skin and shadow were measured on the still and scaled per channel. ic_tint does the same for Ink Comic (no arena key there). jaw_line_m / jaw_facing: the jaw ink width and how far round the jaw it sits (normal z).",
 			"shadow": "#88706E", "ink": "#1E120E", "nose_side": -1, "line_m": 0.0018, "jaw_line_m": 0.005, "jaw_facing": 0.6, "ic_tint": "#FFF7E0"}

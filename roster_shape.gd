@@ -162,6 +162,26 @@ const EYE_DEFAULTS: Dictionary = {
 	"white": "#D9D2C6", "lid": "#7A6058", "iris_dark": "", # iris_dark empty = 0.35 x iris_tint
 }
 
+# The drawn mouth, json "face" -> "mouth" (mm). Needs "eyes" too: both live on the same face cards.
+const MOUTH_DEFAULTS: Dictionary = {
+	"dy": 0.0,          # mouth line against the base model's slit
+	"w": 48.0,          # corner to corner
+	"frown": 4.0,       # how far the corners sit below the middle
+	"line_w": 2.2,      # ink thickness in the middle (corners taper)
+	"lip_w": 16.0,      # short stroke under the lower lip (0 = none)
+	"lip_y": 8.0,       # its distance below the mouth line
+	"open": 7.0,        # opening at mouth value 2 (shout, pain), teeth on top
+	"shade": 1.0,       # 1 = painted shadow under the lower lip
+	"teeth": "#CFC6B8", "inside": "#2A1214",
+}
+
+static func mouth_spec(face: Dictionary) -> Dictionary:
+	if not face.has("mouth") or not face.has("eyes"):
+		return {}
+	var spec: Dictionary = MOUTH_DEFAULTS.duplicate(true)
+	spec.merge(face["mouth"] as Dictionary, true)
+	return spec
+
 static func eye_spec(face: Dictionary) -> Dictionary:
 	if not face.has("eyes"):
 		return {}
