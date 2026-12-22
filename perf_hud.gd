@@ -46,7 +46,7 @@ const AB_FEATURES: Array = [
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
 	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["blood", "blood + wall slams"], ["drama", "camera shots"], ["lut", "colour LUT"], ["scale", "render scale 0.65 (0.55 on LOW)"], ["arena", "arena drawing"],
-	["occlude", "occluder fade (LOW)"], ["low_cel", "full fighter shading (LOW)"], ["layers", "motes + shafts + sky paint (LOW)"],
+	["occlude", "occluder fade (LOW)"], ["low_cel", "full fighter shading (LOW)"], ["layers", "motes + shafts + sky paint (LOW)"], ["low_arena", "cheap arena shader (LOW)"],
 ]
 const HISTORY: int = 600
 const BENCH_CAPACITY: int = 40000
@@ -540,11 +540,12 @@ func start_benchmark(seconds: float = 60.0, warmup: float = 1.0) -> bool:
 # "everything on" mixed in and at both ends, and a rest between regions so one
 # region's heat is not billed to the next.
 # order_seed < 0 = a random order (the Tab 8 button); a remote run passes a fixed one.
-func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0, cooldown: float = AB_COOLDOWN, repeats: int = AB_REPEATS, order_seed: int = -1) -> bool:
+func start_ab(seconds: float = AB_SECONDS, warmup: float = 1.0, cooldown: float = AB_COOLDOWN, repeats: int = AB_REPEATS, order_seed: int = -1, only: PackedStringArray = PackedStringArray()) -> bool:
 	_cooldown_sec = cooldown
-	return _begin(ab_segments(repeats, order_seed if order_seed >= 0 else randi()), seconds, warmup, "ab")
+	return _begin(ab_segments(repeats, order_seed if order_seed >= 0 else randi(), only), seconds, warmup, "ab")
 
-static func ab_segments(repeats: int, order_seed: int) -> Array:
+# only = the features to price (keys of AB_FEATURES); empty = all.
+static func ab_segments(repeats: int, order_seed: int, only: PackedStringArray = PackedStringArray()) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = order_seed
 	var segments: Array = []
@@ -553,7 +554,7 @@ static func ab_segments(repeats: int, order_seed: int) -> Array:
 		for _rep in range(repeats):
 			var variants: Array[String] = [""]
 			for feature in AB_FEATURES:
-				if feature[0] != "water" or region == 2:
+				if (feature[0] != "water" or region == 2) and (only.is_empty() or only.has(str(feature[0]))):
 					variants.append(str(feature[0]))
 			for i in range(variants.size() - 1, 0, -1):
 				var j: int = rng.randi_range(0, i)
@@ -801,6 +802,9 @@ func _set_feature(key: String, off: bool) -> void:
 			studio._sync_perf_sliders()
 		"low_cel":
 			ds.tuning["perf_low_simple_cel"] = true if off else bool(_tuning_backup.get("perf_low_simple_cel", false))
+			studio._sync_perf_sliders()
+		"low_arena":
+			ds.tuning["perf_low_arena"] = false if off else bool(_tuning_backup.get("perf_low_arena", true))
 			studio._sync_perf_sliders()
 		"layers":
 			ds.tuning["perf_low_layers"] = 0.0 if off else float(_tuning_backup.get("perf_low_layers", 1.0))

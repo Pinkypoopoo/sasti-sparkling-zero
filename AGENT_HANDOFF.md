@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### LOW arena shader (2026-12-22, base cbe073f)
+- `arena_cel.gd` `set_low` / `_tier_code`: on LOW with `perf_low_arena` (default ON) `ref_desat` / `ref_shade` (3 pow) / key colour run per vertex, the half-tone and edge-lip code with its derivatives is not compiled, the beat grade has no grain on the arena. Kept: hard bands, wall gradient, ink edges, floor tone, fake lights, vignette, water.
+- PC, LOW, 2400x1080: 0.67 -> 0.56 ms whole frame. `tools/perf_savers.gd -- arena` shoots the same frozen frame with both shaders: worst pixel 6 / 255 (region 2 differs by its moving water).
+- Phone A/B can price chosen rows only: `bash tools/remote_bench.sh --serial S --no-install --only low_arena,scale` (five rounds each).
+- `export_patch.sh` waits until GitHub's public list shows the new patch before the phone is cold-started (the two LABEL_FAILs of today were that lag; both patches mounted on the next start).
+
 ### Block U main menu + character select (2026-12-22, base fc32d44)
 - Existing before: 20-row in-fight pause menu (`flame_p5_pvp.gd`), OTA boot screen, Custom Room popup, result card (Retry / Combat Feel), `tools/key_art.gd` (dev only). No title, main menu or fighter picker.
 - `main_menu.gd`: one Control inside DevStudio, painted with `hud_batch.gd`. The live fighter is the player's own model (rival hidden and frozen, `p5_camera_override` freezes the fight); a second Camera3D frames him on a spot found clear by rays. Opens only when boot.gd started the game (root timer `OtaConfirm`), never for tests, remote bench or `ssz_pvp`; Tab 8 `menu_at_start` turns it off.

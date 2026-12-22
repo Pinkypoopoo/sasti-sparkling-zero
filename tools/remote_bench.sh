@@ -5,6 +5,7 @@
 #   bash tools/remote_bench.sh --serial R58M123ABC            (USB or an already connected device)
 # Options: --apk FILE (default build/ssz-debug.apk) | --no-install | --seconds N (window length)
 #          --stay-awake (switches the phone's stay-awake-on-charge on, and OFF again at the end: not for a rig that keeps it on)
+#          --only a,b (A/B: price just these features, five rounds each; keys = AB_FEATURES in perf_hud.gd)
 #          --seed N (A/B order) | --timeout S (default 300, or 2400 with --ab) | --commit (git add + commit the result)
 # Setup once per phone: docs/REMOTE_BENCH.md. Nothing is typed on the phone after that.
 # Output: bench/<device>/<date>.md (+ .json and a git-ignored .log).
@@ -14,7 +15,7 @@ cd "$(dirname "$0")/.." || exit 1
 PKG="com.pinkypoopoo.sastisparklingzero"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 APK="build/ssz-debug.apk"
-TIER="LOW"; MODE="bench"; SECONDS_ARG=""; SEED_ARG=""; TIMEOUT=""
+TIER="LOW"; MODE="bench"; SECONDS_ARG=""; SEED_ARG=""; ONLY_ARG=""; TIMEOUT=""
 SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0; STAY_AWAKE=0
 
 die() { echo "REMOTE_BENCH_FAILED: $*" >&2; exit 1; }
@@ -30,11 +31,12 @@ while [ $# -gt 0 ]; do
 		--ab) MODE="ab"; shift ;;
 		--seconds) SECONDS_ARG="$2"; shift 2 ;;
 		--seed) SEED_ARG="$2"; shift 2 ;;
+		--only) ONLY_ARG="$2"; MODE="ab"; shift 2 ;;
 		--timeout) TIMEOUT="$2"; shift 2 ;;
 		--no-install) INSTALL=0; shift ;;
 		--commit) COMMIT=1; shift ;;
 		--stay-awake) STAY_AWAKE=1; shift ;;
-		-h|--help) sed -n 2,13p "$0"; exit 0 ;;
+		-h|--help) sed -n 2,14p "$0"; exit 0 ;;
 		*) die "unknown option $1" ;;
 	esac
 done
@@ -97,6 +99,7 @@ A shell wm dismiss-keyguard >/dev/null 2>&1
 WORDS="ssz_bench tier=$TIER mode=$MODE"
 [ -n "$SECONDS_ARG" ] && WORDS="$WORDS seconds=$SECONDS_ARG"
 [ -n "$SEED_ARG" ] && WORDS="$WORDS seed=$SEED_ARG"
+[ -n "$ONLY_ARG" ] && WORDS="$WORDS only=$(echo "$ONLY_ARG" | tr "," "+")"
 A shell am force-stop "$PKG" >/dev/null 2>&1
 A logcat -c >/dev/null 2>&1
 A shell run-as "$PKG" rm -f files/remote_bench.json files/remote_bench.args >/dev/null 2>&1

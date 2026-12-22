@@ -1733,7 +1733,7 @@ func _sync_perf_sliders() -> void:
 		return
 	var ds: Node = player.data_store
 	var sig: Array = [fps_mode_idx, ds.tuning_bool("perf_vsync_only", false), ds.quality_tier_index(), ds.tuning_get("perf_low_layers", 1.0),
-		ds.tuning_bool("perf_low_occluder_fade", true), ds.tuning_bool("perf_low_simple_cel", false), ds.tuning_bool("low_scale_055", false)]
+		ds.tuning_bool("perf_low_occluder_fade", true), ds.tuning_bool("perf_low_simple_cel", false), ds.tuning_bool("perf_low_arena", true), ds.tuning_bool("low_scale_055", false)]
 	if sig == _perf_sig:
 		return
 	var before: Array = _perf_sig

@@ -309,9 +309,15 @@ func _check_pacing_and_savers() -> void:
 	var cel: String = player.anime_mat.shader.code
 	check(not arena.shader.code.contains("discard;"), "LOW without the occluder fade has no discard in the arena shader")
 	check(not cel.contains("texture(matcap_tex") and not cel.contains("texture(tone_ramp") and cel.contains("hit_flash.a > 0.001"), "simple shading compiles the ramp and gloss out and keeps the hit flash")
+	check(arena.shader.code.contains("v_low_lit") and arena.shader.code.contains("low_grade_view(mix") and not arena.shader.code.contains("dFdx"), "LOW wears the cheap arena shader")
+	ds.tuning["perf_low_arena"] = false
+	studio._sync_perf_sliders()
+	check(not arena.shader.code.contains("v_low_lit") and arena.shader.code.contains("dFdx"), "perf_low_arena off gives LOW the full arena shader")
+	check(PerfHud.ab_segments(1, 1, PackedStringArray(["low_arena"])).size() == 3 * 4 + 2, "an A/B run can price one feature alone")
 	check(ds.low_layer_share() == 0.0 and not studio.look_director.shafts._slab.visible, "layers 0 hides the light shafts")
 	ds.tuning["quality_tier"] = 2
 	studio._sync_perf_sliders()
+	check(not arena.shader.code.contains("v_low_lit"), "HIGH keeps the full arena shader")
 	check(arena.shader.code.contains("discard;") and player.anime_mat.shader.code.contains("texture(matcap_tex") and ds.low_layer_share() == 1.0 and studio.look_director.shafts._slab.visible, "HIGH ignores the LOW savers")
 	ds.tuning = backup
 	studio._sync_perf_sliders()

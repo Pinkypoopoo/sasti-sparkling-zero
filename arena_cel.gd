@@ -34,6 +34,50 @@ const OCCLUDE_FRAG: String = """
 	}
 """
 
+# LOW tier (Tab 8 perf_low_arena): the same picture for less. The colour maths that is constant over a flat face (desaturation,
+# shadow tone with its pow(), key colour) runs per vertex; the pixel keeps the hard bands, the wall gradient, the ink edges,
+# the floor tone and the fake lights. Left out: the half-tone hatch branch (LOW never shows it), the key-side edge lip with
+# its derivatives (same), and the film grain of the beat grades. Compiled in, never a uniform branch.
+const LOW_VARY: String = """
+varying vec3 v_low_lit;   // base x key colour, before the wall gradient
+varying vec4 v_low_shade; // flat shadow tone, w = how much of the wall gradient it follows (slope of ref_shade over brightness)
+"""
+
+const LOW_VERT: String = """
+	{
+		vec3 base = ref_desat(v_base) * npr_ref2.x;
+		vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
+		float l = dot(base, vec3(0.299, 0.587, 0.114));
+		v_low_shade = vec4(ref_shade(base, max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012)), mix(1.0, 1.32 * l / (0.7 + 0.6 * l), npr_ref.y));
+		v_low_lit = base * anime_key_color.rgb;
+	}
+"""
+
+const LOW_FRAG: String = """
+	vec3 shade = v_low_shade.rgb;
+	vec3 lit = v_low_lit;
+	if (abs(n.y) < 0.3) {
+		float g = mix(1.0 - arena_style.x, 1.0 + arena_style.x * 0.4, clamp(v_wpos.y / 14.0, 0.0, 1.0));
+		lit *= g;
+		shade *= 1.0 + (g - 1.0) * v_low_shade.w;
+	}
+	vec3 base = lit / max(anime_key_color.rgb, vec3(0.001));
+	float ndl = dot(n, normalize(anime_key_dir));
+	const float hatch = 0.5;
+"""
+
+# The beat grade without the grain (a sin() hash per pixel).
+const LOW_GRADE: String = """
+vec3 low_grade_view(vec3 lin, vec2 uv) {
+	vec3 result = grade_apply(lin);
+	if (grade_strength > 0.0) {
+		float away = length((uv - 0.5) / vec2(0.54, 0.41));
+		result = mix(result, grade_lo.rgb * grade_lo.rgb * 0.16, smoothstep(0.5, 1.0, away) * grade_vignette);
+	}
+	return result;
+}
+"""
+
 const SKETCH_GLSL: String = """
 	if (sketch_world.x > 0.0) {
 		// Pencil tooth: a fixed grain in world space (no shimmer), darker pits and a few paper specks.
@@ -149,6 +193,7 @@ varying vec3 v_wnrm;
 varying vec3 v_base;
 varying vec4 v_edge; // position on a box face (xy) and the face size (zw), metres
 varying float v_kind;
+//LOW_VARY
 
 float contact_ring(vec2 w, vec2 c, float speed, float reach) {
 	float d = length(w - c);
@@ -178,6 +223,7 @@ void vertex() {
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	v_base = COLOR.rgb * arena_tint.rgb;
+//LOW_VERT
 	int piece = clamp(int(UV2.y - 0.5), 0, 63);
 	if (piece_gone[piece] > 0.5 || (paint_off > 0.5 && COLOR.a < 0.9)) {
 		VERTEX = vec3(0.0);
@@ -187,6 +233,7 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(v_wnrm);
 //OCCLUDE_FRAG
+//LOW_FRAG{
 	vec3 base = ref_desat(v_base) * npr_ref2.x;
 	vec3 hue = anime_shadow_tint.rgb / max(max(anime_shadow_tint.r, anime_shadow_tint.g), max(anime_shadow_tint.b, 0.001));
 	vec3 shade = ref_shade(base, max(base * mix(vec3(1.0), hue, 0.8) * 0.34, hue * 0.012));
@@ -201,6 +248,7 @@ void fragment() {
 	if (perf_cheap < 0.5) {
 		hatch = anime_hatch.x > 0.0 ? step(0.0, sin(dot(FRAGCOORD.xy, anime_hatch.yz) * 1.13 * anime_hatch.x)) : 1.0;
 	}
+//LOW_FRAG}
 	// A grade's crush makes the shadow shapes bigger.
 	vec3 color = mix(shade, mix(shade, lit, hatch * 0.55), step(0.08 + grade_shadow_crush, ndl));
 	color = mix(color, lit, step(0.34 + grade_shadow_crush * 1.5, ndl));
@@ -224,14 +272,18 @@ void fragment() {
 		float d = min(da, db);
 		float along = da < db ? v_edge.x : v_edge.y;
 		float size = da < db ? v_edge.z : v_edge.w;
+//LOW_LIP{
 		vec3 grad = dFdx(VERTEX) * dFdx(along) + dFdy(VERTEX) * dFdy(along);
+//LOW_LIP}
 		if (d < arena_style.y) {
 			color = IC_EDGE_INK;
+//LOW_LIP{
 		} else if (perf_cheap < 0.5 && d < arena_style.y + arena_style.z && dot(grad, grad) > 0.0 && !(n.y > 0.7 && FLOOR_ON)) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
 			if (dot(out_dir, normalize(anime_key_dir)) > 0.25) {
 				color = mix(color, lit * 1.8 + 0.04, min(1.0, arena_style.w * (1.0 + grade_rim_boost)));
 			}
+//LOW_LIP}
 		}
 	}
 	// Arenas take only a faint tint: at full strength the two light bands paint
@@ -285,14 +337,38 @@ static var sketch_on: bool = false
 static var floor_on: bool = true
 static var occlude_on: bool = true
 static var ink_comic_on: bool = false
+static var low_on: bool = false
 
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return CEL_CODE.replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC_GLSL", IC_GLSL if ink_comic_on else "").replace("IC_EDGE_INK", "ic_ink_col.rgb" if ink_comic_on else "anime_outline_color.rgb")
+	return _tier_code(CEL_CODE).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC_GLSL", IC_GLSL if ink_comic_on else "").replace("IC_EDGE_INK", "ic_ink_col.rgb" if ink_comic_on else "anime_outline_color.rgb")
 
 static func _outline_code() -> String:
 	return OUTLINE_CODE.replace("IC_EDGE_INK", "ic_ink_col.rgb" if ink_comic_on else "anime_outline_color.rgb").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "true") if occlude_on else "")
+
+# Everything from "//<tag>{" to "//<tag>}" replaced by `with`.
+static func _swap(code: String, tag: String, with: String) -> String:
+	var parts: PackedStringArray = code.split("//%s{" % tag)
+	var out: String = parts[0]
+	for i in range(1, parts.size()):
+		out += (with if i == 1 else "") + parts[i].get_slice("//%s}" % tag, 1)
+	return out
+
+static func _tier_code(code: String) -> String:
+	if not low_on:
+		return code
+	code = _swap(_swap(code, "LOW_FRAG", LOW_FRAG), "LOW_LIP", "")
+	code = code.replace("//LOW_VARY", LOW_VARY + LOW_GRADE).replace("//LOW_VERT", LOW_VERT)
+	return code.replace("ALBEDO = GRADE_VIEW(", "ALBEDO = low_grade_view(").replace("vec3(ink), fx_ink_invert));", "vec3(ink), fx_ink_invert), FRAGCOORD.xy / VIEWPORT_SIZE);")
+
+# The LOW tier's shader: recompiled once when it flips.
+static func set_low(on: bool) -> void:
+	if low_on == on:
+		return
+	low_on = on
+	if _cel != null:
+		_cel.code = _cel_code()
 
 static func set_occlude(on: bool) -> void:
 	if occlude_on == on:

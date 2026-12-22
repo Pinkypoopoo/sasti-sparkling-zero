@@ -1065,6 +1065,7 @@ func apply_quality_tier() -> void:
 	if anime_mat:
 		anime_mat.next_pass = outline_mat if fighter_ink else null
 	ArenaCelScript.set_outlines(bool(prof["outline"]))
+	ArenaCelScript.set_low(tier == 0 and data_store.tuning_bool("perf_low_arena", true))
 	var simple: bool = tier == 0 and data_store.tuning_bool("perf_low_simple_cel", false)
 	if simple != low_cel_on:
 		low_cel_on = simple

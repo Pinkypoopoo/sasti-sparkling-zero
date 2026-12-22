@@ -6,6 +6,8 @@ extends SceneTree
 #           windows (median GPU ms), stills go to /tmp/ssz_stills/perf_savers/<name>.png.
 # pacing:   HIGH tier; the engine limiter at the screen rate against vsync alone, then the 60 cap (late %, 1% low, spread).
 # compiles: after a region has loaded and warmed up, runs every bench action once and lists shader compiles per action.
+# arena:    LOW tier, the same frozen frame with the full and the cheap arena shader in every region (and under a beat grade):
+#           pictures <region>_{old,new,diff}.png and how far the pixels differ.
 # The user's profile is restored afterwards.
 
 const PerfHud := preload("res://perf_hud.gd")
@@ -18,6 +20,7 @@ const WATCHDOG_MS: int = 280000
 # [name, {tuning key: value}]
 const SAVERS: Array = [
 	["as_shipped", {}],
+	["old_arena_shader", {"perf_low_arena": false}],
 	["no_occluder_fade", {"perf_low_occluder_fade": false}],
 	["simple_cel", {"perf_low_simple_cel": true}],
 	["layers_off", {"perf_low_layers": 0.0}],
@@ -91,6 +94,8 @@ func _main() -> void:
 			await _pacing()
 		"compiles":
 			await _compiles()
+		"arena":
+			await _arena_compare()
 		_:
 			await _savers()
 	_restore()
@@ -138,6 +143,46 @@ func _savers() -> void:
 		var mid: Array = (costs[row[0]] as Array).duplicate()
 		mid.sort()
 		print("SAVER %-18s gpu %.2f ms  saved %.2f ms (rounds %.2f .. %.2f)" % [row[0], float(mid[ROUNDS >> 1]), float(saved[ROUNDS >> 1]), float(saved[0]), float(saved[-1])])
+
+func _arena_compare() -> void:
+	await _setup(0.0)
+	player.data_store.tuning["perf_low_layers"] = 0.0 # nothing that moves by itself
+	studio.visible = false
+	for region in range(4):
+		studio.travel_to_region(region % 3)
+		combat.reset_duel()
+		await create_timer(2.0).timeout
+		if region == 3:
+			player.moment("flame")
+			await create_timer(0.12).timeout
+		paused = true
+		var shots: Array[Image] = []
+		for cheap in [false, true]:
+			player.data_store.tuning["perf_low_arena"] = cheap
+			studio._sync_perf_sliders()
+			await _frames(6)
+			await RenderingServer.frame_post_draw
+			shots.append(root.get_texture().get_image())
+		paused = false
+		var label: String = "grade" if region == 3 else str(region)
+		var sum: float = 0.0
+		var over: int = 0
+		var worst: float = 0.0
+		var diff: Image = Image.create(shots[0].get_width(), shots[0].get_height(), false, Image.FORMAT_RGB8)
+		for y in range(0, diff.get_height()):
+			for x in range(0, diff.get_width()):
+				var a: Color = shots[0].get_pixel(x, y)
+				var b: Color = shots[1].get_pixel(x, y)
+				var d: float = maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b)))
+				sum += d
+				worst = maxf(worst, d)
+				over += 1 if d > 0.03 else 0
+				diff.set_pixel(x, y, Color(d * 6.0, d * 6.0, d * 6.0))
+		var n: float = float(diff.get_width() * diff.get_height())
+		shots[0].save_png("%s/%s_old.png" % [OUT, label])
+		shots[1].save_png("%s/%s_new.png" % [OUT, label])
+		diff.save_png("%s/%s_diff.png" % [OUT, label])
+		print("ARENA %s mean difference %.2f / 255, %.2f%% of pixels differ visibly (> 8 / 255), worst %.0f" % [label, sum / n * 255.0, float(over) / n * 100.0, worst * 255.0])
 
 func _pacing() -> void:
 	await _setup(2.0)
