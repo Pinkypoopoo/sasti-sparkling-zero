@@ -103,10 +103,22 @@ func _main() -> void:
 		mod.join_by_ip("127.0.0.1", peer_port, "TEST1", "wrong")
 		var denied: bool = await _until(func() -> bool: return not mod.is_joining, 6.0)
 		check(denied and not mod.is_p2p_connected and "WRONG PASSWORD" in mod.p2p_status, "client: a wrong password is refused with a clear text (%s)" % mod.p2p_status)
+		# The first two ACCEPTs are lost on purpose: the handshake must retry past them.
+		mod.drop_accepts = 2
 		mod.join_by_ip("127.0.0.1", peer_port, "TEST1", "pw")
 		var linked_c: bool = await _until(func() -> bool: return mod.is_p2p_connected, WAIT_S)
 		check(linked_c, "client: linked with the right password")
+		check(mod.accepts_dropped == 2, "client: the handshake retried past %d lost ACCEPTs" % mod.accepts_dropped)
 	check(mod.match_state.active and mod.match_state.round_state == "ACTIVE", "match state is ACTIVE on the link")
+	# A link starts a fresh match (full HP); the test then drops to START_HP so four hits end the round.
+	check(is_equal_approx(player.hp, player.max_hp), "the link starts the match with full HP (%.0f, was %.0f solo)" % [player.hp, START_HP])
+	player.hp = START_HP
+	check(mod.NET_AI_MODE == combat.AIMode.STATIC_BAG, "the network stand-in mode is STATIC_BAG")
+	# --- 1b. The stand-in never runs AI: a real match boots ADAPTIVE_RIVAL (outside headless). Switching it on
+	# mid-match must be undone within a frame, and that mode is what the solo game gets back after the match.
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+	await _wait(0.1)
+	check(combat.ai_mode == combat.AIMode.STATIC_BAG, "linked: the stand-in runs no AI (the rival AI switched on mid-match was undone)")
 	mod.pvp_modal.visible = true
 	await process_frame
 	check(not tree.paused, "linked: opening the lobby never pauses a live match")
@@ -118,6 +130,7 @@ func _main() -> void:
 	var proxy: Node3D = _rival_proxy()
 	var want: Vector3 = Vector3(0.0, 1.6, 3.0) if role == "host" else Vector3(0.0, 1.6, 0.0)
 	check(proxy != null and proxy.global_position.distance_to(want) < 1.0, "the remote fighter shows up where the peer stands (%.2f m off)" % (proxy.global_position.distance_to(want) if proxy != null else -1.0))
+	check(is_equal_approx(player.hp, START_HP) and mod.pvp_hits_taken == 0, "no damage before the peer swings (HP %.0f, hits %d)" % [player.hp, mod.pvp_hits_taken])
 
 	# --- 3. Hits and damage parity -----------------------------------------------------
 	# The client swings; the host takes the hit. Both sides must show the same HP ratio.
@@ -126,6 +139,10 @@ func _main() -> void:
 	# It waits for the hit, then 0.5 s more (the client swings every 1.2 s), so a hit that counts twice still fails here.
 	var expected: float = START_HP
 	var hits_before: int = mod.pvp_hits_taken
+	# The host links one SYNC after the client (its handshake completes on the client's first SYNC), so the client
+	# runs a few frames ahead: it waits before the first swing so the host is counting by then.
+	if role == "client":
+		await _wait(0.5)
 	for hit in range(3):
 		if role == "client":
 			player.swing_anim_timer = 0.3
@@ -167,10 +184,58 @@ func _main() -> void:
 	check(again, "both asked for a rematch and the next round started")
 	check(is_equal_approx(player.hp, player.max_hp), "rematch: fresh HP (%.0f)" % player.hp)
 
+	# --- 5b. A silent host: the client drops the link after P2P_LINK_TIMEOUT_S and rejoins (marked), the host
+	# restarts its handshake on that JOIN, and both sides link again.
+	var losses_before: int = mod.link_losses
+	var links_before: int = mod.links_made
+	player.hp = 400.0  # mid-round damage: the relinked match must not keep it
+	if role == "host":
+		# Mute only once the client is in the new round too (it starts it on our rematch SYNC). Muting earlier
+		# left the client in REMATCH_READY; its watchdog relink then looked like the round start (run of 2026-12-22).
+		var in_round: bool = await _until(func() -> bool: return mod.match_state.peer_round_seen >= mod.match_state.round_no, 3.0)
+		check(in_round, "host: the client is in round %d before the host goes silent" % mod.match_state.round_no)
+		await _wait(0.3)
+		mod.mute_sync = true
+		var relinked: bool = await _until(func() -> bool: return mod.links_made > links_before, mod.P2P_LINK_TIMEOUT_S + 4.0)
+		mod.mute_sync = false
+		check(relinked and mod.is_p2p_connected, "host: the client's rejoin restarted the handshake and linked again (links %d -> %d)" % [links_before, mod.links_made])
+	else:
+		var t0: int = Time.get_ticks_msec()
+		var lost: bool = await _until(func() -> bool: return mod.link_losses > losses_before, mod.P2P_LINK_TIMEOUT_S + 2.0)
+		var lost_s: float = float(Time.get_ticks_msec() - t0) / 1000.0
+		check(lost and lost_s >= mod.P2P_LINK_TIMEOUT_S - 1.0, "client: a silent host drops the link after %.1f s (limit %.0f s)" % [lost_s, mod.P2P_LINK_TIMEOUT_S])
+		var back: bool = await _until(func() -> bool: return mod.is_p2p_connected, mod.P2P_HANDSHAKE_TIMEOUT_S)
+		check(back, "client: the handshake retried and the link came back")
+	check(is_equal_approx(player.hp, player.max_hp) and mod.match_state.round_state == "ACTIVE", "the relinked match starts fresh (HP %.0f, %s)" % [player.hp, mod.match_state.round_state])
+	var flow_before: int = mod.sync_packets_in
+	await _wait(1.0)
+	check(mod.sync_packets_in > flow_before + 15 and mod.match_state.active, "sync flows again after the rejoin (%d packets in 1 s)" % (mod.sync_packets_in - flow_before))
+
 	# --- 6. Leave -----------------------------------------------------------------------
 	await _wait(1.0)
 	mod.disconnect_p2p()
 	check(not mod.is_p2p_connected and not mod.match_state.active, "disconnect returns to solo")
+	check(combat.ai_mode == combat.AIMode.ADAPTIVE_RIVAL, "disconnect gives the solo AI back (%d)" % combat.ai_mode)
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+
+	# --- 7. Host: a joiner that never answers. ACCEPT is retried, the half-open handshake times out, the room stays open.
+	if role == "host":
+		mod.host_custom_room("TEST2", "")
+		var ghost := PacketPeerUDP.new()
+		check(ghost.bind(7790, "127.0.0.1") == OK, "host: a second socket stands in for a joiner that goes silent")
+		ghost.set_dest_address("127.0.0.1", int(OS.get_environment("PVP_PORT")))
+		ghost.put_packet("P2PJOIN:TEST2:".to_utf8_buffer())
+		await _wait(1.2)
+		var accepts: int = 0
+		while ghost.get_available_packet_count() > 0:
+			if ghost.get_packet().get_string_from_utf8().begins_with("P2PACCEPT:"):
+				accepts += 1
+		check(mod.host_pending and not mod.is_p2p_connected, "host: a JOIN alone opens the handshake but does not link")
+		check(accepts >= 3, "host: ACCEPT is retried while the joiner is silent (%d in 1.2 s)" % accepts)
+		var gave_up: bool = await _until(func() -> bool: return not mod.host_pending, mod.P2P_HANDSHAKE_TIMEOUT_S + 1.0)
+		check(gave_up and not mod.is_p2p_connected and mod.is_p2p_host and mod.handshakes_timed_out >= 1, "host: the half-open handshake timed out and the room stays open (%s)" % mod.p2p_status)
+		ghost.close()
+		mod.disconnect_p2p()
 	if failures.is_empty():
 		print("PVP_NET_PASS %s" % role)
 		quit(0)

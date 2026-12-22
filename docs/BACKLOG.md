@@ -24,6 +24,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
    5. Phone checklist, two phones (iQOO host, Redmi join): exact steps, how to find the host IP, what to do if they do not see each other
       (same Wi-Fi band, router AP/client isolation off, hotspot fallback).
    Commit, push, publish APK, update PROJECT_STATE.md.
+   2026-12-22 follow-up DONE on PC: stand-in runs no AI while linked, host links only after the client's first SYNC (ACCEPT retried, 5 s timeout),
+   4 s link watchdog + rejoin on both sides, real-time 30 Hz SYNC (was 20-23/s), fresh HP on every link; all in gate [21]. Two-device run PENDING PHONE (needs the hotspot: the router isolates Wi-Fi clients).
 3. **Block N1 "Extend the existing PvP"** (PLAN FIRST; runs after Block M passes; user correction: NO second netcode stack). The existing stack is
    `flame_p5_pvp.gd` (PacketPeerUDP, port 7778, room code/password, beacon, `PvpMatchState`). Steps: (1) make `PvpMatchState`, the lobby and spawns N-player/team-aware
    (data, not hardcoded 2; no 5v5 content; document how 5v5 and 5-player co-op labyrinth plug in); (2) add a mobile-hotspot join path + UDP LAN discovery next to the room code

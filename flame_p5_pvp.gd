@@ -372,6 +372,31 @@ var sync_packets_out: int = 0
 var attack_pulses_in: int = 0
 var pvp_hits_taken: int = 0
 
+# --- Handshake + link watchdog (2026-12-22) -------------------------------------
+# A link only counts once packets flow both ways: the host waits for the client's first SYNC after its ACCEPT
+# (before this the host called itself linked on a JOIN alone and waited forever when its ACCEPT never arrived).
+const P2P_HANDSHAKE_RETRY_S: float = 0.25   # JOIN (client) and ACCEPT (host) are resent this often while a handshake is open
+const P2P_HANDSHAKE_TIMEOUT_S: float = 5.0  # an open handshake gives up after this long
+const P2P_LINK_TIMEOUT_S: float = 4.0       # a linked peer that sends nothing for this long is gone (both sides)
+# While linked the remote stand-in runs no AI: it moves and strikes only from the peer's packets.
+const NET_AI_MODE: int = 0                  # GestureCombat.AIMode.STATIC_BAG (gate [21] checks the value)
+var host_pending: bool = false              # host: ACCEPT sent, waiting for the client's first SYNC
+var handshake_timer: float = 0.0
+var accept_retry_timer: float = 0.0
+var rejoining: bool = false                 # client: retrying the handshake after the link dropped
+var peer_silence: float = 0.0               # seconds since the last packet from the linked peer
+var _ai_mode_saved: int = -1                # the solo AI mode to give back when the match is over
+var _net_clock_us: int = 0                  # real-time clock for the network timers (see _process)
+# Diagnostics, read by gate [21] and the cross-device hook.
+var links_made: int = 0
+var link_losses: int = 0
+var accepts_sent: int = 0
+var handshakes_timed_out: int = 0
+# Test hooks (gate [21] only): the client ignores this many ACCEPTs; the side sends no SYNC while muted.
+var drop_accepts: int = 0
+var accepts_dropped: int = 0
+var mute_sync: bool = false
+
 # --- V7 Task 2: pure, decoupled match state ---------------------------------
 # Telemetry and round bookkeeping live here and never touch a fighting
 # character: the module feeds ratios/booleans in and reads a HUD dict out.
@@ -838,8 +863,9 @@ func join_custom_room(r_code: String, r_pass: String) -> void:
 	is_p2p_host = false
 	is_p2p_connected = false
 	is_joining = true
+	rejoining = false
 	join_retry_timer = 0.0
-	join_timeout_timer = 5.0
+	join_timeout_timer = P2P_HANDSHAKE_TIMEOUT_S
 	pending_join_code = clean_code
 	pending_join_pass = r_pass
 	peer_ip = target_ip
@@ -860,8 +886,9 @@ func join_by_ip(ip: String, port: int, r_code: String, r_pass: String) -> void:
 	is_p2p_host = false
 	is_p2p_connected = false
 	is_joining = true
+	rejoining = false
 	join_retry_timer = 0.0
-	join_timeout_timer = 5.0
+	join_timeout_timer = P2P_HANDSHAKE_TIMEOUT_S
 	pending_join_code = r_code.strip_edges().to_upper()
 	pending_join_pass = r_pass
 	peer_ip = clean_ip
@@ -879,7 +906,8 @@ func _dest_for(ip: String) -> String:
 
 func _send_join_packet() -> void:
 	if not udp_beacon: return
-	var pkt: PackedByteArray = ("P2PJOIN:%s:%s" % [pending_join_code, pending_join_pass]).to_utf8_buffer()
+	# ":R" marks a rejoin after a lost link, so the host restarts its side too (an old host ignores the extra field).
+	var pkt: PackedByteArray = ("P2PJOIN:%s:%s%s" % [pending_join_code, pending_join_pass, ":R" if rejoining else ""]).to_utf8_buffer()
 	if not peer_ip.is_empty() and (peer_ip != "127.0.0.1" or allow_loopback):
 		udp_beacon.set_dest_address(peer_ip, peer_port)
 		udp_beacon.put_packet(pkt)
@@ -901,18 +929,73 @@ func disconnect_p2p() -> void:
 	is_p2p_host = false
 	is_p2p_connected = false
 	is_joining = false
+	host_pending = false
+	rejoining = false
 	peer_ip = ""
 	match_state.reset_match()
+	_restore_ai()
 	p2p_status = "SOLO MODE (Disconnected)"
+
+func _send_accept(ip: String, port: int) -> void:
+	udp_beacon.set_dest_address(_dest_for(ip), port)
+	udp_beacon.put_packet(("P2PACCEPT:" + active_room_code).to_utf8_buffer())
+	accepts_sent += 1
+
+# While a match (or its handshake) is live, the stand-in for the peer runs no AI. Anything that switches the AI back on
+# mid-match (a duel reset, a Tab 8 pick) is undone on the next frame, and that mode is what the solo game gets back.
+func _enforce_net_puppet() -> void:
+	if combat_ref == null:
+		return
+	var current: int = int(combat_ref.get("ai_mode"))
+	if current != NET_AI_MODE:
+		_ai_mode_saved = current
+		combat_ref.set("ai_mode", NET_AI_MODE)
+
+func _restore_ai() -> void:
+	if combat_ref != null and _ai_mode_saved >= 0:
+		combat_ref.set("ai_mode", _ai_mode_saved)
+	_ai_mode_saved = -1
+
+# The link is gone (silence, or the peer rejoining): out of the match, fresh match on the next link.
+func _drop_link() -> void:
+	is_p2p_connected = false
+	host_pending = false
+	link_losses += 1
+	match_state.reset_match()
+
+# Watchdog: nothing from the linked peer for P2P_LINK_TIMEOUT_S. The host keeps its room open; the client retries the
+# handshake with the same host (marked as a rejoin) for P2P_HANDSHAKE_TIMEOUT_S, then gives up with the join-timeout text.
+func _on_link_lost() -> void:
+	var lost_ip: String = peer_ip
+	_drop_link()
+	if is_p2p_host:
+		peer_ip = ""
+		p2p_status = "CHALLENGER LOST (nothing for %.0f s). Still hosting room '%s'." % [P2P_LINK_TIMEOUT_S, active_room_code]
+		return
+	peer_ip = lost_ip
+	is_joining = true
+	rejoining = true
+	join_retry_timer = 0.0
+	join_timeout_timer = P2P_HANDSHAKE_TIMEOUT_S
+	p2p_status = "LINK LOST, REJOINING ROOM '%s'..." % pending_join_code
+	_send_join_packet()
 
 func _on_link_established(remote_ip: String, r_code: String) -> void:
 	peer_ip = remote_ip
 	active_room_code = r_code
 	is_joining = false
+	rejoining = false
+	host_pending = false
+	peer_silence = 0.0
+	links_made += 1
 	is_p2p_connected = true
 	match_state.active = true
 	match_state.room_code = active_room_code
 	match_state.reset_round()
+	# Every link starts a fresh match: before this a relink kept the HP of the round that dropped,
+	# and a first link kept whatever HP the solo fight had left.
+	_refill_fighters()
+	_enforce_net_puppet()
 	p2p_status = "CONNECTED TO ROOM '%s'! LIVE PVP ACTIVE (30Hz SYNC)" % active_room_code
 	if lobby_paused_tree:
 		lobby_paused_tree = false
@@ -965,13 +1048,8 @@ func _start_next_round() -> bool:
 		return false
 	match_state.reset_round()
 	match_state.round_no += 1
-	if combat_ref and combat_ref.has_method("reset_duel"):
-		combat_ref.call("reset_duel")
+	_refill_fighters()
 	if player_ref:
-		player_ref.set("hp", float(player_ref.get("max_hp")))
-		player_ref.set("hitstun_timer", 0.0)
-		if player_ref.get("is_defeated") != null:
-			player_ref.set("is_defeated", false)
 		var td = combat_ref.call("primary_rival") if combat_ref else null
 		if td is Node3D and is_instance_valid(td):
 			var fwd: Vector3 = -player_ref.global_transform.basis.z
@@ -984,6 +1062,17 @@ func _start_next_round() -> bool:
 		if player_ref.get("dash_vfx"):
 			player_ref.get("dash_vfx").call("play_sfx", "clash")
 	return true
+
+# A new round or a new link (first link or a relink after a drop): fresh duel state, full HP, no hitstun.
+# Each side refills its own fighter; the peer sees it in the next SYNC.
+func _refill_fighters() -> void:
+	if combat_ref and combat_ref.has_method("reset_duel"):
+		combat_ref.call("reset_duel")
+	if player_ref:
+		player_ref.set("hp", float(player_ref.get("max_hp")))
+		player_ref.set("hitstun_timer", 0.0)
+		if player_ref.get("is_defeated") != null:
+			player_ref.set("is_defeated", false)
 
 # Join decision, extracted so the password lock can be unit-tested without a socket.
 # "IGNORE" = not our room, "DENY" = wrong password, "ACCEPT" = link.
@@ -1043,13 +1132,24 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		var req_pass: String = sp_j[2]
 		if req_code.length() > P2P_MAX_ROOM_CODE or req_pass.length() > 64:
 			return
+		# One challenger at a time: while a handshake is open or a match is live, other addresses are ignored.
+		if (host_pending or is_p2p_connected) and sender_ip != peer_ip:
+			return
+		var rejoin: bool = sp_j.size() > 3 and sp_j[3] == "R"
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
 				peer_port = sender_port
-				udp_beacon.set_dest_address(_dest_for(sender_ip), sender_port)
-				udp_beacon.put_packet(("P2PACCEPT:" + active_room_code).to_utf8_buffer())
-				if not is_p2p_connected:
-					_on_link_established(sender_ip, active_room_code)
+				_send_accept(sender_ip, sender_port)
+				if is_p2p_connected and rejoin:
+					# The linked peer lost the link and joins again: both sides start a fresh handshake and a fresh match.
+					# (A late JOIN without the mark is a stale retry from the first handshake: it only gets the ACCEPT again.)
+					_drop_link()
+				if not is_p2p_connected and not host_pending:
+					host_pending = true
+					peer_ip = sender_ip
+					handshake_timer = P2P_HANDSHAKE_TIMEOUT_S
+					accept_retry_timer = 0.0
+					p2p_status = "CHALLENGER AT %s IS JOINING ROOM '%s'..." % [sender_ip, active_room_code]
 			"DENY":
 				udp_beacon.set_dest_address(_dest_for(sender_ip), sender_port)
 				udp_beacon.put_packet(("P2PDENY:" + active_room_code + ":ACCESS DENIED — WRONG PASSWORD!").to_utf8_buffer())
@@ -1060,6 +1160,10 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 			return
 		var acc_code: String = sp_a[1]
 		if acc_code.to_upper() == pending_join_code.to_upper():
+			if drop_accepts > 0:
+				drop_accepts -= 1
+				accepts_dropped += 1
+				return
 			peer_port = sender_port
 			_on_link_established(sender_ip, acc_code)
 
@@ -1072,10 +1176,14 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		p2p_status = sp_d[2].left(96)
 		pvp_net_error = p2p_status
 
-	elif m.begins_with("P2PSYNC:") and is_p2p_connected and sender_ip == peer_ip:
+	elif m.begins_with("P2PSYNC:") and (is_p2p_connected or host_pending) and sender_ip == peer_ip and sender_port == peer_port:
 		var sp_s: PackedStringArray = m.split(":")
 		if sp_s.size() < 7 or not combat_ref:
 			return
+		if host_pending:
+			# The client's first SYNC answers our ACCEPT: now packets flow both ways, so the link is real.
+			_on_link_established(peer_ip, active_room_code)
+		peer_silence = 0.0
 		sync_packets_in += 1
 		# Clamped: a hostile or garbled packet must not teleport the rival to infinity.
 		var rx: float = clampf(_safe_float(sp_s[1]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
@@ -1164,8 +1272,13 @@ func _process(delta: float) -> void:
 			flame_embers[i].position = Vector3(cos(ang) * rad, y_c, sin(ang) * rad)
 
 	if udp_beacon:
+		# Network clocks run on real time. `delta` is scaled by KO slow-mo and hitstop: a side in slow-mo sent SYNC a few
+		# times a second and the other side's watchdog dropped the link mid-rematch (gate [21], 2026-12-22).
+		var now_us: int = Time.get_ticks_usec()
+		var net_dt: float = 0.0 if _net_clock_us == 0 else clampf(float(now_us - _net_clock_us) / 1000000.0, 0.0, 0.5)
+		_net_clock_us = now_us
 		# 1. Host broadcasts room availability
-		beacon_timer += delta
+		beacon_timer += net_dt
 		if is_p2p_host and not is_p2p_connected and beacon_timer >= 0.40:
 			beacon_timer = 0.0
 			var lock_flag: String = "1" if not active_room_pass.is_empty() else "0"
@@ -1175,14 +1288,28 @@ func _process(delta: float) -> void:
 
 		# 2. Client retries join handshake every 0.25s while connecting
 		if is_joining and not is_p2p_connected:
-			join_retry_timer += delta
-			join_timeout_timer -= delta
-			if join_retry_timer >= 0.25:
+			join_retry_timer += net_dt
+			join_timeout_timer -= net_dt
+			if join_retry_timer >= P2P_HANDSHAKE_RETRY_S:
 				join_retry_timer = 0.0
 				_send_join_packet()
 			if join_timeout_timer <= 0.0:
 				is_joining = false
+				rejoining = false
 				p2p_status = _join_timeout_text()
+
+		# 2b. Host: ACCEPT is resent while the joiner has not answered; a half-open handshake gives up, the room stays open.
+		if host_pending:
+			handshake_timer -= net_dt
+			accept_retry_timer += net_dt
+			if handshake_timer <= 0.0:
+				host_pending = false
+				handshakes_timed_out += 1
+				p2p_status = "CHALLENGER AT %s NEVER ANSWERED (%.0f s). Still hosting room '%s'." % [peer_ip, P2P_HANDSHAKE_TIMEOUT_S, active_room_code]
+				peer_ip = ""
+			elif accept_retry_timer >= P2P_HANDSHAKE_RETRY_S:
+				accept_retry_timer = 0.0
+				_send_accept(peer_ip, peer_port)
 
 		# 3. Poll incoming UDP packets on Port 7778. Bounded per frame: a flood or a
 		# burst of retransmits must never stall the frame; leftovers drain next tick.
@@ -1193,10 +1320,23 @@ func _process(delta: float) -> void:
 			var sender_ip: String = udp_beacon.get_packet_ip()
 			_handle_udp_packet(raw_pkt.get_string_from_utf8(), sender_ip, udp_beacon.get_packet_port())
 
+		# 3b. Link watchdog (both sides): a linked peer that sends nothing for P2P_LINK_TIMEOUT_S is gone.
+		if is_p2p_connected:
+			peer_silence += net_dt
+			if peer_silence >= P2P_LINK_TIMEOUT_S:
+				_on_link_lost()
+		# 3c. The stand-in runs no AI while a match or its handshake is live; the solo AI comes back after.
+		if is_p2p_connected or host_pending or (is_joining and rejoining):
+			_enforce_net_puppet()
+		elif _ai_mode_saved >= 0:
+			_restore_ai()
+
 		# 4. Send throttled 30Hz Direct UDP State + Attack Sync to Connected Challenger
-		p2p_send_accum += delta
-		if is_p2p_connected and not peer_ip.is_empty() and player_ref and p2p_send_accum >= (1.0 / P2P_SEND_HZ):
-			p2p_send_accum = 0.0
+		# The accumulator keeps its remainder: resetting it to 0 sent on every THIRD frame at 60 fps (2 x 16.666 ms is a hair
+		# under 33.333 ms), so the "30 Hz" sync ran at 20 Hz (measured 20-23 packets/s, 2026-12-22).
+		p2p_send_accum += net_dt
+		if is_p2p_connected and not mute_sync and not peer_ip.is_empty() and player_ref and p2p_send_accum >= (1.0 / P2P_SEND_HZ) - 0.0005:
+			p2p_send_accum = minf(p2p_send_accum - 1.0 / P2P_SEND_HZ, 1.0 / P2P_SEND_HZ)
 			var vis: Node3D = player_ref.get("visual_root") as Node3D
 			var yaw: float = vis.rotation.y if vis else 0.0
 			var is_swinging: bool = float(player_ref.get("swing_anim_timer")) > 0.15

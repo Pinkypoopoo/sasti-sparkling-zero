@@ -18,7 +18,8 @@ description: "Single-tap P5 pause menu, 4-tier GPU quality auto-scaler, UDP 7778
 - `3: ULTRA` (iPad Pro M4 / high-end desktop): `scale 1.00`, MSAA 2X, all effects ON, debris cap `28` (120 fps).
 
 ## PvP & Export Invariants
-- Custom Room Code + optional Password Lock runs over UDP port `7778`, throttled to `30 Hz` (`0.033s` accumulator).
+- Custom Room Code + optional Password Lock runs over UDP port `7778`, throttled to `30 Hz` (`0.033s` accumulator that keeps its remainder; network timers run on real time, never on `delta`, which KO slow-mo scales).
+- A link is two-way before it counts: the host links on the client's first SYNC, never on a JOIN alone (ACCEPT retried every 0.25 s, 5 s timeout); both sides drop a peer silent for 4 s. While linked the stand-in runs no AI (`NET_AI_MODE` = STATIC_BAG, held every frame). Gate [21] checks all of it.
 - `.github/workflows/ios_ipa.yml` MUST target Godot `4.7-stable`.
 
 ## Touch Control Layout Invariants (@COOPER.SIMSON Rule)

@@ -1,7 +1,7 @@
 extends Node
 
 # Cross-device LAN PvP check (laptop <-> phone). Nothing happens unless this launch carries the words
-#   ssz_pvp role=host|join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=live|bag
+#   ssz_pvp role=host|join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=live|bag [via=broadcast] [lport=7779]
 # either after "--" on a desktop command line, or in user://remote_pvp.args (pushed with adb run-as; read once, then deleted).
 # The host opens a custom room, the joiner joins by IP. Once linked both fighters stand on their marks 3 m apart and swing on a
 # fixed beat; every second a line is printed (SSZ_PVP ...) and appended to user://remote_pvp.log, and a summary lands in
@@ -87,6 +87,7 @@ func _read_cfg() -> Dictionary:
 	found["seconds"] = float(str(found.get("seconds", "60")))
 	found["ai"] = str(found.get("ai", "live"))
 	found["via"] = str(found.get("via", "direct")) # broadcast: for routers that isolate Wi-Fi clients
+	found["lport"] = int(str(found.get("lport", "0"))) # two copies on one machine: the second binds its own port
 	return found
 
 func _emit(line: String) -> void:
@@ -177,6 +178,10 @@ func _start() -> void:
 	t_start_ms = Time.get_ticks_msec()
 	_emit("SSZ_PVP start role=%s ip=%s port=%d code=%s ai=%s seconds=%.0f os=%s" % [cfg["role"], cfg["ip"], cfg["port"], cfg["code"], cfg["ai"], cfg["seconds"], OS.get_name()])
 	_mod().send_via_broadcast = str(cfg["via"]) == "broadcast"
+	# Laptop loopback check (lport=7779 ip=127.0.0.1): the second copy cannot share port 7778 with the first.
+	if int(cfg["lport"]) > 0 and int(cfg["lport"]) != int(_mod().p2p_port):
+		_mod().open_socket(int(cfg["lport"]))
+	_mod().allow_loopback = str(cfg["ip"]) == "127.0.0.1"
 	if cfg["role"] == "host":
 		_mod().host_custom_room(cfg["code"], cfg["pass"])
 	else:
@@ -243,6 +248,7 @@ func _finish(ok: bool) -> void:
 		_shot()
 	_mod().disconnect_p2p()
 	_mod().send_via_broadcast = false
+	_mod().allow_loopback = false
 	studio.player.max_hp = max_hp_before
 	studio.player.hp = max_hp_before
 	studio.combat.set("ai_mode", ai_mode_before)
