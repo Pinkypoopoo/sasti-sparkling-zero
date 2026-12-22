@@ -21,3 +21,10 @@ on `roster_parts.py`). Build + quick look next to the sheet: `bash tools/roster/
 Face work (json `face.eyes`, no Blender): `bash tools/roster/face_look.sh <id> <label> --convert`; review sheet: `bash tools/roster/face_set.sh <id> <label> [before_label]`.
 Stills next to the sheet: `godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1]`,
 then `bash tools/roster/compare_sheet.sh docs/roster/NN_<id>.png /tmp/ssz_stills/<label> <id> <caption> <out.png>`.
+
+## Own movement (Block M2)
+`tools/roster/moves_<id>.py` holds the key poses; bake with
+`blender -b --factory-startup --python-exit-code 1 --python tools/roster/build_moves.py -- <id>` into `models/moves/<id>_moves.glb`,
+then list the clips in the fighter's json under `moves`. A clip that is not listed is the shared one. Attack clips keep the shared length
+and contact time. Look at it with `bash tools/roster/moves_sheet.sh <id> <label> side|front|fight [seconds]`.
+Licence of every clip: original, hand-keyed for this game; nothing traced, captured or copied.

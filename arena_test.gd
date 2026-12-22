@@ -277,7 +277,12 @@ func _check_zones() -> void:
 				player.global_position = pil_pos + offs
 				player.velocity = Vector3.ZERO
 				player.cam_rot_y = yaw
-				await _frames(0.25)
+				# With its collision off the body would also fall through the floor and take the lens with it: held at its height.
+				for hold in range(5):
+					await _frames(0.05)
+					player.global_position = pil_pos + offs
+					player.velocity = Vector3.ZERO
+				await process_frame
 				var pq := PhysicsPointQueryParameters3D.new()
 				pq.position = player.camera.global_position
 				pq.exclude = [player.get_rid()]

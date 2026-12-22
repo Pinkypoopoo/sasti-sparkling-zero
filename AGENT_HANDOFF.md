@@ -235,6 +235,14 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block M2 Zevrik's own movement (2026-12-22, base 626b7c7) — STOPPED for user review before Varkhen, Kharzul, Dromak
+- Existing before: 23 shared clips in `models/hero.glb` (our own scripted key poses, no mocap), retargeted to every VRM fighter; combat picks them by fixed name. No per-fighter clips.
+- New: json `moves` block (file, tap string, heavy string, per clip speed / hold / lean / trail / limb), read by `vrm_fighter.gd` (`moves_of`, `move_of`, `_own_clips`, `_shape_clip`); anything missing is the shared clip. Tab 8 `own_moves` (ON), `moves_walk_share`.
+- Zevrik: 18 clips in `models/moves/zevrik_moves.glb`, keyed by `tools/roster/moves_zevrik.py` + `build_moves.py` (Blender). Licence: original, hand-keyed for this game, nothing traced or copied. Idle in menu + select, intro at fight start, win pose in third person under the result card (card moved to the right).
+- Same length and contact time as the shared clips (gate [19]). Pose vs hit: tap damage still lands on the tap, 0.083 s (lights) / 0.25 s (third tap, heavy) before the contact drawing, as it always did for every fighter; no new mismatch.
+- Bugs found and fixed for every fighter: no clip looped (idle froze after 1 s, run after one stride); the player's model hung 0.9 m over the floor in third person (`model_on_ground`, `cam_ground_follow` keeps the framing); the heavy-hit crater disc hung at knee height.
+- `punch_test.gd` now selects the procedural fighter itself (it relied on the saved profile); `arena_test.gd` holds the body up in the pillar check (it was falling through the floor, collision off). Tools: `moves_sheet.sh <id> <label> side|front|fight [s]`.
+
 ### LOW arena shader (2026-12-22, base cbe073f)
 - `arena_cel.gd` `set_low` / `_tier_code`: on LOW with `perf_low_arena` (default ON) `ref_desat` / `ref_shade` (3 pow) / key colour run per vertex, the half-tone and edge-lip code with its derivatives is not compiled, the beat grade has no grain on the arena. Kept: hard bands, wall gradient, ink edges, floor tone, fake lights, vignette, water.
 - PC, LOW, 2400x1080: 0.67 -> 0.56 ms whole frame. `tools/perf_savers.gd -- arena` shoots the same frozen frame with both shaders: worst pixel 6 / 255 (region 2 differs by its moving water).

@@ -380,6 +380,7 @@ func start_fight() -> void:
 		_ai_before = combat.ai_mode
 		player.data_store.tuning["immortal_mode"] = true
 		combat.ai_mode = combat.AIMode.STATIC_BAG
+	combat.play_intros()
 	combat.last_combat_action = "TRAINING" if intent == "training" else "FIGHT"
 
 # Called by the PvP module when a link stands: straight into the match.

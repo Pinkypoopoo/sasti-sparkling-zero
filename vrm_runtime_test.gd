@@ -417,6 +417,15 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 		ds.tuning["vrm_model"] = float(slot)
 		check(VrmFighter.override_path("res://models/hero.glb", ds) == path and player.swap_custom_model("res://models/hero.glb"), "vrm_model %d loads %s" % [slot, who])
 		var froot: Node3D = player.custom_model_root
+		if not VrmFighter.moves_of(froot).is_empty():
+			await _check_own_moves(ds, who)
+			ds.tuning["own_moves"] = false # the shared set underneath must still fit him
+			player.swap_custom_model("res://models/hero.glb")
+			froot = player.custom_model_root
+			check(VrmFighter.moves_of(froot).is_empty() and not player.active_anim_player.has_animation("win_pose"), "%s: own_moves off gives the shared set back" % who)
+			ds.tuning["own_moves"] = true
+		else:
+			check(not player.active_anim_player.has_animation("win_pose"), "%s has no moves of his own yet: every clip is shared" % who)
 		var ferr: Array = _pose_error(player.active_skeleton, player.active_anim_player, reference)
 		check(float(ferr[0]) <= MAX_POSE_ERROR_DEG, "%s's poses within %.0f deg of the hero (worst %.1f at %s)" % [who, MAX_POSE_ERROR_DEG, float(ferr[0]), str(ferr[1])])
 		check(froot.scale.y > 0.8 and froot.scale.y < 1.3, "%s's height fit is sane (%.3f)" % [who, froot.scale.y])
@@ -452,6 +461,67 @@ func _check_drawn_eyes(who_player: Node, froot: Node3D, who: String) -> void:
 		var want: Vector3 = VrmFighter.EXPRESSIONS[key]
 		ok = ok and absf(shown.x - want.x) < 0.001 and absf(shown.y - want.y) < 0.001 and absf(shown.z - want.z) < 0.001 and is_equal_approx(shown.w, 1.0 if key == 8 else 0.0)
 	check(ok, "%s: blink and every combat expression reach the drawn eyes, brows and mouth" % who)
+
+# Block M2: own clips. Every entry exists, attack clips keep the shared length and contact time, the striking limb really
+# reaches forward on that drawing, standing and moving clips loop, and the feet stay on the floor.
+const SAME_LENGTH: Dictionary = {"jab_l": "jab_l", "cross_r": "cross_r", "light_3": "hook_heavy", "hook_heavy": "hook_heavy", "slash_side": "slash_side",
+	"slash_up": "slash_up", "slash_down": "slash_down", "cleave_arc": "cleave_arc", "awaken_roar": "awaken_roar", "hit_recoil": "hit_recoil", "dash_lunge": "dash_lunge"}
+const CONTACT_S: Dictionary = {"jab_l": 0.0834, "cross_r": 0.0834, "light_3": 0.25, "hook_heavy": 0.25}
+
+func _check_own_moves(ds: Object, who: String) -> void:
+	var froot: Node3D = player.custom_model_root
+	var ap: AnimationPlayer = player.active_anim_player
+	var skel: Skeleton3D = player.active_skeleton
+	var moves: Dictionary = VrmFighter.moves_of(froot)
+	var missing := PackedStringArray()
+	for clip in (moves["clips"] as Dictionary):
+		if not ap.has_animation(clip):
+			missing.append(clip)
+	for clip in (moves["tap"] as Array) + (moves["heavy"] as Array):
+		if not ap.has_animation(str(clip)):
+			missing.append(str(clip))
+	check(missing.is_empty() and str(moves["licence"]) != "", "%s: every own clip is there, licence recorded %s" % [who, str(missing)])
+	check(ap.has_animation("parry_deflect_left") or ap.has_animation("uppercut_launch"), "%s: a clip he does not have stays the shared one" % who)
+	for clip in ["fist_idle", "run_stride", "walk_prowl", "guard_sway"]:
+		check(ap.get_animation(clip).loop_mode == Animation.LOOP_LINEAR, "%s: %s loops" % [who, clip])
+	var shared: AnimationPlayer = (load("res://models/hero.glb") as PackedScene).instantiate().find_children("*", "AnimationPlayer", true, false)[0]
+	var off := PackedStringArray()
+	for clip in SAME_LENGTH:
+		var gap: float = absf(ap.get_animation(clip).length - shared.get_animation(SAME_LENGTH[clip]).length)
+		if gap > 0.03:
+			off.append("%s %.3f s" % [clip, gap])
+	shared.owner.free()
+	check(off.is_empty(), "%s: his attacks last as long as the shared ones, so hits line up %s" % [who, str(off)])
+	for clip in CONTACT_S:
+		var limb: int = skel.find_bone(str(VrmFighter.move_of(froot, clip)["limb"]))
+		var reach := PackedFloat32Array()
+		for at in [0.0, float(CONTACT_S[clip])]:
+			ap.play(clip)
+			ap.seek(at, true)
+			reach.append(skel.get_bone_global_pose(limb).origin.z) # the VRM faces +Z
+		check(reach[1] > 0.45 and reach[1] > reach[0] + 0.15, "%s: %s lands on its contact drawing (%.2f m -> %.2f m ahead)" % [who, clip, reach[0], reach[1]])
+	ap.play("fist_idle")
+	ap.seek(0.0, true)
+	var low: float = minf((skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Foot_L"))).origin.y, (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Foot_R"))).origin.y)
+	player.fpp_blend = 0.0
+	player._ground_model()
+	check(absf(player.custom_model_root.position.y + player.BODY_HALF_M) < 0.01 and low < player.global_position.y - 0.6 + 0.9, "%s stands on the floor in third person" % who)
+	player.fpp_blend = 1.0
+	player._ground_model()
+	check(absf(player.custom_model_root.position.y) < 0.01, "first person keeps the height its hands were framed at")
+	player.fpp_blend = 0.0
+	check(ds.tuning_bool("own_moves", false), "own movement is on by default")
+	check(is_equal_approx(player.ground_offset(), -player.BODY_HALF_M), "the camera pivot and the model come down together")
+	var before: String = str(player.combat.result_state)
+	player.combat.result_state = "VICTORY"
+	for i in range(40):
+		await physics_frame
+	check(player.active_anim_player.current_animation == "win_pose" and not player.fpp_view_active, "%s: a win plays his win pose in third person" % who)
+	var to_lens: Vector3 = player.camera.global_position - player.global_position
+	check(absf(angle_difference(player.visual_root.rotation.y, player.facing_yaw(to_lens, 0.0))) < 0.7, "%s: he turns to the lens" % who)
+	player.combat.result_state = before
+	player.play_intro()
+	check(player.active_anim_player.assigned_animation == "intro", "%s: a fight opens with his intro" % who)
 
 # Worst limb-direction error of a fighter's retargeted clips against the hero reference (same frames as step 5).
 func _pose_error(skel: Skeleton3D, ap: AnimationPlayer, reference: Dictionary) -> Array:

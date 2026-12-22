@@ -188,6 +188,7 @@ static func clear_caches() -> void:
 	_face_materials.clear()
 	_thick_cache.clear()
 	_face_shader = null
+	_moves.clear()
 
 static func is_fighter(root: Node) -> bool:
 	return root != null and is_instance_valid(root) and root.has_meta("vrm_fighter")
@@ -501,6 +502,102 @@ static func apply_a5(player: Node, face_mat: ShaderMaterial, cel_mats: Array, me
 		mat.set_shader_parameter("a5_look", Vector4(ds.tuning_get("a5_core_shadow", 0.5), ds.tuning_get("a5_rim_shadow", 1.0), 0.0, 0.0))
 
 # ---- clips ------------------------------------------------------------------------------
+# Clips that go on until something else plays. The GLBs carry no loop flag: without this a fighter froze after one breath
+# and one stride (found in Block M2).
+const LOOPS: Array[String] = ["idle", "fist_idle", "fist_idle_fpp", "guard_sway", "run_stride", "walk_prowl"]
+
+static func set_loops(ap: AnimationPlayer) -> void:
+	for clip in LOOPS:
+		if ap != null and ap.has_animation(clip):
+			ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+
+# Block M2: a roster fighter's own movement, data/roster/<id>.json "moves":
+#   "file"   the baked clips (tools/roster/build_moves.py), same skeleton as the shared ones
+#   "tap"    the clip of each tap of the three-hit string; "heavy" the clips heavy blows alternate
+#   "clips"  {game clip name: {"clip": name in the file, "speed", "hold" (drawings held N frames at 24/s), "lean" (deg, + = forward),
+#            "trail" (deg the scarf bones lift back: LOW has no spring bones), "limb" (the bone that strikes), "shared": another
+#            shared clip to stand in}}
+# A name that is not listed keeps the shared clip, so a fighter can start with two clips of his own.
+static var _moves: Dictionary = {} # roster id -> the "moves" block
+
+static func moves_of(root: Node) -> Dictionary:
+	if not is_fighter(root):
+		return {}
+	var id: String = str((root.get_meta("vrm_fighter") as Dictionary).get("roster", ""))
+	if id == "":
+		return {}
+	if not _moves.has(id):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
+		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
+	return _moves[id] if bool(root.get_meta("vrm_own_moves", false)) else {}
+
+# The entry of one game clip, {} when the fighter wears the shared one.
+static func move_of(root: Node, clip: String) -> Dictionary:
+	return (moves_of(root).get("clips", {}) as Dictionary).get(clip, {})
+
+# Lays the fighter's own clips over the retargeted shared library.
+static func _own_clips(lib: AnimationLibrary, moves: Dictionary, skel: Skeleton3D, skel_path: String) -> void:
+	var packed: PackedScene = load(str(moves.get("file", ""))) as PackedScene
+	if packed == null:
+		push_warning("roster moves: cannot load %s, the shared clips stay" % str(moves.get("file", "")))
+		return
+	var src_root: Node = packed.instantiate()
+	var src_skel: Skeleton3D = _skeleton(src_root)
+	var src_ap: AnimationPlayer = src_root.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	var fit: float = src_skel.get_bone_global_rest(src_skel.find_bone("Head")).origin.y / maxf(0.01, skel.get_bone_global_rest(skel.find_bone("Head")).origin.y)
+	var clips: Dictionary = moves.get("clips", {})
+	for game_name in clips:
+		var e: Dictionary = clips[game_name]
+		if e.has("shared"):
+			if lib.has_animation(str(e["shared"])) and not lib.has_animation(game_name):
+				lib.add_animation(game_name, lib.get_animation(str(e["shared"])))
+			continue
+		var from: String = str(e.get("clip", game_name))
+		if not src_ap.has_animation(from):
+			push_warning("roster moves: no clip %s in %s, the shared one stays" % [from, str(moves["file"])])
+			continue
+		var anim: Animation = _retarget_clip(src_ap.get_animation(from), src_skel, skel, skel_path, fit, {})
+		_shape_clip(anim, skel, skel_path, maxf(0.05, float(e.get("speed", 1.0))), float(e.get("lean", 0.0)), float(e.get("trail", 0.0)))
+		if lib.has_animation(game_name):
+			lib.remove_animation(game_name)
+		lib.add_animation(game_name, anim)
+	src_root.free()
+
+# speed: baked into the key times. lean: the whole trunk pitches forward from the spine, the head keeps its level. trail: the
+# scarf chains lift back with a ripple down their joints (springs, where they run, take over from here).
+static func _shape_clip(anim: Animation, skel: Skeleton3D, skel_path: String, speed: float, lean: float, trail: float) -> void:
+	for t in range(anim.get_track_count()):
+		var bone: String = anim.track_get_path(t).get_subname(0)
+		if lean != 0.0 and anim.track_get_type(t) == Animation.TYPE_ROTATION_3D and (bone == "Spine" or bone == "Neck"):
+			var b: int = skel.find_bone(bone)
+			var parent_rest: Quaternion = skel.get_bone_global_rest(skel.get_bone_parent(b)).basis.get_rotation_quaternion()
+			var pitch := Quaternion(Vector3.RIGHT, deg_to_rad(lean if bone == "Spine" else -lean * 0.8))
+			var local: Quaternion = parent_rest.inverse() * pitch * parent_rest
+			for k in range(anim.track_get_key_count(t)):
+				anim.track_set_key_value(t, k, (local * (anim.track_get_key_value(t, k) as Quaternion)).normalized())
+		if speed != 1.0:
+			var n: int = anim.track_get_key_count(t)
+			for i in range(n):
+				var k2: int = i if speed > 1.0 else n - 1 - i # keys never cross each other on the way
+				anim.track_set_key_time(t, k2, anim.track_get_key_time(t, k2) / speed)
+	anim.length /= speed
+	if trail == 0.0:
+		return
+	for b in range(skel.get_bone_count()):
+		var name: String = skel.get_bone_name(b)
+		if not name.begins_with("ScarfTail"):
+			continue
+		var joint: int = int(name.get_slice("_", name.get_slice_count("_") - 1))
+		var rest: Quaternion = skel.get_bone_rest(b).basis.get_rotation_quaternion()
+		var up: Quaternion = skel.get_bone_global_rest(skel.get_bone_parent(b)).basis.get_rotation_quaternion()
+		var track: int = anim.add_track(Animation.TYPE_ROTATION_3D)
+		anim.track_set_path(track, NodePath("%s:%s" % [skel_path, name]))
+		var side: float = 0.0 if name.contains("_L") else 0.9
+		for i in range(9):
+			var u: float = float(i) / 8.0
+			var lift: float = trail * (0.55 if joint == 0 else 0.22) + trail * 0.16 * sin(TAU * u - float(joint) * 0.9 + side)
+			anim.rotation_track_insert_key(track, u * anim.length, (up.inverse() * Quaternion(Vector3.RIGHT, deg_to_rad(lift)) * up * rest).normalized())
+
 static func _clip_source(player: Node) -> String:
 	# The clips of whichever procedural fighter the player would wear with the toggle off.
 	var resolved: String = player._resolve_model_path(player.HERO_MODEL_PATH)
@@ -524,19 +621,21 @@ static func retarget(player: Node, root: Node3D, skel: Skeleton3D) -> float:
 	# First-person clips put the fists where the procedural gauntlets are: drop and spread the arms.
 	var drop: float = player.data_store.tuning_get("vrm_fpp_arm_drop", 28.0) if player.data_store != null else 28.0
 	var spread: float = player.data_store.tuning_get("vrm_fpp_arm_spread", 14.0) if player.data_store != null else 14.0
-	var key: String = "%s|%s|%d|%d" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread))]
+	var own: bool = player.data_store == null or player.data_store.tuning_bool("own_moves", true)
+	root.set_meta("vrm_own_moves", own)
+	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own)]
 	if root.get_meta("vrm_clip_key", "") == key and ap.has_animation_library(""):
 		return float(root.get_meta("vrm_fit", 1.0))
 	root.set_meta("vrm_clip_key", key)
 	if not _libraries.has(key):
-		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread})
+		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread}, moves_of(root))
 	var built: Dictionary = _libraries[key]
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
 	ap.add_animation_library("", built["library"])
 	return float(built["fit"])
 
-static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D, fpp: Dictionary) -> Dictionary:
+static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D, fpp: Dictionary, moves: Dictionary = {}) -> Dictionary:
 	var packed: PackedScene = load(source_path) as PackedScene
 	var src_root: Node = packed.instantiate()
 	var src_skel: Skeleton3D = _skeleton(src_root)
@@ -553,6 +652,11 @@ static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D, 
 	for clip_name in src_ap.get_animation_list():
 		lib.add_animation(clip_name, _retarget_clip(src_ap.get_animation(clip_name), src_skel, skel, skel_path, fit, fpp if String(clip_name).ends_with("_fpp") else {}))
 	src_root.free()
+	if not moves.is_empty():
+		_own_clips(lib, moves, skel, skel_path)
+	for clip in LOOPS:
+		if lib.has_animation(clip):
+			lib.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	return {"library": lib, "fit": fit}
 
 static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skeleton3D, skel_path: String, fit: float, fpp: Dictionary) -> Animation:

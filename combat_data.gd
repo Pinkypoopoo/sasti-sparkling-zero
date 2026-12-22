@@ -73,6 +73,7 @@ const TUNING_SPEC: Dictionary = {
 	# Block O: the range the automatic render scale moves in.
 	# Item k: frame pacing + Redmi GPU savers (docs/VISION_GAP.md section 6). The perf_low_* ones act on the LOW tier only.
 	# Block U menus: sizes in HUD units (the HUD is 648 high), times in seconds.
+	"moves_walk_share":    [0.1,  0.9, 0.05, "Own walk clip below this share of the run speed"],
 	"menu_btn_h":          [44.0, 96.0, 2.0, "Menu: button height"],
 	"menu_btn_gap":        [4.0, 24.0, 1.0,  "Menu: gap between buttons"],
 	"menu_pad":            [8.0, 64.0, 2.0,  "Menu: distance from the screen edge"],
@@ -396,6 +397,7 @@ const TUNING_SPEC: Dictionary = {
 	"fx_blob_shadow_size":   [0.3,   1.6,  0.05,  "Blob Shadow Size"],
 	"cam_tpp_dist":          [2.0,   4.5,  0.05,  "TPP: spring arm length (m)"],
 	"cam_tpp_height":        [0.8,   1.8,  0.05,  "TPP: pivot height (m)"],
+	"cam_ground_follow":     [0.0,   1.0,  0.05,  "TPP: how far the pivot comes down with the grounded model"],
 	"cam_tpp_fov":           [50.0,  65.0, 1.0,   "TPP: FOV"],
 	"cam_shoulder_x":        [-1.0,  1.2,  0.05,  "TPP: shoulder offset (m, + = right)"],
 	"cam_pitch_down":        [5.0,   45.0, 1.0,   "TPP: max look-down on the ground (deg)"],
@@ -505,6 +507,8 @@ const TUNING_BOOLS: Dictionary = {
 	"hud_hide_tune":             "HUD: hide the [ TUNE ] pill while a fight is on (MENU still opens the tuner)",
 	"display_request_max":       "Ask Android for the highest screen refresh rate (fps cap unchanged)",
 	"low_scale_055":             "LOW tier: render scale 0.55 (softer, cheaper)",
+	"model_on_ground":           "Third person: the player stands on the floor (OFF = the old floating height)",
+	"own_moves":                 "Roster fighters use their own movement clips (OFF = the shared set)",
 	"menu_at_start":             "Start in the main menu (OFF = straight into a fight)",
 	"menu_rival_random":         "Menu: random rival",
 	"perf_vsync_only":           "At full screen rate let the screen alone pace frames (no second limiter)",
@@ -564,7 +568,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"buffer_window_ms": 130.0,
 	# Block 2A
 	"perf_overlay": false,
-	"fx_beat_grades": true, "display_request_max": true, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,
+	"fx_beat_grades": true, "display_request_max": true, "own_moves": true, "model_on_ground": true, "moves_walk_share": 0.45, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,
 	"low_scale_055": false, "perf_fps_cap": 0.0, "perf_vsync_only": false, "perf_low_layers": 1.0, "perf_low_occluder_fade": true, "perf_low_simple_cel": false, "perf_low_arena": true,
 	"fx_speed_lines": true, "fx_speed_strength": 0.7, "fx_speed_line_ms": 14.0, "fx_speed_flash_s": 0.15, "fx_speed_width": 0.5, "fx_speed_margin": 0.18, "fx_puff_scale": 0.0, "fx_hit_shards": 5.0, "c1_floor": 1.0, "hud_atk_ring_px": 96.0, "c1_occlude": 1.0, "c1_occlude_radius": 0.2, "c1_occlude_max": 0.9,
 	"fighter_model": 1.0, "vrm_model": 0.0, "vrm_rival_model": 0.0, "fighter_blade_thick_cm": 4.0, "roster_face_rim": 0.15, "strive_threshold": 0.08, "strive_bias_strength": 0.3, "fighter_key_yaw": 0.0, "fighter_key_pitch": 0.0, "rival_key_yaw": 0.0, "rival_key_pitch": 0.0, "anime_hit_fps": 12.0, "vrm_face_mode": 0.0, "matcap_strength": 0.6, "fighter_ramp_set": 0.0, "rival_ramp_set": 0.0, "phase2_ramp_set": 1.0, "vrm_look_strength": 1.0, "ink_push_m": 0.04, "pendulum_hold": 0.42, "pendulum_burst_s": 0.12, "pendulum_strength": 0.8, "cam_cinematic_fov": 40.0, "vrm_hair_rim": 1.0, "vrm_black_floor": 0.07, "a5_blush": 0.9, "a5_under_eye": 0.7, "a5_forehead_shadow": 0.9, "a5_eye_pin": 1.0, "a5_lash_w": 0.004, "a5_core_shadow": 0.0, "a5_rim_shadow": 1.0, "a5_sil_width": 1.4, "sketch_boil_amp": 0.004, "sketch_boil_fps": 8.0, "sketch_line_noise": 0.6, "sketch_grain": 0.5, "sketch_lines": 0.5, "sketch_sat": 0.7, "a5_aura": 1.0, "a5_charge_lines": 0.6, "a5_ground_cracks": 1.0, "a5_cutin_fov": 40.0, "a5_cutin_roll": 9.0, "a5_cutin_hold": 5.0, "a5_motes": 0.8, "a5_mote_count": 110.0, "a5_mote_glow": 0.7, "a5_wind": 1.0, "a5_debris": 0.6, "a5_sky_paint": 1.0, "a5_world_desat": 0.35, "a5_flat_shadow": 0.6, "vrm_expr_strength": 1.0, "vrm_blink_s": 3.4, "vrm_hull_cull": 0.4, "vrm_spring_joints": 24.0, "vrm_albedo": 0.0, "vrm_fist_curl": 1.0, "vrm_hand_outline": 1.4, "vrm_fpp_hand_scale": 2.2, "vrm_fpp_arm_drop": 28.0, "vrm_fpp_arm_spread": 14.0, "magic_mode": 1.0, "magic_hold_s": 1.6, "magic_curve": 1.0, "magic_th1": 0.3, "magic_th2": 0.65, "magic_th3": 0.95, "magic_dmg_growth": 1.4,
@@ -581,7 +585,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_ground_follow": 0.75, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,

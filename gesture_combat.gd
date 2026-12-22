@@ -438,6 +438,7 @@ const MELEE_HEAVY_CLIPS: Array[String] = ["hook_heavy", "uppercut_launch"]
 const DENT_HEAVY_DAMAGE: float = 130.0
 var melee_light_step: int = 0
 var melee_heavy_step: int = 0
+var _tap_string_at: int = -1 # 0..2 while a tap of the three-hit string is being struck
 
 # --- Block 2A: dual-thumb power cast -----------------------------------------
 # Touch: both orbs held still. Desktop: Q+E held (R widens the hands).
@@ -650,7 +651,9 @@ func trigger_tap_attack() -> bool:
 	tap_combo_step = (tap_combo_step + 1) % dirs.size()
 	habit_tap_count += 1
 	_grant_mana(MANA_TAP_GAIN)
+	_tap_string_at = (tap_combo_step + dirs.size() - 1) % dirs.size() # which tap of the string this is
 	_commit_strike(dir)
+	_tap_string_at = -1
 	# Counted after the swing: the read is the rival's answer to this mash, so
 	# the NEXT mashed hit is the one that gets deflected.
 	_note_mashed_strike(now_ms)
@@ -1093,6 +1096,7 @@ func _init_targets() -> void:
 			var anim: AnimationPlayer = null
 			if wp and player:
 				anim = player._find_anim_player(wp)
+				player.VrmFighter.set_loops(anim)
 				if anim and anim.has_animation("idle"):
 					anim.play("idle")
 			target_stats[td] = {
@@ -1707,6 +1711,7 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 	_dress_rival(boss_node)
 	td.add_child(boss_node)
 	var new_ap := player._find_anim_player(boss_node)
+	player.VrmFighter.set_loops(new_ap)
 	# The stats dict cached the old silhouette as both "weapon" and "anim" owner.
 	s["weapon"] = boss_node
 	s["anim"] = new_ap
@@ -2626,6 +2631,21 @@ func _tick_rival_pose_steps(delta: float) -> void:
 		if is_instance_valid(model) and model is Node and player.VrmFighter.is_fighter(model):
 			player.VrmFighter.tick_expression(player, model, delta, player.VrmFighter.rival_expression(int((target_stats[t] as Dictionary).get("ai_state", AIState.IDLE))), player.global_position + Vector3(0.0, 1.4, 0.0))
 
+# Block M2: intros at the start of a menu fight, and the rival's win pose when the player falls.
+func play_intros() -> void:
+	player.play_intro()
+	var td: Node3D = primary_rival()
+	if td != null:
+		_boss_anim(target_stats[td], "intro")
+
+func _tick_win_pose() -> void:
+	if result_state != "DEFEAT":
+		return
+	var td: Node3D = primary_rival()
+	var ap: Variant = (target_stats[td] as Dictionary).get("anim", null) if td != null else null
+	if is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("win_pose") and (ap as AnimationPlayer).assigned_animation != "win_pose":
+		(ap as AnimationPlayer).play("win_pose")
+
 func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
 	if ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(anim_name):
@@ -3089,6 +3109,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_duel_metrics(delta)
 	_tick_aura(delta)
+	_tick_win_pose()
 	_tick_rival_pose_steps(delta)
 	_tick_dual_cast(delta)
 	_tick_riposte(delta)
@@ -3355,6 +3376,16 @@ func _rival_model_root(t: Node3D) -> Node3D:
 func _play_melee_clip(is_heavy: bool) -> String:
 	if player == null or not player.is_unarmed():
 		return ""
+	# Block M2: a roster fighter's own string: one clip per tap, then his own heavies.
+	var own: Dictionary = player.VrmFighter.moves_of(player.custom_model_root)
+	var tap: Array = own.get("tap", [])
+	if _tap_string_at >= 0 and _tap_string_at < tap.size():
+		melee_light_step = 0
+		return _punch_started(_play_player_combat_clip(_punch_clip(str(tap[_tap_string_at])), "slash_down" if is_heavy else "slash_side", 0.6 if is_heavy else 0.4))
+	if is_heavy and not (own.get("heavy", []) as Array).is_empty():
+		var heavies: Array = own["heavy"]
+		melee_heavy_step += 1
+		return _punch_started(_play_player_combat_clip(_punch_clip(str(heavies[(melee_heavy_step - 1) % heavies.size()])), "slash_down", 0.6))
 	if is_heavy:
 		var heavy_clip: String = MELEE_HEAVY_CLIPS[melee_heavy_step % MELEE_HEAVY_CLIPS.size()]
 		melee_heavy_step += 1

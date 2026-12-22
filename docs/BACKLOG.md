@@ -109,6 +109,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 - Block D: elemental WEAVE feel and cost.
 - Block V/V2/V3: VRM colour mode, fists, FPP hands, outline, face at 512 on LOW, spring cost.
 - Block S "Ink Comic" (2026-12-22, PC done, off by default): phone screencaps off/on (face close, full body, mid-hit, arena wide), 10 s clip, Redmi + iQOO bench lines; user approval before it becomes default. Stop if Redmi LOW drops > 5 fps with it on.
+- Block M2 Zevrik movement (2026-12-22, PC done; user review pending): stance, run, combo and dash feel in third person, feet on the floor, camera height (`cam_ground_follow`), win pose beside the result card, LOW tier.
 - Block U menus (2026-12-22, PC done): button sizes and safe area on both phones, Android back on every screen, first fighter load time in the select, PvP with two different fighters.
 - Item k (2026-12-22, PC done): iQOO Tab 8 `perf_fps_cap` 60 and 90 vs 0, then `perf_vsync_only` ON (late frames, 1% low); Redmi: `low_scale_055` (A/B `scale` row). Done on the Redmi 2026-12-22: small patch installs, A/B prices of the other savers. LOW arena shader DONE (-4.5 to -6.5 ms). NEXT PERF: the Redmi's 1% low (closing-spell compile stall).
 - Block H eye pass (2026-12-22, PC done): faces at fight distance on both phones, blink and hit / guard / attack expressions, LOW tier.

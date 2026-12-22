@@ -1975,7 +1975,7 @@ func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3,
 			burst_chunks(impact_pos + Vector3(0, 0.3, 0), shard_dir, int(host_ds.tuning_get("fx_hit_shards", 5.0))) # angular shards (C1)
 	if spawn_crater and impact_pos.y <= 2.2:
 		var cm := crater_pool[crater_idx]
-		cm.global_position = Vector3(impact_pos.x, 0.54, impact_pos.z)
+		cm.global_position = Vector3(impact_pos.x, 0.045, impact_pos.z) # on the floor: it hung at knee height (0.54) and cut the legs off
 		cm.rotation.y = randf() * TAU
 		cm.visible = true
 		crater_idx = (crater_idx + 1) % crater_pool.size()

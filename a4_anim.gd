@@ -76,7 +76,8 @@ class KeyPose extends SkeletonModifier3D:
 		if skel == null or ap == null or not is_instance_valid(ap) or data == null or not ap.is_playing():
 			return
 		var key: String = A4Anim.key_of(ap.current_animation)
-		var amount: float = data.tuning_get("a4_key_pose", 1.0)
+		# A fighter's own clip carries its anticipation and follow-through already (Block M2): the overlay is the shared clips'.
+		var amount: float = data.tuning_get("a4_key_pose", 1.0) * float(ap.get_meta("a4_overlay", 1.0))
 		if key == "" or amount <= 0.0 or int(bones.get("Spine", -1)) < 0 or int(bones.get("Chest", -1)) < 0:
 			return
 		var u: float = ap.current_animation_position / maxf(ap.current_animation_length, 0.05)
@@ -166,7 +167,7 @@ class Smear extends MeshInstance3D:
 	func _process(delta: float) -> void:
 		if not visible:
 			return
-		if get_tree().paused or ap == null or not is_instance_valid(ap) or not ap.is_playing() or A4Anim.key_of(ap.current_animation) == "":
+		if get_tree().paused or ap == null or not is_instance_valid(ap) or not ap.is_playing() or (A4Anim.key_of(ap.current_animation) == "" and str(ap.get_meta("a4_limb", "")) == ""):
 			clear()
 			return
 		tick(delta)
@@ -181,8 +182,9 @@ static func on_step(ap: AnimationPlayer, host: Node, key: String) -> void:
 	var skel: Skeleton3D = (ap.get_meta("a4_skel") if ap.has_meta("a4_skel") else null) as Skeleton3D
 	if skel == null or not is_instance_valid(skel):
 		return
-	var side: String = str(KEYS[key]["side"])
-	var hand: int = skel.find_bone("Hand_" + side)
+	# The limb that strikes: an own clip names it (a heel), a shared one has its side.
+	var limb: String = str(ap.get_meta("a4_limb", ""))
+	var hand: int = skel.find_bone(limb if limb != "" else "Hand_" + str(KEYS[key]["side"]))
 	if hand < 0:
 		return
 	var now: Vector3 = skel.global_transform * skel.get_bone_global_pose(hand).origin

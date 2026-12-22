@@ -2031,6 +2031,7 @@ func swap_custom_model(path: String) -> bool:
 	if weapon_pivot: weapon_pivot.visible = false
 	if offhand_halo: offhand_halo.visible = false
 	active_anim_player = _find_anim_player(custom_model_root)
+	VrmFighter.set_loops(active_anim_player)
 	active_skeleton = _find_skeleton(custom_model_root)
 	_attach_hitbox_to_skeleton(active_skeleton)
 	_setup_physical_ragdoll(active_skeleton)
@@ -2040,6 +2041,7 @@ func swap_custom_model(path: String) -> bool:
 	apply_character_proportions()
 	_apply_demo_loadout()
 	update_eye_shader()
+	_ground_model()
 	play_character_anim("idle")
 	return true
 
@@ -2419,6 +2421,11 @@ func play_locomotion_clip(clip_name: String, blend: float = 0.12, speed: float =
 	current_anim_clip = clip_name
 	return true
 
+# Block M2: the winner's own pose is on (fighters without one keep the shared idle).
+func posing_win() -> bool:
+	return combat != null and not is_defeated and str(combat.get("result_state")) == "VICTORY" and is_on_floor() \
+		and active_anim_player != null and active_anim_player.has_animation("win_pose")
+
 # One decision per physics tick: defeated > hitstun > dash > guard > run > idle.
 func _update_locomotion_clips() -> void:
 	if active_anim_player == null:
@@ -2426,6 +2433,14 @@ func _update_locomotion_clips() -> void:
 	if is_defeated:
 		play_locomotion_clip("ko_collapse", 0.08)
 		return
+	# Block M2: the winner's own pose stays up under the result card; an intro gives way to the first step.
+	if posing_win():
+		play_locomotion_clip("win_pose", 0.1)
+		if camera != null and visual_root != null: # he turns to the lens; the pose itself stands about 70 degrees off it
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(camera.global_position - global_position, visual_root.rotation.y) - 0.6, 0.2)
+		return
+	if current_anim_clip == "intro" and slash_anim_lock > 0.0 and Vector2(velocity.x, velocity.z).length() > 1.5:
+		slash_anim_lock = 0.0
 	# First person: the recoil and run clips are third-person poses that take the hands below the lens, so the raised-fist
 	# clip stays on (only the arms are drawn there, and the camera itself carries the hit and the run).
 	var fpp_hands: bool = fpp_view_active and tune_bool("fpp_arms_always", true) and is_unarmed() and active_anim_player.has_animation("fist_idle_fpp")
@@ -2442,6 +2457,9 @@ func _update_locomotion_clips() -> void:
 		play_locomotion_clip("guard_sway", 0.12)
 		return
 	var h_speed: float = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and h_speed > 0.4 and h_speed < run_speed * tune_f("moves_walk_share", 0.45) and active_anim_player.has_animation("walk_prowl"):
+		play_locomotion_clip("walk_prowl", 0.14, clampf(h_speed / maxf(1.0, run_speed * 0.3), 0.7, 1.5))
+		return
 	if is_on_floor() and h_speed > 1.5:
 		play_locomotion_clip("run_stride", 0.14, clampf(h_speed / maxf(1.0, run_speed), 0.85, 1.45))
 		return
@@ -2452,6 +2470,14 @@ func _update_locomotion_clips() -> void:
 		play_locomotion_clip(guard_clip, 0.18)
 		return
 	play_locomotion_clip("idle", 0.18)
+
+func tune_f(key: String, fallback: float) -> float:
+	return data_store.tuning_get(key, fallback) if data_store != null else fallback
+
+# Fight start: a fighter with an intro of his own plays it once; anything the player does cuts it short.
+func play_intro() -> void:
+	if active_anim_player != null and active_anim_player.has_animation("intro"):
+		play_combat_clip("intro", "", active_anim_player.get_animation("intro").length)
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer: return n as AnimationPlayer
@@ -3099,7 +3125,15 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	# A4: key attack clips are drawn on twos or threes, and an impact frame freezes every pose.
 	A4Anim.ensure(ap, self)
 	var a4_key: String = A4Anim.key_of(ap.current_animation)
-	if a4_key != "" and data_store != null:
+	# Block M2: a roster fighter's own clip brings its own hold and striking limb.
+	var own: Dictionary = VrmFighter.move_of(ap.get_parent(), ap.current_animation)
+	ap.set_meta("a4_overlay", float(own.get("overlay", 0.0)) if not own.is_empty() and not own.has("shared") else 1.0)
+	ap.set_meta("a4_limb", str(own.get("limb", "")))
+	if own.has("hold"):
+		rate = maxf(1.0, A4Anim.hold_rate(float(own["hold"])))
+		if own.has("limb"):
+			a4_key = ap.current_animation
+	elif a4_key != "" and data_store != null:
 		var hold: float = A4Anim.hold_rate(data_store.tuning_get("a4_hold_" + a4_key, 0.0))
 		if hold > 0.0:
 			rate = hold
@@ -3393,7 +3427,7 @@ func _physics_process(delta: float) -> void:
 				velocity.y = 0.0
 
 			# In FPP the body follows the eyes (_process); movement must not fight it.
-			if fpp_blend > 0.0:
+			if fpp_blend > 0.0 or posing_win():
 				pass
 			elif is_locked_on and is_instance_valid(lock_target):
 				var to_t := lock_target.global_position - global_position
@@ -3576,6 +3610,9 @@ func tick_camera_mode(real_delta: float) -> void:
 		elif view_source == "proximity" and (is_locked_on or fpp_view_active) and want != fpp_view_active \
 				and view_prox_dwell < _cam_tune("cam_fpp_lock_dwell_s", 0.75):
 			want = fpp_view_active
+	if posing_win(): # the pose is for the third-person lens
+		source = "win"
+		want = false
 	view_source = source
 	whip_timer = maxf(0.0, whip_timer - real_delta)
 	if want != fpp_view_active:
@@ -3769,7 +3806,25 @@ func _sync_sketch(delta: float) -> void:
 	outline_mat.set_shader_parameter("sketch_ink", ink)
 	vrm_outline_mat.set_shader_parameter("sketch_ink", ink)
 
+# The model hangs on the body's origin, which is the middle of the capsule: its feet hung 0.9 m over the floor (Block M2; the
+# rival's model was always lowered). Third person puts it on the ground. First person keeps the old height, where the hands
+# were framed against the lens, and the two blend as the view changes.
+const BODY_HALF_M: float = 0.9
+
+func ground_offset() -> float:
+	if not tune_bool("model_on_ground", true):
+		return 0.0
+	return -BODY_HALF_M * (1.0 - (0.0 if p5_camera_override else smoothstep(0.0, 1.0, fpp_blend)))
+
+func _ground_model() -> void:
+	if custom_model_root == null or not is_instance_valid(custom_model_root):
+		return
+	var y: float = ground_offset()
+	if not is_equal_approx(custom_model_root.position.y, y):
+		custom_model_root.position.y = y
+
 func _process(delta: float) -> void:
+	_ground_model()
 	_launcher_t = maxf(0.0, _launcher_t - delta)
 	if is_on_floor():
 		_floor_y = global_position.y
@@ -3836,7 +3891,8 @@ func _process(delta: float) -> void:
 	if cam_pull > 0.0 and not is_on_floor():
 		var ref_y: float = lock_target.global_position.y if locked else _floor_y
 		air_lift = clampf((1.0 - _cam_tune("cam_air_follow", 0.65)) * (ref_y - global_position.y), -3.0, 3.0) * cam_pull
-	var tpp_pivot := Vector3(0.0, frame_height * shot_height * char_height + air_lift, 0.0)
+	# Block M2: the pivot comes down with the model, so he keeps his place in the picture.
+	var tpp_pivot := Vector3(0.0, frame_height * shot_height * char_height + air_lift + ground_offset() * _cam_tune("cam_ground_follow", 0.75), 0.0)
 	if camera_pivot:
 		if fpp_w > 0.0:
 			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
@@ -3982,7 +4038,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

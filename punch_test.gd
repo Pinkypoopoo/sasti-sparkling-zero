@@ -37,6 +37,10 @@ func _main() -> void:
 	studio = scene_node.get_node("DevStudio")
 	combat = scene_node.get_node("CombatManager")
 	combat.ai_mode = combat.AIMode.STATIC_BAG
+	# This gate is about the procedural fighter's punches; a new profile wears a VRM fighter (gates [18] / [19] cover those).
+	player.data_store.tuning["fighter_model"] = 0.0
+	player.swap_custom_model("res://models/hero.glb")
+	await _frames(5)
 	_check_model()
 	await _check_punches()
 	await _check_cloak()
@@ -52,7 +56,7 @@ func _main() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 func _check_model() -> void:
-	check(player.active_model_path == "res://models/hero.glb" and player.is_unarmed(), "a new profile plays hero.glb with bare fists")
+	check(player.active_model_path == "res://models/hero.glb" and player.is_unarmed(), "the procedural fighter plays hero.glb with bare fists")
 	var missing: PackedStringArray = []
 	for clip in ["fist_idle", "fist_idle_fpp", "jab_l", "cross_r", "hook_heavy", "uppercut_launch", "jab_l_fpp", "cross_r_fpp", "hook_heavy_fpp", "uppercut_launch_fpp"]:
 		if not player.active_anim_player.has_animation(clip):

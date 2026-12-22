@@ -56,6 +56,7 @@ var smear_count: int = 0
 var ghost_count: int = 0
 var burst_count: int = 0
 var smear_left: float = 0.0
+var _limb: String = ""
 var _side: String = "R"
 var _window: float = 0.0
 var _prev: Vector3 = Vector3.ZERO
@@ -107,6 +108,7 @@ func _tune(key: String, fallback: float) -> float:
 # A punch clip just started.
 func punch(clip: String) -> void:
 	_side = "L" if clip.begins_with("jab_l") else "R"
+	_limb = str(player.VrmFighter.move_of(player.custom_model_root, clip).get("limb", "")) # a heel instead of a fist (Block M2)
 	var now: int = Time.get_ticks_msec()
 	chain = chain + 1 if now - _last_ms <= int(_tune("punch_chain_s", 0.45) * 1000.0) else 1
 	_last_ms = now
@@ -115,7 +117,7 @@ func punch(clip: String) -> void:
 	# In a barrage the next tap would cut the wind-up off before the arm ever
 	# extends, so chained punches open on the extended drawing.
 	if chain >= 2 and player.active_anim_player != null:
-		var heavy: bool = clip.begins_with("hook") or clip.begins_with("upper")
+		var heavy: bool = clip.begins_with("hook") or clip.begins_with("upper") or clip.begins_with("light_3")
 		player.active_anim_player.seek((3.0 if heavy else 1.0) / 12.0, true)
 
 func punching() -> bool:
@@ -131,12 +133,12 @@ func _fist_world() -> Vector3:
 	var skel: Skeleton3D = player.active_skeleton
 	if skel == null or not is_instance_valid(skel):
 		return player.global_position
-	var bone: int = skel.find_bone("Hand_" + _side)
+	var bone: int = skel.find_bone(_limb if _limb != "" else "Hand_" + _side)
 	if bone < 0:
 		return player.global_position
 	var pose: Transform3D = skel.global_transform * skel.get_bone_global_pose(bone)
 	# The bone is the wrist; the knuckles sit a little further out.
-	return pose.origin + pose.basis.x.normalized() * (0.07 if _side == "L" else -0.07)
+	return pose.origin + (Vector3.ZERO if _limb != "" else pose.basis.x.normalized() * (0.07 if _side == "L" else -0.07))
 
 # Relative to the body, so running or dashing never counts as a punch.
 func _local_fist() -> Vector3:
