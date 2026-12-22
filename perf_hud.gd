@@ -45,7 +45,7 @@ const AB_FEATURES: Array = [
 	["paint", "painted floor + shadows"], ["clouds", "sky clouds"], ["hatch", "hatching"],
 	["near_cut", "fighter near-cut (forced ON)"], ["smear", "smear shader"], ["punch_fx", "punch FX"],
 	["guard", "screen-cap guard"], ["director", "look director updates"], ["water", "region water"],
-	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["blood", "blood + wall slams"], ["drama", "camera shots"], ["lut", "colour LUT"], ["scale", "render scale 0.65"], ["arena", "arena drawing"],
+	["outlines", "outlines"], ["grade", "beat grades"], ["speed", "speed tunnel"], ["blood", "blood + wall slams"], ["drama", "camera shots"], ["lut", "colour LUT"], ["scale", "render scale 0.65 (0.55 on LOW)"], ["arena", "arena drawing"],
 	["occlude", "occluder fade (LOW)"], ["low_cel", "full fighter shading (LOW)"], ["layers", "motes + shafts + sky paint (LOW)"],
 ]
 const HISTORY: int = 600
@@ -791,7 +791,7 @@ func _set_feature(key: String, off: bool) -> void:
 		"scale":
 			if off:
 				_off_backup = get_viewport().scaling_3d_scale
-				get_viewport().scaling_3d_scale = 0.65
+				get_viewport().scaling_3d_scale = 0.65 if float(_off_backup) > 0.66 else 0.55
 			else:
 				get_viewport().scaling_3d_scale = float(_off_backup)
 		"arena":

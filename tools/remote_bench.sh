@@ -4,6 +4,7 @@
 #   bash tools/remote_bench.sh --pair 192.168.1.50:41000 --code 123456 --connect 192.168.1.50:37123
 #   bash tools/remote_bench.sh --serial R58M123ABC            (USB or an already connected device)
 # Options: --apk FILE (default build/ssz-debug.apk) | --no-install | --seconds N (window length)
+#          --stay-awake (switches the phone's stay-awake-on-charge on, and OFF again at the end: not for a rig that keeps it on)
 #          --seed N (A/B order) | --timeout S (default 300, or 2400 with --ab) | --commit (git add + commit the result)
 # Setup once per phone: docs/REMOTE_BENCH.md. Nothing is typed on the phone after that.
 # Output: bench/<device>/<date>.md (+ .json and a git-ignored .log).
@@ -14,7 +15,7 @@ PKG="com.pinkypoopoo.sastisparklingzero"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 APK="build/ssz-debug.apk"
 TIER="LOW"; MODE="bench"; SECONDS_ARG=""; SEED_ARG=""; TIMEOUT=""
-SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0
+SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0; STAY_AWAKE=0
 
 die() { echo "REMOTE_BENCH_FAILED: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
@@ -32,7 +33,8 @@ while [ $# -gt 0 ]; do
 		--timeout) TIMEOUT="$2"; shift 2 ;;
 		--no-install) INSTALL=0; shift ;;
 		--commit) COMMIT=1; shift ;;
-		-h|--help) sed -n 2,12p "$0"; exit 0 ;;
+		--stay-awake) STAY_AWAKE=1; shift ;;
+		-h|--help) sed -n 2,13p "$0"; exit 0 ;;
 		*) die "unknown option $1" ;;
 	esac
 done
@@ -86,11 +88,11 @@ if [ "$INSTALL" = 1 ]; then
 	echo "installed $APK"
 fi
 
-# Keep the screen awake and unlocked for the run, undone at the end.
-A shell svc power stayon true >/dev/null 2>&1
+# Wake and unlock for the run. The stay-awake setting is the phone owner's: touched only when asked.
+[ "$STAY_AWAKE" = 1 ] && A shell svc power stayon true >/dev/null 2>&1
 A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
 A shell wm dismiss-keyguard >/dev/null 2>&1
-trap 'A shell svc power stayon false >/dev/null 2>&1' EXIT
+[ "$STAY_AWAKE" = 1 ] && trap 'A shell svc power stayon false >/dev/null 2>&1' EXIT
 
 WORDS="ssz_bench tier=$TIER mode=$MODE"
 [ -n "$SECONDS_ARG" ] && WORDS="$WORDS seconds=$SECONDS_ARG"

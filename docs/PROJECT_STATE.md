@@ -1,6 +1,6 @@
-As of 2026-12-22 · block "k: pacing + LOW savers + small patches" · base b2da901
+As of 2026-12-22 · block "k: Redmi numbers + OTA base guard" · base 781ae03
 # Project state (rewritten at the end of every block)
-**HEAD:** the item k commit on top of b2da901, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
+**HEAD:** the item k follow-up on top of 781ae03, pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
@@ -30,12 +30,13 @@ As of 2026-12-22 · block "k: pacing + LOW savers + small patches" · base b2da9
 
 ## In progress
 - Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). Bodies of 03 Zevrik, 08 Kharzul, 04 Dromak ACCEPTED (2026-12-22). Eye pass done on PC, faces WAITING FOR USER APPROVAL. Later batch: 07, 05, 06, 02, 09, 10.
-- k built on PC, phone numbers pending. Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
+- k done; iQOO cap / pacing test pending. Next perf target: the arena shader (a third of the Redmi's GPU time). Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. User approval of the four faces (eye pass) -> Block H 07, 05, 06, 02, 09, 10  2. k on the phones: A/B bench on the Redmi, 60/90 cap on the iQOO  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. User approval of the four faces (eye pass) -> Block H 07, 05, 06, 02, 09, 10  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: cheaper arena shader on LOW  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
 
 ## Known bugs / flaws
+- Redmi: one 123 ms frame with a shader compile in a closing spell (INK_CATHEDRAL). No mesh enters the scene mid-fight; the trigger is not found.
 - Roster faces: the mouth is still the base model's (small, ragged lip patches), not the sheets' hard frown line.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
 - In game every VRM is fitted to the hero's head height, so Varkhen's 1.80 m shows as adult proportions, not extra height.
@@ -46,7 +47,8 @@ As of 2026-12-22 · block "k: pacing + LOW savers + small patches" · base b2da9
 
 ## Phone numbers
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
-- Redmi M2101K6P LOW (badfb1b): 45.1 avg / 21.7 1% low / GPU 19.68 ms; target 55 / 40, missed.
+- Redmi M2101K6P LOW (781ae03, 2026-12-22): 42.9 avg / 21.1 1% low / GPU 21.09 ms (badfb1b: 45.1 / 21.7 / 19.68); target 55 / 40, missed.
+- Redmi A/B (781ae03, LOW, noise up to about 1.3 ms): arena drawing 6.1-8.6 ms, simple fighter shading saves 0.5-1.2 ms, beat grades 0.8-1.6, occluder fade -0.4..1.1 (inside noise), motes + shafts + sky paint nothing measurable.
 - iQOO I2220 ULTRA 120 Hz (315ca0c): about 97-102 avg / 39-42 1% low / GPU 6.3-6.5 ms, 14.6-15.7% late frames (pacing, not GPU); target 120, missed.
 - PC (Quadro T2000, 1200x540): Ink Comic off/on HIGH 2.42 / 2.30 ms, LOW 1.75 / 1.62 ms. TPP idle HIGH / LOW / Ink Comic (eye pass): Varkhen 2.86 / 1.93 / 2.78 ms (17,145 / 5,539 tris, 11 draws), Zevrik 2.72 / 1.90 / 2.64 ms (15,902 / 5,490 tris, 9 draws), Kharzul 2.86 / 1.98 / 2.79 ms (18,613 / 5,955 tris, 9 draws), Dromak 2.80 / 1.95 / 2.71 ms (17,757 / 5,438 tris, 9 draws); sample HIGH 2.67.
 

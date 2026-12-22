@@ -173,6 +173,10 @@ func _compiles() -> void:
 	await _setup(0.0)
 	var hud: Control = studio.perf_hud
 	var total: int = 0
+	# What enters the scene mid-fight: a mesh or material the warm-up has not seen compiles on its first frame.
+	node_added.connect(func(n: Node) -> void:
+		if n is GeometryInstance3D and not studio.arena_loading():
+			print("ADDED during '%s': %s (%s) under %s" % [hud._bot_label, n.name, n.get_class(), n.get_parent().name]))
 	for region in range(3):
 		studio.travel_to_region(region)
 		combat.reset_duel()

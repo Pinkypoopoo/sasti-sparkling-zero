@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Item k follow-up: Redmi numbers, OTA base guard (2026-12-22, base 781ae03)
+- Redmi: apk-b2da901 installed over adb, patch-781ae03 (0.4 MB) downloaded and mounted by itself (LABEL_OK). Bench and A/B: bench/M2101K6P/2026-12-22_1855.md, _1856.md (numbers in PROJECT_STATE). The A/B `scale` row was a no-op on LOW (0.65 -> 0.65); it now tests 0.55 there.
+- OTA: state entries store `base`; a stored patch made for another APK is dropped at boot and skipped by roll back (`Ota.fits`). "New APK needed" links the release that has the APK. Both run from the APK's own boot code, so phones get them with the NEXT APK.
+- `remote_bench.sh` no longer switches stay-awake off at the end (`--stay-awake` to opt in).
+- Open: a 123 ms Redmi frame with 1 compile in a closing spell. `perf_savers.gd compiles` logs nodes added mid-fight: none.
+
 ### Item k: frame pacing, LOW GPU savers, small OTA patches (2026-12-22, base b2da901)
 - Existing before: menu FPS row (60/120/165, forgotten at restart), `display_refresh.gd` request, governor, `low_scale_055`, `c1_occlude`, shader warm-up, physics interpolation on.
 - Pacing: `perf_fps_cap` in the profile (0 screen rate, 60, 90, 120, 165; 90 falls back to 60 if the screen refuses), `perf_vsync_only` (OFF: on the 60 Hz PC it made no difference, the idea is for the 120 Hz iQOO). Swappy mode is a project setting (`display/window/frame_pacing/android/*`): needs a new APK, not changed.

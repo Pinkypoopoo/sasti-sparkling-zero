@@ -97,9 +97,9 @@ func _run() -> void:
 				_download(client, state)
 			return
 		"new_apk":
-			var url: String = str((fetched["release"] as Dictionary).get("html_url", Ota.RELEASES_PAGE))
+			var url: String = Ota.apk_page(fetched["manifest"] as Dictionary)
 			title.text = "New APK needed"
-			detail.text = "This build cannot take the latest patch (engine, permission or plugin change).\n%s" % url
+			detail.text = "The latest patch is made for a newer APK. Install it once from here (your save stays):\n%s" % url
 			_clear_buttons()
 			_button("OPEN RELEASE", OS.shell_open.bind(url))
 			_button("CONTINUE", _finish.bind(state))

@@ -70,8 +70,15 @@ func _main() -> void:
 	check(Ota.build_label(build, state) == "apk aaa1111 (no patch)", "label without a patch")
 	Ota.stage(state, _manifest("ddd4444", 120, "aaa1111"))
 	check(Ota.build_label(build, state) == "apk aaa1111 + patch ddd4444", "label with apk + patch")
-	check(Ota.roll_back(state) == "bbb2222" and str((state["active"] as Dictionary)["commit"]) == "bbb2222", "roll back goes to the previous good patch")
-	check(Ota.roll_back(state) == "bundled" and (state["active"] as Dictionary).is_empty(), "roll back with no previous goes to the bundled build")
+	check(Ota.roll_back(state, build) == "bbb2222" and str((state["active"] as Dictionary)["commit"]) == "bbb2222", "roll back goes to the previous good patch")
+	check(Ota.roll_back(state, build) == "bundled" and (state["active"] as Dictionary).is_empty(), "roll back with no previous goes to the bundled build")
+	# A patch fits only its own base APK (it carries changed files only).
+	Ota.stage(state, _manifest("eee5555", 130, "zzz9999"))
+	check(not Ota.fits(state["active"] as Dictionary, build) and Ota.fits({"commit": "old"}, build), "a patch for another APK does not fit; an entry from before the base was stored does")
+	check(not Ota.mount_active(state) and (state["active"] as Dictionary).is_empty(), "a stored patch of an older APK is dropped at boot, not mounted")
+	state["previous"] = {"commit": "eee5555", "file": "x.pck", "base": "zzz9999"}
+	check(Ota.roll_back(state, build) == "bundled", "roll back skips a previous patch made for another APK")
+	check(Ota.apk_page(_manifest("bbb2222", 105, "zzz9999")).ends_with("/releases/tag/apk-zzz9999"), "New APK needed opens the release that has the APK")
 	check(Ota.auto_update(Ota.default_state()), "auto update defaults ON")
 	Ota.set_auto_update(false)
 	check(not Ota.auto_update(Ota.load_state()), "auto update OFF survives a save and reload")

@@ -4,7 +4,7 @@ extends RefCounted
 # boot scene (boot.gd), the Tab 8 row (dev_studio.gd) and the headless gate (ota_test.gd) all go through here.
 #
 # State file user://ota_state.json:
-#   active    {commit, seq, file, sha256, size}   the pack mounted at boot ({} = the bundled build)
+#   active    {commit, seq, file, sha256, size, base}   the pack mounted at boot ({} = the bundled build)
 #   previous  {...}                          the last pack that was confirmed good before `active` was staged
 #   unconfirmed  boots of `active` that did not reach 3 s of play; 2 = roll back to the bundled build
 #   bad       commits that were rolled back (never offered again)
@@ -139,7 +139,7 @@ static func stage(state: Dictionary, manifest: Dictionary) -> void:
 	var old: Dictionary = state["active"]
 	if not old.is_empty() and int(state["unconfirmed"]) == 0:
 		state["previous"] = old
-	state["active"] = {"commit": str(manifest["commit"]), "seq": int(manifest["seq"]), "file": str(manifest["file"]), "sha256": str(manifest["sha256"]), "size": int(manifest["size"])}
+	state["active"] = {"commit": str(manifest["commit"]), "seq": int(manifest["seq"]), "file": str(manifest["file"]), "sha256": str(manifest["sha256"]), "size": int(manifest["size"]), "base": str(manifest["base_apk"])}
 	state["unconfirmed"] = 0
 	prune(state)
 
@@ -166,10 +166,20 @@ static func boot_guard(state: Dictionary) -> bool:
 	save_state(state)
 	return true
 
+# A patch holds only the files that changed since its base APK, so it fits that APK alone. After a newer APK was sideloaded a
+# stored patch of the old one must not mount. Entries saved before "base" existed were full packs: they still may.
+static func fits(entry: Dictionary, build: Dictionary) -> bool:
+	return str(entry.get("base", "")) in ["", apk_id(build)]
+
 # Mounts the active pack (counting the boot as unconfirmed until the game has run for a while).
 static func mount_active(state: Dictionary) -> bool:
 	var active: Dictionary = state["active"]
 	if active.is_empty():
+		return false
+	if not fits(active, apk_build()):
+		print("OTA_BOOT dropped patch %s: made for apk %s" % [str(active["commit"]), str(active["base"])])
+		state["active"] = {}
+		save_state(state)
 		return false
 	var path: String = pack_path(str(active["file"]))
 	if not verify_file(path, active):
@@ -187,11 +197,11 @@ static func confirm() -> void:
 		save_state(state)
 
 # Tab 8 Roll back: to the previous good pack when there is one, otherwise to the bundled build. Takes effect on the next start.
-static func roll_back(state: Dictionary) -> String:
+static func roll_back(state: Dictionary, build: Dictionary = apk_build()) -> String:
 	var active: Dictionary = state["active"]
 	if not active.is_empty():
 		(state["bad"] as Array).append(str(active["commit"]))
-	var prev: Dictionary = state["previous"]
+	var prev: Dictionary = state["previous"] if fits(state["previous"] as Dictionary, build) else {}
 	state["active"] = prev
 	state["previous"] = {}
 	state["unconfirmed"] = 0
@@ -223,6 +233,10 @@ static func pick_release(releases: Array) -> Dictionary:
 					best_time = when
 				break
 	return best
+
+# Where the APK a patch was made for can be downloaded (the patch's own release page has no APK).
+static func apk_page(manifest: Dictionary) -> String:
+	return "%s/tag/apk-%s" % [RELEASES_PAGE, str(manifest.get("base_apk", ""))]
 
 static func asset_url(release: Dictionary, file: String) -> String:
 	for a in (release.get("assets", []) as Array):
