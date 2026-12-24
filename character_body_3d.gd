@@ -1369,6 +1369,8 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 			fx_hit_flash(custom_model_root, event_id)
 		return false
 	hp = maxf(0.0, hp - applied)
+	if hp <= 0.0 and FighterTraits.survives(stats, trait_state):
+		hp = 1.0
 	if applied > 0.0 and fight_director != null:
 		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
 	if hp <= 0.0:
@@ -1385,6 +1387,7 @@ func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
 	A4Anim.clear_all(get_tree())
 	is_defeated = false
 	hp = max_hp
+	trait_state = FighterTraits.fresh()
 	mana = max_mana
 	hitstun_timer = 0.0
 	ragdoll_timer = 0.0
@@ -3250,6 +3253,9 @@ func refresh_stats() -> void:
 	max_hp = base * (float(stats["health"]) / 1000.0 if not stats.is_empty() else 1.0)
 	hp = max_hp * share
 
+const FighterTraits := preload("res://fighter_traits.gd")
+var trait_state: Dictionary = FighterTraits.fresh()
+
 func has_trait(id: String) -> bool:
 	return str(stats.get("trait", "")) == id
 
@@ -3474,6 +3480,7 @@ func _physics_process(delta: float) -> void:
 	_tick_shortcut_gates(delta)
 	if not is_defeated:
 		hp = minf(max_hp, hp + (hp_regen if not pvp_rules else 0.0) * delta)
+		hp = minf(max_hp, FighterTraits.tick(stats, trait_state, hp, max_hp, delta))
 	mana = minf(max_mana, mana + mana_regen * delta)
 	if dash_cd_timer > 0.0: dash_cd_timer -= delta
 	if whip_lag_timer > 0.0: whip_lag_timer -= delta
@@ -3565,6 +3572,7 @@ func _physics_process(delta: float) -> void:
 				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
 			if not stats.is_empty():
 				spd *= float(stats["run"]) / 16.0
+			spd *= FighterTraits.speed(trait_state)
 			if is_on_floor():
 				_air_dashes = 0
 			if state == MoveState.GUARD:

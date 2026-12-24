@@ -1726,6 +1726,13 @@ func _apply_rival_stats(s: Dictionary) -> void:
 	s["max_hp"] = float(now["health"]) * tune("rival_hp_mult", 1.5) if not now.is_empty() else 1500.0
 	s["hp"] = float(s["max_hp"]) * share
 
+const FighterTraits := preload("res://fighter_traits.gd")
+
+func _trait_state(s: Dictionary) -> Dictionary:
+	if not s.has("trait_state"):
+		s["trait_state"] = FighterTraits.fresh()
+	return s["trait_state"]
+
 func _rival_trait(s: Dictionary, id: String) -> bool:
 	return str((s.get("stats", {}) as Dictionary).get("trait", "")) == id
 
@@ -2328,12 +2335,15 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 	if parry_window_timer > 0.0 and player.state != PlayerController.MoveState.HITSTUN:
 		_perform_deflect_parry(td, s, move == FighterStats.Move.HEAVY)
 		return "parry"
-	var dmg: float = FighterStats.damage(peer_stats, move)
+	var heavy: bool = move == FighterStats.Move.HEAVY
+	var dmg: float = FighterStats.damage(peer_stats, move) * FighterTraits.scale(player.stats, peer_stats, player.trait_state, heavy, player.hp / maxf(1.0, player.max_hp))
 	var grip: bool = move == FighterStats.Move.TAP3 and str(peer_stats.get("trait", "")) == "grave_grip" and gap.length() <= FighterStats.GRIP_REACH_M + NET_REACH_SLACK_M
 	var breaks: bool = grip or move in [FighterStats.Move.HEAVY, FighterStats.Move.FEINT, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
 	var blocked: bool = (sonic_sway_holding or player.state == PlayerController.MoveState.GUARD) and not breaks
 	if blocked:
 		dmg *= NET_BLOCK_SHARE
+	else:
+		FighterTraits.landed(peer_stats, player.trait_state, heavy)
 	var big: bool = move in [FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
 	var lethal: bool = player.take_damage(dmg, "heavy_hit" if big else "light_hit")
 	_pop_damage_number(player.global_position + Vector3(0, 1.9, 0), dmg, Color(1.0, 0.32, 0.28))
@@ -2752,6 +2762,12 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	if float(s.get("guard_shattered_timer", 0.0)) > 0.0 and attack_kind != "FEINT" and attack_kind != "HEAVY" and attack_kind != "AIR_SLAM":
 		dmg *= RIVAL_GUARD_SHATTER_DAMAGE_MULT
 
+	if player != null and not player.pvp_rules:
+		var tst: Dictionary = _trait_state(s)
+		dmg *= FighterTraits.scale(s.get("stats", {}), player.stats, tst, attack_kind == "HEAVY", float(s["hp"]) / maxf(1.0, float(s["max_hp"])))
+		FighterTraits.landed(player.stats, tst, attack_kind == "HEAVY")
+		if dmg >= float(s["hp"]) and FighterTraits.survives(s.get("stats", {}), tst):
+			dmg = float(s["hp"]) - 1.0
 	s["hp"] = maxf(1.0 if player != null and player.pvp_rules else 0.0, s["hp"] - dmg) # linked: the other phone owns its health and its KO
 	# A stagger finisher leaves a short chain-lock so posture cannot be re-broken
 	# on the very next hit.
@@ -2923,6 +2939,7 @@ func reset_duel() -> void:
 		var td := t as Node3D
 		var s: Dictionary = target_stats[td]
 		s["hp"] = s["max_hp"]
+		s["trait_state"] = FighterTraits.fresh()
 		s["posture"] = 0.0
 		s["ai_state"] = AIState.IDLE
 		s["state_timer"] = 1.0
@@ -3022,6 +3039,7 @@ func _move_body(td: Node3D, vel: Vector3, delta: float) -> void:
 		if magic != null and target_stats.has(td):
 			var st: Dictionary = target_stats[td]
 			if int(st.get("ai_state", 0)) != AIState.LAUNCHED and int(st.get("ai_state", 0)) != AIState.RAGDOLL_KO:
+				vel *= FighterTraits.speed(st.get("trait_state", {}))
 				vel *= magic.slow_factor(st)
 		cb.velocity = vel
 		cb.move_and_slide()
@@ -3237,6 +3255,8 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 		td.rotation.z = 0.0
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(35.0, 0.0, -20.0)
 
+	if is_active_duelist and not player.pvp_rules and int(s["ai_state"]) != AIState.DEAD:
+		s["hp"] = minf(float(s["max_hp"]), FighterTraits.tick(s.get("stats", {}), _trait_state(s), float(s["hp"]), float(s["max_hp"]), delta))
 	if ai_mode == AIMode.STATIC_BAG or not is_active_duelist:
 		return
 	if free_roam_passive:
@@ -3396,6 +3416,9 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		return
 
 	var dmg_in := tune("enemy_damage", 55.0) * (_rival_num(s, "heavy", 135.0) if kind == BOSS_TELEGRAPH_UNBLOCKABLE else FighterStats.power(s.get("stats", {})))
+	var slam: bool = kind == BOSS_TELEGRAPH_UNBLOCKABLE
+	dmg_in *= FighterTraits.scale(player.stats, s.get("stats", {}), player.trait_state, slam, player.hp / maxf(1.0, player.max_hp))
+	FighterTraits.landed(s.get("stats", {}), player.trait_state, slam)
 	var hp_before: float = player.hp
 	var lethal := player.take_damage(dmg_in, "heavy_hit" if kind == BOSS_TELEGRAPH_UNBLOCKABLE else "light_hit")
 	duel_damage_taken += maxf(0.0, hp_before - player.hp)

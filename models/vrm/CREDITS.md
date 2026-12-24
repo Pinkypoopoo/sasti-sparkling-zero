@@ -13,8 +13,9 @@ Raw `.vrm` files are git-ignored (large). Download them again from the source be
 - The model's own embedded VRM metadata, read by the importer on 2026-12-15: `license_name = CC0`, `allowed_user_name = Everyone`,
   `commercial_usage_type = AllowCorporation`, `modification = AllowModificationRedistribution`, `allow_redistribution = Allow`,
   `violent_usage = Allow`, `sexual_usage = Allow`, `credit_notation` = not required (hub licence URL says `credit=unnecessary`).
-- Use here: pipeline test and comparison stills only. It is not a Sasti Sparkling Zero character; our own characters come from the
-  VRoid guide (`docs/VRM_CHARACTER_GUIDE.md`).
+- Use here: slot 0, the test model, and the base body the converted fighters are reshaped from. It is a stock sample, not a character
+  of this game: since 2026-12-24 slot 15, Ismere (own body shape, face, hair, outfit, moves; `data/roster/ismere.json`), stands where the
+  bare sample used to show up as the default rival.
 
 ## Other candidates checked and rejected
 - godot-vrm samples: Alicia Solid (Nikoniko/DWANGO licence, restricted) and Godette (CC-BY 3.0, low-poly, no anime character).

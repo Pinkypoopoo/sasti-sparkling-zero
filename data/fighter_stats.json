@@ -7,6 +7,7 @@
 		"4": {"name": "Dromak", "health": 1180, "run": 13.5, "dash": 54.0, "taps": [75, 80, 110], "heavy": 165, "reach": 4.8, "wind_light_f": 7, "wind_heavy_f": 14, "gaps_f": [16, 18, 31], "trait": "grave_grip", "trait_name": "Grave Grip", "trait_text": "Third tap goes through a guard up close"},
 		"8": {"name": "Kharzul", "health": 1045, "run": 14.5, "dash": 57.0, "taps": [62, 72, 98], "heavy": 145, "reach": 5.4, "wind_light_f": 6, "wind_heavy_f": 12, "gaps_f": [15, 17, 28], "trait": "fault_line", "trait_name": "Fault Line", "trait_text": "Heavy sends a crack 8 m ahead"},
 		"11": {"name": "Void Wanderer", "health": 970, "run": 16.0, "dash": 62.0, "taps": [60, 65, 90], "heavy": 130, "reach": 5.2, "wind_light_f": 5, "wind_heavy_f": 10, "gaps_f": [13, 16, 26], "trait": "clean_read", "trait_name": "Clean Read", "trait_text": "A timed parry gives 30 more mana"},
-		"12": {"name": "Gilded Veil", "health": 915, "run": 15.5, "dash": 60.0, "taps": [55, 60, 90], "heavy": 125, "reach": 5.5, "wind_light_f": 5, "wind_heavy_f": 11, "gaps_f": [14, 16, 27], "trait": "aureate_cage", "trait_name": "Aureate Cage", "trait_text": "A parry returns 25% of the blow"}
+		"12": {"name": "Gilded Veil", "health": 915, "run": 15.5, "dash": 60.0, "taps": [55, 60, 90], "heavy": 125, "reach": 5.5, "wind_light_f": 5, "wind_heavy_f": 11, "gaps_f": [14, 16, 27], "trait": "aureate_cage", "trait_name": "Aureate Cage", "trait_text": "A parry returns 25% of the blow"},
+		"15": {"name": "Ismere", "health": 940, "run": 17.0, "dash": 64.0, "taps": [56, 62, 92], "heavy": 125, "reach": 5.0, "wind_light_f": 4, "wind_heavy_f": 9, "gaps_f": [12, 15, 25], "trait": "dust_veil", "trait_name": "Dust Veil", "trait_text": "Blows close behind the first hurt less"}
 	}
 }

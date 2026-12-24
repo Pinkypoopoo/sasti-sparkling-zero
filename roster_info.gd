@@ -1,12 +1,12 @@
 extends RefCounted
 
-# Block U: what the menus know about the fighters: the roster of ten (slots 1-10) and the game's four originals (11-14). One entry per data/roster/<id>.json, by slot (the number the
+# Block U: what the menus know about the fighters: the roster of ten (slots 1-10) and the game's five originals (11-15). One entry per data/roster/<id>.json, by slot (the number the
 # vrm_model / vrm_rival_model sliders use). "built" = a converted scene with that slot ships; the rest are locked.
 
 const VrmFighter := preload("res://vrm_fighter.gd")
 const DATA_DIR: String = "res://data/roster"
 const CARD_DIR: String = "res://ui/roster"
-const SLOTS: int = 14
+const SLOTS: int = 15
 const FIRST_ORIGINAL: int = 11 # from here on: the original Blender models (json "model"), always built
 
 static var _all: Array[Dictionary] = []

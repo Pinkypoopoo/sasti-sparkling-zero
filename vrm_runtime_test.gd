@@ -334,6 +334,7 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	check(idx >= 0, "Varkhen is a shipped VRM fighter")
 	if idx < 0:
 		return
+	ds.tuning["vrm_rival_model"] = 0.0 # the default rival is Ismere (15)
 	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[0], "vrm_model 0 keeps the default model")
 	ds.tuning["vrm_model"] = 1.0
 	check(VrmFighter.override_path("res://models/hero.glb", ds) == list[idx], "vrm_model 1 is Varkhen (saved profiles point at him)")

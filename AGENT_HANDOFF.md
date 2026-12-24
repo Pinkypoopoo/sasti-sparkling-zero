@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Ismere, the Pale Moth: the white-haired sample becomes a fighter (2026-12-24)
+- Who she was: `AvatarSample_D_Darkness`, VRoid Project's stock sample, CC0 (models/vrm/CREDITS.md), slot 0, not selectable; the default rival (`vrm_rival_model` 0) and the stills' stand-in.
+- Now: slot 15 Ismere, the Pale Moth (`data/roster/ismere.json`, `build_ismere.py`, `moves_ismere.py`): reshaped adult body, drawn face, white hair + plait, long ears and red eyes kept, moth-wing capes, 18 own clips, card, stats, trait Dust Veil. Default rival is slot 15; the sample stays as slot 0 for tests.
+- `fighter_traits.gd`: rules for seven new traits (blow scaling, burn, slow, mending, last stand), one state per body, judged by the victim's side in solo and PvP; `tools/roster/roster_wear.py`: shared wardrobe (legs, bracers, capes, long hair, masks).
+- Gates: [18] [19] [25] [26] [27] pass with her; RosterInfo.SLOTS = 15.
+
 ### Ink Comic v2, LOOK button, COMPARE LOOKS (2026-12-24)
 - Done: `ink_v2` (OFF by default): a second compiled variant beside Ink Comic. Fighters: black shapes with a brushed edge, painted gradients snapped to flat steps, two tones, earthy pull (eyes untouched), light broken inner edge on dark cloth, outline that swells on the shadow side; faces keep the clean SDF band only. Arena: black cast shadows, broken diagonal strokes on walls, long floor cracks, uneven block edges. 24 `ic2_*` sliders; no screen read, no new CanvasLayer.
 - LOOK button in the pause menu (left of MAIN MENU) and in Settings, live + saved (`dev_studio.set_look`). COMPARE LOOKS on the select: `main_menu._make_twin` (same bones, own shaders via `character_body_3d.dress_in_look`), Current left, Ink v2 right; `menu_compare_flip` flips one fighter instead.

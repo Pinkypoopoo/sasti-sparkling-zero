@@ -4,6 +4,7 @@ extends SceneTree
 # Run: godot --headless --fixed-fps 60 --path . --script res://stats_test.gd
 
 const FighterStats := preload("res://fighter_stats.gd")
+const FighterTraits := preload("res://fighter_traits.gd")
 const RosterInfo := preload("res://roster_info.gd")
 var failures: PackedStringArray = PackedStringArray()
 var scene_node: Node = null
@@ -113,6 +114,10 @@ func _check_numbers(slot: int) -> void:
 	var s: Dictionary = combat.target_stats[rival]
 	check(is_equal_approx(player.max_hp, float(st["health"])) and is_equal_approx(player.hp, player.max_hp) and is_equal_approx(float(s["max_hp"]), float(st["health"]) * 1.5), "%s: health %.0f, as the rival %.0f" % [who, player.max_hp, s["max_hp"]])
 	check(is_equal_approx(combat.windup_s(false) * 60.0, float(st["wind_light_f"])) and is_equal_approx(combat.windup_s(true) * 60.0, float(st["wind_heavy_f"])), "%s: wind-ups %d / %d frames" % [who, st["wind_light_f"], st["wind_heavy_f"]])
+	# The numbers alone: his own skin-deep trait (Dust Veil, Undertow...) is checked by itself.
+	var plain: Dictionary = st.duplicate()
+	plain["trait"] = ""
+	s["stats"] = plain
 	var got: Array = []
 	for i in range(3):
 		s["posture"] = 0.0
@@ -137,7 +142,59 @@ func _check_numbers(slot: int) -> void:
 	await _ticks(2)
 	check(inside and not player.is_target_in_blade_arc(rival), "%s: reach %.1f m" % [who, st["reach"]])
 
+func _with(id: String) -> Dictionary:
+	return {"trait": id}
+
+# The rules of fighter_traits.gd, then the same rules met in a fight by whoever is in the file.
+func _check_blow_traits() -> void:
+	var t: Dictionary = FighterTraits.fresh()
+	check(is_equal_approx(FighterTraits.scale(_with("dust_veil"), {}, t, false, 1.0), 1.0) and is_equal_approx(FighterTraits.scale(_with("dust_veil"), {}, t, false, 1.0), 0.8), "Dust Veil: the second blow of a string hurts a fifth less")
+	FighterTraits.tick({}, t, 100.0, 100.0, 1.0)
+	check(is_equal_approx(FighterTraits.scale(_with("dust_veil"), {}, t, false, 1.0), 1.0), "Dust Veil: a second later the next one hurts in full")
+	check(is_equal_approx(FighterTraits.scale({}, _with("carrion_eye"), t, false, 0.34), 1.2) and is_equal_approx(FighterTraits.scale({}, _with("carrion_eye"), t, false, 0.36), 1.0), "Carrion Eye: harder below 35 % health only")
+	check(is_equal_approx(FighterTraits.scale(_with("undertow"), {}, t, true, 1.0), 0.8) and is_equal_approx(FighterTraits.scale(_with("undertow"), {}, t, false, 1.0), 1.0), "Undertow: heavies hurt a fifth less, taps do not")
+	FighterTraits.landed(_with("widow_burn"), t, true)
+	var hp: float = 100.0
+	for i in range(240):
+		hp = FighterTraits.tick({}, t, hp, 100.0, 1.0 / 60.0)
+	FighterTraits.landed(_with("widow_burn"), t, true)
+	var end: float = 5.0
+	for i in range(240):
+		end = FighterTraits.tick({}, t, end, 100.0, 1.0 / 60.0)
+	check(absf(hp - 70.0) < 0.1 and is_equal_approx(end, 1.0), "Widow's Fire: 30 more over 3 s, and never the last point (%.1f, %.1f)" % [hp, end])
+	var w: Dictionary = FighterTraits.fresh()
+	hp = 200.0
+	for i in range(60 * 60):
+		hp = FighterTraits.tick(_with("still_water"), w, minf(hp, 200.0), 1000.0, 1.0 / 60.0)
+	check(is_equal_approx(float(w["mended"]), 110.0), "Still Water: mends below 30 %, 110 a round at most")
+	check(FighterTraits.survives(_with("last_ember"), w) and not FighterTraits.survives(_with("last_ember"), w) and not FighterTraits.survives({}, FighterTraits.fresh()), "Last Ember: one killing blow a round")
+	FighterTraits.landed(_with("black_ice"), w, true)
+	var slow: float = FighterTraits.speed(w)
+	FighterTraits.tick({}, w, 100.0, 100.0, 1.3)
+	check(is_equal_approx(slow, 0.6) and is_equal_approx(FighterTraits.speed(w), 1.0), "Black Ice: slowed for 1.2 s")
+	# In the fight: the rival with each trait takes the player's blow, the player with it takes the rival's.
+	for id in ["undertow", "last_ember"]:
+		await _wear(1, 1)
+		var s: Dictionary = combat.target_stats[rival]
+		var own: Dictionary = FighterStats.of(1).duplicate()
+		own["trait"] = id
+		s["stats"] = own
+		player.stats = own
+		s["hp"] = 10.0 if id == "last_ember" else float(s["max_hp"])
+		var before: float = float(s["hp"])
+		combat.apply_damage(rival, 100.0, 0.0, Vector3.ZERO, false, "HEAVY")
+		var took: float = before - float(s["hp"])
+		player.hp = 10.0 if id == "last_ember" else player.max_hp
+		before = player.hp
+		player.data_store.tuning["immortal_mode"] = false
+		s["telegraph_kind"] = combat.BOSS_TELEGRAPH_UNBLOCKABLE
+		combat._resolve_enemy_strike_on_player(rival, s)
+		var mine: float = before - player.hp
+		check(is_equal_approx(took, 80.0) and absf(mine - 55.0 * 0.8) < 0.5 if id == "undertow" else (is_equal_approx(float(s["hp"]), 1.0) and is_equal_approx(player.hp, 1.0) and not player.is_defeated), "%s works for the rival and for you (%.0f, %.0f)" % [id, took, mine])
+	player.refresh_stats()
+
 func _check_traits() -> void:
+	await _check_blow_traits()
 	# Second Wind.
 	for pair in [[3, 2], [1, 1]]:
 		await _wear(int(pair[0]))

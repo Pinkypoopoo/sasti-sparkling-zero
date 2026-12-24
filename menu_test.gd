@@ -86,7 +86,7 @@ func _model_of(slot: int) -> String:
 
 # An original fighter shows exactly his own outfit: no piece of another style is left on.
 func _dressed(model: Node, slot: int) -> bool:
-	if slot < RosterInfo.FIRST_ORIGINAL:
+	if not {11: 1, 12: 1, 13: 1, 14: 1}.has(slot): # a converted fighter has one outfit
 		return true
 	var style: String = {11: "HERO", 12: "VEIL", 13: "ONI", 14: "APEX"}[slot]
 	var worn: int = 0
@@ -114,12 +114,12 @@ func _restore() -> void:
 func _main() -> void:
 	# --- 1. Data -------------------------------------------------------------------------------------
 	var all: Array[Dictionary] = RosterInfo.all()
-	var full: bool = all.size() == 14
+	var full: bool = all.size() == 15
 	for i in range(all.size()):
 		full = full and int(all[i]["slot"]) == i + 1 and str(all[i]["name"]) != "?" and str(all[i]["element"]) != "" and str(all[i]["style"]) != "" and str(all[i]["card"]) != ""
-	check(full, "fourteen slots (ten + the four originals), each with name, element, style and a picture")
-	check(RosterInfo.built_slots() == [1, 3, 4, 8, 11, 12, 13, 14], "built fighters: %s" % str(RosterInfo.built_slots()))
-	check(RosterInfo.pick_slots(false) == [1, 3, 4, 8, 11, 12] and RosterInfo.pick_slots(true) == RosterInfo.built_slots() and RosterInfo.shown(false).size() == 12, "the two rough bosses are out of the select, the two good originals stay")
+	check(full, "fifteen slots (ten + the five originals), each with name, element, style and a picture")
+	check(RosterInfo.built_slots() == [1, 3, 4, 8, 11, 12, 13, 14, 15], "built fighters: %s" % str(RosterInfo.built_slots()))
+	check(RosterInfo.pick_slots(false) == [1, 3, 4, 8, 11, 12, 15] and RosterInfo.pick_slots(true) == RosterInfo.built_slots() and RosterInfo.shown(false).size() == 13, "the two rough bosses are out of the select, the two good originals stay")
 	var m: Vector4 = MainMenu.margins(Rect2i(100, 0, 2200, 1080), Vector2i(2400, 1080), Vector2(1440.0, 648.0))
 	check(m.is_equal_approx(Vector4(60.0, 0.0, 60.0, 0.0)), "safe area: a cut-out on either side moves the buttons in (%s)" % str(m))
 
