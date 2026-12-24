@@ -1346,19 +1346,8 @@ func _run() -> void:
 			t15_silent.append(t15_key)
 	check(t15_short.is_empty(), "every retuned cue bakes >= 256 frames")
 	check(t15_silent.is_empty(), "every retuned cue bakes a non-silent buffer (peak > 0.01)")
-	check(t15_fx.has_synth_cue("parry") and t15_fx.synth_peak("parry") > 0.01, "the new parry transient bakes like the rest of the bank")
-
-	var t15_clash: Array = t15_cues["clash"]
-	var t15_noise_ok: bool = true
-	var t15_metal_ok: bool = false
-	for t15_layer in t15_clash[1]:
-		var t15_mix: float = float(t15_layer[3])
-		if t15_mix < 0.35 or t15_mix > 0.65:
-			t15_noise_ok = false
-		if is_equal_approx(float(t15_layer[4]), 2.76) or is_equal_approx(float(t15_layer[4]), 3.41):
-			t15_metal_ok = true
-	check(float(t15_clash[0]) <= 0.16 and t15_noise_ok, "the clash is a <= 0.16 s steel burst in the 0.35-0.65 noise band")
-	check(t15_metal_ok, "the clash stacks tight metallic inharmonic partials (2.76 / 3.41)")
+	# F1: blows, steel and whooshes are recordings now (sound_test.gd plays them).
+	check(not t15_fx.has_synth_cue("parry") and t15_fx.sounds.has_cue("parry") and not t15_fx.has_synth_cue("clash") and t15_fx.sounds.has_cue("clash"), "parry and clash are recordings, not tones")
 
 	var t15_warn: Array = t15_cues["unblockable_warn"]
 	var t15_sweep: float = 0.0
@@ -3198,7 +3187,7 @@ func _run_block_3() -> void:
 		combat.target_stats[t] = spare[t]
 
 	# 43f. Cues bake, and the Ink Cut silence drop toggles cleanly.
-	for cue in ["punch_light", "punch_heavy", "deflect_clang", "dual_cast_hum", "dual_cast_fire", "ink_cut_crack"]:
+	for cue in ["dual_cast_hum", "ink_cut_crack"]:
 		check(fx.synth_frame_count(cue) >= 256 and fx.synth_peak(cue) > 0.05, "43f. %s bakes audibly" % cue)
 	_t40_stage_duel()
 	combat._tick_time_scale(5000.0)

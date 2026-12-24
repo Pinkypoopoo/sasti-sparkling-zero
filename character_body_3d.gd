@@ -1239,7 +1239,10 @@ func _push_fx_budget() -> void:
 		data_store.tuning_get("cel_smoke_density", 1.0))
 	dash_vfx.set_sfx_tuning(
 		data_store.tuning_bool("sfx_enabled", true),
-		data_store.tuning_get("sfx_volume", 0.75))
+		data_store.tuning_get("sfx_volume", 0.75),
+		data_store.tuning_get("music_volume", 0.75),
+		data_store.tuning_get("music_duck_heavy_db", 7.0),
+		data_store.tuning_get("music_duck_ko_db", 20.0))
 
 func _setup_weapon_rig() -> void:
 	if not tilt_pivot: return
@@ -1862,7 +1865,7 @@ func trigger_ragdoll_ko(duration: float = 1.15, impulse: Vector3 = Vector3(0, 11
 	ragdoll_ang_vel = Vector3(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0), randf_range(-10.0, 10.0))
 	trigger_hitstop(0.055, 0.65)
 	if dash_vfx:
-		dash_vfx.play_sfx("shatter")
+		dash_vfx.play_sfx(DashVFX.SFX_KO if is_defeated else "rubble")
 
 # The frame delta is unused: the pose is a pure function of stepped_time, which is
 # why the argument is underscored (UNUSED_PARAMETER otherwise).

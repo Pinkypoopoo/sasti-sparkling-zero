@@ -8,7 +8,7 @@ extends SceneTree
 const OUT_DIR: String = "/tmp/ssz_playtest"
 const SHOT_SIZE := Vector2i(960, 540)
 const WATCHDOG_MS: int = 150000
-const NEW_CUES: Array[String] = ["punch_light", "punch_heavy", "deflect_clang", "dual_cast_hum", "dual_cast_fire", "ink_cut_crack"]
+const NEW_CUES: Array[String] = ["dual_cast_hum", "ink_cut_crack"] # tones; the blows are recordings (sound_test.gd)
 
 class ErrorTrap extends Logger:
 	var hits: Array[String] = []
@@ -665,20 +665,27 @@ func _scenario_audio() -> void:
 		check(finite, "%s has no NaN / Inf samples" % cue)
 		check(peak >= 0.35 and peak <= 0.95 and clipped == 0, "%s peaks in 0.35..0.95 (%.3f)" % [cue, peak])
 
-	# A cue must drain in about its own length on a 30 fps phone.
-	Engine.max_fps = 30
-	await wait(0.6)
-	var started: int = Time.get_ticks_msec()
-	fx.play_sfx("ink_cut_crack")
-	while not fx.sfx_active_frames.is_empty() and Time.get_ticks_msec() - started < 2000:
-		await process_frame
-	var drain: float = (Time.get_ticks_msec() - started) / 1000.0
-	check(drain < 0.5, "a 0.45 s cue streams without starving at 30 fps (%.2f s)" % drain)
-	Engine.max_fps = 0
-
+	# Every recorded cue reaches the output, at 15 fps too, and the loudest pile-up stays under the ceiling.
 	var cap := AudioEffectCapture.new()
 	AudioServer.add_bus_effect(0, cap)
-	await wait(0.8)
+	Engine.max_fps = 15
+	await wait(0.6)
+	var quiet := PackedStringArray()
+	var heard: String = ""
+	for cue in fx.SoundBank.CUES:
+		fx.play_sfx(cue)
+		var level: float = await capture_peak(cap, 0.35)
+		heard += " %s %.2f" % [cue, level]
+		if level < 0.03 or level > 0.95:
+			quiet.append(cue)
+	check(quiet.is_empty(), "every recorded cue sounds at 15 fps (peaks:%s) %s" % [heard, ", ".join(quiet)])
+	await wait(0.6)
+	for cue in ["punch_heavy", "ko", "shatter", "parry", "deflect_clang", "dual_cast_fire"]:
+		fx.play_sfx(cue)
+	var pile: float = await capture_peak(cap, 0.6)
+	check(pile > 0.3 and pile <= 0.96, "six cues at once stay under the ceiling (%.3f)" % pile)
+	Engine.max_fps = 0
+	await wait(1.2)
 	fx.play_sfx("punch_heavy")
 	var normal: float = await capture_peak(cap, 0.3)
 	check(normal > 0.05, "the output bus carries a punch (%.3f)" % normal)

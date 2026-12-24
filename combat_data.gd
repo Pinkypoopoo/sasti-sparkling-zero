@@ -71,7 +71,10 @@ const TUNING_SPEC: Dictionary = {
 	# V6 Task 3: 2-phase rival boss
 	"boss_phase2_speed_mult": [1.0, 1.6, 0.02, "Boss Phase 2 Speed x"],
 	# V6 Task 5: procedural synth mixer
-	"sfx_volume":          [0.0,  1.0,   0.05, "SFX Volume"],
+	"sfx_volume":          [0.0,  1.0,   0.05, "Effects volume"],
+	"music_volume":        [0.0,  1.0,   0.05, "Music volume"],
+	"music_duck_heavy_db": [0.0,  24.0,  1.0,  "Music: how far a heavy hit pulls it down (dB)"],
+	"music_duck_ko_db":    [0.0,  40.0,  1.0,  "Music: how far a KO pulls it down (dB)"],
 	# V7 Task 3: sustained low-FPS thermal guard floor
 	"thermal_fps_floor":   [45.0, 110.0, 5.0,  "Thermal FPS Floor"],
 	# Block O: the range the automatic render scale moves in.
@@ -492,7 +495,7 @@ const TUNING_BOOLS: Dictionary = {
 	"unlock_all_shortcuts": "Unlock All Shortcut Gates (sandbox)",
 	"boss_phase2_enabled": "Rival Phase 2 at 50% HP",
 	"seinen_hud_enabled": "Dark Seinen Combat HUD",
-	"sfx_enabled": "Procedural Synth SFX",
+	"sfx_enabled": "Sound effects (OFF = silent; the music has its own slider)",
 	"thermal_guard_enabled": "Sustained Low-FPS Thermal Guard",
 	# V8 Task 4: Z-Chase vanish pursuit on a launched rival
 	"vanish_pursuit_enabled": "Z-Chase Vanish Pursuit (dash onto a launched rival)",
@@ -588,7 +591,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"unlock_all_shortcuts": false,
 	"boss_phase2_enabled": true, "boss_phase2_speed_mult": 1.22,
 	"seinen_hud_enabled": true,
-	"sfx_enabled": true, "sfx_volume": 0.75,
+	"sfx_enabled": true, "sfx_volume": 0.75, "music_volume": 0.75, "music_duck_heavy_db": 7.0, "music_duck_ko_db": 20.0,
 	# V9 Wave 1: the guard is OFF by default so a fresh boot is never dragged to LOW.
 	"thermal_guard_enabled": false, "thermal_fps_floor": 75.0,
 	"quality_user_locked": false, "default_quality_high": false,

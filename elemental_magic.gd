@@ -164,7 +164,7 @@ func cast(e: String, wanted: float) -> bool:
 	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), look["edge"], 0.8 + 0.8 * i, 0.08)
 	if player.dash_vfx != null:
 		player.dash_vfx.spawn_step_sigil(player.global_position, look["edge"], 1.2 + 1.0 * i)
-		player.dash_vfx.play_sfx("vanish")
+		player.dash_vfx.play_sfx("dual_cast_fire")
 	if stage >= 3:
 		player.moment(str(look["moment"]))
 	return not slot.is_empty()

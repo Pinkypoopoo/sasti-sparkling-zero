@@ -108,7 +108,7 @@ func slam(point: Vector3, normal: Vector3) -> void:
 	if player.dash_vfx != null:
 		player.dash_vfx.spawn_cel_smoke(point + n * 0.4, 6, n, 1.6)
 		player.dash_vfx.burst_chunks(point + n * 0.6 + Vector3.DOWN * 1.2, n, int(_tune("fx_slam_chunks", 8.0)))
-		player.dash_vfx.play_sfx("shatter")
+		player.dash_vfx.play_sfx("rubble")
 
 # --- blood -------------------------------------------------------------------
 # A hit from `dir`: a fan of drops, and on heavy hits a pool under the victim.

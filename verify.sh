@@ -520,6 +520,14 @@ grep -q "STATS_TEST_PASS" "$TMP_DIR/stats.log" \
     || fail "the stats test did not reach STATS_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/stats.log" | tr '\n' ' ')"
 ok "health, damage, reach, wind-ups and the unique trait of every selectable fighter reach the fight, player and rival"
 
+# --- GUARDRAIL 29: sound ---------------------------------------------------------
+echo "[29] sound"
+"$GODOT_BIN" --headless --path . --script res://sound_test.gd > "$TMP_DIR/sound.log" 2>&1
+scan "sound" "$TMP_DIR/sound.log"
+grep -q "SOUND_TEST_PASS" "$TMP_DIR/sound.log" \
+    || fail "the sound test did not reach SOUND_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/sound.log" | tr '\n' ' ')"
+ok "41 licensed CC0 files, eight and more at once, a parry never cuts a punch, own volumes, a looping track per arena, ducking, whoosh then crack + thud"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1

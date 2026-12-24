@@ -865,7 +865,7 @@ func resolve_air_slam_impact(world_pos: Vector3) -> void:
 	if result_state.is_empty():
 		last_combat_action = "METEOR SLAM!!"
 	if player.dash_vfx:
-		player.dash_vfx.play_sfx("shatter")
+		player.dash_vfx.play_sfx("rubble")
 		if player.dash_vfx.has_method("shatter_pillars_in_radius"):
 			player.dash_vfx.call("shatter_pillars_in_radius", world_pos, AIR_SLAM_RADIUS - 0.5)
 		if player.dash_vfx.has_method("spawn_meteor_impact"):
@@ -2290,13 +2290,13 @@ func _trigger_parry() -> void:
 		if player.dash_vfx:
 			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0, 1.0, 0), Color(1, 1, 1), 1.5)
 
-func _trigger_sonic_sway() -> void:
+func _trigger_sonic_sway(blocked: bool = false) -> void:
 	last_combat_action = "SONIC SWAY DODGE!"
 	if player:
 		player.trigger_sonic_sway_pose(0.32)
 		player.mana = minf(player.max_mana, player.mana + 14.0)
 		if player.dash_vfx:
-			player.dash_vfx.play_sfx("vanish")
+			player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else "vanish")
 			player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0, 1.0, 0), Color(0.3, 0.9, 1.0), 1.5)
 
 func _trigger_super_parry() -> void:
@@ -2409,7 +2409,7 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 	elif not blocked:
 		player.apply_hitstun(0.3 if big else 0.2, knock)
 	if player.dash_vfx:
-		player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if big else DashVFX.SFX_PUNCH_LIGHT)
+		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if big else DashVFX.SFX_PUNCH_LIGHT))
 	last_combat_action = "BLOCKED" if blocked else "HIT!"
 	return "block" if blocked else "hit"
 
@@ -2519,6 +2519,8 @@ func _begin_strike(clip: String, wind: float, land: Callable) -> void:
 	_strike = {"clip": clip, "wind": wind, "t": 0.0, "contact": _contact_time(player.custom_model_root, clip), "land": land, "ap": ap, "heavy": false}
 	player.slash_anim_lock = maxf(player.slash_anim_lock, wind + 0.12)
 	ContactSync.pose(ap, clip, 0.0, wind, float(_strike["contact"]))
+	if player.dash_vfx: # the arm is heard on its way, the blow on contact
+		player.dash_vfx.play_sfx(DashVFX.SFX_SWING_HEAVY if wind >= windup_s(true) - 0.001 else DashVFX.SFX_SWING)
 
 func _cancel_strike(drop_queue: bool = true) -> void:
 	if not _strike.is_empty():
@@ -2793,6 +2795,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	# V9 Wave 2 active guard: a frontal, non-feint, non-heavy strike is caught on
 	# the rival's blade for 0.25x HP and a fraction of the posture. A Half-Swipe
 	# Feint Break, a Heavy Overhead (DOWN) or an Air Meteor Slam shatters it.
+	var blocked: bool = false
 	if ai_mode == AIMode.ADAPTIVE_RIVAL and float(s.get("guard_timer", 0.0)) > 0.0:
 		if attack_kind == "FEINT" or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM" or not _rival_guards_front(t):
 			s["guard_timer"] = 0.0
@@ -2815,8 +2818,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 				s["state_timer"] = maxf(0.0, float(s["state_timer"]) - 0.3) # reads the blow and answers sooner
 			dmg *= RIVAL_GUARD_DAMAGE_MULT
 			post_dmg *= RIVAL_GUARD_POSTURE_MULT
-			if player and player.dash_vfx:
-				player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
+			blocked = true
 	# Every cut inside the punish window pays 1.25x. The shattering hit itself is
 	# not doubled, so a feint break still reads as one clean full-damage cut.
 	if float(s.get("guard_shattered_timer", 0.0)) > 0.0 and attack_kind != "FEINT" and attack_kind != "HEAVY" and attack_kind != "AIR_SLAM":
@@ -2859,7 +2861,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		s["combo_left"] = 0
 		_boss_anim(s, "guard_sway")
 	if player and player.dash_vfx:
-		player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT)
+		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT))
 		player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
 		player.dash_vfx.check_destruction(t.global_position, 4.5, launch_vec, launch_vec.y < -6.0)
 	if player != null:
@@ -2901,7 +2903,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	s["vel"] = ko_dir * 16.0 + Vector3(0, 11.5, 0)
 	last_combat_action = "K.O. — %s IS DOWN!" % str(s.get("boss_name", "RIVAL"))
 	if player and player.dash_vfx:
-		player.dash_vfx.play_sfx("shatter")
+		player.dash_vfx.play_sfx(DashVFX.SFX_KO)
 		player.dash_vfx.check_destruction(t.global_position, 6.0, Vector3.UP, true)
 		player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.9, 0.3), 3.0)
 	# V6 Task 2B + 6: the KO opens this region's flag, then the duel is graded and
@@ -3370,6 +3372,8 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 				s["vel"] = lunge_dir * lunge_speed
 				if player.global_position.y > 1.8:
 					s["vel"].y = maxf(s["vel"].y, 4.5)
+				if player.dash_vfx:
+					player.dash_vfx.play_sfx(DashVFX.SFX_SWING_HEAVY if str(s.get("telegraph_kind", "NONE")) == BOSS_TELEGRAPH_UNBLOCKABLE else DashVFX.SFX_SWING)
 		AIState.STRIKE_ACTIVE:
 			if not s["strike_hit_done"] and dist <= 4.2 * _rival_num(s, "reach", 5.2):
 				s["strike_hit_done"] = true
@@ -3448,7 +3452,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 				last_combat_action = "DASH EVADE — SLAM WHIFFED!"
 			return
 	elif guard_up and not (_rival_trait(s, "grave_grip") and int(s.get("combo_left", 0)) <= 1 and player.global_position.distance_to(td.global_position) <= FighterStats.GRIP_REACH_M):
-		_trigger_sonic_sway()
+		_trigger_sonic_sway(true)
 		duel_parries_landed += 1
 		s["posture"] = minf(s["max_posture"], s["posture"] + 35.0)
 		if s["posture"] >= s["max_posture"]:

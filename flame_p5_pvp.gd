@@ -1284,10 +1284,12 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 			pvp_modal.visible = false
 	)
 
-# The other phone owns its own health, so its KO is never seen by hit_feel() here: the winner's pulse comes from the packet.
+# The other phone owns its own health, so its KO is never seen by hit_feel() here: the winner feels and hears it from the packet.
 func _peer_ko() -> void:
 	if match_state.record_ko(true) and player_ref != null:
 		player_ref.call("vibrate", "ko")
+		if player_ref.get("dash_vfx") != null:
+			player_ref.get("dash_vfx").call("play_sfx", "ko")
 
 # --- V7 Task 2: round / rematch handshake -----------------------------------
 # Local tap. The flag rides the next throttled sync packet; the round only

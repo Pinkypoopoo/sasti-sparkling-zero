@@ -527,10 +527,11 @@ class ComicImpactLayer extends Control:
 # --- Minecraft-Style Custom Arena Blocks & MultiMesh Flora ---
 var custom_block_nodes: Array[Dictionary] = []
 
-# --- Procedural Synth SFX Engine (Zero External Audio Files Required) ---
-# V6 Task 5: every cue is pre-baked once into a mono frame buffer with a fixed
-# seed, and the render-tick pump streams those frames into the same
-# AudioStreamGenerator. One player, no sample files, no per-shot allocation.
+# --- Sound ---
+# play_sfx() is the one door for effects. sound_bank.gd plays them: blows, steel, whooshes and taps are CC0 recordings
+# (docs/AUDIO_LICENCES.md); the cues in SYNTH_CUES are tones baked here once, with a fixed seed, at load.
+const SoundBank := preload("res://sound_bank.gd")
+var sounds: Node = null
 const SFX_MIX_RATE: float = 22050.0
 const SFX_HISTORY_MAX: int = 8
 const SFX_BOSS_AWAKEN: String = "boss_awaken"
@@ -547,23 +548,18 @@ const SFX_DEFLECT_CLANG: String = "deflect_clang"
 const SFX_DUAL_CAST_HUM: String = "dual_cast_hum"
 const SFX_DUAL_CAST_FIRE: String = "dual_cast_fire"
 const SFX_INK_CUT_CRACK: String = "ink_cut_crack"
+const SFX_SWING: String = "slash"
+const SFX_SWING_HEAVY: String = "slash_heavy"
+const SFX_GUARD: String = "guard"
+const SFX_KO: String = "ko"
+const SFX_MENU_TAP: String = "menu_tap"
 
 # cue -> [duration_s, [[start_hz, end_hz, gain, noise_mix, partial], ...], swell?]
-# V8 Task 1B retune. The bank is now steel, stone and sub-bass instead of arcade
-# boings and laser sweeps: transients carry a 0.35-0.65 noise mix over tight
-# inharmonic partials (2.76 / 3.41 read as a struck plate, not a sine), decays
-# are 0.06-0.16 s, and the heavy cues sit on 42-110 Hz fundamentals. Still one
-# table, one baker, one generator.
+# Warnings, gates and stings without a recording: noise over tight inharmonic partials (2.76 / 3.41 read as a struck plate).
 # Block 6: the Aura Flex chime, a clean rising bell.
 const SFX_AURA_CHIME: String = "aura_chime"
 const SYNTH_CUES: Dictionary = {
 	SFX_AURA_CHIME: [0.55, [[1320.0, 1320.0, 0.30, 0.02, 2.0], [1980.0, 1985.0, 0.20, 0.02, 1.5], [660.0, 660.0, 0.14, 0.0, 2.76]]],
-	"slash": [0.10, [[1400.0, 620.0, 0.30, 0.55, 2.76], [2600.0, 1400.0, 0.14, 0.45, 3.41]]],
-	"hit": [0.12, [[120.0, 58.0, 0.42, 0.40, 2.2], [980.0, 520.0, 0.12, 0.50, 3.41]]],
-	"clash": [0.16, [[2760.0, 2410.0, 0.32, 0.55, 2.76], [3410.0, 3180.0, 0.20, 0.45, 3.41], [740.0, 520.0, 0.26, 0.35, 2.05]]],
-	SFX_PARRY: [0.13, [[2210.0, 1980.0, 0.30, 0.35, 2.76], [2980.0, 2760.0, 0.18, 0.50, 3.41], [660.0, 640.0, 0.16, 0.35, 2.0]]],
-	"vanish": [0.14, [[900.0, 260.0, 0.22, 0.55, 2.76], [1900.0, 900.0, 0.10, 0.45, 3.41]]],
-	"shatter": [0.24, [[150.0, 44.0, 0.42, 0.75, 2.2], [1900.0, 760.0, 0.16, 0.60, 3.41]]],
 	"build": [0.06, [[320.0, 480.0, 0.30, 0.30, 2.0]]],
 	SFX_BOSS_AWAKEN: [0.55, [[42.0, 30.0, 0.62, 0.12, 2.0], [1240.0, 1520.0, 0.14, 0.35, 3.41], [2180.0, 2610.0, 0.08, 0.40, 2.76]]],
 	SFX_UNBLOCKABLE_WARN: [0.32, [[196.0, 188.0, 0.32, 0.25, 2.76], [233.0, 222.0, 0.26, 0.35, 3.41], [392.0, 370.0, 0.10, 0.40, 2.76]]],
@@ -572,23 +568,12 @@ const SYNTH_CUES: Dictionary = {
 	SFX_GATE_TRAVEL: [0.60, [[110.0, 132.0, 0.34, 0.08, 2.0], [165.0, 198.0, 0.20, 0.12, 2.76], [330.0, 396.0, 0.10, 0.10, 3.41]]],
 	SFX_GATE_SEALED: [0.22, [[55.0, 36.0, 0.44, 0.50, 2.0], [880.0, 640.0, 0.10, 0.45, 2.76]]],
 	SFX_WALL_KICK: [0.12, [[180.0, 92.0, 0.40, 0.65, 2.3], [1760.0, 1320.0, 0.16, 0.50, 3.41]]],
-	# Block 3. Phone speakers roll off under ~200 Hz, so every impact carries a
-	# 700-1800 Hz slap on top of its thud.
-	SFX_PUNCH_LIGHT: [0.08, [[150.0, 80.0, 0.34, 0.20, 2.0], [1250.0, 820.0, 0.26, 0.60, 2.76]]],
-	SFX_PUNCH_HEAVY: [0.15, [[110.0, 48.0, 0.48, 0.25, 2.0], [920.0, 540.0, 0.36, 0.55, 2.76], [1750.0, 1100.0, 0.20, 0.65, 3.41]]],
-	SFX_DEFLECT_CLANG: [0.22, [[3120.0, 3040.0, 0.34, 0.12, 2.76], [4180.0, 4100.0, 0.20, 0.10, 1.5], [1560.0, 1520.0, 0.24, 0.18, 3.41]]],
 	SFX_DUAL_CAST_HUM: [0.80, [[180.0, 360.0, 0.26, 0.04, 2.0], [540.0, 1080.0, 0.18, 0.06, 1.5], [905.0, 1790.0, 0.08, 0.10, 2.76]], true],
-	SFX_DUAL_CAST_FIRE: [0.20, [[1900.0, 420.0, 0.34, 0.55, 2.76], [240.0, 90.0, 0.34, 0.25, 2.0]]],
 	SFX_INK_CUT_CRACK: [0.45, [[70.0, 32.0, 0.50, 0.15, 2.0], [2480.0, 1900.0, 0.27, 0.45, 2.76], [860.0, 400.0, 0.24, 0.65, 3.41]]],
 }
 
-var sfx_player: AudioStreamPlayer = null
-var sfx_playback: AudioStreamGeneratorPlayback = null
-# Baking happens on first use, even headless: the cue buffers are plain data, so
-# a device-less run still proves every cue is valid and non-silent.
+# The baked tones, as plain data: a device-less run still proves every one is valid and non-silent.
 var synth_frames: Dictionary = {}
-var sfx_active_frames: PackedVector2Array = PackedVector2Array()
-var sfx_cursor: int = 0
 # Ink Cut silence drop: while set, only the parry clang that opened it may sound.
 var ink_duck_active: bool = false
 var last_sfx_cue: String = ""
@@ -689,8 +674,7 @@ const SHORTCUT_GATE_OPEN_COLOR: Color = Color(1.0, 0.82, 0.24)
 var shortcut_gates: Array[Dictionary] = []
 
 func _ready() -> void:
-	_bake_synth_cue_bank()
-	_setup_synth_audio()
+	_setup_sounds()
 	_setup_afterimage_pool()
 	_setup_slash_arc_pool()
 	_setup_cel_smoke_pool()
@@ -747,10 +731,8 @@ func teardown_transients() -> void:
 	_free_transient(comic_layer)
 	_free_transient(screen_slash)
 	_free_transient(slash_layer)
-	if sfx_player != null and is_instance_valid(sfx_player):
-		sfx_player.stop()
-	sfx_playback = null
-	sfx_active_frames = PackedVector2Array()
+	if sounds != null and is_instance_valid(sounds):
+		sounds.stop_all()
 	sigil_rings.clear()
 	sigil_mats.clear()
 	sigil_timers.clear()
@@ -781,17 +763,21 @@ func _free_transient(node: Node) -> void:
 	if not node.is_queued_for_deletion():
 		node.free()
 
-func _setup_synth_audio() -> void:
-	if DisplayServer.get_name() == "headless": return
-	sfx_player = AudioStreamPlayer.new()
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SFX_MIX_RATE
-	gen.buffer_length = 0.12
-	sfx_player.stream = gen
-	sfx_player.volume_db = linear_to_db(maxf(0.001, sfx_volume_linear))
-	add_child(sfx_player)
-	sfx_player.play()
-	sfx_playback = sfx_player.get_stream_playback() as AudioStreamGeneratorPlayback
+func _setup_sounds() -> void:
+	sounds = SoundBank.new()
+	sounds.name = "SoundBank"
+	add_child(sounds)
+	for cue in SYNTH_CUES:
+		var frames: PackedVector2Array = _synth_frames_for(str(cue))
+		var bytes := PackedByteArray()
+		bytes.resize(frames.size() * 2)
+		for i in range(frames.size()):
+			bytes.encode_s16(i * 2, int(frames[i].x * 32767.0))
+		var tone := AudioStreamWAV.new()
+		tone.format = AudioStreamWAV.FORMAT_16_BITS
+		tone.mix_rate = int(SFX_MIX_RATE)
+		tone.data = bytes
+		sounds.add_tone(str(cue), tone)
 
 # "AURA +20 / INVITATION" anime callout. One reused billboard, so repeated
 # flexes allocate nothing.
@@ -829,7 +815,7 @@ func play_sfx(kind: String) -> void:
 	# Muted in Tab 8: no sound AND no bookkeeping, so a test can prove silence.
 	if not sfx_enabled_flag:
 		return
-	if not SYNTH_CUES.has(kind):
+	if sounds == null or not sounds.has_cue(kind):
 		return
 	if ink_duck_active and kind != SFX_DEFLECT_CLANG:
 		return
@@ -838,23 +824,23 @@ func play_sfx(kind: String) -> void:
 	if sfx_history.size() >= SFX_HISTORY_MAX:
 		sfx_history.remove_at(0)
 	sfx_history.append(kind)
-	if not sfx_playback:
-		return  # headless / no audio device: the cue is still recorded
-	if sfx_player:
-		sfx_player.volume_db = synth_volume_db()
-	sfx_active_frames = _synth_frames_for(kind)
-	sfx_cursor = 0
+	sounds.play(kind)
+	if kind == SFX_PUNCH_HEAVY:
+		sounds.duck(duck_heavy_db, 0.12, 0.5)
+	elif kind == SFX_KO:
+		sounds.duck(duck_ko_db, 0.9, 1.8)
 
-# Fires the clang, then holds every other cue until end_ink_duck(). The clang
-# replaces whatever was ringing, so the window decays into true silence.
+# Fires the clang, then holds every other cue until end_ink_duck(); what still rings, music included, fades into true silence.
 func begin_ink_duck() -> void:
 	ink_duck_active = false
 	play_sfx(SFX_DEFLECT_CLANG)
 	ink_duck_active = true
+	sounds.hush(true)
 
 # `completed` is a landed or timed-out cut; pause and abort restore gain silently.
 func end_ink_duck(completed: bool) -> void:
 	ink_duck_active = false
+	sounds.hush(false)
 	if completed:
 		play_sfx(SFX_INK_CUT_CRACK)
 
@@ -906,57 +892,26 @@ func _process(delta: float) -> void:
 			var tt: Transform3D = Transform3D().scaled(Vector3(sc, sc, sc))
 			tt.origin = slot["pos"]
 			mm.set_instance_transform(i, tt)
-	# Audio is pumped on the render tick, NOT at the end of _physics_process:
-	# hitstop early-returns the physics tick, which used to starve the generator
-	# and underrun the synth exactly during the impact frames.
-	_pump_synth_audio(delta)
 	# The fracture only needs to know how hurt the fighter is, and this node is a
 	# child of that fighter: one cached property read per frame, no allocation.
 	_follow_host_hp()
 
-func _pump_synth_audio(_delta: float) -> void:
-	# Pumped on the render tick (not physics): hitstop early-returns the physics
-	# tick and used to starve the generator exactly during impact frames.
-	if not sfx_playback or sfx_active_frames.is_empty():
-		return
-	# No per-frame cap: 512 frames a tick is under real time below ~43 fps.
-	var room: int = sfx_playback.get_frames_available()
-	if room <= 0:
-		return
-	var take: int = mini(room, sfx_active_frames.size() - sfx_cursor)
-	if take <= 0:
-		sfx_cursor = 0
-		sfx_active_frames = PackedVector2Array()
-		return
-	var chunk := PackedVector2Array()
-	chunk.resize(take)
-	for i in range(take):
-		chunk[i] = sfx_active_frames[sfx_cursor + i]
-	sfx_playback.push_buffer(chunk)
-	sfx_cursor += take
-	if sfx_cursor >= sfx_active_frames.size():
-		sfx_cursor = 0
-		sfx_active_frames = PackedVector2Array()
+# The player pushes Tab 8 in once per physics tick.
+var duck_heavy_db: float = 7.0
+var duck_ko_db: float = 20.0
 
-func set_sfx_tuning(enabled: bool, linear_volume: float) -> void:
-	# The player pushes Tab 8 in once per physics tick; the synth never reaches
-	# back into combat_data, so there is no cyclic node lookup.
+func set_sfx_tuning(enabled: bool, linear_volume: float, music_volume: float = 0.75, heavy_db: float = 7.0, ko_db: float = 20.0) -> void:
 	sfx_enabled_flag = enabled
 	sfx_volume_linear = clampf(linear_volume, 0.0, 1.0)
-	if sfx_player:
-		sfx_player.volume_db = synth_volume_db()
+	duck_heavy_db = heavy_db
+	duck_ko_db = ko_db
+	if sounds != null:
+		sounds.set_volumes(sfx_volume_linear, music_volume)
 
 # One dB conversion for both the setter and every shot, clamped so a 0.0 slider
 # is silence rather than a -inf volume.
 func synth_volume_db() -> float:
 	return linear_to_db(maxf(0.001, clampf(sfx_volume_linear, 0.0, 1.0)))
-
-# Bake the whole bank at load: ~3.2 s of mono frames is ~560 KB, far cheaper than
-# hitching the frame a boss awakens on.
-func _bake_synth_cue_bank() -> void:
-	for cue in SYNTH_CUES.keys():
-		if not synth_frames.has(cue):
-			_bake_synth_cue(str(cue))
 
 func has_synth_cue(cue: String) -> bool:
 	return SYNTH_CUES.has(cue)
@@ -1125,8 +1080,8 @@ func _setup_slash_arc_pool() -> void:
 		slash_arcs.append(root_arc)
 		slash_core_mats.append(cmat)
 
+# Silent: the swing is heard when the arm sets off (gesture_combat), the arc is drawn on contact.
 func spawn_slash_arc(origin: Vector3, forward_dir: Vector3, roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92)) -> void:
-	play_sfx("slash")
 	if slash_arcs.is_empty():
 		return
 	if active_burst_count() >= MAX_ACTIVE_BURSTS:
@@ -1944,7 +1899,7 @@ func remove_nearest_block(pos: Vector3, max_r: float = 4.5) -> bool:
 			(target["root"] as Node3D).queue_free()
 		destructible_pillars.remove_at(best_idx)
 		custom_block_nodes.erase(target)
-		play_sfx("shatter")
+		play_sfx("rubble")
 		return true
 	return false
 
@@ -1980,7 +1935,7 @@ func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3,
 		cm.visible = true
 		crater_idx = (crater_idx + 1) % crater_pool.size()
 		_burst_debris(Vector3(impact_pos.x, 1.0, impact_pos.z), Vector3.UP, 6)
-		play_sfx("shatter")
+		play_sfx("rubble")
 
 	for p in destructible_pillars:
 		if p["intact"] and p.get("kind", "") != "ANIME_FLORA_PATCH":
@@ -1995,7 +1950,7 @@ func check_destruction(impact_pos: Vector3, radius: float, impulse_dir: Vector3,
 					(p["solid_shape"] as CollisionShape3D).set_deferred("disabled", true)
 				_burst_debris(p_pos + Vector3(0, 4.5, 0), impulse_dir, 12)
 				spawn_step_sigil(p_pos + Vector3(0, 2.0, 0), Color(0.95, 0.92, 0.88), 2.4)
-				play_sfx("shatter")
+				play_sfx("rubble")
 
 # Concrete thrown out of a wall slam: the pillar rubble pool and its caps.
 func burst_chunks(origin: Vector3, dir: Vector3, count: int) -> void:
@@ -2306,7 +2261,7 @@ func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
 		if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
 			var at: Vector2 = _screen_point(p_pos + Vector3(0.0, 2.0, 0.0))
 			comic_layer.fire(at, 0.9)
-		play_sfx("shatter")
+		play_sfx("rubble")
 		count += 1
 	# Also shatter any floating monolith the world layer marks group
 	# "destructible_pillars" (the White Temple / OurSpace monoliths) that lives
@@ -2339,7 +2294,7 @@ func shatter_pillars_in_radius(world_pos: Vector3, radius: float = 4.2) -> int:
 			_burst_debris(n_pos + Vector3(0.0, 1.5, 0.0), Vector3.UP, 10)
 		if _vfx_enabled("vfx_comic_impact") and comic_layer != null:
 			comic_layer.fire(_screen_point(n_pos + Vector3(0.0, 1.5, 0.0)), 0.9)
-		play_sfx("shatter")
+		play_sfx("rubble")
 		count += 1
 	return count
 

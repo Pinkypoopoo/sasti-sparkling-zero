@@ -991,7 +991,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "cam_", "hud_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
 	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "ink_v2", "ic2_", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
-	3: ["sfx_", "perf_", "haptic", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
+	3: ["sfx_", "music_", "perf_", "haptic", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []
 var tuning_section_bodies: Array[VBoxContainer] = []
@@ -1703,6 +1703,8 @@ func _sync_dash_quality() -> void:
 	_sync_perf_sliders()
 	if player == null or player.data_store == null or player.dash_vfx == null:
 		return
+	# One track per arena, one for the menu; asking for the track that already plays costs a compare.
+	player.dash_vfx.sounds.play_music("menu" if in_menu() else player.dash_vfx.SoundBank.TRACKS[clampi(region_idx, 0, 2)])
 	var tier: int = clampi(int(round(player.data_store.tuning_get("quality_tier", 2.0))), 0, CombatData.QUALITY_TIERS.size() - 1)
 	if tier == _dash_quality_applied:
 		return
