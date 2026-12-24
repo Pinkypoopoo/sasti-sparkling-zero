@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### 06 Othren, the Tide Collector (2026-12-24)
+- Crossed robe, blue sash with two ends, baggy trousers, bandaged shins, sandals, topknot, the rune wheel of wood, bone and spikes on his back. 18 own clips (a tide: both palms together, weight back and forth), card, stats, trait Undertow (heavies lose a fifth on him).
+
 ### 05 Ilyth, the Cinder Widow (2026-12-24)
 - Ribbed collar with a torn red skin, spiked shoulders, corset with red seams, long split skirt, claw gauntlets, black bob over the right eye; the sheet's bare neckline and thighs are covered by the dark suit. 18 own clips (a spider: wide stance, forelegs high, raking from above), card, stats, trait Widow's Fire (her heavy burns 30 more over 3 s).
 
