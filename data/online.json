@@ -1,0 +1,4 @@
+{
+	"note": "Address of the deployed relay (relay/README.md), wss://... Empty = ONLINE says it is not switched on. Not a secret.",
+	"relay": ""
+}

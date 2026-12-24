@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Online rooms over a relay, not deployed yet (2026-12-24)
+- Transport until now: one raw UDP socket on 7778 (`flame_p5_pvp.gd`), same Wi-Fi only: host broadcasts P2PROOM, JOIN / ACCEPT with the stats checksum, SYNC at 30 Hz with the last six blows repeated, 4 s watchdog + rejoin.
+- New: `relay/` (Cloudflare Worker + Durable Object per room code, rules in `room.js`, `README.md` with the deploy commands) and `relay_link.gd`, which answers to the UDP socket's calls; `net()` picks one. Same packets, checksum, repeats, room screen. Buttons ONLINE / SAME WI-FI (`pvp_online` remembers).
+- Online: 6-letter codes, <= 30 packets/s (relay enforces it too), clear texts for wrong code, full room, code taken, host left, no relay; a cut line dials back by itself for 14 s and the match goes on (link timeout 10 s); rooms per address limited.
+- NOT deployed: `data/online.json` is empty, so ONLINE says it is not switched on. No new APK needed (internet permission has been there since the LAN PvP); address + game side ship as a patch.
+- Gate [28]: relay rules over real sockets, then two game processes through 100 ms + 40 ms jitter and one cut line. The same rules also ran on Cloudflare's own local runtime (`wrangler dev`, by hand). LAN gate [21] unchanged and green. Two real phones: PENDING PHONE.
+
 ### Ismere, the Pale Moth: the white-haired sample becomes a fighter (2026-12-24)
 - Who she was: `AvatarSample_D_Darkness`, VRoid Project's stock sample, CC0 (models/vrm/CREDITS.md), slot 0, not selectable; the default rival (`vrm_rival_model` 0) and the stills' stand-in.
 - Now: slot 15 Ismere, the Pale Moth (`data/roster/ismere.json`, `build_ismere.py`, `moves_ismere.py`): reshaped adult body, drawn face, white hair + plait, long ears and red eyes kept, moth-wing capes, 18 own clips, card, stats, trait Dust Veil. Default rival is slot 15; the sample stays as slot 0 for tests.

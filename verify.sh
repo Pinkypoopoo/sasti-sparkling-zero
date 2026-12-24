@@ -447,6 +447,14 @@ grep -q "PVP_NET_ALL_PASS" "$TMP_DIR/pvp.out" \
     || { grep -E 'FAIL|PVP_NET' "$TMP_DIR/pvp.out" | head -8; fail "the two-process PvP test did not pass (exit $PVP_RC)"; }
 ok "network permissions in the preset; host + client over loopback: link, wrong password, sync, hit/damage parity, KO, rematch (either side first), lobby pause, 0 errors"
 
+# --- GUARDRAIL 28: online rooms over a local relay ---------------------------------
+echo "[28] online rooms"
+command -v node > /dev/null || fail "node is missing: the relay gate runs relay/local.mjs with it"
+bash tools/pvp_online_test.sh "$TMP_DIR/online" > "$TMP_DIR/online.out" 2>&1
+grep -q "PVP_ONLINE_ALL_PASS" "$TMP_DIR/online.out" \
+    || { grep -E 'FAIL|relay:' "$TMP_DIR/online.out" | head -8; fail "the online match over the local relay did not pass"; }
+ok "relay rules (full, wrong code, rate limits, seats) and a match through 100 ms, jitter and a cut line: blows count once, 30 packets/s at most"
+
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"

@@ -593,7 +593,7 @@ func _layout() -> void:
 	match page:
 		Page.MAIN:
 			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["settings", "SETTINGS"], ["quit", "QUIT"]]
-			if studio.fp_mod.udp_beacon == null:
+			if studio.fp_mod.udp_beacon == null and not studio.fp_mod.can_play_online():
 				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
 			h = minf(h, (a.size.y * 0.7 - gap * float(rows.size() - 1)) / float(rows.size()))
 			var y: float = a.end.y - (h + gap) * float(rows.size()) + gap
