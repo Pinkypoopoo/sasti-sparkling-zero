@@ -2131,6 +2131,15 @@ uniform vec4 ic2_cloth = vec4(0.05, 2.2, 0.35, 0.04); // x painted detail darker
 uniform float ic2_front = 1.1; // how much of the ink light comes from the camera side: a fighter against the light keeps his shapes
 uniform vec4 ic2_earth : source_color = vec4(0.82, 0.72, 0.58, 1.0); // the tint every colour is pulled to
 """
+# The face's own two tones, lit by the same camera-side share as the body: no stripe down the nose when the sun is behind him.
+const IC2_BAND_FACE: String = """
+			vec3 ic2_kw = normalize(key_w + (INV_VIEW_MATRIX * vec4(0.0, 0.0, ic2_front, 0.0)).xyz);
+			vec2 ic2_kf = normalize(ic2_kw.xz + vec2(0.00001, 0.0));
+			float ic2_f = dot(normalize(head_forward.xz + vec2(0.0, 0.00001)), ic2_kf);
+			float ic2_r = dot(normalize(head_right.xz + vec2(0.00001, 0.0)), ic2_kf);
+			float ic2_sdf = texture(sdf_face_tex, vec2(ic2_r > 0.0 ? 1.0 - face_uv.x : face_uv.x, face_uv.y)).r;
+			ic_band = step(0.5 - ic2_f * 0.5 - face_lit_bias, ic2_sdf);
+"""
 const IC2_BAND_BODY: String = "\t\t\tfloat ic2_w = sin(v_obj.y * ic2_shape.z + sin(v_obj.x * ic2_shape.z * 1.7 + v_obj.z * 5.0) * 1.6) * 0.6 + sin((v_obj.x - v_obj.y * 0.6) * ic2_shape.z * 2.9) * 0.4;\n\t\t\tfloat ic2_nl = dot(n, ic2_l);\n\t\t\tcut += ic2_tone.w;\n\t\t\tic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);\n\t\t\tic2_black = step(ic2_nl + ic2_w * ic2_shape.y, cut - ic2_shape.x);\n"
 const IC2_FRAG: String = """
 		{
@@ -2186,7 +2195,7 @@ func _ic_cel(code: String, mode: int) -> String:
 	if low_cel_on:
 		code = low_cel(code)
 	var parts: Array = [["", "", "", "", ""], ["", IC_DECL, IC_BAND_FACE, IC_BAND_BODY, IC_FRAG],
-		[IC2_UNIFORMS, IC_DECL + "\t\tfloat ic2_black = 0.0;\n\t\tvec3 ic2_l = normalize(l + vec3(0.0, 0.25, ic2_front));\n", IC_BAND_FACE, IC2_BAND_BODY, IC2_FRAG]][mode]
+		[IC2_UNIFORMS, IC_DECL + "\t\tfloat ic2_black = 0.0;\n\t\tvec3 ic2_l = normalize(l + vec3(0.0, 0.25, ic2_front));\n", IC2_BAND_FACE, IC2_BAND_BODY, IC2_FRAG]][mode]
 	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
 	for i in range(marks.size()):
 		code = code.replace(marks[i], parts[i])

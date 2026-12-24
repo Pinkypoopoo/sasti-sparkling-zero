@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Ink v2: clean faces against the light (2026-12-25)
+- Ink v2 faces take the same camera-side share of light as the bodies (`IC2_BAND_FACE`): no hard stripe down the nose when the sun stands behind the fighter. The current look is unchanged. PC only, Redmi PENDING PHONE.
+
 ### 10 Maelith, the Frozen Oracle (2026-12-24)
 - No sheet of her own: built from the small front and side on the roster sheet. Ice crown, ice-pale drawn face, straight black hair, layered plate, ice-edged coat. 18 own clips (still as a statue, one arm behind her, blows that stop dead), card, stats, trait Black Ice (her heavy slows for 1.2 s). All ten roster slots are built.
 
