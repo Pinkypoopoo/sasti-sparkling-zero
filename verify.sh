@@ -143,6 +143,9 @@ ok "${#REQUIRED_SIGNATURES[@]} signatures intact"
 
 # --- GUARDRAIL 2b: project invariants ---------------------------------------
 echo "[2b/7] invariants"
+# A merge or a stash pop that was committed half-done (AGENT_HANDOFF.md carried one for a day).
+MARKERS="$(git grep -nE '^(<{7} |>{7} |={7}$)' -- . ':!docs/archive' 2>/dev/null | head -3)"
+[ -z "$MARKERS" ] || fail "merge markers left in: $MARKERS"
 # 60 Hz physics is only smooth on a 120-165 Hz panel WITH interpolation enabled.
 grep -q "physics_interpolation=true" project.godot \
     || fail "physics/common/physics_interpolation is OFF: 60 Hz physics will micro-stutter on a 120 Hz+ panel"
@@ -437,9 +440,9 @@ ok "rival counters, deflects, flame awakening, swipes: worst frame < 50 ms in al
 
 # --- GUARDRAIL 21: LAN PvP over loopback (Block M) --------------------------------
 echo "[21] LAN PvP"
-for PERM in internet access_network_state access_wifi_state change_wifi_multicast_state; do
+for PERM in internet vibrate access_network_state access_wifi_state change_wifi_multicast_state; do
     grep -q "^permissions/$PERM=true" export_presets.cfg \
-        || fail "the Android preset lacks permissions/$PERM=true (the APK cannot open a network socket without it)"
+        || fail "the Android preset lacks permissions/$PERM=true (no network socket, or no vibration, without it)"
 done
 bash tools/pvp_net_test.sh "$TMP_DIR/pvp" > "$TMP_DIR/pvp.out" 2>&1
 PVP_RC=$?

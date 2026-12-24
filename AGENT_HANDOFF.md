@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### F1 item 0: merge markers, permissions (2026-12-25)
+- The three merge markers in this file (Ink v2 entry) came from my own half-applied `git stash pop` of 2026-12-24; removed. verify.sh [2b] now fails on markers in any tracked file outside docs/archive.
+- Permissions, read from the published base APK (`apk-b2da901`, sha256 62eeffc4..., `aapt2 dump permissions`): VIBRATE and INTERNET are both in it. No new base APK is needed. verify.sh [21] checks `permissions/vibrate` in the preset too.
+
 ### Balance of thirteen fighters, state after the run (2026-12-25)
 - All thirteen fighters of the select retuned together (health and damage only) after the counter fix moved everybody; numbers, table and how to read it: `docs/STATS_PLAN.md`. `tools/bot_fights.gd` is levelled anew (rival 1.5x health, 100 damage) and does no HUD work.
 - Not done / PENDING PHONE: no phone was connected all day (Redmi fps for both looks, LOW setting, feel; iQOO check). The user's repaint picture never arrived. The relay is not deployed.
@@ -267,10 +271,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 
 ### Ink v2 against the light (2026-12-24)
 - Found while shooting from a clean profile: this PC has an old saved look (`user://looks/ink_cathedral.json`, light_cam_follow 0.7) that lights every fighter from the camera side. Phones have the shipped, world-fixed light; there a backlit fighter in Ink v2 was nearly solid black. New uniform + slider `ic2_front` (1.1): the ink light takes a share from the camera side. Current look untouched.
-<<<<<<< Updated upstream
 - Online: a refusal (P2PDENY) now carries the number of the JOIN it answers; a late "wrong password" could cancel the next, correct try (gate [28] caught it once in eight runs).
-=======
->>>>>>> Stashed changes
 - Stills are shot from an empty profile from now on (XDG_DATA_HOME), so they show what a phone shows.
 
 ### Online rooms over a relay, not deployed yet (2026-12-24)
