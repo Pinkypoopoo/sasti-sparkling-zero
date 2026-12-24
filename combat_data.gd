@@ -321,6 +321,7 @@ const TUNING_SPEC: Dictionary = {
 	# "Ink Comic v2" (switch `ink_v2`, off by default; LOOK in the pause menu). Palette: the same `ic_*` colours.
 	"ic2_black":             [0.0,   1.0,  0.02,  "Ink v2: how deep in shadow the solid black starts"],
 	"ic2_shadow":            [-0.2,  0.6,  0.02,  "Ink v2: how much of the lit side the shadow takes"],
+	"ic2_front":             [0.0,   3.0,  0.05,  "Ink v2: share of the ink light from the camera side"],
 	"ic2_brush":             [0.0,   0.5,  0.01,  "Ink v2: brushed edge of the shadow shapes"],
 	"ic2_brush_n":           [2.0,   40.0, 1.0,   "Ink v2: brush strokes per metre"],
 	"ic2_contour":           [0.0,   1.0,  0.02,  "Ink v2: black along the contour away from the light"],
@@ -619,7 +620,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"ink_sketch": false, "ink_comic": false, "ink_v2": false, "menu_compare_flip": false, "pvp_online": true,
-	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_black": 0.3, "ic2_cloth_min": 0.04, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.62, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.02,
+	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.04, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.62, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.02,
 	"ic2_rim_px": 2.2, "ic2_rim_break": 0.5, "ic2_line_px": 3.4, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
 	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,

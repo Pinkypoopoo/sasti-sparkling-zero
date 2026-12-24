@@ -200,6 +200,7 @@ func ink_values(data: Dictionary = {}) -> Dictionary:
 		"ic_params": Vector4(ds.tuning_get("ic_rim_px", 1.5), ds.tuning_get("ic_dark_luma", 0.18), ds.tuning_get("ic_accent_sat", 0.3), ds.tuning_get("ic_accent_shade", 0.55)),
 		"ic_hatch": Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_other_shade", 0.45), ds.tuning_get("ic_hatch_skin", 0.0)),
 		"ic_hatch_dir": Vector2(cos(angle), sin(angle)), "ic_ink": _ic_color(data, "ic_ink"), "ic_ink_px": ds.tuning_get("ic_outline_px", 2.6),
+		"ic2_front": ds.tuning_get("ic2_front", 1.1),
 		"ic2_shape": Vector4(ds.tuning_get("ic2_black", 0.3), ds.tuning_get("ic2_brush", 0.12), ds.tuning_get("ic2_brush_n", 9.0), ds.tuning_get("ic2_contour", 0.45)),
 		"ic2_tone": Vector4(ds.tuning_get("ic2_mute", 0.62), ds.tuning_get("ic2_shade", 0.52), ds.tuning_get("ic2_steps", 0.9), ds.tuning_get("ic2_shadow", 0.22)),
 		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), ds.tuning_get("ic2_rim_px", 2.2), ds.tuning_get("ic2_rim_break", 0.5), ds.tuning_get("ic2_cloth_min", 0.04)),

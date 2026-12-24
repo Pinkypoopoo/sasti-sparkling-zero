@@ -354,6 +354,7 @@ const ONLINE_HANDSHAKE_TIMEOUT_S: float = 12.0
 var relay: RelayLink = null
 var relay_url: String = ""                    # wss address of the deployed relay; no secret, empty = not set up yet
 var _relay_done: bool = false
+var _join_no: int = 0 # which try this is; a refusal carries it back
 var _relay_said: int = -1
 var online: bool = false                      # the room screen's choice
 var online_btn: Button = null
@@ -1108,6 +1109,7 @@ func _begin_join(clean_code: String, r_pass: String, target_ip: String) -> void:
 	is_p2p_host = false
 	is_p2p_connected = false
 	is_joining = true
+	_join_no += 1
 	rejoining = false
 	join_retry_timer = 0.0
 	join_timeout_timer = handshake_timeout()
@@ -1131,6 +1133,7 @@ func join_by_ip(ip: String, port: int, r_code: String, r_pass: String) -> void:
 	is_p2p_host = false
 	is_p2p_connected = false
 	is_joining = true
+	_join_no += 1
 	rejoining = false
 	join_retry_timer = 0.0
 	join_timeout_timer = P2P_HANDSHAKE_TIMEOUT_S
@@ -1152,7 +1155,7 @@ func _dest_for(ip: String) -> String:
 func _send_join_packet() -> void:
 	if net() == null: return
 	# "R" marks a rejoin after a lost link, so the host restarts its side too; then our roster slot. An old host ignores both.
-	var pkt: PackedByteArray = ("P2PJOIN:%s:%s:%s:%d:%s" % [pending_join_code, pending_join_pass, "R" if rejoining else "", local_slot(), stats_sum]).to_utf8_buffer()
+	var pkt: PackedByteArray = ("P2PJOIN:%s:%s:%s:%d:%s:%d" % [pending_join_code, pending_join_pass, "R" if rejoining else "", local_slot(), stats_sum, _join_no]).to_utf8_buffer()
 	if not peer_ip.is_empty() and (peer_ip != "127.0.0.1" or allow_loopback):
 		net().set_dest_address(peer_ip, peer_port)
 		net().put_packet(pkt)
@@ -1402,12 +1405,13 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		if (host_pending or is_p2p_connected) and sender_ip != peer_ip:
 			return
 		var rejoin: bool = sp_j.size() > 3 and sp_j[3] == "R"
+		var attempt: String = ":" + sp_j[6].left(6) if sp_j.size() > 6 else ""
 		match _join_verdict(req_code, req_pass):
 			"ACCEPT":
 				if sp_j.size() < 6 or sp_j[5] != stats_sum:
 					p2p_status = "A challenger was turned away. " + UPDATE_TEXT
 					net().set_dest_address(_dest_for(sender_ip), sender_port)
-					net().put_packet(("P2PDENY:" + active_room_code + ":" + UPDATE_TEXT.replace(":", ",")).to_utf8_buffer())
+					net().put_packet(("P2PDENY:" + active_room_code + ":" + UPDATE_TEXT.replace(":", ",") + attempt).to_utf8_buffer())
 					return
 				peer_port = sender_port
 				_seat_peer(_read_slot(sp_j, 4))
@@ -1424,7 +1428,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 					p2p_status = "CHALLENGER AT %s IS JOINING ROOM '%s'..." % [sender_ip, active_room_code]
 			"DENY":
 				net().set_dest_address(_dest_for(sender_ip), sender_port)
-				net().put_packet(("P2PDENY:" + active_room_code + ":ACCESS DENIED — WRONG PASSWORD!").to_utf8_buffer())
+				net().put_packet(("P2PDENY:" + active_room_code + ":ACCESS DENIED — WRONG PASSWORD!" + attempt).to_utf8_buffer())
 
 	elif m.begins_with("P2PACCEPT:") and (is_joining or not is_p2p_connected) and not is_p2p_host:
 		var sp_a: PackedStringArray = m.split(":")
@@ -1451,6 +1455,8 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		var sp_d: PackedStringArray = m.split(":")
 		if sp_d.size() < 3 or sp_d[1].to_upper() != pending_join_code.to_upper():
 			return
+		if sp_d.size() > 3 and int(sp_d[3]) != _join_no:
+			return # the answer to an earlier try, still on its way when this one began
 		is_joining = false
 		_relay_done = relay != null
 		is_p2p_connected = false

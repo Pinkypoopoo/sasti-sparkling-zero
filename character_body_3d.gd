@@ -1869,7 +1869,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 
 const INK_WIDTH_REFERENCE: float = 0.018
 const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength",
-	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
+	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -2128,9 +2128,10 @@ const IC2_UNIFORMS: String = """
 uniform vec4 ic2_shape = vec4(0.3, 0.12, 9.0, 0.45); // x how far below the tone edge the black starts, y brushed edge, z strokes per metre, w black along the contour
 uniform vec4 ic2_tone = vec4(0.62, 0.52, 0.42, 0.22); // x muted, y second tone brightness, z flat steps per doubling, w how much of the lit side the shadow takes
 uniform vec4 ic2_cloth = vec4(0.05, 2.2, 0.35, 0.04); // x painted detail darker than this is ink, y inner edge px, z inner edge break-up, w lit dark cloth is never darker than earth x this
+uniform float ic2_front = 1.1; // how much of the ink light comes from the camera side: a fighter against the light keeps his shapes
 uniform vec4 ic2_earth : source_color = vec4(0.82, 0.72, 0.58, 1.0); // the tint every colour is pulled to
 """
-const IC2_BAND_BODY: String = "\t\t\tfloat ic2_w = sin(v_obj.y * ic2_shape.z + sin(v_obj.x * ic2_shape.z * 1.7 + v_obj.z * 5.0) * 1.6) * 0.6 + sin((v_obj.x - v_obj.y * 0.6) * ic2_shape.z * 2.9) * 0.4;\n\t\t\tfloat ic2_nl = ndl > 0.0 ? ndl : dot(n, l);\n\t\t\tcut += ic2_tone.w;\n\t\t\tic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);\n\t\t\tic2_black = step(ic2_nl + ic2_w * ic2_shape.y, cut - ic2_shape.x);\n"
+const IC2_BAND_BODY: String = "\t\t\tfloat ic2_w = sin(v_obj.y * ic2_shape.z + sin(v_obj.x * ic2_shape.z * 1.7 + v_obj.z * 5.0) * 1.6) * 0.6 + sin((v_obj.x - v_obj.y * 0.6) * ic2_shape.z * 2.9) * 0.4;\n\t\t\tfloat ic2_nl = dot(n, ic2_l);\n\t\t\tcut += ic2_tone.w;\n\t\t\tic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);\n\t\t\tic2_black = step(ic2_nl + ic2_w * ic2_shape.y, cut - ic2_shape.x);\n"
 const IC2_FRAG: String = """
 		{
 			bool ic_face = (face_vrm > 0.5 || face_proxy > 0.5 || face_sdf_enabled > 0.5) && v_col.a > 0.5;
@@ -2147,7 +2148,7 @@ const IC2_FRAG: String = """
 			float grad = max(fwidth(ndv), 0.0001);
 			if (!ic_face) {
 				// The black: deep shadow, the contour that turns away from the light, and the darkest painted detail.
-				float side = step(ndv, ic2_shape.w * clamp(0.75 - dot(n, l), 0.0, 1.0));
+				float side = step(ndv, ic2_shape.w * clamp(0.75 - dot(n, ic2_l), 0.0, 1.0));
 				float drawn = ic_skin || use_albedo_tex < 0.5 ? 0.0 : step(luma, ic2_cloth.x); // only a painted atlas has drawn detail
 				c = mix(c, ic_ink_fill.rgb, max(ic2_black, max(side, drawn)));
 				// Light inner edge on dark cloth, broken like a dry brush.
@@ -2163,7 +2164,7 @@ global uniform vec3 anime_key_dir;
 uniform vec4 ic2_line = vec4(3.4, 0.45, 0.8, 11.0); // x px at 1080p, y uneven width, z extra weight on the shadow side, w swells per metre
 """
 const IC2_INK_PX: String = "\t\tpx = ic2_line.x * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * (1.0 + ic2_line.y * sin(VERTEX.y * ic2_line.w + sin(VERTEX.x * ic2_line.w * 1.3 + VERTEX.z * 7.0) * 2.0)) * (1.0 + ic2_line.z * clamp(-dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz)), 0.0, 1.0));\n"
-const IC2_PARAMS: Array[String] = ["ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
+const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
 # LOW tier, Tab 8 perf_low_simple_cel: the parts between //LOW_CUT{ and //LOW_CUT} are not compiled at all (a second
@@ -2185,7 +2186,7 @@ func _ic_cel(code: String, mode: int) -> String:
 	if low_cel_on:
 		code = low_cel(code)
 	var parts: Array = [["", "", "", "", ""], ["", IC_DECL, IC_BAND_FACE, IC_BAND_BODY, IC_FRAG],
-		[IC2_UNIFORMS, IC_DECL + "\t\tfloat ic2_black = 0.0;\n", IC_BAND_FACE, IC2_BAND_BODY, IC2_FRAG]][mode]
+		[IC2_UNIFORMS, IC_DECL + "\t\tfloat ic2_black = 0.0;\n\t\tvec3 ic2_l = normalize(l + vec3(0.0, 0.25, ic2_front));\n", IC_BAND_FACE, IC2_BAND_BODY, IC2_FRAG]][mode]
 	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
 	for i in range(marks.size()):
 		code = code.replace(marks[i], parts[i])
