@@ -118,8 +118,8 @@ func _main() -> void:
 	for i in range(all.size()):
 		full = full and int(all[i]["slot"]) == i + 1 and str(all[i]["name"]) != "?" and str(all[i]["element"]) != "" and str(all[i]["style"]) != "" and str(all[i]["card"]) != ""
 	check(full, "fifteen slots (ten + the five originals), each with name, element, style and a picture")
-	check(RosterInfo.built_slots() == [1, 3, 4, 8, 11, 12, 13, 14, 15], "built fighters: %s" % str(RosterInfo.built_slots()))
-	check(RosterInfo.pick_slots(false) == [1, 3, 4, 8, 11, 12, 15] and RosterInfo.pick_slots(true) == RosterInfo.built_slots() and RosterInfo.shown(false).size() == 13, "the two rough bosses are out of the select, the two good originals stay")
+	check(RosterInfo.built_slots() == [1, 3, 4, 7, 8, 11, 12, 13, 14, 15], "built fighters: %s" % str(RosterInfo.built_slots()))
+	check(RosterInfo.pick_slots(false) == [1, 3, 4, 7, 8, 11, 12, 15] and RosterInfo.pick_slots(true) == RosterInfo.built_slots() and RosterInfo.shown(false).size() == 13, "the two rough bosses are out of the select, the two good originals stay")
 	var m: Vector4 = MainMenu.margins(Rect2i(100, 0, 2200, 1080), Vector2i(2400, 1080), Vector2(1440.0, 648.0))
 	check(m.is_equal_approx(Vector4(60.0, 0.0, 60.0, 0.0)), "safe area: a cut-out on either side moves the buttons in (%s)" % str(m))
 
@@ -167,8 +167,13 @@ func _main() -> void:
 	check(menu.page == menu.Page.PLAYER and not studio.fp_mod.pvp_modal.visible, "back closes the room")
 	await _back()
 	await _tap("fight")
-	await _tap("slot:2")
-	check(menu.pick_player != 2, "a locked fighter cannot be picked")
+	for e in RosterInfo.all():
+		if not bool(e["built"]):
+			await _tap("slot:%d" % int(e["slot"]))
+			check(menu.pick_player != int(e["slot"]), "a locked fighter cannot be picked")
+			break
+	menu.act("slot:99")
+	check(RosterInfo.is_built(menu.pick_player), "a slot that does not exist cannot be picked")
 	check(menu.button_rect("slot:13").size.y == 0.0 and menu.button_rect("slot:14").size.y == 0.0 and menu.button_rect("slot:12").size.y > 0.0, "no card for the hidden bosses")
 	menu.act("slot:13")
 	check(menu.pick_player != 13, "a hidden boss cannot be picked")

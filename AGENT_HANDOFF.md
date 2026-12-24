@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### 07 Saevra, the Silent Vulture (2026-12-24)
+- Beaked bone mask with violet slits, high ponytail, feather mantle, long lined cape, folded-wing hip plates, clawed gloves; body, 18 own clips (hunched, straight pecks, a stoop from above), card, stats, trait Carrion Eye (harder below 35% health).
+- `vrm_converter.gd`: a hand under the suit colour is still marked as the hand (first person keeps gloves); every fighter scene reconverted. `roster_wear.py`: masks with a drawn edge.
+
 ### The rival's counters hit the player; the Redmi goes to LOW (2026-12-24)
 - The rival's answers to blind mashing (RIPOSTE, HYPER-ARMOR) took 140 / 49 health from the rival himself; now they are blows of his on the player (`gesture_combat.gd _counter_blow`): his own numbers x `rival_counter_mult` (1.5), inside his reach; guard, parry or dash answers the riposte, parry or dash the armoured swing. Solo is harder for mashers. Gate [27].
 - Redmi to LOW: the phone was not connected, so profile schema 12 does it once on model M2101K6P when it takes the next patch (tier LOW, its render scale); any later choice on the phone stays. PENDING PHONE.

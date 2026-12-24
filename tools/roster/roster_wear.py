@@ -148,7 +148,7 @@ def face_surf(lift):
 	return surf
 
 
-def mask(M, half_w, top, bottom, lift=0.012, cols=12, rows=14, brow=0.0):
+def mask(M, half_w, top, bottom, lift=0.012, cols=12, rows=14, brow=0.0, rim_mat=None):
 	"""A smooth mask: half_w(v) = its half width at height v (metres from the eye line)."""
 	srf = face_surf(lift)
 	verts = []
@@ -172,7 +172,11 @@ def mask(M, half_w, top, bottom, lift=0.012, cols=12, rows=14, brow=0.0):
 	ev = [verts[i] for i in rim] + [verts[i] - Vector((0, 0, 0.014)) for i in rim]
 	m = len(rim)
 	mid = sum(ev, Vector((0, 0, 0))) / len(ev)
-	add("Mask", M, ev, outward(ev, [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)], lambda q: Vector((q.x - mid.x, q.y - mid.y, 0))), "Head")
+	add("Mask", rim_mat or M, ev, outward(ev, [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)], lambda q: Vector((q.x - mid.x, q.y - mid.y, 0))), "Head")
+	if rim_mat: # a drawn edge on the front too, so the mask never melts into the skin beside it
+		edge = [verts[i] + Vector((0, 0, 0.0015)) for i in rim]
+		inner = [e + (Vector((mid.x, mid.y, e.z)) - e).normalized() * 0.0045 for e in edge]
+		add("Mask", rim_mat, edge + inner, outward(edge + inner, [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)], lambda _c: FRONT), "Head")
 
 	def on(u, v, h=0.0):
 		"""The mask's own height at (u, v), for paint on it."""

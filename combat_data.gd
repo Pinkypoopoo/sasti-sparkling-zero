@@ -222,8 +222,8 @@ const TUNING_SPEC: Dictionary = {
 	"magic_mode":            [0.0,   1.0,  1.0,   "Magic: 0 Runic weave / 1 Elements"],
 	"magic_hold_s":          [0.4,   4.0,  0.1,   "Magic: hold for full intensity (s)"],
 	"fighter_model":         [0.0,   1.0,  1.0,   "Fighter model: 0 procedural / 1 VRM anime"],
-	"vrm_model":             [0.0,  15.0,  1.0,   "Fighter (you), by roster slot: 0 sample / 1 Varkhen / 3 Zevrik / 4 Dromak / 8 Kharzul / 11 Void Wanderer / 12 Gilded Veil / 13 Ink-Vein Oni / 14 Eclipse Sovereign / 15 Ismere (empty slot = sample)"],
-	"vrm_rival_model":       [0.0,  15.0,  1.0,   "Fighter (rival), by roster slot: 0 sample / 1 Varkhen / 3 Zevrik / 4 Dromak / 8 Kharzul / 11 Void Wanderer / 12 Gilded Veil / 13 Ink-Vein Oni / 14 Eclipse Sovereign / 15 Ismere (empty slot = sample)"],
+	"vrm_model":             [0.0,  15.0,  1.0,   "Fighter (you), by roster slot: 0 test model, 1-10 the roster, 11 Void Wanderer, 12 Gilded Veil, 13 Ink-Vein Oni, 14 Eclipse Sovereign, 15 Ismere"],
+	"vrm_rival_model":       [0.0,  15.0,  1.0,   "Fighter (rival), by roster slot: 0 test model, 1-10 the roster, 11 Void Wanderer, 12 Gilded Veil, 13 Ink-Vein Oni, 14 Eclipse Sovereign, 15 Ismere"],
 	"fighter_blade_thick_cm": [1.0,  8.0,  0.25,  "Roster back blades: minimum thickness (cm) so they read from the side (built 2.4; more = faces pushed apart)"],
 	"roster_face_rim": [0.0,  1.0,  0.05,  "Roster painted faces (Varkhen): share of the back-light rim on the face skin (1 = like the sample; the sheet's faces have none)"],
 	# A3 Strive method

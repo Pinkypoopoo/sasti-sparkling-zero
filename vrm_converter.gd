@@ -63,6 +63,7 @@ var _detail_tex_ids: Dictionary = {}
 var _vertex_tex: PackedInt32Array = PackedInt32Array()
 var _vertex_btex: PackedInt32Array = PackedInt32Array()   # albedo tile per vertex (-1 on detail)
 var _vertex_hand: PackedFloat32Array = PackedFloat32Array()
+var _vertex_suit: PackedByteArray = PackedByteArray() # 1 = base skin painted as the roster suit (a gloved hand is still the hand)
 var _vertex_gloss: PackedFloat32Array = PackedFloat32Array() # COLOR.b: MatCap / stepped highlight mask (armour, metal, shoes)
 var _vertex_push: PackedFloat32Array = PackedFloat32Array()  # 0..1 share of the ink-hull pushback, in UV2.y's fraction
 var _face_box: AABB = AABB()
@@ -256,6 +257,7 @@ func _collect(root: Node3D) -> bool:
 				if suit_on and not _keeps_skin(_strongest_bone(bones_in, weights_in, bind_bone, v, per)):
 					v_group = 2
 				_vertex_group.append(v_group)
+				_vertex_suit.append(1 if v_group != group else 0)
 				_vertex_feat.append(VrmMap.detail_feature(mat_name) if group == 4 else 0)
 				_vertex_gloss.append(1.0 if (group == 2 and VrmMap.is_gloss_material(mat_name)) else 0.0)
 				_vertex_tex.append(tex_id)
@@ -674,6 +676,7 @@ func _add_face_card(bvh: TriangleMesh, pts: PackedVector2Array, cols: int, side:
 		_uv.append(Vector2(0.5, 0.5) + pts[i] / EYE_UV_M)
 		_vertex_thick.append(0.0)
 		_vertex_group.append(4)
+		_vertex_suit.append(0)
 		_vertex_feat.append(feat)
 		_vertex_gloss.append(0.0)
 		_vertex_tex.append(-1)
@@ -1357,7 +1360,7 @@ func _classify_hands() -> void:
 		var on_hand: bool = hand_bone[_bones[v * 4 + best]] == 1
 		# 1 = bare hand (spared by the near-cut, thicker ink), 2 = cloth worn on the hand (a cuff: hidden in first person).
 		_vertex_hand[v] = 0.0
-		if on_hand and _vertex_group[v] == 0:
+		if on_hand and (_vertex_group[v] == 0 or _vertex_suit[v] == 1):
 			_vertex_hand[v] = 1.0
 		elif _vertex_group[v] == 2 and _is_cuff(v, wrists):
 			_vertex_hand[v] = 2.0
