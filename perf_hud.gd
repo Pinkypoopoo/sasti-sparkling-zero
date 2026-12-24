@@ -109,6 +109,7 @@ var _toast_left: float = 0.0
 var _settled_for: float = 0.0
 var _cooldown_sec: float = AB_COOLDOWN
 var _fps_backup: int = 0
+var bench_cap: int = 0 # a remote run may ask for a frame limit (40 against uncapped); 0 = the screen's rate
 # [region, feature key] per measured window; "" is a normal window.
 var _segments: Array = []
 var _segment: int = 0
@@ -673,7 +674,7 @@ func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) ->
 		studio.governor.forced = true
 	else:
 		studio.governor.release()
-		Engine.max_fps = studio.paced(studio.panel_hz_cached)
+		Engine.max_fps = studio.paced(bench_cap if bench_cap > 0 else studio.panel_hz_cached)
 	if mode == "calib":
 		ds.tuning["quality_tier"] = Calibration.probe_tier(ds.detect_quality_tier())
 		ds.tuning["render_scale"] = 1.0
@@ -974,6 +975,7 @@ func _finish_benchmark() -> void:
 		"refresh_hz": DisplayServer.screen_get_refresh_rate(),
 		"refresh_note": DisplayRefresh.report(),
 		"seconds_per_region": bench_seconds,
+		"cap": bench_cap,
 		"regions": _bench_rows,
 		"spikes": _spikes,
 	}

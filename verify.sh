@@ -475,7 +475,9 @@ python3 -I tools/bench_summary.py tools/fixtures/remote_bench_ab_synthetic.json 
 grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q "| outlines | 1.60 (-0.41) |" "$TMP_DIR/bench_summary.md" \
     && grep -q "Thermal: before none, battery 30 C, after light, battery 33 C" "$TMP_DIR/bench_summary.md" \
     || fail "the bench summary lost the refresh answer, an A/B delta or the thermal line: $(head -12 "$TMP_DIR/bench_summary.md" | tr '\n' ' ')"
-ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after"
+bash -n tools/bench_looks.sh || fail "tools/bench_looks.sh has a syntax error"
+python3 -I tools/bench_table.py tools/fixtures/remote_bench_ab_synthetic.json | grep -q "INK_CATHEDRAL avg" || fail "tools/bench_table.py failed on the fixture"
+ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after; several looks fit one table"
 
 # --- GUARDRAIL 23: OTA patch -------------------------------------------------------
 echo "[23] OTA patch"

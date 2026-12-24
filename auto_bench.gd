@@ -31,6 +31,7 @@ const TIER_NAMES: Dictionary = {"LOW": 0, "MID": 1, "HIGH": 2, "ULTRA": 3}
 var remote: Dictionary = {}
 var remote_wait_s: float = 0.0
 var remote_tier_before: int = -1
+var _set_before: Dictionary = {}
 var _remote_checked: bool = false
 var _remote_ran: bool = false
 
@@ -61,7 +62,7 @@ static func parse_remote(raw_args: PackedStringArray) -> Dictionary:
 			args.append(clean)
 	if not args.has("ssz_bench"):
 		return {}
-	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1, "only": PackedStringArray()}
+	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1, "only": PackedStringArray(), "set": {}, "cap": 0}
 	for word in args:
 		var kv: PackedStringArray = word.split("=", true, 1)
 		if kv.size() != 2:
@@ -74,6 +75,15 @@ static func parse_remote(raw_args: PackedStringArray) -> Dictionary:
 				out["mode"] = "bench" if value == "bench" else "ab"
 			"only":
 				out["only"] = value.split("+", false) # A/B: price these features only
+			"set": # Tab 8 values for this run only: set=ink_v2:1+ic2_rim_px:0
+				for pair in value.split("+", false):
+					var key: String = pair.get_slice(":", 0)
+					if CombatData.TUNING_BOOLS.has(key):
+						out["set"][key] = pair.get_slice(":", 1) == "1"
+					elif CombatData.TUNING_SPEC.has(key):
+						out["set"][key] = pair.get_slice(":", 1).to_float()
+			"cap": # frame rate limit for this run; 0 = the screen's rate
+				out["cap"] = maxi(0, int(value)) if value.is_valid_int() else 0
 			"seconds":
 				out["seconds"] = value.to_float()
 			"seed":
@@ -123,6 +133,13 @@ func _remote_tick(delta: float) -> void:
 	var seconds: float = float(remote["seconds"]) if float(remote["seconds"]) > 0.0 else float(ds.tuning.get("perf_remote_seconds", 5.0))
 	var order_seed: int = int(remote["seed"]) if int(remote["seed"]) >= 0 else int(ds.tuning.get("perf_remote_seed", 7000.0))
 	remote_tier_before = ds.quality_tier_index()
+	_set_before = {}
+	for key in remote.get("set", {}):
+		_set_before[key] = ds.tuning.get(key, CombatData.TUNING_DEFAULTS.get(key))
+		ds.tuning[key] = remote["set"][key]
+	if not _set_before.is_empty():
+		studio.look_director.apply()
+	hud.bench_cap = int(remote.get("cap", 0))
 	if tier >= 0:
 		ds.tuning["quality_tier"] = tier
 		ds.tuning["render_scale"] = float(ds.tier_profile(tier)["scale"])
@@ -143,7 +160,12 @@ func _remote_finish() -> void:
 		out.store_string(JSON.stringify(report, "\t"))
 		out.close()
 	print("REMOTE_BENCH_DONE ", ProjectSettings.globalize_path(REMOTE_RESULT_PATH))
-	# The run switched tier for its own sake: give the phone its own tier back.
+	# The run switched tier (and look, and limit) for its own sake: give the phone its own back.
+	hud.bench_cap = 0
+	if ds != null and not _set_before.is_empty():
+		for key in _set_before:
+			ds.tuning[key] = _set_before[key]
+		studio.look_director.apply()
 	if ds != null and remote_tier_before >= 0:
 		ds.tuning["quality_tier"] = remote_tier_before
 		ds.tuning["render_scale"] = float(ds.tier_profile(remote_tier_before)["scale"])

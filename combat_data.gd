@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 13
+const PROFILE_SCHEMA_VERSION: int = 14
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -27,6 +27,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	11: {"cam_ground_follow": [0.75, 1.0]},
 	# 13 (F1): longer freezes on contact; the input-buffer slider moves onto the 240 ms that were in force while it did nothing.
 	13: {"hitstop_light_f": [4.0, 6.0], "hitstop_heavy_f": [8.0, 12.0], "hitstop_parry_f": [10.0, 15.0], "buffer_window_ms": [130.0, 240.0]},
+	# 14 (F1): the light inner edge of Ink v2 is a shell of its own inside the black line: thinner, steadier, in a wider line.
+	14: {"ic2_rim_px": [2.2, 1.8], "ic2_rim_break": [0.5, 0.25], "ic2_line_px": [3.4, 4.2]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -340,7 +342,7 @@ const TUNING_SPEC: Dictionary = {
 	"ic2_shade":             [0.1,   1.0,  0.02,  "Ink v2: second flat tone brightness"],
 	"ic2_steps":             [0.3,   4.0,  0.1,   "Ink v2: brightness steps (low = flatter)"],
 	"ic2_detail":            [0.0,   0.2,  0.005, "Ink v2: painted detail darker than this is ink"],
-	"ic2_rim_px":            [0.0,   8.0,  0.1,   "Ink v2: light inner edge on dark cloth (px at 1080p)"],
+	"ic2_rim_px":            [0.0,   8.0,  0.1,   "Ink v2: light inner edge of every contour (px at 1080p; at least 1.6 px of the rendered picture, 0 = off)"],
 	"ic2_rim_break":         [0.0,   1.0,  0.05,  "Ink v2: how broken the inner edge is"],
 	"ic2_cloth_min":         [0.0,   0.2,  0.005, "Ink v2: darkest lit cloth"],
 	"ic2_line_px":           [0.5,   10.0, 0.1,   "Ink v2: outline px at 1080p"],
@@ -633,7 +635,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"ink_sketch": false, "ink_comic": false, "ink_v2": false, "menu_compare_flip": false, "pvp_online": true,
 	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.04, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.62, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.02,
-	"ic2_rim_px": 2.2, "ic2_rim_break": 0.5, "ic2_line_px": 3.4, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
+	"ic2_rim_px": 1.8, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
 	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,

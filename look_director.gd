@@ -203,8 +203,9 @@ func ink_values(data: Dictionary = {}) -> Dictionary:
 		"ic2_front": ds.tuning_get("ic2_front", 1.1),
 		"ic2_shape": Vector4(ds.tuning_get("ic2_black", 0.3), ds.tuning_get("ic2_brush", 0.12), ds.tuning_get("ic2_brush_n", 9.0), ds.tuning_get("ic2_contour", 0.45)),
 		"ic2_tone": Vector4(ds.tuning_get("ic2_mute", 0.62), ds.tuning_get("ic2_shade", 0.52), ds.tuning_get("ic2_steps", 0.9), ds.tuning_get("ic2_shadow", 0.22)),
-		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), ds.tuning_get("ic2_rim_px", 2.2), ds.tuning_get("ic2_rim_break", 0.5), ds.tuning_get("ic2_cloth_min", 0.04)),
-		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 3.4), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
+		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), 0.0, 0.0, ds.tuning_get("ic2_cloth_min", 0.04)),
+		"ic2_key": Vector4(ds.tuning_get("ic2_rim_px", 1.8), ds.tuning_get("ic2_rim_break", 0.25), 0.0, 0.0), "ic2_key_col": _ic_color(data, "ic_rim"),
+		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 4.2), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:

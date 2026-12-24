@@ -139,6 +139,8 @@ func _check_auto_bench() -> void:
 	check(int(remote["tier"]) == 0 and remote["mode"] == "bench" and is_equal_approx(float(remote["seconds"]), 7.0) and int(remote["seed"]) == 42, "remote launch words parse: %s" % str(remote))
 	var bare: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench"]))
 	check(int(bare["tier"]) == -1 and bare["mode"] == "ab" and float(bare["seconds"]) < 0.0, "a bare ssz_bench keeps the tier and takes A/B; the sliders fill the rest")
+	var dressed: Dictionary = auto.parse_remote(PackedStringArray(["ssz_bench", "mode=bench", "set=ink_v2:1+tonemap_linear:0+ic2_strokes:3.5+nonsense:1", "cap=40\n"]))
+	check(dressed["set"] == {"ink_v2": true, "tonemap_linear": false, "ic2_strokes": 3.5} and dressed["cap"] == 40 and bare["set"].is_empty() and bare["cap"] == 0, "a run can ask for a look and a frame limit; unknown names are dropped (%s)" % str(dressed["set"]))
 	check(auto.parse_remote(PackedStringArray(["tier=LOW"])).is_empty(), "without ssz_bench nothing is requested")
 	check(int(auto.parse_remote(PackedStringArray(["ssz_bench", "tier=2"]))["tier"]) == 2, "a numeric tier works")
 	# Trailing newline bug (remote_bench.sh writes the args file with echo): the last word must still parse.

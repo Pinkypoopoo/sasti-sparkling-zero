@@ -1908,6 +1908,9 @@ func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = 
 			vrm_outline_mat.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))
 			outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
 			vrm_outline_mat.set_shader_parameter("dist_falloff", data_store.tuning_get("outline_dist_scale", 0.0))
+			for line in [key_mat, vrm_key_mat]:
+				if line != null:
+					line.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04))
 	_sync_cel_materials()
 
 func _reset_dash_visuals() -> void:
@@ -2140,7 +2143,7 @@ const IC_INK_FRAG: String = "\tALBEDO = GRADE_VIEW(ic_ink.rgb);\n"
 const IC2_UNIFORMS: String = """
 uniform vec4 ic2_shape = vec4(0.3, 0.12, 9.0, 0.45); // x how far below the tone edge the black starts, y brushed edge, z strokes per metre, w black along the contour
 uniform vec4 ic2_tone = vec4(0.62, 0.52, 0.42, 0.22); // x muted, y second tone brightness, z flat steps per doubling, w how much of the lit side the shadow takes
-uniform vec4 ic2_cloth = vec4(0.05, 2.2, 0.35, 0.04); // x painted detail darker than this is ink, y inner edge px, z inner edge break-up, w lit dark cloth is never darker than earth x this
+uniform vec4 ic2_cloth = vec4(0.05, 0.0, 0.0, 0.04); // x painted detail darker than this is ink, w lit dark cloth is never darker than earth x this
 uniform float ic2_front = 1.1; // how much of the ink light comes from the camera side: a fighter against the light keeps his shapes
 uniform vec4 ic2_earth : source_color = vec4(0.82, 0.72, 0.58, 1.0); // the tint every colour is pulled to
 """
@@ -2166,25 +2169,30 @@ const IC2_FRAG: String = """
 			bool ic_dark = !ic_skin && fl < ic_params.y;
 			vec3 lit_c = ic_dark ? max(flat_c, max(ic_cloth_lit.rgb, ic2_earth.rgb * ic2_cloth.w)) : flat_c;
 			vec3 c = mix(lit_c * (ic_skin ? mix(ic2_tone.y, 1.0, 0.25) : ic2_tone.y * (ic_dark ? 0.5 : 1.0)), lit_c, ic_band);
-			float ndv = clamp(dot(n, v), 0.0, 1.0);
-			float grad = max(fwidth(ndv), 0.0001);
 			if (!ic_face) {
 				// The black: deep shadow, the contour that turns away from the light, and the darkest painted detail.
-				float side = step(ndv, ic2_shape.w * clamp(0.75 - dot(n, ic2_l), 0.0, 1.0));
+				float side = step(clamp(dot(n, v), 0.0, 1.0), ic2_shape.w * clamp(0.75 - dot(n, ic2_l), 0.0, 1.0));
 				float drawn = ic_skin || use_albedo_tex < 0.5 ? 0.0 : step(luma, ic2_cloth.x); // only a painted atlas has drawn detail
 				c = mix(c, ic_ink_fill.rgb, max(ic2_black, max(side, drawn)));
-				// Light inner edge on dark cloth, broken like a dry brush.
-				float px = ndv / grad;
-				float edge_px = ic2_cloth.y * VIEWPORT_SIZE.y / 1080.0 * (1.0 - ic2_cloth.z * step(0.35, sin(v_obj.y * 13.0 + v_obj.x * 9.0)));
-				c = mix(c, ic_rim.rgb, (ic_dark || drawn > 0.5 ? 1.0 : 0.0) * step(px, edge_px));
 			}
 			ALBEDO = c + fx_lights_total(fx_wp, fx_wn) * 0.8;
 		}
 """
 const IC2_INK_UNIFORMS: String = """
 global uniform vec3 anime_key_dir;
-uniform vec4 ic2_line = vec4(3.4, 0.45, 0.8, 11.0); // x px at 1080p, y uneven width, z extra weight on the shadow side, w swells per metre
+uniform vec4 ic2_line = vec4(4.2, 0.45, 0.8, 11.0); // x px at 1080p, y uneven width, z extra weight on the shadow side, w swells per metre
 """
+# The light inner edge: a second, narrower shell in front of the black one, so every contour has it: hair spikes, plates and hems
+# too, whose flat normals never turn away from the camera (the edge used to be read from the normals and was missing there, dark on
+# dark). Never thinner than 1.6 px of the rendered picture, or a low render scale breaks it into dots. Compiled and drawn in v2 only.
+const IC2_KEY_UNIFORMS: String = """
+uniform vec4 ic2_key = vec4(1.8, 0.25, 0.0, 0.0); // x px at 1080p, y how much thinner in the breaks
+uniform vec4 ic2_key_col : source_color = vec4(0.88, 0.84, 0.76, 1.0);
+"""
+const IC2_KEY_PX: String = "\t\tpx = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y) * step(0.01, ic2_key.x) * COLOR.g * taper * (1.0 - ic2_key.y * step(0.35, sin(VERTEX.y * 13.0 + VERTEX.x * 9.0)));\n"
+const IC2_KEY_FRAG: String = "\tALBEDO = GRADE_VIEW(ic2_key_col.rgb);\n"
+var key_mat: ShaderMaterial = null     # behind outline_mat
+var vrm_key_mat: ShaderMaterial = null # behind vrm_outline_mat
 const IC2_INK_PX: String = "\t\tpx = ic2_line.x * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * (1.0 + ic2_line.y * sin(VERTEX.y * ic2_line.w + sin(VERTEX.x * ic2_line.w * 1.3 + VERTEX.z * 7.0) * 2.0)) * (1.0 + ic2_line.z * clamp(-dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz)), 0.0, 1.0));\n"
 const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
@@ -2224,6 +2232,25 @@ func _body_cel_code(mode: int) -> String:
 func _vrm_ink_code(mode: int) -> String:
 	return _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }"), mode)
 
+# The same shell code with its own width and colour, a hair nearer than the black one.
+func _key_code(vrm: bool) -> String:
+	return _ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }" if vrm else "").replace("view_pos.z -= 0.012;", "view_pos.z -= 0.006;") \
+		.replace("//IC2_INK_UNIFORMS", IC2_KEY_UNIFORMS).replace("//IC_INK_PX", IC2_KEY_PX).replace("//IC_INK_FRAG", IC2_KEY_FRAG)
+
+func _hang_key_line(mode: int) -> void:
+	if mode == 2 and key_mat == null:
+		key_mat = ShaderMaterial.new()
+		key_mat.shader = Shader.new()
+		key_mat.shader.code = _key_code(false)
+		vrm_key_mat = ShaderMaterial.new()
+		vrm_key_mat.shader = Shader.new()
+		vrm_key_mat.shader.code = _key_code(true)
+		for line in [key_mat, vrm_key_mat]:
+			line.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04) if data_store != null else 0.04)
+		vrm_key_mat.set_shader_parameter("hull_cull", data_store.tuning_get("vrm_hull_cull", 0.4) if data_store != null else 0.4)
+	outline_mat.next_pass = key_mat if mode == 2 else null
+	vrm_outline_mat.next_pass = vrm_key_mat if mode == 2 else null
+
 # Writes the code of all five fighter shaders (cel, first-person cut copy, ink shell, VRM ink shell, cut ink shell).
 # Materials keep their parameters; every fighter shares these Shader objects (VRM materials are duplicates of anime_mat).
 func _compile_fighter_shaders() -> void:
@@ -2232,6 +2259,7 @@ func _compile_fighter_shaders() -> void:
 	var mode: int = _look_mode()
 	outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""), mode)
 	vrm_outline_mat.shader.code = _vrm_ink_code(mode)
+	_hang_key_line(mode)
 	anime_mat.shader.code = _body_cel_code(mode)
 	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
 	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
@@ -2261,6 +2289,9 @@ func _write_ink_values(cel: ShaderMaterial, inks: Array, values: Dictionary) -> 
 		for key in ["ic_ink", "ic_ink_px", "ic2_line"]:
 			if values.has(key):
 				(ink as ShaderMaterial).set_shader_parameter(key, values[key])
+		for key in ["ic2_key", "ic2_key_col"]:
+			if values.has(key) and (ink as ShaderMaterial).next_pass is ShaderMaterial:
+				((ink as ShaderMaterial).next_pass as ShaderMaterial).set_shader_parameter(key, values[key])
 
 # A copy of a fighter's materials in one fixed look, whatever the game wears now: the compare view shows two looks at once.
 # Every surface gets its own material on two shaders of its own, so nothing the live fighter uses is touched.
@@ -2285,6 +2316,12 @@ func dress_in_look(root: Node, mode: int, values: Dictionary) -> void:
 				if src.next_pass is ShaderMaterial:
 					var line := src.next_pass.duplicate() as ShaderMaterial
 					line.shader = hull
+					line.next_pass = null
+					if mode == 2:
+						var key := ShaderMaterial.new()
+						key.shader = Shader.new()
+						key.shader.code = _key_code(true)
+						line.next_pass = key
 					copy.next_pass = line
 					inks.append(line)
 				_write_ink_values(copy, inks, values)
@@ -2319,6 +2356,7 @@ func _cut_material(mat: ShaderMaterial) -> ShaderMaterial:
 		if mat.next_pass is ShaderMaterial:
 			var ink := mat.next_pass.duplicate() as ShaderMaterial
 			ink.shader = _cut_outline_shader
+			ink.next_pass = null # no light edge on one's own arms: its shell is not cut at the lens
 			copy.next_pass = ink
 		copy.set_meta("cut_of", mat)
 		_cut_mats[mat] = copy
@@ -2329,6 +2367,7 @@ func _cut_material(mat: ShaderMaterial) -> ShaderMaterial:
 	elif cut.next_pass == null and mat.next_pass is ShaderMaterial:
 		var again := mat.next_pass.duplicate() as ShaderMaterial
 		again.shader = _cut_outline_shader
+		again.next_pass = null
 		cut.next_pass = again
 	return cut
 

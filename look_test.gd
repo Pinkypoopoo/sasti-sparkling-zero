@@ -263,17 +263,26 @@ func _check_ink_v2() -> void:
 	var arena: ShaderMaterial = ArenaCel.material(0)
 	var before: Array[String] = [player.anime_mat.shader.code, player.vrm_outline_mat.shader.code, arena.shader.code]
 	check(not before[0].contains("ic2_") and not before[1].contains("ic2_"), "Ink v2 off: none of it is in the fighter shaders")
-	ds.tuning["ic2_line_px"] = 4.2
+	check(player.vrm_outline_mat.next_pass == null and player.outline_mat.next_pass == null, "Ink v2 off: the fighters carry no light edge line")
+	ds.tuning["ic2_line_px"] = 5.0
+	ds.tuning["ic2_rim_px"] = 2.5
 	studio.set_look(true)
 	await process_frame
 	check(player.anime_mat.shader.code.contains("ic2_black") and player.vrm_outline_mat.shader.code.contains("px = ic2_line.x") and arena.shader.code.contains("ic2_floor.z"), "Ink v2 on: cel, ink shell and arena are recompiled")
-	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 4.2), "Ink v2: the line width slider reaches the ink shell")
+	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 5.0), "Ink v2: the line width slider reaches the ink shell")
+	var edge := player.vrm_outline_mat.next_pass as ShaderMaterial
+	check(edge != null and edge.shader.code.contains("px = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y)") and is_equal_approx(_v4(edge, "ic2_key").x, 2.5) and player.outline_mat.next_pass != null, "Ink v2: a light line of its own inside the black one, on every contour, at least 1.6 px of the rendered picture")
+	check(not player.anime_mat.shader.code.contains("edge_px"), "Ink v2: the edge is no longer read from the normals")
+	var arms: ShaderMaterial = player._cut_material(player.anime_mat)
+	check(arms.next_pass != null and arms.next_pass.next_pass == null, "Ink v2: one's own arms in first person carry no edge line (its shell is not cut at the lens)")
 	check(not player.anime_mat.shader.code.contains("screen_texture"), "Ink v2 reads no screen: no post-processing")
 	check(bool(CombatData.read_profile()["tuning"]["ink_v2"]), "LOOK is saved in the profile")
 	studio.set_look(false)
 	await process_frame
 	check(before[0] == player.anime_mat.shader.code and before[1] == player.vrm_outline_mat.shader.code and before[2] == arena.shader.code, "Ink v2 off again: the shaders are exactly the ones from before")
+	check(player.vrm_outline_mat.next_pass == null, "... and the edge line is gone, with its draw calls")
 	ds.tuning.erase("ic2_line_px")
+	ds.tuning.erase("ic2_rim_px")
 
 # C1 stage 2: the obsidian floor is compiled in only while `c1_floor` is on.
 func _check_c1_floor() -> void:

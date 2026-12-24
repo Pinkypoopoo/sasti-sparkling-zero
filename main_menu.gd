@@ -426,10 +426,6 @@ func act(id: String) -> void:
 			if id == "set_sfx":
 				player.dash_vfx.play_sfx("punch_light")
 			_setting_changed()
-		"set_ink":
-			ds.tuning["ink_comic"] = not ds.tuning_bool("ink_comic", false)
-			studio.look_director.apply()
-			_setting_changed()
 		"set_all":
 			studio._toggle_dev_panel()
 			studio._select_tab(7)
@@ -621,7 +617,6 @@ func _layout() -> void:
 				["set_quality", "GRAPHICS", str(ds.tier_label(ds.quality_tier_index()))],
 				["set_fps", "FRAME RATE", studio._fps_text()],
 				["set_look", "LOOK", "INK V2" if _v2() else "CURRENT"],
-				["set_ink", "OLD INK COMIC", "ON" if ds.tuning_bool("ink_comic", false) else "OFF"],
 				["set_sfx", "EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("sfx_volume", 0.75))],
 				["set_music", "MUSIC", "%d %%" % roundi(100.0 * ds.tuning_get("music_volume", 0.75))],
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
