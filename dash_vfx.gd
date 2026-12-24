@@ -2610,12 +2610,6 @@ func spawn_aureate_shrapnel(pillar_pos: Vector3, _target_pos: Vector3) -> void:
 		comic_layer.fire(_screen_point(pp + Vector3(0.0, 1.4, 0.0)), 1.0)
 
 func trigger_feel_vfx(ev: Dictionary, world_pos: Vector3 = Vector3.ZERO) -> void:
-	var h_ms: float = 0.0
-	var h_str: float = 0.0
-	if ev.has("haptic_ms"):
-		h_ms = float(ev["haptic_ms"])
-	if ev.has("haptic_strength"):
-		h_str = float(ev["haptic_strength"])
 	var burst_power: float = 1.0
 	if ev.has("power"):
 		burst_power = float(ev["power"])
@@ -2623,19 +2617,6 @@ func trigger_feel_vfx(ev: Dictionary, world_pos: Vector3 = Vector3.ZERO) -> void
 		spawn_cel_smoke(world_pos + Vector3(0.0, 0.2, 0.0), 3, Vector3.UP, burst_power)
 	if _vfx_enabled("vfx_sigil_rings"):
 		spawn_step_sigil(world_pos + Vector3(0.0, 0.9, 0.0), IMPACT_BONE, 1.4 * burst_power)
-	if DisplayServer.get_name() == "headless":
-		return
-	if h_ms <= 0.0:
-		return
-	var tune_enabled: bool = true
-	var host: Node = get_parent()
-	if host != null:
-		var ds: Variant = host.get("data_store")
-		if ds != null and ds.has_method("tuning_bool"):
-			tune_enabled = bool(ds.call("tuning_bool", "haptics_enabled", true))
-	if not tune_enabled:
-		return
-	Input.vibrate_handheld(clampi(int(h_ms), 0, 1000), clampf(h_str, 0.0, 1.0))
 
 func active_ink_blotch_count() -> int:
 	var n: int = 0

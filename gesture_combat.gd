@@ -71,9 +71,12 @@ var swipe_chain_timer: float = 0.0
 var active_infusion: String = "READY"
 var last_combat_action: String = "READY"
 
-# --- 0.22s Input Buffer Queue (Fires immediately on Hitstun/Recovery exit) ---
+# --- Input buffer (data/wave4_contract.md §7): one press made while stunned waits here and comes out on the first free tick. ---
+# The stronger action keeps the slot, among equals the newest. The window is buffer_window_ms (Tab 8).
+const BUFFER_LADDER: Dictionary = {"TAP": 1, "STRIKE": 2, "SWIPE": 2, "FEINT": 3, "DASH": 4}
 var buffered_action_type: String = ""
 var buffered_action_vec: Vector2 = Vector2.ZERO
+var buffered_action_more: Vector2 = Vector2.ZERO # SWIPE: (speed, 0). FEINT: the direction after the bend.
 var input_buffer_timer: float = 0.0
 
 # --- Minecraft-Style In-Game Level Builder State ---
@@ -657,18 +660,22 @@ func _counter_blow(td: Node3D, s: Dictionary, kind: String) -> bool:
 func trigger_tap_attack() -> bool:
 	if player == null or player.is_defeated: return false
 	if not tune_bool("tap_auto_combo_enabled", true): return false
-	if player.state == PlayerController.MoveState.HITSTUN: return false
+	if player.state == PlayerController.MoveState.HITSTUN:
+		queue_buffered_action("TAP")
+		return false
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - tap_combo_last_ms > int(TAP_COMBO_IDLE * 1000.0):
 		tap_combo_step = 0
 	tap_combo_last_ms = now_ms
 	var dirs: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0)]
-	var dir: Vector2 = dirs[clampi(tap_combo_step, 0, 2)]
-	tap_combo_step = (tap_combo_step + 1) % dirs.size()
+	var tap: int = clampi(tap_combo_step, 0, 2)
+	# A tap that the full queue drops leaves the string where it is, or fast tapping lands on the third blow again and again.
+	if not strike_queue_full():
+		tap_combo_step = (tap + 1) % dirs.size()
 	habit_tap_count += 1
 	_grant_mana(MANA_TAP_GAIN)
-	_tap_string_at = (tap_combo_step + dirs.size() - 1) % dirs.size() # which tap of the string this is
-	_commit_strike(dir)
+	_tap_string_at = tap
+	_commit_strike(dirs[tap])
 	_tap_string_at = -1
 	# Counted after the swing: the read is the rival's answer to this mash, so
 	# the NEXT mashed hit is the one that gets deflected.
@@ -684,7 +691,9 @@ func trigger_tap_attack() -> bool:
 func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	if player == null or player.is_defeated: return false
 	if not tune_bool("fast_swipe_enabled", true): return false
-	if player.state == PlayerController.MoveState.HITSTUN: return false
+	if player.state == PlayerController.MoveState.HITSTUN:
+		queue_buffered_action("SWIPE", dir_vec, Vector2(swipe_speed_px_s, 0.0))
+		return false
 	var dir: Vector2 = dir_vec.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2(0.0, -1.0)
@@ -716,7 +725,9 @@ func trigger_feint_break(from_dir: Vector2, to_dir: Vector2) -> bool:
 	var a: Vector2 = from_dir.normalized()
 	var b: Vector2 = to_dir.normalized()
 	if a.dot(b) > FEINT_BEND_DOT: return false
-	if player.state == PlayerController.MoveState.HITSTUN: return false
+	if player.state == PlayerController.MoveState.HITSTUN:
+		queue_buffered_action("FEINT", from_dir, to_dir)
+		return false
 	if player.state == PlayerController.MoveState.WINDUP:
 		player.state = PlayerController.MoveState.GROUND
 	player.swing_anim_timer = 0.0
@@ -941,6 +952,7 @@ func _register_parry(is_heavy: bool) -> void:
 func start_ink_cut() -> bool:
 	if is_ink_cut_active() or _ink_cooldown_ms > 0.0 or result_state != "":
 		return false
+	clear_input_buffer()
 	_ink_window_ms = tune("ink_cut_duration_ms", INK_CUT_MS)
 	_ink_remaining_ms = _ink_window_ms
 	_ink_cooldown_ms = INK_CUT_COOLDOWN_MS
@@ -1010,11 +1022,39 @@ func submit_ink_cut_stroke(start_pt: Vector2, end_pt: Vector2, chord_ratio: floa
 		player.dash_vfx.play_sfx(DashVFX.SFX_INK_CUT_CRACK)
 	last_combat_action = "INK DEFLECT!!" if _ink_deflected else "INK CUT!!"
 
-func queue_buffered_action(act_type: String, vec: Vector2) -> void:
+func queue_buffered_action(act_type: String, vec: Vector2 = Vector2.ZERO, more: Vector2 = Vector2.ZERO) -> void:
+	if input_buffer_timer > 0.0 and int(BUFFER_LADDER.get(act_type, 0)) < int(BUFFER_LADDER.get(buffered_action_type, 0)):
+		return
 	buffered_action_type = act_type
 	buffered_action_vec = vec
-	input_buffer_timer = 0.24
+	buffered_action_more = more
+	input_buffer_timer = tune("buffer_window_ms", 240.0) / 1000.0
 	last_combat_action = "BUFFERED: " + act_type
+
+func clear_input_buffer() -> void:
+	buffered_action_type = ""
+	input_buffer_timer = 0.0
+
+# 60 Hz. The window stands still in hitstop and in an Ink Cut, and runs only while the fighter is stunned.
+func _tick_input_buffer(delta: float) -> void:
+	if input_buffer_timer <= 0.0 or player.hitstop_timer > 0.0 or is_ink_cut_active():
+		return
+	if player.is_defeated or not result_state.is_empty():
+		clear_input_buffer()
+		return
+	if player.state == PlayerController.MoveState.HITSTUN:
+		input_buffer_timer -= delta
+		return
+	var act: String = buffered_action_type
+	var vec: Vector2 = buffered_action_vec
+	var more: Vector2 = buffered_action_more
+	clear_input_buffer()
+	match act:
+		"TAP": trigger_tap_attack()
+		"SWIPE": trigger_fast_swipe(vec, more.x)
+		"FEINT": trigger_feint_break(vec, more)
+		"STRIKE": _commit_strike(vec)
+		"DASH": player.trigger_dash(Vector3(vec.x, 0.0, vec.y))
 
 func handle_build_tap(screen_pos: Vector2) -> void:
 	if not player or not player.camera or not player.dash_vfx: return
@@ -2529,10 +2569,14 @@ func flush_strikes() -> void:
 	while not _strike.is_empty():
 		_contact_now()
 
+# One blow runs (or recovers) and two wait: the next press comes to nothing.
+func strike_queue_full() -> bool:
+	return (strike_pending() or _strike_gap > 0.0) and _strike_queue.size() >= STRIKE_QUEUE_MAX
+
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
 	if strike_pending() or _strike_gap > 0.0:
-		if _strike_queue.size() < STRIKE_QUEUE_MAX:
+		if not strike_queue_full():
 			_strike_queue.append([dir, _tap_string_at])
 		return
 	cancel_aura_flex()
@@ -2798,7 +2842,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		player.fight_director.impacts.hit(t.global_position + Vector3(0, 1.2, 0), away, heavy_blow, s["hp"] <= 0.0)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
-		player.hit_feel("parry" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position)
+		player.hit_feel("ko" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position)
 		if heavy_blow:
 			player.a4_impact_frame()
 	_pop_damage_number(t.global_position + Vector3(0, 1.7, 0), dmg, Color(1.0, 0.92, 0.35) if crit else Color(1.0, 0.86, 0.45), crit)
@@ -2840,6 +2884,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 			player.dash_vfx.play_sfx("shatter")
 
 func _kill_rival(t: Node3D, s: Dictionary) -> void:
+	clear_input_buffer()
 	if player != null and is_instance_valid(t):
 		player.fx_hit_flash(_rival_model_root(t), "ko")
 		player.moment("ko")
@@ -2921,6 +2966,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	_start_slowmo()
 
 func reset_duel() -> void:
+	clear_input_buffer()
 	_cancel_strike()
 	_fault_lines.clear()
 	_strike_gap = 0.0
@@ -3475,19 +3521,6 @@ func _process(delta: float) -> void:
 		if swipe_chain_timer <= 0.0 and not is_left_dot_active:
 			current_swipe_chain.clear()
 
-	# Execute Buffered Input on First Frame of Recovery!
-	if input_buffer_timer > 0.0:
-		input_buffer_timer -= delta
-		if player and player.state != PlayerController.MoveState.HITSTUN and player.hitstop_timer <= 0.0:
-			var act := buffered_action_type
-			var vec := buffered_action_vec
-			input_buffer_timer = 0.0
-			buffered_action_type = ""
-			if act == "STRIKE":
-				_commit_strike(vec)
-			elif act == "DASH":
-				player.trigger_dash(Vector3(vec.x, 0.0, vec.y))
-
 	if sonic_sway_holding and player:
 		player.trigger_sonic_sway_pose(0.15)
 
@@ -3519,6 +3552,7 @@ func _physics_process(delta: float) -> void:
 	_tick_duel_metrics(delta)
 	_tick_aura(delta)
 	if player != null:
+		_tick_input_buffer(delta)
 		_tick_strike(delta)
 		_tick_fault_lines(delta)
 	_tick_win_pose()

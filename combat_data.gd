@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 12
+const PROFILE_SCHEMA_VERSION: int = 13
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -25,6 +25,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	10: {"anime_step_fps": [24.0, 12.0]},
 	# 11: seen on the Redmi: locked on up close, the fighter's legs ran out of the picture. The pivot comes all the way down with him.
 	11: {"cam_ground_follow": [0.75, 1.0]},
+	# 13 (F1): longer freezes on contact; the input-buffer slider moves onto the 240 ms that were in force while it did nothing.
+	13: {"hitstop_light_f": [4.0, 6.0], "hitstop_heavy_f": [8.0, 12.0], "hitstop_parry_f": [10.0, 15.0], "buffer_window_ms": [130.0, 240.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -108,7 +110,7 @@ const TUNING_SPEC: Dictionary = {
 	"fighter_key_enabled":        [0, 1, 1, "Per-fighter key light"],
 	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
 	# V10 Wave 4 (Tab 8): input buffer window. Contract data/wave4_contract.md §7.
-	"buffer_window_ms":           [60.0, 200.0, 5.0, "Input Buffer Window (ms)"],
+	"buffer_window_ms":           [60.0, 300.0, 5.0, "Input Buffer Window (ms): a press made while stunned waits this long"],
 	# Block 2A: Void Wanderer body morphs (shape keys on the demo fighter).
 	"morph_shoulder_width":  [0.0, 1.0, 0.05, "Morph: Shoulder Width"],
 	"morph_torso_build":     [0.0, 1.0, 0.05, "Morph: Torso Build"],
@@ -237,6 +239,11 @@ const TUNING_SPEC: Dictionary = {
 	"hitstop_light_f":       [0.0,   16.0, 1.0,   "Hitstop: light hit (60 Hz frames)"],
 	"hitstop_heavy_f":       [0.0,   16.0, 1.0,   "Hitstop: heavy hit (60 Hz frames)"],
 	"hitstop_parry_f":       [0.0,   24.0, 1.0,   "Hitstop: parry / guard break / KO (60 Hz frames)"],
+	"haptic_light_ms":       [0.0,   60.0, 1.0,   "Vibration: light hit (ms)"],
+	"haptic_heavy_ms":       [0.0,   100.0, 1.0,  "Vibration: heavy hit (ms)"],
+	"haptic_parry_ms":       [0.0,   60.0, 1.0,   "Vibration: parry, each of its two ticks (ms)"],
+	"haptic_ko_ms":          [0.0,   200.0, 5.0,  "Vibration: KO, the long beat; the first is half of it (ms)"],
+	"haptic_strength":       [0.25,  4.0,  0.25,  "Vibration strength x"],
 	"shake_px_light":        [0.0,   60.0, 1.0,   "Directional shake: light hit (px)"],
 	"shake_px_heavy":        [0.0,   60.0, 1.0,   "Directional shake: heavy hit (px)"],
 	"shake_px_parry":        [0.0,   80.0, 1.0,   "Directional shake: parry / KO (px)"],
@@ -564,7 +571,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
 	"world_arena_radius_0": 92.0, "world_arena_radius_1": 92.0, "world_arena_radius_2": 92.0, "ai_leash_radius": 40.0,
-	"anime_step_fps": 12.0, "hitstop_light_f": 4.0, "hitstop_heavy_f": 8.0, "hitstop_parry_f": 10.0, "shake_px_light": 12.0, "shake_px_heavy": 24.0, "shake_px_parry": 34.0, "shake_f_light": 5.0, "shake_f_heavy": 6.0, "shake_f_parry": 8.0, "fx_onebit_heavy_f": 2.0, "fx_onebit_parry_f": 4.0, "fx_hud_shards": 7.0, "beat_parry_dist": 1.85, "beat_parry_fov": 40.0, "beat_parry_dutch": 6.0, "beat_parry_f": 13.0, "beat_parry_side": 0.6, "beat_guard_dist": 2.0, "beat_guard_fov": 42.0, "beat_guard_f": 10.0, "beat_return_s": 0.165, "beat_cooldown_s": 1.3, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
+	"anime_step_fps": 12.0, "hitstop_light_f": 6.0, "hitstop_heavy_f": 12.0, "hitstop_parry_f": 15.0, "shake_px_light": 12.0, "shake_px_heavy": 24.0, "shake_px_parry": 34.0, "shake_f_light": 5.0, "shake_f_heavy": 6.0, "shake_f_parry": 8.0, "fx_onebit_heavy_f": 2.0, "fx_onebit_parry_f": 4.0, "fx_hud_shards": 7.0, "beat_parry_dist": 1.85, "beat_parry_fov": 40.0, "beat_parry_dutch": 6.0, "beat_parry_f": 13.0, "beat_parry_side": 0.6, "beat_guard_dist": 2.0, "beat_guard_fov": 42.0, "beat_guard_f": 10.0, "beat_return_s": 0.165, "beat_cooldown_s": 1.3, "cel_shadow_cut": 0.42, "ink_outline_width": 0.018, "test_time_scale": 1.0,
 	"enemy_damage": 55.0, "player_damage_mult": 1.0, "posture_damage_mult": 1.0,
 	"hitstop_scale": 1.0, "shake_scale": 1.0,
 	"parry_window": 0.24, "super_parry_window": 0.09, "combo_grace": 1.4,
@@ -603,8 +610,9 @@ const TUNING_DEFAULTS: Dictionary = {
 	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 0.5, "a4_smear_life": 0.04, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
 	"ai_habit_adapt_enabled": true,
 	# V10 Wave 4 (Tab 8) defaults
-	"haptics_enabled": true, "lut_grading_enabled": true,
-	"buffer_window_ms": 130.0,
+	"haptics_enabled": true, "haptic_light_ms": 18.0, "haptic_heavy_ms": 32.0, "haptic_parry_ms": 24.0, "haptic_ko_ms": 90.0, "haptic_strength": 2.0,
+	"lut_grading_enabled": true,
+	"buffer_window_ms": 240.0,
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "menu_show_bosses": false, "fighter_stats": true, "rival_hp_mult": 1.5, "rival_counter_mult": 1.5, "contact_light_f": 5.0, "contact_heavy_f": 10.0, "own_moves": true, "model_on_ground": true, "moves_walk_share": 0.45, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,

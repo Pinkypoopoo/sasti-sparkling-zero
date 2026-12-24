@@ -104,6 +104,8 @@ func _main() -> void:
 	for slot in [0] + RosterInfo.pick_slots(false):
 		await _fighter(int(slot))
 	await _rules()
+	await _pulses()
+	await _buffer()
 	await _rival_blows()
 	if _had:
 		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -169,6 +171,10 @@ func _settle_rival() -> void:
 	player.hitstop_timer = 0.0
 	player.state = PlayerController.MoveState.GROUND
 
+func _settle_rival_only() -> void:
+	rival.global_position = Vector3(0.0, maxf(1.0, player.global_position.y), 0.0)
+	combat.target_stats[rival]["vel"] = Vector3.ZERO
+
 func _judge(move: String, got: Array, wind_f: float, bad: PackedStringArray, said: PackedStringArray) -> void:
 	var entry: Dictionary = got[3]
 	var on_drawing: bool = not entry.is_empty() and absf(float(entry["at"]) - float(entry["contact"])) < 0.02
@@ -186,6 +192,18 @@ func _rules() -> void:
 		await physics_frame
 	await _ticks(60)
 	check(combat.contact_log.size() == 3, "three taps in 50 ms all land, one after the other (%d)" % combat.contact_log.size())
+	# Faster than the blows come out: what the full queue drops does not move the string on, so mashing is 1 2 3 1 2 3, not 3 3 3.
+	await _ready_up()
+	var order := PackedStringArray()
+	var note: Callable = func(move: int) -> void: order.append(str(move))
+	combat.blow_landed.connect(note)
+	for i in range(30):
+		combat.trigger_tap_attack()
+		await _ticks(6)
+		_settle_rival_only()
+	combat.blow_landed.disconnect(note)
+	check(" ".join(order).begins_with("1 2 3 1 2 3"), "tapping ten times a second plays the string in order (%s)" % " ".join(order))
+	await _ticks(80)
 	# A dash or a hit taken stops the arm: no damage from a cancelled strike.
 	for stop in ["dash", "hit"]:
 		await _ready_up()
@@ -199,6 +217,116 @@ func _rules() -> void:
 		await _ticks(30)
 		check(is_equal_approx(float(combat.target_stats[rival]["hp"]), hp) and not combat.strike_pending(), "a %s during the wind-up cancels the blow" % stop)
 	check(ContactSync.windup_pose(0.0, 0.1, 0.25) == 0.0 and ContactSync.windup_pose(0.09, 0.1, 0.25) < 0.25 - 0.03, "the contact drawing is never shown early")
+
+# F1: the phone is felt on the contact tick, one pulse at a time, and only while VIBRATION is on.
+func _pulses() -> void:
+	var ds: Node = player.data_store
+	var felt: Array[int] = []
+	var real: Callable = player.haptics.vibrate
+	player.haptics.vibrate = func(ms: int, strength: float) -> void:
+		felt.append(ms)
+		if strength <= 0.0 or strength > 1.0:
+			felt.append(-1)
+	var got: Array[String] = []
+	for blow in [["light", func() -> void: combat.trigger_tap_attack()], ["heavy", func() -> void: combat.trigger_fast_swipe(Vector2.DOWN, 600.0)]]:
+		await _ready_up()
+		await _wait_ms(200)
+		felt.clear()
+		await _watch(blow[1])
+		got.append("%s %s" % [blow[0], str(felt)])
+	check(got == ["light [18]", "heavy [32]"], "a landed tap pulses 18 ms and a heavy 32 ms, on the tick of the damage (%s)" % ", ".join(got))
+	ds.tuning["haptics_enabled"] = false
+	await _ready_up()
+	await _wait_ms(200)
+	felt.clear()
+	await _watch(func() -> void: combat.trigger_tap_attack())
+	check(felt.is_empty(), "VIBRATION off: silent")
+	ds.tuning["haptics_enabled"] = true
+	await _ready_up()
+	await _wait_ms(200)
+	combat.target_stats[rival]["hp"] = 1.0
+	felt.clear()
+	await _watch(func() -> void: combat.trigger_tap_attack())
+	var stop_f: float = player.hitstop_timer * 60.0
+	await _wait_ms(200)
+	await _ticks(2)
+	check(felt == [45, 90] and stop_f > 13.0, "the knockout has its own pulse, short then long, and freezes like a parry (%s, %.0f frames)" % [str(felt), stop_f])
+	# The rules on a made-up clock.
+	var h: RefCounted = player.haptics
+	var beats: Dictionary = {}
+	for kind in ["light", "heavy", "parry", "ko"]:
+		beats[str(h.pattern(kind, 30))] = true
+	check(beats.size() == 3 and h.pattern("parry", 24) == [Vector2i(0, 24), Vector2i(69, 24)], "a hit is one beat, a parry two ticks, a KO short and long")
+	var t: int = Time.get_ticks_msec() + 100000
+	felt.clear()
+	h.play("light", ds, t)
+	h.play("light", ds, t + 5)
+	h.play("heavy", ds, t + 10)
+	h.play("light", ds, t + 30)
+	check(felt == [18, 32], "pulses never stack: an equal or weaker one waits its turn out, a stronger one takes over (%s)" % str(felt))
+	felt.clear()
+	h.play("parry", ds, t + 1000)
+	h.play("light", ds, t + 1040)
+	h.tick(t + 1069)
+	h.play("parry", ds, t + 2000)
+	h.play("ko", ds, t + 2030)
+	h.tick(t + 2069)
+	h.tick(t + 2140)
+	check(felt == [24, 24, 24, 45, 90], "nothing fills the pause between a parry's ticks, and a KO ends the parry's pattern (%s)" % str(felt))
+	felt.clear()
+	h.play("ko", ds, t + 3000)
+	h.tick(t + 3400)
+	check(felt == [45], "a beat held up by a pause is dropped, not played late")
+	player.haptics.vibrate = real
+	h._ends_ms = 0
+	var loud := PackedStringArray()
+	for file in DirAccess.get_files_at("res://"):
+		if file.ends_with(".gd") and not file.ends_with("_test.gd") and FileAccess.get_file_as_string("res://" + file).contains("Input.vibrate_handheld"):
+			loud.append(file)
+	check(loud == PackedStringArray(["haptic_pulse.gd"]), "one file vibrates the phone (%s)" % ", ".join(loud))
+
+func _wait_ms(ms: int) -> void:
+	var until: int = Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < until:
+		await physics_frame
+
+# F1: a press made while stunned comes out when the stun ends, if the window (Tab 8 buffer_window_ms) reaches that far.
+func _stunned(press: Callable, left_ms: float, freeze_f: int = 0) -> bool:
+	await _ready_up()
+	player.apply_hitstun(0.36, Vector3.ZERO)
+	while player.hitstun_timer > left_ms / 1000.0 + 0.004:
+		await physics_frame
+	var blows: int = combat.move_count
+	press.call()
+	if freeze_f > 0:
+		player.trigger_hitstop(float(freeze_f) / 60.0, 0.0)
+	await _ticks(45 + freeze_f)
+	return combat.move_count > blows
+
+func _buffer() -> void:
+	var ds: Node = player.data_store
+	var tap: Callable = func() -> void: combat.trigger_tap_attack()
+	var swipe: Callable = func() -> void: combat.trigger_fast_swipe(Vector2.DOWN, 600.0)
+	var feint: Callable = func() -> void: combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
+	check(is_equal_approx(float(CombatData.TUNING_DEFAULTS["buffer_window_ms"]), 240.0) and float(CombatData.TUNING_SPEC["buffer_window_ms"][1]) >= 240.0, "the input buffer keeps its 240 ms, now on the slider")
+	var got := PackedStringArray()
+	for window in [130.0, 240.0]:
+		ds.tuning["buffer_window_ms"] = window
+		for press in [["tap", tap], ["swipe", swipe], ["feint", feint]]:
+			got.append("%s %d: %s %s" % [press[0], int(window), await _stunned(press[1], 100.0), await _stunned(press[1], 200.0)])
+	check(got == PackedStringArray(["tap 130: true false", "swipe 130: true false", "feint 130: true false", "tap 240: true true", "swipe 240: true true", "feint 240: true true"]),
+		"a press 100 ms before the stun ends is kept at 130 and 240 ms, one 200 ms before only at 240 (%s)" % ", ".join(got))
+	ds.tuning["buffer_window_ms"] = 130.0
+	check(await _stunned(tap, 100.0, 15), "the window stands still while the picture is frozen")
+	ds.tuning["buffer_window_ms"] = 240.0
+	await _ready_up()
+	player.apply_hitstun(0.36, Vector3.ZERO)
+	combat.trigger_tap_attack()
+	player.trigger_dash(Vector3.BACK)
+	combat.trigger_tap_attack()
+	check(combat.buffered_action_type == "DASH", "one slot: a dash outranks a tap and a later tap does not push it out")
+	combat.reset_duel()
+	check(combat.input_buffer_timer <= 0.0 and combat.buffered_action_type == "", "a new round starts with an empty buffer")
 
 func _rival_blows() -> void:
 	var bad := PackedStringArray()

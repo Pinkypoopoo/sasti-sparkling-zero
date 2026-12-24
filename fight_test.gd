@@ -432,14 +432,16 @@ func _check_c1_stage2() -> void:
 	check(studio.tuner_pill.visible, "C1: [TUNE] is back when no fight is on")
 	rv.global_position = Vector3(0.0, 1.0, -6.0)
 
-# C1 stage 3 gate (anime timing): attacks step at 12 fps, hitstop 4 / 8 / 10 frames, directional shake 12 / 24 / 34 px, the 1-bit impact
+# C1 stage 3 gate (anime timing): attacks step at 12 fps, hitstop 6 / 12 / 15 frames (F1), directional shake 12 / 24 / 34 px, the 1-bit impact
 # frame (2 / 4 frames), HUD ink shards, parry 2-shot and guard-break low angle with their return ease and cooldown.
 func _check_c1_stage3() -> void:
 	var ds = player.data_store
 	var d: Dictionary = CombatData.TUNING_DEFAULTS
 	for key in ["hitstop_light_f", "hitstop_heavy_f", "hitstop_parry_f", "shake_px_light", "shake_px_heavy", "shake_px_parry", "shake_f_light", "shake_f_heavy", "shake_f_parry", "fx_onebit_heavy_f", "fx_onebit_parry_f", "fx_hud_shards", "beat_parry_dist", "beat_parry_fov", "beat_parry_dutch", "beat_parry_f", "beat_parry_side", "beat_guard_dist", "beat_guard_fov", "beat_guard_f", "beat_return_s", "beat_cooldown_s"]:
 		check(CombatData.TUNING_SPEC.has(key) and d.has(key), "C1-3: slider %s exists" % key)
-	check(is_equal_approx(float(d["hitstop_light_f"]), 4.0) and is_equal_approx(float(d["hitstop_heavy_f"]), 8.0) and is_equal_approx(float(d["hitstop_parry_f"]), 10.0), "C1-3: hitstop defaults 4 / 8 / 10 frames")
+	check(is_equal_approx(float(d["hitstop_light_f"]), 6.0) and is_equal_approx(float(d["hitstop_heavy_f"]), 12.0) and is_equal_approx(float(d["hitstop_parry_f"]), 15.0), "F1: hitstop defaults 6 / 12 / 15 frames")
+	var short: Dictionary = CombatData.migrate_profile({"schema_version": 12, "tuning": {"hitstop_light_f": 4.0, "hitstop_heavy_f": 9.0, "hitstop_parry_f": 10.0, "buffer_window_ms": 130.0}})["tuning"]
+	check(is_equal_approx(float(short["hitstop_light_f"]), 6.0) and is_equal_approx(float(short["hitstop_heavy_f"]), 9.0) and is_equal_approx(float(short["hitstop_parry_f"]), 15.0) and is_equal_approx(float(short["buffer_window_ms"]), 240.0), "F1: a profile on the old hitstop and buffer values moves once, a changed slider stays")
 	check(is_equal_approx(float(d["shake_px_light"]), 12.0) and is_equal_approx(float(d["shake_px_heavy"]), 24.0) and is_equal_approx(float(d["shake_px_parry"]), 34.0), "C1-3: shake defaults 12 / 24 / 34 px")
 	# Attacks step like motion: 12 fps, impacts too; an old profile still on the old defaults moves, a changed value stays.
 	check(is_equal_approx(float(d["anime_hit_fps"]), 12.0) and is_equal_approx(float(d["a4_smear_life"]), 0.04), "C1-3: pose steps on hits default to 12 fps, smear to 2-3 frames")
@@ -453,7 +455,7 @@ func _check_c1_stage3() -> void:
 	check(is_equal_approx(player.anime_step_rate(), 12.0) and is_equal_approx(player.anime_impact_rate(), 12.0), "C1-3: attacks and impacts both step at 12 fps")
 	# Hitstop frames.
 	ds.tuning["hitstop_scale"] = 1.0
-	for pair in [["light", 4.0], ["heavy", 8.0], ["parry", 10.0]]:
+	for pair in [["light", 6.0], ["heavy", 12.0], ["parry", 15.0], ["ko", 15.0]]:
 		player.hitstop_timer = 0.0
 		player.hit_feel(pair[0], Vector3.RIGHT)
 		check(absf(player.hitstop_timer * 60.0 - float(pair[1])) < 0.01, "C1-3: %s hitstop is %d frames (%.2f)" % [pair[0], int(pair[1]), player.hitstop_timer * 60.0])

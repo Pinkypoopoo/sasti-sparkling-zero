@@ -1284,6 +1284,11 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 			pvp_modal.visible = false
 	)
 
+# The other phone owns its own health, so its KO is never seen by hit_feel() here: the winner's pulse comes from the packet.
+func _peer_ko() -> void:
+	if match_state.record_ko(true) and player_ref != null:
+		player_ref.call("vibrate", "ko")
+
 # --- V7 Task 2: round / rematch handshake -----------------------------------
 # Local tap. The flag rides the next throttled sync packet; the round only
 # restarts once both sides ask for it.
@@ -1523,7 +1528,7 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 		if sp_s.size() > 7 and not behind and not ahead:
 			match_state.remote_hp_ratio = r_ratio
 			if r_ratio <= 0.0:
-				match_state.record_ko(true)
+				_peer_ko()
 			elif r_ko:
 				match_state.record_ko(false)
 		if sp_s.size() > 7 and not behind:
@@ -1660,7 +1665,7 @@ func _process(delta: float) -> void:
 			if match_state.local_hp_ratio <= 0.0:
 				match_state.record_ko(false)
 			elif match_state.remote_hp_ratio <= 0.0:
-				match_state.record_ko(true)
+				_peer_ko()
 
 	if p5_pause_active and player_ref:
 		p5_anim_t += delta

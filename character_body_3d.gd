@@ -203,6 +203,8 @@ const PendulumTiming := preload("res://pendulum_timing.gd")
 var light_rig: Node = null
 const FxRigScript := preload("res://fx_rig.gd")
 var fx_rig: Node = null
+const HapticPulse := preload("res://haptic_pulse.gd")
+var haptics := HapticPulse.new()
 var weapon_pivot: Node3D = null
 var offhand_halo: MeshInstance3D = null
 # Yaw lives on VisualRoot and nothing else; every bank/tumble rolls this child,
@@ -1336,12 +1338,20 @@ func trigger_hitstop(duration: float = 0.048, shake: float = 0.42) -> void:
 	if ss > 0.0:
 		cam_shake_trauma = minf(1.0, cam_shake_trauma + shake * ss)
 
-# C1 stage 3: one entry for the feel of a landed hit. kind: "light" | "heavy" | "parry". Hitstop in 60 Hz frames (4 / 8 / 10),
-# plus a stepped directional screen shake (12 / 24 / 34 px over 5-8 frames) along `dir_world` (the blow's direction).
-func hit_feel(kind: String, dir_world: Vector3 = Vector3.ZERO) -> void:
+# The phone's vibration for a felt moment: "light" | "heavy" | "parry" | "ko".
+func vibrate(kind: String) -> void:
+	if data_store != null:
+		haptics.play(kind, data_store)
+
+# C1 stage 3: one entry for the feel of a landed hit. what: "light" | "heavy" | "parry" | "ko" (a KO freezes and shakes like a
+# parry, only its pulse is its own). Hitstop in 60 Hz frames (6 / 12 / 15), a stepped directional screen shake (12 / 24 / 34 px
+# over 5-8 frames) along `dir_world` (the blow's direction), and the phone's vibration.
+func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO) -> void:
 	if data_store == null:
 		return
-	var frames: float = data_store.tuning_get("hitstop_" + kind + "_f", 4.0)
+	vibrate(what)
+	var kind: String = "parry" if what == "ko" else what
+	var frames: float = data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -4002,6 +4012,7 @@ func _ground_model() -> void:
 		custom_model_root.position.y = y
 
 func _process(delta: float) -> void:
+	haptics.tick()
 	_ground_model()
 	_launcher_t = maxf(0.0, _launcher_t - delta)
 	if is_on_floor():

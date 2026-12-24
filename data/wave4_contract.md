@@ -217,8 +217,8 @@ Ignore:
 
 | Property | Value |
 |---|---|
-| Default window | **`130 ms`** (Tab 8 knob `buffer_window_ms`, clamped `60.0 .. 200.0`, step `5.0`) |
-| Timer | freezes during **hitstop**, **pause** and **Ink Cut** |
+| Default window | **`240 ms`** (Tab 8 knob `buffer_window_ms`, `60.0 .. 300.0`, step `5.0`). Until 2026-12-25 the knob was read nowhere and 240 ms was hard-coded; `130 ms` was measured against it (`tools/tap_loss.gd`) |
+| Timer | runs only while the fighter is **stunned**; freezes during **hitstop**, **pause** and **Ink Cut** |
 | Consume | on the **first legal post-hitstop frame** |
 | Clear | **only** on Ink Cut entry / KO / duel reset |
 
