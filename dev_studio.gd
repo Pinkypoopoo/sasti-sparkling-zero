@@ -43,7 +43,8 @@ var fps_mode_idx: int:
 		if player != null and player.data_store != null:
 			player.data_store.tuning["perf_fps_cap"] = float(clampi(value, 0, FPS_CAPS.size() - 1))
 var region_idx: int = 0
-const FPS_CAPS: Array[int] = [0, 60, 90, 120, 165]   # 0 = match the display's refresh rate
+const FPS_CAPS: Array[int] = [0, 60, 90, 120, 165, 40]   # 0 = match the display's refresh rate; the index is saved, so new ones go last
+const FPS_ORDER: Array[int] = [0, 5, 1, 2, 3, 4]         # the order the FPS row steps through
 var story_mgr: Node = null
 var story_node_title: Label = null
 var story_node_desc: Label = null
@@ -1538,6 +1539,8 @@ func _apply_region(idx: int) -> void:
 	_apply_region_atmosphere()
 	mark = _lap("sky+look", mark)
 	_sync_dash_quality()
+	if player:
+		player.apply_render_scale()
 	if arena_batch != null:
 		arena_batch.set_region(region_idx)
 	if shader_warmup != null:
@@ -1717,8 +1720,17 @@ func _screen_max_hz() -> int:
 		hz = 60.0
 	return int(clampf(snappedf(hz, 1.0), 60.0, 240.0))
 
+# Steady 40 needs a screen whose rate it divides (120 Hz: every picture stays for exactly three refreshes). Elsewhere it would
+# stutter, so it is neither offered nor used there.
+static func cap_fits(cap: int, panel_hz: int) -> bool:
+	return cap != 40 or panel_hz % 40 == 0
+
+func chosen_cap() -> int:
+	var cap: int = FPS_CAPS[fps_mode_idx]
+	return cap if cap_fits(cap, panel_hz_cached) else 0
+
 func _apply_display_mode() -> int:
-	var target: int = FPS_CAPS[fps_mode_idx]
+	var target: int = chosen_cap()
 	var cap: int = panel_hz_cached if target == 0 else target
 	if target == 0 and tuned_cap > 0.0:
 		cap = mini(cap, int(tuned_cap))
@@ -1750,7 +1762,7 @@ func _sync_perf_sliders() -> void:
 		return
 	var ds: Node = player.data_store
 	var sig: Array = [fps_mode_idx, ds.tuning_bool("perf_vsync_only", false), ds.quality_tier_index(), ds.tuning_get("perf_low_layers", 1.0),
-		ds.tuning_bool("perf_low_occluder_fade", true), ds.tuning_bool("perf_low_simple_cel", false), ds.tuning_bool("perf_low_arena", true), ds.tuning_bool("low_scale_055", false)]
+		ds.tuning_bool("perf_low_occluder_fade", true), ds.tuning_bool("perf_low_simple_cel", false), ds.tuning_bool("perf_low_arena", true), ds.tuning_bool("low_scale_055", true)]
 	if sig == _perf_sig:
 		return
 	var before: Array = _perf_sig
@@ -1769,7 +1781,7 @@ func _sync_perf_sliders() -> void:
 func user_cap_hz() -> float:
 	# A phone that booted in its slow mode reports the fast one a moment later.
 	panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
-	var target: int = FPS_CAPS[fps_mode_idx]
+	var target: int = chosen_cap()
 	if target == 90 and refused_90:
 		return 60.0
 	if target > 0:
@@ -1783,7 +1795,7 @@ func apply_frame_cap() -> void:
 	var cap: int = _apply_display_mode()
 	if not OS.has_feature("mobile"):
 		return
-	DisplayRefresh.request(DisplayRefresh.HIGHEST if ((_tune_bool("display_request_max", true) and cap != 90) or cap >= panel_hz_cached) else float(cap))
+	DisplayRefresh.request(DisplayRefresh.HIGHEST if ((_tune_bool("display_request_max", true) and cap != 90) or cap >= panel_hz_cached or cap == 40) else float(cap))
 	if is_inside_tree():
 		get_tree().create_timer(2.0).timeout.connect(_confirm_screen_mode.bind(cap))
 
@@ -1803,7 +1815,12 @@ func arena_loading() -> bool:
 	return arena_batch == null or not arena_batch.settled() or shader_warmup == null or shader_warmup.busy()
 
 func _cycle_fps() -> void:
-	fps_mode_idx = (fps_mode_idx + 1) % FPS_CAPS.size()
+	panel_hz_cached = maxi(panel_hz_cached, _screen_max_hz())
+	var at: int = FPS_ORDER.find(fps_mode_idx)
+	for step in range(1, FPS_ORDER.size() + 1):
+		fps_mode_idx = FPS_ORDER[(at + step) % FPS_ORDER.size()]
+		if cap_fits(FPS_CAPS[fps_mode_idx], panel_hz_cached):
+			break
 	refused_90 = false
 	apply_frame_cap()
 	_perf_sig = [] # applied here

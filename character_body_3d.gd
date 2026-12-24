@@ -1036,6 +1036,23 @@ func _push_head_basis() -> void:
 			(_cel_mat_cache[k] as ShaderMaterial).set_shader_parameter("head_forward", fwd)
 			(_cel_mat_cache[k] as ShaderMaterial).set_shader_parameter("head_right", right)
 
+const GOTHIC_ECLIPSE: int = 2
+const GOTHIC_LOW_SCALE: float = 0.55
+
+# The 3D render scale this tier and this arena ask for. Gothic Eclipse is the slowest arena on a LOW phone and gets a smaller one.
+func base_render_scale() -> float:
+	var tier: int = data_store.quality_tier_index()
+	var wanted: float = clampf(data_store.tuning_get("render_scale", float(data_store.tier_profile(tier)["scale"])), 0.5, 1.0)
+	if tier == 0 and current_region_index() == GOTHIC_ECLIPSE and data_store.tuning_bool("low_scale_055", true):
+		wanted = minf(wanted, GOTHIC_LOW_SCALE)
+	return wanted
+
+# Also called on every arena change. While the governor runs it owns the scale and starts from base_render_scale().
+func apply_render_scale() -> void:
+	var vp := get_viewport()
+	if vp != null and data_store != null:
+		vp.scaling_3d_scale = scale_override if scale_override > 0.0 else base_render_scale()
+
 # Applies the selected quality tier to the live viewport, sun, fog, outline
 # material, afterimages and debris budget. Called on boot and whenever tab 8
 # changes quality_tier, so it doubles as the live preview for the sliders.
@@ -1047,15 +1064,9 @@ func apply_quality_tier() -> void:
 	if int(data_store.tuning_get("tier_stamp_npr", -1.0)) != tier:
 		data_store.tuning["tier_stamp_npr"] = tier
 		data_store.tuning["npr_terminator_enabled"] = tier > 0
-	# NOT `var scale`: that shadows Node3D.scale (SHADOWED_VARIABLE_BASE_CLASS).
-	var render_scale_applied: float = clampf(data_store.tuning_get("render_scale", float(prof["scale"])), 0.5, 1.0)
-	if tier == 0 and data_store.tuning_bool("low_scale_055", false):
-		render_scale_applied = minf(render_scale_applied, 0.55)
-	if scale_override > 0.0:
-		render_scale_applied = scale_override
+	apply_render_scale()
 	var vp := get_viewport()
 	if vp:
-		vp.scaling_3d_scale = render_scale_applied
 		# Bare int -> enum is INT_AS_ENUM_WITHOUT_CAST; msaa is a Viewport.MSAA.
 		vp.msaa_3d = int(prof["msaa"]) as Viewport.MSAA
 	var sun := get_node_or_null("../DirectionalLight3D") as DirectionalLight3D
@@ -1085,7 +1096,7 @@ func apply_quality_tier() -> void:
 	_push_fx_budget()
 	_applied_tier = tier
 	push_perf_lod()
-	print("QUALITY_TIER_APPLIED: %s scale=%.2f debris=%d" % [str(prof["label"]), render_scale_applied, int(prof["debris"])])
+	print("QUALITY_TIER_APPLIED: %s scale=%.2f debris=%d" % [str(prof["label"]), vp.scaling_3d_scale if vp else 1.0, int(prof["debris"])])
 
 # Simple clouds and lighter floor hatching: always on LOW, and on any tier when
 # the governor is shedding heat.

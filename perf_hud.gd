@@ -763,6 +763,7 @@ func _close_segment() -> void:
 	row["load_ms"] = _load_ms
 	row["load_parts"] = _load_parts
 	row["bake"] = studio.arena_batch.bake_origin
+	row["render_scale"] = snappedf(get_viewport().scaling_3d_scale, 0.01) # Gothic Eclipse has its own on LOW
 	# The draw breakdown is taken here, after the window, never inside it.
 	if mode == "bench":
 		row.merge(_region_passes())

@@ -231,9 +231,10 @@ func _process(_delta: float) -> void:
 			release()
 		return
 	var ds: Node = player.data_store
-	scale_min = ds.tuning_get("perf_scale_min", 0.6)
+	# The tier's scale, or the smaller one an arena asks for (Gothic Eclipse on LOW): then the floor follows it down.
+	var chosen: float = player.base_render_scale()
+	scale_min = minf(ds.tuning_get("perf_scale_min", 0.6), chosen)
 	scale_max = maxf(scale_min, ds.tuning_get("perf_scale_max", 1.0))
-	var chosen: float = ds.tuning_get("render_scale", 1.0)
 	var ceiling: float = studio.user_cap_hz()
 	if not active:
 		active = true

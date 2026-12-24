@@ -24,8 +24,8 @@ const SAVERS: Array = [
 	["no_occluder_fade", {"perf_low_occluder_fade": false}],
 	["simple_cel", {"perf_low_simple_cel": true}],
 	["layers_off", {"perf_low_layers": 0.0}],
-	["scale_055", {"low_scale_055": true}],
-	["all_four", {"perf_low_occluder_fade": false, "perf_low_simple_cel": true, "perf_low_layers": 0.0, "low_scale_055": true}],
+	["scale_055", {"render_scale": 0.55}],
+	["all_four", {"perf_low_occluder_fade": false, "perf_low_simple_cel": true, "perf_low_layers": 0.0, "render_scale": 0.55}],
 ]
 
 var scene_node: Node = null

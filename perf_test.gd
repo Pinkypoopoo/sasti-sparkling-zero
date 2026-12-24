@@ -307,7 +307,42 @@ func _check_pacing_and_savers() -> void:
 	studio.refused_90 = true
 	check(is_equal_approx(studio.user_cap_hz(), 60.0), "a screen that refuses 90 falls back to 60")
 	studio.refused_90 = false
+	# F1: steady 40, only where the screen's rate is a multiple of it.
+	check(studio.cap_fits(40, 120) and studio.cap_fits(40, 240) and not studio.cap_fits(40, 60) and not studio.cap_fits(40, 90) and studio.cap_fits(60, 90), "40 is offered on 120 Hz screens, not on 60 or 90")
+	var panel_before: int = studio.panel_hz_cached
+	studio.panel_hz_cached = 120
+	ds.tuning["perf_fps_cap"] = 5.0
+	studio._sync_perf_sliders()
+	check(Engine.max_fps == 40 and is_equal_approx(studio.user_cap_hz(), 40.0) and studio._fps_text() == "40 Hz", "steady 40 caps at 40 on a 120 Hz screen")
+	var steps: Array[int] = [studio.FPS_CAPS[studio.fps_mode_idx]]
+	for i in range(6):
+		studio._cycle_fps()
+		steps.append(studio.FPS_CAPS[studio.fps_mode_idx])
+	check(steps == [40, 60, 90, 120, 165, 0, 40], "the FPS row steps screen rate, 40, 60, 90, 120, 165 (%s)" % str(steps))
+	studio.panel_hz_cached = 60
+	check(is_equal_approx(studio.user_cap_hz(), 60.0), "a saved 40 on a 60 Hz screen runs at the screen's rate")
 	ds.tuning["perf_fps_cap"] = 0.0
+	studio._cycle_fps()
+	check(studio.fps_mode_idx == 1, "and there the row skips it")
+	studio.panel_hz_cached = panel_before
+	# F1: Gothic Eclipse, the slowest arena, renders smaller on LOW; nothing else does.
+	ds.tuning["perf_fps_cap"] = 0.0
+	ds.tuning["auto_quality"] = false
+	var scales := PackedStringArray()
+	for setting in [[0, true], [0, false], [2, true]]:
+		ds.tuning["quality_tier"] = setting[0]
+		ds.tuning["render_scale"] = float(ds.tier_profile(setting[0])["scale"])
+		ds.tuning["low_scale_055"] = setting[1]
+		studio._sync_perf_sliders()
+		for region in [0, 1, 2]:
+			studio.travel_to_region(region)
+			scales.append("%.2f" % root.scaling_3d_scale)
+	check(" ".join(scales) == "0.65 0.65 0.55 0.65 0.65 0.65 0.92 0.92 0.92", "0.55 in Gothic Eclipse on LOW only, and the switch turns it off (%s)" % " ".join(scales))
+	ds.tuning["quality_tier"] = 0
+	ds.tuning["render_scale"] = 0.65
+	ds.tuning["low_scale_055"] = true
+	check(is_equal_approx(player.base_render_scale(), 0.55), "the governor starts from the same number")
+	studio.travel_to_region(0)
 	ds.tuning["quality_tier"] = 0
 	ds.tuning["perf_low_occluder_fade"] = false
 	ds.tuning["perf_low_simple_cel"] = true
