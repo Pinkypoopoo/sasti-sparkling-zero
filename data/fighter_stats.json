@@ -11,6 +11,7 @@
 		"15": {"name": "Ismere", "health": 940, "run": 17.0, "dash": 64.0, "taps": [56, 62, 92], "heavy": 125, "reach": 5.0, "wind_light_f": 4, "wind_heavy_f": 9, "gaps_f": [12, 15, 25], "trait": "dust_veil", "trait_name": "Dust Veil", "trait_text": "Blows close behind the first hurt less"},
 		"7": {"name": "Saevra", "health": 930, "run": 17.5, "dash": 66.0, "taps": [58, 62, 92], "heavy": 128, "reach": 5.0, "wind_light_f": 4, "wind_heavy_f": 9, "gaps_f": [12, 15, 25], "trait": "carrion_eye", "trait_name": "Carrion Eye", "trait_text": "Hits harder once you are low on health"},
 		"5": {"name": "Ilyth", "health": 960, "run": 17.0, "dash": 64.0, "taps": [60, 64, 90], "heavy": 120, "reach": 4.9, "wind_light_f": 4, "wind_heavy_f": 10, "gaps_f": [12, 15, 26], "trait": "widow_burn", "trait_name": "Widow's Fire", "trait_text": "Her heavy leaves a fire that burns on"},
-		"6": {"name": "Othren", "health": 1010, "run": 15.5, "dash": 60.0, "taps": [60, 66, 92], "heavy": 135, "reach": 5.3, "wind_light_f": 5, "wind_heavy_f": 11, "gaps_f": [14, 16, 26], "trait": "undertow", "trait_name": "Undertow", "trait_text": "Heavy blows lose a fifth of their force on him"}
+		"6": {"name": "Othren", "health": 1010, "run": 15.5, "dash": 60.0, "taps": [60, 66, 92], "heavy": 135, "reach": 5.3, "wind_light_f": 5, "wind_heavy_f": 11, "gaps_f": [14, 16, 26], "trait": "undertow", "trait_name": "Undertow", "trait_text": "Heavy blows lose a fifth of their force on him"},
+		"2": {"name": "Neris", "health": 990, "run": 15.0, "dash": 60.0, "taps": [58, 62, 88], "heavy": 128, "reach": 5.3, "wind_light_f": 5, "wind_heavy_f": 11, "gaps_f": [14, 16, 27], "trait": "still_water", "trait_name": "Still Water", "trait_text": "Mends a little when almost beaten"}
 	}
 }
