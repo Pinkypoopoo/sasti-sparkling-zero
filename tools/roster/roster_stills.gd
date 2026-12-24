@@ -2,7 +2,7 @@ extends SceneTree
 
 # Block H: stills of one roster fighter for the side-by-side with its design sheet (docs/roster/NN_<id>.png).
 # Needs a real display. Run:
-#   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [ink_comic 0/1] [mask]
+#   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [look: 0 current, 1 Ink Comic, 2 Ink v2] [mask]
 # Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
 # "mask" writes only <id>_mask.png (front) and <id>_mask_side.png: the fighter alone, flat black on white, orthographic,
 # MASK_SIZE_M tall, Prop_* objects hidden (tools/roster/silhouette.sh measures them against the sheet).
@@ -29,6 +29,7 @@ var out_dir: String = ""
 var fighter_id: String = "varkhen"
 var tier: float = 2.0
 var ink_comic: bool = false
+var ink_v2: bool = false
 var mask_only: bool = false
 var face_only: bool = false
 var portrait_only: bool = false
@@ -47,6 +48,7 @@ func _initialize() -> void:
 	out_dir = "/tmp/ssz_stills/%s" % (args[1] if args.size() > 1 else "roster")
 	tier = float(args[2]) if args.size() > 2 else 2.0
 	ink_comic = args.size() > 3 and args[3] == "1"
+	ink_v2 = args.size() > 3 and args[3] == "2"
 	mask_only = args.size() > 4 and args[4] == "mask"
 	face_only = args.size() > 4 and args[4] == "face"
 	portrait_only = args.size() > 4 and args[4] == "portrait"
@@ -231,6 +233,7 @@ func _main() -> void:
 	ds.tuning["fighter_model"] = 1.0
 	ds.tuning["quality_tier"] = tier
 	ds.tuning["ink_comic"] = ink_comic
+	ds.tuning["ink_v2"] = ink_v2
 	# "sample" = the base VRM (slot 0), as a control at the same framing.
 	var slot: int = 0 if fighter_id == "sample" else -1
 	for e in load("res://roster_info.gd").all():

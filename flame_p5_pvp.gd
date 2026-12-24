@@ -177,6 +177,11 @@ func main_menu_rect(vp_size: Vector2) -> Rect2:
 	var w: float = clampf(vp_size.x * 0.2, 130.0, 260.0)
 	return Rect2(vp_size.x - band.x - w, band.y, w, h)
 
+# The LOOK switch (Current / Ink v2), left of MAIN MENU in the same band.
+func look_rect(vp_size: Vector2) -> Rect2:
+	var out: Rect2 = main_menu_rect(vp_size)
+	return Rect2(out.position.x - out.size.x - 12.0, out.position.y, out.size.x, out.size.y)
+
 func blade_font_px(vp_size: Vector2) -> int:
 	var rects: Array[Rect2] = _compute_blade_rects(vp_size)
 	if rects.is_empty():

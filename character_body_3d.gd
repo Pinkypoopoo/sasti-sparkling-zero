@@ -634,6 +634,7 @@ uniform vec2 ic_hatch_dir = vec2(0.7071, 0.7071);
 uniform float ic_own_accent = 0.0; // 1 = a roster fighter keeps its own accent colour (Varkhen's ember) in Ink Comic; per material, not shared
 uniform float ic_own_skin = 0.0; // 1 = a roster fighter keeps his own (painted) skin in Ink Comic, shaded by the look's lit/shade ratio; per material
 uniform vec4 ic_skin_tint : source_color = vec4(1.0); // per material: own skin x this in Ink Comic (the albedo is compensated for the arena key, Ink Comic has none)
+//IC2_UNIFORMS
 
 void vertex() {
 	v_col = COLOR;
@@ -866,6 +867,7 @@ uniform float dist_falloff : hint_range(0.0, 1.0) = 0.0;
 // Block S "Ink Comic": one ink colour, constant screen width (//IC_INK_* compiled in only while the preset is on).
 uniform vec4 ic_ink : source_color = vec4(0.043, 0.039, 0.047, 1.0);
 uniform float ic_ink_px = 2.6;
+//IC2_INK_UNIFORMS
 // Block 2A impact dent. Declared identically in the cel and outline shaders so
 // both passes read the same per-instance slots and the ink shell dents with the body.
 instance uniform vec4 hit_local_pos_rad : instance_index(0);
@@ -1864,7 +1866,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 
 const INK_WIDTH_REFERENCE: float = 0.018
 const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength",
-	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
+	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -2083,6 +2085,7 @@ var _cut_outline_shader: Shader = null
 var _cel_src: String = ""
 var _ink_src: String = ""
 var ink_comic_on: bool = false
+var ink_v2_on: bool = false
 
 const IC_DECL: String = "\t\tfloat ic_band = 1.0;\n"
 const IC_BAND_FACE: String = "\t\t\tic_band = face_lit;\n"
@@ -2115,6 +2118,49 @@ const IC_FRAG: String = """
 # Constant screen width: no distance falloff, no min/max clamp of the anime outline.
 const IC_INK_PX: String = "\t\tpx = ic_ink_px * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0));\n"
 const IC_INK_FRAG: String = "\tALBEDO = GRADE_VIEW(ic_ink.rgb);\n"
+# --- "Ink Comic v2" (Tab 8 `ink_v2`): the same hooks, a different drawing. Large black shapes with a brushed edge, two flat
+# tones per colour, the painted detail turned into ink, muted earth colours, a light inner edge on dark cloth, an ink line that
+# swells on the shadow side. Compiled in instead of the code above; with both switches off neither is in any shader.
+const IC2_UNIFORMS: String = """
+uniform vec4 ic2_shape = vec4(0.3, 0.12, 9.0, 0.45); // x how far below the tone edge the black starts, y brushed edge, z strokes per metre, w black along the contour
+uniform vec4 ic2_tone = vec4(0.62, 0.52, 0.42, 0.22); // x muted, y second tone brightness, z flat steps per doubling, w how much of the lit side the shadow takes
+uniform vec4 ic2_cloth = vec4(0.05, 2.2, 0.35, 0.04); // x painted detail darker than this is ink, y inner edge px, z inner edge break-up, w lit dark cloth is never darker than earth x this
+uniform vec4 ic2_earth : source_color = vec4(0.82, 0.72, 0.58, 1.0); // the tint every colour is pulled to
+"""
+const IC2_BAND_BODY: String = "\t\t\tfloat ic2_w = sin(v_obj.y * ic2_shape.z + sin(v_obj.x * ic2_shape.z * 1.7 + v_obj.z * 5.0) * 1.6) * 0.6 + sin((v_obj.x - v_obj.y * 0.6) * ic2_shape.z * 2.9) * 0.4;\n\t\t\tfloat ic2_nl = ndl > 0.0 ? ndl : dot(n, l);\n\t\t\tcut += ic2_tone.w;\n\t\t\tic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);\n\t\t\tic2_black = step(ic2_nl + ic2_w * ic2_shape.y, cut - ic2_shape.x);\n"
+const IC2_FRAG: String = """
+		{
+			bool ic_face = (face_vrm > 0.5 || face_proxy > 0.5 || face_sdf_enabled > 0.5) && v_col.a > 0.5;
+			bool ic_skin = kind == 8 || ic_face;
+			// One flat colour: brightness snapped to steps, so painted gradients become shapes.
+			float luma = max(dot(base, vec3(0.299, 0.587, 0.114)), 0.0005);
+			vec3 flat_c = ic_skin ? base * mix(vec3(1.0), ic_skin_tint.rgb, ic_own_skin) : base * (exp2((floor(log2(luma) * ic2_tone.z) + 0.5) / ic2_tone.z) / luma);
+			float fl = dot(flat_c, vec3(0.299, 0.587, 0.114));
+			flat_c = mix(flat_c, ic2_earth.rgb / dot(ic2_earth.rgb, vec3(0.299, 0.587, 0.114)) * fl * (ic_skin ? 1.0 : 0.72 - 0.4 * clamp((max(max(base.r, base.g), base.b) - min(min(base.r, base.g), base.b)) * 1.5, 0.0, 1.0)), ic2_tone.x * (ic_skin ? 0.4 : 1.0));
+			bool ic_dark = !ic_skin && fl < ic_params.y;
+			vec3 lit_c = ic_dark ? max(flat_c, max(ic_cloth_lit.rgb, ic2_earth.rgb * ic2_cloth.w)) : flat_c;
+			vec3 c = mix(lit_c * (ic_skin ? mix(ic2_tone.y, 1.0, 0.25) : ic2_tone.y * (ic_dark ? 0.5 : 1.0)), lit_c, ic_band);
+			float ndv = clamp(dot(n, v), 0.0, 1.0);
+			float grad = max(fwidth(ndv), 0.0001);
+			if (!ic_face) {
+				// The black: deep shadow, the contour that turns away from the light, and the darkest painted detail.
+				float side = step(ndv, ic2_shape.w * clamp(0.75 - dot(n, l), 0.0, 1.0));
+				float drawn = ic_skin || use_albedo_tex < 0.5 ? 0.0 : step(luma, ic2_cloth.x); // only a painted atlas has drawn detail
+				c = mix(c, ic_ink_fill.rgb, max(ic2_black, max(side, drawn)));
+				// Light inner edge on dark cloth, broken like a dry brush.
+				float px = ndv / grad;
+				float edge_px = ic2_cloth.y * VIEWPORT_SIZE.y / 1080.0 * (1.0 - ic2_cloth.z * step(0.35, sin(v_obj.y * 13.0 + v_obj.x * 9.0)));
+				c = mix(c, ic_rim.rgb, (ic_dark || drawn > 0.5 ? 1.0 : 0.0) * step(px, edge_px));
+			}
+			ALBEDO = c + fx_lights_total(fx_wp, fx_wn) * 0.8;
+		}
+"""
+const IC2_INK_UNIFORMS: String = """
+global uniform vec3 anime_key_dir;
+uniform vec4 ic2_line = vec4(3.4, 0.45, 0.8, 11.0); // x px at 1080p, y uneven width, z extra weight on the shadow side, w swells per metre
+"""
+const IC2_INK_PX: String = "\t\tpx = ic2_line.x * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * (1.0 + ic2_line.y * sin(VERTEX.y * ic2_line.w + sin(VERTEX.x * ic2_line.w * 1.3 + VERTEX.z * 7.0) * 2.0)) * (1.0 + ic2_line.z * clamp(-dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz)), 0.0, 1.0));\n"
+const IC2_PARAMS: Array[String] = ["ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
 # LOW tier, Tab 8 perf_low_simple_cel: the parts between //LOW_CUT{ and //LOW_CUT} are not compiled at all (a second
@@ -2128,48 +2174,97 @@ static func low_cel(code: String) -> String:
 		out += parts[i].get_slice("//LOW_CUT}", 1)
 	return out
 
-func _ic_cel(code: String) -> String:
-	var on: bool = ink_comic_on
+# mode: 0 the game's own look, 1 Ink Comic, 2 Ink Comic v2.
+func _look_mode() -> int:
+	return 2 if ink_v2_on else (1 if ink_comic_on else 0)
+
+func _ic_cel(code: String, mode: int) -> String:
 	if low_cel_on:
 		code = low_cel(code)
-	return code.replace("//IC_DECL", IC_DECL if on else "").replace("//IC_BAND_FACE", IC_BAND_FACE if on else "").replace("//IC_BAND_BODY", IC_BAND_BODY if on else "").replace("//IC_FRAG", IC_FRAG if on else "")
+	var parts: Array = [["", "", "", "", ""], ["", IC_DECL, IC_BAND_FACE, IC_BAND_BODY, IC_FRAG],
+		[IC2_UNIFORMS, IC_DECL + "\t\tfloat ic2_black = 0.0;\n", IC_BAND_FACE, IC2_BAND_BODY, IC2_FRAG]][mode]
+	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
+	for i in range(marks.size()):
+		code = code.replace(marks[i], parts[i])
+	return code
 
-func _ic_ink(code: String) -> String:
-	return code.replace("//IC_INK_PX", IC_INK_PX if ink_comic_on else "").replace("//IC_INK_FRAG", IC_INK_FRAG if ink_comic_on else "")
+func _ic_ink(code: String, mode: int) -> String:
+	code = code.replace("//IC2_INK_UNIFORMS", IC2_INK_UNIFORMS if mode == 2 else "")
+	return code.replace("//IC_INK_PX", ["", IC_INK_PX, IC2_INK_PX][mode]).replace("//IC_INK_FRAG", IC_INK_FRAG if mode > 0 else "")
+
+func _body_cel_code(mode: int) -> String:
+	return _ic_cel(_cel_src.replace("//NEAR_CUT", ""), mode)
+
+func _vrm_ink_code(mode: int) -> String:
+	return _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }"), mode)
 
 # Writes the code of all five fighter shaders (cel, first-person cut copy, ink shell, VRM ink shell, cut ink shell).
 # Materials keep their parameters; every fighter shares these Shader objects (VRM materials are duplicates of anime_mat).
 func _compile_fighter_shaders() -> void:
 	if _cel_src.is_empty():
 		return
-	outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""))
-	vrm_outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }"))
-	anime_mat.shader.code = _ic_cel(_cel_src.replace("//NEAR_CUT", ""))
+	var mode: int = _look_mode()
+	outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""), mode)
+	vrm_outline_mat.shader.code = _vrm_ink_code(mode)
+	anime_mat.shader.code = _body_cel_code(mode)
 	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
 	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
 	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
-	_cut_shader.code = _ic_cel(_cel_src.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }"))
-	_cut_outline_shader.code = _ic_ink(_ink_src.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }"))
+	_cut_shader.code = _ic_cel(_cel_src.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }"), mode)
+	_cut_outline_shader.code = _ic_ink(_ink_src.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }"), mode)
 
-# Called by the look director. values: colours (region look) + numbers (Tab 8). The code flips only when `on` changes.
-func set_ink_comic(on: bool, values: Dictionary = {}) -> void:
+# Called by the look director. values: colours (region look) + numbers (Tab 8). The code flips only when a switch changes.
+func set_ink_comic(on: bool, values: Dictionary = {}, v2: bool = false) -> void:
 	if anime_mat == null:
 		return
-	if on != ink_comic_on:
+	if on != ink_comic_on or v2 != ink_v2_on:
 		ink_comic_on = on
+		ink_v2_on = v2
 		_compile_fighter_shaders()
 		_cut_mats.clear()
-	if not on:
+	if not (on or v2):
 		return
-	for key in IC_CEL_PARAMS:
-		if values.has(key):
-			anime_mat.set_shader_parameter(key, values[key])
-	for ink in [outline_mat, vrm_outline_mat]:
-		if values.has("ic_ink"):
-			(ink as ShaderMaterial).set_shader_parameter("ic_ink", values["ic_ink"])
-		if values.has("ic_ink_px"):
-			(ink as ShaderMaterial).set_shader_parameter("ic_ink_px", values["ic_ink_px"])
+	_write_ink_values(anime_mat, [outline_mat, vrm_outline_mat], values)
 	_sync_cel_materials()
+
+func _write_ink_values(cel: ShaderMaterial, inks: Array, values: Dictionary) -> void:
+	for key in IC_CEL_PARAMS + IC2_PARAMS:
+		if values.has(key):
+			cel.set_shader_parameter(key, values[key])
+	for ink in inks:
+		for key in ["ic_ink", "ic_ink_px", "ic2_line"]:
+			if values.has(key):
+				(ink as ShaderMaterial).set_shader_parameter(key, values[key])
+
+# A copy of a fighter's materials in one fixed look, whatever the game wears now: the compare view shows two looks at once.
+# Every surface gets its own material on two shaders of its own, so nothing the live fighter uses is touched.
+func dress_in_look(root: Node, mode: int, values: Dictionary) -> void:
+	if anime_mat == null or root == null:
+		return
+	var cel := Shader.new()
+	cel.code = _body_cel_code(mode)
+	var hull := Shader.new()
+	hull.code = _vrm_ink_code(mode)
+	var made: Dictionary = {}
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in range(mi.get_surface_override_material_count()):
+			var src := mi.get_surface_override_material(i) as ShaderMaterial
+			if src == null or src.shader != anime_mat.shader:
+				continue
+			if not made.has(src):
+				var copy := src.duplicate() as ShaderMaterial
+				copy.shader = cel
+				var inks: Array = []
+				if src.next_pass is ShaderMaterial:
+					var line := src.next_pass.duplicate() as ShaderMaterial
+					line.shader = hull
+					copy.next_pass = line
+					inks.append(line)
+				_write_ink_values(copy, inks, values)
+				made[src] = copy
+			mi.set_surface_override_material(i, made[src])
+
 var _cut_mats: Dictionary = {} # ordinary material -> its near-cut copy
 
 # Swaps a fighter between the ordinary materials and the copies that drop pixels

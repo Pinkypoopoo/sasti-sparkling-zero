@@ -49,6 +49,7 @@ func _main() -> void:
 	await _check_ink_sketch()
 	await _check_c1_floor()
 	await _check_ink_comic()
+	await _check_ink_v2()
 	await _check_fight()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
@@ -251,6 +252,28 @@ func _check_ink_comic() -> void:
 	check(not arena.shader.code.contains("ic_pillar = ") and not cel.code.contains("float ic_band") and not ink.code.contains("ic_ink_px * COLOR.g"), "Ink Comic off again: its code is taken out")
 	ds.tuning.erase("ink_comic")
 	ds.tuning.erase("ic_outline_px")
+
+# "Ink Comic v2": a second variant behind its own switch; off, no line of it is in any shader and the current look is what it was.
+func _check_ink_v2() -> void:
+	var ds: Object = player.data_store
+	check(CombatData.TUNING_DEFAULTS.get("ink_v2", true) == false, "Ink v2: off by default")
+	for key in CombatData.TUNING_SPEC:
+		if str(key).begins_with("ic2_"):
+			check(CombatData.TUNING_DEFAULTS.has(key) and studio.tuning_section_of(key) == 2, "Ink v2: slider %s is registered, section VISUALS" % key)
+	var arena: ShaderMaterial = ArenaCel.material(0)
+	var before: Array[String] = [player.anime_mat.shader.code, player.vrm_outline_mat.shader.code, arena.shader.code]
+	check(not before[0].contains("ic2_") and not before[1].contains("ic2_"), "Ink v2 off: none of it is in the fighter shaders")
+	ds.tuning["ic2_line_px"] = 4.2
+	studio.set_look(true)
+	await process_frame
+	check(player.anime_mat.shader.code.contains("ic2_black") and player.vrm_outline_mat.shader.code.contains("px = ic2_line.x") and arena.shader.code.contains("ic2_floor.z"), "Ink v2 on: cel, ink shell and arena are recompiled")
+	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 4.2), "Ink v2: the line width slider reaches the ink shell")
+	check(not player.anime_mat.shader.code.contains("screen_texture"), "Ink v2 reads no screen: no post-processing")
+	check(bool(CombatData.read_profile()["tuning"]["ink_v2"]), "LOOK is saved in the profile")
+	studio.set_look(false)
+	await process_frame
+	check(before[0] == player.anime_mat.shader.code and before[1] == player.vrm_outline_mat.shader.code and before[2] == arena.shader.code, "Ink v2 off again: the shaders are exactly the ones from before")
+	ds.tuning.erase("ic2_line_px")
 
 # C1 stage 2: the obsidian floor is compiled in only while `c1_floor` is on.
 func _check_c1_floor() -> void:

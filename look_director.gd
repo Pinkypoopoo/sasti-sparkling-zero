@@ -149,9 +149,9 @@ var _ic_sig: Array = []
 
 func _ink_comic_sig() -> Array:
 	var ds: Object = player.data_store
-	var sig: Array = [ds.tuning_bool("ink_comic", false), region]
+	var sig: Array = [ds.tuning_bool("ink_comic", false), ds.tuning_bool("ink_v2", false), region]
 	for key in CombatData.TUNING_SPEC:
-		if str(key).begins_with("ic_"):
+		if str(key).begins_with("ic_") or str(key).begins_with("ic2_"):
 			sig.append(ds.tuning_get(key))
 	return sig
 
@@ -162,10 +162,11 @@ func _apply_ink_comic(data: Dictionary) -> void:
 	if player == null or player.data_store == null:
 		return
 	var ds: Object = player.data_store
-	var on: bool = ds.tuning_bool("ink_comic", false)
+	var v2: bool = ds.tuning_bool("ink_v2", false)
+	var on: bool = ds.tuning_bool("ink_comic", false) and not v2
 	_ic_sig = _ink_comic_sig()
-	ArenaCelScript.set_ink_comic(on)
-	if not on:
+	ArenaCelScript.set_ink_comic(on, v2)
+	if not (on or v2):
 		if player.has_method("set_ink_comic"):
 			player.set_ink_comic(false)
 		return
@@ -179,15 +180,30 @@ func _apply_ink_comic(data: Dictionary) -> void:
 			"ic_wall_lit": _ic_color(look_r, "ic_wall_lit"), "ic_wall_shade": _ic_color(look_r, "ic_wall_shade"),
 			"ic_floor_lit": _ic_color(look_r, "ic_floor_lit"), "ic_floor_shade": _ic_color(look_r, "ic_floor_shade"),
 			"ic_pillar_col": _ic_color(look_r, "ic_pillar"), "ic_ink_col": _ic_color(look_r, "ic_ink"),
-			"ic_lines": lines, "ic_shape": shape, "ic_dir": dir})
+			"ic_lines": lines, "ic_shape": shape, "ic_dir": dir,
+			"ic2_floor": Vector4(ds.tuning_get("ic2_crack_m", 3.4), ds.tuning_get("ic2_crack_w", 0.05), ds.tuning_get("ic2_crack_split", 0.6), 0.0),
+			"ic2_wall": Vector4(ds.tuning_get("ic2_wall_foot", 1.1), ds.tuning_get("ic2_strokes", 5.0), ds.tuning_get("ic2_stroke_lit", 0.16), ds.tuning_get("ic2_stroke_dark", 0.5)),
+			"ic2_edge": Vector2(ds.tuning_get("ic2_edge_w", 2.2), ds.tuning_get("ic2_uneven", 0.45))})
 	if player.has_method("set_ink_comic"):
-		player.set_ink_comic(true, {
-			"ic_skin_lit": _ic_color(data, "ic_skin_lit"), "ic_skin_shade": _ic_color(data, "ic_skin_shade"),
-			"ic_cloth_lit": _ic_color(data, "ic_cloth_lit"), "ic_cloth_shade": _ic_color(data, "ic_cloth_shade"),
-			"ic_accent": _ic_color(data, "ic_accent"), "ic_rim": _ic_color(data, "ic_rim"), "ic_ink_fill": _ic_color(data, "ic_ink"),
-			"ic_params": Vector4(ds.tuning_get("ic_rim_px", 1.5), ds.tuning_get("ic_dark_luma", 0.18), ds.tuning_get("ic_accent_sat", 0.3), ds.tuning_get("ic_accent_shade", 0.55)),
-			"ic_hatch": Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_other_shade", 0.45), ds.tuning_get("ic_hatch_skin", 0.0)),
-			"ic_hatch_dir": dir, "ic_ink": _ic_color(data, "ic_ink"), "ic_ink_px": ds.tuning_get("ic_outline_px", 2.6)})
+		player.set_ink_comic(on, ink_values(data), v2)
+
+# Every fighter-side value of both ink looks (the compare view asks for them too).
+func ink_values(data: Dictionary = {}) -> Dictionary:
+	if data.is_empty():
+		data = _blended()
+	var ds: Object = player.data_store
+	var angle: float = deg_to_rad(ds.tuning_get("ic_hatch_angle", 45.0))
+	return {
+		"ic_skin_lit": _ic_color(data, "ic_skin_lit"), "ic_skin_shade": _ic_color(data, "ic_skin_shade"),
+		"ic_cloth_lit": _ic_color(data, "ic_cloth_lit"), "ic_cloth_shade": _ic_color(data, "ic_cloth_shade"),
+		"ic_accent": _ic_color(data, "ic_accent"), "ic_rim": _ic_color(data, "ic_rim"), "ic_ink_fill": _ic_color(data, "ic_ink"),
+		"ic_params": Vector4(ds.tuning_get("ic_rim_px", 1.5), ds.tuning_get("ic_dark_luma", 0.18), ds.tuning_get("ic_accent_sat", 0.3), ds.tuning_get("ic_accent_shade", 0.55)),
+		"ic_hatch": Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_other_shade", 0.45), ds.tuning_get("ic_hatch_skin", 0.0)),
+		"ic_hatch_dir": Vector2(cos(angle), sin(angle)), "ic_ink": _ic_color(data, "ic_ink"), "ic_ink_px": ds.tuning_get("ic_outline_px", 2.6),
+		"ic2_shape": Vector4(ds.tuning_get("ic2_black", 0.3), ds.tuning_get("ic2_brush", 0.12), ds.tuning_get("ic2_brush_n", 9.0), ds.tuning_get("ic2_contour", 0.45)),
+		"ic2_tone": Vector4(ds.tuning_get("ic2_mute", 0.62), ds.tuning_get("ic2_shade", 0.52), ds.tuning_get("ic2_steps", 0.9), ds.tuning_get("ic2_shadow", 0.22)),
+		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), ds.tuning_get("ic2_rim_px", 2.2), ds.tuning_get("ic2_rim_break", 0.5), ds.tuning_get("ic2_cloth_min", 0.04)),
+		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 3.4), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
 func _sky(param: String, value: Variant) -> void:

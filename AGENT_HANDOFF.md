@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Ink Comic v2, LOOK button, COMPARE LOOKS (2026-12-24)
+- Done: `ink_v2` (OFF by default): a second compiled variant beside Ink Comic. Fighters: black shapes with a brushed edge, painted gradients snapped to flat steps, two tones, earthy pull (eyes untouched), light broken inner edge on dark cloth, outline that swells on the shadow side; faces keep the clean SDF band only. Arena: black cast shadows, broken diagonal strokes on walls, long floor cracks, uneven block edges. 24 `ic2_*` sliders; no screen read, no new CanvasLayer.
+- LOOK button in the pause menu (left of MAIN MENU) and in Settings, live + saved (`dev_studio.set_look`). COMPARE LOOKS on the select: `main_menu._make_twin` (same bones, own shaders via `character_body_3d.dress_in_look`), Current left, Ink v2 right; `menu_compare_flip` flips one fighter instead.
+- Tool: `tools/roster/compare_looks.gd`; roster_stills look argument 2 = Ink v2.
+- PC (T2000, 1200x540): HIGH 2.6-3.2 ms Current, 2.6-3.1 Ink v2; LOW Varkhen 2.00 / 1.98. Gates [25] and look_test extended.
+- Open: the user's repaint picture never reached the session (text only), so v2 follows the written description. Redmi was not connected: fps for both looks PENDING PHONE.
+
 ### Stall log from 45 ms, state of the night run (2026-12-23, base 4724c5c)
 - `perf_hud.gd`: frames over 45 ms (was 100) say what they were made of. It named the heavy parry: script 10 ms, GPU 9 ms, about 50 ms inside the engine and 5 MB more memory = the outlined letters of CLANNG! built on first use. The letters are now built under the load curtain (`shader_warmup._warm_letters`), and the combo counter grows in four sizes instead of at every hit.
 

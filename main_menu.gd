@@ -9,7 +9,7 @@ extends Control
 const HudBatch := preload("res://hud_batch.gd")
 const RosterInfo := preload("res://roster_info.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -41,6 +41,11 @@ var _clock: float = 0.0
 var _immortal_before: Variant = null
 var _ai_before: int = -1
 var _stage_wait: int = -1             # frames until the clear spot is looked for (after an arena load), -1 = found
+var _twin: Node3D = null              # the second fighter of COMPARE LOOKS
+var _twin_bones: Array[Skeleton3D] = []   # [live, twin]
+var _twin_meshes: Array = []          # [live mesh, twin mesh] pairs
+var _flip_left: float = 0.0
+var _flip_v2: bool = false
 var _last_view: Vector2 = Vector2.ZERO
 var _last_insets: Vector4 = Vector4.ZERO
 
@@ -100,6 +105,7 @@ func open(to: int = Page.MAIN) -> void:
 	_go(to)
 
 func _go(to: int) -> void:
+	_drop_twin()
 	page = to
 	_pressed_id = ""
 	_finger = -1
@@ -112,12 +118,15 @@ func _go(to: int) -> void:
 			pass
 		_:
 			_preview(pick_player, true)
+	if page == Page.COMPARE:
+		_make_twin()
 	queue_redraw()
 
 # Leaves the menu for the arena; the caller has set the fight up.
 func close() -> void:
 	if not is_open():
 		return
+	_drop_twin()
 	page = Page.NONE
 	visible = false
 	_buttons.clear()
@@ -169,6 +178,83 @@ func _wear(slot: int) -> void:
 		player.play_character_anim(STANCE)
 	shown_slot = slot
 
+# --- COMPARE LOOKS: the chosen fighter twice, same pose and light, Current left, Ink v2 right -------------------------------
+
+func _v2() -> bool:
+	return player.data_store.tuning_bool("ink_v2", false)
+
+func _own_mode() -> int:
+	return 1 if player.data_store.tuning_bool("ink_comic", false) else 0
+
+# The live fighter keeps the look the game wears; his copy gets the other one.
+func _make_twin() -> void:
+	_flip_left = _tune("menu_compare_flip_s", 1.6)
+	_flip_v2 = false
+	_twin = (player.custom_model_root as Node3D).duplicate(Node.DUPLICATE_USE_INSTANTIATION) as Node3D
+	_twin.name = "CompareTwin"
+	_twin.process_mode = Node.PROCESS_MODE_DISABLED # his bones follow the live fighter's, nothing of his own runs
+	player.tilt_pivot.add_child(_twin)
+	_twin_bones = [player.active_skeleton, _twin.get_node_or_null(player.custom_model_root.get_path_to(player.active_skeleton)) as Skeleton3D]
+	_twin_meshes.clear()
+	for node in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
+		var other := _twin.get_node_or_null(player.custom_model_root.get_path_to(node)) as MeshInstance3D
+		if other == null:
+			continue
+		var mi := node as MeshInstance3D
+		for s in range(mi.get_surface_override_material_count()):
+			other.set_surface_override_material(s, mi.get_surface_override_material(s))
+		_twin_meshes.append([mi, other])
+	player.dress_in_look(_twin, _own_mode() if _v2() else 2, studio.look_director.ink_values())
+	_tick_twin(0.0)
+
+func _drop_twin() -> void:
+	if _twin != null and is_instance_valid(_twin):
+		_twin.free()
+	_twin = null
+	_twin_bones.clear()
+	_twin_meshes.clear()
+	if player.custom_model_root != null:
+		(player.custom_model_root as Node3D).visible = true
+
+const TWIN_PARAMS: Array[String] = ["expr", "look", "fighter_key", "fighter_ramp", "char_rim", "char_outline"]
+
+func _tick_twin(dt: float) -> void:
+	if _twin == null or player.custom_model_root == null:
+		return
+	var live: Node3D = player.custom_model_root
+	var flip: bool = player.data_store.tuning_bool("menu_compare_flip", false)
+	if flip:
+		_flip_left -= dt
+		if _flip_left <= 0.0:
+			_flip_left = _tune("menu_compare_flip_s", 1.6)
+			_flip_v2 = not _flip_v2
+			queue_redraw()
+	live.visible = not flip or _flip_v2 == _v2()
+	_twin.visible = not flip or _flip_v2 != _v2()
+	# Beside him on the screen: Ink v2 always on the right.
+	var gap: float = 0.0 if flip else _tune("menu_compare_gap", 1.7) * (-1.0 if _v2() else 1.0)
+	_twin.global_transform = live.global_transform
+	_twin.global_position += _cam.global_basis.x * gap
+	var from: Skeleton3D = _twin_bones[0]
+	var to: Skeleton3D = _twin_bones[1]
+	if from != null and to != null:
+		for b in range(from.get_bone_count()):
+			to.set_bone_pose(b, from.get_bone_pose(b))
+	for pair in _twin_meshes:
+		var a: MeshInstance3D = pair[0]
+		var c: MeshInstance3D = pair[1]
+		c.visible = a.visible
+		for key in TWIN_PARAMS:
+			var v: Variant = a.get_instance_shader_parameter(key)
+			if v != null:
+				c.set_instance_shader_parameter(key, v)
+		for s in range(a.get_surface_override_material_count()):
+			var m := a.get_surface_override_material(s) as ShaderMaterial
+			var n := c.get_surface_override_material(s) as ShaderMaterial
+			if m != null and n != null and m != n:
+				n.set_shader_parameter("head_forward", m.get_shader_parameter("head_forward"))
+				n.set_shader_parameter("head_right", m.get_shader_parameter("head_right"))
+
 # A spot in this arena with nothing between the fighter and the camera: the middle first, then rings round it.
 func _find_stage() -> void:
 	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
@@ -215,6 +301,12 @@ func _place_camera() -> void:
 	var aim_y: float = 1.12 if close_up else 0.98
 	_cam.global_position = feet + ahead * dist + Vector3.UP * (aim_y - 0.12)
 	_cam.look_at(feet + Vector3.UP * aim_y, Vector3.UP)
+	if page == Page.COMPARE:
+		dist = _tune("menu_compare_dist", 5.0)
+		_cam.global_position = feet + ahead * dist + Vector3.UP * 0.86
+		_cam.look_at(feet + Vector3.UP * 0.96, Vector3.UP)
+		_cam.h_offset = 0.0 if player.data_store.tuning_bool("menu_compare_flip", false) else _tune("menu_compare_gap", 1.7) * (-0.5 if _v2() else 0.5)
+		return
 	# The fighter stands right of the middle, beside the text.
 	var wide: float = 2.0 * dist * tan(deg_to_rad(_cam.fov * 0.5)) * view.x / maxf(1.0, view.y)
 	_cam.h_offset = -wide * (0.2 if close_up else 0.255)
@@ -237,6 +329,7 @@ func _process(delta: float) -> void:
 		if _stage_wait < 0:
 			_find_stage()
 	_place_camera()
+	_tick_twin(dt)
 	if not _cam.is_current():
 		_cam.make_current()
 	if page == Page.ROOM and not studio.fp_mod.pvp_modal.visible and not studio.fp_mod.is_p2p_connected:
@@ -258,7 +351,7 @@ func back() -> void:
 			if studio.fp_mod.is_p2p_connected:
 				studio.fp_mod.disconnect_p2p()
 			_go(Page.MAIN)
-		Page.RIVAL:
+		Page.RIVAL, Page.COMPARE:
 			_go(Page.PLAYER)
 		Page.ARENA:
 			_go(Page.RIVAL)
@@ -313,6 +406,14 @@ func act(id: String) -> void:
 			_setting_changed()
 		"set_fps":
 			studio._cycle_fps()
+			_setting_changed()
+		"compare":
+			_go(Page.COMPARE)
+		"look_current", "look_v2":
+			studio.set_look(id == "look_v2")
+			_go(Page.COMPARE)
+		"set_look":
+			studio.set_look(not _v2())
 			_setting_changed()
 		"set_haptics":
 			ds.tuning["haptics_enabled"] = not ds.tuning_bool("haptics_enabled", true)
@@ -507,7 +608,8 @@ func _layout() -> void:
 			var rows3: Array = [
 				["set_quality", "GRAPHICS", str(ds.tier_label(ds.quality_tier_index()))],
 				["set_fps", "FRAME RATE", studio._fps_text()],
-				["set_ink", "INK COMIC LOOK", "ON" if ds.tuning_bool("ink_comic", false) else "OFF"],
+				["set_look", "LOOK", "INK V2" if _v2() else "CURRENT"],
+				["set_ink", "OLD INK COMIC", "ON" if ds.tuning_bool("ink_comic", false) else "OFF"],
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
 				["set_all", "ALL SLIDERS", "OPEN"],
 				["back", "BACK", ""]]
@@ -534,6 +636,11 @@ func _layout() -> void:
 			for i in range(ARENAS.size()):
 				_add("arena:%d" % i, Rect2(a.position.x, y4 + (row_h + gap) * float(i), minf(a.size.x * 0.5, 560.0), row_h), str(ARENAS[i][0]), "arena", i == pick_arena)
 			_bottom_row(a, h, gap, "FIGHT")
+		Page.COMPARE:
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+			var bw: float = minf(300.0, (a.size.x - 190.0 - gap * 3.0) * 0.5)
+			_add("look_v2", Rect2(a.end.x - bw, a.end.y - h, bw, h), "USE INK V2", "button", _v2())
+			_add("look_current", Rect2(a.end.x - bw * 2.0 - gap, a.end.y - h, bw, h), "USE CURRENT", "button", not _v2())
 		Page.ROOM:
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 
@@ -541,6 +648,8 @@ func _bottom_row(a: Rect2, h: float, gap: float, next_text: String) -> void:
 	_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 	if page == Page.RIVAL:
 		_add("random", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 220.0, h), "RANDOM", "button", pick_rival == 0)
+	if page == Page.PLAYER:
+		_add("compare", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "COMPARE LOOKS")
 	_add("next", Rect2(a.end.x - 260.0, a.end.y - h, 260.0, h), next_text, "button", true)
 
 # --- Painting ------------------------------------------------------------------------------------------------------
@@ -586,9 +695,13 @@ func _draw() -> void:
 	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
 	var top_x: float = v.x * (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5)
 	var low_x: float = top_x - v.y * 0.16
+	if page == Page.COMPARE:
+		shade = 0.0 # both fighters in full light, no sheets
+		acc = Color(acc, 0.0)
 	_hb.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(top_x, 0.0), Vector2(low_x, v.y), Vector2(0.0, v.y)]), Color(INK, shade))
 	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(v.x, 0.0), Vector2(v.x, v.y), Vector2(low_x, v.y)]), Color(INK, shade * 0.22))
-	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(top_x + ink_w * 1.6, 0.0), Vector2(low_x + ink_w * 1.6, v.y), Vector2(low_x, v.y)]), Color(acc, 0.9))
+	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(top_x + ink_w * 1.6, 0.0), Vector2(low_x + ink_w * 1.6, v.y), Vector2(low_x, v.y)]), Color(acc, 0.9 * acc.a))
+	acc = accent()
 	_hb.draw_rect(Rect2(0.0, v.y - v.y * 0.05, v.x, v.y * 0.05), Color(INK, 0.55))
 	for b in _buttons:
 		if b["kind"] == "card":
@@ -687,6 +800,15 @@ func _titles(a: Rect2, acc: Color) -> void:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SETTINGS", t * 1.2, BONE, 10.0)
 		Page.ARENA:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CHOOSE THE ARENA", t, BONE, 10.0)
+		Page.COMPARE:
+			var flip: bool = player.data_store.tuning_bool("menu_compare_flip", false)
+			if flip:
+				_text(Vector2(a.position.x, a.position.y + t * 1.05), "INK V2" if _flip_v2 else "CURRENT", t, BONE, 10.0)
+			else:
+				# Each name stands over its own fighter: half the gap either side of the middle.
+				var half: float = _tune("menu_compare_gap", 1.7) * 0.5 / (2.0 * _tune("menu_compare_dist", 5.0) * tan(deg_to_rad(16.0))) * _view().y
+				for side in [[-1.0, "CURRENT"], [1.0, "INK V2"]]:
+					_text(Vector2(_view().x * 0.5 + half * float(side[0]) - 200.0, a.position.y + t * 1.05), str(side[1]), t, BONE, 10.0, 400.0, HORIZONTAL_ALIGNMENT_CENTER)
 		Page.ROOM:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CUSTOM ROOM", t, BONE, 10.0)
 		Page.PLAYER, Page.RIVAL:

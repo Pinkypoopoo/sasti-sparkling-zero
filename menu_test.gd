@@ -175,6 +175,24 @@ func _main() -> void:
 	player.data_store.tuning["menu_show_bosses"] = true
 	menu._layout()
 	check(menu.button_rect("slot:13").size.y > 0.0, "Tab 8 menu_show_bosses brings their cards back")
+	await _tap("compare")
+	await _frames(2)
+	check(menu.page == menu.Page.COMPARE and menu._twin != null and menu._twin.is_visible_in_tree() and _live_fighters() == 2, "COMPARE LOOKS shows the fighter twice")
+	var skels: Array = menu._twin_bones
+	check(skels[1] != null and (skels[1] as Skeleton3D).get_bone_pose(3).is_equal_approx((skels[0] as Skeleton3D).get_bone_pose(3)), "both hold the same pose")
+	var twin_code: String = ""
+	for pair in menu._twin_meshes:
+		var worn_mat := (pair[1] as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+		if worn_mat != null and worn_mat.shader.code.contains("ic_band"):
+			twin_code = worn_mat.shader.code
+	check(twin_code.contains("ic2_black") and not player.anime_mat.shader.code.contains("ic2_black"), "the copy wears Ink v2, the live one the current look")
+	check(menu._cam.unproject_position(menu._twin.global_position).x > menu._cam.unproject_position(player.custom_model_root.global_position).x, "Current is left, Ink v2 right")
+	await _tap("look_v2")
+	await _frames(2)
+	check(studio.ink_v2() and player.anime_mat.shader.code.contains("ic2_black") and menu._cam.unproject_position(menu._twin.global_position).x < menu._cam.unproject_position(player.custom_model_root.global_position).x, "USE INK V2 switches the game, the sides stay")
+	await _tap("look_current")
+	await _back()
+	check(menu.page == menu.Page.PLAYER and _live_fighters() == 1 and not studio.ink_v2(), "back to the select with one fighter")
 	await _tap("next")
 	check(menu.page == menu.Page.RIVAL, "player, then rival")
 	await _tap("next")
@@ -258,6 +276,11 @@ func _main() -> void:
 	check(RosterInfo.is_built(rolled) and rolled != menu.pick_player and player.data_store.tuning_bool("menu_rival_random"), "random gives a built rival that is not you (slot %d)" % rolled)
 	await _back()
 	check(studio.fp_mod.p5_pause_active, "back in a fight opens the pause menu")
+	var look_at: Vector2 = (studio.fp_mod.look_rect(studio.get_viewport_rect().size) as Rect2).get_center()
+	studio._handle_p5_blade_tap(look_at)
+	check(studio.ink_v2() and studio.fp_mod.p5_pause_active and bool(CombatData.read_profile()["tuning"]["ink_v2"]), "LOOK in the pause menu: one tap, live, saved")
+	studio._handle_p5_blade_tap(look_at)
+	check(not studio.ink_v2(), "and back")
 	studio._handle_p5_blade_tap((studio.fp_mod.main_menu_rect(studio.get_viewport_rect().size) as Rect2).get_center())
 	await _frames(3)
 	check(menu.page == menu.Page.MAIN and not studio.fp_mod.p5_pause_active, "MAIN MENU in the pause menu leaves the fight")

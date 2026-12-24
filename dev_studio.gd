@@ -990,7 +990,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "cam_", "hud_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
-	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
+	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "ink_v2", "ic2_", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
 	3: ["sfx_", "perf_", "haptics", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []
@@ -3862,6 +3862,9 @@ func _handle_p5_blade_tap(pos: Vector2) -> bool:
 		fp_mod.call("toggle_p5_pause")
 		menu.to_main()
 		return true
+	if (fp_mod.look_rect(vp) as Rect2).has_point(pos):
+		set_look(not ink_v2())
+		return true
 	var hit: int = int(fp_mod.call("blade_hit_index", pos, vp))
 	if hit >= 0:
 		fp_mod.set("p5_selected_idx", hit)
@@ -3872,6 +3875,16 @@ func _handle_p5_blade_tap(pos: Vector2) -> bool:
 	if pos.x < vp.x * 0.5:
 		fp_mod.call("roll_next_pose")
 	return true
+
+func ink_v2() -> bool:
+	return _tune_bool("ink_v2", false)
+
+# LOOK: the game's own look or Ink v2, live and saved.
+func set_look(v2: bool) -> void:
+	player.data_store.tuning["ink_v2"] = v2
+	look_director.apply()
+	player.data_store.save_to_disk(player, combat)
+	queue_redraw()
 
 func _p5_menu_action(idx: int) -> void:
 	match idx:
@@ -3990,6 +4003,10 @@ func _draw_p5_menu() -> void:
 	_hb.draw_colored_polygon(_ink_quad(out.position, out.size, skew), Color(crimson.r * 0.34, crimson.g * 0.1, crimson.b * 0.1))
 	_hb.draw_line(Vector2(out.position.x, out.end.y), Vector2(out.end.x, out.end.y), crimson, 3.0)
 	_hb.draw_string(font, Vector2(out.position.x, out.position.y + out.size.y * 0.5 + 6.0), "MAIN MENU", HORIZONTAL_ALIGNMENT_CENTER, out.size.x, int(clampf(out.size.y * 0.42, 12.0, 20.0)), bone)
+	var look_r: Rect2 = fp_mod.look_rect(vp)
+	_hb.draw_colored_polygon(_ink_quad(look_r.position, look_r.size, skew), Color(bone, 0.92) if ink_v2() else Color(0.09, 0.08, 0.1))
+	_hb.draw_line(Vector2(look_r.position.x, look_r.end.y), Vector2(look_r.end.x, look_r.end.y), bone, 3.0)
+	_hb.draw_string(font, Vector2(look_r.position.x, look_r.position.y + look_r.size.y * 0.5 + 6.0), "LOOK: INK V2" if ink_v2() else "LOOK: CURRENT", HORIZONTAL_ALIGNMENT_CENTER, look_r.size.x, int(clampf(look_r.size.y * 0.42, 12.0, 20.0)), ink if ink_v2() else bone)
 	if two_cols:
 		var titles: Array = fp_mod.get("BLADE_SECTION_TITLES")
 		for col in range(2):
