@@ -173,3 +173,13 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Saevra, Ilyth, Othren, Neris, Rhaziel, Maelith, Ismere: face, cloth, one full string, heavy, dash; first person shows gloved hands.
 - [ ] Mash blindly at the rival: his counter hurts you, not him; guard, dash or parry answers it.
 - [ ] After the relay is deployed: two phones, ONLINE, one on mobile data: create, code, join, fight, flight mode for 3 s mid-fight, rematch, leave.
+
+## 2026-12-25: Block F1 "Make it felt"
+- [ ] Vibration: a light hit ticks, a heavy one is longer, a parry is two ticks, a KO short then long; Settings VIBRATION off = none. Too weak or too strong: Tab 8 `haptic_strength`, `haptic_*_ms`.
+- [ ] Hitstop 6 / 12 / 15: blows have weight, the three-tap string does not feel slower (measured: equally long).
+- [ ] Tap fast while the rival hits you: your next blow comes out right after the stun. Mashing gives 1-2-3, 1-2-3.
+- [ ] Sound on the phone's own speaker and on headphones: whoosh, then crack + thud; blocked blow, parry, dash, spell, KO, menu tap all differ; nothing cuts another off. Music in the menu and in each arena, loops without a gap, dips on heavy hits and the KO. Settings EFFECTS / MUSIC.
+- [ ] `bash tools/bench_looks.sh looks <serial>`: Current, Ink v2, Ink v2 + linear tonemap on LOW (decides the default look). `strokes`, `pace`, `scale` likewise.
+- [ ] Ink v2 in the dark parts of all three arenas: hair, shoulders and hems stand out.
+- [ ] Gothic Eclipse on LOW: softer picture acceptable? (Tab 8 `low_scale_055` off = as before.)
+- [ ] Settings FRAME RATE offers 40 on the Redmi (120 Hz): does steady 40 feel better than an uneven 50-60?

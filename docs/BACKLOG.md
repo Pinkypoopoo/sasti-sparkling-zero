@@ -5,6 +5,10 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+000. **Block F1 "Make it felt"** (user order 2026-12-25). DONE on PC: 0 markers + permissions, 1 vibration / hitstop / input buffer, 2 sound + music, 3b Ink v2 edge, 4a Gothic 0.55, 4b steady 40.
+    PENDING PHONE: 3a look bench, 3c default look (Ink v2 if it costs <= 3 fps, else without wall strokes and again), 4b bench of 40, 4c no arena under 50 fps, 5 Redmi bench. STOPPED for the user's review.
+    Open questions for the user: one long swipe on the ATK pad strikes twice (two handlers answer one touch); blows you take do not vibrate; dropped taps still give ink; a rival launched straight up can come down on your head and stand there; the locked camera loses a rival juggled high.
+
 00. **2026-12-24 order** (Ink v2 + switch, Ismere, online rooms, counters, 07 05 06 02 09 10, balance table) DONE on PC, all PENDING PHONE (no phone was connected).
     Open: the user's repaint picture for Ink v2 (never arrived), Redmi fps for both looks, relay deployment (user, `relay/README.md`), a new base APK, iQOO check.
 

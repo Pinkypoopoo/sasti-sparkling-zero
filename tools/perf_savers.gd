@@ -106,9 +106,11 @@ func _set_saver(values: Dictionary) -> void:
 	for row in SAVERS:
 		for key in (row[1] as Dictionary):
 			player.data_store.tuning[key] = CombatData.TUNING_DEFAULTS[key]
+	player.data_store.tuning["render_scale"] = float(player.data_store.tier_profile(0)["scale"]) # LOW's own, not the default tier's
 	for key in values:
 		player.data_store.tuning[key] = values[key]
 	studio._sync_perf_sliders()
+	player.apply_render_scale()
 
 func _savers() -> void:
 	await _setup(0.0)

@@ -1,7 +1,7 @@
-As of 2026-12-25 · block "Ink v2, Ismere, online rooms, roster complete" · base 294a258
+As of 2026-12-25 · block "F1 Make it felt" · base 05c22d8
 # Project state (rewritten at the end of every block)
-**HEAD:** the run of 2026-12-24: Ink v2 + LOOK + COMPARE LOOKS (fae4a02, light fix ac0af16), Ismere (b92d936), online rooms (45566c8, relay NOT deployed), rival counters + Redmi LOW (1144bb2), 07 05 06 02 09 10 (d6509b0 .. eec42af), then the balance commit; pushed on `Pinkypoopoo-patch-1`.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901). About 69 MB now: seven fighters are newer than the base APK; a new APK would bring patches back to a few MB. No phone was connected on 2026-12-24.
+**HEAD:** Block F1: e967955 (markers, permissions), b428942 (hits), 4412e03 (sound), a444a02 (Ink v2 edge, look bench), 05c22d8 (Gothic scale, steady 40), then this docs commit; pushed on `Pinkypoopoo-patch-1`.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901, no new APK needed: VIBRATE and INTERNET are in it). Patches are large (69 MB before the sound, which adds about 5): seven fighters and the sound are newer than the base APK; a new APK would bring patches back to a few MB. No phone was connected on 2026-12-24 and 2026-12-25.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
@@ -39,15 +39,23 @@ As of 2026-12-25 · block "Ink v2, Ismere, online rooms, roster complete" · bas
 - A4 animation: per-clip holds, key-pose overlay, smear ribbon, impact freeze, gate [24].
 - OTA patch + auto update (gate [23]); RB1-RB4 remote bench + post-patch check; FX1 material audit + launcher icon.
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
+- Hits (F1, 2026-12-25): `haptic_pulse.gd` (18 / 32 ms, parry two ticks, KO short + long, one pulse at a time), hitstop 6 / 12 / 15, input buffer on its slider (240 ms, holds taps, swipes, feints), the tap string stays 1-2-3 however fast you tap; `tools/string_time.gd`, `tools/tap_loss.gd`; gate [26].
+- Sound (F1, 2026-12-25): `sound_bank.gd`, 16 pooled players, 37 CC0 recordings (`audio/sfx`), four looping CC0 tracks (`audio/music`: per arena + menu), own volumes, ducking on heavy hits and KO, Ink Cut silence; `docs/AUDIO_LICENCES.md`, `tools/audio/build_audio.py`; `tools/fight_clip.sh` renders a fight with sound; gate [29].
+- Ink v2 edge (F1, 2026-12-25): light inner line as a shell of its own on every contour (`ic2_rim_px`), `tools/roster/readable.gd/.py` measure it; `tools/bench_looks.sh` benches looks, strokes, pace and scale back to back.
+- LOW (F1, 2026-12-25): Gothic Eclipse at 0.55 render scale (`low_scale_055`), others 0.65; contours stay, mid-distance walls get half as many, twice as large ink strokes. FRAME RATE offers a steady 40 on 120 Hz screens.
 
 ## In progress
-- Nothing half-built. Waiting for the user: choose Current or Ink v2 (v2 was built from the written description, the repaint picture never arrived), review of the seven new fighters, deploying the relay (`relay/README.md`).
-- Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note); Redmi 1% low (GOTHIC_ECLIPSE).
+- Block F1 stopped for the user's review. Waiting for the Redmi: look bench (decides whether Ink v2 becomes the default), 40 against uncapped, 0.55 in Gothic, the feel of vibration and sound.
+- Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi: Ink v2 and Current fps on LOW, the new fighters, the counters' feel  2. User: look, fighters, movement  3. Relay deployed, then two phones on ONLINE  4. A new base APK (patches are 69 MB)  5. iQOO: only if `adb` lists it (cracked screen, ghost touches): scrcpy + bench, nothing changed on it
+1. Redmi: `bash tools/bench_looks.sh looks <serial>`, then the default look (F1 3c)  2. Redmi: `pace` and `scale`, no arena under 50 fps  3. User: feel of hits, sound, 40 fps; the questions in the backlog's F1 row  4. Relay deployed, then two phones on ONLINE  5. A new base APK (patches are over 70 MB); iQOO only if `adb` lists it
 
 ## Known bugs / flaws
+- One swipe of 90 px or more on the ATK pad strikes twice (the pad's old and new handler answer the same touch); fixing it halves swipe damage on the phone: the user decides.
+- A rival launched straight up can land on the head of a player who stands still and stay there (4 to 5 s in the test; a training dummy had not come down after 5 s). A rival juggled high (seen: 16 m) takes both fighters out of the locked camera's picture.
+- Blows the player takes do not vibrate (they do not pass hit_feel); a tap the full queue drops still gives ink.
+- The bench gate leans on this PC's profile: with an empty one two checks of perf_test fail (VRM outline drops pixels in open sleeves by design).
 - Redmi: 1% low 26 fps against the 40 target; no first-use hitch is left in the worst list, what remains is steady GPU load in GOTHIC_ECLIPSE and the feint-break frame (49 ms).
 - Fixed 2026-12-24: the rival's RIPOSTE and HYPER-ARMOR counters hit the player now (`rival_counter_mult` 1.5), so mashing is punished in solo.
 - PvP: thrown spells are not simulated on the other phone; a cast counts as one 65-damage blow in arm's reach, as before.
@@ -60,6 +68,7 @@ As of 2026-12-25 · block "Ink v2, Ismere, online rooms, roster complete" · bas
 - Redmi: `restricted_networking_mode` was 1 (OTA failed); set to 0 on 2026-12-21. If it returns, no in-game network works.
 
 ## Phone numbers
+- 2026-12-25: no phone connected, nothing of F1 measured on it. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
 - 2026-12-24: no phone was connected; Ink v2 on the Redmi is not measured. PC (T2000, 1200x540): LOW Varkhen Current / Ink v2 2.00 / 1.98 ms, HIGH 2.6-3.2 / 2.6-3.1 ms.
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).
