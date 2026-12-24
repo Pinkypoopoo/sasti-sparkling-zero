@@ -175,8 +175,7 @@ const AI_SPAM_READ_DECAY: float = 0.22
 const AI_SPAM_WINDOW: float = 0.72
 const AI_COUNTER_GLINT_TIME: float = 0.28
 const AI_PUNISH_KINDS: Array[String] = ["DEFLECT_RIPOSTE", "HYPER_ARMOR_SWING", "SHADOW_STEP_COUNTER"]
-const AI_RIPOSTE_DAMAGE: float = 140.0
-const AI_HYPER_ARMOR_DAMAGE_MULT: float = 0.35
+const COUNTER_REACH_M: float = 5.2
 const AI_HYPER_ARMOR_KNOCKBACK: float = 13.0
 const AI_SHADOW_STEP_OFFSET: float = 2.2
 const TAP_COMBO_IDLE: float = 0.85
@@ -607,12 +606,10 @@ func _resolve_counter_glint() -> void:
 	if int(s.get("ai_state", AIState.IDLE)) == AIState.DEAD: return
 	match kind:
 		"DEFLECT_RIPOSTE":
-			apply_damage(td, AI_RIPOSTE_DAMAGE, 30.0, Vector3.ZERO)
-			if result_state.is_empty():
+			if _counter_blow(td, s, BOSS_TELEGRAPH_PARRIABLE) and result_state.is_empty():
 				last_combat_action = "RIPOSTE COUNTER!!"
 		"HYPER_ARMOR_SWING":
-			apply_damage(td, AI_RIPOSTE_DAMAGE * AI_HYPER_ARMOR_DAMAGE_MULT, 20.0, Vector3.ZERO)
-			if player and result_state.is_empty():
+			if _counter_blow(td, s, BOSS_TELEGRAPH_UNBLOCKABLE) and result_state.is_empty():
 				var away: Vector3 = (player.global_position - td.global_position).normalized()
 				player.apply_hitstun(0.32, away * AI_HYPER_ARMOR_KNOCKBACK + Vector3(0.0, 2.2, 0.0))
 				player.trigger_hitstop(0.05, 0.6)
@@ -636,6 +633,25 @@ func _resolve_counter_glint() -> void:
 				last_combat_action = "SHADOW STEP COUNTER!!"
 		_:
 			last_combat_action = "RIVAL READ!!"
+
+# The rival's answer to blind mashing lands on YOU (until 2026-12-24 it took health from the rival himself). It is an ordinary
+# blow of his: his own numbers x rival_counter_mult, within his reach, and a parry, a dash or (the riposte) a guard answers it.
+# Returns whether it landed.
+func _counter_blow(td: Node3D, s: Dictionary, kind: String) -> bool:
+	if player == null or player.is_defeated:
+		return false
+	if player.global_position.distance_to(td.global_position) > COUNTER_REACH_M * _rival_num(s, "reach", 5.2):
+		last_combat_action = "COUNTER WHIFFED!"
+		return false
+	var before: int = duel_hits_taken
+	var was: String = str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE))
+	s["telegraph_kind"] = kind
+	s["blow_mult"] = tune("rival_counter_mult", 1.5) / (_rival_num(s, "heavy", 135.0) if kind == BOSS_TELEGRAPH_UNBLOCKABLE else 1.0)
+	_boss_anim(s, "slash_up" if kind == BOSS_TELEGRAPH_PARRIABLE else "slash_down")
+	_resolve_enemy_strike_on_player(td, s)
+	s.erase("blow_mult")
+	s["telegraph_kind"] = was
+	return duel_hits_taken > before
 
 # Layer 1: a quick tap chains SIDE -> UP -> DOWN, +4 ink per hit.
 func trigger_tap_attack() -> bool:
@@ -3416,6 +3432,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		return
 
 	var dmg_in := tune("enemy_damage", 55.0) * (_rival_num(s, "heavy", 135.0) if kind == BOSS_TELEGRAPH_UNBLOCKABLE else FighterStats.power(s.get("stats", {})))
+	dmg_in *= float(s.get("blow_mult", 1.0)) # a counter-attack
 	var slam: bool = kind == BOSS_TELEGRAPH_UNBLOCKABLE
 	dmg_in *= FighterTraits.scale(player.stats, s.get("stats", {}), player.trait_state, slam, player.hp / maxf(1.0, player.max_hp))
 	FighterTraits.landed(s.get("stats", {}), player.trait_state, slam)

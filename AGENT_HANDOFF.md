@@ -235,9 +235,16 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### The rival's counters hit the player; the Redmi goes to LOW (2026-12-24)
+- The rival's answers to blind mashing (RIPOSTE, HYPER-ARMOR) took 140 / 49 health from the rival himself; now they are blows of his on the player (`gesture_combat.gd _counter_blow`): his own numbers x `rival_counter_mult` (1.5), inside his reach; guard, parry or dash answers the riposte, parry or dash the armoured swing. Solo is harder for mashers. Gate [27].
+- Redmi to LOW: the phone was not connected, so profile schema 12 does it once on model M2101K6P when it takes the next patch (tier LOW, its render scale); any later choice on the phone stays. PENDING PHONE.
+
 ### Ink v2 against the light (2026-12-24)
 - Found while shooting from a clean profile: this PC has an old saved look (`user://looks/ink_cathedral.json`, light_cam_follow 0.7) that lights every fighter from the camera side. Phones have the shipped, world-fixed light; there a backlit fighter in Ink v2 was nearly solid black. New uniform + slider `ic2_front` (1.1): the ink light takes a share from the camera side. Current look untouched.
+<<<<<<< Updated upstream
 - Online: a refusal (P2PDENY) now carries the number of the JOIN it answers; a late "wrong password" could cancel the next, correct try (gate [28] caught it once in eight runs).
+=======
+>>>>>>> Stashed changes
 - Stills are shot from an empty profile from now on (XDG_DATA_HOME), so they show what a phone shows.
 
 ### Online rooms over a relay, not deployed yet (2026-12-24)

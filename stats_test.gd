@@ -81,6 +81,7 @@ func _main() -> void:
 	for slot in RosterInfo.pick_slots(false):
 		await _check_numbers(int(slot))
 	await _check_traits()
+	await _check_counters()
 	await _check_net_blows()
 	ds.tuning["fighter_stats"] = false
 	await _wear(4, 4)
@@ -97,6 +98,12 @@ func _main() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 func _check_file() -> void:
+	# The bench Redmi goes to LOW once; other phones and later choices are left alone.
+	var old: Dictionary = {"schema_version": 11, "tuning": {"quality_tier": 3, "render_scale": 1.0, "quality_user_locked": true}}
+	var redmi: Dictionary = CombatData.migrate_profile(old, "M2101K6P")
+	var other: Dictionary = CombatData.migrate_profile(old, "I2220")
+	redmi["tuning"]["quality_tier"] = 2
+	check(int(CombatData.migrate_profile(old, "M2101K6P")["tuning"]["quality_tier"]) == 0 and int(other["tuning"]["quality_tier"]) == 3 and int(CombatData.migrate_profile(redmi, "M2101K6P")["tuning"]["quality_tier"]) == 2, "the Redmi is set to LOW once, nobody else is")
 	var seen: Dictionary = {}
 	var whole: bool = true
 	for slot in RosterInfo.pick_slots(false):
@@ -256,6 +263,27 @@ func _check_traits() -> void:
 		var mana: float = player.mana - 10.0
 		var back: float = hp - float(s["hp"])
 		check(is_equal_approx(mana, 50.0 if slot == 11 else 20.0) and (back > 5.0) == (slot == 12), "%s: a parry gives %.0f mana and returns %.0f damage" % [FighterStats.of(int(slot))["name"], mana, back])
+
+# The rival's counters to blind mashing hurt the player, never himself, and can be answered.
+func _check_counters() -> void:
+	var bad := PackedStringArray()
+	for row in [["DEFLECT_RIPOSTE", "open", 1.8, true], ["HYPER_ARMOR_SWING", "open", 1.8, true], ["SHADOW_STEP_COUNTER", "open", 1.8, true], ["DEFLECT_RIPOSTE", "guard", 1.8, false], ["HYPER_ARMOR_SWING", "guard", 1.8, true],
+			["DEFLECT_RIPOSTE", "dash", 1.8, false], ["HYPER_ARMOR_SWING", "dash", 1.8, false], ["HYPER_ARMOR_SWING", "parry", 1.8, false], ["DEFLECT_RIPOSTE", "open", 9.0, false]]:
+		await _wear(1, 1)
+		await _stand(float(row[2]))
+		player.data_store.tuning["immortal_mode"] = false
+		var s: Dictionary = combat.target_stats[rival]
+		player.state = {"open": PlayerController.MoveState.GROUND, "guard": PlayerController.MoveState.GUARD, "dash": PlayerController.MoveState.DASH, "parry": PlayerController.MoveState.GROUND}[row[1]]
+		combat.parry_window_timer = 0.2 if str(row[1]) == "parry" else 0.0
+		player.sway_timer = 0.0
+		var his: float = float(s["hp"])
+		var mine: float = player.hp
+		combat.ai_pending_punish = str(row[0])
+		combat._resolve_counter_glint()
+		if (player.hp < mine - 1.0) != bool(row[3]) or (str(row[1]) != "parry" and float(s["hp"]) < his):
+			bad.append("%s / %s at %.1f m: you %.0f, he %.0f" % [row[0], row[1], row[2], mine - player.hp, his - float(s["hp"])])
+		combat.parry_window_timer = 0.0
+	check(bad.is_empty(), "the rival's counters hit you, not him; guard, dash, parry and distance answer them %s" % "; ".join(bad))
 
 # PvP: how a blow of the other phone is judged here (no socket: the function the network module calls).
 func _check_net_blows() -> void:
