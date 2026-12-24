@@ -19,7 +19,6 @@ var active_race_name: String = "Profile_1"
 @export var dash_cooldown: float = 0.04
 @export var jump_velocity: float = 13.5
 @export var air_combo_gravity_scale: float = 0.15
-@export var feint_threshold_px: float = 90.0
 @export var camera_distance: float = 4.8
 @export var camera_offset_x: float = 0.85
 @export var camera_offset_y: float = 2.65

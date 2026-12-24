@@ -118,6 +118,10 @@ const TUNING_SPEC: Dictionary = {
 	"ai_habit_adapt_enabled":     [0, 1, 1, "Rival Habit Adaptation"],
 	# V10 Wave 4 (Tab 8): input buffer window. Contract data/wave4_contract.md §7.
 	"buffer_window_ms":           [60.0, 300.0, 5.0, "Input Buffer Window (ms): a press made while stunned waits this long"],
+	# The ATK pad (atk_gesture.gd): one press is one tap, one swipe, one bent swipe or a guard.
+	"atk_swipe_px":               [10.0, 80.0, 1.0, "ATK pad: a swipe begins at (px); any longer one is still one strike"],
+	"atk_tap_ms":                 [100.0, 500.0, 10.0, "ATK pad: a still press shorter than this is a tap, longer is only a guard (ms)"],
+	"atk_bend_deg":               [60.0, 170.0, 5.0, "ATK pad: a swipe bent this sharply is the feint break (degrees)"],
 	# Block 2A: Void Wanderer body morphs (shape keys on the demo fighter).
 	"morph_shoulder_width":  [0.0, 1.0, 0.05, "Morph: Shoulder Width"],
 	"morph_torso_build":     [0.0, 1.0, 0.05, "Morph: Torso Build"],
@@ -619,7 +623,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	# V10 Wave 4 (Tab 8) defaults
 	"haptics_enabled": true, "haptic_light_ms": 18.0, "haptic_heavy_ms": 32.0, "haptic_parry_ms": 24.0, "haptic_ko_ms": 90.0, "haptic_strength": 2.0,
 	"lut_grading_enabled": true,
-	"buffer_window_ms": 240.0,
+	"buffer_window_ms": 240.0, "atk_swipe_px": 24.0, "atk_tap_ms": 220.0, "atk_bend_deg": 100.0,
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "menu_show_bosses": false, "fighter_stats": true, "rival_hp_mult": 1.5, "rival_counter_mult": 1.5, "contact_light_f": 5.0, "contact_heavy_f": 10.0, "own_moves": true, "model_on_ground": true, "moves_walk_share": 0.45, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,

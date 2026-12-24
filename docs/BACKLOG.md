@@ -5,7 +5,10 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
-000. **Block F1 "Make it felt"** (user order 2026-12-25). DONE on PC: 0 markers + permissions, 1 vibration / hitstop / input buffer, 2 sound + music, 3b Ink v2 edge, 4a Gothic 0.55, 4b steady 40.
+0000. **Block F2 "Make it playable"** (user order 2026-12-25; F1 accepted, hitstop 6 / 12 / 15 and the 240 ms buffer stay). One commit + gate per item. Phone first whenever it is connected: `bench_looks.sh looks`, `pace`, `scale`; Ink v2 the default only if it costs <= 3 fps in EVERY arena; Gothic stays at 0.55 only if it gains fps; coarse wall strokes on the phone: make their size account for the render scale.
+    1 one swipe = one strike: DONE. 2 a) nobody stands on a head, b) locked camera keeps both in the picture (seed 19: 95%), c) blows taken vibrate. 3 patch size: new base APK with the audio, same key, rehearsed from apk-b2da901. 4 touch layout: 48 dp, edit mode. 5 teaching fight, about 90 s. Then the audio line in combat-feel.md (both copies). STOP and report.
+
+000. **Block F1 "Make it felt"** (user order 2026-12-25, ACCEPTED the same day). DONE on PC: 0 markers + permissions, 1 vibration / hitstop / input buffer, 2 sound + music, 3b Ink v2 edge, 4a Gothic 0.55, 4b steady 40.
     PENDING PHONE: 3a look bench, 3c default look (Ink v2 if it costs <= 3 fps, else without wall strokes and again), 4b bench of 40, 4c no arena under 50 fps, 5 Redmi bench. STOPPED for the user's review.
     Open questions for the user: one long swipe on the ATK pad strikes twice (two handlers answer one touch); blows you take do not vibrate; dropped taps still give ink; a rival launched straight up can come down on your head and stand there; the locked camera loses a rival juggled high.
 

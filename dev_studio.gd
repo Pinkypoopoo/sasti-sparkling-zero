@@ -316,12 +316,6 @@ func _input(event: InputEvent) -> void:
 		else:
 			_handle_mobile_touch_released(_te.position)
 		return
-	if event is InputEventScreenDrag:
-		var _de := event as InputEventScreenDrag
-		if _atk_touch_active:
-			_atk_touch_positions.append(_de.position)
-			if combat and _atk_touch_start.distance_to(_de.position) >= 24.0:
-				combat.atk_hold_active = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		# Tab belongs to Lock-On, so the Dev Studio lives on F1.
 		if event.keycode == KEY_F1:
@@ -2155,7 +2149,7 @@ func _build_tab_physics() -> void:
 		["run_speed", 4.0, 45.0, 0.5], ["sprint_speed", 10.0, 70.0, 0.5],
 		["dash_speed", 20.0, 120.0, 1.0], ["dash_duration", 0.05, 0.6, 0.01],
 		["dash_cooldown", 0.0, 0.5, 0.01], ["jump_velocity", 5.0, 35.0, 0.5],
-		["air_combo_gravity_scale", 0.02, 1.0, 0.02], ["feint_threshold_px", 40.0, 180.0, 2.0]
+		["air_combo_gravity_scale", 0.02, 1.0, 0.02]
 	]
 	for d in p_defs:
 		_add_row(vb, player, d[0], d[1], d[2], d[3])
@@ -4118,10 +4112,6 @@ var _ink_cut_down_visible_ms: float = 0.0
 # V11: smoothed Tempo Ribbon display value, lerped toward the live tempo advantage
 # each frame so the 3px ribbon glides rather than stutters.
 var _tempo_ribbon_display: float = 0.0
-var _atk_touch_active: bool = false
-var _atk_touch_start: Vector2 = Vector2.ZERO
-var _atk_touch_start_ms: int = 0
-var _atk_touch_positions: Array[Vector2] = []
 var _dash_hold_start_ms: int = -1
 var _dash_tap_ms: int = 0
 var _lock_tap_ms: int = 0
@@ -4540,15 +4530,7 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 		if combat and combat.has_method("trigger_smart_art"):
 			combat.call("trigger_smart_art")
 		return
-	var atk_r := _mobile_atk_rect()
-	if atk_r.has_point(pos):
-		_atk_touch_active = true
-		_atk_touch_start = pos
-		_atk_touch_start_ms = Time.get_ticks_msec()
-		_atk_touch_positions = [pos]
-		if combat:
-			combat.begin_atk_hold()
-		return
+	# The ATK pad is not handled here: gesture_combat.gd owns its finger from press to lift.
 
 func _handle_mobile_touch_released(pos: Vector2) -> void:
 	if _view_btn_down_ms >= 0 and combat.is_point_in_view_button(pos):
@@ -4567,41 +4549,3 @@ func _handle_mobile_touch_released(pos: Vector2) -> void:
 					player.call("trigger_superdash_pierce")
 		_dash_tap_ms = now
 		_dash_hold_start_ms = -1
-	if not _atk_touch_active:
-		return
-	_atk_touch_active = false
-	# A hold that became the Aura Flex has already spent this press.
-	if combat and combat.end_atk_hold():
-		_atk_touch_positions.clear()
-		return
-	_atk_touch_positions.append(pos)
-	var duration := Time.get_ticks_msec() - _atk_touch_start_ms
-	var dist := _atk_touch_start.distance_to(pos)
-	if combat:
-		if dist < 24.0 and duration < 220:
-			if combat.has_method("trigger_tap_attack"):
-				combat.call("trigger_tap_attack")
-		else:
-			var bend := _max_bend_degrees(_atk_touch_positions)
-			if bend >= 100.0 and combat.has_method("trigger_feint_break"):
-				var seg1 := _atk_touch_positions[0]
-				var seg2 := _atk_touch_positions[_atk_touch_positions.size() - 1]
-				combat.call("trigger_feint_break", seg1, seg2)
-			elif combat.has_method("trigger_fast_swipe"):
-				var dir_vec := pos - _atk_touch_start
-				var speed := dist / maxf(0.001, float(duration) / 1000.0)
-				combat.call("trigger_fast_swipe", dir_vec, speed)
-	_atk_touch_positions.clear()
-
-func _max_bend_degrees(pts: Array[Vector2]) -> float:
-	var maxang := 0.0
-	if pts.size() < 3:
-		return maxang
-	for i in range(1, pts.size() - 1):
-		var v1 := pts[i] - pts[i - 1]
-		var v2 := pts[i + 1] - pts[i]
-		if v1.length() > 0.01 and v2.length() > 0.01:
-			var ang := rad_to_deg(v1.angle_to(v2))
-			if absf(ang) > maxang:
-				maxang = absf(ang)
-	return maxang

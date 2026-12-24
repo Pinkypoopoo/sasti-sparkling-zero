@@ -530,6 +530,15 @@ grep -q "SOUND_TEST_PASS" "$TMP_DIR/sound.log" \
     || fail "the sound test did not reach SOUND_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/sound.log" | tr '\n' ' ')"
 ok "41 licensed CC0 files, eight and more at once, a parry never cuts a punch, own volumes, a looping track per arena, ducking, whoosh then crack + thud"
 
+# --- GUARDRAIL 30: touch (real time) ------------------------------------------
+echo "[30] touch"
+"$GODOT_BIN" --headless --path . --script res://touch_test.gd > "$TMP_DIR/touch.log" 2>&1
+TOUCH_RC=$?
+scan "touch" "$TMP_DIR/touch.log"
+grep -q "TOUCH_TEST_PASS" "$TMP_DIR/touch.log" \
+    || fail "touch test did not reach TOUCH_TEST_PASS (exit $TOUCH_RC): $(grep -m2 'FAIL' "$TMP_DIR/touch.log" | tr '\n' ' ')"
+ok "one swipe is one strike at 45 and 60 fps, quick swipes all count, a guard let go strikes nothing"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -560,5 +569,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, bakes, warnings."
 exit 0

@@ -73,7 +73,7 @@ var last_combat_action: String = "READY"
 
 # --- Input buffer (data/wave4_contract.md §7): one press made while stunned waits here and comes out on the first free tick. ---
 # The stronger action keeps the slot, among equals the newest. The window is buffer_window_ms (Tab 8).
-const BUFFER_LADDER: Dictionary = {"TAP": 1, "STRIKE": 2, "SWIPE": 2, "FEINT": 3, "DASH": 4}
+const BUFFER_LADDER: Dictionary = {"TAP": 1, "SWIPE": 2, "FEINT": 3, "DASH": 4}
 var buffered_action_type: String = ""
 var buffered_action_vec: Vector2 = Vector2.ZERO
 var buffered_action_more: Vector2 = Vector2.ZERO # SWIPE: (speed, 0). FEINT: the direction after the bend.
@@ -1053,7 +1053,6 @@ func _tick_input_buffer(delta: float) -> void:
 		"TAP": trigger_tap_attack()
 		"SWIPE": trigger_fast_swipe(vec, more.x)
 		"FEINT": trigger_feint_break(vec, more)
-		"STRIKE": _commit_strike(vec)
 		"DASH": player.trigger_dash(Vector3(vec.x, 0.0, vec.y))
 
 func handle_build_tap(screen_pos: Vector2) -> void:
@@ -1896,7 +1895,7 @@ func _input(event: InputEvent) -> void:
 					_trigger_super_parry()
 		else:
 			if event.index == right_touch_id:
-				_release_right_orb(event.position)
+				_release_right_orb(event.position, event.canceled)
 				right_touch_id = -1
 			elif event.index == left_weave_touch_id:
 				_release_left_orb(event.position)
@@ -1989,9 +1988,17 @@ func get_move_drag() -> Vector2:
 	var drag: Vector2 = left_weave_current - _left_orb_origin
 	return drag if _left_orb_moved else Vector2.ZERO
 
+# --- The ATK pad: one finger (right_touch_id), one press, one answer (atk_gesture.gd). Pressed it guards and opens the parry window;
+# a tap goes on with the string, a swipe is one strike, a sharply bent swipe the feint break, a still hold was only the guard. ---
+const AtkGesture := preload("res://atk_gesture.gd")
+var _atk_line := PackedVector2Array() # where the finger has been since it went down
+var _atk_down_ms: int = 0
+
 func _start_right_orb(pos: Vector2) -> void:
 	cancel_aura_flex()
 	begin_atk_hold()
+	_atk_line = PackedVector2Array([pos])
+	_atk_down_ms = Time.get_ticks_msec()
 	is_right_dot_active = true
 	right_touch_start = pos
 	right_touch_current = pos
@@ -2006,8 +2013,9 @@ func _start_right_orb(pos: Vector2) -> void:
 
 func _drag_right_orb(pos: Vector2) -> void:
 	right_touch_current = pos
+	_atk_line.append(pos)
 	var dist := right_touch_start.distance_to(pos)
-	if dist >= CAST_STILL_PX:
+	if dist >= minf(CAST_STILL_PX, tune("atk_swipe_px", 24.0)):
 		_right_orb_moved = true
 		atk_hold_active = false
 	if dist >= 32.0:
@@ -2023,13 +2031,21 @@ func _drag_right_orb(pos: Vector2) -> void:
 	else:
 		sonic_sway_holding = true
 
-func _release_right_orb(pos: Vector2) -> void:
+func _release_right_orb(pos: Vector2, lost: bool = false) -> void:
 	sonic_sway_holding = false
 	if end_atk_hold():
 		is_right_dot_active = right_dot_pinned
 		return
-	var dist := pos.distance_to(right_touch_start)
-	if dist < 26.0:
+	_atk_line.append(pos)
+	var drawn: Dictionary = AtkGesture.read(_atk_line, float(Time.get_ticks_msec() - _atk_down_ms), tune("atk_tap_ms", 220.0), tune("atk_swipe_px", 24.0), tune("atk_bend_deg", 100.0))
+	var kind: int = int(drawn["kind"])
+	# A touch the system took away, an open Ink Cut, a menu or the end of the fight: the finger lifts, nothing strikes.
+	if not lost and not is_ink_cut_active() and _pc_can_act():
+		match kind:
+			AtkGesture.Kind.TAP: trigger_tap_attack()
+			AtkGesture.Kind.SWIPE: trigger_fast_swipe(drawn["dir"], drawn["speed"])
+			AtkGesture.Kind.BENT: trigger_feint_break(drawn["from"], drawn["to"])
+	if kind == AtkGesture.Kind.TAP or kind == AtkGesture.Kind.HOLD:
 		# A deflect already spent this press; a sway now would cut its animation.
 		if deflect_recovery_timer > 0.0:
 			is_right_dot_active = right_dot_pinned
@@ -2046,15 +2062,6 @@ func _release_right_orb(pos: Vector2) -> void:
 		return
 
 	is_right_dot_active = right_dot_pinned
-	var feint_r := player.feint_threshold_px if player else 90.0
-	if dist < feint_r:
-		_trigger_feint()
-	else:
-		var strike_dir := (pos - right_touch_start).normalized()
-		if player and player.state == PlayerController.MoveState.HITSTUN:
-			queue_buffered_action("STRIKE", strike_dir)
-		else:
-			_commit_strike(strike_dir)
 	if player and player.state != PlayerController.MoveState.HITSTUN and player.state != PlayerController.MoveState.AIR:
 		player.state = PlayerController.MoveState.GROUND
 
@@ -2324,16 +2331,6 @@ func _trigger_super_parry() -> void:
 				target_stats[t]["state_timer"] = 1.2
 				target_stats[t]["vel"] = ((t as Node3D).global_position - player.global_position).normalized() * 14.0
 	simulate_clash(true)
-
-func _trigger_feint() -> void:
-	last_combat_action = "HALF-SWIPE FEINT!"
-	_play_player_combat_clip("feint_snap", "slash_side", 0.36)
-	for t in target_stats.keys():
-		if is_instance_valid(t) and player and player.global_position.distance_to((t as Node3D).global_position) <= 10.0:
-			target_stats[t]["ai_state"] = AIState.BAITED_WHIFF
-			target_stats[t]["whiff_timer"] = 1.1
-			target_stats[t]["state_timer"] = 1.1
-			target_stats[t]["combo_left"] = 0
 
 # --- Contact sync (contact_sync.gd): one strike of the player at a time, the next taps wait in a short queue -------------------
 const ContactSync := preload("res://contact_sync.gd")
