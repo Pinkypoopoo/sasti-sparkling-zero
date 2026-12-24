@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### 09 Rhaziel, the Furnace Pilgrim (2026-12-24)
+- Helm with a fluted chimney and a burning slit, a barred breastplate with fire behind it, a torn robe with embers in the hem, chain links round the waist, iron cuffs, grey mane. 18 own clips (bent, one leg dragged, both fists together, the helm as a weapon), card, stats, trait Last Ember (one killing blow a round leaves him at 1).
+
 ### 02 Neris, the Drowned Saint (2026-12-24)
 - Porcelain mask with teal veins under a thorned hood, short cape, waist lames, twisted teal ropes with tassels, a three-layer dress on four chains. 18 own clips (she drifts, palms up; blows are gestures of a rite), card, stats, trait Still Water (mends below 30%, 110 a round at most).
 
