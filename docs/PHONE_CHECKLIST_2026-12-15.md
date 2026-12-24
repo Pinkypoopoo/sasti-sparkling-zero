@@ -165,3 +165,11 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] OTA (first OTA APK): boot shows "Checking for updates" then the game; after `tools/export_patch.sh` the next start shows "Update <commit> (X MB)", UPDATE installs it, bottom-left reads `apk <a> + patch <b>`; Tab 8 CHECK NOW / ROLL BACK work; airplane mode boots normally.
 - [ ] OTA-2: with Tab 8 auto_update ON, after `tools/export_patch.sh` the next start shows only a thin "Updating... X%" bar, then the game, bottom-left shows the new patch; OFF brings the UPDATE / LATER prompt back; airplane mode boots silently.
 - [ ] A4: jab / cross / hook / cleave read as held drawings with strong anticipation + follow-through; Tab 8 a4_hold_*, a4_key_pose, a4_smear, a4_impact_frames A/B; heavy hits freeze for 1-2 frames; shadow does not crawl while a drawing holds.
+
+## 2026-12-24: looks, new fighters, online, counters
+- [ ] Redmi after the patch: Settings say GRAPHICS LOW by themselves (once; a later choice stays).
+- [ ] Pause menu LOOK: one tap changes Current / Ink v2, survives a restart. Fighter select > COMPARE LOOKS: the same fighter twice, runs smoothly on LOW (else Tab 8 `menu_compare_flip`).
+- [ ] Bench LOW in both looks (`ink_v2` off / on), same fighter: average, 1% low, GPU ms.
+- [ ] Saevra, Ilyth, Othren, Neris, Rhaziel, Maelith, Ismere: face, cloth, one full string, heavy, dash; first person shows gloved hands.
+- [ ] Mash blindly at the rival: his counter hurts you, not him; guard, dash or parry answers it.
+- [ ] After the relay is deployed: two phones, ONLINE, one on mobile data: create, code, join, fight, flight mode for 3 s mid-fight, rematch, leave.

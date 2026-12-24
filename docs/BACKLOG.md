@@ -5,6 +5,9 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+00. **2026-12-24 order** (Ink v2 + switch, Ismere, online rooms, counters, 07 05 06 02 09 10, balance table) DONE on PC, all PENDING PHONE (no phone was connected).
+    Open: the user's repaint picture for Ink v2 (never arrived), Redmi fps for both looks, relay deployment (user, `relay/README.md`), a new base APK, iQOO check.
+
 1. **P2 performance** (PENDING PHONE: steps 1-6 built, verified on PC; see the phone rows; original report: user priority override 2026-12-16; phone results of apk-64b5e0d: Redmi LOW avg 54/43/39, 1% low 16-19,
    worst 62-105 ms, GPU 13-19 ms, HUD draws 80-90 vs 3D 22-29, card "outline 8" on LOW; iQOO Gothic worst frame 6725.9 ms on
    "HYPER-ARMOR SWING!!", spikes 102-105 ms on flame awakening closing / HEAVY DEFLECT). Steps, each measured:

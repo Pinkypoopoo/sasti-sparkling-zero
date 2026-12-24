@@ -1,7 +1,7 @@
-As of 2026-12-23 · block "Night run done, STOPPED for review" · base 48fa203
+As of 2026-12-25 · block "Ink v2, Ismere, online rooms, roster complete" · base 294a258
 # Project state (rewritten at the end of every block)
-**HEAD:** the night run of 2026-12-23: 1 bosses hidden, 2 contact sync, 3 stats, 4 PvP on stats (c72b54f), 5 movement (25320a2), 6 phone check, 7 worst frames (4724c5c), f71f5b4 stall log, 48fa203 letters warmed (newest patch), then a docs commit; pushed on `Pinkypoopoo-patch-1`, shipped as an OTA patch on base apk-b2da901.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901; patches now carry only the files changed since the base). Redmi post-patch checks skipped while the phone is locked.
+**HEAD:** the run of 2026-12-24: Ink v2 + LOOK + COMPARE LOOKS (fae4a02, light fix ac0af16), Ismere (b92d936), online rooms (45566c8, relay NOT deployed), rival counters + Redmi LOW (1144bb2), 07 05 06 02 09 10 (d6509b0 .. eec42af), then the balance commit; pushed on `Pinkypoopoo-patch-1`.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901). About 69 MB now: seven fighters are newer than the base APK; a new APK would bring patches back to a few MB. No phone was connected on 2026-12-24.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
 
 ## Built
@@ -14,7 +14,11 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 48fa203
 - PvP room arena (2026-12-22): the host picks it, the joiner gets the same one (ACCEPT + SYNC); gate [21].
 - Original fighters in the select (2026-12-22): Void Wanderer, Gilded Veil, Ink-Vein Oni, Eclipse Sovereign as slots 11-14 (json `model` + `outfit`; the last two only with Tab 8 `menu_show_bosses`), old models and shared clips; gate [25].
 - Contact sync (2026-12-23): every melee blow of either fighter lands on its contact drawing (`contact_sync.gd`), 5 / 10 frames after the press; gate [26].
-- Fighter stats (2026-12-23): own health, speed, damage, reach, wind-up and one trait for Varkhen, Zevrik, Dromak, Kharzul, Void Wanderer, Gilded Veil (`data/fighter_stats.json`, `fighter_stats.gd`), bars on the select screen, bot-fight table (`tools/bot_fights.sh`); gate [27].
+- Fighter stats (2026-12-23): own health, speed, damage, reach, wind-up and one trait for all thirteen fighters of the select (`data/fighter_stats.json`, `fighter_stats.gd`), bars on the select screen, bot-fight table (`tools/bot_fights.sh`); gate [27].
+- Ink Comic v2 (2026-12-24): `ink_v2` (OFF) + `ic2_*` sliders: black brushed shadow shapes, uneven ink, two flat earthy tones, broken wall strokes, cracked floor; LOOK button (pause, settings), COMPARE LOOKS on the select (`main_menu._make_twin`), `tools/roster/compare_looks.gd`; gates look_test + [25].
+- Roster complete (2026-12-24): 02 Neris, 05 Ilyth, 06 Othren, 07 Saevra, 09 Rhaziel, 10 Maelith, and slot 15 Ismere (own fighter on the CC0 sample, default rival); shared wardrobe `tools/roster/roster_wear.py`; each with drawn face or mask, 18 own clips, card, stats, trait; gates [18] [19] [25] [26] [27].
+- Trait rules (2026-12-24): `fighter_traits.gd` (blow scaling, burn, slow, mending, last stand), judged on the side that is hit; gate [27].
+- Online rooms (2026-12-24, relay NOT deployed): `relay/` (Cloudflare Worker + Durable Object per code), `relay_link.gd` in place of the UDP socket, ONLINE / SAME WI-FI, `data/online.json` holds the address; gate [28].
 - PvP on the stats file (2026-12-23): checksum on connect ("UPDATE BOTH PHONES"), numbered move messages repeated in every packet (`pvp_blows.gd`), per-move damage, guard / parry / dash / traits judged on the phone that is hit, the peer's wind-up is shown; gate [21].
 - LOW arena shader (2026-12-22): `perf_low_arena` (ON): colour maths per vertex, no unused derivatives, no beat-grade grain on walls and floor; same picture (no pixel over 8 / 255 apart from moving water); `remote_bench.sh --only`.
 - Block S Ink Comic (2026-12-22): Tab 8 `ink_comic` (OFF by default) + `ic_*` sliders, `ic_*` palette per region look; hard 2 bands, object-space hatch, bone rim on dark cloth, constant-width black ink; inked floor seams + cracks; gate in look_test.
@@ -37,15 +41,15 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 48fa203
 - Tooling: lanes + merge routine, auto bench, Gemini worker, APK pre-releases (newest 3), `tools/stills_pair.sh`; loop-guard hook allows 3 tries per step, never stops on parse checks/tests.
 
 ## In progress
-- Block H "Roster 10": Varkhen APPROVED (2026-12-22, plus plate-edge cuirass + deeper coat). Bodies of 03 Zevrik, 08 Kharzul, 04 Dromak ACCEPTED (2026-12-22). Eye pass ACCEPTED; mouths done on PC. Later batch: 07, 05, 06, 02, 09, 10.
-- k done; iQOO cap / pacing test pending. LOW arena shader done. Next perf target: the 1% low on the Redmi (compile stall in a closing spell). Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
+- Nothing half-built. Waiting for the user: choose Current or Ink v2 (v2 was built from the written description, the repaint picture never arrived), review of the seven new fighters, deploying the relay (`relay/README.md`).
+- Queued: l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note); Redmi 1% low (GOTHIC_ECLIPSE).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. User review: movement of Varkhen, Kharzul, Dromak; stats feel (Block H 07, 05, 06, 02, 09, 10 on hold)  2. iQOO: FPS cap 60 / 90 and vsync-only; Redmi: 1% low / the closing-spell stall  3. l: look owner, rival palette swap, storyboard camera  4. m: vertical slice scaffolding  5. Phone: Block S + Block H + Block M checks
+1. Redmi: Ink v2 and Current fps on LOW, the new fighters, the counters' feel  2. User: look, fighters, movement  3. Relay deployed, then two phones on ONLINE  4. A new base APK (patches are 69 MB)  5. iQOO: only if `adb` lists it (cracked screen, ghost touches): scrcpy + bench, nothing changed on it
 
 ## Known bugs / flaws
 - Redmi: 1% low 26 fps against the 40 target; no first-use hitch is left in the worst list, what remains is steady GPU load in GOTHIC_ECLIPSE and the feint-break frame (49 ms).
-- The rival's "read" counters (RIPOSTE, HYPER-ARMOR) take health from the rival himself (found 2026-12-23, not changed).
+- Fixed 2026-12-24: the rival's RIPOSTE and HYPER-ARMOR counters hit the player now (`rival_counter_mult` 1.5), so mashing is punished in solo.
 - PvP: thrown spells are not simulated on the other phone; a cast counts as one 65-damage blow in arm's reach, as before.
 - Ink-Vein Oni and Eclipse Sovereign are rough box models.
 - Varkhen: face paint shapes are hard polygons; bandaged forearms hidden in the guard pose.
@@ -56,6 +60,7 @@ As of 2026-12-23 · block "Night run done, STOPPED for review" · base 48fa203
 - Redmi: `restricted_networking_mode` was 1 (OTA failed); set to 0 on 2026-12-21. If it returns, no in-game network works.
 
 ## Phone numbers
+- 2026-12-24: no phone was connected; Ink v2 on the Redmi is not measured. PC (T2000, 1200x540): LOW Varkhen Current / Ink v2 2.00 / 1.98 ms, HIGH 2.6-3.2 / 2.6-3.1 ms.
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).
 - Redmi M2101K6P LOW (fab85a5, 2026-12-22): 51.2 avg / 24.4 1% low / GPU 15.27 ms, worst frame 74 ms (was 156).

@@ -16,6 +16,10 @@ differ; the accents below come from `roster_sheet.png`. This folder has a `.gdig
 | 09 | Rhaziel | `09_rhaziel.png` | #FF8329 |
 | 10 | Maelith | none (only on `roster_sheet.png`) | #89EFFF |
 
+All ten are built (2026-12-24). Slot 15 Ismere has no sheet: her design is `tools/roster/build_ismere.py`. Newer fighters use `roster_wear.py`
+(plate legs and arms, capes, long hair, masks) on top of `roster_parts.py`. Both looks side by side: `tools/roster/compare_looks.gd`.
+Shoot stills with an empty profile (`XDG_DATA_HOME=$(mktemp -d)`): a saved look on the PC lights fighters differently from a phone.
+
 Build a fighter: `bash tools/roster/build_fighter.sh <id>` (data in `data/roster/<id>.json`, parts in `tools/roster/build_<id>.py`
 on `roster_parts.py`). Build + quick look next to the sheet: `bash tools/roster/look.sh <id> <label>`. In game: Tab 8 `vrm_model` = the # above.
 Face work (json `face.eyes`, no Blender): `bash tools/roster/face_look.sh <id> <label> --convert`; review sheet: `bash tools/roster/face_set.sh <id> <label> [before_label]`.

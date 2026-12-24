@@ -39,6 +39,9 @@ func _main() -> void:
 			["enemy_damage", float(OS.get_environment("BOT_ENEMY")) if OS.get_environment("BOT_ENEMY") != "" else ENEMY_DAMAGE], ["fx_blood_level", 0.0], ["a5_debris", 0.0], ["auto_quality", false], ["quality_tier", 0.0]]:
 		ds.tuning[kv[0]] = kv[1]
 	player.apply_quality_tier()
+	var hud: Node = root.find_child("DevStudio", true, false) # no HUD work in a balance run
+	hud.visible = false
+	hud.process_mode = Node.PROCESS_MODE_DISABLED
 	player.swap_custom_model("res://models/hero.glb")
 	combat.seat_rival_slot(-1)
 	rival = combat.primary_rival()
@@ -53,10 +56,10 @@ func _main() -> void:
 	print("BOT %d %d wins %.1f of %d avg %.1f s" % [a, b, wins, fights, total_s / maxf(1.0, float(fights))])
 	quit()
 
-const RIVAL_HP: float = 2.5
+const RIVAL_HP: float = 1.5
 const BOT_PAUSE_S: float = 1.2
 # What a level rival must hit for, so a bot and the rival AI of the same fighter split their fights.
-const ENEMY_DAMAGE: float = 140.0
+const ENEMY_DAMAGE: float = 100.0 # 140 until 2026-12-24, when his counters still hit himself
 
 func _fight() -> Array:
 	combat.reset_duel()

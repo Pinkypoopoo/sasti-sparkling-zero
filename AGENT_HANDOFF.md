@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Balance of thirteen fighters, state after the run (2026-12-25)
+- All thirteen fighters of the select retuned together (health and damage only) after the counter fix moved everybody; numbers, table and how to read it: `docs/STATS_PLAN.md`. `tools/bot_fights.gd` is levelled anew (rival 1.5x health, 100 damage) and does no HUD work.
+- Not done / PENDING PHONE: no phone was connected all day (Redmi fps for both looks, LOW setting, feel; iQOO check). The user's repaint picture never arrived. The relay is not deployed.
+
 ### Ink v2: clean faces against the light (2026-12-25)
 - Ink v2 faces take the same camera-side share of light as the bodies (`IC2_BAND_FACE`): no hard stripe down the nose when the sun stands behind the fighter. The current look is unchanged. PC only, Redmi PENDING PHONE.
 
