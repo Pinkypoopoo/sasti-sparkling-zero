@@ -33,6 +33,7 @@ func _main() -> void:
 	hud.card_visible = false
 	studio.travel_to_region(int(opt["arena"]))
 	studio.visible = false
+	Engine.max_fps = 60 # without a cap a hundred frames are 0.4 s and the camera is still on its way
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	await _frames(120)
 	rival = combat.primary_rival()
