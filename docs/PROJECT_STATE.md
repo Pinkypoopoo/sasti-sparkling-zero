@@ -1,8 +1,9 @@
-As of 2026-12-25 · block "F2 Make it playable" · base 6ba9087
+As of 2026-12-25 · block "iPad test build" · base e701b3d
 # Project state (rewritten at the end of every block)
-**HEAD:** Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), then this docs commit; pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** the iPad test build (one commit), on top of Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), e701b3d (docs); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays; phones still on apk-b2da901 see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-6ba9087 (items 4 and 5, 0.8 MB on base apk-bdaa38d; the one before was 73.8 MB on apk-b2da901). No phone was connected on 2026-12-24 and 2026-12-25.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-6ba9087 (items 4 and 5, 0.8 MB on base apk-bdaa38d; the one before was 73.8 MB on apk-b2da901). The iPad block changes nothing on Android, so no patch was published for it. No phone was connected on 2026-12-24 and 2026-12-25.
+**iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
@@ -48,15 +49,19 @@ As of 2026-12-25 · block "F2 Make it playable" · base 6ba9087
 - Update of the APK (F2, 2026-12-25): a new APK drops the old one's patches (`Ota.drop_stale`), `tools/apk_update_rehearsal.sh` runs before anything is published, `tools/pack_list.py`; gate [23].
 - Touch layout (F2, 2026-12-25): `touch_layout.gd`: every control 48 dp or more, none on another, clear of hole and edge; edit mode SETTINGS > BUTTONS (`touch_edit.gd`), saved in the profile; menus likewise; gate [32].
 - Teaching fight (F2, 2026-12-25): `teach_fight.gd`: seven lessons by doing, waits for the player, no trace in the save; offered at the first start, HOW TO FIGHT in the main menu; `tools/teach_clip.sh`; gate [33].
+- iPad test build (2026-12-25): iOS preset, `tools/export_ios.sh` + `tools/ipa_check.py`, GitHub job on a free Mac runner, `device.gd` keeps vibration, APK patches and QUIT quiet on iOS; `docs/IPAD.md`; gate [34].
 
 ## In progress
+- iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Block F2 stopped for the user's review. Waiting for the Redmi: installing apk-bdaa38d, the look bench (decides whether Ink v2 becomes the default), 40 against uncapped, 0.55 in Gothic, the feel of vibration, sound, buttons, juggle camera and teaching fight.
 - Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi: apk-bdaa38d over the old one (`adb install -r`), then `bash tools/bench_looks.sh looks <serial>` and the default look (F1 3c)  2. Redmi: `pace` and `scale`, no arena under 50 fps  3. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  4. Relay deployed, then two phones on ONLINE  5. iQOO only if `adb` lists it
+1. Redmi: apk-bdaa38d over the old one (`adb install -r`), then `bash tools/bench_looks.sh looks <serial>` and the default look (F1 3c)  2. Redmi: `pace` and `scale`, no arena under 50 fps  3. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  4. iPad: install, the iPad rows of the phone checklist  5. Relay deployed, then two devices on ONLINE (iQOO only if `adb` lists it)
 
 ## Known bugs / flaws
+- iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
+- GitHub's Verify takes 8 min 40 s of its 10 min limit.
 - A tap the full queue drops still gives ink.
 - When a pillar comes between lens and fighters in a high juggle the camera has to jump inwards (seen once in 24 bot fights).
 - The developer tabs and the tuning rail have rows of 27 to 29 dp; everything a player uses is 48 dp or more.

@@ -26,7 +26,13 @@ gh release download "$BASE_TAG" -p manifest.json -O "$BASE_JSON" --clobber >/dev
 BASE_APK="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["base_apk"])' "$BASE_JSON")"
 BASE_FP="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["native_fp"])' "$BASE_JSON")"
 FP="$(bash tools/native_fp.sh)"
-if [ "$FP" != "$BASE_FP" ]; then
+# The APKs up to bdaa38d noted a fingerprint over every preset, the iPad's too. Such a base still fits when its own commit gives that old
+# number again (so it is the same engine) and its Android half is ours.
+fits_base() {
+	[ "$FP" = "$BASE_FP" ] && return 0
+	[ "$(bash tools/native_fp.sh --old "$BASE_APK" 2>/dev/null)" = "$BASE_FP" ] && [ "$(bash tools/native_fp.sh --at "$BASE_APK" 2>/dev/null)" = "$FP" ]
+}
+if ! fits_base; then
 	echo "NEW_APK_NEEDED: engine / export preset / project settings changed since apk-$BASE_APK. Run tools/export_android.sh and sideload it."
 	exit 2
 fi

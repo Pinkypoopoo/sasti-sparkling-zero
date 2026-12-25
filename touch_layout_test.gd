@@ -342,7 +342,9 @@ func _nodes(under: Node) -> Dictionary:
 	return out
 
 func _check_menus() -> void:
-	for shape in [["20:9", Vector2i(1600, 720), 293, Rect2i(67, 0, 1533, 720)], ["16:9", Vector2i(1280, 720), 320, Rect2i(0, 0, 1280, 720)]]:
+	# iPads in points: 11 and 13 inch, the strip at the bottom belongs to the system.
+	for shape in [["20:9", Vector2i(1600, 720), 293, Rect2i(67, 0, 1533, 720)], ["16:9", Vector2i(1280, 720), 320, Rect2i(0, 0, 1280, 720)],
+			["iPad 11 inch", Vector2i(1180, 820), 132, Rect2i(0, 0, 1180, 800)], ["iPad 13 inch, 4:3", Vector2i(1366, 1024), 132, Rect2i(0, 0, 1366, 1004)]]:
 		root.size = shape[1]
 		TouchLayout.pretend = {"dpi": shape[2], "screen": shape[1], "safe": shape[3]}
 		await _frames(8) # the HUD asks the phone ten times a second

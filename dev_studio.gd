@@ -840,6 +840,8 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 		(tuning_sliders["fighter_ramp_set"] as HSlider).value_changed.connect(func(v: float):
 			(quick_ab_buttons["ramp"] as Button).text = "RAMP SET: " + RAMP_NAMES[clampi(int(v), 0, 2)])
 	for bk in ds.TUNING_BOOLS.keys():
+		if str(bk) == "auto_update" and Device.ios():
+			continue
 		var chk := CheckBox.new()
 		chk.text = str(ds.TUNING_BOOLS[bk])
 		chk.button_pressed = ds.tuning_bool(str(bk))
@@ -868,6 +870,7 @@ func _fill_combat_feel(vb: VBoxContainer) -> void:
 	_apply_mobile_widgets(vb)
 
 # In-game OTA patches (debug builds): build id bottom-left, and the Tab 8 row. See ota.gd / boot.gd.
+const Device := preload("res://device.gd")
 const Ota := preload("res://ota.gd")
 const OtaClient := preload("res://ota_client.gd")
 var build_label: Label = null
@@ -903,6 +906,9 @@ func _add_ota_row(vb: VBoxContainer) -> void:
 	ota_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ota_status.text = "BUILD " + Ota.build_label(Ota.apk_build(), Ota.load_state())
 	vb.add_child(ota_status)
+	if Device.ios(): # patches are made for the Android app
+		ota_status.text += ". No patches on this device: a new build comes as a new IPA."
+		return
 	var row := HFlowContainer.new()
 	row.name = "OtaRow"
 	vb.add_child(row)

@@ -16,7 +16,7 @@ recordings (5 MB) made each one 74 MB on base `b2da901`. A new base APK makes pa
 no base). 2. Roll back if the active patch had 2 boots in a row that never reached 3 s of play (bad commit remembered, bundled build runs).
 3. GitHub releases API -> newest release with a `manifest.json`. `seq` not newer than the APK's own -> nothing to do. `base_apk` differs -> **New APK needed** (release link). Newer `seq` for this APK -> **Update <commit> (X MB)** with UPDATE / LATER.
 4. Download to `user://ota/`, check size + sha256, stage (the previously confirmed patch stays as `previous`), mount, start the game. No network, a timeout or a bad file never blocks the game.
-Only debug builds on Android check (`SSZ_OTA=1` forces it on a PC, `SSZ_OTA=0` off). Tab 8 (top): build id, CHECK NOW (downloads and stages; close and reopen to start it), ROLL BACK (previous patch, else the bundled build).
+Only debug builds on Android check (`SSZ_OTA=1` forces it on a PC, `SSZ_OTA=0` off); on an iPad nothing asks, offers or mounts a patch (docs/IPAD.md). Tab 8 (top): build id, CHECK NOW (downloads and stages; close and reopen to start it), ROLL BACK (previous patch, else the bundled build).
 Bottom-left label: `apk <commit> + patch <commit>`.
 
 ## OTA-2: auto update (default ON)
@@ -29,7 +29,7 @@ Bottom-left label: `apk <commit> + patch <commit>`.
 - `bash tools/export_android.sh`: APK + `ssz-patch-<commit>.pck` + `manifest.json` on the same `apk-<commit>` pre-release (the patch of the APK's own commit is a no-op; later patches use it as base).
 - Before an APK is published `tools/apk_update_rehearsal.sh` installs it "over" the published one on the PC: same signing key, package and version code; the published pack boots with its newest patch and a changed save,
   then the new pack boots in the same user folder without network: the old patch and its file are gone, its own build runs without errors, the save is as it was. A failure publishes nothing. On the phone: `adb install -r`, never uninstall (the save is in the app's folder).
-- `bash tools/export_patch.sh`: no APK. Needs a clean committed tree. Compares `tools/native_fp.sh` (engine version, export preset, project.godot outside `[application]`, gdextensions) with the newest APK release;
+- `bash tools/export_patch.sh`: no APK. Needs a clean committed tree. Compares `tools/native_fp.sh` (engine version, the Android preset, project.godot outside `[application]`, gdextensions; what only iOS reads does not count) with the newest APK release;
   equal -> publishes `patch-<commit>` (newest 3 kept); different -> prints NEW_APK_NEEDED and stops (global shader uniforms, input map, physics/rendering settings are read once at engine start).
 - Gate [23] in `verify.sh`: exports a pack with a different build id, `ota_test.gd` verifies sha256, mounts it headless, checks the build id changed, plus decision / rollback / previous-pack rules.
 - Desktop rehearsal: `SSZ_OTA=1 SSZ_OTA_APK=<apk commit> SSZ_OTA_SEQ=<its seq> SSZ_OTA_AUTO=1 godot --headless --path . --quit-after 900` (AUTO presses UPDATE).

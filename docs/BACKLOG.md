@@ -5,6 +5,8 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+00000. **iPad test build, free, no paid Apple account** (user order 2026-12-25). DONE on PC and GitHub: existing iOS preset completed, hand-started GitHub job for an UNSIGNED IPA, Android-only code quiet on iOS, guide `docs/IPAD.md`. PENDING IPAD: installing with iLoader, look, feel, speed (rows at the end of the phone checklist). Not built on purpose: patches on iOS (would work, see the guide), rooms by name on the same Wi-Fi (Apple gives that permission to paid accounts only).
+
 0000. **Block F2 "Make it playable"** (user order 2026-12-25; F1 accepted, hitstop 6 / 12 / 15 and the 240 ms buffer stay). One commit + gate per item. Phone first whenever it is connected: `bench_looks.sh looks`, `pace`, `scale`; Ink v2 the default only if it costs <= 3 fps in EVERY arena; Gothic stays at 0.55 only if it gains fps; coarse wall strokes on the phone: make their size account for the render scale.
     1 one swipe = one strike: DONE. 2 a) nobody stands on a head, b) locked camera keeps both in the picture (seed 19: 77 -> 100%), c) blows taken vibrate: DONE, feel PENDING PHONE. 3 patch size: new base APK with the fighters and the audio, same key, rehearsed from apk-b2da901: DONE (`apk-bdaa38d`), installing it is PENDING PHONE. 4 touch layout, 48 dp, edit mode: DONE, on the real phone PENDING PHONE. 5 teaching fight: DONE, its length with a real beginner PENDING PHONE. Audio line in combat-feel.md: DONE. STOPPED for the user's review.
     Open questions for the user: may `ui-pvp-perf.md` be corrected (it still puts JUMP on the left half)? Should the developer tabs get 48 dp rows too (only two sliders would fit on the screen)?

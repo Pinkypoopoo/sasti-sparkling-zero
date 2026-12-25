@@ -8,6 +8,7 @@ extends Node
 # tools/export_android.sh). Without it, on a PC, or with the Tab 8 toggle off,
 # nothing happens. It never starts while anything else is measuring or loading.
 
+const Device := preload("res://device.gd")
 const IDLE_S: float = 5.0
 const SECONDS_PER_REGION: float = 20.0
 const BUILD_ID_PATH: String = "res://build_id.json"
@@ -43,6 +44,12 @@ static func file_name(device: String, build_hash: String) -> String:
 	var safe := RegEx.new()
 	safe.compile("[^A-Za-z0-9._-]+")
 	return "%s_%s.json" % [safe.sub(device, "-", true), safe.sub(build_hash, "-", true)]
+
+# An iPad app sees only its own folder; the Files app shows it.
+static func save_dir() -> String:
+	if Device.ios():
+		return "user://ssz_bench"
+	return (ANDROID_DOCUMENTS if OS.has_feature("android") else OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)) + "/ssz_bench"
 
 func setup(p_studio: Control, p_hud: Control) -> void:
 	studio = p_studio
@@ -203,7 +210,7 @@ func _save() -> void:
 	if rows.size() < hud.BENCH_REGIONS:
 		return
 	var report: Dictionary = {"build": build, "result": hud.bench_results}
-	var folder: String = (ANDROID_DOCUMENTS if OS.has_feature("android") else OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)) + "/ssz_bench"
+	var folder: String = save_dir()
 	var path: String = "%s/%s" % [folder, file_name(OS.get_model_name(), str(build["hash"]))]
 	DirAccess.make_dir_recursive_absolute(folder)
 	var out := FileAccess.open(path, FileAccess.WRITE)

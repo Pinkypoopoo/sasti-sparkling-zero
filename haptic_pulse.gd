@@ -4,7 +4,9 @@ extends RefCounted
 # One pulse at a time: while one runs, an equal or weaker hit stays silent and a stronger one takes over, so fast hits never
 # melt into one long buzz. Real time: neither hitstop nor the KO slow motion stretches a pattern.
 # Lengths and strength are Tab 8 sliders (haptic_* in combat_data.gd); haptics_enabled is the player's VIBRATION switch.
+# Android only: iPads have no motor, so on iOS nothing is asked of the system at all.
 
+const Device := preload("res://device.gd")
 const RANK: Dictionary = {"light": 1, "heavy": 2, "parry": 3, "ko": 4}
 const EVENTS: Dictionary = {"light": "light_hit", "heavy": "heavy_hit", "parry": "parry", "ko": "ko"}
 const PARRY_GAP_MS: int = 45
@@ -26,7 +28,7 @@ static func pattern(kind: String, ms: int) -> Array[Vector2i]:
 	return [Vector2i(0, ms)]
 
 func play(kind: String, data: Node, now: int = Time.get_ticks_msec()) -> void:
-	if not RANK.has(kind) or not data.tuning_bool("haptics_enabled", true):
+	if Device.ios() or not RANK.has(kind) or not data.tuning_bool("haptics_enabled", true):
 		return
 	var rank: int = RANK[kind]
 	if now < _ends_ms and rank <= _rank:

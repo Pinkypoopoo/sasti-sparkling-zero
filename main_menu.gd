@@ -6,6 +6,7 @@ extends Control
 # sliders (vrm_model / vrm_rival_model) for the choice, the profile for remembering it.
 # DevStudio owns it: _input() hands it every touch first, go_back() is the Android back button / Esc.
 
+const Device := preload("res://device.gd")
 const HudBatch := preload("res://hud_batch.gd")
 const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
@@ -358,7 +359,8 @@ func _process(delta: float) -> void:
 func back() -> void:
 	match page:
 		Page.MAIN:
-			_go(Page.QUIT)
+			if not Device.ios():
+				_go(Page.QUIT)
 		Page.WELCOME:
 			act("teach_skip")
 		Page.QUIT, Page.SETTINGS:
@@ -657,8 +659,8 @@ func _layout() -> void:
 	var col_w: float = minf(a.size.x * 0.4, 430.0)
 	match page:
 		Page.MAIN:
-			# SETTINGS and QUIT share the last row.
-			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["teach", "HOW TO FIGHT"], ["settings", "SETTINGS", "quit", "QUIT"]]
+			# SETTINGS and QUIT share the last row. iOS lets no app close itself, so there is no QUIT.
+			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["teach", "HOW TO FIGHT"], ["settings", "SETTINGS"] if Device.ios() else ["settings", "SETTINGS", "quit", "QUIT"]]
 			if studio.fp_mod.udp_beacon == null and not studio.fp_mod.can_play_online():
 				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
 			h = minf(h, (a.size.y - _title_px() * 2.6 - gap * float(rows.size() - 1)) / float(rows.size()))
@@ -686,6 +688,8 @@ func _layout() -> void:
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
+			if Device.ios(): # no motor, no switch for it
+				rows3 = rows3.filter(func(row: Array) -> bool: return row[0] != "set_haptics")
 			# Two columns: one of nine rows has no room for thumb-high ones. BACK keeps the corner it has everywhere.
 			var per: int = ceili(float(rows3.size()) * 0.5)
 			h = minf(h, (a.size.y - _title_px() * 1.5 - gap * float(per)) / float(per + 1))

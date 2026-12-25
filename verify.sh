@@ -568,6 +568,33 @@ grep -q "TEACH_TEST_PASS" "$TMP_DIR/teach.log" \
     || fail "the teaching fight did not reach TEACH_TEST_PASS (exit $TEACH_RC): $(grep -m3 'FAIL' "$TMP_DIR/teach.log" | tr '\n' ' ')"
 ok "move, string, dodge, guard, parry, spell, KO with real touches: every step waits, a wrong move costs nothing, nothing is saved or recorded, SKIP, again from the menu"
 
+# --- GUARDRAIL 34: iPad build ---------------------------------------------------------
+echo "[34] iPad build"
+bash -n tools/export_ios.sh || fail "tools/export_ios.sh has a syntax error"
+python3 -I tools/ipa_check.py config > "$TMP_DIR/ios_config.log" 2>&1 \
+    || fail "the iOS preset or its GitHub job breaks a rule: $(grep -m3 -E 'FAIL|Error' "$TMP_DIR/ios_config.log" | tr '\n' ' ')"
+# What only iOS reads must never ask the phones for a new APK; what Android reads must.
+mkdir -p "$TMP_DIR/fp/tools" && cp tools/native_fp.sh "$TMP_DIR/fp/tools/"
+fp_with() { # $1 = file, $2 = what sed changes in it
+    cp export_presets.cfg project.godot "$TMP_DIR/fp/"
+    sed -i "$2" "$TMP_DIR/fp/$1"
+    [ -z "$2" ] || ! cmp -s "$1" "$TMP_DIR/fp/$1" || { echo "nothing changed"; return; }
+    bash "$TMP_DIR/fp/tools/native_fp.sh"
+}
+FP_NOW="$(fp_with project.godot '')"
+[ "$(fp_with export_presets.cfg 's/min_ios_version="15.0"/min_ios_version="16.0"/')" = "$FP_NOW" ] && [ "$(fp_with project.godot 's/orientation.ios=4/orientation.ios=0/')" = "$FP_NOW" ] \
+    || fail "an iOS setting asks the phones for a new APK (tools/native_fp.sh)"
+for CHANGE in 'export_presets.cfg|s/permissions\/internet=true/permissions\/internet=false/' 'project.godot|s/physics_ticks_per_second=60/physics_ticks_per_second=30/'; do
+    FP_THEN="$(fp_with "${CHANGE%%|*}" "${CHANGE#*|}")"
+    [ "${#FP_THEN}" = 64 ] && [ "$FP_THEN" != "$FP_NOW" ] || fail "an Android setting no longer asks for a new APK (${CHANGE%%|*}: $FP_THEN)"
+done
+"$GODOT_BIN" --headless --path . --script res://ios_test.gd > "$TMP_DIR/ios.log" 2>&1
+IOS_RC=$?
+scan "iPad build" "$TMP_DIR/ios.log"
+grep -q "IOS_TEST_PASS" "$TMP_DIR/ios.log" \
+    || fail "the iPad test did not reach IOS_TEST_PASS (exit $IOS_RC): $(grep -m3 'FAIL' "$TMP_DIR/ios.log" | tr '\n' ' ')"
+ok "iPad preset and its free, hand-started job; vibration, APK patches and QUIT do nothing on iOS; its settings never cost the phones a new APK"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -598,5 +625,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, iPad build, bakes, warnings."
 exit 0

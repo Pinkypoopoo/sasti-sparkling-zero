@@ -231,6 +231,8 @@ static func roll_back(state: Dictionary, build: Dictionary = apk_build()) -> Str
 	return str(prev["commit"]) if not prev.is_empty() else "bundled"
 
 static func build_label(build: Dictionary, state: Dictionary) -> String:
+	if OS.get_name() == "iOS" or OS.get_environment("SSZ_PRETEND_OS") == "iOS": # never patched there: enabled() is for Android
+		return "ipa %s" % apk_id(build).left(7)
 	var patch: String = str((state["active"] as Dictionary).get("commit", "")) if not (state["active"] as Dictionary).is_empty() else ""
 	return "apk %s%s" % [apk_id(build).left(7), (" + patch " + patch.left(7)) if patch != "" else " (no patch)"]
 

@@ -1,38 +1,73 @@
 name: Build iOS Unsigned IPA (macOS Cloud)
 
+# Started by hand only, and only from Pinkypoopoo-patch-1 (the copy of this file on main is old and builds nothing):
+#   gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1
+# or on GitHub: Actions > this job > Run workflow > "Use workflow from" Pinkypoopoo-patch-1.
+#
+# Costs nothing: standard runners are free in a public repository. A "-large" or "-xlarge" runner would be billed even there, so never one
+# of those. Should the repository turn private, the job does not run at all (macOS minutes would eat the monthly allowance).
+# No Apple account and no secret: the IPA is unsigned, whoever installs it signs it with their own (docs/IPAD.md).
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+env:
+  # The Godot the Android APK is built with. Checksums from the official release.
+  GODOT: 4.7.1-stable
+  GODOT_SHA256: 897cb7f9799796c717ae75f31446aed883dc92b1d6c3b33d893cc7843fff2fa9
+  TEMPLATES_SHA256: 86409db6200b6f8fd3230989c2d2002851f3dd18acf11d7bdbafddf5a0dd0f72
+
 jobs:
   build-ios:
-    runs-on: macos-latest
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Download Godot 4.7 Stable & Export Templates for macOS
+      - name: Godot and its iOS template
         run: |
-          curl -sL https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_macos.universal.zip -o godot.zip
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          FROM="https://github.com/godotengine/godot/releases/download/$GODOT"
+          curl -fsSL --retry 3 -o godot.zip "$FROM/Godot_v${GODOT}_macos.universal.zip"
+          curl -fsSL --retry 3 -o templates.tpz "$FROM/Godot_v${GODOT}_export_templates.tpz"
+          echo "$GODOT_SHA256  godot.zip" | shasum -a 256 -c -
+          echo "$TEMPLATES_SHA256  templates.tpz" | shasum -a 256 -c -
           unzip -q godot.zip
-          mkdir -p ~/Library/Application\ Support/Godot/export_templates/4.7.stable
-          curl -sL https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz -o templates.tpz
-          unzip -q templates.tpz
-          mv templates/* ~/Library/Application\ Support/Godot/export_templates/4.7.stable/
+          TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/${GODOT/-/.}"
+          mkdir -p "$TEMPLATES"
+          unzip -q -j templates.tpz templates/ios.zip templates/version.txt -d "$TEMPLATES"
+          rm templates.tpz godot.zip
 
-      - name: Export Xcode Project & Package Unsigned IPA
-        run: |
-          mkdir -p build/ios
-          ./Godot.app/Contents/MacOS/Godot --headless --path . --export-debug "iOS 120Hz ProMotion" build/ios/sasti_sparkling_zero.xcodeproj || true
-          cd build/ios
-          if [ -d "sasti_sparkling_zero.xcodeproj" ]; then
-            xcodebuild -project sasti_sparkling_zero.xcodeproj -scheme sasti_sparkling_zero -configuration Debug -sdk iphoneos CONFIGURATION_BUILD_DIR="$PWD/Payload_Build" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
-            mkdir -p Payload
-            cp -r Payload_Build/sasti_sparkling_zero.app Payload/
-            zip -r9 sasti_sparkling_zero_unsigned.ipa Payload
-          fi
+      - name: Export and build
+        run: GODOT_BIN="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" bash tools/export_ios.sh
 
-      - name: Upload Unsigned IPA Artifact
+      - name: Facts
+        run: python3 -I tools/ipa_check.py ipa build/ios/ssz-ios-unsigned.ipa >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the IPA
         uses: actions/upload-artifact@v4
         with:
-          name: sasti-sparkling-zero-ios-ipa
-          path: build/ios/*.ipa
+          name: ssz-ios-unsigned
+          path: build/ios/ssz-ios-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Keep the log of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-export-log
+          path: build/ios/export.log
+          retention-days: 7

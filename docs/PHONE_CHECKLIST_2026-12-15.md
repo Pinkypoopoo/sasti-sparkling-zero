@@ -193,3 +193,11 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Blows you take vibrate, a heavy one longer; burning does not.
 - [ ] Buttons: every one is easy to hit, none under the camera hole. SETTINGS > BUTTONS: drag, SIZE, OPACITY, RESET; close the game and open it again: still there. ART's left half no longer makes you jump.
 - [ ] Teaching fight: comes by itself at the first start, SKIP works, HOW TO FIGHT in the main menu plays it again. Let someone play it who does not know the game: where do they stop? How long does it take (planned: about 90 s)?
+
+## 2026-12-25: iPad test build (install: docs/IPAD.md)
+- [ ] It starts, full screen, landscape, and turns over when the iPad is turned over. Bottom left says `ipa <commit>`.
+- [ ] First start: leave it alone for 12 s ("tuning..."), write down the line it shows (tier, scale, Hz).
+- [ ] Same place, same fighter as on the Redmi: colours, outlines, sky, floor, spells, rubble. Anything black, missing or flickering: a screenshot.
+- [ ] Sound with the side switch / silent mode off and on. Thumbs reach ATK, JUMP and WEAVE (else SETTINGS > BUTTONS).
+- [ ] Leave the app for a minute and come back: it goes on, music too. Benchmark (Tab 8): the card, GPU ms reads 0 there.
+- [ ] Two players, same Wi-Fi: allow "local network", then the automatic code SZ... in both directions.
