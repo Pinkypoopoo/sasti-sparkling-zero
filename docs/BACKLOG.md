@@ -12,7 +12,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
     3 DASH: thick orange, white and black streaks plus thin speed lines in the real direction (forward past the camera, backward inward, left / right sideways, diagonals blended); fighter visible; gone within 0.25 s; clip of all directions. (The picture for it did not arrive.) **DONE on PC**
     4 KI BLAST: tap stays fast, hold charges in 3 stages (light gathering, floor glow, debris lifting); bright core, spiky trailing edge, arcs, light on floor and fighter; impact: one white-black frame, burst, sparks, embers, floor shockwave, smoke; the rival flinches by strength; never hide his pose. **DONE on PC**
     5 OTHER TWO ARENAS to the same level: dark mirror floor, glowing shapes behind, separate arena light; Ink Cathedral finish B, Megastructure finish C; each its own architecture. TODO
-    6 DEBRIS: thicker, darker, rougher slabs, light only on the edges. TODO
+    6 DEBRIS: thicker, darker, rougher slabs, light only on the edges. **DONE on PC**
     END: a new 10-second film with all of it plus a contact sheet, then STOP.
     ALSO (user, 2026-12-25, right after item 1; the finding and the script are DONE, the baseline waits for the phone): why the Redmi was "not connected" while plugged in; scripts find it by USB serial or Wi-Fi address and tell "plugged in but not visible to adb" from "not connected"; Redmi baseline at the next natural break when above 40% and cool.
 

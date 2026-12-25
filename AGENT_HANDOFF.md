@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 6: debris (2026-12-25)
+- Floor pieces 20 to 40 cm thick (were 9 to 22), cuts broken once more, sides that bulge and break back twice, nearly black stone with pits, grains and cracks; light only along the broken edges that face up or the light behind. Nothing else changed: no bodies, they fall, lie, stay until the round ends.
+
 ### TARGET LOOK 2, item 4: ki blast (2026-12-25)
 - The blast is the held element of `elemental_magic.gd` (three thresholds, damage, speed unchanged). On TARGET `target_ki.gd` + `target_ki.gdshader` draw it: a ball that pulls light in, floor glow, 5 / 11 / 18 floor stones that rise with the stages, arcs, a ring at every step up; a comet with a white core and torn spikes, light on floor and fighters, a tail that runs into the hit; one 0.05 s white-and-ink picture, a burst BEHIND the rival with him as an ink figure in front of it, floor shockwave, sparks, embers, smoke.
 - `target_flinch.gd` tips his bones over whatever he does: head snap, stagger, thrown back. A full blast slides him further (19 m/s) against the machine only; a match keeps its numbers.

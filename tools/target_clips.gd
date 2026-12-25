@@ -49,6 +49,8 @@ func _main() -> void:
 	match str(opt.get("mode", "cloth")):
 		"cloth":
 			await _cloth()
+		"debris":
+			await _broken()
 		"ki":
 			await _ki()
 		"dash":
@@ -77,6 +79,18 @@ func _dashes() -> void:
 		player.lock_target = rival
 		player.trigger_dash(_toward().rotated(Vector3.UP, deg_to_rad(turn)))
 		await _wait(1.0)
+
+# Floor broken twice, seen from close by, then lying still.
+func _broken() -> void:
+	await _marks(6.0)
+	player.global_position = Vector3(0.0, 1.0, 9.0)
+	_look_from(Vector3(1.6, 1.15, 4.6), Vector3(0.0, 0.25, 0.6), 46.0, 0.0)
+	print("CLIP_START %d" % Engine.get_process_frames())
+	await _wait(0.2)
+	studio.target_tier.debris.burst(Vector3(-0.2, 0.0, 1.0), Vector3.FORWARD, 1.0)
+	await _wait(0.8)
+	studio.target_tier.debris.burst(Vector3(1.7, 0.0, 0.0), Vector3.RIGHT, 0.8)
+	await _wait(2.2)
 
 # A tap, then the three stages of the charge, each let go at a rival who stands still. The thumb is played by the game's own fields.
 func _ki() -> void:
