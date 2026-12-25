@@ -787,3 +787,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item B: the drawn face
 - `target_face.gdshader` + `target_face.gd`: 20 expressions, 26 events, blinks, eyes on the rival, comic faces for a heavy that hits air and the end of a taunt (switch `target_comic`), EXPRESSION MAKER in tab 6. Hair with painted strands and a fringe (`head_varkhen.py`). Head A and `target_face` removed. Gate [38] new.
 - Not measured: its cost on any phone.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item C: his moves
+- String is now jab, rising uppercut, hammer from the air; one brush stroke of the fist on contact (`target_smear.gd`); the neck keeps its limit while he looks at the rival. Damage, reach and times unchanged.
+- The user's new block "FEEL FIRST" is on top of `docs/BACKLOG.md`; items D to I wait behind it.

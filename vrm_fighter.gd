@@ -565,7 +565,7 @@ static var _moves: Dictionary = {} # roster id -> the "moves" block
 # A movement library of his own, solved on his own skeleton (tools/bake_moves.gd): the names the game asks for -> his clips. Each clip carries hold,
 # contact, limb and so on as metadata, which becomes the same table the json "clips" block gives the others.
 const LIBRARY_NAMES: Dictionary = {"fist_idle": "idle", "guard_sway": "guard", "walk_prowl": "walk", "run_stride": "run", "dash_lunge": "dash_f", "hit_recoil": "hurt", "ko_collapse": "lose",
-	"jab_l": "light_1", "cross_r": "light_2", "hook_heavy": "heavy", "uppercut_launch": "light_3", "slash_side": "light_1", "slash_up": "light_2", "slash_down": "heavy",
+	"jab_l": "light_1", "cross_r": "light_2", "hook_heavy": "heavy", "uppercut_launch": "launch", "slash_side": "light_1", "slash_up": "light_2", "slash_down": "heavy",
 	"cleave_arc": "cleave", "awaken_roar": "awaken", "air_slam": "slam", "feint_snap": "feint", "win_pose": "win", "parry_deflect_left": "parry", "parry_deflect_right": "parry", "parry_riposte": "riposte"}
 static var _library_moves: Dictionary = {} # library path -> the "moves" table made of it
 
@@ -598,7 +598,7 @@ static func _library_table(path: String) -> Dictionary:
 				e["contact"] = float(anim.get_meta("contact")) / 24.0
 				e["limb"] = anim.get_meta("limb")
 			clips[name] = e
-		_library_moves[path] = {"tap": ["jab_l", "cross_r", "light_3"], "heavy": ["hook_heavy"], "clips": clips}
+		_library_moves[path] = {"tap": ["jab_l", "launch", "light_3"], "heavy": ["hook_heavy"], "clips": clips}
 	return _library_moves[path]
 
 static func moves_of(root: Node) -> Dictionary:
@@ -845,6 +845,7 @@ static func _target_cloth(player: Node, root: Node3D, skel: Skeleton3D) -> bool:
 		skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
 		var body: SkeletonModifier3D = (load("res://target_body.gd") as GDScript).new()
 		body.setup(skel, player.data_store, root.get_node("AnimationPlayer"), _hand_rig(skel))
+		body.accent = player.own_accent()
 		skel.add_child(body)
 		var face: SkeletonModifier3D = TargetFace.new()
 		face.setup(skel, player.data_store)

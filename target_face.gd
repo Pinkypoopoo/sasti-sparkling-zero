@@ -237,7 +237,7 @@ func _happening() -> String:
 				return "heavy_wind"
 			if p.active_anim_player.current_animation_position < 0.5:
 				return "heavy"
-		if clip in ["jab_l", "cross_r", "feint_snap", "parry_riposte"] and p.active_anim_player.current_animation_position < 0.33:
+		if clip in ["jab_l", "cross_r", "launch", "feint_snap", "parry_riposte"] and p.active_anim_player.current_animation_position < 0.33:
 			return "light"
 		if clip.begins_with("ki_") or clip.begins_with("cast_"):
 			return "release"

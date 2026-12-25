@@ -1,4 +1,4 @@
-As of 2026-12-26 · block "MOVE LIKE ANIME", items A and B · base c51e95b
+As of 2026-12-26 · block "MOVE LIKE ANIME", items A to C · base a2dd936
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.

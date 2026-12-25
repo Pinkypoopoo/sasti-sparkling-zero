@@ -54,3 +54,10 @@ Measured with `tools/anim_audit.gd` on HIGH. Numbers = clips with the finding.
 | Eclipse Sovereign | 0 of 13 | 13 | 10 | - | shoulder twist 7 |
 
 All of them share: no parry, riposte or combined-cast clip on the converted models, no jump, landing, braking or getting up, and (converted ones) the ball behind the back.
+
+## Item C: his moves
+
+- String: jab, rising uppercut (both go into the air), overhead hammer from the air down to the floor; heavy hook, guard, parry, two hurts, knock-down, getting up, taunt, tired stance, win, lose. 42 clips (`varkhen_moves.gd`).
+- `target_smear.gd`: one brush stroke of the fist on the contact drawing (sliders `target_smear`, `target_smear_width`); the hit pose is held, the recovery comes back through the hips.
+- Neck: what looking at the rival bends too far goes back (`target_body.gd`).
+- Films from the side, in third and in first person, 26 moves each: one finding left that is not the speed of a blow (left fist 3.5 cm into the padding of the hip while he runs).

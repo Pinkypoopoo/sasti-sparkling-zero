@@ -47,6 +47,9 @@ var _finger: Array = []            # [bone, rest, axis, degrees, finger, hand]
 var _curl: Array = [[1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0]]
 var _time: float = 0.0
 var _rest_chest := Basis.IDENTITY
+var _path: Array[Vector3] = []     # the striking hand in its last drawings, against the body that carries him
+var _smear: MeshInstance3D = null
+var accent := Color("#ff482b")
 var _rest_head := Basis.IDENTITY
 
 func setup(skel: Skeleton3D, player_ds: Node, p_ap: AnimationPlayer, rig: Array) -> void:
@@ -155,10 +158,32 @@ func _process_modification_with_delta(delta: float) -> void:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
 		_stand(skel, delta if not held else 0.0)
+	if drawn:
+		_trace(skel, fresh)
 	_hands(skel, delta)
 
 func _loops(clip: String) -> bool:
 	return ap.get_animation(clip).loop_mode != Animation.LOOP_NONE
+
+# The fist's way through its drawings; on the drawing that lands it leaves a stroke.
+func _trace(skel: Skeleton3D, fresh: bool) -> void:
+	if fresh:
+		_path.clear()
+	var limb: String = str(_meta("limb", ""))
+	if limb == "" or not _id.has(limb):
+		return
+	var at_body: Vector3 = host.global_position if host != null and is_instance_valid(host) else skel.global_position
+	var hand: Transform3D = skel.global_transform * skel.get_bone_global_pose(_id[limb])
+	_path.append(hand.origin - at_body)
+	if _path.size() < 3 or absf(_at * 24.0 - float(_meta("contact", -9))) > 0.3:
+		return
+	if _smear == null:
+		_smear = (load("res://target_smear.gd") as GDScript).new()
+		skel.add_child(_smear)
+	var width: float = _tune("target_smear_width", 0.26) * 0.62 * _tune("target_smear", 1.0)
+	if width > 0.01:
+		var back: Vector3 = skel.global_transform * skel.get_bone_global_pose(_id["Chest"]).origin
+		_smear.draw_stroke(_path[-3] + at_body, _path[-2] + at_body, _path[-1] + at_body, back, width, accent)
 
 # What the game asks for beside the clip follows in drawings too.
 func _ease_extras() -> void:
@@ -198,6 +223,14 @@ func _turn_to_rival(skel: Skeleton3D) -> void:
 			var yaw := Basis(Vector3.UP, _look.x * share * way)
 			var pitch := Basis((yaw * _side).normalized(), -_look.y * share * signf(_side.cross(_front).dot(Vector3.DOWN)))
 			_spin(skel, _id[part[0]], pitch * yaw)
+	# Looking up or down may not break the neck either: what is too much goes back.
+	var under: Basis = skel.get_bone_global_pose(_id["Chest"]).basis.orthonormalized() * _rest_chest
+	var over: Basis = skel.get_bone_global_pose(_id["Head"]).basis.orthonormalized() * _rest_head
+	var up_now: Vector3 = over * Vector3.UP
+	var lean: float = (under * Vector3.UP).angle_to(up_now)
+	var most: float = deg_to_rad(float(Limits.MAX["neck"]) - 2.0)
+	if lean > most:
+		_spin(skel, _id["Head"], Basis(up_now.cross(under * Vector3.UP).normalized(), lean - most))
 
 # The pelvis goes with the way he runs, the spine gives it back, so chest and arms stay with the rival.
 func _turn_legs(skel: Skeleton3D) -> void:
