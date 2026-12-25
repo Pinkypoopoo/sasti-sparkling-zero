@@ -29,6 +29,8 @@ ORDER=("${RUNS[@]}")
 for ((i = ${#RUNS[@]} - 1; i >= 0; i--)); do ORDER+=("${RUNS[i]}"); done
 
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
+WHERE="$(ADB="$ADB" bash tools/find_phone.sh "$SERIAL")" || { echo "BENCH_LOOKS_NOT_STARTED $WHERE"; exit 1; }
+SERIAL="${WHERE##* }"
 state() { bash tools/phone_state.sh "$SERIAL"; }
 tenths() { state | awk '{sub(/\./, "", $3); print $3}'; } # 31.4 C -> 314
 level() { state | awk '{print $1}'; }

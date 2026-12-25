@@ -2,7 +2,7 @@
 # Runs the game's own benchmark on a phone over Wi-Fi ADB and writes a one-screen summary.
 #   bash tools/remote_bench.sh --connect 192.168.1.50:37123 [--tier LOW] [--ab]   (default: the ~1 min three-region bench)
 #   bash tools/remote_bench.sh --pair 192.168.1.50:41000 --code 123456 --connect 192.168.1.50:37123
-#   bash tools/remote_bench.sh --serial R58M123ABC            (USB or an already connected device)
+#   bash tools/remote_bench.sh --serial redmi                 (a name, USB serial or Wi-Fi address: tools/find_phone.sh)
 # Options: --apk FILE (default build/ssz-debug.apk) | --no-install | --seconds N (window length)
 #          --stay-awake (switches the phone's stay-awake-on-charge on, and OFF again at the end: not for a rig that keeps it on)
 #          --only a,b (A/B: price just these features, five rounds each; keys = AB_FEATURES in perf_hud.gd)
@@ -66,6 +66,8 @@ if [ -z "$SERIAL" ]; then
 	[ "${#DEVS[@]}" -eq 1 ] || die "give --serial: ${#DEVS[@]} devices connected (${DEVS[*]:-none})"
 	SERIAL="${DEVS[0]}"
 fi
+WHERE="$(ADB="$ADB" bash tools/find_phone.sh "$SERIAL")" || die "$WHERE"
+SERIAL="${WHERE##* }" # over USB or Wi-Fi, whichever is there
 A() { "$ADB" -s "$SERIAL" "$@"; }
 A get-state >/dev/null 2>&1 || die "device $SERIAL is not reachable"
 

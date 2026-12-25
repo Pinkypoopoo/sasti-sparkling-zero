@@ -14,7 +14,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
     5 OTHER TWO ARENAS to the same level: dark mirror floor, glowing shapes behind, separate arena light; Ink Cathedral finish B, Megastructure finish C; each its own architecture. TODO
     6 DEBRIS: thicker, darker, rougher slabs, light only on the edges. TODO
     END: a new 10-second film with all of it plus a contact sheet, then STOP.
-    ALSO (user, 2026-12-25, right after item 1): why the Redmi was "not connected" while plugged in; scripts find it by USB serial or Wi-Fi address and tell "plugged in but not visible to adb" from "not connected"; Redmi baseline at the next natural break when above 40% and cool.
+    ALSO (user, 2026-12-25, right after item 1; the finding and the script are DONE, the baseline waits for the phone): why the Redmi was "not connected" while plugged in; scripts find it by USB serial or Wi-Fi address and tell "plugged in but not visible to adb" from "not connected"; Redmi baseline at the next natural break when above 40% and cool.
 
 000000000. **Block "TARGET LOOK"** (user order 2026-12-25, fourth; replaces GOLD FIGHTER; everything else waits behind it, stutter fixes and five-fight run included).
     RULE CHANGE for this work only: post-processing, glow, colour grading, extra lights and layers, higher-poly models, big textures, new shaders, other Godot renderers, Blender and free tools are allowed; no fps target. Still in force: same branch, gate, original characters only, saves kept, no paying, accounts or deploying.

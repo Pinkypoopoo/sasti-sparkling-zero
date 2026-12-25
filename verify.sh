@@ -495,6 +495,10 @@ grep -q "1 of 3 slow frames: script: effects, 40.0 ms too long on average; witho
 # A phone that is low, warm, saving or throttled is not benched: asked of a made-up phone.
 cat > "$TMP_DIR/fake_adb" <<'EOF'
 #!/usr/bin/env bash
+case "$1" in
+    devices) printf 'List of devices attached\n%b\n' "${FAKE_LIST:-fake\tdevice}"; exit ;;
+    mdns | connect) exit 1 ;;
+esac
 printf 'Current Battery Service state:\n  status: 2\n  level: %s\n  temperature: %s\nBattery Saver is currently: %s\nThermal Status: %s\n' $FAKE_PHONE
 EOF
 chmod +x "$TMP_DIR/fake_adb"
@@ -503,9 +507,16 @@ phone_says "60 301 OFF 0" > "$TMP_DIR/phone.txt" && grep -q "^60 % 30.1 C chargi
 for PHONE in "40 301 OFF 0" "60 370 OFF 0" "60 301 ON 0" "60 301 OFF 2"; do
     if phone_says "$PHONE" > /dev/null; then fail "tools/phone_state.sh lets a phone be benched at (level, heat, saver, throttled) $PHONE"; fi
 done
+# A phone is found over USB or Wi-Fi, and "plugged in but not visible to adb" is not called "not connected".
+mkdir -p "$TMP_DIR/usb/1-1"; echo fakeserial > "$TMP_DIR/usb/1-1/serial"; echo Phone > "$TMP_DIR/usb/1-1/product"
+echo "myphone fakeserial 127.0.0.9:5555" > "$TMP_DIR/phones"
+where_is() { FAKE_LIST="$1" ADB="$TMP_DIR/fake_adb" SSZ_PHONES="$TMP_DIR/phones" SSZ_USB_SYS="$2" SSZ_KERNEL_LOG="$3" bash tools/find_phone.sh myphone; }
+[ "$(where_is 'fakeserial\tdevice' "$TMP_DIR/usb" true)" = "READY  adb -s fakeserial" ] && [ "$(where_is '127.0.0.9:5555\tdevice' "$TMP_DIR/usb" true)" = "READY  adb -s 127.0.0.9:5555" ] || fail "tools/find_phone.sh does not find a phone by serial and by Wi-Fi address"
+[[ "$(where_is 'fakeserial\tunauthorized' "$TMP_DIR/usb" true || true)" == UNAUTHORIZED* && "$(where_is ' ' "$TMP_DIR/usb" true || true)" == PLUGGED_NOT_VISIBLE* && "$(where_is ' ' "$TMP_DIR/none" true || true)" == NOT_CONNECTED* ]] \
+    || fail "tools/find_phone.sh mixes up plugged in and not connected"
 grep -q 'phone_state.sh "$S" --ready' tools/post_patch_check.sh && grep -q -- '--ready' tools/bench_looks.sh || fail "a bench no longer asks whether the phone is fit for it"
-if grep -nE 'logcat -c|adb.* uninstall|shell rm ' tools/*.sh; then fail "a tool deletes something on a phone"; fi
-ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after; several looks fit one table; a low, warm or saving phone is not benched, nothing on a phone is deleted"
+if grep -nE 'logcat -c|adb.* uninstall|shell rm |kill-server' tools/*.sh; then fail "a tool deletes something on a phone"; fi
+ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after; several looks fit one table; a low, warm or saving phone is not benched, a phone is found over USB or Wi-Fi, nothing on a phone is deleted"
 
 # --- GUARDRAIL 23: OTA patch -------------------------------------------------------
 echo "[23] OTA patch"

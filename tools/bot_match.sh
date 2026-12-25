@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A real online match, KO and rematch included, with a relay on this laptop, and afterwards: did both sides see the same fight?
-#   bash tools/bot_match.sh <side 1> <side 2> [options]     a side is a phone's serial (adb devices) or the word pc
+#   bash tools/bot_match.sh <side 1> <side 2> [options]     a side is a phone (name, serial or Wi-Fi address, tools/find_phone.sh) or the word pc
 #     pc pc                      two copies on this PC, no phone, no window
 #     <serial> pc                a phone against a copy on this PC
 #     <serial 1> <serial 2>      two phones, each reaches the relay through its own USB cable
@@ -42,6 +42,11 @@ done
 mkdir -p "$OUT"
 CODE="BOT$(date +%H%M%S)" # one room per run, and the way to find this run in a log that holds several
 A() { "$ADB" -s "$@"; }
+for i in 0 1; do
+	[ "${WHO[i]}" != pc ] || continue
+	WHERE="$(ADB="$ADB" bash tools/find_phone.sh "${WHO[i]}")" || die "$WHERE"
+	WHO[i]="${WHERE##* }"
+done
 
 for who in "${WHO[@]}"; do
 	[ "$who" != pc ] || continue
