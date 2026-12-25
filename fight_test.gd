@@ -559,6 +559,9 @@ func _check_dash_brush() -> void:
 	brush.follow(0.1, false, player.global_position)
 	brush.follow(0.1, false, player.global_position)
 	check(not brush.visible, "and it is gone 0.2 s after the dash")
+	player.trigger_cast_pose(Color.RED)
+	check(player.current_anim_clip != "cleave_arc" or player.active_anim_player.current_animation_position >= player.CAST_FROM_S - 0.01, "a cast starts on its release drawing")
+	player.slash_anim_lock = 0.0
 	combat.stroke_behind(combat.projectiles[0]["mesh"], Color.RED)
 	var beam: MeshInstance3D = combat.spell_strokes[combat.spell_stroke_at]["node"]
 	check(beam.visible and float(beam.material_override.get_shader_parameter("beam")) > 0.5, "a spell draws its way as one stroke")

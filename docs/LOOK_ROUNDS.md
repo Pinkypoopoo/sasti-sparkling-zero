@@ -11,6 +11,7 @@ technique only. One fighter (01 Varkhen), one arena (Gothic Eclipse), LOW at 240
 | 3 | effects: drawn hit burst on the chest, ink thrown on the floor, brush stroke for the dash, effect light tints instead of bleaching | 6 | 6 | 6 | 6 | 7 | 6 | 6 |
 | 4 | hair after the design sheet: one swept mass in broad locks, points at the hairline, grey sheen | 7 | 7 | 6 | 6 | 7 | 6 | 6 |
 | 5 | a spell is one drawn stroke with the light before the hands; hard black figure as the shadow; warning rings on the floor; light line only on clean edges | 7 | 7 | 7 | 7 | 7 | 6 | 7 |
+| 6 | wider and lower stance, a kick and a cast that read from behind, a pose for every spell, uneven sheen | 7 | 8 | 7 | 7 | 7 | 6 | 7 |
 
 Why it looked like cheap 3D at the start: (1) an evenly lit arena without depth, plank walls with the same stripes near and far; (2) the fighter seen small
 from behind, hiding the rival, all armour one brown; (3) effects that are bare geometry (flat black polygon as crater, whole body pink, a tiny star, nobody
@@ -44,3 +45,11 @@ there in a dash).
 - `dash_vfx._ring_at()`: rings lie on the floor in Ink v2. Same colour, size and moment.
 - The light inner line leaves hair and creases from 2.6 m on; there it fell apart into dots at the LOW render scale.
 - The dash and spell strokes are in the tree from the start, so the shader warm-up builds them before the fight.
+
+## Round 6: poses
+- `tools/roster/moves_varkhen.py`: ground pose, heavy and cast are wider and lower, fists outside the outline; all other clips follow the ground pose.
+- `character_body_3d.trigger_cast_pose()`: a cast began a side slash and the orb was gone before the arms had moved; it starts on the release drawing now. Timing of the spell unchanged.
+- `tools/roster/pose_view.sh`: poses from behind in 2 s, without baking.
+
+## Tool tests
+- **Blender MCP** (ahujasid/mcp-for-blender 2.7.0, GPL-3.0 since 2.4.0; localhost, telemetry off, safe mode on, no paid generator): DROPPED. The three poses above were found with it (1.0-1.6 s per try), the same script in plain Blender takes 2.1 s without a window, a server or a telemetry address. It cannot see the face or the game's shader. Safe mode did refuse a script that read the home folder.

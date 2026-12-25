@@ -668,12 +668,12 @@ part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=False)
 # The sheen of the sheet: a few short grey strokes along the front locks.
 SHEEN = mat("Varkhen_Sheen_HAIR", PAL.get("sheen", "#4E4B56"))
 spk_v, spk_f = [], []
-for x, el, ln in ((-0.62, 52, 0.030), (-0.34, 57, 0.040), (-0.08, 60, 0.034), (0.20, 58, 0.044), (0.46, 54, 0.036), (0.70, 49, 0.026)):
+for x, el, ln, w in ((-0.58, 50, 0.022, 0.6), (-0.40, 53, 0.058, 1.25), (-0.27, 58, 0.030, 0.6), (0.10, 60, 0.046, 0.8), (0.52, 50, 0.040, 1.0)):
 	pts = []
 	for t in (0.0, 0.5, 1.0):
 		r0, d0 = on_skull(90 - x * 54, el + t * ln * 420, 1.40 - 0.05 * abs(x) + 0.05 * t)
 		pts.append(r0 + Vector((x * 0.004 * t, 0, 0)))
-	lock(pts, 0.0060, 0.006)
+	lock(pts, 0.0056 * w, 0.006)
 part("HairSheen", SHEEN, spk_v, spk_f, {"Head": 1.0}, smooth=False)
 
 # ---- face scar: a thin painted stroke over the left brow and cheek (the eye itself is left alone) ------------------

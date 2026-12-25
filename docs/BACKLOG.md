@@ -5,7 +5,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
-00000000. **Order of 2026-12-25 (third), user resting.** A look first: six shots, up to 6 rounds on Varkhen in Gothic Eclipse: rounds 1-5 DONE on PC, Redmi cost PENDING PHONE, then carry it over. B tool tests, 45 min each: Blender MCP, Material Maker, Effekseer.
+00000000. **Order of 2026-12-25 (third), user resting.** A look first: six shots, up to 6 rounds on Varkhen in Gothic Eclipse: rounds 1-6 DONE on PC, Redmi cost PENDING PHONE, then carry it over. B tool tests, 45 min each: Blender MCP DROPPED, Material Maker, Effekseer.
     C Redmi over 40 %: look bench, stutter causes. D five-fight run, Easy / Normal / Hard, pick 1 of 3 bonuses, 20 bot runs per difficulty. E new base APK, in place. Then report and STOP.
 
 0000000. **Order of 2026-12-25 (second)**. One commit + gate per item. 1 nothing over an end card: DONE. 2 stutter tool (20 worst frames per arena, with their cause): DONE, `tools/stutter_report.py`. 3 Ink v2: a few light strokes on black walls beside the lens, sliders `ic2_light`, `ic2_light_m`: DONE. 4 iQOO: black strip off when nobody uses it.

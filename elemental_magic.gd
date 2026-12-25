@@ -161,7 +161,7 @@ func cast(e: String, wanted: float) -> bool:
 	last_cast = {"element": e, "intensity": i, "stage": stage, "size": scale_to, "speed": speed, "damage": dmg, "mana": cost, "spawned": not slot.is_empty()}
 	combat.last_combat_action = "%s %s" % [e.to_upper(), ["", " II", " III", " MAX"][stage]]
 	player.cam_big_spell_timer = 0.6
-	player.trigger_weapon_swing(0.0, look["edge"])
+	player.trigger_cast_pose(look["edge"])
 	var before: Vector3 = -player.camera.global_basis.z if player.camera != null else -player.global_basis.z
 	player.fx_light_pulse(palm_world() + before * 1.1, look["edge"], 0.8 + 0.8 * i, 0.08)
 	if not slot.is_empty():

@@ -2307,7 +2307,7 @@ func _cast_matched_spell(seq_key: String) -> void:
 	_note_move(FighterStats.Move.SPELL)
 	player.velocity.y = float(sp_data.get("vertical_hop", 5.0))
 	player.trigger_air_hang(0.55)
-	player.trigger_weapon_swing(0.0, col)
+	player.trigger_cast_pose(col)
 	if player.dash_vfx:
 		player.dash_vfx.spawn_step_sigil(player.global_position, col, 1.6)
 

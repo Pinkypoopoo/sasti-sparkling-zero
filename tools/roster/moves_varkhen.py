@@ -10,14 +10,14 @@ CONTACT = {"jab_l": 2, "cross_r": 2, "light_3": 6, "hook_heavy": 6, "slash_side"
 
 
 def clips(P, mirror):
-    V = P(hips=(0, 0.00, -0.07), hips_rot=(0, 0, 14), spine=(3, 0, 5), chest=(5, 0, 9), neck=(-4, 0, -8), head=(-8, 0, -20),
-          foot_l=(0.24, 0.34, 0.085), foot_r=(-0.29, -0.32, 0.085), knee_l=(0.3, 1.0, 0.1), knee_r=(-0.6, 1.0, 0.0), toe_r=0, yaw_l=-2, yaw_r=44,
-          hand_l=(0.00, 0.40, -0.14), elbow_l=(0.8, 0.0, -0.8), wrist_l=(0, 0, 0),
-          hand_r=(-0.04, -0.12, -0.36), elbow_r=(-0.6, -1.0, 0.1), wrist_r=(0, 0, 0))
+    V = P(hips=(0, -0.02, -0.16), hips_rot=(-6, 0, 20), spine=(-7, 0, 5), chest=(-5, 5, 9), neck=(2, 0, -8), head=(6, -4, -24),
+          foot_l=(0.31, 0.40, 0.085), foot_r=(-0.42, -0.36, 0.085), knee_l=(0.45, 1.0, 0.1), knee_r=(-0.9, 0.8, 0.0), toe_r=0, yaw_l=-4, yaw_r=50,
+          hand_l=(0.14, 0.40, -0.12), elbow_l=(1.0, 0.0, -0.5), wrist_l=(0, 0, 0),
+          hand_r=(-0.27, -0.10, -0.33), elbow_r=(-0.9, -0.8, 0.2), wrist_r=(0, 0, 0))
 
     # Idle: one slow breath through the whole armour. Only the chest and the fists move.
-    v_in = P(V, hips=(0, 0.01, -0.055), chest=(9, 0, 9), hand_l=(0.00, 0.40, -0.11), hand_r=(-0.05, -0.14, -0.34), head=(-10, 0, -20))
-    v_out = P(V, hips=(0, 0.01, -0.09), spine=(0, 0, 5), chest=(1, 0, 9), hand_l=(0.00, 0.41, -0.17), hand_r=(-0.03, -0.10, -0.38), head=(-4, 0, -20))
+    v_in = P(V, hips=(0, -0.01, -0.145), chest=(-1, 5, 9), hand_l=(0.15, 0.40, -0.09), hand_r=(-0.29, -0.11, -0.31), head=(4, -4, -24))
+    v_out = P(V, hips=(0, -0.01, -0.18), spine=(-9, 0, 5), chest=(-8, 5, 9), hand_l=(0.14, 0.41, -0.15), hand_r=(-0.26, -0.08, -0.35), head=(8, -4, -24))
 
     # Guard: both forearms shut like two leaves of a door.
     guard = P(V, hips=(0, 0.03, -0.13), hips_rot=(0, 0, 0), spine=(-6, 0, 0), chest=(-4, 0, 0), neck=(0, 0, 0), head=(2, 0, 0), foot_l=(0.24, 0.20, 0.085), foot_r=(-0.26, -0.20, 0.085),
@@ -49,17 +49,17 @@ def clips(P, mirror):
     boot_load = P(V, hips=(0.03, -0.02, -0.06), hips_rot=(4, 0, -6), spine=(4, 0, 0), chest=(6, 0, -4), head=(-10, 0, 8), foot_l=(0.14, 0.10, 0.085), foot_r=(-0.12, 0.16, 0.50), knee_r=(-0.1, 1.0, 0.8), toe_r=10, yaw_r=4,
                   hand_l=(0.10, 0.20, -0.16), elbow_l=(0.9, -0.3, -0.4), hand_r=(-0.12, 0.06, -0.34))
     boot_up = P(boot_load, hips=(0.03, -0.04, -0.02), hips_rot=(8, 0, -4), foot_r=(-0.10, 0.34, 0.86), knee_r=(-0.1, 0.8, 1.0), toe_r=24, hand_l=(0.20, 0.10, -0.20), hand_r=(-0.20, -0.08, -0.30))
-    boot_hit = P(V, hips=(0.03, 0.12, -0.04), hips_rot=(18, 0, -8), spine=(8, 0, -2), chest=(2, 0, -2), neck=(-8, 0, 0), head=(-18, 0, 8), foot_l=(0.12, 0.06, 0.085), toe_l=0, yaw_l=24,
-                 foot_r=(-0.06, 0.98, 0.96), knee_r=(-0.2, 0.4, 1.0), toe_r=78, yaw_r=2, hand_l=(0.26, -0.06, -0.30), elbow_l=(0.7, -0.8, 0.0), hand_r=(-0.26, -0.16, -0.26), elbow_r=(-0.7, -0.8, 0.0))
+    boot_hit = P(V, hips=(0.10, 0.10, -0.09), hips_rot=(16, 16, -10), spine=(8, 10, -4), chest=(4, 10, -6), neck=(-8, -10, 0), head=(-14, -14, 10), foot_l=(0.20, 0.02, 0.085), toe_l=0, yaw_l=34, knee_l=(0.8, 0.8, 0.0),
+                 foot_r=(-0.10, 0.98, 0.96), knee_r=(-0.4, 0.4, 1.0), toe_r=78, yaw_r=2, hand_l=(0.40, -0.10, -0.02), elbow_l=(0.6, -0.8, -0.5), hand_r=(-0.42, -0.16, -0.12), elbow_r=(-0.6, -0.8, -0.4))
     boot_down = P(V, hips=(0, 0.36, -0.20), hips_rot=(-8, 0, -22), spine=(-8, 0, -8), chest=(-4, 0, -8), head=(4, 0, 34), foot_l=(0.18, -0.14, 0.12), toe_l=-30, yaw_l=-10, foot_r=(-0.16, 0.70, 0.085), toe_r=0, yaw_r=4,
                   hand_l=(0.10, 0.08, -0.26), hand_r=(-0.02, 0.20, -0.20), elbow_r=(-0.8, -0.4, -0.4))
 
     # Special: he crosses both arms over the breastplate, then tears them down and apart; the heat goes forward.
     bank = P(V, hips=(0, -0.04, -0.20), hips_rot=(-4, 0, 0), spine=(-10, 0, 0), chest=(-10, 0, 0), neck=(4, 0, 0), head=(14, 0, 0), foot_l=(0.30, 0.10, 0.085), foot_r=(-0.30, -0.10, 0.085), yaw_l=16, yaw_r=16,
              hand_l=(-0.30, 0.20, 0.12), elbow_l=(0.4, 0.7, -0.7), hand_r=(0.30, 0.22, 0.06), elbow_r=(-0.4, 0.7, -0.7))
-    blaze = P(bank, hips=(0, 0.16, -0.18), hips_rot=(-6, 0, 0), spine=(4, 0, 0), chest=(14, 0, 0), neck=(-6, 0, 0), head=(-10, 0, 0), foot_l=(0.30, 0.42, 0.085), foot_r=(-0.30, -0.22, 0.10), toe_r=-20,
-              hand_l=(0.26, 0.36, -0.26), elbow_l=(1.0, -0.2, 0.0), hand_r=(-0.26, 0.36, -0.26), elbow_r=(-1.0, -0.2, 0.0))
-    blaze_over = P(blaze, hips=(0, 0.18, -0.19), chest=(17, 0, 0), hand_l=(0.34, 0.24, -0.34), hand_r=(-0.34, 0.24, -0.34))
+    blaze = P(bank, hips=(0, 0.14, -0.26), hips_rot=(-10, 0, 0), spine=(-4, 0, 0), chest=(6, 0, 0), neck=(-2, 0, 0), head=(-4, 0, 0), foot_l=(0.40, 0.40, 0.085), foot_r=(-0.42, -0.34, 0.10), knee_l=(0.6, 1.0, 0.0), knee_r=(-0.8, 0.9, 0.0), toe_r=-20,
+              hand_l=(0.40, 0.30, 0.06), elbow_l=(0.6, -0.3, -0.8), hand_r=(-0.40, 0.30, 0.06), elbow_r=(-0.6, -0.3, -0.8))
+    blaze_over = P(blaze, hips=(0, 0.17, -0.27), chest=(9, 0, 0), hand_l=(0.44, 0.24, 0.10), hand_r=(-0.44, 0.24, 0.10))
 
     # Awakening: fists together at the belt, then the blades and the chest go up.
     stoke = P(bank, hips=(0, 0, -0.22), spine=(-16, 0, 0), head=(20, 0, 0), hand_l=(-0.12, 0.20, -0.38), elbow_l=(1.0, 0.0, 0.0), hand_r=(0.12, 0.20, -0.38), elbow_r=(-1.0, 0.0, 0.0))

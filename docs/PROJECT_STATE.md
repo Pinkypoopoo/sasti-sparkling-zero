@@ -1,4 +1,4 @@
-As of 2026-12-25 · block "Look rounds" · base b3d0cf5
+As of 2026-12-25 · block "Look rounds" · base 2c3c933
 # Project state (rewritten at the end of every block)
 **HEAD:** look rounds of the third order of 2026-12-25 (b3d0cf5 and the commits after it); before them fbb074a (ATK log), 22ad542, db3b16a, d8d3426; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.

@@ -1846,6 +1846,15 @@ func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0
 	if arc:
 		spawn_weapon_arc(roll_deg, core_col)
 
+# A spell leaves at once, so the body is in the drawing of the release at once: both arms torn apart. A side slash used to begin
+# here and the orb was gone before the arms had moved.
+const CAST_FROM_S: float = 0.30 # just past the release drawing (frame 7 of 24): the hit freezes the picture right after it
+func trigger_cast_pose(core_col: Color) -> void:
+	if play_combat_clip("cleave_arc", "slash_side", 0.36) == "cleave_arc":
+		active_anim_player.seek(CAST_FROM_S, true)
+	swing_anim_timer = 0.24
+	spawn_weapon_arc(0.0, core_col)
+
 func spawn_weapon_arc(roll_deg: float, core_col: Color) -> void:
 	if dash_vfx and not is_unarmed():
 		var fwd := -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z

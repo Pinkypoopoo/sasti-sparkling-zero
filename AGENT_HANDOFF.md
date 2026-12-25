@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Look round 6 and the Blender MCP test (2026-12-25, base 2c3c933)
+- Varkhen's ground pose, heavy and cast are wider and lower (`moves_varkhen.py`, all 18 clips baked again); `trigger_cast_pose()` gives every spell its release drawing (all fighters: `cleave_arc`), timing unchanged; `tools/roster/pose_view.sh` shows key poses from behind in 2 s.
+- Blender MCP: tried 30 minutes, dropped (plain Blender does the same in 2.1 s); nothing of it is in the repo. Rounds 1-6 are done, scores in `docs/LOOK_ROUNDS.md`.
+
 ### Look rounds 1 to 5: Varkhen in Gothic Eclipse, LOW, Ink v2 (2026-12-25, order "look first", base fbb074a)
 - Six fixed shots (`tools/look_shots.gd`), scored every round in `docs/LOOK_ROUNDS.md`.
 - b3d0cf5, rounds 1-4: `skyline.gd` (one draw call instead of the plank wall), light pool and haze on the floor, steel / coat / hair keep their own tones, over-the-shoulder camera (fighter 57 % of the screen height), drawn hit burst on the chest (it stood over the head), ink splash, `dash_brush.gd`, swept hair after the sheet (17,198 / 5,592 tris).
