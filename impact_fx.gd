@@ -4,6 +4,7 @@ extends Node3D
 # flying drops), so the whole lot is three draw calls however busy the fight is.
 # Concrete chunks and dust come from the existing dash_vfx pools and their caps.
 
+const StallLog := preload("res://stall_log.gd")
 const CRACK_POOL: int = 6
 const SPLAT_POOL: int = 24
 const DROP_POOL: int = 40
@@ -217,6 +218,14 @@ func live_count(slots: Array[Dictionary]) -> int:
 	return live
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("impact effects", t0)
+
+func _do_process(delta: float) -> void:
 	if _crack_mm != null:
 		advance(delta)
 

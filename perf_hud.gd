@@ -11,6 +11,7 @@ const ArenaCel := preload("res://arena_cel.gd")
 const Calibration := preload("res://calibration.gd")
 const DisplayRefresh := preload("res://display_refresh.gd")
 const RosterInfo := preload("res://roster_info.gd")
+const StallLog := preload("res://stall_log.gd")
 # Frame stamps: the time between these two nodes is what the scripts cost.
 class Stamp extends Node:
 	var hud: Control = null
@@ -19,13 +20,18 @@ class Stamp extends Node:
 	func _process(_delta: float) -> void:
 		if closing:
 			hud.script_usec += Time.get_ticks_usec() - hud.process_start
+			hud.lap("script")
 		else:
+			hud.lap("physics engine" if hud.frame_ticks > 0 else "wait")
 			hud.process_start = Time.get_ticks_usec()
 
 	func _physics_process(_delta: float) -> void:
 		if closing:
 			hud.script_usec += Time.get_ticks_usec() - hud.physics_start
+			hud.lap("physics script")
+			hud.frame_ticks += 1
 		else:
+			hud.lap("physics engine" if hud.frame_ticks > 0 else "wait")
 			hud.physics_start = Time.get_ticks_usec()
 
 const REFRESH_SEC: float = 0.25
@@ -122,6 +128,133 @@ var _load_parts: Dictionary = {}
 var _off: String = ""
 var _off_backup: Variant = null
 var script_usec: int = 0
+
+# --- The slowest frames of every arena, taken apart (stall_log.gd) ---------------------------------------------------------
+# A frame is cut where the engine changes from one job to the next, and the pieces add up to its length:
+#   wait = the screen or the frame limiter, events; physics script / physics engine, `ticks` steps of them; script = our code and the
+#   animation players; ui = drawing the 2D parts; render = handing the picture over, waiting for the graphics chip included.
+# (Performance.TIME_PROCESS and TIME_PHYSICS_PROCESS are no good for this: they hold the highest value of the last second.)
+const PIECES: Array[String] = ["wait", "physics script", "physics engine", "script", "ui", "render"]
+const WORST_KEEP: int = 20
+const GPU_LATE: int = 2 # the graphics chip's time of a frame is known this many frames later
+var frame_ticks: int = 0
+var _lap_at: int = 0
+var _pieces: Dictionary = {}
+var _worst: Array[Dictionary] = []
+var _piece_sums: Dictionary = {}
+var _part_sums: Dictionary = {}
+var _recent_gpu: Array[Dictionary] = [] # frames still waiting for their GPU time
+var _hidden: Array[GeometryInstance3D] = []
+var _hidden_at: int = 0
+
+func lap(piece: String) -> void:
+	if not StallLog.on:
+		return
+	var now: int = Time.get_ticks_usec()
+	_pieces[piece] = int(_pieces.get(piece, 0)) + now - _lap_at
+	_lap_at = now
+
+func _lap_ui() -> void:
+	lap("ui")
+
+func _lap_render() -> void:
+	lap("render")
+
+func _listen(on: bool) -> void:
+	if on == StallLog.on:
+		return
+	if on:
+		StallLog.start()
+		_lap_at = Time.get_ticks_usec()
+		RenderingServer.frame_pre_draw.connect(_lap_ui)
+		RenderingServer.frame_post_draw.connect(_lap_render)
+		get_tree().node_added.connect(StallLog.node_added)
+	else:
+		StallLog.stop()
+		RenderingServer.frame_pre_draw.disconnect(_lap_ui)
+		RenderingServer.frame_post_draw.disconnect(_lap_render)
+		get_tree().node_added.disconnect(StallLog.node_added)
+		_hidden.clear()
+
+# What has never been on the screen in this run. A share of the list is looked at in every frame, all of it in a slow one, so whatever
+# a slow frame shows for the first time came up in it or in the few frames before.
+func _watch_hidden() -> void:
+	_hidden.clear()
+	for node in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		if not (node as GeometryInstance3D).is_visible_in_tree():
+			_hidden.append(node as GeometryInstance3D)
+
+func _first_shown(all: bool) -> PackedStringArray:
+	var out := PackedStringArray()
+	for _i in range(_hidden.size() if all else mini(24, _hidden.size())):
+		_hidden_at = _hidden_at - 1 if _hidden_at > 0 else _hidden.size() - 1
+		if _hidden_at < 0:
+			break
+		var gi: GeometryInstance3D = _hidden[_hidden_at]
+		if not is_instance_valid(gi):
+			_hidden.remove_at(_hidden_at)
+		elif gi.is_visible_in_tree():
+			out.append(draw_label(gi))
+			_hidden.remove_at(_hidden_at)
+	return out
+
+# Once a frame, from the benchmark's own tick: `ms` and the pieces are the frame that has just ended.
+func _keep_worst(ms: float, t: float) -> void:
+	for waiting in _recent_gpu:
+		waiting["_left"] = int(waiting["_left"]) - 1
+		if int(waiting["_left"]) <= 0:
+			waiting["render work"] = snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(), 0.01)
+			waiting["gpu"] = snappedf(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 0.01)
+	_recent_gpu = _recent_gpu.filter(func(w: Dictionary) -> bool: return int(w["_left"]) > 0)
+	for piece in _pieces:
+		_piece_sums[piece] = float(_piece_sums.get(piece, 0.0)) + float(_pieces[piece]) / 1000.0
+	for part in StallLog.parts:
+		_part_sums[part] = float(_part_sums.get(part, 0.0)) + float(StallLog.parts[part]) / 1000.0
+	var slow: bool = _worst.size() < WORST_KEEP or ms > float(_worst[-1]["ms"])
+	var shown: PackedStringArray = _first_shown(slow)
+	if not slow:
+		return
+	var entry: Dictionary = {"t": snappedf(t, 0.01), "ms": snappedf(ms, 0.01), "ticks": frame_ticks, "doing": _bot_label, "action": str(combat.last_combat_action), "effects": active_vfx_count(), "_left": GPU_LATE, "gpu": 0.0, "render work": 0.0}
+	for piece in PIECES:
+		entry[piece] = snappedf(float(_pieces.get(piece, 0)) / 1000.0, 0.01)
+	var took: Dictionary = {}
+	for part in StallLog.parts:
+		took[part] = snappedf(float(StallLog.parts[part]) / 1000.0, 0.01)
+	entry["parts"] = took
+	var what: Array = Array(StallLog.events)
+	if _kinds_before.size() == _kinds_now.size():
+		for i in range(_kinds_now.size()):
+			if _kinds_now[i] > _kinds_before[i]:
+				what.append("shader compile: %d %s" % [_kinds_now[i] - _kinds_before[i], COMPILE_KINDS.keys()[i]])
+	for label in shown:
+		what.append("first shown: " + label)
+	if StallLog.spawned > 0:
+		what.append(StallLog.spawn_text())
+	if Time.get_ticks_msec() - _os_event_ms < int(ms) + 1000:
+		what.append("Android: " + _os_event)
+	entry["events"] = what
+	_recent_gpu.append(entry)
+	_worst.append(entry)
+	_worst.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["ms"] > b["ms"])
+	if _worst.size() > WORST_KEEP:
+		_worst.resize(WORST_KEEP)
+
+func _next_frame() -> void:
+	_pieces.clear()
+	frame_ticks = 0
+	StallLog.next_frame()
+
+func _worst_row() -> Dictionary:
+	var frames: float = maxf(1.0, float(_bench_count))
+	var typical: Dictionary = {}
+	for piece in PIECES:
+		typical[piece] = snappedf(float(_piece_sums.get(piece, 0.0)) / frames, 0.01)
+	var parts: Dictionary = {}
+	for part in _part_sums:
+		parts[part] = snappedf(float(_part_sums[part]) / frames, 0.01)
+	for entry in _worst:
+		entry.erase("_left")
+	return {"worst": _worst.duplicate(), "typical": typical, "typical_parts": parts}
 var process_start: int = 0
 var physics_start: int = 0
 var _cpu_sum: float = 0.0
@@ -336,7 +469,7 @@ func stall_context(ms: float) -> String:
 	if not _first_drawn.is_empty():
 		parts.append("first drawn: " + "; ".join(_first_drawn))
 	parts.append("script %.1f" % (float(script_usec) / 1000.0))
-	parts.append("engine proc %.1f phys %.1f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+	parts.append("physics engine %.1f render %.1f wait %.1f" % [float(_pieces.get("physics engine", 0)) / 1000.0, float(_pieces.get("render", 0)) / 1000.0, float(_pieces.get("wait", 0)) / 1000.0])
 	parts.append("gpu %.1f" % RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
 	parts.append("mem %.0f MB" % (Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0))
 	if Time.get_ticks_msec() - _os_event_ms < int(ms) + 1000:
@@ -352,8 +485,11 @@ func _process(_delta: float) -> void:
 	_history[_history_head] = ms
 	_history_head = (_history_head + 1) % HISTORY
 	_history_count = mini(_history_count + 1, HISTORY)
+	lap("script") # this node stands in the middle of the scripts: the frame is cut here, like `ms`
 	if bench_running:
 		_tick_benchmark(ms)
+	if StallLog.on:
+		_next_frame()
 	elif calib_pending:
 		_tick_calibration_wait(ms)
 	if _toast_left > 0.0:
@@ -586,10 +722,12 @@ static func compile_count() -> int:
 # --- Benchmark ------------------------------------------------------------------
 
 # Measuring begins `warmup` seconds after a region has finished loading.
-func start_benchmark(seconds: float = 60.0, warmup: float = 1.0) -> bool:
+# passes = the whole round that many times without a restart: the first shows what is slow once, the next what stays.
+func start_benchmark(seconds: float = 60.0, warmup: float = 1.0, passes: int = 1) -> bool:
 	var segments: Array = []
-	for region in range(BENCH_REGIONS):
-		segments.append([region, ""])
+	for _pass in range(maxi(1, passes)):
+		for region in range(BENCH_REGIONS):
+			segments.append([region, ""])
 	return _begin(segments, seconds, warmup, "bench")
 
 # Every feature off in turn: several short windows each, in a random order, with
@@ -683,6 +821,7 @@ func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) ->
 		ds.tuning["quality_tier"] = Calibration.probe_tier(ds.detect_quality_tier())
 		ds.tuning["render_scale"] = 1.0
 		player.apply_quality_tier()
+	_listen(mode == "bench")
 	_enter_segment(0)
 	return true
 
@@ -698,6 +837,10 @@ func _enter_segment(idx: int) -> void:
 	_cpu_sum = 0.0
 	_gpu_sum = 0.0
 	_fpp_frames = 0
+	_worst.clear()
+	_recent_gpu.clear()
+	_piece_sums.clear()
+	_part_sums.clear()
 	_bot_left = 0.0
 	_bot_step = 0
 	_bot_label = "region start"
@@ -733,6 +876,7 @@ func _tick_benchmark(ms: float) -> void:
 			_loading = false
 			if mode == "bench" and _segment == 0:
 				_watch_first_draws()
+				_watch_hidden()
 			_load_ms = float(Time.get_ticks_usec() - _load_usec) / 1000.0
 			_apply_feature()
 		return
@@ -754,6 +898,8 @@ func _tick_benchmark(ms: float) -> void:
 		keep_spike(_spikes, {
 			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
 			"doing": "%s / %s / %d vfx / %d compiles%s" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles, (" [" + stall_context(ms) + "]") if ms > STALL_LOG_MS else ""]})
+	if mode == "bench":
+		_keep_worst(ms, t)
 	if t >= bench_seconds:
 		_close_segment()
 
@@ -770,6 +916,8 @@ func _close_segment() -> void:
 	row["render_scale"] = snappedf(get_viewport().scaling_3d_scale, 0.01) # Gothic Eclipse has its own on LOW
 	# The draw breakdown is taken here, after the window, never inside it.
 	if mode == "bench":
+		row["pass"] = 1 + int(float(_segment) / float(BENCH_REGIONS))
+		row.merge(_worst_row())
 		row.merge(_region_passes())
 	if mode == "sustained":
 		row["cap"] = studio.governor.target_cap()
@@ -944,6 +1092,7 @@ func cancel_benchmark() -> void:
 
 func _restore_after_benchmark() -> void:
 	_restore_feature()
+	_listen(false)
 	_loading = false
 	bench_running = false
 	randomize()

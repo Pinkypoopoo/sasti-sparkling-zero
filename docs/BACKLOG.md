@@ -5,7 +5,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
-0000000. **Order of 2026-12-25 (second)**. One commit + gate per item. 1 nothing over an end card: DONE. 2 stutter tool (20 worst frames per arena, with their cause). 3 Ink v2: a few light strokes on black walls beside the lens, a slider. 4 iQOO: black strip off when nobody uses it.
+0000000. **Order of 2026-12-25 (second)**. One commit + gate per item. 1 nothing over an end card: DONE. 2 stutter tool (20 worst frames per arena, with their cause): DONE, `tools/stutter_report.py`. 3 Ink v2: a few light strokes on black walls beside the lens, a slider. 4 iQOO: black strip off when nobody uses it.
     Redmi over 40 %: 5 look bench (Ink v2 the default only at <= 3 fps in EVERY arena), 6 stutter: each arena twice without a restart, top 3 causes with proof BEFORE fixing, target 1% low 40+ with no loss in look, 7 `--human` match with every touch on ATK, its swing and its hit logged.
     With the user's Cloudflare address: 8 test it, ONLINE on, Redmi against iQOO over Wi-Fi and mobile data. LAST: one new base APK with all of it, in place, then STOP and report.
 

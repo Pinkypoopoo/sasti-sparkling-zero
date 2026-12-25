@@ -7,6 +7,7 @@ extends Node
 # and read by the fighter cel shader through LIGHT_GLSL, which Block 3 reuses for
 # the arena materials. It only READS the host player and the combat manager.
 
+const StallLog := preload("res://stall_log.gd")
 const SLOT_COUNT: int = 2
 const BLOB_POOL: int = 4
 const BLOB_MAX_HEIGHT: float = 4.0
@@ -354,8 +355,24 @@ func tick_blobs() -> void:
 # ---------------------------------------------------------------- ticks
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("lights and shadows", t0)
+
+func _do_process(delta: float) -> void:
 	tick_lights(delta)
 	tick_flashes(delta / maxf(Engine.time_scale, 0.05))
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	if not StallLog.on:
+		_do_physics(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_physics(delta)
+	StallLog.add("lights and shadows", t0)
+
+func _do_physics(_delta: float) -> void:
 	tick_blobs()

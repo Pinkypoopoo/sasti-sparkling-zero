@@ -43,6 +43,7 @@ func ai_state_label(s: Dictionary) -> String:
 	return AI_STATE_LABELS[clampi(int(st), 0, AI_STATE_LABELS.size() - 1)]
 
 # The two pads. Place and size come from the touch layout; a press opens a pad by this many HUD units, so the finger can travel.
+const StallLog := preload("res://stall_log.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 const WEAVE_OPENS_BY: float = 89.0
 const ATK_OPENS_BY: float = 97.0
@@ -3513,6 +3514,14 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 			last_combat_action = "HIT BY ENEMY! (TAP BOTH ORBS TO BREAK)"
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("combat", t0)
+
+func _do_process(delta: float) -> void:
 	# V8 Task 4: the pursuit damage window and its callout run on the render tick.
 	if pursuit_bonus_timer > 0.0: pursuit_bonus_timer = maxf(0.0, pursuit_bonus_timer - delta)
 	if pursuit_banner_timer > 0.0: pursuit_banner_timer = maxf(0.0, pursuit_banner_timer - delta)
@@ -3547,6 +3556,14 @@ func _process(delta: float) -> void:
 		_start_slowmo()
 
 func _physics_process(delta: float) -> void:
+	if not StallLog.on:
+		_do_physics(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_physics(delta)
+	StallLog.add("combat and rival physics", t0)
+
+func _do_physics(delta: float) -> void:
 	# Enemy AI, knockback and projectiles belong on the physics tick. Running them in
 	# _process made them 2.75x faster at a 165 Hz render rate than at 60 Hz.
 	if player and player.p5_camera_override:

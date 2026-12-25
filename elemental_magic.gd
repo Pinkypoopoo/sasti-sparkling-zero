@@ -6,6 +6,7 @@ extends Node3D
 # harder, and at three thresholds its form changes. magic_mode 0 keeps the old
 # Runic weave. Projectiles come from the combat script's own pool.
 
+const StallLog := preload("res://stall_log.gd")
 const ELEMENTS: Array[String] = ["fire", "water", "air", "stone"]
 const BY_FLICK: Dictionary = {"UP": "fire", "LEFT": "water", "RIGHT": "air", "DOWN": "stone"}
 const THRESHOLD_KEYS: Array[String] = ["magic_th1", "magic_th2", "magic_th3"]
@@ -339,7 +340,15 @@ func slow_factor(s: Dictionary) -> float:
 	return float(s.get("slow_mult", 1.0)) if float(s.get("slow_t", 0.0)) > 0.0 else 1.0
 
 # --- the charge orb -----------------------------------------------------------
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("magic", t0)
+
+func _do_process(_delta: float) -> void:
 	if _orb == null or player == null or combat == null or not active():
 		return
 	var dual: bool = combat.is_spell_weaving()

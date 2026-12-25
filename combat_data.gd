@@ -1002,6 +1002,7 @@ var spell_slots: Dictionary = {
 
 var placed_blocks: Array = []
 # Where the player put the buttons: {id: {x, y, s, a}}, only what was changed (touch_layout.gd).
+const StallLog := preload("res://stall_log.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 var touch_layout: Dictionary = {}
 
@@ -1076,6 +1077,7 @@ static func migrate_profile(doc: Dictionary, device: String = OS.get_model_name(
 	return out
 
 func save_to_disk(player: Node, combat: Node = null) -> bool:
+	StallLog.note("save to disk")
 	ensure_tuning()
 	# Read the old file first: world_story.gd writes its own "story_state" section
 	# into the same profile, and a blind overwrite would delete every saved choice.

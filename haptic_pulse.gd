@@ -6,6 +6,7 @@ extends RefCounted
 # Lengths and strength are Tab 8 sliders (haptic_* in combat_data.gd); haptics_enabled is the player's VIBRATION switch.
 # Android only: iPads have no motor, so on iOS nothing is asked of the system at all.
 
+const StallLog := preload("res://stall_log.gd")
 const Device := preload("res://device.gd")
 const RANK: Dictionary = {"light": 1, "heavy": 2, "parry": 3, "ko": 4}
 const EVENTS: Dictionary = {"light": "light_hit", "heavy": "heavy_hit", "parry": "parry", "ko": "ko"}
@@ -49,4 +50,8 @@ func tick(now: int = Time.get_ticks_msec()) -> void:
 	while not _beats.is_empty() and now >= _beats[0].x:
 		var beat: Vector2i = _beats.pop_front()
 		if now - beat.x <= LATE_MS:
+			var t0: int = Time.get_ticks_usec()
 			vibrate.call(beat.y, _strength)
+			if StallLog.on:
+				StallLog.add("vibration", t0)
+				StallLog.note("vibration")

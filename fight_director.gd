@@ -8,6 +8,7 @@ extends Control
 # Camera shots are only offsets (shot_*) that the player camera adds to its own
 # framing, so nothing has to be saved or restored when one ends.
 
+const StallLog := preload("res://stall_log.gd")
 const Grade := preload("res://grade.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
 const ImpactFx := preload("res://impact_fx.gd")
@@ -466,7 +467,15 @@ func _restore_materials() -> void:
 				world.environment.adjustment_enabled = bool(_lut_saved)
 		_fog_saved = null
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("camera director", t0)
+
+func _do_process(_delta: float) -> void:
 	# Wall clock: hitstop and slow motion must not stretch a cut.
 	var now: int = Time.get_ticks_usec()
 	var dt: float = float(now - _last_usec) / 1000000.0 if _last_usec > 0 else 0.0

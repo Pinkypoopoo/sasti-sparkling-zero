@@ -5,6 +5,7 @@ extends Node
 # and come in sets of three. A cue stacks up to three sets, never repeats the variant it used last and shifts the pitch a little.
 # Finished streams on their own players: hitstop, slow motion and a slow frame cannot starve them.
 
+const StallLog := preload("res://stall_log.gd")
 const VOICES: int = 16
 const BUS_FX: StringName = &"Effects"
 const BUS_MUSIC: StringName = &"Music"
@@ -138,7 +139,11 @@ func _start(key: String, db: float, pitch: float, rank: int) -> void:
 	p.stream = takes[take]
 	p.volume_db = db
 	p.pitch_scale = pitch
+	var t0: int = Time.get_ticks_usec()
 	p.play()
+	if StallLog.on:
+		StallLog.add("sound", t0)
+		StallLog.used("sound", "%s %d" % [key, take])
 	_rank[v] = rank
 	_since[v] = Time.get_ticks_usec()
 	played.append({"set": key, "take": take, "pitch": pitch, "voice": v})

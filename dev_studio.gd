@@ -1,6 +1,7 @@
 class_name DevStudio
 extends Control
 
+const StallLog := preload("res://stall_log.gd")
 const HudBatch = preload("res://hud_batch.gd")
 var _hb: HudBatch = HudBatch.new()
 
@@ -2559,6 +2560,14 @@ func _sync_boss_rush_button() -> void:
 	boss_rush_button.text = "[ ABORT RUSH ]" if boss_rush_active else "[ BOSS RUSH ]"
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("HUD logic", t0)
+
+func _do_process(delta: float) -> void:
 	_mana_dry_flash = maxf(0.0, _mana_dry_flash - delta)
 	if toast_timer > 0.0:
 		toast_timer = maxf(0.0, toast_timer - delta)
@@ -3453,9 +3462,12 @@ func _draw_hurt_frame(strength: float) -> void:
 
 # The HUD is queued into the batcher and sent as two draws (shapes, then text).
 func _draw() -> void:
+	var t0: int = Time.get_ticks_usec()
 	_hb.begin()
 	_draw_all()
 	_hb.flush(self)
+	if StallLog.on:
+		StallLog.add("HUD drawing", t0)
 
 func _draw_all() -> void:
 	drawn_hud_layers.clear()

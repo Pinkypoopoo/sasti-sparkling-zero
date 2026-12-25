@@ -1,0 +1,95 @@
+{
+	"result": {
+		"mode": "bench",
+		"device": "made up",
+		"tier": "LOW",
+		"look": "INK V2",
+		"fighters": "A / B",
+		"build": "test",
+		"regions": [
+			{
+				"region": "INK_CATHEDRAL",
+				"pass": 1,
+				"avg_fps": 60.0,
+				"low1_fps": 20.0,
+				"gpu_ms": 8.0,
+				"frames": 300,
+				"typical": {
+					"wait": 2.0,
+					"physics script": 2.0,
+					"physics engine": 1.0,
+					"script": 3.0,
+					"ui": 2.0,
+					"render": 6.0
+				},
+				"typical_parts": {
+					"effects": 0.5,
+					"HUD drawing": 1.0
+				},
+				"worst": [
+					{
+						"wait": 2.0,
+						"physics script": 2.0,
+						"physics engine": 1.0,
+						"script": 43.0,
+						"ui": 2.0,
+						"render": 6.0,
+						"ms": 56.0,
+						"t": 1.0,
+						"ticks": 1,
+						"gpu": 8.0,
+						"doing": "heavy parry",
+						"action": "x",
+						"effects": 1,
+						"parts": {
+							"effects": 40.5
+						},
+						"events": [
+							"first sound parry 1"
+						]
+					},
+					{
+						"wait": 2.0,
+						"physics script": 2.0,
+						"physics engine": 1.0,
+						"script": 3.0,
+						"ui": 32.0,
+						"render": 6.0,
+						"ms": 46.0,
+						"t": 1.0,
+						"ticks": 1,
+						"gpu": 8.0,
+						"doing": "heavy parry",
+						"action": "x",
+						"effects": 1,
+						"parts": {
+							"HUD drawing": 31.0
+						},
+						"events": [
+							"new letters 'CLANG' in size 40"
+						]
+					},
+					{
+						"wait": 2.0,
+						"physics script": 2.0,
+						"physics engine": 1.0,
+						"script": 3.0,
+						"ui": 2.0,
+						"render": 26.0,
+						"ms": 36.0,
+						"t": 1.0,
+						"ticks": 1,
+						"gpu": 8.0,
+						"doing": "heavy parry",
+						"action": "x",
+						"effects": 1,
+						"parts": {},
+						"events": [
+							"shader compile: 1 surface"
+						]
+					}
+				]
+			}
+		]
+	}
+}

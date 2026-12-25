@@ -69,7 +69,7 @@ static func parse_remote(raw_args: PackedStringArray) -> Dictionary:
 			args.append(clean)
 	if not args.has("ssz_bench"):
 		return {}
-	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1, "only": PackedStringArray(), "set": {}, "cap": 0}
+	var out: Dictionary = {"tier": -1, "mode": "ab", "seconds": -1.0, "seed": -1, "only": PackedStringArray(), "set": {}, "cap": 0, "passes": 1}
 	for word in args:
 		var kv: PackedStringArray = word.split("=", true, 1)
 		if kv.size() != 2:
@@ -91,6 +91,8 @@ static func parse_remote(raw_args: PackedStringArray) -> Dictionary:
 						out["set"][key] = pair.get_slice(":", 1).to_float()
 			"cap": # frame rate limit for this run; 0 = the screen's rate
 				out["cap"] = maxi(0, int(value)) if value.is_valid_int() else 0
+			"passes": # every arena this many times in one go: what is slow only the first time, and what stays
+				out["passes"] = clampi(int(value), 1, 5) if value.is_valid_int() else 1
 			"seconds":
 				out["seconds"] = value.to_float()
 			"seed":
@@ -151,7 +153,7 @@ func _remote_tick(delta: float) -> void:
 		ds.tuning["quality_tier"] = tier
 		ds.tuning["render_scale"] = float(ds.tier_profile(tier)["scale"])
 		studio.player.apply_quality_tier()
-	var started: bool = hud.start_benchmark(seconds, 1.5) if remote["mode"] == "bench" else hud.start_ab(seconds, 1.0, 20.0, 3 if (remote["only"] as PackedStringArray).is_empty() else 5, order_seed, remote["only"])
+	var started: bool = hud.start_benchmark(seconds, 1.5, int(remote.get("passes", 1))) if remote["mode"] == "bench" else hud.start_ab(seconds, 1.0, 20.0, 3 if (remote["only"] as PackedStringArray).is_empty() else 5, order_seed, remote["only"])
 	if started:
 		running = true
 		print("REMOTE_BENCH_START mode=%s tier=%s seconds=%.0f seed=%d" % [remote["mode"], ds.tier_label(ds.quality_tier_index()), seconds, order_seed])

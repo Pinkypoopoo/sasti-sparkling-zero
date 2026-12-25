@@ -259,6 +259,18 @@ func _check_benchmark() -> void:
 	for row in rows:
 		check(int(row["frames"]) > 0 and float(row["avg_fps"]) > 0.0 and float(row["min_fps"]) <= float(row["avg_fps"]), "%s has a sane result" % row["region"])
 		check(float(row["load_ms"]) > 0.0 and float(row["cpu_ms"]) > 0.0 and (row["load_parts"] as Dictionary).has("props"), "%s reports its load (%.0f ms) and script time (%.2f ms)" % [row["region"], row["load_ms"], row["cpu_ms"]])
+	for row in rows:
+		var worst: Array = row["worst"]
+		check(worst.size() == mini(20, int(row["frames"])) and float(worst[0]["ms"]) >= float(worst[-1]["ms"]) and absf(float(worst[0]["ms"]) - float(row["worst_ms"])) < 0.02, "%s keeps its slowest frames, slowest first (%d)" % [row["region"], worst.size()])
+		var off: float = 0.0
+		for frame in worst:
+			var sum: float = 0.0
+			for piece in hud.PIECES:
+				sum += float(frame[piece])
+			off = maxf(off, absf(sum - float(frame["ms"])))
+		check(off < 0.5, "the pieces of a slow frame add up to its length (off by %.2f ms at most)" % off)
+		check(int(row["pass"]) == 1 and (row["typical"] as Dictionary).size() == hud.PIECES.size() and (worst[0]["parts"] as Dictionary).has("player physics") or int(worst[0]["ticks"]) == 0, "and say what an ordinary frame costs")
+	check(not hud.StallLog.on, "the log stops with the run")
 	var spikes: Array = hud.bench_results.get("spikes", [])
 	check(spikes.size() == 3 and not str(spikes[0]["doing"]).is_empty(), "three spikes, each saying what was happening")
 	hud._kinds_before = [0, 0, 1, 0, 0] as Array[int]
@@ -297,6 +309,25 @@ func _check_benchmark() -> void:
 	check(not pvp_node.pvp_modal.visible, "opening the benchmark card closes the PvP lobby first")
 	hud.close_card()
 	get_root().get_tree().paused = false
+	# A frame made slow on purpose has to be the slowest, blamed on the right piece, with what happened in it.
+	check(hud.start_benchmark(SECONDS, 0.5), "a run with a staged stall starts")
+	await wait(1.4)
+	var t0: int = Time.get_ticks_usec()
+	OS.delay_msec(70)
+	hud.StallLog.add("staged part", t0)
+	hud.StallLog.used("sound", "staged")
+	hud.StallLog.text("\u00c6\u00d8", 77)
+	var extra := Node3D.new()
+	extra.name = "StagedNode"
+	root.add_child(extra)
+	await process_frame
+	await process_frame
+	var slowest: Dictionary = hud._worst[0]
+	check(float(slowest["ms"]) > 65.0 and float((slowest["parts"] as Dictionary).get("staged part", 0.0)) > 65.0, "a staged stall of 70 ms is the slowest frame (%.0f ms) and names its part" % float(slowest["ms"]))
+	var told: String = "; ".join(slowest["events"])
+	check("first sound staged" in told and "new letters" in told and "StagedNode" in told, "with the first sound, the new letters and the new node (%s)" % told)
+	extra.free()
+	hud.cancel_benchmark()
 	# A parry on the very last frame: its word, sparks and ring may not freeze over the card, and none may come while it is open.
 	check(hud.start_benchmark(SECONDS, 0.5), "a run for the late parry starts")
 	await wait(0.6)

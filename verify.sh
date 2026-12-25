@@ -485,6 +485,9 @@ grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q 
     || fail "the bench summary lost the refresh answer, an A/B delta or the thermal line: $(head -12 "$TMP_DIR/bench_summary.md" | tr '\n' ' ')"
 bash -n tools/bench_looks.sh || fail "tools/bench_looks.sh has a syntax error"
 python3 -I tools/bench_table.py tools/fixtures/remote_bench_ab_synthetic.json | grep -q "INK_CATHEDRAL avg" || fail "tools/bench_table.py failed on the fixture"
+python3 -I tools/stutter_report.py tools/fixtures/stutter_synthetic.json --frames 1 > "$TMP_DIR/stutter.txt" 2>&1
+grep -q "1 of 3 slow frames: script: effects, 40.0 ms too long on average; without it 1% low 30.6" "$TMP_DIR/stutter.txt" && grep -q "ui: HUD drawing, 30.0 ms" "$TMP_DIR/stutter.txt" && grep -q "with shader compile: 1 surface" "$TMP_DIR/stutter.txt" \
+    || fail "tools/stutter_report.py blames the wrong thing: $(head -8 "$TMP_DIR/stutter.txt")"
 # A phone that is low, warm, saving or throttled is not benched: asked of a made-up phone.
 cat > "$TMP_DIR/fake_adb" <<'EOF'
 #!/usr/bin/env bash

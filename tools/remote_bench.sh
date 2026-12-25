@@ -8,6 +8,7 @@
 #          --only a,b (A/B: price just these features, five rounds each; keys = AB_FEATURES in perf_hud.gd)
 #          --seed N (A/B order) | --timeout S (default 300, or 2400 with --ab) | --commit (git add + commit the result)
 #          --set key:value+key:value (Tab 8 values for this run only, e.g. ink_v2:1) | --cap N (frame limit, 0 = the screen's rate)
+#          --passes N (every arena N times in one go, without a restart: for tools/stutter_report.py)
 #          --label NAME (goes into the file name; tools/bench_looks.sh runs several labelled benches back to back)
 # Setup once per phone: docs/REMOTE_BENCH.md. Nothing is typed on the phone after that.
 # Output: bench/<device>/<date>.md (+ .json and a git-ignored .log).
@@ -18,7 +19,7 @@ PKG="com.pinkypoopoo.sastisparklingzero"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 APK="build/ssz-debug.apk"
 TIER="LOW"; MODE="bench"; SECONDS_ARG=""; SEED_ARG=""; ONLY_ARG=""; TIMEOUT=""
-SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0; STAY_AWAKE=0; SET_ARG=""; CAP_ARG=""; LABEL=""
+SERIAL=""; CONNECT=""; PAIR=""; CODE=""; INSTALL=1; COMMIT=0; STAY_AWAKE=0; SET_ARG=""; CAP_ARG=""; PASSES_ARG=""; LABEL=""
 
 die() { echo "REMOTE_BENCH_FAILED: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
@@ -40,8 +41,9 @@ while [ $# -gt 0 ]; do
 		--stay-awake) STAY_AWAKE=1; shift ;;
 		--set) SET_ARG="$2"; shift 2 ;;
 		--cap) CAP_ARG="$2"; shift 2 ;;
+		--passes) PASSES_ARG="$2"; shift 2 ;;
 		--label) LABEL="$2"; shift 2 ;;
-		-h|--help) sed -n 2,16p "$0"; exit 0 ;;
+		-h|--help) sed -n 2,17p "$0"; exit 0 ;;
 		*) die "unknown option $1" ;;
 	esac
 done
@@ -101,6 +103,7 @@ WORDS="ssz_bench tier=$TIER mode=$MODE"
 [ -n "$ONLY_ARG" ] && WORDS="$WORDS only=$(echo "$ONLY_ARG" | tr "," "+")"
 [ -n "$SET_ARG" ] && WORDS="$WORDS set=$SET_ARG"
 [ -n "$CAP_ARG" ] && WORDS="$WORDS cap=$CAP_ARG"
+[ -n "$PASSES_ARG" ] && WORDS="$WORDS passes=$PASSES_ARG"
 A shell am force-stop "$PKG" >/dev/null 2>&1
 # Nothing on the phone is deleted, its log neither: only lines from here on count, and only the game's own (and those of a crash).
 FROM="$(A shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"

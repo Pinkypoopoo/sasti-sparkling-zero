@@ -1,6 +1,7 @@
 class_name PlayerController
 extends CharacterBody3D
 
+const StallLog := preload("res://stall_log.gd")
 const CombatDataScript = preload("res://combat_data.gd")
 const DashVFXScript = preload("res://dash_vfx.gd")
 const VrmFighter = preload("res://vrm_fighter.gd")
@@ -3528,6 +3529,14 @@ func stick_vector(drag: Vector2) -> Vector2:
 	return drag / dist * clampf(dist / STICK_FULL_PX, 0.35, 1.0)
 
 func _physics_process(delta: float) -> void:
+	if not StallLog.on:
+		_do_physics(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_physics(delta)
+	StallLog.add("player physics", t0)
+
+func _do_physics(delta: float) -> void:
 	# Block 2A: loadout toggles are live, and dent rebound / cast IK keep ticking
 	# through hitstop so an impact never freezes half-dented.
 	_sync_demo_fighter()
@@ -4086,6 +4095,14 @@ func _ground_model() -> void:
 		custom_model_root.position.y = y
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("player", t0)
+
+func _do_process(delta: float) -> void:
 	haptics.tick()
 	_ground_model()
 	_launcher_t = maxf(0.0, _launcher_t - delta)

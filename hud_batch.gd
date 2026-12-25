@@ -6,6 +6,7 @@ extends RefCounted
 # sends the whole frame's shapes as ONE triangle array and the text in a second pass.
 # Shapes keep their order; text always lands on top of the shapes. 2 draws instead of ~90.
 
+const StallLog := preload("res://stall_log.gd")
 const CIRCLE_SEGMENTS: int = 24
 
 var _pts: PackedVector2Array = PackedVector2Array()
@@ -110,6 +111,8 @@ func draw_arc(center: Vector2, radius: float, start: float, end: float, point_co
 
 func draw_string(font: Font, pos: Vector2, text: String, align: int, width: float, size: int, col: Color) -> void:
 	strings += 1
+	if StallLog.on:
+		StallLog.text(text, size)
 	col.a *= fade
 	_texts.append([font, pos, text, align, width, size, col])
 

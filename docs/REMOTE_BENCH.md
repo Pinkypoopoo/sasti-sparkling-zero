@@ -49,6 +49,11 @@ first setting of the same view, the worst arena, and how far two runs of the sam
 It also takes the files the game saves when the benchmark is started by hand (Tab 8; `files/bench_<date>.json`).
 Nothing on the phone is deleted, its log neither.
 
+## Why is a frame slow? (tools/stutter_report.py)
+`bash tools/remote_bench.sh --serial <serial> --no-install --seconds 20 --passes 2 --label stutter`, then `python3 -I tools/stutter_report.py <file.json> --frames 5`.
+Each arena keeps its 20 slowest frames, taken apart (waiting, physics, our code, 2D, handing over the picture, graphics chip) with what happened in
+them. Pass 1 against pass 2 separates what is slow only the first time from what stays.
+
 ## Two phones against each other (tools/bot_match.sh)
 A real online match over a relay on this laptop, to the KO and through rematches, and afterwards the question whether both sides saw the same fight.
 ```

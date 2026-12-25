@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Order of 2026-12-25, item 2: the stutter tool (base d8d3426)
+- What was there: the benchmark kept the three worst frames of the whole run and explained those over 45 ms (script, "engine proc / phys", GPU, compiles, first draws in the first six seconds only); gate [20] forces events and looks for frames over 50 ms on this PC.
+- Fault in it: Godot's TIME_PROCESS and TIME_PHYSICS_PROCESS hold the highest value of the last second, not of that frame, so the "engine" numbers in every stall line up to now say little.
+- Now every arena keeps its 20 slowest frames in the result file (`worst`, with `typical` for comparison). A frame is cut into wait / physics script / physics engine / script / ui / render at the engine's own borders (two stamps, `frame_pre_draw`, `frame_post_draw`), the pieces add up to its length; GPU time is read two frames later, when it belongs to that frame. `stall_log.gd` collects what happened: first and later use of a sound or hit word, new letters, shader compiles, new nodes, things shown for the first time, vibration, saves, and how long player, combat, effects, HUD, camera, magic, lights, sound took. On only during a benchmark.
+- `passes=2` (`remote_bench.sh --passes 2`): every arena twice without a restart. `tools/stutter_report.py <file> [--frames N]`: causes per arena and pass, by the time they cost, and the 1 % low without each.
+- Gates: [9] (pieces add up, a staged stall of 70 ms is found with its cause), [22] (the report on a made-up result).
+
 ### Order of 2026-12-25, item 1: nothing over an end card (base d7e1cfa)
 - What was there: `set_result_suppressed` in `dash_vfx.gd` hides and empties the impact layer (hit words, sparks, slash, rings), used for menus and solo results, since e538918 also for the benchmark card, one frame late.
 - Cause: that layer lies above the whole HUD, and the benchmark card pauses the game, so the word and sparks of the last parry froze over the numbers. The cards of a linked match were never covered: it has no `combat.result_state` of its own.

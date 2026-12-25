@@ -401,6 +401,7 @@ class ComicImpactLayer extends Control:
 
 	# Short deflect / Ink Cut callout ("CLANNG!", "BREAK!") above the hit point.
 	func flash_word(text: String, at: Vector2) -> void:
+		StallLog.used("hit word", text)
 		word_text = text
 		word_centre = at
 		word_t = WORD_TIME
@@ -530,6 +531,7 @@ var custom_block_nodes: Array[Dictionary] = []
 # --- Sound ---
 # play_sfx() is the one door for effects. sound_bank.gd plays them: blows, steel, whooshes and taps are CC0 recordings
 # (docs/AUDIO_LICENCES.md); the cues in SYNTH_CUES are tones baked here once, with a fixed seed, at load.
+const StallLog := preload("res://stall_log.gd")
 const SoundBank := preload("res://sound_bank.gd")
 var sounds: Node = null
 const SFX_MIX_RATE: float = 22050.0
@@ -864,6 +866,14 @@ func _update_ink_multimesh() -> void:
 		mm.set_instance_color(i, colors[i])
 
 func _process(delta: float) -> void:
+	if not StallLog.on:
+		_do_process(delta)
+		return
+	var t0: int = Time.get_ticks_usec()
+	_do_process(delta)
+	StallLog.add("effects", t0)
+
+func _do_process(delta: float) -> void:
 	# Ink Blotch pool: gentle 4 Hz pulse on armed Gold Crater slots so detonation
 	# targets stay readable before the shotgun/feel cue lands.
 	var t := Time.get_ticks_msec() * 0.001
