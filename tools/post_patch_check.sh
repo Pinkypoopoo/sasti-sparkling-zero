@@ -54,18 +54,18 @@ for S in "${DEVS[@]}"; do
 	for TRY in 1 2; do
 	[ "$TRY" = 1 ] || { echo "  the phone still saw the previous patch; starting it once more in 60 s"; sleep 60; }
 	A shell am force-stop "$PKG" >/dev/null 2>&1
-	A logcat -c >/dev/null 2>&1
+	FROM="$(A shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')" # only the game's lines from here on count: the phone's log is not wiped
 	A shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
 	A shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 	BOOT=""
 	for _ in $(seq 1 75); do
-		BOOT="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT mounted=" | tail -1)"
+		BOOT="$(A logcat -d -T "$FROM" -s 'godot:*' 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT mounted=" | tail -1)"
 		[ -n "$BOOT" ] && break
 		sleep 2
 	done
 	echo "$BOOT" | grep "patch $COMMIT" >/dev/null && break
 	done
-	CHECK="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT check" | tail -1 | sed 's/.*OTA_BOOT/OTA_BOOT/')"
+	CHECK="$(A logcat -d -T "$FROM" -s 'godot:*' 2>/dev/null | tr -d '\r' | grep -a "OTA_BOOT check" | tail -1 | sed 's/.*OTA_BOOT/OTA_BOOT/')"
 	echo "${CHECK:-OTA_BOOT check: (no line)}"
 	echo "$(echo "${BOOT:-OTA_BOOT mounted: (no line after 150 s)}" | sed 's/.*OTA_BOOT/OTA_BOOT/')"
 	if echo "$BOOT" | grep -q "patch $COMMIT"; then
@@ -77,6 +77,10 @@ for S in "${DEVS[@]}"; do
 
 	# 2. remote bench (no install: the phone keeps the APK + the patch it just mounted)
 	phone_ready "before the bench" || { FAILED=1; continue; }
+	if ! STATE="$(ADB="$ADB" bash tools/phone_state.sh "$S" --ready)"; then # a low, warm or saving phone gives numbers that mean nothing
+		echo "NOT_BENCHED on $MODEL: $(tr '\n' ' ' <<< "$STATE")"
+		continue
+	fi
 	STAMP="$(date +%Y-%m-%d_%H%M)"
 	mkdir -p "bench/$DEVICE"
 	if [ "$RECORD" = 1 ]; then

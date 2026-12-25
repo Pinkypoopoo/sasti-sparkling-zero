@@ -556,7 +556,10 @@ func _check_auto_pvp() -> void:
 	var w: Dictionary = AP.parse_words(PackedStringArray(["ssz_pvp role=join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=bag\n"]))
 	check(str(w.get("role", "")) == "join" and str(w.get("ip", "")) == "192.168.0.225" and str(w.get("ai", "")) == "bag" and str(w.get("seconds", "")) == "60", "PvP hook: the launch words parse (trailing newline too)")
 	check(not studio.fp_mod.send_via_broadcast and studio.fp_mod._dest_for("192.168.0.9") == "192.168.0.9", "PvP hook: a normal match sends straight to the peer")
-	check(studio.auto_pvp != null and not studio.auto_pvp.is_processing(), "PvP hook: present in the studio and idle in a normal run")
+	var hook: Node = studio.auto_pvp
+	check(hook != null and not hook.is_processing() and not hook.is_physics_processing() and not hook.is_processing_input() and not hook.busy() and hook.bot == null, "PvP hook: present in the studio, asleep and without a bot in a normal run")
+	var room: Dictionary = AP.parse_words(PackedStringArray(["ssz_pvp role=host relay=ws://127.0.0.1:8787 code=BOT1 play=human rounds=2 hp=0.4"]))
+	check(str(room.get("relay", "")) == "ws://127.0.0.1:8787" and str(room.get("play", "")) == "human" and str(room.get("hp", "")) == "0.4", "PvP hook: the words of an online match parse")
 
 func _collect_meshes_c1(n: Node, out: Array[MeshInstance3D]) -> void:
 	if n == null:

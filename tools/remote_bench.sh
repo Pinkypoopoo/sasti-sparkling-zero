@@ -74,15 +74,9 @@ OUT="bench/$DEVICE"; mkdir -p "$OUT"
 BASE="$OUT/$DATE${LABEL:+_$LABEL}"
 echo "device: $MODEL ($SERIAL)  tier: $TIER  mode: $MODE"
 
-thermal() {
-	local status temp
-	status="$(A shell dumpsys thermalservice 2>/dev/null | tr -d '\r' | grep -m1 -E "Thermal Status" | sed 's/.*: *//')"
-	temp="$(A shell dumpsys battery 2>/dev/null | tr -d '\r' | awk '/temperature/ {printf "%.1f", $2/10}')"
-	local names=(none light moderate severe critical emergency shutdown)
-	local label="${names[${status:-0}]:-status $status}"
-	echo "$label, battery ${temp:-?} C"
-}
+thermal() { ADB="$ADB" bash tools/phone_state.sh "$SERIAL"; }
 THERMAL_BEFORE="$(thermal)"
+echo "phone: $THERMAL_BEFORE"
 
 if [ "$INSTALL" = 1 ]; then
 	if [ ! -f "$APK" ]; then
@@ -91,7 +85,7 @@ if [ "$INSTALL" = 1 ]; then
 		[ -n "$TAG" ] || die "no $APK and no apk-* release found (run tools/export_android.sh)"
 		mkdir -p build && gh release download "$TAG" --pattern 'ssz-debug.apk' --dir build --clobber || die "download of $TAG failed"
 	fi
-	A install -r -g "$APK" >/dev/null || die "install failed (signature differs from the installed copy? uninstall it once)"
+	A install -r -g "$APK" >/dev/null || die "install failed (signature differs from the installed copy? never uninstall for it: the save would be lost)"
 	echo "installed $APK"
 fi
 
@@ -108,8 +102,9 @@ WORDS="ssz_bench tier=$TIER mode=$MODE"
 [ -n "$SET_ARG" ] && WORDS="$WORDS set=$SET_ARG"
 [ -n "$CAP_ARG" ] && WORDS="$WORDS cap=$CAP_ARG"
 A shell am force-stop "$PKG" >/dev/null 2>&1
-A logcat -c >/dev/null 2>&1
-A shell run-as "$PKG" rm -f files/remote_bench.json files/remote_bench.args >/dev/null 2>&1
+# Nothing on the phone is deleted, its log neither: only lines from here on count, and only the game's own (and those of a crash).
+FROM="$(A shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
+logs() { A logcat -d -T "$FROM" -s 'godot:*' 'AndroidRuntime:*' 'DEBUG:*' 'libc:*' 2>/dev/null; }
 # The same words go in two ways: a launch extra (command line) and a file the game reads (and deletes) on start.
 A shell "run-as $PKG sh -c 'echo \"$WORDS\" > files/remote_bench.args'" >/dev/null 2>&1
 ACT="$(A shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" 2>/dev/null | tr -d '\r' | tail -1)"
@@ -121,7 +116,7 @@ echo "launched: $WORDS  (waiting up to ${TIMEOUT}s, no hands needed)"
 START=$SECONDS
 RESULT_PATH=""
 while [ $((SECONDS - START)) -lt "$TIMEOUT" ]; do
-	LINES="$(A logcat -d 2>/dev/null | tr -d '\r' | grep -E "REMOTE_BENCH_|REFRESH_REQUEST")"
+	LINES="$(logs | tr -d '\r' | grep -E "REMOTE_BENCH_|REFRESH_REQUEST")"
 	if echo "$LINES" | grep -q REMOTE_BENCH_FAILED; then die "$(echo "$LINES" | grep REMOTE_BENCH_FAILED | tail -1)"; fi
 	RESULT_PATH="$(echo "$LINES" | sed -n 's/.*REMOTE_BENCH_DONE //p' | tail -1)"
 	[ -n "$RESULT_PATH" ] && break
@@ -133,7 +128,7 @@ while [ $((SECONDS - START)) -lt "$TIMEOUT" ]; do
 			[ -n "$(A shell pidof "$PKG" 2>/dev/null | tr -d '\r')" ] && { GONE=0; break; }
 		done
 		if [ "$GONE" = 1 ]; then
-			A logcat -d > "$BASE.log" 2>&1
+			logs > "$BASE.log"
 			die "the game is no longer running after 15 s without a process (crash? see $BASE.log)"
 		fi
 	fi
@@ -141,7 +136,7 @@ while [ $((SECONDS - START)) -lt "$TIMEOUT" ]; do
 	sleep 10
 done
 echo
-A logcat -d > "$BASE.log" 2>&1
+logs > "$BASE.log"
 [ -n "$RESULT_PATH" ] || die "timed out after ${TIMEOUT}s; log: $BASE.log"
 
 # Where the app's data lives differs by Android version: try a plain pull, then run-as.
@@ -150,6 +145,8 @@ if ! A pull "$RESULT_PATH" "$BASE.json" >/dev/null 2>&1; then
 fi
 [ -s "$BASE.json" ] && python3 -I -c "import json,sys; json.load(open(sys.argv[1]))" "$BASE.json" 2>/dev/null || die "could not pull a valid result from $RESULT_PATH"
 THERMAL_AFTER="$(thermal)"
+# Battery and heat belong to the numbers: they go into the result file too (tools/bench_table.py shows them).
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["phone"]={"before":sys.argv[2],"after":sys.argv[3]}; json.dump(d,open(p,"w"),indent="\t")' "$BASE.json" "$THERMAL_BEFORE" "$THERMAL_AFTER"
 REFRESH_LINE="$(grep -h "REFRESH_REQUEST" "$BASE.log" | tail -1 | sed 's/.*REFRESH_REQUEST //')"
 python3 -I tools/bench_summary.py "$BASE.json" --device "$MODEL" --serial "$SERIAL" \
 	--thermal-before "$THERMAL_BEFORE" --thermal-after "$THERMAL_AFTER" --refresh-line "${REFRESH_LINE:-none in the log}" > "$BASE.md" || die "summary failed"

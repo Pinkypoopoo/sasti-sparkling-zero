@@ -458,6 +458,14 @@ grep -q "PVP_ONLINE_ALL_PASS" "$TMP_DIR/online.out" \
     || { grep -E 'FAIL|relay:' "$TMP_DIR/online.out" | head -8; fail "the online match over the local relay did not pass"; }
 ok "relay rules (full, wrong code, rate limits, seats) and a match through 100 ms, jitter and a cut line: blows count once, 30 packets/s at most"
 
+# --- GUARDRAIL 35: two bots in one online match (real time) -------------------------
+echo "[35] two bots"
+bash -n tools/bot_match.sh || fail "tools/bot_match.sh has a syntax error"
+bash tools/bot_match_test.sh "$TMP_DIR/bots" > "$TMP_DIR/bots.out" 2>&1
+grep -q "BOT_MATCH_TEST_PASS" "$TMP_DIR/bots.out" \
+    || { tail -8 "$TMP_DIR/bots.out"; fail "two copies of the game did not agree on the match their bots played"; }
+ok "a round to the KO over the relay: both sides agree on health, places and the winner, no trace in the save; falsified logs are caught"
+
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------
 echo "[22] remote bench tooling"
 bash -n tools/remote_bench.sh || fail "tools/remote_bench.sh has a syntax error"
@@ -477,7 +485,20 @@ grep -q "switched above 60: \*\*yes\*\*" "$TMP_DIR/bench_summary.md" && grep -q 
     || fail "the bench summary lost the refresh answer, an A/B delta or the thermal line: $(head -12 "$TMP_DIR/bench_summary.md" | tr '\n' ' ')"
 bash -n tools/bench_looks.sh || fail "tools/bench_looks.sh has a syntax error"
 python3 -I tools/bench_table.py tools/fixtures/remote_bench_ab_synthetic.json | grep -q "INK_CATHEDRAL avg" || fail "tools/bench_table.py failed on the fixture"
-ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after; several looks fit one table"
+# A phone that is low, warm, saving or throttled is not benched: asked of a made-up phone.
+cat > "$TMP_DIR/fake_adb" <<'EOF'
+#!/usr/bin/env bash
+printf 'Current Battery Service state:\n  status: 2\n  level: %s\n  temperature: %s\nBattery Saver is currently: %s\nThermal Status: %s\n' $FAKE_PHONE
+EOF
+chmod +x "$TMP_DIR/fake_adb"
+phone_says() { FAKE_PHONE="$1" ADB="$TMP_DIR/fake_adb" bash tools/phone_state.sh fake --ready; }
+phone_says "60 301 OFF 0" > "$TMP_DIR/phone.txt" && grep -q "^60 % 30.1 C charging saver:OFF heat:none" "$TMP_DIR/phone.txt" || fail "tools/phone_state.sh refuses a phone that is fit: $(cat "$TMP_DIR/phone.txt")"
+for PHONE in "40 301 OFF 0" "60 370 OFF 0" "60 301 ON 0" "60 301 OFF 2"; do
+    if phone_says "$PHONE" > /dev/null; then fail "tools/phone_state.sh lets a phone be benched at (level, heat, saver, throttled) $PHONE"; fi
+done
+grep -q 'phone_state.sh "$S" --ready' tools/post_patch_check.sh && grep -q -- '--ready' tools/bench_looks.sh || fail "a bench no longer asks whether the phone is fit for it"
+if grep -nE 'logcat -c|adb.* uninstall|shell rm ' tools/*.sh; then fail "a tool deletes something on a phone"; fi
+ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas and thermal before/after; several looks fit one table; a low, warm or saving phone is not benched, nothing on a phone is deleted"
 
 # --- GUARDRAIL 23: OTA patch -------------------------------------------------------
 echo "[23] OTA patch"
@@ -625,5 +646,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, iPad build, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, two bots, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, iPad build, bakes, warnings."
 exit 0

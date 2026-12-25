@@ -185,7 +185,7 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Settings FRAME RATE offers 40 on the Redmi (120 Hz): does steady 40 feel better than an uneven 50-60?
 
 ## 2026-12-25: Block F2 "Make it playable"
-- [ ] FIRST: the new base APK over the old one: `adb install -r build/ssz-debug.apk`, or download it on the phone and tap it (never uninstall: the save lives in the app). Bottom left says `apk bdaa38d` with a small patch behind it; sliders, fighter and volumes are as before.
+- [x] FIRST: the new base APK over the old one: `adb install -r build/ssz-debug.apk`, or download it on the phone and tap it (never uninstall: the save lives in the app). Redmi, 2026-12-25: save and settings identical by checksum, the old patches dropped, the new one came by itself.
 - [ ] Then the F1 rows above: `bench_looks.sh looks`, `pace`, `scale`.
 - [ ] ATK pad: a long, slow swipe is one blow; four quick swipes are four; three taps are the string; holding only blocks.
 - [ ] Come down on the rival's head, and let him come down on yours: whoever is on top slides off at once. Same with two phones.
@@ -193,6 +193,10 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Blows you take vibrate, a heavy one longer; burning does not.
 - [ ] Buttons: every one is easy to hit, none under the camera hole. SETTINGS > BUTTONS: drag, SIZE, OPACITY, RESET; close the game and open it again: still there. ART's left half no longer makes you jump.
 - [ ] Teaching fight: comes by itself at the first start, SKIP works, HOW TO FIGHT in the main menu plays it again. Let someone play it who does not know the game: where do they stop? How long does it take (planned: about 90 s)?
+
+## 2026-12-25: two phones in one match (docs/REMOTE_BENCH.md)
+- [ ] Both phones on USB with the same patch, over 15 % battery, unlocked: `bash tools/bot_match.sh phones <serial 1> <serial 2>` ends with MATCH_AGREES.
+- [ ] The same with `--human`: you on the first phone. After a KO tap REMATCH. Do blows land when they look like it? Does the other fighter move smoothly?
 
 ## 2026-12-25: iPad test build (install: docs/IPAD.md)
 - [ ] It starts, full screen, landscape, and turns over when the iPad is turned over. Bottom left says `ipa <commit>`.

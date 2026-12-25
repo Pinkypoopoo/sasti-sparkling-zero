@@ -88,6 +88,7 @@ func _main() -> void:
 	var before: int = mod.sync_packets_in
 	await _wait(2.0)
 	check(mod.sync_packets_in - before >= 45, "positions flow through 100 ms and jitter (%d packets in 2 s)" % (mod.sync_packets_in - before))
+	check(mod.ping_ms > 170.0 and mod.ping_ms < 400.0, "the ping is measured (%d ms over a line that takes 2 x 100)" % mod.ping_ms)
 	var other: Node3D = combat.target_stats.keys()[0]
 	check(other.global_position.distance_to(Vector3(0.0, 1.6, 3.0 if role == "host" else 0.0)) < 1.0, "the other fighter stands where he stands there")
 

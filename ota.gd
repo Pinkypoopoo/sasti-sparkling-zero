@@ -64,8 +64,11 @@ static func load_state() -> Dictionary:
 	var parsed: Variant = json.data if FileAccess.file_exists(state_path) and json.parse(FileAccess.get_file_as_string(state_path)) == OK else null
 	if parsed is Dictionary:
 		for k in state.keys():
-			if (parsed as Dictionary).has(k) and typeof((parsed as Dictionary)[k]) == typeof(state[k]):
-				state[k] = (parsed as Dictionary)[k]
+			var value: Variant = (parsed as Dictionary).get(k)
+			if state[k] is int and value is float:
+				value = int(value) # JSON has no whole numbers: until this line the count of failed starts was always read as 0
+			if typeof(value) == typeof(state[k]):
+				state[k] = value
 	return state
 
 static func save_state(state: Dictionary) -> void:

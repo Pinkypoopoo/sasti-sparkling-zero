@@ -485,6 +485,13 @@ var rejoining: bool = false                 # client: retrying the handshake aft
 var peer_silence: float = 0.0               # seconds since the last packet from the linked peer
 var _ai_mode_saved: int = -1                # the solo AI mode to give back when the match is over
 var _net_clock_us: int = 0                  # real-time clock for the network timers (see _process)
+# The way there and back, in ms, without the time a packet waits on the other side for its turn. Fields 15 and 16 of a SYNC: my clock,
+# and the peer's last clock moved on by as long as it lay here. An older game sends neither and reads neither. -1 = not known yet.
+const CLOCK_WRAP_MS: int = 1000000
+var ping_ms: float = -1.0                   # smoothed
+var ping_last_ms: int = -1
+var _peer_clock: int = -1
+var _peer_clock_at: int = 0
 # Diagnostics, read by gate [21] and the cross-device hook.
 var links_made: int = 0
 var link_losses: int = 0
@@ -1223,6 +1230,24 @@ func _drop_link() -> void:
 	_set_pvp_rules(false)
 	match_state.reset_match()
 
+# What the peer's clock shows now, late by the way here; -1 before the peer has said anything.
+func peer_clock_now() -> int:
+	return -1 if _peer_clock < 0 else (_peer_clock + Time.get_ticks_msec() - _peer_clock_at) % CLOCK_WRAP_MS
+
+func _clocks() -> String:
+	return "%d:%d" % [Time.get_ticks_msec() % CLOCK_WRAP_MS, peer_clock_now()]
+
+func _read_clocks(peer_clock: String, mine: String) -> void:
+	if not peer_clock.is_valid_int() or not mine.is_valid_int() or int(peer_clock) < 0 or int(peer_clock) >= CLOCK_WRAP_MS:
+		return
+	var now: int = Time.get_ticks_msec()
+	_peer_clock = int(peer_clock)
+	_peer_clock_at = now
+	var round_trip: int = posmod(now % CLOCK_WRAP_MS - int(mine), CLOCK_WRAP_MS)
+	if int(mine) >= 0 and round_trip < 10000: # more than that is no ping but a clock that started again
+		ping_last_ms = round_trip
+		ping_ms = float(round_trip) if ping_ms < 0.0 else lerpf(ping_ms, float(round_trip), 0.1)
+
 # Watchdog: nothing from the linked peer for P2P_LINK_TIMEOUT_S. The host keeps its room open; the client retries the
 # handshake with the same host (marked as a rejoin) for P2P_HANDSHAKE_TIMEOUT_S, then gives up with the join-timeout text.
 func _on_link_lost() -> void:
@@ -1247,6 +1272,9 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	rejoining = false
 	host_pending = false
 	peer_silence = 0.0
+	ping_ms = -1.0
+	ping_last_ms = -1
+	_peer_clock = -1
 	links_made += 1
 	is_p2p_connected = true
 	blows.reset()
@@ -1481,6 +1509,8 @@ func _handle_udp_packet(m: String, sender_ip: String, sender_port: int = P2P_POR
 			return
 		peer_silence = 0.0
 		sync_packets_in += 1
+		if sp_s.size() > 16:
+			_read_clocks(sp_s[15], sp_s[16])
 		# Clamped: a hostile or garbled packet must not teleport the rival to infinity.
 		var rx: float = clampf(_safe_float(sp_s[1]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
 		var ry: float = clampf(_safe_float(sp_s[2]), -P2P_MAX_SYNC_COORD, P2P_MAX_SYNC_COORD)
@@ -1651,7 +1681,7 @@ func _process(delta: float) -> void:
 			var ko_sig: int = 1 if match_state.round_state in ["KO", "REMATCH_READY"] else 0
 			# Keep the rematch flag up until the peer has caught up with the round we started.
 			var rm_sig: int = 1 if (match_state.local_rematch_ready or match_state.peer_round_seen < match_state.round_no) else 0
-			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d:%d:%s:%s" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), 0, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot(), room_region if is_p2p_host else -1, blows.text(), str(combat_ref.call("net_windup"))]
+			var sync_str: String = "P2PSYNC:%.2f:%.2f:%.2f:%.2f:%.0f:%d:%.3f:%d:%d:%d:%d:%d:%s:%s:%s" % [pos.x, pos.y, pos.z, yaw, float(player_ref.get("hp")), 0, l_ratio, ko_sig, rm_sig, match_state.round_no, local_slot(), room_region if is_p2p_host else -1, blows.text(), str(combat_ref.call("net_windup")), _clocks()]
 			net().set_dest_address(_dest_for(peer_ip), peer_port)
 			net().put_packet(sync_str.to_utf8_buffer())
 			sync_packets_out += 1

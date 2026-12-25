@@ -68,6 +68,20 @@ func _main() -> void:
 	check(not Ota.boot_guard(state), "one unconfirmed boot is tolerated")
 	state["unconfirmed"] = 2
 	check(Ota.boot_guard(state) and (state["active"] as Dictionary).is_empty() and (state["bad"] as Array).has("ccc3333"), "two unconfirmed boots roll back to the bundled build")
+	# The same through the file, as between two real starts (from the first version until 2026-12-25 the count came back as 0).
+	Ota.stage(state, _manifest("fff6666", 115, "aaa1111"))
+	state["bad"] = []
+	state["unconfirmed"] = 1
+	Ota.save_state(state)
+	check(int(Ota.load_state()["unconfirmed"]) == 1, "the count of failed starts survives the file")
+	Ota.confirm()
+	check(int(Ota.load_state()["unconfirmed"]) == 0 and not (Ota.load_state()["active"] as Dictionary).is_empty(), "three seconds of play set it back, the patch stays")
+	state["unconfirmed"] = 2
+	Ota.save_state(state)
+	var crashed: Dictionary = Ota.load_state()
+	check(Ota.boot_guard(crashed) and (Ota.load_state()["active"] as Dictionary).is_empty() and (Ota.load_state()["bad"] as Array).has("fff6666"), "two failed starts in a row, read from the file: back to the bundled build, for good")
+	state["active"] = {}
+	state["unconfirmed"] = 0
 	check(Ota.build_label(build, state) == "apk aaa1111 (no patch)", "label without a patch")
 	Ota.stage(state, _manifest("ddd4444", 120, "aaa1111"))
 	check(Ota.build_label(build, state) == "apk aaa1111 + patch ddd4444", "label with apk + patch")

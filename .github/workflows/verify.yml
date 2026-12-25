@@ -15,7 +15,7 @@ jobs:
   verify:
     name: Godot 4.7.2 gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,5 +41,5 @@ jobs:
         run: chmod +x /tmp/godot-cache/Godot_v4.7.2-stable_linux.x86_64
 
       - name: Verify
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: GODOT_BIN=/tmp/godot-cache/Godot_v4.7.2-stable_linux.x86_64 bash verify.sh

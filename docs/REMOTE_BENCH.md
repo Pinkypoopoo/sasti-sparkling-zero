@@ -16,8 +16,8 @@ New: a launch line the game understands, the ADB driver, the summary.
    `bash tools/remote_bench.sh --pair <IP:PAIR_PORT> --code <123456> --connect <IP:CONNECT_PORT>`
    The **connect port** is the one on the main Wireless debugging screen (it is not the pairing port, and it changes
    each time Wireless debugging is switched off and on). Pairing is remembered; later runs need only `--connect`.
-5. Keep the phone plugged in, screen allowed to wake (the script sets "stay awake while charging" and turns it back off).
-   Do not use the phone during the run (a touch stops the benchmark).
+5. Keep the phone plugged in, screen allowed to wake. The script changes no setting of the phone; only `--stay-awake` switches
+   "stay awake while charging" on for the run and off again. Do not use the phone during the run (a touch stops the benchmark).
 Android 10 or older: connect once by USB, `adb tcpip 5555`, then `--connect <phone-ip>:5555`.
 
 ## Run
@@ -33,6 +33,33 @@ Options: `--apk FILE` (default `build/ssz-debug.apk`; without it the newest `apk
 It installs the APK, wakes the phone, launches with `ssz_bench tier=LOW mode=bench` (a launch extra plus a file the game reads),
 waits for `REMOTE_BENCH_DONE` in logcat, pulls `remote_bench.json`, saves logcat, and writes:
 `bench/<device>/<date>.md` (the one-screen summary), `.json` (raw, committed) and `.log` (logcat, git-ignored).
+
+## Is the phone fit for a bench? (tools/phone_state.sh)
+`bash tools/phone_state.sh <serial>` prints battery, temperature, charging, battery saver and Android's heat state in one line and only reads.
+With `--ready` it says no (exit 1, with the reason) at 40 % or less, above 36 C, with the battery saver on or when Android is already slowing the
+phone down. `bench_looks.sh` asks it before every run and `post_patch_check.sh` before its bench (`NOT_BENCHED`). Every result file carries the
+state before and after under `phone`.
+
+`bash tools/bench_looks.sh looks|pace|scale <serial>` runs its settings back to back. After each run the game is closed and the phone rests: at least
+60 s, and until it is within 1 C of the start (20 minutes at most). The table (`tools/bench_table.py`) shows each arena, the difference to the
+first setting, the worst arena, and how far two runs of the same setting lie apart, which is the smallest difference worth believing.
+Nothing on the phone is deleted, its log neither.
+
+## Two phones against each other (tools/bot_match.sh)
+A real online match over a relay on this laptop, to the KO and through rematches, and afterwards the question whether both sides saw the same fight.
+```
+bash tools/bot_match.sh pc                                   # two copies on this PC, no phone needed
+bash tools/bot_match.sh phones <serial 1> <serial 2>           # bot against bot
+bash tools/bot_match.sh phones <serial 1> <serial 2> --human   # you on the first phone, the bot on the second
+```
+Each phone reaches the relay through its own USB cable (`adb reverse`), so no Wi-Fi and no internet is involved; the relay listens on this machine only.
+The words for the game go into `files/remote_pvp.args` (`auto_pvp.gd`, `relay=`), the bot is `pvp_bot.gd`; it walks, dashes, guards, parries and strikes
+through the calls a finger makes, with 0.18 to 0.34 s to react. A phone the bot plays on hears no touch, so a cracked screen cannot play along.
+`tools/match_compare.py` lays the two logs over each other (the clocks are matched by the packets, not by the time of day) and reports where each fighter
+stood on both screens, whether both showed the same health, who won each round on each phone, ping, packets, silences, disconnects and script errors:
+`MATCH_AGREES` or `MATCH_DIFFERS` with the reason. The ping is the way there and back as the game feels it, waiting for the next picture included.
+Both phones need the same patch. Nothing is installed, deleted or uploaded; the save stays as it was. Gate [35] plays one round on the PC and feeds
+the comparison falsified logs.
 
 ## What the summary shows
 Device, build, tier, render scale, refresh Hz and whether it switched above 60, thermal state before and after
@@ -61,5 +88,5 @@ Tier: vivo/iQOO = HIGH, everything else LOW (`SSZ_POST_TIER` overrides). `SSZ_NO
 with scrcpy to `bench/<device>/<stamp>_patch-<commit>.mp4` (git-ignored). No phone on adb = one "skipped" line. Several phones = one block each.
 Phone prerequisite: Developer options > "Restrict networking" / `restricted_networking_mode` must be off, or the patch can never download (log: `releases: 3/0`).
 Before the cold start and again before the bench it checks the phone: adb reachable (else `ADB_LOST`, that phone is skipped, no retry loop), screen awake (one wake key),
-keyguard gone (one dismiss + swipe; a PIN/pattern gives `PHONE_LOCKED`). Redmi rig settings (set once over USB): `adb shell svc power stayon usb` and
+keyguard gone (one dismiss + swipe; a PIN/pattern gives `PHONE_LOCKED`), battery and heat fit for a bench (else `NOT_BENCHED`, which is no failure). Redmi rig settings (set once over USB): `adb shell svc power stayon usb` and
 `adb shell settings put system screen_off_timeout 2147483647`.
