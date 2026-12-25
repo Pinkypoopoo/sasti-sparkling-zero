@@ -597,6 +597,7 @@ const TUNING_BOOLS: Dictionary = {
 	"fx_lights_enabled":         "VFX Fake Lights (spells, clashes, parries)",
 	"fx_hit_flash_enabled":      "Hit Flash (2-3 frame flat colour)",
 	"fx_blob_shadow_enabled":    "Blob Shadows",
+	"ic2_cast_shadow":           "Ink v2: a drawn black figure as the shadow",
 	"fx_beat_grades":            "Beat Grades (colour cuts on big moments)",
 	"fx_blood_crimson":          "Blood: crimson (OFF = ink black)",
 	"fx_speed_lines":            "Speed Tunnel (streaks when dashing and flying)",
@@ -715,7 +716,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
 	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,
 	"fx_hit_flash_enabled": true, "fx_hit_flash_strength": 0.85,
-	"fx_blob_shadow_enabled": true, "fx_blob_shadow_alpha": 0.55, "fx_blob_shadow_size": 1.0,
+	"ic2_cast_shadow": true, "fx_blob_shadow_enabled": true, "fx_blob_shadow_alpha": 0.55, "fx_blob_shadow_size": 1.0,
 	# Last tier whose look defaults were applied (hidden; no Tab 8 row).
 	"tier_stamp_npr": -1,
 }

@@ -10,6 +10,7 @@ technique only. One fighter (01 Varkhen), one arena (Gothic Eclipse), LOW at 240
 | 2 | fighter: steel, coat, hair and leather keep their own dark tones; light edge on the lit side only; blades on LOW; camera over the shoulder | 6 | 6 | 6 | 5 | 7 | 6 | 2 |
 | 3 | effects: drawn hit burst on the chest, ink thrown on the floor, brush stroke for the dash, effect light tints instead of bleaching | 6 | 6 | 6 | 6 | 7 | 6 | 6 |
 | 4 | hair after the design sheet: one swept mass in broad locks, points at the hairline, grey sheen | 7 | 7 | 6 | 6 | 7 | 6 | 6 |
+| 5 | a spell is one drawn stroke with the light before the hands; hard black figure as the shadow; warning rings on the floor; light line only on clean edges | 7 | 7 | 7 | 7 | 7 | 6 | 7 |
 
 Why it looked like cheap 3D at the start: (1) an evenly lit arena without depth, plank walls with the same stripes near and far; (2) the fighter seen small
 from behind, hiding the rival, all armour one brown; (3) effects that are bare geometry (flat black polygon as crater, whole body pink, a tiny star, nobody
@@ -35,3 +36,11 @@ there in a dash).
 
 ## Round 4: hair (01 Varkhen)
 - `tools/roster/build_varkhen.py`: 9 locks from the brow, 9 over the crown, 9 at the back, short sides and neck, three loose strands, six strokes of sheen. 17,198 / 5,592 triangles (HIGH / LOW), 11 draw calls.
+
+## Round 5: spell, shadow, rings, light line
+- `gesture_combat.stroke_behind()`: the orb crosses the ring in nine frames and left nothing to see. White core, spell colour, torn ink edge, 0.3 s; two pooled strokes (`dash_brush.gd` with `beam`). Damage, speed and range are unchanged.
+- The spell light stood inside the caster and painted him maroon; it stands 1.1 m before his hands now.
+- `fx_rig.gd`: in Ink v2 the shadow is a drawn black figure away from the light (`ic2_cast_shadow`), still one quad per fighter. It does not follow the pose.
+- `dash_vfx._ring_at()`: rings lie on the floor in Ink v2. Same colour, size and moment.
+- The light inner line leaves hair and creases from 2.6 m on; there it fell apart into dots at the LOW render scale.
+- The dash and spell strokes are in the tree from the start, so the shader warm-up builds them before the fight.

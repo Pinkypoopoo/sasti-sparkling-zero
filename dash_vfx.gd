@@ -1163,6 +1163,8 @@ void fragment() {
 			"mesh": d_mi, "vel": Vector3.ZERO, "rot_vel": Vector3.ZERO, "timer": 0.0
 		})
 
+	dash_brush = DashBrush.new() # in the tree from the start: the shader warm-up only knows what is there
+	add_child(dash_brush)
 	var crater_mesh := _ink_burst_mesh()
 	var crater_ink := StandardMaterial3D.new()
 	crater_ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -2052,6 +2054,27 @@ func spawn_afterimage(target_xform: Transform3D, col: Color, alpha_val: float = 
 	mat.albedo_color = Color(col.r, col.g, col.b, alpha_val)
 	afterimage_idx = (afterimage_idx + 1) % 3
 
+# Where a ring lies. In Ink v2 it is drawn on the floor under the fighter: at chest height it hung round his head like a hoop.
+# Same colour, size and moment, so a warning still warns.
+func _ring_at(pos: Vector3) -> Vector3:
+	var body := get_parent() as CollisionObject3D
+	var ds: Node = body.get("data_store") if body != null else null
+	if ds == null or not body.is_inside_tree() or not ds.tuning_bool("ink_v2", false):
+		return Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	var skip: Array[RID] = [body.get_rid()]
+	var floor_y: float = pos.y - 1.9
+	for _i in range(3): # through the fighters down to the ground
+		var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.3, pos + Vector3.DOWN * 12.0, 0xFFFFFFFF, skip)
+		var hit: Dictionary = body.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			break
+		if hit["collider"] is CharacterBody3D:
+			skip.append(hit["rid"])
+			continue
+		floor_y = (hit["position"] as Vector3).y
+		break
+	return Vector3(pos.x, maxf(floor_y + SIGIL_FLOOR_CLEARANCE, SIGIL_FLOOR_CLEARANCE), pos.z)
+
 func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void:
 	if not _vfx_enabled("vfx_sigil_rings"):
 		return
@@ -2062,7 +2085,7 @@ func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void
 	var rmat := sigil_mats[idx]
 	# Never on the floor plane: 0.18 m clears both the arena floor and the raised
 	# water sheet, so the two alpha surfaces cannot z-fight while the ring expands.
-	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	sm.global_position = _ring_at(pos)
 	sm.scale = Vector3(scale_mult, SIGIL_FLATTEN, scale_mult)
 	sm.visible = true
 	var host := get_parent() as Node3D
@@ -2082,9 +2105,6 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 	match style:
 		0:
 			if visual_root: visual_root.visible = false
-			if dash_brush == null:
-				dash_brush = DashBrush.new()
-				add_child(dash_brush)
 			dash_brush.begin(start_pos, dash_accent)
 			spawn_step_sigil(start_pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 1.0), 1.4)
 		1:
@@ -2377,7 +2397,7 @@ func spawn_vein_flash(world_pos: Vector3, sealed: bool = false) -> void:
 	var sm := sigil_rings[idx]
 	var rmat := sigil_mats[idx]
 	var pos := world_pos + Vector3(0.0, 1.1, 0.0)
-	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	sm.global_position = _ring_at(pos)
 	sm.visible = true
 	if sealed:
 		# Cool ash seal: muted grey-crimson, collapsed scale so it reads as a sealed
@@ -2409,7 +2429,7 @@ func spawn_rival_glint_ring(world_pos: Vector3, is_guard_shatter: bool = false) 
 	# Raised by 1.1 m so the ring reads as a warning hover above the rival's
 	# chest instead of z-fighting the ground.
 	var pos := world_pos + Vector3(0.0, 1.1, 0.0)
-	sm.global_position = Vector3(pos.x, maxf(pos.y, SIGIL_FLOOR_CLEARANCE), pos.z)
+	sm.global_position = _ring_at(pos)
 	sm.scale = Vector3(RIVAL_GLINT_RING_SCALE, SIGIL_FLATTEN, RIVAL_GLINT_RING_SCALE)
 	sm.visible = true
 	var base_col: Color = RIVAL_GLINT_SPLIT_COL if is_guard_shatter else RIVAL_GLINT_WARN_COL

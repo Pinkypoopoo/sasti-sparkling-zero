@@ -2210,7 +2210,8 @@ global uniform vec3 anime_key_dir;
 uniform vec4 ic2_key = vec4(1.8, 0.25, 0.0, 0.0); // x px at 1080p, y how much thinner in the breaks, z 1 = only on the side the light comes from
 uniform vec4 ic2_key_col : source_color = vec4(0.88, 0.84, 0.76, 1.0);
 """
-const IC2_KEY_PX: String = "\t\tpx = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y) * step(0.01, ic2_key.x) * COLOR.g * taper * (1.0 - ic2_key.y * step(0.35, sin(VERTEX.y * 13.0 + VERTEX.x * 9.0))) * mix(1.0, step(0.12, dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz * vec3(1.0, 0.5, 0.25) + vec3(0.0, 0.55, 0.0)))), ic2_key.z);\n"
+# From a few metres on only the clean outer edges keep it: on hair and in creases (lower line weight) it fell apart into dots.
+const IC2_KEY_PX: String = "\t\tfloat ic2_far = smoothstep(1.6, 2.6, length(view_pos.xyz));\n\t\tpx = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y) * step(0.01, ic2_key.x) * COLOR.g * taper * (1.0 - ic2_key.y * (1.0 - ic2_far) * step(0.35, sin(VERTEX.y * 13.0 + VERTEX.x * 9.0))) * mix(1.0, smoothstep(0.90, 0.96, COLOR.g), ic2_far) * mix(1.0, step(0.12, dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz * vec3(1.0, 0.5, 0.25) + vec3(0.0, 0.55, 0.0)))), ic2_key.z);\n"
 const IC2_KEY_FRAG: String = "\tALBEDO = GRADE_VIEW(ic2_key_col.rgb);\n"
 var key_mat: ShaderMaterial = null     # behind outline_mat
 var vrm_key_mat: ShaderMaterial = null # behind vrm_outline_mat

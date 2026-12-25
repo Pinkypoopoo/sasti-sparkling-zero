@@ -162,7 +162,10 @@ func cast(e: String, wanted: float) -> bool:
 	combat.last_combat_action = "%s %s" % [e.to_upper(), ["", " II", " III", " MAX"][stage]]
 	player.cam_big_spell_timer = 0.6
 	player.trigger_weapon_swing(0.0, look["edge"])
-	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), look["edge"], 0.8 + 0.8 * i, 0.08)
+	var before: Vector3 = -player.camera.global_basis.z if player.camera != null else -player.global_basis.z
+	player.fx_light_pulse(palm_world() + before * 1.1, look["edge"], 0.8 + 0.8 * i, 0.08)
+	if not slot.is_empty():
+		combat.stroke_behind(slot["mesh"], look["edge"], scale_to)
 	if player.dash_vfx != null:
 		player.dash_vfx.spawn_step_sigil(player.global_position, look["edge"], 1.2 + 1.0 * i)
 		player.dash_vfx.play_sfx("dual_cast_fire")

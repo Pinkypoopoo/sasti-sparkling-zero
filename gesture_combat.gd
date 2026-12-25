@@ -90,6 +90,9 @@ var build_rot_deg: float = 0.0
 var delete_mode_active: bool = false
 
 var projectiles: Array[Dictionary] = []
+const DashBrush := preload("res://dash_brush.gd")
+var spell_strokes: Array[Dictionary] = [] # {"node": DashBrush, "orb": the orb it follows}
+var spell_stroke_at: int = 0
 const ElementalMagic := preload("res://elemental_magic.gd")
 var magic: Node3D = null
 
@@ -1089,6 +1092,21 @@ func handle_build_tap(screen_pos: Vector2) -> void:
 	if player.data_store:
 		player.data_store.placed_blocks = player.dash_vfx.serialize_user_blocks()
 
+# The way of an orb as one drawn stroke: it crosses the ring in nine frames and left nothing to see. Looks only.
+func stroke_behind(orb: MeshInstance3D, col: Color, wide: float = 1.0) -> void:
+	spell_stroke_at = (spell_stroke_at + 1) % spell_strokes.size()
+	var s: Dictionary = spell_strokes[spell_stroke_at]
+	s["orb"] = orb
+	(s["node"] as DashBrush).begin(orb.global_position, col, true, clampf(wide * 2.0, 1.2, 4.0))
+
+func _tick_spell_strokes(delta: float) -> void:
+	for s in spell_strokes:
+		var orb: MeshInstance3D = s["orb"]
+		if orb != null:
+			(s["node"] as DashBrush).follow(delta, orb.visible, orb.global_position)
+			if not (s["node"] as DashBrush).visible:
+				s["orb"] = null
+
 func _setup_projectile_pool() -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.3
@@ -1106,6 +1124,10 @@ func _setup_projectile_pool() -> void:
 		mi.add_to_group("fx_mesh")
 		add_child(mi)
 		projectiles.append({"mesh": mi, "mat": mat, "vel": Vector3.ZERO, "timer": 0.0, "dmg": 150.0, "posture": 60.0})
+	for i in range(2): # in the tree from the start: the shader warm-up only knows what is there
+		var stroke := DashBrush.new()
+		add_child(stroke)
+		spell_strokes.append({"node": stroke, "orb": null})
 
 func _update_dot_positions() -> void:
 	if touch == null:
@@ -2286,7 +2308,6 @@ func _cast_matched_spell(seq_key: String) -> void:
 	player.velocity.y = float(sp_data.get("vertical_hop", 5.0))
 	player.trigger_air_hang(0.55)
 	player.trigger_weapon_swing(0.0, col)
-	player.fx_light_pulse(player.global_position + Vector3(0.0, 1.3, 0.0), col, 1.0, 0.08)
 	if player.dash_vfx:
 		player.dash_vfx.spawn_step_sigil(player.global_position, col, 1.6)
 
@@ -2313,6 +2334,8 @@ func _spawn_spell_projectile(col: Color, spd: float, dmg: float, post: float) ->
 			mat.set_shader_parameter("edge_color", col)
 			mi.scale = Vector3.ONE
 			mi.visible = true
+			stroke_behind(mi, col)
+			player.fx_light_pulse(origin + aim_dir * 1.1, col, 1.0, 0.08) # before the hands: he stands dark against his own spell
 			break
 
 func _trigger_parry() -> void:
@@ -3652,9 +3675,11 @@ func _do_physics(delta: float) -> void:
 					else:
 						apply_damage(t as Node3D, p["dmg"], p["posture"], p["vel"].normalized() * 8.0 + Vector3(0, 4.0, 0))
 					p["timer"] = 0.0
+					mi.global_position = (t as Node3D).global_position + Vector3(0.0, 0.42, 0.0) # the stroke ends in his chest, not 2.4 m short of it
 					break
 			if p["timer"] <= 0.0:
 				mi.visible = false
+	_tick_spell_strokes(delta)
 
 	var primary_duelist: Node3D = primary_rival()
 

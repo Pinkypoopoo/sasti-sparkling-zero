@@ -513,6 +513,15 @@ func _check_fx_rig() -> void:
 	rig.tick_blobs()
 	check(not rig.blobs[0].visible, "the blob shadow hides on KO")
 	player.is_defeated = false
+	var ink_was: bool = data.tuning_bool("ink_v2", false)
+	data.tuning["ink_v2"] = true
+	rig.tick_blobs()
+	var away: Vector3 = rig.blobs[0].global_basis.z
+	check((rig.blobs[0].get_instance_shader_parameter("figure") as Vector2).x > 0.0 and away.dot(FxRig.LightRig.key_now) < 0.0, "Ink v2: a drawn figure falls away from the light")
+	data.tuning["ink_v2"] = false
+	rig.tick_blobs()
+	check((rig.blobs[0].get_instance_shader_parameter("figure") as Vector2) == Vector2.ZERO, "Current look: the ellipse as before")
+	data.tuning["ink_v2"] = ink_was
 	data.tuning["fx_blob_shadow_enabled"] = false
 	rig.tick_blobs()
 	check(not rig.blobs[0].visible, "the blob shadow toggle hides it")

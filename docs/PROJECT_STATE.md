@@ -1,6 +1,6 @@
-As of 2026-12-25 · block "Cards, stutter, walls, ATK log" · base 22ad542
+As of 2026-12-25 · block "Look rounds" · base b3d0cf5
 # Project state (rewritten at the end of every block)
-**HEAD:** the second order of 2026-12-25: d8d3426 (nothing over an end card), db3b16a (stutter tool), 22ad542 (light strokes on black walls), then the ATK log; before it the phone tests (1c0c7ec, e538918, d7e1cfa) and the iPad test build 4015b8d; pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** look rounds of the third order of 2026-12-25 (b3d0cf5 and the commits after it); before them fbb074a (ATK log), 22ad542, db3b16a, d8d3426; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
 **Latest OTA patch:** see the newest `patch-*` release on base apk-bdaa38d (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases); a new base APK with the repaired patch safety net closes this order.
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
@@ -53,8 +53,10 @@ As of 2026-12-25 · block "Cards, stutter, walls, ATK log" · base 22ad542
 - Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`; Redmi and iQOO agreed on every KO), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; every benchmark run is measured in one view and its card names look, fighters and build; `docs/REMOTE_BENCH.md`; gate [35].
 - End cards, stutter tool, ATK log (2026-12-25): `dev_studio.end_card_open()` clears hit words and sparks for every card; the benchmark keeps the 20 slowest frames per arena, taken apart (`stall_log.gd`, `tools/stutter_report.py`, `--passes 2`); `atk_trace.gd` + `tools/atk_report.py` follow every press on ATK to its hit on the other phone; gates [9] [22] [28] [30] [35].
 - Ink v2: light strokes on solid black walls beside the lens (`ic2_light`, `ic2_light_m`); gate [12].
+- Look rounds (2026-12-25): `tools/look_shots.gd` (six fixed shots), `skyline.gd` (Gothic Eclipse), `data/ink_v2_looks.json` (values per arena), `dash_brush.gd` (dash and spell strokes), drawn hit burst and ink splash, figure shadow `ic2_cast_shadow`, Varkhen's hair; scores in `docs/LOOK_ROUNDS.md`; gates [9] [12] [18].
 
 ## In progress
+- Look: the other fighters and arenas follow; the Redmi's cost is not measured (battery). After it tool tests (Blender MCP, Material Maker, Effekseer), five-fight run, new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
 - Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.

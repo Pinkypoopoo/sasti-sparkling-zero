@@ -9,6 +9,7 @@ const KEY_GAIN: float = 1.0
 
 var player: Node = null
 var key_dir: Vector3 = Vector3(0.45, 0.64, 0.62).normalized()
+static var key_now: Vector3 = Vector3(0.45, 0.64, 0.62).normalized() # the same, for whoever has no rig at hand (fx_rig.gd)
 var backlit: float = 0.0
 var band_params: Vector4 = Vector4.ZERO
 var rim_params: Vector4 = Vector4.ZERO
@@ -145,6 +146,7 @@ func tick(delta: float) -> void:
 	var weight: float = 1.0 - exp(-data.tuning_get("light_key_smooth", 12.0) * dt)
 	key_dir = smooth_key(key_dir, target, weight) if _primed else target
 	_primed = true
+	key_now = key_dir
 	RenderingServer.global_shader_parameter_set(&"anime_key_dir", key_dir)
 	RenderingServer.global_shader_parameter_set(&"anime_backlit", backlit)
 	_push_fighter_keys(dt)

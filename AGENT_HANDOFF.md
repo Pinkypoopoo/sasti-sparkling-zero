@@ -235,6 +235,13 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Look rounds 1 to 5: Varkhen in Gothic Eclipse, LOW, Ink v2 (2026-12-25, order "look first", base fbb074a)
+- Six fixed shots (`tools/look_shots.gd`), scored every round in `docs/LOOK_ROUNDS.md`.
+- b3d0cf5, rounds 1-4: `skyline.gd` (one draw call instead of the plank wall), light pool and haze on the floor, steel / coat / hair keep their own tones, over-the-shoulder camera (fighter 57 % of the screen height), drawn hit burst on the chest (it stood over the head), ink splash, `dash_brush.gd`, swept hair after the sheet (17,198 / 5,592 tris).
+- Round 5: a spell is a drawn stroke, its light stands before the hands, `ic2_cast_shadow` (black figure away from the light), warning rings on the floor, light line on clean edges only.
+- The Current look shares burst, splash, dash and spell strokes, hair and the shoulder camera; everything else is Ink v2 only.
+- OPEN: Redmi cost UNPROVEN (battery); the shadow does not follow the pose; only Varkhen and Gothic Eclipse are done.
+
 ### Order of 2026-12-25, item 7, the log: every press on ATK followed to its hit
 - What was there: `tools/tap_loss.gd` (presses against swings, solo, on this PC), the bot match's verdict list; nothing joined a finger with its blow.
 - `atk_trace.gd`: in a test match against a person every touch gets a number; touch, pad, lift, stun buffer, queue, swing, contact, blow on the wire and the other phone's verdict each write a line with it, or the reason why it ended there. `tools/bot_match.sh ... --human` prints `tools/atk_report.py` at the end.

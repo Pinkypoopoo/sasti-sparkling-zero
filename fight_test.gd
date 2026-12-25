@@ -559,6 +559,19 @@ func _check_dash_brush() -> void:
 	brush.follow(0.1, false, player.global_position)
 	brush.follow(0.1, false, player.global_position)
 	check(not brush.visible, "and it is gone 0.2 s after the dash")
+	combat.stroke_behind(combat.projectiles[0]["mesh"], Color.RED)
+	var beam: MeshInstance3D = combat.spell_strokes[combat.spell_stroke_at]["node"]
+	check(beam.visible and float(beam.material_override.get_shader_parameter("beam")) > 0.5, "a spell draws its way as one stroke")
+	for _i in range(5):
+		combat._tick_spell_strokes(0.1)
+	check(not beam.visible and combat.spell_strokes.size() == 2, "and the stroke goes when the orb is gone; two of them are pooled")
+	var had: bool = player.data_store.tuning_bool("ink_v2", false)
+	player.data_store.tuning["ink_v2"] = true
+	var chest: Vector3 = player.global_position + Vector3(0.0, 1.0, 0.0)
+	check(vfx._ring_at(chest).y < player.global_position.y, "Ink v2: a warning ring lies on the floor, not round the head")
+	player.data_store.tuning["ink_v2"] = false
+	check(is_equal_approx(vfx._ring_at(chest).y, maxf(chest.y, vfx.SIGIL_FLOOR_CLEARANCE)), "Current look: the ring stays where it was")
+	player.data_store.tuning["ink_v2"] = had
 	check(vfx.crater_pool[0].mesh is ArrayMesh and vfx.crater_pool[0].mesh.get_aabb().size.y < 0.01, "a heavy blow throws ink on the floor, no disc")
 	check(player.own_accent() == Color("#E0171F") or player.own_accent().a > 0.0, "the stroke takes the fighter's own accent")
 

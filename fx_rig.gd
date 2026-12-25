@@ -8,6 +8,7 @@ extends Node
 # the arena materials. It only READS the host player and the combat manager.
 
 const StallLog := preload("res://stall_log.gd")
+const LightRig := preload("res://light_rig.gd")
 const SLOT_COUNT: int = 2
 const BLOB_POOL: int = 4
 const BLOB_MAX_HEIGHT: float = 4.0
@@ -55,11 +56,30 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 global uniform vec4 anime_shadow_tint;
 #include "res://grade.gdshaderinc"
 instance uniform float blob_alpha : instance_index(0) = 0.0;
+instance uniform vec2 figure : instance_index(1) = vec2(0.0); // Ink v2: the quad in metres (across, along); 0 = the ellipse
+float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+	vec2 ab = b - a;
+	float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+	return length(p - a - ab * t) - mix(ra, rb, t);
+}
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	// Hard edge on purpose: a drawn ink ellipse, not a soft contact shadow.
 	ALBEDO = GRADE_VIEW(vec3(0.0027, 0.0027, 0.0037)); // #09090C, unlit flat ink (C1)
-	ALPHA = step(dot(p, p), 1.0) * blob_alpha;
+	float a = step(dot(p, p), 1.0) * blob_alpha;
+	if (figure.x > 0.0) {
+		// A drawn figure thrown on the floor: legs, a flaring coat, shoulders, head; the edge wobbles like a brush.
+		vec2 q = vec2(p.x * figure.x * 0.5, UV.y * figure.y - 0.18);
+		q.x += sin(q.y * 17.0) * 0.012 + sin(q.y * 41.0 + 1.3) * 0.007;
+		float d = limb(q, vec2(-0.20, 0.0), vec2(-0.10, 0.75), 0.10, 0.13);
+		d = min(d, limb(q, vec2(0.22, 0.02), vec2(0.09, 0.75), 0.09, 0.13));
+		d = min(d, limb(q, vec2(0.0, 0.35), vec2(0.0, 1.25), 0.24 + 0.03 * sin(q.x * 40.0), 0.21));
+		d = min(d, limb(q, vec2(-0.20, 1.30), vec2(-0.40, 0.85), 0.10, 0.06));
+		d = min(d, limb(q, vec2(0.20, 1.30), vec2(0.42, 0.92), 0.10, 0.06));
+		d = min(d, limb(q, vec2(0.0, 1.45), vec2(0.0, 1.64), 0.09, 0.13));
+		a = step(d, 0.0) * step(0.02, blob_alpha);
+	}
+	ALPHA = a;
 }
 """
 
@@ -338,6 +358,9 @@ func tick_blobs() -> void:
 			_cam_yaw = atan2(-flat.x, -flat.y)
 	var base_alpha: float = _tune("fx_blob_shadow_alpha", 0.55)
 	var base_size: float = _tune("fx_blob_shadow_size", 1.0)
+	var key: Vector3 = LightRig.key_now
+	var away := Vector3(-key.x, 0.0, -key.z)
+	var drawn: bool = _tune_bool("ink_v2", false) and _tune_bool("ic2_cast_shadow", true) and away.length_squared() > 0.001
 	for i in range(BLOB_POOL):
 		var mi: MeshInstance3D = blobs[i]
 		if i >= targets.size() or bool(targets[i]["hidden"]) or not (targets[i]["node"] as Node3D).is_visible_in_tree():
@@ -350,6 +373,18 @@ func tick_blobs() -> void:
 		var r: float = BLOB_BASE_RADIUS * base_size * shape.x * unit
 		mi.global_transform = Transform3D(Basis(Vector3.UP, _cam_yaw) * Basis.from_scale(Vector3(r * 2.0, 1.0, r * 1.44)), Vector3(node.global_position.x, ground + BLOB_GROUND_LIFT, node.global_position.z))
 		mi.set_instance_shader_parameter("blob_alpha", clampf(base_alpha * shape.y, 0.0, 1.0))
+		var figure := Vector2.ZERO
+		if drawn:
+			# Away from the light, longer the lower it stands; in the air it slides off along the same way.
+			figure = Vector2(1.2, 2.0) * unit
+			var feet: float = maxf(0.0, node.global_position.y - ground - 1.0 * unit)
+			var stretch: float = clampf(away.length() / maxf(key.y, 0.1), 0.45, 1.3)
+			var along: Vector3 = away.normalized()
+			var quad := Vector2(figure.x, figure.y * stretch) * lerpf(1.0, 0.7, clampf(feet / BLOB_MAX_HEIGHT, 0.0, 1.0))
+			var mid: Vector3 = Vector3(node.global_position.x, ground + BLOB_GROUND_LIFT, node.global_position.z) + along * (quad.y * 0.5 - 0.18 * unit + feet * stretch)
+			mi.global_transform = Transform3D(Basis(Vector3.UP.cross(along) * quad.x, Vector3.UP, along * quad.y), mid)
+			figure = Vector2(1.2, 2.0)
+		mi.set_instance_shader_parameter("figure", figure)
 		mi.visible = true
 
 # ---------------------------------------------------------------- ticks
