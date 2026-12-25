@@ -8,8 +8,10 @@ extends Control
 
 const HudBatch := preload("res://hud_batch.gd")
 const RosterInfo := preload("res://roster_info.gd")
+const TouchEdit := preload("res://touch_edit.gd")
+const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -48,6 +50,8 @@ var _flip_left: float = 0.0
 var _flip_v2: bool = false
 var _last_view: Vector2 = Vector2.ZERO
 var _last_insets: Vector4 = Vector4.ZERO
+var edit: TouchEdit = TouchEdit.new()     # Page.LAYOUT: where the fight's buttons are
+var _panel: Rect2 = Rect2()               # its tools
 
 func setup(p_studio: Control) -> void:
 	studio = p_studio
@@ -120,7 +124,16 @@ func _go(to: int) -> void:
 			_preview(pick_player, true)
 	if page == Page.COMPARE:
 		_make_twin()
+	if page == Page.LAYOUT:
+		studio.sync_touch()
+		edit.start(studio.touch)
+		edit.step = _tune("touch_step", 0.1)
+	_repaint()
+
+# The HUD node paints the fight's buttons under the menu while they are being moved.
+func _repaint() -> void:
 	queue_redraw()
+	studio.queue_redraw()
 
 # Leaves the menu for the arena; the caller has set the fight up.
 func close() -> void:
@@ -307,9 +320,12 @@ func _place_camera() -> void:
 		_cam.look_at(feet + Vector3.UP * 0.96, Vector3.UP)
 		_cam.h_offset = 0.0 if player.data_store.tuning_bool("menu_compare_flip", false) else _tune("menu_compare_gap", 1.7) * (-0.5 if _v2() else 0.5)
 		return
+	if page == Page.LAYOUT: # alone in the middle, small, as in a fight
+		_cam.h_offset = 0.0
+		return
 	# The fighter stands right of the middle, beside the text.
 	var wide: float = 2.0 * dist * tan(deg_to_rad(_cam.fov * 0.5)) * view.x / maxf(1.0, view.y)
-	_cam.h_offset = -wide * (0.2 if close_up else 0.255)
+	_cam.h_offset = -wide * (0.3 if page == Page.SETTINGS else (0.2 if close_up else 0.255))
 
 func _process(delta: float) -> void:
 	if not is_open():
@@ -351,6 +367,8 @@ func back() -> void:
 			if studio.fp_mod.is_p2p_connected:
 				studio.fp_mod.disconnect_p2p()
 			_go(Page.MAIN)
+		Page.LAYOUT:
+			_go(Page.SETTINGS)
 		Page.RIVAL, Page.COMPARE:
 			_go(Page.PLAYER)
 		Page.ARENA:
@@ -383,7 +401,12 @@ func act(id: String) -> void:
 		_layout()
 		queue_redraw()
 		return
+	if page == Page.LAYOUT and edit.act(id):
+		_edited()
+		return
 	match id:
+		"touch_edit":
+			_go(Page.LAYOUT)
 		"fight", "training", "pvp":
 			intent = id
 			_go(Page.PLAYER)
@@ -526,6 +549,8 @@ func handle(event: InputEvent) -> bool:
 		return false
 	if studio.dev_panel.visible or studio.fp_mod.pvp_modal.visible:
 		return false
+	if page == Page.LAYOUT and _edit_event(event):
+		return true
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event
 		if touch.pressed and _finger == -1:
@@ -540,6 +565,32 @@ func handle(event: InputEvent) -> bool:
 				act(id)
 		queue_redraw()
 	return true
+
+# Edit mode: a finger on one of the fight's controls picks it up and carries it; the tools are ordinary menu buttons.
+func _edit_event(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event
+		if touch.pressed:
+			if _finger != -1 or _panel.has_point(touch.position) or not edit.press(touch.index, touch.position):
+				return false
+		elif edit.holds(touch.index):
+			edit.lift(touch.index, touch.position, touch.is_canceled())
+		else:
+			return false
+	elif event is InputEventScreenDrag and edit.holds((event as InputEventScreenDrag).index):
+		edit.drag((event as InputEventScreenDrag).index, (event as InputEventScreenDrag).position)
+	else:
+		return false
+	_edited()
+	return true
+
+func _edited() -> void:
+	if edit.changed:
+		edit.changed = false
+		_save()
+		studio.place_touch()
+	_layout()
+	_repaint()
 
 func _click() -> void:
 	if player.dash_vfx != null:
@@ -570,16 +621,14 @@ func _view() -> Vector2:
 
 # Cut-outs and rounded corners: left, top, right, bottom in HUD units (phones only; a desktop "safe area" is the taskbar).
 static func margins(safe: Rect2i, screen: Vector2i, view: Vector2) -> Vector4:
-	if screen.x <= 0 or screen.y <= 0 or safe.size.x <= 0:
-		return Vector4.ZERO
-	var k := Vector2(view.x / float(screen.x), view.y / float(screen.y))
-	return Vector4(maxf(0.0, float(safe.position.x)) * k.x, maxf(0.0, float(safe.position.y)) * k.y,
-		maxf(0.0, float(screen.x - safe.end.x)) * k.x, maxf(0.0, float(screen.y - safe.end.y)) * k.y)
+	return TouchLayout.insets({"safe": safe, "screen": screen}, view)
 
 func _insets() -> Vector4:
-	if not OS.has_feature("mobile"):
-		return Vector4.ZERO
-	return margins(DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), _view())
+	return studio.touch.inset
+
+# No button is lower than a thumb needs (48 dp on this phone); the slider can only make them higher.
+func _btn_h() -> float:
+	return maxf(_tune("menu_btn_h", 64.0), studio.touch.thumb())
 
 func _area() -> Rect2:
 	var m: Vector4 = _insets()
@@ -595,7 +644,7 @@ func _layout() -> void:
 	_last_view = _view()
 	_last_insets = _insets()
 	var a: Rect2 = _area()
-	var h: float = _tune("menu_btn_h", 64.0)
+	var h: float = _btn_h()
 	var gap: float = _tune("menu_btn_gap", 10.0)
 	var col_w: float = minf(a.size.x * 0.4, 430.0)
 	match page:
@@ -603,7 +652,7 @@ func _layout() -> void:
 			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["settings", "SETTINGS"], ["quit", "QUIT"]]
 			if studio.fp_mod.udp_beacon == null and not studio.fp_mod.can_play_online():
 				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
-			h = minf(h, (a.size.y * 0.7 - gap * float(rows.size() - 1)) / float(rows.size()))
+			h = minf(h, (a.size.y - _title_px() * 2.6 - gap * float(rows.size() - 1)) / float(rows.size()))
 			var y: float = a.end.y - (h + gap) * float(rows.size()) + gap
 			for i in range(rows.size()):
 				_add(rows[i][0], Rect2(a.position.x, y + (h + gap) * float(i), col_w, h), rows[i][1], "button", i == 0)
@@ -620,18 +669,40 @@ func _layout() -> void:
 				["set_sfx", "EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("sfx_volume", 0.75))],
 				["set_music", "MUSIC", "%d %%" % roundi(100.0 * ds.tuning_get("music_volume", 0.75))],
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
-				["set_all", "ALL SLIDERS", "OPEN"],
-				["back", "BACK", ""]]
-			h = minf(h, (a.size.y * 0.76 - gap * float(rows3.size() - 1)) / float(rows3.size()))
-			var y3: float = a.end.y - (h + gap) * float(rows3.size()) + gap
+				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
+				["set_all", "ALL SLIDERS", "OPEN"]]
+			# Two columns: one of nine rows has no room for thumb-high ones. BACK keeps the corner it has everywhere.
+			var per: int = ceili(float(rows3.size()) * 0.5)
+			h = minf(h, (a.size.y - _title_px() * 1.5 - gap * float(per)) / float(per + 1))
+			var w3: float = (a.size.x * 0.68 - gap * 2.0) * 0.5
+			var y3: float = a.end.y - (h + gap) * float(per + 1) + gap
 			for i in range(rows3.size()):
-				_add(rows3[i][0], Rect2(a.position.x, y3 + (h + gap) * float(i), minf(a.size.x * 0.5, 520.0), h), rows3[i][1], "button", false, rows3[i][2])
+				var at3 := Vector2(a.position.x + (w3 + gap * 2.0) * float(floori(float(i) / float(per))), y3 + (h + gap) * float(i % per))
+				_add(rows3[i][0], Rect2(at3, Vector2(w3, h)), rows3[i][1], "button", false, rows3[i][2])
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+		Page.LAYOUT:
+			_panel = Rect2()
+			if edit.dragging:
+				return # nothing may hide the place he is looking for
+			var thumb: float = studio.touch.thumb()
+			var pad: float = 14.0
+			var value: float = 104.0 # between - and +
+			var wide: float = (thumb * 2.0 + value) * 2.0 + gap * 3.0
+			_panel = edit.panel_place(Vector2(wide + pad * 2.0, 34.0 + thumb * 2.0 + gap + pad * 2.0))
+			var row_y: float = _panel.position.y + pad + 34.0
+			for i in range(2):
+				var left: float = _panel.position.x + pad + (thumb * 2.0 + value + gap * 3.0) * float(i)
+				_add(["edit_smaller", "edit_faint"][i], Rect2(left, row_y, thumb, thumb), "-", "sign")
+				_add(["edit_bigger", "edit_solid"][i], Rect2(left + thumb + value, row_y, thumb, thumb), "+", "sign")
+			var third: float = (wide - gap * 2.0) / 3.0
+			for i in range(3):
+				_add(["edit_reset", "edit_reset_all", "back"][i], Rect2(_panel.position.x + pad + (third + gap) * float(i), row_y + thumb + gap, third, thumb), ["RESET", "RESET ALL", "DONE"][i], "button", i == 2)
 		Page.PLAYER, Page.RIVAL:
-			var grid_w: float = a.size.x * clampf(_tune("menu_grid_share", 0.58), 0.4, 0.7)
 			var top: float = a.position.y + _title_px() * 1.5
 			var bottom: float = a.end.y - h - gap * 1.6
 			var cards: Array[Dictionary] = RosterInfo.shown(_bosses())
-			var columns: int = ceili(float(cards.size()) * 0.5) # always two rows
+			var columns: int = ceili(float(cards.size()) * 0.5) # always two rows, and every card as wide as a thumb needs
+			var grid_w: float = maxf(a.size.x * clampf(_tune("menu_grid_share", 0.58), 0.4, 0.7), float(columns) * studio.touch.thumb() + gap * float(columns - 1))
 			var cell := Vector2((grid_w - gap * float(columns - 1)) / float(columns), (bottom - top - gap) * 0.5)
 			var chosen: int = pick_rival if page == Page.RIVAL else pick_player
 			for i in range(cards.size()):
@@ -702,16 +773,22 @@ func _draw() -> void:
 	var shade: float = _tune("menu_shade", 0.9)
 	_hb.begin()
 	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
-	var top_x: float = v.x * (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5)
+	var top_x: float = v.x * (0.76 if page == Page.SETTINGS else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
 	var low_x: float = top_x - v.y * 0.16
-	if page == Page.COMPARE:
-		shade = 0.0 # both fighters in full light, no sheets
+	if page in [Page.COMPARE, Page.LAYOUT]:
+		shade = 0.0 # both fighters in full light, no sheets; in the edit mode the HUD node paints the background
 		acc = Color(acc, 0.0)
 	_hb.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(top_x, 0.0), Vector2(low_x, v.y), Vector2(0.0, v.y)]), Color(INK, shade))
 	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(v.x, 0.0), Vector2(v.x, v.y), Vector2(low_x, v.y)]), Color(INK, shade * 0.22))
 	_hb.draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0.0), Vector2(top_x + ink_w * 1.6, 0.0), Vector2(low_x + ink_w * 1.6, v.y), Vector2(low_x, v.y)]), Color(acc, 0.9 * acc.a))
 	acc = accent()
-	_hb.draw_rect(Rect2(0.0, v.y - v.y * 0.05, v.x, v.y * 0.05), Color(INK, 0.55))
+	if page == Page.LAYOUT:
+		if _panel.size.x > 0.0:
+			_hb.draw_rect(_panel.grow(3.0), Color(0.0, 0.0, 0.0, 0.95))
+			_hb.draw_rect(_panel, Color(0.05, 0.045, 0.06, 0.94))
+			_hb.draw_rect(Rect2(_panel.position, Vector2(_panel.size.x, ink_w)), acc)
+	else:
+		_hb.draw_rect(Rect2(0.0, v.y - v.y * 0.05, v.x, v.y * 0.05), Color(INK, 0.55))
 	for b in _buttons:
 		if b["kind"] == "card":
 			_card_box(b, acc, ink_w)
@@ -747,6 +824,9 @@ func _button_text(b: Dictionary) -> void:
 	var px: float = clampf(r.size.y * 0.4, 14.0, 30.0) * _tune("menu_text_scale", 1.0)
 	var col: Color = INK if down else BONE
 	var x: float = r.position.x + r.size.y * 0.42
+	if b["kind"] == "sign":
+		_text(Vector2(r.position.x, r.get_center().y + px * 0.55), str(b["text"]), px * 1.6, col, 0.0, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	if b["kind"] == "arena":
 		px = clampf(r.size.y * 0.3, 14.0, 30.0) * _tune("menu_text_scale", 1.0)
 		_text(Vector2(x, r.position.y + r.size.y * 0.46), str(b["text"]), px, col, 0.0, r.size.x - r.size.y)
@@ -807,6 +887,16 @@ func _titles(a: Rect2, acc: Color) -> void:
 			_text(Vector2(a.position.x, a.position.y + t * 1.3), "LEAVE THE ARENA?", t * 1.2, BONE, 10.0)
 		Page.SETTINGS:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SETTINGS", t * 1.2, BONE, 10.0)
+		Page.LAYOUT:
+			if _panel.size.x <= 0.0:
+				return
+			var x0: float = _panel.position.x + 14.0
+			_text(Vector2(x0, _panel.position.y + 36.0), edit.title(), 24.0, BONE)
+			_text(Vector2(x0, _panel.position.y + 36.0), "drag any button, let go to drop it", 16.0, BONE_DIM, 0.0, _panel.size.x - 28.0, HORIZONTAL_ALIGNMENT_RIGHT)
+			for pair in [["edit_smaller", "SIZE", edit.size_text()], ["edit_faint", "OPACITY", edit.alpha_text()]]:
+				var r: Rect2 = button_rect(pair[0])
+				_text(Vector2(r.end.x, r.get_center().y - 6.0), pair[1], 15.0, BONE_DIM, 0.0, 104.0, HORIZONTAL_ALIGNMENT_CENTER)
+				_text(Vector2(r.end.x, r.get_center().y + 20.0), pair[2], 22.0, BONE, 0.0, 104.0, HORIZONTAL_ALIGNMENT_CENTER)
 		Page.ARENA:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CHOOSE THE ARENA", t, BONE, 10.0)
 		Page.COMPARE:
@@ -838,7 +928,7 @@ func _info(a: Rect2, t: float, acc: Color) -> void:
 	var e: Dictionary = RosterInfo.of(slot)
 	_text(Vector2(x, a.position.y + t * 0.95), str(e["name"]).to_upper(), t * 1.3, BONE, 12.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(x, a.position.y + t * 1.7), str(e["title"]).to_upper(), t * 0.58, acc, 8.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
-	var y: float = _area().end.y - _tune("menu_btn_h", 64.0) - t * 1.3
+	var y: float = _area().end.y - _btn_h() - t * 1.3
 	draw_rect(Rect2(a.end.x - 8.0, y - t * 0.62, 8.0, t * 1.45), acc)
 	# Health, speed, power and the trait, under the title.
 	var st: Dictionary = player.FighterStats.of(slot)

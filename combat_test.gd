@@ -1893,6 +1893,9 @@ func _run() -> void:
 	# 35a. V8 Task 5A: the flame module is the ONE layout authority for 20 blades.
 	var fp35 = studio.fp_mod
 	var t35_vp := Vector2(640.0, 360.0)
+	fp35.thumb_share = 0.1222 # a phone held sideways: 48 dp of its 393 dp
+	fp35.edge_share = 0.0407
+	fp35._blade_rects_cache.clear()
 	var t35_rects: Array = fp35.call("_compute_blade_rects", t35_vp)
 	check(t35_rects.size() == 20, "P5 blade authority lays out all 20 rows")
 	var t35_clip := 0
@@ -1901,11 +1904,11 @@ func _run() -> void:
 		var r: Rect2 = raw_r
 		if r.position.x < -0.01 or r.position.y < -0.01 or r.end.x > t35_vp.x + 0.01 or r.end.y > t35_vp.y + 0.01:
 			t35_clip += 1
-		if r.size.y < 28.0:
+		if r.size.y < 0.1222 * 360.0:
 			t35_thin += 1
 	check(t35_clip == 0, "all 20 blades stay fully inside 640x360 (zero bottom clipping)")
-	check(t35_thin == 0, "every 640x360 blade clears the 28 px touch floor")
-	check(int(fp35.call("blade_columns", t35_vp)) == 2, "a short landscape phone gets the 2-column blade spread")
+	check(t35_thin == 0, "every 640x360 blade is as high as a thumb needs (48 dp, there 44 px)")
+	check(int(fp35.call("blade_columns", t35_vp)) == 4, "a phone held sideways gets four columns of five")
 	var t35_map_ok := true
 	for i in range(t35_rects.size()):
 		var hit_rect: Rect2 = t35_rects[i]
@@ -1913,6 +1916,7 @@ func _run() -> void:
 			t35_map_ok = false
 	check(t35_map_ok, "blade_hit_index() maps every blade centre back to its own row")
 	check(int(fp35.call("blade_hit_index", Vector2(1.0, 1.0), t35_vp)) == -1, "a tap outside the blade block maps to -1")
+	studio.place_touch() # this screen's own sizes again
 
 	var t35_live_vp: Vector2 = studio.get_viewport_rect().size
 	var t35_live_rect: Rect2 = fp35.call("blade_rect_at", t35_live_vp, 19)
@@ -2872,18 +2876,16 @@ func _run_block_2b() -> void:
 	var jump: Rect2 = studio._mobile_jump_rect()
 	var weave_r: float = combat.left_dot_collapsed_r
 	var weave := Rect2(combat.left_dot_pos - Vector2(weave_r, weave_r), Vector2(weave_r, weave_r) * 2.0)
-	var radar := Rect2(vp - Vector2(112.0, 208.0), Vector2(88.0, 88.0))
+	var radar: Rect2 = studio.touch.rect("radar")
 	check(jump.get_center().x > vp.x * 0.5, "41c. JUMP sits in the right half")
-	check(jump.size.x >= 56.0 and jump.size.x <= 64.0, "41c. JUMP orb is 56-64 px")
+	check(jump.size.x >= studio.touch.thumb() - 0.01, "41c. JUMP is at least 48 dp (%.0f px)" % jump.size.x)
 	check(not jump.intersects(studio._mobile_atk_rect()) and not jump.intersects(weave) and not jump.intersects(radar), "41c. JUMP overlaps neither ATK, WEAVE nor the radar")
 	check(jump.get_center().x < combat.right_dot_pos.x and jump.get_center().y < combat.right_dot_pos.y, "41c. JUMP is up and left of ATK")
 	combat.right_dot_pinned = true
 	combat.right_touch_id = -1
-	combat.touch_exclusion_rect = jump
 	_t40_touch(21, jump.get_center(), true)
-	check(combat.right_touch_id == -1, "41c. a JUMP tap never also starts the ATK orb")
+	check(combat.right_touch_id == -1, "41c. a JUMP tap never also starts the ATK orb, however far the open pad reaches")
 	combat.right_dot_pinned = false
-	combat.touch_exclusion_rect = Rect2()
 
 	# 41d. Top-left HUD: no two elements overlap with everything live at once.
 	var all_on: Dictionary = {}
@@ -3438,7 +3440,6 @@ func _run_block_6() -> void:
 			open_count += 1
 	check(studio.tuning_section_bodies.size() == 4 and open_count == 1 and studio.tuning_section_bodies[2].visible, "46c. Tab 8 shows one accordion at a time")
 	studio.toggle_tuning_section(0)
-	check(studio.safe_insets(Rect2i(0, 60, 2300, 1020), Vector2i(2400, 1080), Vector2(1600, 720)).is_equal_approx(Vector2(1600.0 / 24.0, 40.0)), "46c. cutout insets scale into viewport units")
 	# 46c2. Default: opening the rail pauses the duel, closing it resumes (only a pause the rail itself took).
 	player.data_store.tuning["tuner_pauses_combat"] = true
 	studio.toggle_live_tuner()

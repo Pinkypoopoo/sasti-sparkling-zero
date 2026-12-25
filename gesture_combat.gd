@@ -42,8 +42,10 @@ func ai_state_label(s: Dictionary) -> String:
 		return str(st)  # legacy string written by an old save or an addon
 	return AI_STATE_LABELS[clampi(int(st), 0, AI_STATE_LABELS.size() - 1)]
 
-var left_dot_ratio: Vector2 = Vector2(0.18, 0.56)
-var right_dot_ratio: Vector2 = Vector2(0.82, 0.64)
+# The two pads. Place and size come from the touch layout; a press opens a pad by this many HUD units, so the finger can travel.
+const TouchLayout := preload("res://touch_layout.gd")
+const WEAVE_OPENS_BY: float = 89.0
+const ATK_OPENS_BY: float = 97.0
 var left_dot_pos: Vector2 = Vector2.ZERO
 var right_dot_pos: Vector2 = Vector2.ZERO
 var left_dot_collapsed_r: float = 46.0
@@ -330,9 +332,13 @@ var _parry_chain_ms: float = 0.0
 var _ink_popup_ms: float = 0.0
 var _ink_grade: String = ""
 var _ink_deflected: bool = false
-# Screen rect owned by the HUD's JUMP orb: a press there never starts an orb.
-var touch_exclusion_rect: Rect2 = Rect2()
-# Live tuner rows + TUNE pill: a finger there never reaches orbs or camera.
+# Where every control is (touch_layout.gd); the HUD sets it. A press on a button never starts a pad, however far an open pad reaches.
+var touch: TouchLayout = null
+
+func is_point_on_button(pos: Vector2) -> bool:
+	return touch != null and touch.button_at(pos) != ""
+
+# Live tuner rows: a finger there never reaches orbs or camera.
 var tuner_exclusion_rects: Array[Rect2] = []
 
 func is_point_in_tuner(pos: Vector2) -> bool:
@@ -1091,9 +1097,14 @@ func _setup_projectile_pool() -> void:
 		projectiles.append({"mesh": mi, "mat": mat, "vel": Vector3.ZERO, "timer": 0.0, "dmg": 150.0, "posture": 60.0})
 
 func _update_dot_positions() -> void:
-	var vp := get_viewport().get_visible_rect().size
-	left_dot_pos = Vector2(vp.x * left_dot_ratio.x, vp.y * left_dot_ratio.y)
-	right_dot_pos = Vector2(vp.x * right_dot_ratio.x, vp.y * right_dot_ratio.y)
+	if touch == null:
+		return
+	left_dot_pos = touch.centre("weave")
+	right_dot_pos = touch.centre("atk")
+	left_dot_collapsed_r = touch.drawn("weave")
+	right_dot_collapsed_r = touch.drawn("atk")
+	left_dot_expanded_r = left_dot_collapsed_r + WEAVE_OPENS_BY
+	right_dot_expanded_r = right_dot_collapsed_r + ATK_OPENS_BY
 
 func _find_mesh_instance(n: Node) -> MeshInstance3D:
 	if n is MeshInstance3D: return n as MeshInstance3D
@@ -1843,22 +1854,11 @@ func _seat_rival_model(td: Node3D, s: Dictionary, model_path: String) -> void:
 		new_ap.play("idle")
 
 func is_point_in_right_dot(pos: Vector2) -> bool:
-	var r := right_dot_expanded_r if (is_right_dot_active or right_dot_pinned) else right_dot_collapsed_r * 1.45
+	var r := right_dot_expanded_r if (is_right_dot_active or right_dot_pinned) else right_dot_collapsed_r * TouchLayout.PAD_REACH
 	return pos.distance_to(right_dot_pos) <= r
 
-# The FPP/TPP button hangs under the WEAVE orb and gives way to the open pad.
-const VIEW_BUTTON_R: float = 30.0
-
-func view_button_centre() -> Vector2:
-	return left_dot_pos + Vector2(0.0, left_dot_collapsed_r * 1.45 + VIEW_BUTTON_R + 4.0)
-
-func is_point_in_view_button(pos: Vector2) -> bool:
-	if is_left_dot_active or left_dot_pinned:
-		return false
-	return pos.distance_to(view_button_centre()) <= VIEW_BUTTON_R
-
 func is_point_in_left_dot(pos: Vector2) -> bool:
-	var r := left_dot_expanded_r if (is_left_dot_active or left_dot_pinned) else left_dot_collapsed_r * 1.45
+	var r := left_dot_expanded_r if (is_left_dot_active or left_dot_pinned) else left_dot_collapsed_r * TouchLayout.PAD_REACH
 	return pos.distance_to(left_dot_pos) <= r
 
 func _input(event: InputEvent) -> void:
@@ -1876,7 +1876,7 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if touch_exclusion_rect.has_point(event.position) or is_point_in_tuner(event.position):
+			if is_point_on_button(event.position) or is_point_in_tuner(event.position):
 				return
 			# While Ink Cut is live the right side belongs to the cut stroke.
 			if is_ink_cut_active() and event.position.x >= get_viewport().get_visible_rect().size.x * 0.40:

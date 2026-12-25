@@ -14,8 +14,10 @@ var _idx: PackedInt32Array = PackedInt32Array()
 var _texts: Array = []
 var shapes: int = 0
 var strings: int = 0
+var fade: float = 1.0 # opacity of whatever is queued from here on (the touch controls have their own)
 
 func begin() -> void:
+	fade = 1.0
 	_pts.clear()
 	_cols.clear()
 	_idx.clear()
@@ -24,6 +26,7 @@ func begin() -> void:
 	strings = 0
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	col.a *= fade
 	var base: int = _pts.size()
 	_pts.append(a)
 	_pts.append(b)
@@ -107,6 +110,7 @@ func draw_arc(center: Vector2, radius: float, start: float, end: float, point_co
 
 func draw_string(font: Font, pos: Vector2, text: String, align: int, width: float, size: int, col: Color) -> void:
 	strings += 1
+	col.a *= fade
 	_texts.append([font, pos, text, align, width, size, col])
 
 # Shapes in one triangle array (one draw), then every string (one draw per font atlas).

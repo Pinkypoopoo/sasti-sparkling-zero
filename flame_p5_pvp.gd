@@ -57,48 +57,52 @@ const POSE_PRESETS: Array = [
 # --- 2b. V8 Task 5: 20-row blade layout authority (draw + tap share ONE source) ---
 # A blade must never be painted where it cannot be tapped, so every rectangle
 # the P5 menu paints or hit-tests is derived here and nowhere else. The layout
-# auto-fits the live viewport: tall or wide screens keep one chunky column, but
-# a short landscape phone (640x360 / 800x360) drops to a 2-column blade spread
-# so all 20 rows, including 19 // BOSS RUSH and 20 // RESUME COMBAT, stay fully
-# on screen with no bottom clipping and a real touch target.
-const BLADE_MIN_TOUCH_H: float = 28.0
+# auto-fits the live viewport: every row is as high as a thumb needs (48 dp), so
+# a phone held sideways gets as many columns as that takes (four of five rows),
+# with all 20 rows, including 19 // BOSS RUSH and 20 // RESUME COMBAT, on screen.
 const BLADE_GAP_RATIO: float = 0.09
-const BLADE_MAX_H: float = 64.0
-const BLADE_MIN_SPLIT_W: float = 520.0
-const BLADE_COL_GAP: float = 28.0
-const BLADE_SECTION_TITLES: Array[String] = ["COMBAT & GAUNTLET", "STUDIO & SYSTEM"]
+const BLADE_COL_GAP: float = 14.0
+const BLADE_SECTION_TITLES: Dictionary = {2: ["COMBAT & GAUNTLET", "STUDIO & SYSTEM"], 4: ["FIGHT", "WORLD", "STUDIO", "SYSTEM"]}
 const BLADE_PRIORITY_ROWS: Array[int] = [18, 19]
 
+# Shares of the screen's height, from touch_layout.gd: 48 dp and the distance from the edge on this phone (first the test phone's).
+var thumb_share: float = 0.1222
+var edge_share: float = 0.0407
+var side_px: float = 0.0        # camera hole
 var _blade_rects_cache: Array[Rect2] = []
 var _blade_cache_vp: Vector2 = Vector2.ZERO
 
-func _blade_margin(vp_size: Vector2) -> Vector2:
-	# Tighter frame on short viewports: every pixel saved is blade height.
-	return Vector2(clampf(vp_size.x * 0.045, 12.0, 72.0), clampf(vp_size.y * 0.015, 4.0, 24.0))
+# The HUD calls it when the screen or the smallest button size is new.
+func fit_thumbs(layout: RefCounted) -> void:
+	var view: Vector2 = layout.view
+	thumb_share = layout.thumb() / view.y
+	edge_share = float(layout.edge_dp) * float(layout.dp) / view.y
+	side_px = maxf(layout.inset.x, layout.inset.z)
+	_blade_rects_cache.clear()
+	if pvp_modal != null:
+		for n in pvp_modal.find_children("*", "", true, false):
+			if n is Button or n is LineEdit:
+				(n as Control).custom_minimum_size.y = layout.thumb()
 
-# Room above the blades for the "SASTI // PAUSE" title and the section headers.
+func _blade_margin(vp_size: Vector2) -> Vector2:
+	return Vector2(side_px + vp_size.y * edge_share, vp_size.y * edge_share)
+
+# Room above the blades: the title with MAIN MENU and LOOK beside it, then the section names.
 func blade_header_h(vp_size: Vector2) -> float:
-	return clampf(vp_size.y * 0.11, 38.0, 104.0)
+	return vp_size.y * (edge_share + thumb_share + 0.045)
 
 func _blade_avail_h(vp_size: Vector2) -> float:
 	return maxf(vp_size.y - blade_header_h(vp_size) - _blade_margin(vp_size).y, 1.0)
-
-func _blade_slot_h(slot: float) -> float:
-	return slot - clampf(slot * BLADE_GAP_RATIO, 2.0, 9.0)
 
 func _blade_fit_columns(vp_size: Vector2) -> int:
 	var count: int = MENU_ITEMS.size()
 	if count <= 1 or vp_size.x <= 0.0 or vp_size.y <= 0.0:
 		return 1
-	var avail_h: float = _blade_avail_h(vp_size)
-	var dual_rows: float = maxf(ceil(float(count) / 2.0), 1.0)
-	var dual_fits: bool = vp_size.x >= BLADE_MIN_SPLIT_W and _blade_slot_h(avail_h / dual_rows) >= BLADE_MIN_TOUCH_H
-	# Landscape always takes the LEFT / RIGHT section spread when it fits.
-	if dual_fits and vp_size.x > vp_size.y:
-		return 2
-	if _blade_slot_h(avail_h / float(count)) >= BLADE_MIN_TOUCH_H:
-		return 1
-	return 2 if dual_fits else 1
+	var fits: int = maxi(1, int(_blade_avail_h(vp_size) / (vp_size.y * thumb_share * (1.0 + BLADE_GAP_RATIO))))
+	for cols in [1, 2, 4]:
+		if ceili(float(count) / float(cols)) <= fits:
+			return cols
+	return 4
 
 func _compute_blade_rects(vp_size: Vector2, force_count: int = -1) -> Array[Rect2]:
 	# Cached by viewport + row count, so a paused menu repaints with zero extra
@@ -121,9 +125,9 @@ func _build_blade_rects(vp_size: Vector2, count: int) -> void:
 	var avail_h: float = _blade_avail_h(vp_size)
 	var slot: float = avail_h / float(rows)
 	var gap: float = clampf(slot * BLADE_GAP_RATIO, 2.0, 9.0)
-	var blade_h: float = minf(maxf(slot - gap, 1.0), BLADE_MAX_H)
+	var blade_h: float = minf(maxf(slot - gap, 1.0), vp_size.y * thumb_share * 1.15)
 	var pitch: float = blade_h + gap
-	# Centre the block when BLADE_MAX_H caps pitch on very tall viewports.
+	# Centre the block when the cap on the height leaves room on very tall viewports.
 	var top_y: float = blade_header_h(vp_size) + maxf((avail_h - pitch * float(rows)) * 0.5, 0.0)
 	var col_w: float = maxf((avail_w - BLADE_COL_GAP * float(cols - 1)) / float(cols), 1.0)
 	_blade_rects_cache.resize(count)
@@ -173,9 +177,8 @@ func blade_skew_px(vp_size: Vector2) -> float:
 # Block U: the way out of a fight, in the header band right of the title (the 20 rows keep their places).
 func main_menu_rect(vp_size: Vector2) -> Rect2:
 	var band: Vector2 = _blade_margin(vp_size)
-	var h: float = blade_header_h(vp_size) * 0.66
 	var w: float = clampf(vp_size.x * 0.2, 130.0, 260.0)
-	return Rect2(vp_size.x - band.x - w, band.y, w, h)
+	return Rect2(vp_size.x - band.x - w, band.y, w, vp_size.y * thumb_share)
 
 # The LOOK switch (Current / Ink v2), left of MAIN MENU in the same band.
 func look_rect(vp_size: Vector2) -> Rect2:
@@ -199,9 +202,13 @@ func blades_fit(vp_size: Vector2) -> bool:
 			return false
 		if cell.end.x > vp_size.x + 0.01 or cell.end.y > vp_size.y + 0.01:
 			return false
-		if cell.size.y < BLADE_MIN_TOUCH_H:
+		if cell.size.y < vp_size.y * thumb_share - 0.01:
 			return false
 	return true
+
+# A row high enough for two lines has its name above and its value below; a low one has them side by side.
+func blade_is_tall(vp_size: Vector2) -> bool:
+	return _blade_fit_columns(vp_size) == 4
 
 # =============================================================================
 #  V8 TASK 10 - SEINEN BLADE FINISH
@@ -252,7 +259,7 @@ func _build_blade_labels(vp_size: Vector2, count: int) -> void:
 	var cols: int = _blade_fit_columns(vp_size)
 	# Two columns halve the blade width, so the label must reserve a real value
 	# zone instead of colliding with the right-aligned chip.
-	var value_share: float = 0.42 if cols > 1 else 0.34
+	var value_share: float = 0.04 if blade_is_tall(vp_size) else (0.42 if cols > 1 else 0.34)
 	var font: Font = ThemeDB.fallback_font
 	_blade_label_cache.resize(count)
 	_blade_font_cache.resize(count)
@@ -880,7 +887,8 @@ func _build_custom_room_pvp_modal() -> void:
 	if not studio_ref: return
 	pvp_modal = PanelContainer.new()
 	pvp_modal.anchor_left = 0.5; pvp_modal.anchor_top = 0.5; pvp_modal.anchor_right = 0.5; pvp_modal.anchor_bottom = 0.5
-	pvp_modal.offset_left = -340; pvp_modal.offset_top = -220; pvp_modal.offset_right = 340; pvp_modal.offset_bottom = 220
+	pvp_modal.offset_left = -450; pvp_modal.offset_top = -220; pvp_modal.offset_right = 450; pvp_modal.offset_bottom = 220
+	pvp_modal.grow_vertical = Control.GROW_DIRECTION_BOTH # thumb-high rows (fit_thumbs) make it higher than that on a phone
 	pvp_modal.visible = false
 
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -918,12 +926,15 @@ func _build_custom_room_pvp_modal() -> void:
 	lan_btn = Button.new()
 	lan_btn.text = "SAME WI-FI"
 	lan_btn.pressed.connect(set_online.bind(false))
-	for b in [online_btn, lan_btn]:
-		(b as Button).custom_minimum_size = Vector2(0, 50)
+	# The host's arena: a tap goes to the next one. The joiner gets the host's.
+	room_arena_btn = Button.new()
+	room_arena_btn.pressed.connect(func() -> void: pick_room_region(room_region + 1))
+	for b in [online_btn, lan_btn, room_arena_btn]:
 		(b as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mode_row.add_child(b)
 
 	var code_row: HBoxContainer = HBoxContainer.new()
+	code_row.add_theme_constant_override("separation", 10)
 	vb.add_child(code_row)
 	var code_lbl: Label = Label.new()
 	code_lbl.text = "Room Code:"
@@ -936,19 +947,17 @@ func _build_custom_room_pvp_modal() -> void:
 	room_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	code_row.add_child(room_code_edit)
 
-	var pass_row: HBoxContainer = HBoxContainer.new()
-	vb.add_child(pass_row)
 	pass_lock_chk = CheckBox.new()
 	pass_lock_chk.text = "Password Lock"
 	pass_lock_chk.button_pressed = false
-	pass_row.add_child(pass_lock_chk)
+	code_row.add_child(pass_lock_chk)
 
 	room_pass_edit = LineEdit.new()
 	room_pass_edit.placeholder_text = "No Password (Open Room)"
 	room_pass_edit.secret = true
 	room_pass_edit.editable = false
 	room_pass_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pass_row.add_child(room_pass_edit)
+	code_row.add_child(room_pass_edit)
 
 	pass_lock_chk.toggled.connect(func(on: bool):
 		room_pass_edit.editable = on
@@ -987,12 +996,6 @@ func _build_custom_room_pvp_modal() -> void:
 	)
 	act_row.add_child(b_join)
 
-	# The host's arena: one row, a tap goes to the next one. The joiner gets the host's.
-	room_arena_btn = Button.new()
-	room_arena_btn.custom_minimum_size = Vector2(0, 52)
-	room_arena_btn.pressed.connect(func() -> void: pick_room_region(room_region + 1))
-	vb.add_child(room_arena_btn)
-	vb.move_child(room_arena_btn, act_row.get_index())
 	pvp_modal.visibility_changed.connect(_on_lobby_visibility)
 	var h_bot: HBoxContainer = HBoxContainer.new()
 	vb.add_child(h_bot)
@@ -1005,10 +1008,6 @@ func _build_custom_room_pvp_modal() -> void:
 	for b in [b_host, b_join, b_disc, b_close, room_arena_btn]:
 		if studio_ref.has_method("_style_result_button"):
 			studio_ref.call("_style_result_button", b, b == b_host)
-	for b in [b_disc, b_close]:
-		(b as Button).custom_minimum_size = Vector2(0, 52)
-	for edit in [room_code_edit, room_pass_edit]:
-		(edit as LineEdit).custom_minimum_size = Vector2(0, 46)
 	set_online(can_play_online() and bool(player_ref.get("data_store").tuning_bool("pvp_online", true)) if player_ref != null and player_ref.get("data_store") != null else false)
 
 # The lobby pauses a solo fight while it is open and gives the fight back when it closes.

@@ -134,6 +134,9 @@ func _ready() -> void:
 	fp_mod.call("setup_module", player, combat, self)
 	_attach_pvp_rematch_button()
 	_sync_seinen_visibility()
+	combat.touch = touch
+	sync_touch()
+	get_viewport().size_changed.connect(sync_touch)
 	perf_hud = PerfHudScript.new()
 	perf_hud.setup(player, combat, self)
 	add_child(perf_hud)
@@ -395,15 +398,8 @@ func _build_ui() -> void:
 
 	# One large, reliable tap target. Everything else lives in the in-game menu.
 	btn_menu = Button.new()
-	btn_menu.text = "[ MENU ]"
-	btn_menu.focus_mode = Control.FOCUS_NONE
-	btn_menu.custom_minimum_size = MENU_BTN_SIZE
-	btn_menu.anchor_left = 1.0
-	btn_menu.anchor_right = 1.0
-	btn_menu.offset_left = -(MENU_BTN_SIZE.x + MENU_BTN_MARGIN.x)
-	btn_menu.offset_right = -MENU_BTN_MARGIN.x
-	btn_menu.offset_top = MENU_BTN_MARGIN.y
-	btn_menu.offset_bottom = MENU_BTN_MARGIN.y + MENU_BTN_SIZE.y
+	btn_menu.text = "MENU" # place, size and opacity: touch_layout.gd
+	_style_plate(btn_menu, Color(0.72, 0.71, 0.7))
 	btn_menu.pressed.connect(func(): if fp_mod: fp_mod.call("toggle_p5_pause"))
 	add_child(btn_menu)
 
@@ -594,6 +590,22 @@ func _build_result_overlay() -> void:
 		row.add_child(b)
 	for b in row.get_children():
 		_style_result_button(b as Button, b == b_retry)
+		_thumb_buttons.append(b as Button)
+
+# Buttons that are real nodes and must be as high as a thumb needs (touch_layout.gd knows how much that is on this screen).
+var _thumb_buttons: Array[Button] = []
+
+# MENU and TUNE look like the painted plates beside them (LOCK, ART).
+func _style_plate(b: Button, col: Color) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_color_override("font_color", col)
+	b.add_theme_color_override("font_hover_color", col)
+	b.add_theme_color_override("font_pressed_color", Color(0.03, 0.02, 0.04))
+	for state in ["normal", "hover", "pressed"]:
+		var box: StyleBoxFlat = _flat_box(SEINEN_INK_BONE if state == "pressed" else Color(0.05, 0.05, 0.08, 0.72), col, 0)
+		box.set_border_width_all(2)
+		b.add_theme_stylebox_override(state, box)
 
 # The result card's buttons wear the menu's look: near-black slabs, bone text, one crimson edge.
 func _style_result_button(b: Button, lead: bool) -> void:
@@ -984,7 +996,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # Key prefixes per section; anything unlisted is Movement & Combat, so a new
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
-	0: ["camera_", "cam_", "hud_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
+	0: ["camera_", "cam_", "hud_", "touch_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
 	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "ink_v2", "ic2_", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
 	3: ["sfx_", "music_", "perf_", "haptic", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
@@ -1022,7 +1034,6 @@ const TUNER_ROWS: Array = [
 ]
 const TUNER_WIDTH: float = 268.0
 const TUNER_ROW_H: float = 23.0
-const TUNER_TOP: float = 62.0
 var tuner_pill: Button = null
 var tuner_panel: PanelContainer = null
 var tuner_sliders: Dictionary = {}
@@ -1032,7 +1043,8 @@ var tuner_open: bool = false
 var _tuner_dirty: bool = false
 
 func _build_live_tuner() -> void:
-	tuner_pill = _tuner_button("[ TUNE ]", toggle_live_tuner)
+	tuner_pill = _tuner_button("TUNE", toggle_live_tuner)
+	_style_plate(tuner_pill, Color(0.86, 0.72, 0.36))
 	tuner_pill.name = "TunerPill"
 	add_child(tuner_pill)
 
@@ -1156,14 +1168,6 @@ func toggle_rival_idle() -> void:
 				s["combo_left"] = 0
 	tuner_rival_button.text = "RIVAL: IDLE" if idle else "RIVAL: DUEL"
 
-# Display cutout insets (right, top) in viewport units.
-static func safe_insets(safe: Rect2i, screen: Vector2i, view: Vector2) -> Vector2:
-	if screen.x <= 0 or screen.y <= 0 or safe.size.x <= 0:
-		return Vector2.ZERO
-	var right: float = maxf(0.0, float(screen.x - safe.end.x)) * view.x / float(screen.x)
-	var top: float = maxf(0.0, float(safe.position.y)) * view.y / float(screen.y)
-	return Vector2(right, top)
-
 func _sync_live_tuner() -> void:
 	if tuner_pill == null or combat == null:
 		return
@@ -1182,20 +1186,15 @@ func _sync_live_tuner() -> void:
 	combat.tuner_exclusion_rects.clear()
 	if not shown:
 		return
-	var view: Vector2 = get_viewport_rect().size
-	var inset := Vector2.ZERO
-	# Desktop "safe area" is the taskbar-free screen, not a cutout.
-	if OS.has_feature("mobile"):
-		inset = safe_insets(DisplayServer.get_display_safe_area(), DisplayServer.screen_get_size(), view)
-	tuner_pill.size = Vector2(84.0, 30.0)
-	tuner_pill.position = Vector2(view.x - tuner_pill.size.x - 10.0 - inset.x, TUNER_TOP + inset.y)
+	tuner_pill.position = touch.rect("tune").position
+	tuner_pill.size = touch.rect("tune").size
 	combat.tuner_exclusion_rects.append(tuner_pill.get_rect())
 	if tuner_panel.visible:
 		tuner_panel.size = Vector2(TUNER_WIDTH, tuner_panel.get_combined_minimum_size().y)
-		var dock_x: float = view.x - TUNER_WIDTH - 10.0 - inset.x
-		if not _tune_bool("tuner_pauses_combat", true):
-			dock_x = 10.0 # the right side belongs to ATK / JUMP while the duel runs
-		tuner_panel.position = Vector2(dock_x, tuner_pill.position.y + tuner_pill.size.y + 4.0)
+		# Left of JUMP, clear of the thumb's buttons; while the duel runs on, at the left edge.
+		var room: Rect2 = touch.area()
+		var dock_x: float = touch.rect("jump").position.x - TUNER_WIDTH - 12.0 if _tune_bool("tuner_pauses_combat", true) else room.position.x - 16.0
+		tuner_panel.position = Vector2(clampf(dock_x, 4.0, room.end.x - TUNER_WIDTH), touch.rect("tune").position.y)
 		combat.tuner_exclusion_rects.append(tuner_panel.get_rect())
 
 # One frame of black-and-white ink when the invited Heavy lands. Plain canvas
@@ -2548,7 +2547,7 @@ func _process(delta: float) -> void:
 	if btn_menu:
 		btn_menu.visible = not menu_open
 		# Invisible, not hidden: on a phone this corner is the only way back out.
-		btn_menu.modulate.a = 1.0 if hud_chrome_visible() else 0.0
+		btn_menu.modulate.a = touch.alpha("menu") if hud_chrome_visible() else 0.0
 	if toast_label:
 		toast_label.modulate.a = 1.0 if hud_chrome_visible() else 0.0
 	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
@@ -2556,13 +2555,16 @@ func _process(delta: float) -> void:
 	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
 		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
-	combat.touch_exclusion_rect = _mobile_jump_rect()
+	_touch_shows("view", not (combat.is_left_dot_active or combat.left_dot_pinned))
+	_touch_shows("gate", _gate_near)
+	_touch_shows("tune", tuner_pill.visible)
 	# The overlay used to re-shape every string and redraw the whole HUD on EVERY
 	# rendered frame (165x/s). 10 Hz for text, instant redraw only while a short
 	# impact flash or hurt vignette is on screen.
 	telemetry_accum += delta
 	if telemetry_accum >= 0.1:
 		telemetry_accum = 0.0
+		sync_touch()
 		_refresh_telemetry()
 		_sync_seinen_visibility()
 		_sync_dash_quality()
@@ -3217,7 +3219,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	if dwell > 0.0:
 		var gw: float = minf(320.0, vp.x * 0.5)
 		var gx: float = clampf(vp.x * 0.5 - gw * 0.5, margin, maxf(margin, player_max_x - gw))
-		var gy: float = vp.y - 136.0
+		var gy: float = touch.default_centre("gate").y - touch.base_size("gate").y * 0.5 - 22.0 # above the ENTER GATE button
 		_hb.draw_string(font, Vector2(gx, gy - 7.0), "TRAVELING...", HORIZONTAL_ALIGNMENT_CENTER, gw, 11, SEINEN_INK_GOLD)
 		_draw_ink_bar(Vector2(gx, gy), Vector2(gw, 12.0), dwell, SEINEN_INK_GOLD, SEINEN_INK_BORDER)
 
@@ -3272,7 +3274,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	if not thermal_txt.is_empty():
 		var toast_w: float = minf(320.0, vp.x * 0.56)
 		var toast_x: float = clampf(vp.x * 0.5 - toast_w * 0.5, margin, maxf(margin, player_max_x - toast_w))
-		var toast_y: float = maxf(120.0, vp.y - 172.0)
+		var toast_y: float = maxf(120.0, touch.default_centre("gate").y - touch.base_size("gate").y * 0.5 - 66.0)
 		_draw_ink_panel(Vector2(toast_x, toast_y), Vector2(toast_w, 22.0), SEINEN_INK_BORDER)
 		_hb.draw_string(font, Vector2(toast_x, toast_y + 15.0), thermal_txt, HORIZONTAL_ALIGNMENT_CENTER, toast_w, 10, SEINEN_INK_GOLD)
 
@@ -3280,7 +3282,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 	if _tune_bool("hud_minimap_enabled", true):
 		_draw_minimap(snap)
 	var build_hash: String = str(auto_bench.build.get("hash", "")) if auto_bench != null else ""
-	if not build_hash.is_empty():
+	if not build_hash.is_empty() and not (build_label != null and build_label.visible): # that one says more, at the same place
 		_hb.draw_string(font, Vector2(margin, vp.y - 6.0), "build " + build_hash, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, Color(SEINEN_INK_DIM, 0.75))
 
 # --- Wave 3: world-space cooldown/mana arc (20/50/100) ----------------------
@@ -3356,13 +3358,13 @@ func _draw_gesture_pads() -> void:
 	var l_pos := combat.left_dot_pos
 	var l_open := combat.is_left_dot_active or combat.left_dot_pinned
 	# C1 stage 4: WEAVE is an ink disc with a bone rim (crimson while the sequence pad is open), not a blue orb.
-	_hb.draw_circle(l_pos, combat.left_dot_collapsed_r, Color(0.07, 0.05, 0.06, 0.72))
-	_hb.draw_arc(l_pos, combat.left_dot_collapsed_r, 0.0, TAU, 32, WEAVE_CRIMSON if l_open else WEAVE_BONE, 2.5)
-	_hb.draw_string(ThemeDB.fallback_font, l_pos + Vector2(-20, 5), "WEAVE", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, WEAVE_BONE)
+	_hb.fade = touch.alpha("weave")
+	_draw_pad_disc(l_pos, combat.left_dot_collapsed_r, Color(0.07, 0.05, 0.06, 0.72), WEAVE_CRIMSON if l_open else WEAVE_BONE, "WEAVE", touch.zoom("weave"))
 	if l_open:
 		_hb.draw_circle(l_pos, combat.left_dot_expanded_r, Color(0.05, 0.04, 0.05, 0.72))
 		_hb.draw_arc(l_pos, combat.left_dot_expanded_r, 0.0, TAU, 48, WEAVE_CRIMSON, 2.5)
-		var dirs := [["UP", Vector2(0, -85)], ["DOWN", Vector2(0, 85)], ["LEFT", Vector2(-85, 0)], ["RIGHT", Vector2(85, 0)]]
+		var out: float = combat.left_dot_expanded_r - 50.0
+		var dirs := [["UP", Vector2(0, -out)], ["DOWN", Vector2(0, out)], ["LEFT", Vector2(-out, 0)], ["RIGHT", Vector2(out, 0)]]
 		for d in dirs:
 			var dp: Vector2 = l_pos + d[1]
 			var active_d := combat.current_swipe_chain.has(d[0])
@@ -3374,15 +3376,20 @@ func _draw_gesture_pads() -> void:
 	var r_pos := combat.right_dot_pos
 	var r_open := combat.is_right_dot_active or combat.right_dot_pinned
 	var r_col := Color(0.2, 0.9, 1.0, 0.65) if combat.sonic_sway_holding else Color(0.95, 0.22, 0.28, 0.5)
-	_hb.draw_circle(r_pos, combat.right_dot_collapsed_r, r_col)
-	_hb.draw_arc(r_pos, combat.right_dot_collapsed_r, 0.0, TAU, 32, Color(1.0, 0.75, 0.75, 0.95), 2.5)
-	_hb.draw_string(ThemeDB.fallback_font, r_pos + Vector2(-18, 5), "SWAY" if combat.sonic_sway_holding else "ATK", HORIZONTAL_ALIGNMENT_CENTER, -1, 12, Color.WHITE)
+	_hb.fade = touch.alpha("atk")
+	_draw_pad_disc(r_pos, combat.right_dot_collapsed_r, r_col, Color(1.0, 0.75, 0.75, 0.95), "SWAY" if combat.sonic_sway_holding else "ATK", touch.zoom("atk"))
 	if r_open:
 		var center := combat.right_touch_start if combat.is_right_dot_active else r_pos
 		# C1 stage 4: ONE ring about 96 px across (the three-ring cluster covered the fight). The touch logic still uses the old radii.
 		var ring_r: float = atk_ring_px() * 0.5
 		_hb.draw_circle(center, ring_r, Color(0.08, 0.04, 0.06, 0.35))
 		_hb.draw_arc(center, ring_r, 0.0, TAU, 40, Color(WEAVE_BONE.r, WEAVE_BONE.g, WEAVE_BONE.b, 0.9), 2.0)
+	_hb.fade = 1.0
+
+func _draw_pad_disc(at: Vector2, radius: float, fill: Color, rim: Color, word: String, z: float) -> void:
+	_hb.draw_circle(at, radius, fill)
+	_hb.draw_arc(at, radius, 0.0, TAU, 40, rim, 2.5)
+	_hb.draw_string(ThemeDB.fallback_font, at + Vector2(-radius, 5.0 * z), word, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(15.0 * z), Color(WEAVE_BONE, 1.0))
 
 # Which HUD groups the last _draw() actually painted; the playtests read it.
 var drawn_hud_layers: Dictionary = {}
@@ -3423,7 +3430,10 @@ func _draw() -> void:
 func _draw_all() -> void:
 	drawn_hud_layers.clear()
 	if not player or not combat: return
-	if in_menu(): return # the menu paints the whole screen
+	if in_menu(): # the menu paints the whole screen; in its edit mode the fight's controls lie under its tools
+		if menu.page == MainMenu.Page.LAYOUT:
+			_draw_touch_editor()
+		return
 	if arena_batch != null and arena_batch.baking():
 		_hb.draw_string(ThemeDB.fallback_font, Vector2(16.0, get_viewport_rect().size.y - 16.0), "re-painting...", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.96, 0.94, 0.88))
 	if combat.aura_flash_frames > 0:
@@ -4003,10 +4013,11 @@ func _draw_p5_menu() -> void:
 	]), Color(ink, 0.80))
 	_hb.draw_colored_polygon(PackedVector2Array([
 		Vector2(vp.x * 0.70, 0.0), Vector2(vp.x * 0.735, 0.0), Vector2(vp.x * 0.555, vp.y), Vector2(vp.x * 0.52, vp.y)
-	]), Color(crimson, 0.55))
+	]), Color(crimson, 0.12 if fp_mod.blade_is_tall(vp) else 0.55)) # four columns lie across it
 	var items: Array = fp_mod.get("MENU_ITEMS")
 	var first: Rect2 = _p5_row_rect(0)
-	var two_cols: bool = int(fp_mod.call("blade_columns", vp)) == 2
+	var cols: int = fp_mod.blade_columns(vp)
+	var tall: bool = fp_mod.blade_is_tall(vp)
 	# Header + section sub-headers sit in the band the layout reserves for them.
 	var title_px: int = int(clampf(header_h * 0.42, 15.0, 40.0))
 	var sub_px: int = int(clampf(header_h * 0.22, 10.0, 18.0))
@@ -4020,10 +4031,10 @@ func _draw_p5_menu() -> void:
 	_hb.draw_colored_polygon(_ink_quad(look_r.position, look_r.size, skew), Color(bone, 0.92) if ink_v2() else Color(0.09, 0.08, 0.1))
 	_hb.draw_line(Vector2(look_r.position.x, look_r.end.y), Vector2(look_r.end.x, look_r.end.y), bone, 3.0)
 	_hb.draw_string(font, Vector2(look_r.position.x, look_r.position.y + look_r.size.y * 0.5 + 6.0), "LOOK: INK V2" if ink_v2() else "LOOK: CURRENT", HORIZONTAL_ALIGNMENT_CENTER, look_r.size.x, int(clampf(look_r.size.y * 0.42, 12.0, 20.0)), ink if ink_v2() else bone)
-	if two_cols:
-		var titles: Array = fp_mod.get("BLADE_SECTION_TITLES")
-		for col in range(2):
-			var head: Rect2 = _p5_row_rect(col * 10)
+	if cols > 1:
+		var titles: Array = fp_mod.BLADE_SECTION_TITLES[cols]
+		for col in range(cols):
+			var head: Rect2 = _p5_row_rect(col * ceili(float(items.size()) / float(cols)))
 			var sub_y: float = head.position.y - 5.0
 			_hb.draw_string(font, Vector2(head.position.x + skew, sub_y), str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px, crimson.lerp(bone, 0.35))
 			var text_w: float = font.get_string_size(str(titles[col]), HORIZONTAL_ALIGNMENT_LEFT, -1, sub_px).x
@@ -4049,25 +4060,25 @@ func _draw_p5_menu() -> void:
 		else:
 			_hb.draw_line(blade_quad[0], blade_quad[3], Color(crimson, 0.9 if prio else 0.55), 3.0)
 		var f_size: int = int(fp_mod.call("blade_label_font_px", vp, i))
-		var ty: float = r.position.y + r.size.y * 0.5 + float(f_size) * 0.36
+		var ty: float = r.position.y + r.size.y * (0.3 if tall else 0.5) + float(f_size) * 0.36
 		var blade_label: String = str(fp_mod.call("blade_label_text", vp, i))
 		var label_col: Color = fp_mod.call("p5_blade_text_color", sel, prio)
 		_hb.draw_string(font, Vector2(r.position.x + 14.0 + skew, ty), blade_label, HORIZONTAL_ALIGNMENT_LEFT, -1, f_size, label_col if sel else bone)
 		var vt: String = _p5_value_text(i)
 		if not vt.is_empty():
-			_draw_p5_pill(r, vt, f_size, sel)
+			_draw_p5_pill(Rect2(r.position + Vector2(0.0, r.size.y * 0.5), Vector2(r.size.x, r.size.y * 0.46)) if tall else r, vt, f_size, sel, 0.85 if tall else 0.38)
 	# The footer only paints when the auto-fit left room for it; a blade never
 	# loses a pixel of its own touch target to chrome.
 	var last_r: Rect2 = _p5_row_rect(items.size() - 1)
 	if last_r.size != Vector2.ZERO and vp.y - last_r.end.y >= 14.0:
 		var pnames: Array = fp_mod.get("POSE_NAMES")
-		_hb.draw_string(font, Vector2(first.position.x, vp.y - 4.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(bone, 0.75))
+		_hb.draw_string(font, Vector2(last_r.position.x, vp.y - 4.0), "MIND_EYE // " + str(pnames[pi]) + "  •  tap a blade once", HORIZONTAL_ALIGNMENT_RIGHT, last_r.size.x, 10, Color(bone, 0.75)) # the build label has the left corner
 
 # Right-aligned skewed value badge: ON is crimson, OFF is hollow, modes are bone.
-func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool) -> void:
+func _draw_p5_pill(row: Rect2, text: String, row_px: int, selected: bool, share: float) -> void:
 	var font: Font = ThemeDB.fallback_font
 	var px: int = maxi(9, row_px - 2)
-	var max_w: float = row.size.x * 0.38
+	var max_w: float = row.size.x * share
 	var text_w: float = minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, max_w - 16.0)
 	var pill_w: float = maxf(text_w + 16.0, 40.0)
 	var pill_h: float = minf(row.size.y - 8.0, float(px) + 10.0)
@@ -4112,8 +4123,6 @@ var _ink_cut_down_visible_ms: float = 0.0
 # V11: smoothed Tempo Ribbon display value, lerped toward the live tempo advantage
 # each frame so the 3px ribbon glides rather than stutters.
 var _tempo_ribbon_display: float = 0.0
-var _dash_hold_start_ms: int = -1
-var _dash_tap_ms: int = 0
 var _lock_tap_ms: int = 0
 
 # V11: fresh-down capture for a NEW touch press inside the edge ring while Ink
@@ -4250,21 +4259,71 @@ func _ink_cut_mouse_released() -> void:
 	_ink_cut_pointer_id = -1
 	_ink_cut_pts.clear()
 
-const JUMP_ORB_GAP: float = 10.0
-const MENU_BTN_SIZE: Vector2 = Vector2(140.0, 58.0)
-const MENU_BTN_MARGIN: Vector2 = Vector2(16.0, 10.0)
-const LOCK_MENU_GAP: float = 12.0
+# --- The touch controls: place, size and opacity come from touch_layout.gd (Settings > BUTTONS changes them) -----------------------------
+const TouchLayout := preload("res://touch_layout.gd")
+var touch: TouchLayout = TouchLayout.new()
 var _jump_flash_until_ms: int = 0
 
-# Right-thumb arc: up and left (10:30) of the ATK pad, clear of its hit ring.
+# Ten times a second and when the window changes: works the layout out again only when the screen, an option, a slider or the player's own
+# changes are new.
+func sync_touch() -> void:
+	if not (player and player.data_store):
+		return
+	touch.user = player.data_store.touch_layout
+	if not touch.update(get_viewport_rect().size, TouchLayout.screen_facts(), player.data_store.tuning_get, {"split": _tune_bool("ab_art_split_buttons", false),
+			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true)}):
+		return
+	place_touch()
+
+func place_touch() -> void:
+	combat._update_dot_positions()
+	btn_menu.position = touch.rect("menu").position
+	btn_menu.size = touch.rect("menu").size
+	for b in _thumb_buttons:
+		b.custom_minimum_size.y = touch.thumb()
+	if fp_mod != null:
+		fp_mod.fit_thumbs(touch)
+	queue_redraw()
+
+# Edit mode: every control as it looks in a fight, on a dimmed picture, with what is fixed as faint frames. Gold = picked, red = it would
+# lie on something here (let go, it lands beside it).
+func _draw_touch_editor() -> void:
+	var view: Vector2 = get_viewport_rect().size
+	var bone := Color(0.96, 0.94, 0.88)
+	_hb.draw_rect(Rect2(Vector2.ZERO, view), Color(0.028, 0.022, 0.034, 0.6))
+	_hb.draw_rect(touch.area(), Color(bone, 0.16), false, 1.5)
+	for wall in touch.walls():
+		_hb.draw_rect(wall, Color(bone, 0.07))
+		_hb.draw_string(ThemeDB.fallback_font, Vector2(wall.position.x, wall.get_center().y + 5.0), "HEALTH", HORIZONTAL_ALIGNMENT_CENTER, wall.size.x, 14, Color(bone, 0.4))
+	_draw_gesture_pads()
+	_draw_view_button()
+	_draw_mobile_controls()
+	_draw_mobile_button("menu", "MENU", Color(0.72, 0.71, 0.7))
+	if touch.has("radar"):
+		_hb.fade = touch.alpha("radar")
+		_hb.draw_rect(touch.rect("radar"), Color(0.02, 0.02, 0.03, 0.9))
+		_hb.draw_rect(touch.rect("radar"), Color(bone, 0.9), false, 2.0)
+		_hb.fade = 1.0
+	var wrong: String = menu.edit.in_the_way()
+	for id in touch.editable():
+		var r: Rect2 = touch.rect(id)
+		var mine: bool = id == menu.edit.picked
+		var col: Color = Color(0.95, 0.15, 0.2) if id == wrong or (mine and wrong != "") else (Color(1.0, 0.82, 0.3) if mine else Color(bone, 0.3))
+		if touch.is_round(id):
+			_hb.draw_arc(r.get_center(), r.size.x * 0.5, 0.0, TAU, 48, col, 3.5 if mine else 1.5)
+		else:
+			_hb.draw_rect(r.grow(3.0), col, false, 3.5 if mine else 1.5)
+		if touch.kind(id) == "bar":
+			_hb.draw_string(ThemeDB.fallback_font, Vector2(r.position.x - 40.0, r.get_center().y + 5.0), str(touch.SPEC[id][0]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 14, bone)
+
+func _touch_shows(id: String, on: bool) -> void:
+	if on:
+		touch.hidden.erase(id)
+	else:
+		touch.hidden[id] = true
+
 func _mobile_jump_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	var diameter: float = clampf(vp.y * 0.095, 56.0, 64.0)
-	var atk_centre: Vector2 = combat.right_dot_pos if combat != null else Vector2(vp.x * 0.82, vp.y * 0.64)
-	var atk_half: float = (combat.right_dot_collapsed_r if combat != null else 48.0) * 1.45
-	var step: float = atk_half + diameter * 0.5 + JUMP_ORB_GAP
-	var centre: Vector2 = atk_centre - Vector2(step, step)
-	return Rect2(centre - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter))
+	return touch.rect("jump")
 
 # Long press returns to AUTO; the blink needs a redraw on every frame.
 func _tick_view_controls() -> void:
@@ -4276,99 +4335,58 @@ func _tick_view_controls() -> void:
 		camera_zones.set_outlines(dev_panel != null and dev_panel.visible and tab_container.current_tab == 5)
 
 func _draw_view_button() -> void:
-	if combat.is_left_dot_active or combat.left_dot_pinned:
-		return
-	var centre: Vector2 = combat.view_button_centre()
-	var radius: float = combat.VIEW_BUTTON_R
+	if not touch.hidden.has("view"):
+		var locked: bool = player.view_lock() != 0
+		_draw_disc("view", "FPP" if player.fpp_view_active else "TPP", "LOCKED" if locked else "AUTO", locked)
+
+# A round control: ink disc, bone rim, one word, a small second line.
+func _draw_disc(id: String, word: String, under: String, hot: bool) -> void:
+	var centre: Vector2 = touch.centre(id)
+	var radius: float = touch.drawn(id)
+	var z: float = touch.zoom(id)
 	var bone := Color(0.96, 0.94, 0.88)
-	var locked: bool = player.view_lock() != 0
-	_hb.draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.7) if locked else Color(0.04, 0.03, 0.06, 0.58))
-	_hb.draw_arc(centre, radius, 0.0, TAU, 32, Color(bone, 0.95), 2.0, true)
-	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 0.0), "FPP" if player.fpp_view_active else "TPP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, bone)
-	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0), "LOCK" if locked else "AUTO", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 8, bone)
+	_hb.fade = touch.alpha(id)
+	_hb.draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.7) if hot else Color(0.04, 0.03, 0.06, 0.58))
+	_hb.draw_arc(centre, radius, 0.0, TAU, 40, Color(bone, 0.95), 2.5, true)
+	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 1.0 * z), word, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(13.0 * z), bone)
+	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 13.0 * z), under, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(8.0 * z), bone)
+	_hb.fade = 1.0
 
 func _draw_jump_orb() -> void:
-	var r: Rect2 = _mobile_jump_rect()
-	var centre: Vector2 = r.get_center()
-	var radius: float = r.size.x * 0.5
+	var centre: Vector2 = touch.centre("jump")
+	var radius: float = touch.drawn("jump")
+	var z: float = touch.zoom("jump")
 	var bone := Color(0.96, 0.94, 0.88)
 	var pressed: bool = Time.get_ticks_msec() < _jump_flash_until_ms
+	_hb.fade = touch.alpha("jump")
 	_hb.draw_circle(centre, radius, Color(0.82, 0.09, 0.13, 0.75) if pressed else Color(0.04, 0.03, 0.06, 0.58))
 	_hb.draw_arc(centre, radius, 0.0, TAU, 40, Color(bone, 0.95), 2.5, true)
 	_hb.draw_arc(centre, radius - 4.0, 0.0, TAU, 40, Color(0.88, 0.11, 0.15, 0.85), 1.5, true)
-	_hb.draw_polyline(PackedVector2Array([centre + Vector2(-11.0, -1.0), centre + Vector2(0.0, -13.0), centre + Vector2(11.0, -1.0)]), bone, 3.5, true)
-	_hb.draw_string(ThemeDB.fallback_font, Vector2(r.position.x, centre.y + 15.0), "JUMP", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 9, bone)
+	_hb.draw_polyline(PackedVector2Array([centre + Vector2(-11.0, -1.0) * z, centre + Vector2(0.0, -13.0) * z, centre + Vector2(11.0, -1.0) * z]), bone, 3.5, true)
+	_hb.draw_string(ThemeDB.fallback_font, centre + Vector2(-radius, 15.0 * z), "JUMP", HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(9.0 * z), bone)
 	if _tune_bool("ab_jump_air_step", false):
 		_hb.draw_circle(centre + Vector2(radius, -radius) * 0.7, 4.0, bone)
+	_hb.fade = 1.0
 
+# The round ATK pad is the one attack surface; this is what answers a touch around it (more while it is open).
 func _mobile_atk_rect() -> Rect2:
-	# The circular Gesture ATK pad (combat.right_dot_pos) is the ONE attack
-	# surface; there is no separate square ATK box. The returned rect is the
-	# pad's hit-test ring so taps/swipes/feints register on the circular pad.
-	var vp := get_viewport_rect().size
-	var r: Rect2 = Rect2()
-	if combat != null:
-		var centre: Vector2 = combat.right_dot_pos
-		var rad: float = combat.right_dot_expanded_r if (combat.is_right_dot_active or combat.right_dot_pinned) else combat.right_dot_collapsed_r * 1.45
-		r = Rect2(centre - Vector2(rad, rad), Vector2(rad, rad) * 2.0)
-	# Fall back to a right-half zone if the combat node is not ready yet.
-	if r.size == Vector2.ZERO:
-		r = Rect2(Vector2(vp.x * 0.62, vp.y * 0.40), Vector2(vp.x * 0.34, vp.y * 0.24))
-	return r
-
-func _mobile_dash_rect() -> Rect2:
-	# DASH is integrated into the left movement flick / double-flick; there is
-	# deliberately NO standalone DASH box in the bottom-right corner.
-	return Rect2()
-
-func _mobile_pierce_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	if not _tune_bool("ab_superdash_dedicated_btn", false):
-		return Rect2()
-	return Rect2(Vector2(vp.x - 92.0, vp.y - 70.0), Vector2(76.0, 44.0))
+	if combat.is_right_dot_active or combat.right_dot_pinned:
+		return Rect2(combat.right_dot_pos - Vector2.ONE * combat.right_dot_expanded_r, Vector2.ONE * combat.right_dot_expanded_r * 2.0)
+	return touch.rect("atk")
 
 func _mobile_lock_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	if _tune_bool("ab_hud_lock_clustered", false):
-		return Rect2(Vector2(vp.x - 172.0, vp.y - 176.0), Vector2(76.0, 46.0))
-	# Left of [ MENU ], vertically centred on it, anchored to the same edge.
-	var menu_left: float = vp.x - MENU_BTN_MARGIN.x - MENU_BTN_SIZE.x
-	var lock_size := Vector2(76.0, 44.0)
-	return Rect2(Vector2(menu_left - LOCK_MENU_GAP - lock_size.x, MENU_BTN_MARGIN.y + (MENU_BTN_SIZE.y - lock_size.y) * 0.5), lock_size)
+	return touch.rect("lock")
 
-func _mobile_art_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	if _tune_bool("ab_art_split_buttons", false):
-		return Rect2()
-	return Rect2(Vector2(vp.x * 0.5 - 62.0, vp.y - 74.0), Vector2(124.0, 44.0))
-
-func _mobile_cleave_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	if not _tune_bool("ab_art_split_buttons", false):
-		return Rect2()
-	return Rect2(Vector2(vp.x * 0.5 - 132.0, vp.y - 74.0), Vector2(124.0, 44.0))
-
-func _mobile_awaken_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	if not _tune_bool("ab_art_split_buttons", false):
-		return Rect2()
-	return Rect2(Vector2(vp.x * 0.5 + 8.0, vp.y - 74.0), Vector2(124.0, 44.0))
-
-func _mobile_mana_bar_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	return Rect2(Vector2(vp.x * 0.5 - 104.0, vp.y - 118.0), Vector2(208.0, 16.0))
-
-func _mobile_gate_prompt_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	return Rect2(Vector2(vp.x * 0.5 - 118.0, vp.y - 150.0), Vector2(236.0, 42.0))
-
-func _draw_mobile_button(r: Rect2, text: String, col: Color) -> void:
-	if r.size == Vector2.ZERO:
+func _draw_mobile_button(id: String, text: String, col: Color) -> void:
+	if not touch.has(id):
 		return
-	var font := ThemeDB.fallback_font
-	_hb.draw_rect(r, Color(0.05, 0.05, 0.08, 0.88))
-	_hb.draw_rect(r, col, false, 2.0)
-	_hb.draw_string(font, r.position + Vector2(8.0, r.size.y * 0.65), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16.0, 12, col)
+	var r: Rect2 = touch.rect(id)
+	var px: int = int(clampf(r.size.y * 0.22, 12.0, 26.0))
+	_hb.fade = touch.alpha(id)
+	_hb.draw_rect(r, Color(0.05, 0.05, 0.08, 0.72))
+	_hb.draw_rect(r, col, false, 2.5)
+	_hb.draw_string(ThemeDB.fallback_font, Vector2(r.position.x + 4.0, r.get_center().y + float(px) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8.0, px, col)
+	_hb.fade = 1.0
 
 func _draw_mobile_controls() -> void:
 	if not player:
@@ -4378,17 +4396,11 @@ func _draw_mobile_controls() -> void:
 	_draw_jump_orb()
 	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
 	# single unified attack surface (tap / swipe / feint) and DASH lives in the
-	# left-thumb flick. Only the optional PIERCE pill (when the A/B switch is ON)
-	# and the contextual ART + LOCK buttons remain on the right.
-	var pr := _mobile_pierce_rect()
-	if pr.size != Vector2.ZERO:
-		_draw_mobile_button(pr, "PIERCE", Color(0.95, 0.35, 0.2))
-	var lr := _mobile_lock_rect()
-	var locked := false
-	if player.get("is_locked_on") != null:
-		locked = bool(player.get("is_locked_on"))
-	_draw_mobile_button(lr, "LOCK", (Color(0.9, 0.15, 0.2) if locked else Color(0.55, 0.55, 0.6)))
-	var bar := _mobile_mana_bar_rect()
+	# left-thumb flick. PIERCE exists only while its A/B switch is ON.
+	_draw_mobile_button("pierce", "PIERCE", Color(0.95, 0.35, 0.2))
+	_draw_mobile_button("lock", "LOCK", Color(0.95, 0.2, 0.25) if player.is_locked_on else Color(0.72, 0.71, 0.7))
+	var bar: Rect2 = touch.rect("mana")
+	_hb.fade = touch.alpha("mana")
 	_hb.draw_rect(bar, Color(0.05, 0.05, 0.08, 0.9))
 	var mana_ratio := 0.0
 	if player.max_mana > 0.0:
@@ -4399,22 +4411,21 @@ func _draw_mobile_controls() -> void:
 		_hb.draw_line(Vector2(tx, bar.position.y), Vector2(tx, bar.end.y), Color(0.96, 0.94, 0.88, 0.7), 1.5)
 	if mana_ratio < 0.2 and _mana_dry_flash > 0.0:
 		_hb.draw_string(font, Vector2(bar.position.x, bar.position.y - 6.0), "MANA DRY", HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, 11, Color(1.0, 0.3, 0.3, _mana_dry_flash))
-	if _tune_bool("ab_art_split_buttons", false):
-		_draw_mobile_button(_mobile_cleave_rect(), "CLEAVE", Color(0.85, 0.18, 0.22))
-		_draw_mobile_button(_mobile_awaken_rect(), "AWAKEN", Color(0.95, 0.72, 0.2))
-	else:
-		var art_col := Color(0.4, 0.4, 0.45)
-		if mana_ratio >= 1.0:
-			art_col = Color(0.95, 0.72, 0.2)
-		elif mana_ratio >= 0.5:
-			art_col = Color(0.85, 0.18, 0.22)
-		_draw_mobile_button(_mobile_art_rect(), "ART", art_col)
+	_hb.fade = 1.0
+	_draw_mobile_button("cleave", "CLEAVE", Color(0.85, 0.18, 0.22))
+	_draw_mobile_button("awaken", "AWAKEN", Color(0.95, 0.72, 0.2))
+	var art_col := Color(0.6, 0.6, 0.63)
+	if mana_ratio >= 1.0:
+		art_col = Color(0.95, 0.72, 0.2)
+	elif mana_ratio >= 0.5:
+		art_col = Color(0.95, 0.25, 0.3)
+	_draw_mobile_button("art", "ART", art_col)
 
 func _draw_gate_prompt() -> void:
 	if not _gate_near:
 		return
 	drawn_hud_layers["gate_prompt"] = true
-	var r := _mobile_gate_prompt_rect()
+	var r: Rect2 = touch.rect("gate")
 	var font := ThemeDB.fallback_font
 	_hb.draw_rect(r, Color(0.05, 0.05, 0.08, 0.92))
 	_hb.draw_rect(r, Color(1.0, 0.82, 0.24), false, 2.0)
@@ -4425,10 +4436,10 @@ func _draw_gate_prompt() -> void:
 
 func _draw_minimap(_snap: Dictionary) -> void:
 	drawn_hud_layers["minimap"] = true
-	var vp := get_viewport_rect().size
-	var size_px := 88.0
-	var origin := Vector2(vp.x - size_px - 24.0, vp.y - size_px - 120.0)
+	var size_px: float = touch.rect("radar").size.x
+	var origin: Vector2 = touch.rect("radar").position
 	var center := origin + Vector2(size_px * 0.5, size_px * 0.5)
+	_hb.fade = touch.alpha("radar")
 	_hb.draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.02, 0.02, 0.03, 0.95))
 	_hb.draw_rect(Rect2(origin, Vector2(size_px, size_px)), Color(0.96, 0.94, 0.88, 0.9), false, 2.0)
 	var radius_m: float = player.arena_radius()
@@ -4466,86 +4477,39 @@ func _draw_minimap(_snap: Dictionary) -> void:
 				var py := center.y + rel.z * scale_px
 				if Vector2(px, py).distance_to(center) <= size_px * 0.5 - 4.0:
 					_hb.draw_circle(Vector2(px, py), 2.5, Color(1.0, 0.82, 0.24))
+	_hb.fade = 1.0
 
+# The buttons answer when they are pressed (the pads are not here: gesture_combat.gd owns their fingers from press to lift).
 func _handle_mobile_touch_pressed(pos: Vector2) -> void:
-	if not player:
+	if player == null or combat == null or combat.is_point_in_tuner(pos):
 		return
-	if combat and combat.is_point_in_tuner(pos):
-		return
-	if _gate_near and _mobile_gate_prompt_rect().has_point(pos):
-		if player.has_method("confirm_shortcut_gate_travel"):
-			player.call("confirm_shortcut_gate_travel")
-		_gate_near = false
-		return
-	if combat and combat.is_point_in_view_button(pos):
-		_view_btn_down_ms = Time.get_ticks_msec()
-		return
-	if _mobile_jump_rect().has_point(pos):
-		_jump_flash_until_ms = Time.get_ticks_msec() + 140
-		queue_redraw()
-		if player.has_method("request_jump"):
-			player.call("request_jump")
-		elif player.has_method("jump"):
-			player.call("jump")
-		else:
-			player.velocity.y = 8.0
-		return
-	var lr := _mobile_lock_rect()
-	if lr.has_point(pos):
-		var now := Time.get_ticks_msec()
-		if now - _lock_tap_ms < 280:
-			if player.has_method("toggle_lock_on"):
-				player.call("toggle_lock_on", true)
-		else:
-			if player.has_method("toggle_lock_on"):
-				player.call("toggle_lock_on", false)
-		_lock_tap_ms = now
-		return
-	var dr := _mobile_dash_rect()
-	if dr.has_point(pos):
-		_dash_hold_start_ms = Time.get_ticks_msec()
-		return
-	var pr := _mobile_pierce_rect()
-	if pr.size != Vector2.ZERO and pr.has_point(pos):
-		if player.has_method("trigger_superdash_pierce"):
-			player.call("trigger_superdash_pierce")
-		return
-	var cleave_r := _mobile_cleave_rect()
-	if cleave_r.size != Vector2.ZERO and cleave_r.has_point(pos):
-		if combat and combat.has_method("trigger_resonance_cleave"):
-			combat.call("trigger_resonance_cleave")
-		return
-	var awaken_r := _mobile_awaken_rect()
-	if awaken_r.size != Vector2.ZERO and awaken_r.has_point(pos):
-		if combat and combat.has_method("trigger_eclipse_awakening"):
-			combat.call("trigger_eclipse_awakening")
-		return
-	var art_r := _mobile_art_rect()
-	if art_r.size != Vector2.ZERO and art_r.has_point(pos):
-		var mana_ratio := 0.0
-		if player.max_mana > 0.0:
-			mana_ratio = player.mana / player.max_mana
-		if mana_ratio < 0.2:
-			_mana_dry_flash = 0.7
-		if combat and combat.has_method("trigger_smart_art"):
-			combat.call("trigger_smart_art")
-		return
-	# The ATK pad is not handled here: gesture_combat.gd owns its finger from press to lift.
+	match touch.button_at(pos):
+		"gate":
+			player.confirm_shortcut_gate_travel()
+			_gate_near = false
+		"view":
+			_view_btn_down_ms = Time.get_ticks_msec()
+		"jump":
+			_jump_flash_until_ms = Time.get_ticks_msec() + 140
+			queue_redraw()
+			player.request_jump()
+		"lock":
+			var now: int = Time.get_ticks_msec()
+			player.toggle_lock_on(now - _lock_tap_ms < 280)
+			_lock_tap_ms = now
+		"pierce":
+			player.trigger_superdash_pierce()
+		"cleave":
+			combat.trigger_resonance_cleave()
+		"awaken":
+			combat.trigger_eclipse_awakening()
+		"art":
+			if player.mana < player.max_mana * 0.2:
+				_mana_dry_flash = 0.7
+			combat.trigger_smart_art()
 
 func _handle_mobile_touch_released(pos: Vector2) -> void:
-	if _view_btn_down_ms >= 0 and combat.is_point_in_view_button(pos):
+	if _view_btn_down_ms >= 0 and touch.answers("view", pos):
 		_view_btn_down_ms = -1
 		player.tap_view_button()
 		queue_redraw()
-		return
-	if _dash_hold_start_ms >= 0:
-		var now := Time.get_ticks_msec()
-		var held := now - _dash_hold_start_ms
-		var dedicated := _tune_bool("ab_superdash_dedicated_btn", false)
-		if not dedicated:
-			var double_tap := now - _dash_tap_ms < 260
-			if double_tap or held >= 180:
-				if player and player.has_method("trigger_superdash_pierce"):
-					player.call("trigger_superdash_pierce")
-		_dash_tap_ms = now
-		_dash_hold_start_ms = -1

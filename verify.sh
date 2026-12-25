@@ -549,6 +549,15 @@ grep -q "PAIR_TEST_PASS" "$TMP_DIR/pair.log" \
     || fail "the two-fighters test did not reach PAIR_TEST_PASS (exit $PAIR_RC): $(grep -m3 'FAIL' "$TMP_DIR/pair.log" | tr '\n' ' ')"
 ok "nobody stands on a head (off within 0.3 s), the locked camera keeps both in the picture in high juggles without a jump, blows taken vibrate"
 
+# --- GUARDRAIL 32: touch layout ---------------------------------------------------
+echo "[32] touch layout"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://touch_layout_test.gd > "$TMP_DIR/touch_layout.log" 2>&1
+LAYOUT_RC=$?
+scan "touch layout" "$TMP_DIR/touch_layout.log"
+grep -q "TOUCH_LAYOUT_TEST_PASS" "$TMP_DIR/touch_layout.log" \
+    || fail "the touch layout test did not reach TOUCH_LAYOUT_TEST_PASS (exit $LAYOUT_RC): $(grep -m3 'FAIL' "$TMP_DIR/touch_layout.log" | tr '\n' ' ')"
+ok "every button 48 dp or more, none on another, clear of hole and edges on nine screens and after any change; edit mode, saving, menus"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1

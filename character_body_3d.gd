@@ -2746,7 +2746,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position) or combat.is_point_in_tuner(event.position) or combat.is_point_in_view_button(event.position)):
+			# A finger on a control belongs to that control: it neither steers, turns the camera, nor (a short tap on the left half) jumps.
+			if combat and (combat.is_point_in_right_dot(event.position) or combat.is_point_in_left_dot(event.position) or combat.is_point_in_tuner(event.position) or combat.is_point_on_button(event.position)):
 				return
 			if combat and combat.build_mode_active and event.position.y > 68.0:
 				combat.handle_build_tap(event.position)

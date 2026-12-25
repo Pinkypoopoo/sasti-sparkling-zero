@@ -122,6 +122,13 @@ const TUNING_SPEC: Dictionary = {
 	"atk_swipe_px":               [10.0, 80.0, 1.0, "ATK pad: a swipe begins at (px); any longer one is still one strike"],
 	"atk_tap_ms":                 [100.0, 500.0, 10.0, "ATK pad: a still press shorter than this is a tap, longer is only a guard (ms)"],
 	"atk_bend_deg":               [60.0, 170.0, 5.0, "ATK pad: a swipe bent this sharply is the feint break (degrees)"],
+	# Touch layout (touch_layout.gd). dp = 1/160 inch on a phone's own scale; 48 is the size a thumb hits without looking.
+	"touch_min_dp":               [40.0, 72.0, 1.0, "Buttons: smallest side (dp); no button is ever smaller, wherever it stands"],
+	"touch_edge_dp":              [4.0, 40.0, 1.0, "Buttons: distance from the screen edge and the camera hole (dp)"],
+	"touch_gap_dp":               [2.0, 24.0, 1.0, "Buttons: space between two of them (dp)"],
+	"touch_max_scale":            [1.2, 3.0, 0.1, "Buttons: how much bigger the edit mode can make one"],
+	"touch_min_alpha":            [0.1, 0.6, 0.05, "Buttons: how faint the edit mode can make one"],
+	"touch_step":                 [0.02, 0.25, 0.01, "Buttons: one tap on + or - in the edit mode"],
 	# Block 2A: Void Wanderer body morphs (shape keys on the demo fighter).
 	"morph_shoulder_width":  [0.0, 1.0, 0.05, "Morph: Shoulder Width"],
 	"morph_torso_build":     [0.0, 1.0, 0.05, "Morph: Torso Build"],
@@ -636,6 +643,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"haptics_enabled": true, "haptic_light_ms": 18.0, "haptic_heavy_ms": 32.0, "haptic_parry_ms": 24.0, "haptic_ko_ms": 90.0, "haptic_strength": 2.0,
 	"lut_grading_enabled": true,
 	"buffer_window_ms": 240.0, "atk_swipe_px": 24.0, "atk_tap_ms": 220.0, "atk_bend_deg": 100.0,
+	"touch_min_dp": 48.0, "touch_edge_dp": 16.0, "touch_gap_dp": 8.0, "touch_max_scale": 2.0, "touch_min_alpha": 0.2, "touch_step": 0.1,
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "menu_show_bosses": false, "fighter_stats": true, "rival_hp_mult": 1.5, "rival_counter_mult": 1.5, "contact_light_f": 5.0, "contact_heavy_f": 10.0, "own_moves": true, "model_on_ground": true, "moves_walk_share": 0.45, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,
@@ -968,6 +976,9 @@ var spell_slots: Dictionary = {
 }
 
 var placed_blocks: Array = []
+# Where the player put the buttons: {id: {x, y, s, a}}, only what was changed (touch_layout.gd).
+const TouchLayout := preload("res://touch_layout.gd")
+var touch_layout: Dictionary = {}
 
 # =============================================================================
 #  Crash-safe profile IO
@@ -1051,6 +1062,7 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 	payload["move_slots"] = move_slots
 	payload["spell_slots"] = spell_slots
 	payload["placed_blocks"] = placed_blocks
+	payload["touch_layout"] = touch_layout
 	payload["tuning"] = tuning
 	payload["schema_version"] = PROFILE_SCHEMA_VERSION
 	payload["player_tunables"] = {}
@@ -1083,6 +1095,7 @@ func load_from_disk(player: Node, combat: Node = null) -> void:
 		spell_slots = doc["spell_slots"]
 	if typeof(doc.get("placed_blocks", null)) == TYPE_ARRAY:
 		placed_blocks = doc["placed_blocks"]
+	touch_layout = TouchLayout.clean(doc.get("touch_layout"))
 	# Build the tuning dict from defaults, then overlay only keys this build knows
 	# and only values whose type we can actually use.
 	var saved_tuning: Dictionary = {}
