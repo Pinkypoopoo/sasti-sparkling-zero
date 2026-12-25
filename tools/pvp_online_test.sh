@@ -21,8 +21,11 @@ wait "$PID_host"; wait "$PID_client"
 for side in host client; do
 	grep -E "^  FAIL " "$OUT/$side.log"
 	grep -q "PVP_ONLINE_PASS $side" "$OUT/$side.log" || { echo "PVP_ONLINE_FAILED: $side (see $OUT/$side.log)"; rc=1; }
-	if grep -E "SCRIPT ERROR|^ERROR:|leaked|still in use" "$OUT/$side.log" | grep -v "material_get_instance_shader_parameters" | head -3 | grep .; then
-		echo "PVP_ONLINE_FAILED: $side logged errors"; rc=1
+	# Captured first: with `| head -3 | grep .` under pipefail a log with very many errors passed (see tools/pvp_net_test.sh).
+	ERRORS="$(grep -E "SCRIPT ERROR|^ERROR:|leaked|still in use" "$OUT/$side.log" | grep -v "material_get_instance_shader_parameters")"
+	if [ -n "$ERRORS" ]; then
+		head -3 <<<"$ERRORS"
+		echo "PVP_ONLINE_FAILED: $side logged errors ($(wc -l <<<"$ERRORS") lines)"; rc=1
 	fi
 done
 STATS=$(node -e "fetch('http://127.0.0.1:$PORT/stats').then(r=>r.text()).then(t=>console.log(t))")

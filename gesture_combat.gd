@@ -3091,13 +3091,13 @@ func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	if ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(anim_name):
 		(ap as AnimationPlayer).play(anim_name)
 
-func _move_body(td: Node3D, vel: Vector3, delta: float) -> void:
+func _move_body(td: Node3D, vel: Vector3, delta: float, pushed: bool = false) -> void:
 	# CharacterBody3D enemies must respect arena geometry (they used to walk through
 	# pillars because the code wrote global_position directly).
 	if td is CharacterBody3D:
 		var cb := td as CharacterBody3D
 		# A water-slowed rival walks slowly; a knocked-back one still flies.
-		if magic != null and target_stats.has(td):
+		if magic != null and target_stats.has(td) and not pushed:
 			var st: Dictionary = target_stats[td]
 			if int(st.get("ai_state", 0)) != AIState.LAUNCHED and int(st.get("ai_state", 0)) != AIState.RAGDOLL_KO:
 				vel *= FighterTraits.speed(st.get("trait_state", {}))
@@ -3618,12 +3618,15 @@ func _physics_process(delta: float) -> void:
 
 			if td == primary_duelist:
 				_tick_rival_phase(td, s, delta)
-			_update_enemy_ai(td, s, delta, td == primary_duelist)
+			var off: Vector3 = _off_head_push(td, s, delta)
+			var sliding: bool = off != OffHead.NONE
+			if not sliding or not (int(s["ai_state"]) in [AIState.IDLE, AIState.PURSUIT]): # sliding off a head he does not walk
+				_update_enemy_ai(td, s, delta, td == primary_duelist)
 
-			var v: Vector3 = s["vel"]
+			var v: Vector3 = off if sliding else s["vel"]
 			if (v.length_squared() > 0.1 or td.global_position.y > 1.05) and (not player or player.hitstop_timer <= 0.0):
-				_move_body(td, v, delta)
-				if _try_wall_slam(td, s, v):
+				_move_body(td, v, delta, sliding)
+				if not sliding and _try_wall_slam(td, s, v):
 					continue
 				if player and player.dash_vfx and v.length_squared() > 25.0:
 					player.dash_vfx.check_destruction(td.global_position, 3.5, v, false)
@@ -3645,6 +3648,27 @@ func _physics_process(delta: float) -> void:
 			clamp_rival_bounds(td, s)
 			s["vel"] = v
 
+
+# A rival who comes down on somebody's head slides off to the side (off_head.gd): the velocity for this tick, NONE = he is on nobody.
+# Online the stand-in belongs to the other phone, which slides its own fighter.
+const OffHead := preload("res://off_head.gd")
+var _off_heads: Dictionary = {} # rival: OffHead
+
+func _off_head_push(td: Node3D, s: Dictionary, delta: float) -> Vector3:
+	if player == null or not (td is CharacterBody3D):
+		return OffHead.NONE
+	if not _off_heads.has(td):
+		_off_heads[td] = OffHead.new()
+	var slide: OffHead = _off_heads[td]
+	if slide.low == null and (player.pvp_rules or td.global_position.y < 1.0 + OffHead.LOW_M - 0.1):
+		return OffHead.NONE # the usual case: he stands on the floor
+	var side: Vector3 = player.camera.global_transform.basis.x
+	if side.dot(s["vel"]) < 0.0:
+		side = -side
+	var others: Array = [player]
+	if target_stats.size() > 1:
+		others.append_array(target_stats.keys())
+	return slide.push(td as CharacterBody3D, others, float(s["vel"].y), side, player.keep_inside_arena.bind(RIVAL_WALL_MARGIN), tune("head_slide_s", 0.2), delta)
 
 # A rival knocked hard into a wall (a prop or the arena edge) sticks to it for
 # a moment, cracking it.

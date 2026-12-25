@@ -28,9 +28,12 @@ for FIRST in host client; do
 		LOG="$OUT/${side}_$FIRST.log"
 		grep -E "^  FAIL |PVP_NET_" "$LOG"
 		grep -q "PVP_NET_PASS $side" "$LOG" || { echo "PVP_NET_FAILED: $side did not pass (see $LOG)"; rc=1; }
-		if grep -E "SCRIPT ERROR|^ERROR:|leaked|still in use" "$LOG" | grep -v "material_get_instance_shader_parameters" | head -3 | grep -q .; then
-			grep -E "SCRIPT ERROR|^ERROR:|leaked|still in use" "$LOG" | head -3
-			echo "PVP_NET_FAILED: $side logged errors or leaks"; rc=1
+		# Captured first: `| head -3 | grep -q .` under pipefail came out false as soon as there were MANY errors (the greps before it die
+		# of the closed pipe), so a log with 1,600 script errors passed (seen 2026-12-25).
+		ERRORS="$(grep -E "SCRIPT ERROR|^ERROR:|leaked|still in use" "$LOG" | grep -v "material_get_instance_shader_parameters")"
+		if [ -n "$ERRORS" ]; then
+			head -3 <<<"$ERRORS"
+			echo "PVP_NET_FAILED: $side logged errors or leaks ($(wc -l <<<"$ERRORS") lines)"; rc=1
 		fi
 	done
 	echo "host exit $HRC, client exit $CRC"

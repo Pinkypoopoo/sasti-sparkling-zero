@@ -475,6 +475,18 @@ const TUNING_SPEC: Dictionary = {
 	"player_gravity":        [9.8,   45.0, 0.5,   "Player gravity (m/s2)"],
 	"fast_fall_mult":        [1.0,   2.5,  0.05,  "Fast-fall gravity x"],
 	"cam_lock_spread":       [0.0,   0.6,  0.02,  "Lock-on Spread"],
+	# F2: both fighters in the picture while one is high up (pair_camera.gd), and nobody stands on a head (off_head.gd).
+	"cam_juggle_max_m":      [0.0,   18.0, 0.5,   "High juggle, locked on: longest arm (m; 0 = the camera does not follow)"],
+	"cam_juggle_from_m":     [1.0,   8.0,  0.25,  "High juggle: begins when the rival is this far off the floor (m)"],
+	"cam_juggle_fov":        [54.0,  70.0, 1.0,   "High juggle: FOV"],
+	"cam_juggle_turn":       [60.0,  900.0, 10.0, "High juggle: the camera turns at most this fast (degrees per second)"],
+	"cam_juggle_top":        [0.4,   1.0,  0.02,  "High juggle: share of the upper half of the picture that is free (his health bar hangs above)"],
+	"cam_juggle_edge":       [0.6,   1.0,  0.02,  "High juggle: share of the lower half of the picture that is free"],
+	"cam_juggle_low_m":      [0.2,   2.0,  0.1,   "High juggle: the lens stays this far above the floor (m)"],
+	"cam_juggle_lead_s":     [0.0,   0.6,  0.02,  "High juggle: look this far ahead of the climb (s)"],
+	"cam_juggle_quick":      [3.0,   20.0, 0.5,   "High juggle: how fast it pulls out (higher = faster)"],
+	"cam_juggle_back":       [1.0,   12.0, 0.5,   "High juggle: how fast it comes back (higher = faster)"],
+	"head_slide_s":          [0.05,  0.6,  0.05,  "Landed on somebody's head: slides off within (s)"],
 }
 
 const TUNING_BOOLS: Dictionary = {
@@ -648,6 +660,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
 	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_juggle_max_m": 12.0, "cam_juggle_from_m": 2.5, "cam_juggle_fov": 62.0, "cam_juggle_turn": 240.0, "cam_juggle_top": 0.66, "cam_juggle_edge": 0.86, "cam_juggle_low_m": 0.5, "cam_juggle_lead_s": 0.4, "cam_juggle_quick": 15.0, "cam_juggle_back": 4.0, "head_slide_s": 0.2,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
 	"morph_chest_depth": 0.0, "morph_limb_bulk": 0.0, "morph_collar_flare": 0.0,

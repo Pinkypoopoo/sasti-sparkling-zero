@@ -51,6 +51,24 @@ func _wait(seconds: float) -> void:
 			player.velocity = Vector3.ZERO
 		await process_frame
 
+# For how long (s) one of the two is on top of the other one's head, watched for `seconds`.
+func _over_head(seconds: float, proxy: Node3D) -> float:
+	var on: float = 0.0
+	var last: int = Time.get_ticks_msec()
+	var end: int = last + int(seconds * 1000.0)
+	while last < end:
+		await _wait(0.0)
+		await process_frame
+		if pin_at != Vector3.INF:
+			player.global_position = pin_at
+			player.velocity = Vector3.ZERO
+		var gap: Vector3 = proxy.global_position - player.global_position
+		var now: int = Time.get_ticks_msec()
+		if Vector2(gap.x, gap.z).length() < 0.95 and absf(gap.y) > 0.95 and absf(gap.y) < 1.95:
+			on += float(now - last) / 1000.0
+		last = now
+	return on
+
 # Diagnostics for the host HP check: what the proxy fighter was doing when HP came out wrong.
 func _proxy_ai_state() -> String:
 	var ts: Variant = combat.get("target_stats") if combat != null else null
@@ -176,6 +194,23 @@ func _main() -> void:
 	check(is_equal_approx(player.hp, START_HP) and mod.pvp_hits_taken == 0, "no damage before the peer swings (HP %.0f, hits %d)" % [player.hp, mod.pvp_hits_taken])
 
 	check(str(combat.target_stats[proxy]["boss_name"]).begins_with(mod.RosterInfo.full_name(their_slot)), "the peer's bar carries the fighter's name (%s)" % str(combat.target_stats[proxy]["boss_name"]))
+
+	# --- 2b. Nobody stands on a head: the client's fighter falls onto the host's; both screens must show him off it at once. ---
+	var marks: Vector3 = pin_at
+	pin_at = Vector3(0.0, 0.95, 0.0) if role == "host" else Vector3(0.0, 0.95, 4.0)
+	await _wait(0.8)
+	if role == "client":
+		pin_at = Vector3.INF
+		player.global_position = proxy.global_position + Vector3(0.1, 3.4, 0.0)
+		player.velocity = Vector3.ZERO
+	# Down after about 0.8 s. Judged at 1.4 s, and both stay there for another second: the two copies do not run in step.
+	var over_head: float = await _over_head(1.4, proxy)
+	var apart: float = Vector2(proxy.global_position.x - player.global_position.x, proxy.global_position.z - player.global_position.z).length()
+	check(over_head > 0.0 and over_head <= (0.3 if role == "client" else 0.45), "%s head: %.2f s until he is off it" % ["I fall on the peer's" if role == "client" else "the peer falls on my", over_head])
+	check(apart > 0.95 and absf(proxy.global_position.y - player.global_position.y) < 0.4, "... and both stand side by side (%.2f m apart, %.2f m higher)" % [apart, proxy.global_position.y - player.global_position.y])
+	await _wait(1.2)
+	pin_at = marks
+	await _wait(0.8)
 
 	# --- 3. Hits and damage parity -----------------------------------------------------
 	# The client swings; the host takes the hit. Both sides must show the same HP ratio.

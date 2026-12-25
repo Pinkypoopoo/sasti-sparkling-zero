@@ -539,6 +539,15 @@ grep -q "TOUCH_TEST_PASS" "$TMP_DIR/touch.log" \
     || fail "touch test did not reach TOUCH_TEST_PASS (exit $TOUCH_RC): $(grep -m2 'FAIL' "$TMP_DIR/touch.log" | tr '\n' ' ')"
 ok "one swipe is one strike at 45 and 60 fps, quick swipes all count, a guard let go strikes nothing"
 
+# --- GUARDRAIL 31: two fighters -------------------------------------------------
+echo "[31] two fighters"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://pair_test.gd > "$TMP_DIR/pair.log" 2>&1
+PAIR_RC=$?
+scan "two fighters" "$TMP_DIR/pair.log"
+grep -q "PAIR_TEST_PASS" "$TMP_DIR/pair.log" \
+    || fail "the two-fighters test did not reach PAIR_TEST_PASS (exit $PAIR_RC): $(grep -m3 'FAIL' "$TMP_DIR/pair.log" | tr '\n' ' ')"
+ok "nobody stands on a head (off within 0.3 s), the locked camera keeps both in the picture in high juggles without a jump, blows taken vibrate"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -569,5 +578,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, bakes, warnings."
 exit 0

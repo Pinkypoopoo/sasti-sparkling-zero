@@ -1389,11 +1389,14 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 	if data_store and data_store.tuning_bool("immortal_mode", false) and not pvp_rules:
 		hp = maxf(1.0, hp - applied)
 		if applied > 0.0:
+			vibrate("heavy" if event_id == "heavy_hit" else "light")
 			fx_hit_flash(custom_model_root, event_id)
 		return false
 	hp = maxf(0.0, hp - applied)
 	if hp <= 0.0 and FighterTraits.survives(stats, trait_state):
 		hp = 1.0
+	if applied > 0.0: # felt like a blow of his own (haptic_pulse.gd: one pulse at a time, the VIBRATION switch); burning is no blow
+		vibrate("ko" if hp <= 0.0 else ("heavy" if event_id == "heavy_hit" else "light"))
 	if applied > 0.0 and fight_director != null:
 		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
 	if hp <= 0.0:
@@ -3683,6 +3686,7 @@ func _physics_process(delta: float) -> void:
 	# branch above would otherwise lerp it back to run_speed).
 	if is_wall_running:
 		_apply_wall_run_velocity(delta, mv_vec)
+	_slide_off_head(delta)
 	move_and_slide()
 	_after_wall_move(delta)
 	if air_slam_active and (is_on_floor() or global_position.y <= AIR_SLAM_LAND_HEIGHT):
@@ -3701,6 +3705,21 @@ func _physics_process(delta: float) -> void:
 	_step_anime_pose(active_anim_player, delta, player_in_impact())
 	_sync_live_look()
 	_tick_aura_pose(delta)
+
+# Landed on somebody's head: off to the side, whatever the stick says (off_head.gd). A dash or a meteor dive carries him on by itself.
+const OffHead := preload("res://off_head.gd")
+var _off_head := OffHead.new()
+
+func _slide_off_head(delta: float) -> void:
+	if state == MoveState.DASH or air_slam_active or is_wall_running:
+		_off_head.let_go(self)
+		return
+	if combat == null or (_off_head.low == null and global_position.y < 0.9 + OffHead.LOW_M):
+		return # the usual case: he stands on the floor
+	var going := Vector3(velocity.x, 0.0, velocity.z)
+	var push: Vector3 = _off_head.push(self, combat.target_stats.keys(), velocity.y, going if going.length() > 1.0 else camera.global_transform.basis.x, keep_inside_arena, tune_f("head_slide_s", 0.2), delta)
+	if push != OffHead.NONE:
+		velocity = push
 
 func _update_stepped_animation(delta: float) -> void:
 	var step_interval: float = 1.0 / maxf(1.0, anim_step_fps)
@@ -4004,6 +4023,8 @@ func _reset_fpp_view() -> void:
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
 		camera.set_cull_mask_value(TORSO_RENDER_LAYER, true)
+	_pair = PairCamera.new()
+	_pair_arm = 0.0
 	if spring_arm:
 		spring_arm.spring_length = camera_distance
 		spring_arm.position = Vector3(camera_offset_x, 0.0, 0.0)
@@ -4118,12 +4139,13 @@ func _process(delta: float) -> void:
 	var shot_pitch: float = 0.0
 	var shot_height: float = 1.0
 	if fight_director != null and fight_director.shot_weight > 0.0:
-		shot_w = fight_director.shot_weight
+		var beat: float = 1.0 - _pair.share * (1.0 - fpp_w) # during a high juggle seeing both fighters comes before the shot
+		shot_w = fight_director.shot_weight * beat
 		shot_fov = fight_director.shot_fov
-		shot_roll = deg_to_rad(fight_director.shot_roll) * (1.0 - 0.5 * fpp_w)
-		shot_pitch = fight_director.shot_pitch * (1.0 - fpp_w)
-		shot_height = fight_director.shot_height
-		frame_dist = minf(frame_dist * fight_director.shot_dist, CAM_ARM_HARD_MAX)
+		shot_roll = deg_to_rad(fight_director.shot_roll) * (1.0 - 0.5 * fpp_w) * beat
+		shot_pitch = fight_director.shot_pitch * (1.0 - fpp_w) * beat
+		shot_height = lerpf(1.0, fight_director.shot_height, beat)
+		frame_dist = minf(frame_dist * lerpf(1.0, fight_director.shot_dist, beat), CAM_ARM_HARD_MAX)
 		whip_lag_timer = maxf(whip_lag_timer, fight_director.shot_lag)
 
 	# C1: in the air the pivot follows the player's height at 65% (the rival, or the floor, supplies the other 35%), so a jump
@@ -4139,6 +4161,8 @@ func _process(delta: float) -> void:
 			camera_pivot.position = tpp_pivot.lerp(_fpp_eye_anchor(), fpp_w) + shake_offset * (1.0 - 0.6 * fpp_w)
 		else:
 			camera_pivot.position = camera_pivot.position.lerp(tpp_pivot + shake_offset, 18.0 * delta)
+			if _pair.share > 0.0:
+				camera_pivot.position.y = _pair.root_height(delta, global_position.y + tpp_pivot.y, _pair_root(), _cam_tune("cam_juggle_quick", 12.0)) - global_position.y + shake_offset.y
 	if spring_arm and fpp_w > 0.0:
 		spring_arm.position = Vector3(_cam_tune("cam_shoulder_x", 0.45) * (1.0 - fpp_w) + (fight_director.shot_side if fight_director != null else 0.0) * (1.0 - fpp_w), 0.0, 0.0)
 		spring_arm.spring_length = frame_dist * (1.0 - fpp_w)
@@ -4147,7 +4171,9 @@ func _process(delta: float) -> void:
 			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, deg_to_rad(cam_rot_y), fpp_w)
 	elif spring_arm:
 		spring_arm.position = spring_arm.position.lerp(Vector3(_cam_tune("cam_shoulder_x", 0.45) + (fight_director.shot_side if fight_director != null else 0.0), 0.0, 0.0), 14.0 * delta)
-		spring_arm.spring_length = lerpf(spring_arm.spring_length, frame_dist, 10.0 * delta)
+		var usual: float = lerpf(spring_arm.spring_length - _pair_arm, frame_dist, 10.0 * delta)
+		_follow_pair(delta, locked, usual)
+		spring_arm.spring_length = usual + _pair_arm
 
 	_camera_clearance()
 
@@ -4183,14 +4209,21 @@ func _process(delta: float) -> void:
 			var lim_deg: float = rad_to_deg(atan(half_h))
 			cam_rot_x = lerpf(cam_rot_x, clampf(cam_rot_x, elevation_deg - lim_deg, elevation_deg + lim_deg), fpp_w)
 			pitch_max_now = lerpf(camera_pitch_max, FPP_LOCK_PITCH_UP_MAX, fpp_w)
+		elif _pair_arm > 0.0: # a long arm stays over the floor; the lens looks up by itself
+			pitch_max_now = minf(pitch_max_now, PairCamera.low_pitch(spring_arm.spring_length, camera_pivot.global_position.y - _pair_floor(), _cam_tune("cam_juggle_low_m", 0.5)))
 	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, pitch_max_now)
 
 	var cam_lerp := 6.0 if whip_lag_timer > 0.0 else 24.0
 	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
-	camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
-	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x + shot_pitch, minf(1.0, cam_lerp * delta))
+	if _pair.calm and fpp_w <= 0.0 and locked:
+		var beside: float = Vector2(lock_target.global_position.x - global_position.x, lock_target.global_position.z - global_position.z).length()
+		camera_pivot.rotation.y = _pair.turn(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), beside / maxf(1.0, spring_arm.spring_length), _cam_tune("cam_juggle_turn", 240.0), delta)
+	else:
+		camera_pivot.rotation.y = camera_yaw_step(camera_pivot.rotation.y, deg_to_rad(cam_rot_y), cam_lerp * delta)
+	camera_pivot.rotation_degrees.x = lerpf(camera_pivot.rotation_degrees.x, cam_rot_x + shot_pitch, minf(1.0, cam_lerp * delta * lerpf(1.0, 0.3, _pair.share * (1.0 - fpp_w))))
 	# C1: third person stays in 55-65 degrees even pulled out; only first person opens to base_fov.
 	var tpp_fov: float = lerpf(_cam_tune("cam_tpp_fov", 54.0), _cam_tune("cam_air_fov", 58.0), cam_pull)
+	tpp_fov = lerpf(tpp_fov, maxf(tpp_fov, _cam_tune("cam_juggle_fov", 62.0)), _pair.share)
 	var combat_fov: float = lerpf(tpp_fov, _cam_tune("cam_fpp_fov", 82.0), fpp_w)
 	var target_fov: float = lerpf(_cam_tune("cam_dash_fov", 78.0), _cam_tune("cam_fpp_fov", 82.0), fpp_w) if state == MoveState.DASH else combat_fov
 	if shot_fov > 0.0:
@@ -4212,7 +4245,37 @@ func _process(delta: float) -> void:
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
-	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else 0.0
+	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else deg_to_rad(_pair.tilt)
+	if fpp_w > 0.0:
+		_pair.rest(delta, 20.0)
+		_pair_arm = 0.0
+
+# Both fighters in the picture, however high one of them is (pair_camera.gd): the arm's extra length and the lens' own tilt.
+const PairCamera := preload("res://pair_camera.gd")
+var _pair := PairCamera.new()
+var _pair_arm: float = 0.0 # what is in the arm now
+
+func _pair_floor() -> float:
+	return minf(_floor_y, global_position.y) - BODY_HALF_M
+
+# Height of the arm's root over a player who stands on the floor.
+func _pair_root() -> float:
+	return minf(_floor_y, global_position.y) + _cam_tune("cam_tpp_height", 1.25) * char_height + ground_offset() * _cam_tune("cam_ground_follow", 0.75)
+
+func _follow_pair(delta: float, locked: bool, usual: float) -> void:
+	var most: float = _cam_tune("cam_juggle_max_m", 12.0)
+	var back: float = _cam_tune("cam_juggle_back", 4.0)
+	if not locked or most <= 0.0 or camera_pivot == null:
+		_pair.rest(delta, back)
+	else:
+		var yaw: float = camera_pivot.global_rotation.y
+		if spring_arm.get_hit_length() < spring_arm.spring_length - 0.5:
+			_pair.blocked(spring_arm.get_hit_length() + 0.5 - usual)
+		_pair.follow(delta, Vector3(camera_pivot.global_position.x, _pair_root(), camera_pivot.global_position.z), Vector3(-sin(yaw), 0.0, -cos(yaw)), usual,
+			camera_pivot.rotation_degrees.x, camera.global_position, global_position, lock_target.global_position, _pair_floor(),
+			{"fov": _cam_tune("cam_juggle_fov", 62.0), "top": _cam_tune("cam_juggle_top", 0.68), "edge": _cam_tune("cam_juggle_edge", 0.86), "most": most, "from": _cam_tune("cam_juggle_from_m", 2.5),
+			"clear": _cam_tune("cam_juggle_low_m", 0.5), "lead": _cam_tune("cam_juggle_lead_s", 0.4), "quick": _cam_tune("cam_juggle_quick", 12.0), "back": back})
+	_pair_arm = _pair.arm
 
 var _fov_force_t: float = 0.0
 var _fpp_body_hidden: bool = false
