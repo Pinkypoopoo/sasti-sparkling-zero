@@ -79,23 +79,6 @@ func _bake_strive_masks() -> void:
 			_nor[v] = drawn[v].lerp(_nor[v], 0.35).normalized() # every clump keeps its lit and its dark plane
 			_vertex_width[v] = 0.85 # below the light inner edge's limit: no pale wire round the hair
 
-# Every hair chain has a temper of its own (json springs: stiffness, drag, gravity): the tail swings, the clumps on the crown only give.
-func _graft_springs(root: Node3D) -> void:
-	super._graft_springs(root)
-	var secondary: Node = root.get_node_or_null("secondary")
-	if secondary == null:
-		return
-	for chain in (secondary.get("spring_bones") as Array):
-		for spec in (roster["springs"] as Array):
-			if str((spec as Dictionary)["name"]) != str(chain.resource_name):
-				continue
-			for pair in [["stiffness", "stiffness_force"], ["drag", "drag_force"], ["gravity", "gravity_power"]]:
-				if (spec as Dictionary).has(pair[0]):
-					var values: Variant = chain.get(pair[1])
-					for i in range(values.size()):
-						values[i] = float(spec[pair[0]])
-					chain.set(pair[1], values)
-
 # One skin per node: the second surface numbers its bones by its own list, so they are renumbered to the shared one.
 func _merge_skin(existing: Skin, unit: Dictionary) -> Skin:
 	var merged: Skin = super._merge_skin(existing, unit)

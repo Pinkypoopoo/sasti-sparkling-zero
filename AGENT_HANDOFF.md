@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 2: cloth and hair (2026-12-25)
+- Before: only the coat moved, three chains of three joints on the add-on's springs; flap, belts and all hair were stiff.
+- Now 50 joints on 19 chains (coat 9 x 3, flap 3, two belt ends 3 each, tail 4, crown clumps and loose locks 2 each), swung by `target_cloth.gd` in world space: a dash leaves them behind, `heavy_contact` throws them, they settle within two seconds. Legs, floor and lens push them away; a panel's outer chains share the swing of its middle one. `target_cloth_step` 1 = drawn 12 a second (default), 0 = smooth. Gate [36] checks throw, settling and legs. `tools/target_clips.gd` films single parts.
+
 ### Phones: found over USB or Wi-Fi, four different answers (2026-12-25, base 187b81c, user order)
 - Why the Redmi was called "not connected": the kernel log shows its USB data link breaking off all day (error -71 / -32) and for good at 14:33:20; since then the plug gives power only, so Linux itself lists no phone. My watcher looked only for the USB serial and called that "not connected", and never tried the Wi-Fi address. It announces itself there but does not answer.
 - `tools/find_phone.sh <name|serial|address>`: READY, UNAUTHORIZED, PLUGGED_NOT_VISIBLE, WIFI_NO_ANSWER, USB_DATA_LOST, NOT_CONNECTED; never restarts the adb server. Names, serials and addresses stand in `~/.config/ssz/phones`, outside the repo. Used by `phone_state.sh`, `remote_bench.sh`, `bench_looks.sh`, `bot_match.sh`; checked in the gate with a made-up phone.

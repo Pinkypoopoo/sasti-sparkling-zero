@@ -40,6 +40,40 @@ func _bare() -> Array:
 	return [t.sheet == null, t.layer == null, t.debris == null, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
 		player.target_push == 0.0, is_equal_approx(ds.tuning_get("cam_tpp_dist"), float(ds.tuning.get("cam_tpp_dist", 3.0)))]
 
+# Cloth and hair: they hang on many joints, a blow throws them, they come to rest again, never inside a leg.
+func _cloth() -> void:
+	var cloth: SkeletonModifier3D = player.active_skeleton.get_node("TargetCloth")
+	check(cloth.joints() >= 45, "coat, flap, belt ends and hair hang on %d joints" % cloth.joints())
+	await _frames(90)
+	var still: Array = _points(cloth)
+	cloth.whip(Vector3(0.0, 0.0, 9.0))
+	var most: float = 0.0
+	var deepest: float = 9.0
+	for i in range(150):
+		await process_frame
+		if i < 45:
+			most = maxf(most, _apart(still, _points(cloth)))
+		for c in cloth.chains:
+			if bool(c.kind["legs"]):
+				for k in range(1, c.cur.size()):
+					for leg in cloth._legs:
+						deepest = minf(deepest, c.cur[k].distance_to(Geometry3D.get_closest_point_to_segment(c.cur[k], leg[3], leg[4])) - float(leg[5]))
+	var left: float = _apart(still, _points(cloth))
+	check(most > 0.15 and left < 0.12, "a blow throws the cloth %.2f m and it settles (%.2f m off)" % [most, left])
+	check(deepest > -0.04, "no joint lies inside a leg (deepest %.3f m)" % deepest)
+
+func _points(cloth: SkeletonModifier3D) -> Array:
+	var out: Array = []
+	for c in cloth.chains:
+		out.append(c.cur[c.cur.size() - 1])
+	return out
+
+func _apart(a: Array, b: Array) -> float:
+	var far: float = 0.0
+	for i in range(a.size()):
+		far = maxf(far, (a[i] as Vector3).distance_to(b[i]))
+	return far
+
 func _main() -> void:
 	await _frames(40)
 	studio = root.find_child("DevStudio", true, false)
@@ -74,6 +108,7 @@ func _main() -> void:
 	ds.tuning["target_face"] = 1.0
 	ds.tuning["target_heavy"] = 2.0
 	await _frames(4)
+	await _cloth()
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
 	combat.duel_elapsed = 9.0

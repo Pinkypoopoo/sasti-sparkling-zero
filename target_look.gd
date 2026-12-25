@@ -42,6 +42,10 @@ func _on_heavy(at: Vector3) -> void:
 		return
 	rush_to(at, 1.0)
 	_push = 1.0
+	for cloth in get_tree().get_nodes_in_group("target_cloth"):
+		var thrown: Vector3 = (cloth as Node3D).global_position - at
+		thrown.y = 0.0
+		cloth.whip(thrown.normalized() * 7.0)
 	var rival: Node3D = studio.combat.primary_rival()
 	var hard: float = _tune("target_debris", 1.0)
 	if debris != null and rival != null and hard > 0.0:

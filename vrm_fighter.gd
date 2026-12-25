@@ -760,6 +760,8 @@ static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skele
 # LOW (or a cap of 0) leaves the hair rigid.
 static func _setup_springs(player: Node, root: Node3D, skel: Skeleton3D) -> void:
 	var secondary: Node = root.get_node_or_null("secondary")
+	if skel != null and _target_cloth(player, root, skel):
+		return
 	if secondary == null or skel == null:
 		return
 	skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
@@ -769,8 +771,6 @@ static func _setup_springs(player: Node, root: Node3D, skel: Skeleton3D) -> void
 	var cap: int = int(player.data_store.tuning_get("vrm_spring_joints", 24.0)) if player.data_store != null else 24
 	if _tier(player) == 0:
 		cap = 0
-	elif _tier(player) == player.data_store.TARGET_TIER:
-		cap = 96
 	var chains: Array = secondary.get("spring_bones")
 	var wanted: Array = []
 	var used: int = 0
@@ -788,6 +788,17 @@ static func _setup_springs(player: Node, root: Node3D, skel: Skeleton3D) -> void
 	secondary.set("colliders_changed", true)
 	secondary.set_meta("vrm_spring_joints", used)
 
+# The TARGET tier's own fighter brings its own cloth and hair (target_cloth.gd); the add-on's springs stand still on him.
+static func _target_cloth(player: Node, root: Node3D, skel: Skeleton3D) -> bool:
+	if not str((root.get_meta("vrm_fighter") as Dictionary).get("roster", "")).begins_with("target/"):
+		return false
+	if skel.get_node_or_null("TargetCloth") == null:
+		skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
+		var cloth: SkeletonModifier3D = (load("res://target_cloth.gd") as GDScript).new()
+		cloth.setup(skel, player.data_store)
+		skel.add_child(cloth)
+	return true
+
 static func spring_joints(root: Node) -> int:
 	var secondary: Node = root.get_node_or_null("secondary") if root != null else null
 	return int(secondary.get_meta("vrm_spring_joints", 0)) if secondary != null else 0
@@ -798,6 +809,9 @@ static func reset_springs(root: Node) -> void:
 		return
 	var secondary: Node = root.get_node_or_null("secondary")
 	var skel: Skeleton3D = _skeleton(root)
+	if skel != null and skel.has_node("TargetCloth"):
+		skel.get_node("TargetCloth").rest()
+		return
 	if secondary == null or skel == null:
 		return
 	var states: Array = secondary.get("spring_bones_internal")

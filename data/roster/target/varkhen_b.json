@@ -314,98 +314,11 @@
 			}
 		}
 	},
-	"springs": [
-		{
-			"name": "CoatSkirt_L",
-			"joints": [
-				"CoatSkirt_L_0",
-				"CoatSkirt_L_1",
-				"CoatSkirt_L_2"
-			]
-		},
-		{
-			"name": "CoatSkirt_B",
-			"joints": [
-				"CoatSkirt_B_0",
-				"CoatSkirt_B_1",
-				"CoatSkirt_B_2"
-			]
-		},
-		{
-			"name": "CoatSkirt_R",
-			"joints": [
-				"CoatSkirt_R_0",
-				"CoatSkirt_R_1",
-				"CoatSkirt_R_2"
-			]
-		},
-		{
-			"name": "HairTail",
-			"joints": [
-				"HairTail_0",
-				"HairTail_1",
-				"HairTail_2",
-				"HairTail_3"
-			],
-			"stiffness": 0.9,
-			"drag": 0.35,
-			"gravity": 0.7
-		},
-		{
-			"name": "HairTopL",
-			"joints": [
-				"HairTopL_0",
-				"HairTopL_1"
-			],
-			"stiffness": 5.0,
-			"drag": 0.45,
-			"gravity": 0.05
-		},
-		{
-			"name": "HairTopC",
-			"joints": [
-				"HairTopC_0",
-				"HairTopC_1"
-			],
-			"stiffness": 5.0,
-			"drag": 0.45,
-			"gravity": 0.05
-		},
-		{
-			"name": "HairTopR",
-			"joints": [
-				"HairTopR_0",
-				"HairTopR_1"
-			],
-			"stiffness": 5.0,
-			"drag": 0.45,
-			"gravity": 0.05
-		},
-		{
-			"name": "HairLockL",
-			"joints": [
-				"HairLockL_0",
-				"HairLockL_1"
-			],
-			"stiffness": 12.0,
-			"drag": 0.5,
-			"gravity": 0.0
-		},
-		{
-			"name": "HairLockR",
-			"joints": [
-				"HairLockR_0",
-				"HairLockR_1"
-			],
-			"stiffness": 12.0,
-			"drag": 0.5,
-			"gravity": 0.0
-		}
-	],
+	"springs": [],
 	"spring_settings": {
-		"stiffness": 1.4,
-		"drag": 0.6,
-		"gravity": 0.9
+		"stiffness": 0.55,
+		"drag": 0.45,
+		"gravity": 0.35
 	},
 	"props": {
 		"Prop_BackBlades": {

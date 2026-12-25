@@ -142,14 +142,39 @@ for name in USED:
 	eb[name] = bone
 for name, parent in PARENT.items():
 	eb[name].parent = eb[parent]
-for side, deg, _span, inset in PANELS:
-	prev = eb["Hips"]
-	for i, y in enumerate(TAIL_JOINTS):
-		bone = arm_data.edit_bones.new("CoatSkirt_%s_%d" % (side, i))
-		nxt = TAIL_JOINTS[i + 1] if i + 1 < len(TAIL_JOINTS) else TAIL_END
-		bone.head, bone.tail = G(coat_point(deg, y, inset)), G(coat_point(deg, nxt, inset))
-		bone.parent = prev
-		prev = bone
+# TARGET: three chains across each panel instead of one (the letter after the side), so the cloth can ripple and wrap round a leg; a chain down
+# the front flap; two belt ends. Their joints: target_cloth.gd.
+ACROSS = [("a", -0.34), ("b", 0.0), ("c", 0.34)] if HEAD else [("", 0.0)]
+for side, deg, span, inset in PANELS:
+	for col, shift in ACROSS:
+		prev = eb["Hips"]
+		for i, y in enumerate(TAIL_JOINTS):
+			bone = arm_data.edit_bones.new("CoatSkirt_%s%s_%d" % (side, col, i))
+			nxt = TAIL_JOINTS[i + 1] if i + 1 < len(TAIL_JOINTS) else TAIL_END
+			bone.head, bone.tail = G(coat_point(deg + span * shift, y, inset)), G(coat_point(deg + span * shift, nxt, inset))
+			bone.parent = prev
+			prev = bone
+FLAP = [Y(1.0), Y(0.88), Y(0.76), Y(0.62)]
+STRAPS = {"StrapA": (52.0, Y(0.985), 0.36), "StrapB": (38.0, Y(0.975), 0.28)}  # angle on the hip ring, top, length
+
+
+def flap_point(y):
+	return hip_point(90, y, 1.02 + 0.12 * (1.0 - (y - FLAP[-1]) / (FLAP[0] - FLAP[-1]))) + Vector((0, 0, 0.012))
+
+
+def strap_point(name, t):
+	deg, top_y, length = STRAPS[name]
+	return hip_point(deg, top_y - length * t, 1.16 + 0.14 * t) + Vector((0, 0, 0.02))
+
+
+if HEAD:
+	for name, spots in [("Flap", [flap_point(y) for y in FLAP])] + [(n, [strap_point(n, t) for t in (0.0, 0.34, 0.67, 1.0)]) for n in STRAPS]:
+		prev = eb["Hips"]
+		for i in range(len(spots) - 1):
+			bone = arm_data.edit_bones.new("%s_%d" % (name, i))
+			bone.head, bone.tail = G(spots[i]), G(spots[i + 1])
+			bone.parent = prev
+			prev = bone
 if HEAD:
 	import numpy as np
 	for chain, joints in head_varkhen.CHAINS.items():
@@ -501,18 +526,50 @@ ring("Belt_0", LEATHER, lambda x: Y(1.005), 0.034, 0.012, "Hips")
 ring("Belt_1", LEATHER, lambda x: Y(0.955) - 0.11 * max(x, -0.05), 0.026, 0.02, "Hips")
 ring("Belt_2", LEATHER, lambda x: Y(0.955) - 0.11 * max(-x, -0.05), 0.024, 0.026, "Hips")  # sheet: two belts crossing low
 
+def chain_weight(name, heights, y):
+	"""Weights down a hanging chain whose joints sit at the heights (top first, the last one is only the end)."""
+	if y >= heights[0]:
+		return {"Hips": 1.0}
+	for i in range(len(heights) - 1):
+		if y >= heights[i + 1] or i == len(heights) - 2:
+			t = min(1.0, (heights[i] - y) / max(heights[i] - heights[i + 1], 1e-6))
+			before = "Hips" if i == 0 else "%s_%d" % (name, i - 1)
+			return {before: 0.5 - t, "%s_%d" % (name, i): 0.5 + t} if t < 0.5 else {"%s_%d" % (name, i): 1.0}
+
+
+if HEAD:  # two belt ends with a steel tip
+	for name in STRAPS:
+		_deg, top_y, length = STRAPS[name]
+		heights = [top_y - length * t for t in (0.0, 0.34, 0.67, 1.0)]
+		sv, sf, sw = [], [], []
+		n_rows = 13
+		for dz in (0.0, -0.005):
+			for i in range(n_rows):
+				t = i / (n_rows - 1)
+				p = strap_point(name, t)
+				wide = 0.017 * (1.0 if t < 0.93 else 0.45)
+				for dx in (-wide, wide):
+					sv.append(p + Vector((dx, 0, dz)))
+					sw.append(chain_weight(name, heights, p.y))
+		for i in range(n_rows - 1):
+			a, b = i * 2, (n_rows + i) * 2
+			sf += [(a, a + 1, a + 3, a + 2), (b, b + 2, b + 3, b + 1), (a, a + 2, b + 2, b), (a + 1, b + 1, b + 3, a + 3)]
+		cut = (n_rows - 3) * 4
+		part("Strap_" + name, LEATHER, sv, sf[:cut], sw)
+		part("StrapTip_" + name, EDGE, sv, sf[cut:], sw)
+
 # Sheet: a torn dark tabard hanging in front from the belts (short, so a kick does not push through it).
 tab_v, tab_f, tab_w = [], [], []
-tab_rows = (Y(1.0), Y(0.86), Y(0.72))
+tab_rows = (Y(1.0), Y(0.86), Y(0.72)) if not HEAD else (Y(1.0), Y(0.94), Y(0.88), Y(0.82), Y(0.76), Y(0.69), Y(0.62))
 tab_cols = 5
-TAB_LO, TAB_HI = Y(0.7), Y(1.0)
+TAB_LO, TAB_HI = (Y(0.7) if not HEAD else FLAP[-1]), Y(1.0)
 for ri, y in enumerate(tab_rows):
 	for ci in range(tab_cols):
 		a = 90 - 24 + 48 * ci / (tab_cols - 1)
 		yy = y - (random.uniform(0.0, 0.06) if ri == len(tab_rows) - 1 and 0 < ci < tab_cols - 1 else 0.0)
 		p = hip_point(a, yy, 1.02 + 0.12 * (1.0 - (yy - TAB_LO) / (TAB_HI - TAB_LO)))
 		tab_v.append(p + Vector((0, 0, 0.01)))
-		tab_w.append({"Hips": 1.0})
+		tab_w.append({"Hips": 1.0} if not HEAD else chain_weight("Flap", FLAP, yy))
 for ri in range(len(tab_rows) - 1):
 	for ci in range(tab_cols - 1):
 		tab_f.append((ri * tab_cols + ci, ri * tab_cols + ci + 1, (ri + 1) * tab_cols + ci + 1, (ri + 1) * tab_cols + ci))
@@ -547,6 +604,20 @@ def tail_weight(side, y):
 	return {"CoatSkirt_%s_2" % side: 1.0}
 
 
+def across_weight(side, across, y):
+	"""TARGET: shared between the two nearest of the panel's three chains (across -0.5 .. 0.5)."""
+	if not HEAD:
+		return tail_weight(side, y)
+	x = min(2.0, max(0.0, (across + 0.34) / 0.34))
+	i = min(1, int(x))
+	out = {}
+	for col, share in ((ACROSS[i][0], 1.0 - (x - i)), (ACROSS[i + 1][0], x - i)):
+		for bone, w in tail_weight(side + col, y).items():
+			if w * share > 0.0:
+				out[bone] = out.get(bone, 0.0) + w * share
+	return out
+
+
 EMBER_BAND = 0.12  # step 1c: a heavier burnt hem (was 0.09)
 for side, deg, span, inset in PANELS:
 	cols = 9
@@ -560,7 +631,7 @@ for side, deg, span, inset in PANELS:
 			a = deg - span * 0.5 + span * ci / (cols - 1)
 			yy = y + (cut[ci] if ri == len(rows_y) - 1 else 0.0)
 			coat_v.append(coat_point(a, yy, inset))
-			coat_w.append(tail_weight(side, yy))
+			coat_w.append(across_weight(side, (a - deg) / span, yy))
 	for ri in range(len(rows_y) - 1):
 		for ci in range(cols - 1):
 			q = (ri * cols + ci, ri * cols + ci + 1, (ri + 1) * cols + ci + 1, (ri + 1) * cols + ci)
@@ -577,7 +648,7 @@ for side, deg, span, inset in PANELS:
 		drop = EMBER_BAND * (random.uniform(0.9, 1.6) if ti % 2 == 1 else random.uniform(0.2, 0.55))
 		yy = base_y - drop
 		ember_v.append(coat_point(a, yy, inset))
-		ember_w.append(tail_weight(side, yy))
+		ember_w.append(across_weight(side, (a - deg) / span, yy))
 	for ci in range(cols - 1):
 		t0 = cols + ci * 2
 		ember_f.append((ci, ci + 1, t0 + 1))

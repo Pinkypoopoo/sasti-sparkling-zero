@@ -11,10 +11,6 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 base = json.load(open(os.path.join(ROOT, "data", "roster", "varkhen.json")))
-SPRINGS = {  # hair chains of head_varkhen.py CHAINS: joints, stiffness, drag, gravity
-	"HairTail": (4, 0.9, 0.35, 0.7), "HairTopL": (2, 5.0, 0.45, 0.05), "HairTopC": (2, 5.0, 0.45, 0.05), "HairTopR": (2, 5.0, 0.45, 0.05),
-	"HairLockL": (2, 12.0, 0.5, 0.0), "HairLockR": (2, 12.0, 0.5, 0.0),
-}
 out_dir = os.path.join(ROOT, "data", "roster", "target")
 os.makedirs(out_dir, exist_ok=True)
 for key in ("a", "b"):
@@ -30,8 +26,7 @@ for key in ("a", "b"):
 	d.pop("trim", None)
 	d["palette"].update({"skin": "#CBA38F", "skin_shade": "#9A6E63", "skin_ink": "#22110F", "hair": "#1A161E", "tie": "#7A2A20"})
 	d["skin"] = d["palette"]["skin"]
-	d["spring_settings"] = {"stiffness": 1.4, "drag": 0.6, "gravity": 0.9}  # the coat swings but does not flip over his head
-	d["springs"] = d["springs"] + [{"name": n, "joints": ["%s_%d" % (n, i) for i in range(k)], "stiffness": s, "drag": g, "gravity": w} for n, (k, s, g, w) in SPRINGS.items()]
+	d["springs"] = []  # cloth and hair hang on target_cloth.gd, not on the add-on's springs
 	d["moves"]["file"] = "res://models/moves/target_varkhen_moves.glb"
 	clips = d["moves"]["clips"]
 	for name in ("jab_l", "cross_r", "light_3", "hook_heavy", "slash_side", "slash_up", "slash_down", "dash_lunge"):

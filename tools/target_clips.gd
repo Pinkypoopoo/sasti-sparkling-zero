@@ -1,0 +1,79 @@
+extends "res://tools/look_shots.gd"
+
+# Short test films of single parts of the TARGET tier (Movie Maker writes them):
+#   XDG_DATA_HOME=$(mktemp -d) godot --path . --resolution 1280x720 --fixed-fps 60 --write-movie <file.avi> -s res://tools/target_clips.gd -- <dir> mode=<cloth|dash|ki> [set=slider:value+...] [arena=2]
+# Prints CLIP_START / CLIP_END with the frame numbers, so tools can cut the loading time off.
+var cam_from := Vector3(2.6, 0.55, 0.9) # beside the fighter, in his own directions
+var cam_fov: float = 46.0
+var chase: bool = false
+var _seen := Vector3.ZERO
+
+func _wait(seconds: float) -> void:
+	await _frames(int(round(seconds * 60.0)))
+
+func _frames(n: int) -> void:
+	for _i in range(n):
+		if chase and player != null:
+			_follow()
+		elif own_cam != null:
+			own_cam.make_current()
+		await process_frame
+
+# The filming camera stands beside him and lets him run ahead a little.
+func _follow() -> void:
+	var at: Vector3 = player.global_position
+	_seen = at if _seen == Vector3.ZERO else _seen.lerp(at, 0.16)
+	_look_from(_seen + cam_from, _seen.lerp(at, 0.5) + Vector3(0.0, 0.05, 0.0), cam_fov, 0.0)
+
+func _ready_scene() -> void:
+	await _frames(20)
+	studio = root.find_child("DevStudio", true, false)
+	player = studio.player
+	combat = studio.combat
+	var ds: Node = player.data_store
+	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["vrm_rival_model", 15.0], ["ink_v2", true], ["auto_quality", false], ["quality_tier", 4.0], ["cam_view_lock", 1.0], ["perf_auto_bench", false],
+			["render_scale", 1.0], ["immortal_mode", true], ["rival_hp_mult", 3.0], ["teach_seen", true]]:
+		ds.tuning[kv[0]] = kv[1]
+	for pair in str(opt["set"]).split("+", false):
+		ds.tuning[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
+	player.apply_quality_tier()
+	studio.travel_to_region(int(opt["arena"]))
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	studio.visible = false
+	combat.seat_rival_slot(-1)
+	await _frames(70)
+	rival = combat.primary_rival()
+
+func _main() -> void:
+	await _ready_scene()
+	match str(opt.get("mode", "cloth")):
+		"cloth":
+			await _cloth()
+	print("CLIP_END %d" % Engine.get_process_frames())
+	quit()
+
+func _toward() -> Vector3:
+	var way: Vector3 = rival.global_position - player.global_position
+	way.y = 0.0
+	return way.normalized()
+
+func _cloth() -> void:
+	await _marks(11.0)
+	chase = true
+	await _wait(0.4)
+	print("CLIP_START %d" % Engine.get_process_frames())
+	await _wait(0.8)
+	player.trigger_dash(_toward())
+	await _wait(1.3)
+	player.trigger_dash(-_toward())
+	await _wait(1.3)
+	player.trigger_dash(_toward())
+	await _wait(1.0)
+	player.is_locked_on = true
+	player.lock_target = rival
+	combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+	await _wait(1.9)
+	for cloth in get_nodes_in_group("target_cloth"): # and a hard hit from the front
+		cloth.whip(-_toward() * 9.0)
+	player.play_character_anim("hit_recoil")
+	await _wait(1.8)

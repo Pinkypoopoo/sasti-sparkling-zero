@@ -51,6 +51,9 @@ Heavy C (scythe) and finish A (blood moon) for Gothic Eclipse: now the defaults.
 - Hair: a flat under layer, seven big swept clumps with smaller points between them, combed sides, a tail behind a tie, two loose locks; the hairline is painted into the scalp in uneven points. Six bone chains, 14 joints.
 - The collar ends below the chin.
 
+## Cloth and hair
+50 joints on 19 chains, `target_cloth.gd`. `target_cloth_step` 1 drawn 12 a second (default), 0 smooth; `target_cloth_whip`, `target_cloth_pull`.
+
 The film: `tools/target_moment.gd` (Movie Maker).
 
 ## Found on the way
