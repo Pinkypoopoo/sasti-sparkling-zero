@@ -219,7 +219,7 @@ func _check_wiring() -> void:
 	var offenders: Array[String] = []
 	for dir_path in ["res://", "res://tools"]:
 		for file_name in DirAccess.get_files_at(dir_path):
-			if not (file_name.ends_with(".gd") or file_name.ends_with(".gdshader")) or file_name == "lighting_test.gd" or file_name in ["target_scene.gdshader", "target_finish.gdshader"]: # the TARGET tier only (target_test.gd)
+			if not (file_name.ends_with(".gd") or file_name.ends_with(".gdshader")) or file_name == "lighting_test.gd" or file_name in ["target_scene.gdshader", "target_finish.gdshader", "target_dash.gdshader"]: # the TARGET tier only (target_test.gd)
 				continue
 			var text := FileAccess.get_file_as_string(dir_path.path_join(file_name))
 			for token in forbidden:

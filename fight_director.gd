@@ -297,7 +297,7 @@ func _advance_speed(dt: float) -> void:
 	_speed_flash = maxf(0.0, _speed_flash - dt)
 	_speed_gap = maxf(0.0, _speed_gap - dt)
 	var charge_power: float = _tune("a5_charge_lines", 0.6) if VrmFighter.is_charging(player) else 0.0
-	var on: bool = (fast or charge_power > 0.0) and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() > 0
+	var on: bool = (fast or charge_power > 0.0) and player.data_store.tuning_bool("fx_speed_lines", true) and player.data_store.quality_tier_index() in [1, 2, 3] # TARGET draws its own (target_dash.gdshader)
 	speed_amount = move_toward(speed_amount, 1.0 if on else 0.0, dt * (12.0 if on else 5.0))
 	_tunnel.visible = speed_amount > 0.01
 	if _tunnel.visible:

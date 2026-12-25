@@ -3700,7 +3700,7 @@ func _do_physics(delta: float) -> void:
 			if dash_vfx:
 				dash_vfx.check_destruction(global_position, 3.0, dash_dir, false)
 			if dash_style == DashStyle.DBZ_VANISH_RUSH and visual_root:
-				visual_root.visible = dash_timer < (dash_duration * 0.2) # the brush stroke carries the way between (dash_brush.gd)
+				visual_root.visible = dash_timer < (dash_duration * 0.2) or (dash_vfx != null and dash_vfx.body_stays) # the brush stroke carries the way between (dash_brush.gd)
 			elif dash_style == DashStyle.SHADOW_ABYSS_SINK and visual_root:
 				visual_root.scale = Vector3(1.85, 0.04, 1.85)
 			elif dash_style == DashStyle.MACH_CONE_BURST and visual_root:

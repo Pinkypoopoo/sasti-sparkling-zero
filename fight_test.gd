@@ -73,7 +73,7 @@ func _main() -> void:
 
 # The TARGET tier's two picture passes (user order of 2026-12-25: allowed there and only there; target_test.gd holds them to that tier). They work on the
 # finished, already graded picture.
-const TARGET_PASSES: Array[String] = ["target_scene.gdshader", "target_finish.gdshader"]
+const TARGET_PASSES: Array[String] = ["target_scene.gdshader", "target_finish.gdshader", "target_dash.gdshader"]
 
 func _check_shaders() -> void:
 	var missing: Array[String] = []

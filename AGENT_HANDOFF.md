@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 3: the dash (2026-12-25)
+- `target_dash.gdshader`: one screen pass, on only while a dash lasts and 0.22 s after it. Every line of sight is split into the angle round the direction of the dash and the place along it, so the strokes rush past forward, are pulled inward backward, sweep sideways, and every diagonal comes by itself. Thick orange, white and ink strokes, thin lines between, depth-tested, a free oval round him.
+- On TARGET he stays visible in a dash (`dash_vfx.body_stays`), the old brush and the speed tunnel are off there. `target_dash` 0..1. Gate [36]: he is seen, the direction is his, gone within 0.25 s. The picture the user meant did not arrive; built from the words.
+
 ### TARGET LOOK 2, item 2: cloth and hair (2026-12-25)
 - Before: only the coat moved, three chains of three joints on the add-on's springs; flap, belts and all hair were stiff.
 - Now 50 joints on 19 chains (coat 9 x 3, flap 3, two belt ends 3 each, tail 4, crown clumps and loose locks 2 each), swung by `target_cloth.gd` in world space: a dash leaves them behind, `heavy_contact` throws them, they settle within two seconds. Legs, floor and lens push them away; a panel's outer chains share the swing of its middle one. `target_cloth_step` 1 = drawn 12 a second (default), 0 = smooth. Gate [36] checks throw, settling and legs. `tools/target_clips.gd` films single parts.

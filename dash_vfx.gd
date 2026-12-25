@@ -52,6 +52,7 @@ var stone_mat: StandardMaterial3D = null
 var dark_stone_mat: StandardMaterial3D = null
 const DashBrush := preload("res://dash_brush.gd")
 var dash_brush: DashBrush = null
+var body_stays: bool = false
 var dash_accent: Color = Color(0.9, 0.3, 0.15) # the fighter's own accent (character_body_3d.gd)
 var flora_mat: ShaderMaterial = null
 
@@ -2104,8 +2105,9 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 		clear_afterimages()
 	match style:
 		0:
-			if visual_root: visual_root.visible = false
-			dash_brush.begin(start_pos, dash_accent)
+			if not body_stays: # TARGET keeps him in the picture and draws the way over the whole screen (target_dash.gdshader)
+				if visual_root: visual_root.visible = false
+				dash_brush.begin(start_pos, dash_accent)
 			spawn_step_sigil(start_pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 1.0), 1.4)
 		1:
 			if allow_afterimage and visual_root:

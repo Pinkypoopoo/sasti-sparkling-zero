@@ -49,6 +49,8 @@ func _main() -> void:
 	match str(opt.get("mode", "cloth")):
 		"cloth":
 			await _cloth()
+		"dash":
+			await _dashes()
 	print("CLIP_END %d" % Engine.get_process_frames())
 	quit()
 
@@ -56,6 +58,23 @@ func _toward() -> Vector3:
 	var way: Vector3 = rival.global_position - player.global_position
 	way.y = 0.0
 	return way.normalized()
+
+# All directions with the game's own camera: forward, back, left, right, and the two diagonals.
+func _dashes() -> void:
+	await _marks(22.0)
+	var first: bool = true
+	for turn in [0.0, 180.0, 90.0, -90.0, 45.0, -135.0]:
+		if turn != 0.0 and turn != 180.0:
+			await _marks(12.0)
+		if first:
+			print("CLIP_START %d" % Engine.get_process_frames())
+			first = false
+		print("DASH %d %d" % [int(turn), Engine.get_process_frames()])
+		await _wait(0.35)
+		player.is_locked_on = true
+		player.lock_target = rival
+		player.trigger_dash(_toward().rotated(Vector3.UP, deg_to_rad(turn)))
+		await _wait(1.0)
 
 func _cloth() -> void:
 	await _marks(11.0)

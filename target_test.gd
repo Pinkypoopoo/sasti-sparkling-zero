@@ -37,8 +37,30 @@ func _env() -> Environment:
 
 func _bare() -> Array:
 	var t: Node = studio.target_tier
-	return [t.sheet == null, t.layer == null, t.debris == null, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
+	return [t.sheet == null, t.layer == null, t.debris == null, t.strokes == null, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
 		player.target_push == 0.0, is_equal_approx(ds.tuning_get("cam_tpp_dist"), float(ds.tuning.get("cam_tpp_dist", 3.0)))]
+
+# A dash: he stays in the picture, the strokes run in the direction he takes and are gone within a quarter of a second.
+func _dash() -> void:
+	var t4: Node = studio.target_tier
+	player.is_locked_on = false
+	player.trigger_dash(Vector3.RIGHT)
+	var seen: bool = true
+	var drawn: bool = false
+	var after: float = 0.0
+	for _i in range(240):
+		await physics_frame
+		await process_frame
+		if player.state == player.MoveState.DASH:
+			seen = seen and player.visual_root.visible
+			drawn = drawn or t4.strokes.visible
+		elif t4.strokes.visible:
+			after += 1.0 / 60.0
+		elif drawn:
+			break
+	check(drawn and seen, "a dash is drawn over the picture and he stays visible in it")
+	check(t4._dash_way.dot(Vector3.RIGHT) > 0.8, "the strokes run the way he goes")
+	check(after <= 0.27 and not t4.strokes.visible, "they are gone %.2f s after it" % after)
 
 # Cloth and hair: they hang on many joints, a blow throws them, they come to rest again, never inside a leg.
 func _cloth() -> void:
@@ -109,6 +131,7 @@ func _main() -> void:
 	ds.tuning["target_heavy"] = 2.0
 	await _frames(4)
 	await _cloth()
+	await _dash()
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
 	combat.duel_elapsed = 9.0

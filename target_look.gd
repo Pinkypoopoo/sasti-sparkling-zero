@@ -5,6 +5,8 @@ extends Node
 
 const SCENE_SHADER: Shader = preload("res://target_scene.gdshader")
 const FINISH_SHADER: Shader = preload("res://target_finish.gdshader")
+const DASH_SHADER: Shader = preload("res://target_dash.gdshader")
+const DASH_FADE_S: float = 0.22
 const TIER: int = 4
 const Debris := preload("res://target_debris.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
@@ -16,6 +18,12 @@ var sheet: MeshInstance3D = null
 var layer: CanvasLayer = null
 var _scene: ShaderMaterial = null
 var _finish: ShaderMaterial = null
+var strokes: MeshInstance3D = null
+var _dash: ShaderMaterial = null
+var _dash_left: float = 0.0
+var _dash_way := Vector3.FORWARD
+var _dash_run: float = 0.0
+var _dash_shown: float = 0.0
 var _rush: float = 0.0
 var _rush_at: Vector3 = Vector3.ZERO
 var _clock: float = 0.0
@@ -86,6 +94,14 @@ func _switch(to: bool) -> void:
 		_scene.render_priority = -120
 		sheet.material_override = _scene
 		add_child(sheet)
+		strokes = sheet.duplicate()
+		strokes.name = "TargetDash"
+		_dash = ShaderMaterial.new()
+		_dash.shader = DASH_SHADER
+		_dash.render_priority = 120
+		strokes.material_override = _dash
+		strokes.visible = false
+		add_child(strokes)
 		layer = CanvasLayer.new()
 		layer.name = "TargetFinish"
 		layer.layer = -1 # over the 3D picture, under the HUD
@@ -105,6 +121,9 @@ func _switch(to: bool) -> void:
 		player.target_push = 0.0
 		studio.self_modulate.a = 1.0
 		sheet.queue_free()
+		strokes.queue_free()
+		strokes = null
+		player.dash_vfx.body_stays = false
 		layer.queue_free()
 		sheet = null
 		layer = null
@@ -124,6 +143,7 @@ func _process(delta: float) -> void:
 		return
 	_paint()
 	_feel(delta)
+	_draw_dash(delta)
 	var env: Environment = _env()
 	var glow: float = _tune("target_glow", 0.8)
 	if env != null:
@@ -182,6 +202,43 @@ func _wear() -> void:
 		return
 	if player.custom_model_root != null and player.data_store.tuning_get("fighter_model", 0.0) > 0.5:
 		player.swap_custom_model(player.requested_model_path if player.requested_model_path != "" else "res://models/hero.glb")
+
+# The strokes of a dash: they stand in the air along the way he really takes, and are gone 0.22 s after it.
+func _draw_dash(delta: float) -> void:
+	player.dash_vfx.body_stays = true
+	var going: bool = player.state == player.MoveState.DASH and _tune("target_dash", 1.0) > 0.0
+	if going:
+		var way: Vector3 = player.velocity if player.velocity.length_squared() > 1.0 else player.dash_dir
+		if _dash_left < DASH_FADE_S: # a new one
+			_dash_way = way.normalized()
+			_dash_run = 0.0
+			_dash.set_shader_parameter("seed", floorf(randf() * 97.0))
+		_dash_way = _dash_way.slerp(way.normalized(), 0.3).normalized() if _dash_way.dot(way.normalized()) > -0.95 else way.normalized()
+		_dash_left = DASH_FADE_S
+	else:
+		_dash_left = maxf(0.0, _dash_left - delta)
+	strokes.visible = _dash_left > 0.0
+	if not strokes.visible:
+		return
+	_dash_run += delta * 62.0 * (1.0 if going else 0.55)
+	_dash_shown += delta
+	if _dash_shown < 1.0 / 30.0 and _dash_run > 3.0:
+		return
+	_dash_shown = 0.0
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var size_px: Vector2 = get_viewport().get_visible_rect().size
+	var mid: Vector3 = player.global_position
+	var at := Vector2(0.5, 0.5)
+	var tall: float = 0.25
+	if not cam.is_position_behind(mid):
+		at = cam.unproject_position(mid) / size_px
+		tall = absf(cam.unproject_position(mid + Vector3.UP * 1.15).y - cam.unproject_position(mid - Vector3.UP * 1.05).y) / size_px.y * 0.5
+	_dash.set_shader_parameter("who", Vector4(at.x, at.y, maxf(tall * 0.62 * size_px.y / size_px.x, 0.02), maxf(tall, 0.04)))
+	_dash.set_shader_parameter("way", cam.global_basis.orthonormalized().inverse() * _dash_way)
+	_dash.set_shader_parameter("run", _dash_run)
+	_dash.set_shader_parameter("amount", (_dash_left / DASH_FADE_S if not going else 1.0) * _tune("target_dash", 1.0))
 
 # The lens closes in on a heavy hit and lets go within a third of a second; the HUD steps back while a string runs; a new round sweeps the floor.
 func _feel(delta: float) -> void:
