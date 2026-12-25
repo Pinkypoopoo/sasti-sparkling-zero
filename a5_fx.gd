@@ -22,6 +22,7 @@ uniform vec3 wind = vec3(0.6, 0.15, 0.2);
 uniform vec3 tint : source_color = vec3(1.0, 0.7, 0.4);
 uniform float strength = 0.7;
 uniform float size = 0.07;
+uniform float lens_clear = 1.0;
 varying float v_flick;
 float h11(float n) {
 	return fract(sin(n * 127.1) * 43758.5453);
@@ -38,7 +39,9 @@ void vertex() {
 	v_flick = (1.0 - smoothstep(0.82, 1.0, max(max(edge.x, edge.y), edge.z))) * (0.55 + 0.45 * step(0.5, fract(TIME * 6.0 + id)));
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
-	vec3 world = center + rel + (right * VERTEX.x + up * VERTEX.y) * size * (0.6 + h11(id + 3.0));
+	// None at the lens: at half a metre a dot of 8 cm was a disc of 150 pixels (Redmi, 2026-12-25). Full size from twice the clear distance on.
+	float lens = lens_clear > 0.0 ? smoothstep(lens_clear, lens_clear * 2.0, distance(CAMERA_POSITION_WORLD, center + rel)) : 1.0;
+	vec3 world = center + rel + (right * VERTEX.x + up * VERTEX.y) * size * lens * (0.6 + h11(id + 3.0));
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }
 void fragment() {
@@ -92,6 +95,7 @@ uniform vec3 volume = vec3(26.0, 9.0, 26.0);
 uniform vec3 wind = vec3(0.6, 0.15, 0.2);
 uniform vec3 ink : source_color = vec3(0.05, 0.04, 0.05);
 uniform vec3 accent : source_color = vec3(0.9, 0.6, 0.3);
+uniform float lens_clear = 1.0;
 varying float v_top;
 float h11(float n) {
 	return fract(sin(n * 127.1) * 43758.5453);
@@ -110,7 +114,8 @@ void vertex() {
 	vec3 rel = base + vec3(sin(TIME * 0.2 + id), TIME * 0.05 + sin(TIME * 0.3 + id * 2.0) * 0.4, cos(TIME * 0.25 + id)) * 0.6 + wind * TIME * 0.35;
 	rel = mod(rel + volume * 0.5, volume) - volume * 0.5;
 	v_top = step(0.55, rn.y);
-	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(center + rel + rv, 1.0);
+	float lens = lens_clear > 0.0 ? smoothstep(lens_clear, lens_clear * 2.0, distance(CAMERA_POSITION_WORLD, center + rel)) : 1.0;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(center + rel + rv * lens, 1.0);
 }
 void fragment() {
 	// Flat black silhouette with one accent-lit top face: a painted foreground layer.
@@ -238,6 +243,9 @@ func _process(delta: float) -> void:
 	_mote_mat.set_shader_parameter("wind", wind_vec)
 	_debris_mat.set_shader_parameter("wind", wind_vec)
 	_mote_mat.set_shader_parameter("strength", ds.tuning_get("a5_mote_glow", 0.7))
+	var lens_clear: float = ds.tuning_get("fx_lens_clear_m", 1.0)
+	_mote_mat.set_shader_parameter("lens_clear", lens_clear)
+	_debris_mat.set_shader_parameter("lens_clear", lens_clear)
 
 # Aura flames while the left thumb charges a spell: the cards ease in and out, strength is the a5_aura slider.
 func _tick_aura(delta: float, ds: Object, center: Vector3) -> void:

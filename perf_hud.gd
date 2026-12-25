@@ -10,6 +10,7 @@ extends Control
 const ArenaCel := preload("res://arena_cel.gd")
 const Calibration := preload("res://calibration.gd")
 const DisplayRefresh := preload("res://display_refresh.gd")
+const RosterInfo := preload("res://roster_info.gd")
 # Frame stamps: the time between these two nodes is what the scripts cost.
 class Stamp extends Node:
 	var hud: Control = null
@@ -657,8 +658,11 @@ func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) ->
 	ds.tuning["immortal_mode"] = true
 	ds.tuning["auto_quality"] = false
 	ds.tuning["thermal_guard_enabled"] = false
-	# Measure the view the player actually gets.
-	ds.tuning["cam_view_lock"] = 0
+	# One view for the whole run. While the bot fights the camera never changes over, so on AUTO a run kept whatever view it happened to
+	# begin in (every remote run first person, one started by hand third person) and could not be compared with the next. The player's
+	# own lock counts; AUTO is measured in first person, like every result up to 2026-12-25.
+	if player.view_lock() == PlayerController.ViewLock.AUTO:
+		ds.tuning["cam_view_lock"] = PlayerController.ViewLock.FPP
 	_region_backup = studio.region_idx
 	_ai_mode_backup = combat.ai_mode
 	_bench_ms.resize(BENCH_CAPACITY)
@@ -961,6 +965,16 @@ func _restore_after_benchmark() -> void:
 		studio.governor.forced = false
 		studio.governor.release()
 
+# A result is worth little without what was on the screen: the two fighters, by name.
+func _who() -> String:
+	if int(round(player.data_store.tuning_get("fighter_model", 1.0))) == 0:
+		return "box models"
+	var names := PackedStringArray()
+	var rival: int = combat.rival_slot_forced if combat.rival_slot_forced >= 0 else int(round(player.data_store.tuning_get("vrm_rival_model", 0.0)))
+	for slot in [int(round(player.data_store.tuning_get("vrm_model", 0.0))), rival]:
+		names.append(str(RosterInfo.of(slot).get("name", "sample")))
+	return " / ".join(names)
+
 func _finish_benchmark() -> void:
 	if mode == "calib":
 		_finish_calibration()
@@ -977,6 +991,9 @@ func _finish_benchmark() -> void:
 		"refresh_note": DisplayRefresh.report(),
 		"seconds_per_region": bench_seconds,
 		"cap": bench_cap,
+		"build": str(studio.auto_bench.build.get("hash", "")),
+		"look": "INK V2" if ds.tuning_bool("ink_v2", false) else ("INK COMIC" if ds.tuning_bool("ink_comic", false) else "CURRENT"),
+		"fighters": _who(),
 		"regions": _bench_rows,
 		"spikes": _spikes,
 	}
@@ -1151,6 +1168,7 @@ func card_lines() -> PackedStringArray:
 	var titles: Dictionary = {"ab": "A/B FEATURE COST", "sustained": "SUSTAINED", "bench": "BENCHMARK"}
 	out.append("%s  %s  tier %s  scale %.2f  %.0f Hz" % [titles.get(kind, "BENCHMARK"), bench_results["device"],
 		bench_results["tier"], float(bench_results["render_scale"]), float(bench_results["refresh_hz"])])
+	out.append("look %s   fighters %s   build %s" % [bench_results.get("look", "?"), bench_results.get("fighters", "?"), bench_results.get("build", "?")])
 	out.append("refresh: " + str(bench_results.get("refresh_note", "")))
 	out.append("")
 	if kind == "ab":

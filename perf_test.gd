@@ -230,6 +230,9 @@ func _check_benchmark() -> void:
 	var profile_before := FileAccess.get_file_as_bytes(CombatData.SAVE_PATH) if FileAccess.file_exists(CombatData.SAVE_PATH) else PackedByteArray()
 	var region_before: int = studio.region_idx
 	var orphans_before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	player.data_store.tuning["cam_view_lock"] = 0.0
+	tuning_before = player.data_store.tuning.duplicate(true)
+	player.fpp_view_active = false # as after a fight at a distance: the run may not keep the view it finds
 	check(hud.start_benchmark(SECONDS, 0.5), "the benchmark starts")
 	check(not hud.start_benchmark(SECONDS, 0.5), "a second start is refused")
 	var regions_seen: Dictionary = {}
@@ -245,6 +248,7 @@ func _check_benchmark() -> void:
 		check(actions.has(action), "the bot used: %s" % action)
 	var rows: Array = hud.bench_results.get("regions", [])
 	check(rows.size() == 3, "one result row per region")
+	check(rows.all(func(r: Dictionary) -> bool: return float(r["fpp_pct"]) > 95.0), "AUTO is measured in one view, first person, whatever the run began in (%s)" % str(rows.map(func(r: Dictionary) -> int: return int(r["fpp_pct"]))))
 	for row in rows:
 		check(int(row["frames"]) > 0 and float(row["avg_fps"]) > 0.0 and float(row["min_fps"]) <= float(row["avg_fps"]), "%s has a sane result" % row["region"])
 		check(float(row["load_ms"]) > 0.0 and float(row["cpu_ms"]) > 0.0 and (row["load_parts"] as Dictionary).has("props"), "%s reports its load (%.0f ms) and script time (%.2f ms)" % [row["region"], row["load_ms"], row["cpu_ms"]])
@@ -261,6 +265,11 @@ func _check_benchmark() -> void:
 	check(parsed is Dictionary and (parsed as Dictionary).has("regions"), "the saved JSON parses")
 	DirAccess.remove_absolute(hud.bench_path)
 	check("\n".join(hud.card_lines()).contains("TOP SPIKES"), "the card lists the spikes")
+	var shown: String = "\n".join(hud.card_lines())
+	check(shown.contains("look " + ("INK V2" if player.data_store.tuning_bool("ink_v2", false) else "")) and shown.contains("fighters " + hud._who()) and hud._who() != "" and hud.bench_results.has("build"), "the card names the look, both fighters and the build (%s, %s)" % [hud.bench_results.get("look"), hud._who()])
+	await process_frame
+	await process_frame
+	check(player.dash_vfx.result_suppressed, "no hit word or spark stands frozen over the card")
 	var profile_after := FileAccess.get_file_as_bytes(CombatData.SAVE_PATH) if FileAccess.file_exists(CombatData.SAVE_PATH) else PackedByteArray()
 	check(profile_after == profile_before, "the saved profile is untouched")
 	check(player.data_store.tuning.hash() == tuning_before.hash(), "live tuning is restored")
@@ -281,11 +290,15 @@ func _check_benchmark() -> void:
 	check(not pvp_node.pvp_modal.visible, "opening the benchmark card closes the PvP lobby first")
 	hud.close_card()
 	get_root().get_tree().paused = false
-	# Cancel path.
+	# Cancel path, with the player's own view lock on: that view is measured.
+	player.data_store.tuning["cam_view_lock"] = 1.0
+	tuning_before = player.data_store.tuning.duplicate(true)
 	check(hud.start_benchmark(SECONDS, 0.5), "a new run can start")
 	await wait(1.0)
+	check(player.view_lock() == 1 and not player.fpp_view_active, "the player's own third-person lock is measured as it is")
 	hud.cancel_benchmark()
 	check(not hud.bench_running and not hud.card_visible and player.data_store.tuning.hash() == tuning_before.hash(), "cancel restores tuning and shows no card")
+	player.data_store.tuning["cam_view_lock"] = 0.0
 	await wait(1.0)
 	var orphans_after: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	check(orphans_after <= orphans_before, "no new orphan nodes (%d -> %d)" % [orphans_before, orphans_after])

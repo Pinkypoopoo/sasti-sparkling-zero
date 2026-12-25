@@ -230,7 +230,7 @@ const TUNING_SPEC: Dictionary = {
 	"punch_smear_len":       [0.0,   1.5,  0.05,  "Punch: smear stretch"],
 	"fpp_smear_len":         [0.0,   0.8,  0.02,  "First Person: punch smear stretch (m)"],
 	"cam_lock_center":       [0.3,   1.0,  0.05,  "First Person lock: keep the rival in the central share of the screen"],
-	"fx_lens_clear_m":       [0.0,   3.0,  0.1,   "Debris: drop chunks closer to the lens than (m, 0 = off)"],
+	"fx_lens_clear_m":       [0.0,   3.0,  0.1,   "Debris, embers: none closer to the lens than (m, 0 = off)"],
 	"cam_clear_m":           [0.0,   0.6,  0.02,  "Camera: keep the lens this far out of walls (m, 0 = off)"],
 	"punch_boil":            [0.0,   0.03, 0.001, "Punch: outline boil (m)"],
 	"punch_ghosts":          [2.0,   4.0,  1.0,   "Punch: fist copies in a chain"],

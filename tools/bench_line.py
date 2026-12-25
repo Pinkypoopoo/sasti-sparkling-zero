@@ -12,7 +12,8 @@ def stats(path):
     if not rows:
         return None
     return {"tier": str(res.get("tier", "?")), "mode": str(res.get("mode", "?")), "device": str(res.get("device", "?")),
-            "fps": mean(r["avg_fps"] for r in rows), "low": mean(r["low1_fps"] for r in rows), "gpu": mean(r["gpu_ms"] for r in rows)}
+            "fps": mean(r["avg_fps"] for r in rows), "low": mean(r["low1_fps"] for r in rows), "gpu": mean(r["gpu_ms"] for r in rows),
+            "first_person": mean(r.get("fpp_pct", 100.0) for r in rows) > 50.0}
 
 def main():
     ap = argparse.ArgumentParser()
@@ -31,7 +32,7 @@ def main():
         if os.path.abspath(p) == me or os.path.abspath(p) > me:
             continue
         s = stats(p)
-        if s and s["tier"] == cur["tier"] and s["mode"] == cur["mode"]:
+        if s and s["tier"] == cur["tier"] and s["mode"] == cur["mode"] and s["first_person"] == cur["first_person"]:
             prev, prev_name = s, os.path.basename(p)
             break
     vs = "no previous run on this device and tier"

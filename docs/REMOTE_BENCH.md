@@ -40,9 +40,13 @@ With `--ready` it says no (exit 1, with the reason) at 40 % or less, above 36 C,
 phone down. `bench_looks.sh` asks it before every run and `post_patch_check.sh` before its bench (`NOT_BENCHED`). Every result file carries the
 state before and after under `phone`.
 
-`bash tools/bench_looks.sh looks|pace|scale <serial>` runs its settings back to back. After each run the game is closed and the phone rests: at least
+Every run is measured in one view: the player's own lock (FPP / TPP button), else first person. The camera never changes over while the bot
+fights, so before 2026-12-25 a run kept whatever view it began in. First and third person are never compared with each other.
+
+`bash tools/bench_looks.sh looks|tonemap|strokes|pace|scale <serial>` runs its settings back to back. After each run the game is closed and the phone rests: at least
 60 s, and until it is within 1 C of the start (20 minutes at most). The table (`tools/bench_table.py`) shows each arena, the difference to the
-first setting, the worst arena, and how far two runs of the same setting lie apart, which is the smallest difference worth believing.
+first setting of the same view, the worst arena, and how far two runs of the same setting lie apart, which is the smallest difference worth believing.
+It also takes the files the game saves when the benchmark is started by hand (Tab 8; `files/bench_<date>.json`).
 Nothing on the phone is deleted, its log neither.
 
 ## Two phones against each other (tools/bot_match.sh)

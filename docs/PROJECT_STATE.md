@@ -50,7 +50,7 @@ As of 2026-12-25 · block "Phone tests" · base 4015b8d
 - Touch layout (F2, 2026-12-25): `touch_layout.gd`: every control 48 dp or more, none on another, clear of hole and edge; edit mode SETTINGS > BUTTONS (`touch_edit.gd`), saved in the profile; menus likewise; gate [32].
 - Teaching fight (F2, 2026-12-25): `teach_fight.gd`: seven lessons by doing, waits for the player, no trace in the save; offered at the first start, HOW TO FIGHT in the main menu; `tools/teach_clip.sh`; gate [33].
 - iPad test build (2026-12-25): iOS preset, `tools/export_ios.sh` + `tools/ipa_check.py`, GitHub job on a free Mac runner, `device.gd` keeps vibration, APK patches and QUIT quiet on iOS; `docs/IPAD.md`; gate [34].
-- Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; `docs/REMOTE_BENCH.md`; gate [35].
+- Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; every benchmark run is measured in one view and its card names look, fighters and build; `docs/REMOTE_BENCH.md`; gate [35].
 
 ## In progress
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
@@ -65,6 +65,7 @@ As of 2026-12-25 · block "Phone tests" · base 4015b8d
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
 - Every APK up to bdaa38d: a patch that makes the game fail at the start is not dropped after two tries (the count was always read as 0). Repaired in `ota.gd`, reaches phones with the next APK; until then only the rehearsal before each patch protects them.
 - iQOO: its cracked screen touches itself in one corner, so the bot plays there.
+- Ink v2: the shadow side of a wall or pillar is solid black; right beside the lens it fills up to a third of the screen (Redmi, 2026-12-25). Light strokes in it: the user's call.
 - A tap the full queue drops still gives ink.
 - When a pillar comes between lens and fighters in a high juggle the camera has to jump inwards (seen once in 24 bot fights).
 - The developer tabs and the tuning rail have rows of 27 to 29 dp; everything a player uses is 48 dp or more.
@@ -81,7 +82,11 @@ As of 2026-12-25 · block "Phone tests" · base 4015b8d
 - Redmi: `restricted_networking_mode` was 1 (OTA failed); set to 0 on 2026-12-21. If it returns, no in-game network works.
 
 ## Phone numbers
-- 2026-12-25: Redmi connected and updated, not benched yet (battery). Two copies on this PC over a 60 ms line: ping 132 ms, both agree on two KOs. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
+- 2026-12-25, started by the user by hand (apk-bdaa38d + patch 6ba9087, Ink v2 ON, 20 s per arena; Ink Cathedral / Megastructure / Gothic Eclipse):
+  Redmi LOW, THIRD person, 23 % battery, 32 C: 55.7 / 59.6 / 68.6 avg, 28.3 / 26.8 / 30.5 1% low, GPU 14.9 / 13.4 / 11.2 ms (Gothic at 0.55), worst frame 46 ms: every arena over 50.
+  iQOO ULTRA at scale 1.0, first person, other apps busy meanwhile: 76.2 / 88.4 / 88.0 avg, 32.6 / 37.8 / 36.7 1% low, GPU 7.8 / 6.7 / 7.0 ms, worst frame 37 ms.
+  Every Redmi result before this one was first person: do not set them against each other (the benchmark pins its view since this block).
+- 2026-12-25: the Redmi's look bench waits for the battery. Two copies on this PC over a 60 ms line: ping 132 ms, both agree on two KOs. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
 - 2026-12-24: no phone was connected; Ink v2 on the Redmi is not measured. PC (T2000, 1200x540): LOW Varkhen Current / Ink v2 2.00 / 1.98 ms, HIGH 2.6-3.2 / 2.6-3.1 ms.
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).

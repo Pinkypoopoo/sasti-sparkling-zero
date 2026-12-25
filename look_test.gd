@@ -171,6 +171,12 @@ func _check_a5_world() -> void:
 	check(motes.multimesh.visible_instance_count == want and want > 0, "the mote count follows the sliders and the quality tier (%d)" % want)
 	check(A5Fx.mote_count(1.0, 160.0, 0) < A5Fx.mote_count(1.0, 160.0, 2) and A5Fx.mote_count(0.0, 160.0, 2) == 0, "LOW draws fewer motes than HIGH, density 0 draws none")
 	check(A5Fx.debris_count(1.0, 0) < A5Fx.debris_count(1.0, 3) and A5Fx.debris_count(0.0, 3) == 0, "LOW draws fewer debris chunks, density 0 draws none")
+	ds.tuning["fx_lens_clear_m"] = 1.7
+	await create_timer(0.4).timeout
+	for layer in ["A5Motes", "A5Debris"]:
+		var mat: ShaderMaterial = fx.get_node(layer).material_override
+		check(is_equal_approx(float(mat.get_shader_parameter("lens_clear")), 1.7) and mat.shader.code.contains("* lens"), "%s keep off the lens (fx_lens_clear_m)" % layer)
+	ds.tuning.erase("fx_lens_clear_m")
 	var sky: ShaderMaterial = studio.look_director.sky_material
 	check(sky != null and float(sky.get_shader_parameter("a5_paint")) > 0.0, "the painted sky (ridge, moon, stars) is on")
 	var world: Vector4 = ArenaCel.material(0).get_shader_parameter("a5_world")

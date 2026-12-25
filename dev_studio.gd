@@ -2575,7 +2575,7 @@ func _process(delta: float) -> void:
 	_tick_radius_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_sync_pc_mouse_capture(menu_open)
 	if player.dash_vfx:
-		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "")
+		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "" or perf_hud.card_visible) # no frozen CLANNG! over the numbers
 	_touch_shows("view", not (combat.is_left_dot_active or combat.left_dot_pinned))
 	_touch_shows("gate", _gate_near)
 	_touch_shows("tune", tuner_pill.visible)
