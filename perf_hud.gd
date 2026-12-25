@@ -1004,6 +1004,7 @@ func _finish_benchmark() -> void:
 		out.store_string(JSON.stringify(bench_results, "\t"))
 		out.close()
 	card_visible = true
+	studio.hush_callouts()
 	_card_at_ms = Time.get_ticks_msec()
 	_hold_duel_for_card()
 	queue_redraw()

@@ -225,6 +225,13 @@ func _check_overlay() -> void:
 	check(hud.lines.is_empty(), "toggling off clears it")
 	check(studio.tuning_section_of("perf_overlay") == 3, "perf_ knobs sit under AUDIO & PERF")
 
+# Everything the impact layer still has in the air.
+func _callouts(vfx: Node) -> int:
+	var n: int = vfx.comic_layer.active_bursts() + int(vfx.comic_layer.word_t > 0.0) + int(vfx.screen_slash.timer > 0.0)
+	for left in vfx.comic_layer.ring_t:
+		n += int(left > 0.0)
+	return n
+
 func _check_benchmark() -> void:
 	var tuning_before: Dictionary = player.data_store.tuning.duplicate(true)
 	var profile_before := FileAccess.get_file_as_bytes(CombatData.SAVE_PATH) if FileAccess.file_exists(CombatData.SAVE_PATH) else PackedByteArray()
@@ -290,6 +297,27 @@ func _check_benchmark() -> void:
 	check(not pvp_node.pvp_modal.visible, "opening the benchmark card closes the PvP lobby first")
 	hud.close_card()
 	get_root().get_tree().paused = false
+	# A parry on the very last frame: its word, sparks and ring may not freeze over the card, and none may come while it is open.
+	check(hud.start_benchmark(SECONDS, 0.5), "a run for the late parry starts")
+	await wait(0.6)
+	var vfx: Node = player.dash_vfx
+	vfx.trigger_parry_shockwave(player.global_position, 1.4)
+	vfx.flash_impact_word("CLANNG!", player.global_position)
+	vfx.trigger_screen_slash(player.global_position, -35.0, 1.2)
+	check(vfx.comic_layer.word_t > 0.0 and vfx.comic_layer.active_bursts() > 0, "the late parry shows its word and its sparks")
+	hud._finish_benchmark()
+	check(_callouts(vfx) == 0 and not vfx.slash_layer.visible, "the card opens without them, in the same frame")
+	vfx.trigger_parry_shockwave(player.global_position, 1.4)
+	vfx.flash_impact_word("CLANNG!", player.global_position)
+	vfx.trigger_screen_slash(player.global_position, -35.0, 1.2)
+	await process_frame
+	await process_frame
+	check(hud.card_visible and _callouts(vfx) == 0, "and no new one comes while it is open")
+	hud.close_card()
+	await process_frame
+	await process_frame
+	check(vfx.slash_layer.visible and _callouts(vfx) == 0, "after the card they are back, without the old ones")
+	DirAccess.remove_absolute(hud.bench_path)
 	# Cancel path, with the player's own view lock on: that view is measured.
 	player.data_store.tuning["cam_view_lock"] = 1.0
 	tuning_before = player.data_store.tuning.duplicate(true)

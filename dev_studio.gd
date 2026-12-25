@@ -679,6 +679,16 @@ func _match_result() -> String:
 		return ""
 	return combat.result_state
 
+# Any card that ends something: a won or lost fight (a linked match has no result_state of its own), a benchmark, the menus.
+func end_card_open() -> bool:
+	return in_menu() or (fp_mod != null and bool(fp_mod.get("p5_pause_active"))) or perf_hud.card_visible or combat.result_state != "" or _match_result() != ""
+
+# Hit words, sparks and rings lie on a layer above the whole HUD, and a card may freeze the game under them: while one is open
+# they are gone and no new one comes. A card that opens calls this itself, so not even one frame shows both.
+func hush_callouts() -> void:
+	if player != null and player.dash_vfx != null and combat != null and perf_hud != null:
+		player.dash_vfx.set_result_suppressed(end_card_open())
+
 func _sync_result_overlay() -> void:
 	if not result_overlay or not combat: return
 	var want: String = _match_result()
@@ -2574,8 +2584,7 @@ func _process(delta: float) -> void:
 	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_tick_radius_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	_sync_pc_mouse_capture(menu_open)
-	if player.dash_vfx:
-		player.dash_vfx.set_result_suppressed(menu_open or combat.result_state != "" or perf_hud.card_visible) # no frozen CLANNG! over the numbers
+	hush_callouts()
 	_touch_shows("view", not (combat.is_left_dot_active or combat.left_dot_pinned))
 	_touch_shows("gate", _gate_near)
 	_touch_shows("tune", tuner_pill.visible)

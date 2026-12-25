@@ -5,6 +5,10 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+0000000. **Order of 2026-12-25 (second)**. One commit + gate per item. 1 nothing over an end card: DONE. 2 stutter tool (20 worst frames per arena, with their cause). 3 Ink v2: a few light strokes on black walls beside the lens, a slider. 4 iQOO: black strip off when nobody uses it.
+    Redmi over 40 %: 5 look bench (Ink v2 the default only at <= 3 fps in EVERY arena), 6 stutter: each arena twice without a restart, top 3 causes with proof BEFORE fixing, target 1% low 40+ with no loss in look, 7 `--human` match with every touch on ATK, its swing and its hit logged.
+    With the user's Cloudflare address: 8 test it, ONLINE on, Redmi against iQOO over Wi-Fi and mobile data. LAST: one new base APK with all of it, in place, then STOP and report.
+
 000000. **Phone tests, combined order** (user order 2026-12-25). 1 finish F2: DONE. 2 backup of the iQOO: CANCELLED by the user. 3 Redmi bench `looks`, `pace`, `scale` with rest breaks, Ink v2 the default only if it costs <= 3 fps in EVERY arena, Gothic 0.55 only if it gains fps, coarse wall strokes sized by render scale: game updated in place, benches WAIT for more than 40 % battery. 4 iQOO touch check: DONE (one corner touches itself; usable from the laptop). 5 match between two phones: DONE (Redmi and iQOO agree on health, places and every KO; ping 25 ms, no disconnects, no script errors); a person's own strikes against the bot still to be felt. 6 login steps for the relay: DONE (`relay/README.md`); no deploy without the user's yes. 7 iPad build: DONE.
     With the next APK: the repaired safety net in `ota.gd` (two failed starts drop a patch).
 

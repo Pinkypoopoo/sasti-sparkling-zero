@@ -119,6 +119,8 @@ func _main() -> void:
 	check(await _until(func() -> bool: return mod.match_state.round_state in ["KO", "REMATCH_READY"], 8.0), "the round ends")
 	check(mod.match_state.local_wins + mod.match_state.remote_wins == 1, "the KO counts once")
 	await _wait(1.0)
+	player.dash_vfx.flash_impact_word("CLANNG!", player.global_position)
+	check(studio.result_visible and player.dash_vfx.result_suppressed and player.dash_vfx.comic_layer.word_t <= 0.0, "no hit word over the end card of a linked match")
 	mod.request_rematch()
 	check(await _until(func() -> bool: return mod.match_state.round_state == "ACTIVE", 8.0) and is_equal_approx(player.hp, player.max_hp), "rematch with full health")
 	await _wait(2.0)
