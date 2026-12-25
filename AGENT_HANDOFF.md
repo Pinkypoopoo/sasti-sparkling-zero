@@ -263,6 +263,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `tools/apk_update_rehearsal.sh`, called by `export_android.sh` BEFORE it publishes: same signing key, package and version code as the published APK; its pack boots with its newest patch and a changed save; then the new pack boots in the same user folder without network. Anything wrong = nothing is published. `tools/pack_list.py` shows what is in a pack; `export_patch.sh` prints it and says from 15 MB on that a new base APK is due.
 - `docs/OTA.md` described the first version (full packs of 9 MB): corrected. Gate [23] has the new rules.
 - Published as `apk-bdaa38d` (123 MB, "Latest"), rehearsed over `apk-b2da901` + `patch-0f2e4c9`. Checked against the public list: the old APK answers "New APK needed", the new one downloads nothing.
+- The first patch on it, `patch-6ba9087` (items 4 and 5): 31 files, 0.8 MB instead of 73.8. The phone's way against the real release list: old patch dropped, 0.8 MB downloaded, checked, mounted, the new build runs. GitHub's list shows a new release about a minute late.
 - On the way: gate [29] asked for the menu's track while the HUD asked for the arena's ten times a second, a race the test could lose; it opens the real menu now (8 of 8, half of them on a busy PC).
 
 ### F2 item 2: nobody on a head, both in the picture, blows taken are felt (2026-12-25)

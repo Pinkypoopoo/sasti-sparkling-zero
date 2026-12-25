@@ -1,8 +1,8 @@
-As of 2026-12-25 · block "F2 Make it playable" · base 3237a46
+As of 2026-12-25 · block "F2 Make it playable" · base 6ba9087
 # Project state (rewritten at the end of every block)
-**HEAD:** Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), then the commit with the teaching fight; pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), then this docs commit; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays; phones still on apk-b2da901 see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`, base apk-bdaa38d: small again). No phone was connected on 2026-12-24 and 2026-12-25.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-6ba9087 (items 4 and 5, 0.8 MB on base apk-bdaa38d; the one before was 73.8 MB on apk-b2da901). No phone was connected on 2026-12-24 and 2026-12-25.
 
 ## Built
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
