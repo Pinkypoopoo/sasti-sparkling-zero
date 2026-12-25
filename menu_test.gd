@@ -130,14 +130,22 @@ func _main() -> void:
 	menu = studio.menu
 	player = studio.player
 	combat = studio.combat
-	check(await _until(func() -> bool: return menu.is_open(), 5.0) and menu.page == menu.Page.MAIN, "the game starts in the main menu")
+	var opened: bool = await _until(func() -> bool: return menu.is_open(), 5.0)
+	await _frames(3)
+	check(opened and menu.page == menu.Page.WELCOME and menu.button_ids() == PackedStringArray(["teach", "teach_skip"]), "a new player's first start offers the teaching fight, with a SKIP")
 	await _until(func() -> bool: return not studio.arena_loading(), 20.0)
+	await _tap("teach_skip")
+	check(menu.page == menu.Page.MAIN and not studio.teaching() and bool(CombatData.read_profile()["tuning"]["teach_seen"]), "SKIP goes to the main menu, and that is remembered")
+	menu.close()
+	studio._open_menu_at_start()
+	check(menu.page == menu.Page.MAIN, "it is offered once: the next start opens the main menu")
+	await _frames(2)
 	check(not quit_on_go_back, "Android back never quits the app by itself")
 	check(menu.get_parent() == studio and menu.find_children("*", "CanvasLayer", true, false).is_empty(), "the menu is a Control in the HUD, no CanvasLayer")
 	check(_live_fighters() == 1, "one live fighter behind the menu (%d)" % _live_fighters())
 	check(player.p5_camera_override, "the fight is frozen behind the menu")
 	check(menu.button_rect("fight").size.y >= 44.0, "menu buttons are finger sized (%.0f)" % menu.button_rect("fight").size.y)
-	for id in ["fight", "training", "settings", "quit"]:
+	for id in ["fight", "training", "teach", "settings", "quit"]:
 		check(menu.button_rect(id).size.y > 0.0, "main menu offers %s" % id)
 	check((menu.button_rect("pvp").size.y > 0.0) == (studio.fp_mod.udp_beacon != null), "MULTIPLAYER is offered only with a working socket")
 	studio.fp_mod.open_socket(7795)
@@ -298,6 +306,8 @@ func _main() -> void:
 	await _tap("next")
 	await _frames(3)
 	check(player.data_store.tuning_bool("immortal_mode", false) and combat.ai_mode == combat.AIMode.STATIC_BAG and not menu.is_open(), "training: a still rival and you cannot die")
+	player.data_store.save_to_disk(player, combat)
+	check(bool(CombatData.read_profile()["tuning"]["immortal_mode"]) == immortal, "a save made in training does not make you immortal for good")
 	menu.to_main()
 	await _frames(3)
 	check(player.data_store.tuning_bool("immortal_mode", false) == immortal and combat.ai_mode == combat.AIMode.ADAPTIVE_RIVAL, "leaving training gives the rules back")

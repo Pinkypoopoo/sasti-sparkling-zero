@@ -11,7 +11,7 @@ const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -40,7 +40,6 @@ var _want_slot: int = -1
 var _want_left: float = 0.0
 var _fade: float = 0.0
 var _clock: float = 0.0
-var _immortal_before: Variant = null
 var _ai_before: int = -1
 var _stage_wait: int = -1             # frames until the clear spot is looked for (after an arena load), -1 = found
 var _twin: Node3D = null              # the second fighter of COMPARE LOOKS
@@ -157,11 +156,10 @@ func _show_rival(on: bool) -> void:
 			(t as Node3D).visible = on
 			(t as Node3D).process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
-# Training changes two rules for its own fight; every way out gives them back.
+# Training changes two rules for its own fight; every way out gives them back (and no save made in it stores them). Same for the lesson.
 func _end_mode() -> void:
-	if _immortal_before != null:
-		player.data_store.tuning["immortal_mode"] = _immortal_before
-		_immortal_before = null
+	studio.teach.stop()
+	player.data_store.give_back()
 	if _ai_before >= 0:
 		combat.ai_mode = _ai_before
 		_ai_before = -1
@@ -308,7 +306,7 @@ func _place_camera() -> void:
 	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
 	ahead.y = 0.0
 	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(_tune("menu_cam_yaw", 16.0)))
-	var close_up: bool = page == Page.MAIN or page == Page.QUIT or page == Page.SETTINGS
+	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME]
 	var dist: float = _tune("menu_cam_dist", 3.6) if close_up else _tune("menu_select_dist", 4.6)
 	_cam.fov = 32.0
 	var aim_y: float = 1.12 if close_up else 0.98
@@ -361,6 +359,8 @@ func back() -> void:
 	match page:
 		Page.MAIN:
 			_go(Page.QUIT)
+		Page.WELCOME:
+			act("teach_skip")
 		Page.QUIT, Page.SETTINGS:
 			_go(Page.MAIN)
 		Page.PLAYER:
@@ -405,6 +405,15 @@ func act(id: String) -> void:
 		_edited()
 		return
 	match id:
+		"teach", "teach_skip":
+			if not ds.tuning_bool("teach_seen", false): # offered once; after that it waits in the main menu
+				ds.tuning["teach_seen"] = true
+				_save()
+			if id == "teach_skip":
+				_go(Page.MAIN)
+				return
+			close()
+			studio.teach.start()
 		"touch_edit":
 			_go(Page.LAYOUT)
 		"fight", "training", "pvp":
@@ -512,9 +521,8 @@ func start_fight() -> void:
 	combat.name_rival(RosterInfo.full_name(rival))
 	combat.reset_duel()
 	if intent == "training":
-		_immortal_before = player.data_store.tuning_bool("immortal_mode", false)
+		player.data_store.borrow({"immortal_mode": true})
 		_ai_before = combat.ai_mode
-		player.data_store.tuning["immortal_mode"] = true
 		combat.ai_mode = combat.AIMode.STATIC_BAG
 	combat.play_intros()
 	combat.last_combat_action = "TRAINING" if intent == "training" else "FIGHT"
@@ -649,13 +657,20 @@ func _layout() -> void:
 	var col_w: float = minf(a.size.x * 0.4, 430.0)
 	match page:
 		Page.MAIN:
-			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["settings", "SETTINGS"], ["quit", "QUIT"]]
+			# SETTINGS and QUIT share the last row.
+			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["teach", "HOW TO FIGHT"], ["settings", "SETTINGS", "quit", "QUIT"]]
 			if studio.fp_mod.udp_beacon == null and not studio.fp_mod.can_play_online():
 				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
 			h = minf(h, (a.size.y - _title_px() * 2.6 - gap * float(rows.size() - 1)) / float(rows.size()))
 			var y: float = a.end.y - (h + gap) * float(rows.size()) + gap
 			for i in range(rows.size()):
-				_add(rows[i][0], Rect2(a.position.x, y + (h + gap) * float(i), col_w, h), rows[i][1], "button", i == 0)
+				var share: int = floori(float((rows[i] as Array).size()) * 0.5)
+				var w: float = (col_w - gap * float(share - 1)) / float(share)
+				for k in range(share):
+					_add(rows[i][k * 2], Rect2(a.position.x + (w + gap) * float(k), y + (h + gap) * float(i), w, h), rows[i][k * 2 + 1], "button", i == 0)
+		Page.WELCOME:
+			_add("teach", Rect2(a.position.x, a.end.y - h * 2.0 - gap, col_w, h), "SHOW ME", "button", true)
+			_add("teach_skip", Rect2(a.position.x, a.end.y - h, col_w, h), "SKIP")
 		Page.QUIT:
 			var y2: float = a.end.y - h * 2.0 - gap
 			_add("quit_yes", Rect2(a.position.x, y2, col_w, h), "QUIT GAME", "button", true)
@@ -883,6 +898,10 @@ func _titles(a: Rect2, acc: Color) -> void:
 		Page.MAIN:
 			_text(Vector2(a.position.x, a.position.y + t * 1.3), "SASTI", t * 1.75, BONE, 12.0)
 			_text(Vector2(a.position.x + 3.0, a.position.y + t * 2.3), "SPARKLING ZERO", t * 0.82, acc, 8.0)
+		Page.WELCOME:
+			_text(Vector2(a.position.x, a.position.y + t * 1.3), "FIRST FIGHT?", t * 1.5, BONE, 12.0)
+			_text(Vector2(a.position.x, a.position.y + t * 2.6), "Learn it by doing, in about 90 seconds.", t * 0.62, BONE, 7.0, a.size.x * 0.42)
+			_text(Vector2(a.position.x, a.position.y + t * 3.5), "It waits for you. You cannot lose.", t * 0.62, BONE_DIM, 7.0, a.size.x * 0.42)
 		Page.QUIT:
 			_text(Vector2(a.position.x, a.position.y + t * 1.3), "LEAVE THE ARENA?", t * 1.2, BONE, 10.0)
 		Page.SETTINGS:

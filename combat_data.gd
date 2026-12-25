@@ -129,6 +129,15 @@ const TUNING_SPEC: Dictionary = {
 	"touch_max_scale":            [1.2, 3.0, 0.1, "Buttons: how much bigger the edit mode can make one"],
 	"touch_min_alpha":            [0.1, 0.6, 0.05, "Buttons: how faint the edit mode can make one"],
 	"touch_step":                 [0.02, 0.25, 0.01, "Buttons: one tap on + or - in the edit mode"],
+	# The teaching fight (teach_fight.gd).
+	"teach_start_m":              [4.0, 20.0, 0.5, "Teaching fight: how far away the rival stands at first (m)"],
+	"teach_windup_s":             [0.4, 2.0, 0.05, "Teaching fight: how long he raises his arm (s)"],
+	"teach_slow":                 [0.05, 0.5, 0.01, "Teaching fight: speed of time while his blow waits for you"],
+	"teach_hold_s":               [0.1, 1.0, 0.05, "Teaching fight: how long the guard must be held (s)"],
+	"teach_pause_s":              [0.3, 3.0, 0.1, "Teaching fight: pause between two lessons (s)"],
+	"teach_end_s":                [1.0, 8.0, 0.2, "Teaching fight: how long the last line stays (s)"],
+	"teach_text_px":              [18.0, 48.0, 1.0, "Teaching fight: size of the line"],
+	"teach_ko_share":             [0.05, 1.0, 0.05, "Teaching fight: the rival's health in the last lesson (share of all of it)"],
 	# Block 2A: Void Wanderer body morphs (shape keys on the demo fighter).
 	"morph_shoulder_width":  [0.0, 1.0, 0.05, "Morph: Shoulder Width"],
 	"morph_torso_build":     [0.0, 1.0, 0.05, "Morph: Torso Build"],
@@ -584,6 +593,7 @@ const TUNING_BOOLS: Dictionary = {
 	"model_on_ground":           "Third person: the player stands on the floor (OFF = the old floating height)",
 	"own_moves":                 "Roster fighters use their own movement clips (OFF = the shared set)",
 	"menu_at_start":             "Start in the main menu (OFF = straight into a fight)",
+	"teach_seen":                "Teaching fight: has been offered (OFF = offer it again at the next start)",
 	"menu_rival_random":         "Menu: random rival",
 	"fighter_stats":             "Fighters fight with their own numbers and trait (data/fighter_stats.json; OFF = all the same)",
 	"menu_show_bosses":          "Fighter select: also show the bosses Ink-Vein Oni and Eclipse Sovereign",
@@ -644,6 +654,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"lut_grading_enabled": true,
 	"buffer_window_ms": 240.0, "atk_swipe_px": 24.0, "atk_tap_ms": 220.0, "atk_bend_deg": 100.0,
 	"touch_min_dp": 48.0, "touch_edge_dp": 16.0, "touch_gap_dp": 8.0, "touch_max_scale": 2.0, "touch_min_alpha": 0.2, "touch_step": 0.1,
+	"teach_start_m": 11.0, "teach_windup_s": 0.9, "teach_slow": 0.05, "teach_hold_s": 0.35, "teach_pause_s": 0.9, "teach_end_s": 2.8, "teach_text_px": 32.0, "teach_ko_share": 0.12, "teach_seen": false,
 	# Block 2A
 	"perf_overlay": false,
 	"fx_beat_grades": true, "display_request_max": true, "menu_show_bosses": false, "fighter_stats": true, "rival_hp_mult": 1.5, "rival_counter_mult": 1.5, "contact_light_f": 5.0, "contact_heavy_f": 10.0, "own_moves": true, "model_on_ground": true, "moves_walk_share": 0.45, "menu_btn_h": 64.0, "menu_btn_gap": 10.0, "menu_pad": 28.0, "menu_text_scale": 1.0, "menu_ink_px": 5.0, "menu_shade": 0.9, "menu_grid_share": 0.58, "menu_cam_dist": 3.6, "menu_select_dist": 4.6, "menu_cam_yaw": 16.0, "menu_fade_s": 0.18, "menu_swap_s": 0.12, "menu_arena": 0.0, "menu_at_start": true, "menu_rival_random": true,
@@ -928,6 +939,20 @@ func tuning_bool(key: String, fallback: bool = false) -> bool:
 func reset_tuning() -> void:
 	tuning = TUNING_DEFAULTS.duplicate(true)
 
+# Rules that hold only for now (training, the teaching fight). They work like any slider, but a save stores the player's own value.
+var _borrowed: Dictionary = {}
+
+func borrow(values: Dictionary) -> void:
+	for key in values:
+		if not _borrowed.has(key):
+			_borrowed[key] = tuning.get(key, TUNING_DEFAULTS.get(key))
+		tuning[key] = values[key]
+
+func give_back() -> void:
+	for key in _borrowed:
+		tuning[key] = _borrowed[key]
+	_borrowed.clear()
+
 var profiles: Dictionary = {
 	"Profile_1": {
 		"max_hp": 1000.0, "hp_regen": 15.0, "max_mana": 100.0, "mana_regen": 14.0,
@@ -1064,6 +1089,9 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 	payload["placed_blocks"] = placed_blocks
 	payload["touch_layout"] = touch_layout
 	payload["tuning"] = tuning
+	if not _borrowed.is_empty():
+		payload["tuning"] = tuning.duplicate()
+		(payload["tuning"] as Dictionary).merge(_borrowed, true)
 	payload["schema_version"] = PROFILE_SCHEMA_VERSION
 	payload["player_tunables"] = {}
 	payload["combat_tunables"] = {}
@@ -1102,6 +1130,7 @@ func load_from_disk(player: Node, combat: Node = null) -> void:
 	if typeof(doc.get("tuning", null)) == TYPE_DICTIONARY:
 		saved_tuning = doc["tuning"]
 	tuning = TUNING_DEFAULTS.duplicate(true)
+	_borrowed.clear()
 	ensure_tuning(saved_tuning)
 	# Auto quality: re-detect the GPU, but never throw away a render scale the
 	# user set by hand in an earlier session.

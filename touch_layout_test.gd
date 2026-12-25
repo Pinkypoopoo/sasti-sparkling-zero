@@ -110,8 +110,8 @@ func _check_screens() -> void:
 	var smallest: float = INF
 	var layouts: int = 0
 	for screen in SCREENS:
-		for bits in range(16):
-			var l: TouchLayout = _layout_on(screen, {"split": bits & 1 != 0, "pierce": bits & 2 != 0, "clustered": bits & 4 != 0, "radar": bits & 8 == 0})
+		for bits in range(32):
+			var l: TouchLayout = _layout_on(screen, {"split": bits & 1 != 0, "pierce": bits & 2 != 0, "clustered": bits & 4 != 0, "radar": bits & 8 == 0, "teach": bits & 16 != 0})
 			layouts += 1
 			for fault in _faults(l):
 				wrong.append("%s, options %d: %s" % [screen[0], bits, fault])
@@ -148,7 +148,7 @@ func _check_changes() -> void:
 			if not same.rect(id).is_equal_approx(l.rect(id)) and same.centre(id).distance_to(l.centre(id)) > 0.2:
 				moved += 1
 		for other in SCREENS:
-			var there: TouchLayout = _layout_on(other, {"split": false, "pierce": true, "radar": true})
+			var there: TouchLayout = _layout_on(other, {"split": false, "pierce": true, "radar": true, "teach": true})
 			there.user = saved
 			there.solve()
 			for fault in _faults(there):

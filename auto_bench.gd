@@ -114,7 +114,7 @@ func _input(_event: InputEvent) -> void:
 	idle_s = 0.0
 
 func _busy() -> bool:
-	return hud == null or hud.bench_running or hud.calib_pending or hud.card_visible or studio.arena_loading() or get_tree().paused or studio.in_menu()
+	return hud == null or hud.bench_running or hud.calib_pending or hud.card_visible or studio.arena_loading() or get_tree().paused or studio.in_menu() or studio.teaching() # a lesson waits for the player as long as he likes
 
 func _ds() -> Node:
 	return studio.player.data_store if studio != null and studio.player != null else null

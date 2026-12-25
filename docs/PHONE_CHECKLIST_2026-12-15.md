@@ -183,3 +183,13 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Ink v2 in the dark parts of all three arenas: hair, shoulders and hems stand out.
 - [ ] Gothic Eclipse on LOW: softer picture acceptable? (Tab 8 `low_scale_055` off = as before.)
 - [ ] Settings FRAME RATE offers 40 on the Redmi (120 Hz): does steady 40 feel better than an uneven 50-60?
+
+## 2026-12-25: Block F2 "Make it playable"
+- [ ] FIRST: the new base APK over the old one: `adb install -r build/ssz-debug.apk`, or download it on the phone and tap it (never uninstall: the save lives in the app). Bottom left says `apk bdaa38d` with a small patch behind it; sliders, fighter and volumes are as before.
+- [ ] Then the F1 rows above: `bench_looks.sh looks`, `pace`, `scale`.
+- [ ] ATK pad: a long, slow swipe is one blow; four quick swipes are four; three taps are the string; holding only blocks.
+- [ ] Come down on the rival's head, and let him come down on yours: whoever is on top slides off at once. Same with two phones.
+- [ ] Juggle the rival high while locked on: both stay in the picture, nothing jumps, nothing makes you dizzy. Off: Tab 8 `cam_juggle_max_m` 0.
+- [ ] Blows you take vibrate, a heavy one longer; burning does not.
+- [ ] Buttons: every one is easy to hit, none under the camera hole. SETTINGS > BUTTONS: drag, SIZE, OPACITY, RESET; close the game and open it again: still there. ART's left half no longer makes you jump.
+- [ ] Teaching fight: comes by itself at the first start, SKIP works, HOW TO FIGHT in the main menu plays it again. Let someone play it who does not know the game: where do they stop? How long does it take (planned: about 90 s)?

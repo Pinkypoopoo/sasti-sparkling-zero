@@ -2882,6 +2882,9 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		if player and player.dash_vfx:
 			player.dash_vfx.play_sfx("shatter")
 
+# The teaching fight: his fall opens no gate and counts for no record.
+var practice: bool = false
+
 func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	clear_input_buffer()
 	if player != null and is_instance_valid(t):
@@ -2909,7 +2912,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	var flag: String = ""
 	if player and player.has_method("current_region_index"):
 		region = int(player.call("current_region_index"))
-	if player and player.has_method("unlock_shortcut_for_region"):
+	if player and player.has_method("unlock_shortcut_for_region") and not practice:
 		flag = str(player.call("unlock_shortcut_for_region", region))
 	var rank_info: Dictionary = compute_duel_rank()
 	var mastery: Dictionary = {}
@@ -2934,7 +2937,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 			origin_title = str(mgr.call("active_origin_title"))
 		if mgr.has_method("region_clear_note"):
 			unlock_note = str(mgr.call("region_clear_note", region))
-		if mgr.has_method("record_region_victory"):
+		if mgr.has_method("record_region_victory") and not practice:
 			var raw_mastery = mgr.call("record_region_victory", region, str(rank_info["rank"]), float(rank_info["elapsed"]), origin_id, story_rival, rival_name)
 			if typeof(raw_mastery) == TYPE_DICTIONARY:
 				mastery = raw_mastery

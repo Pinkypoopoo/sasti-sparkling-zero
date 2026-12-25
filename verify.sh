@@ -558,6 +558,16 @@ grep -q "TOUCH_LAYOUT_TEST_PASS" "$TMP_DIR/touch_layout.log" \
     || fail "the touch layout test did not reach TOUCH_LAYOUT_TEST_PASS (exit $LAYOUT_RC): $(grep -m3 'FAIL' "$TMP_DIR/touch_layout.log" | tr '\n' ' ')"
 ok "every button 48 dp or more, none on another, clear of hole and edges on nine screens and after any change; edit mode, saving, menus"
 
+# --- GUARDRAIL 33: teaching fight (real time) ---------------------------------------
+echo "[33] teaching fight"
+bash -n tools/teach_clip.sh || fail "tools/teach_clip.sh has a syntax error"
+"$GODOT_BIN" --headless --path . --script res://teach_test.gd > "$TMP_DIR/teach.log" 2>&1
+TEACH_RC=$?
+scan "teaching fight" "$TMP_DIR/teach.log"
+grep -q "TEACH_TEST_PASS" "$TMP_DIR/teach.log" \
+    || fail "the teaching fight did not reach TEACH_TEST_PASS (exit $TEACH_RC): $(grep -m3 'FAIL' "$TMP_DIR/teach.log" | tr '\n' ' ')"
+ok "move, string, dodge, guard, parry, spell, KO with real touches: every step waits, a wrong move costs nothing, nothing is saved or recorded, SKIP, again from the menu"
+
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
 "$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
@@ -588,5 +598,5 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
-echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, bakes, warnings."
+echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, bakes, warnings."
 exit 0

@@ -7,7 +7,7 @@ description: "Combat physics, AI state machine, Tab 8 tuning specs, legacy save 
 
 ## Physics & Tick Separation
 - Enemy AI, projectiles, hitboxes, hitstop timers, and movement MUST run in `_physics_process` (60 Hz), NEVER `_process` (breaks at 120–165 Hz).
-- Procedural audio synth MUST pump on the render tick so hitstop never starves audio.
+- Audio: effects are finished recordings on sixteen pooled players, music runs on two decks (`sound_bank.gd`); every effect goes through `dash_vfx.play_sfx()`. Fades and ducking run on the render tick in real time, so hitstop, slow-mo or a slow frame never starves or stretches audio.
 - NEVER use `PhysicalBone3D` on rigged characters (causes Jolt scale errors on swap).
 
 ## Tuning & Save-File Safety (Anti-Crash Guard)

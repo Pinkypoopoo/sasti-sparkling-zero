@@ -235,7 +235,7 @@ func _process(delta: float) -> void:
 				_deck_gain[_live] = 0.0
 	for i in range(2):
 		var goal: float = 1.0 if i == _live and track != "" else 0.0
-		if not is_equal_approx(_deck_gain[i], goal):
+		if _deck_gain[i] != goal: # exactly: "approximately" skipped the last step now and then, and the old track ran on unheard
 			_deck_gain[i] = move_toward(_deck_gain[i], goal, dt / FADE_S)
 			_decks[i].volume_db = linear_to_db(maxf(0.0001, _deck_gain[i]))
 			if _deck_gain[i] <= 0.0:

@@ -1,8 +1,8 @@
-As of 2026-12-25 · block "F1 Make it felt" · base 05c22d8
+As of 2026-12-25 · block "F2 Make it playable" · base 3237a46
 # Project state (rewritten at the end of every block)
-**HEAD:** Block F1: e967955 (markers, permissions), b428942 (hits), 4412e03 (sound), a444a02 (Ink v2 edge, look bench), 05c22d8 (Gothic scale, steady 40), then this docs commit; pushed on `Pinkypoopoo-patch-1`.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`; base apk-b2da901, no new APK needed: VIBRATE and INTERNET are in it). Patches are large (69 MB before the sound, which adds about 5): seven fighters and the sound are newer than the base APK; a new APK would bring patches back to a few MB. No phone was connected on 2026-12-24 and 2026-12-25.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-b2da901 (Varkhen, Zevrik, Kharzul, Dromak + eye pass; sideload once, patches mount on top; phones still on apk-40a2c0d see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
+**HEAD:** Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), then the commit with the teaching fight; pushed on `Pinkypoopoo-patch-1`.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays; phones still on apk-b2da901 see "New APK needed"). apk-63583b6 carries ssz-compat.apk.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases (newest `patch-<sha>`, base apk-bdaa38d: small again). No phone was connected on 2026-12-24 and 2026-12-25.
 
 ## Built
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
@@ -43,18 +43,23 @@ As of 2026-12-25 · block "F1 Make it felt" · base 05c22d8
 - Sound (F1, 2026-12-25): `sound_bank.gd`, 16 pooled players, 37 CC0 recordings (`audio/sfx`), four looping CC0 tracks (`audio/music`: per arena + menu), own volumes, ducking on heavy hits and KO, Ink Cut silence; `docs/AUDIO_LICENCES.md`, `tools/audio/build_audio.py`; `tools/fight_clip.sh` renders a fight with sound; gate [29].
 - Ink v2 edge (F1, 2026-12-25): light inner line as a shell of its own on every contour (`ic2_rim_px`), `tools/roster/readable.gd/.py` measure it; `tools/bench_looks.sh` benches looks, strokes, pace and scale back to back.
 - LOW (F1, 2026-12-25): Gothic Eclipse at 0.55 render scale (`low_scale_055`), others 0.65; contours stay, mid-distance walls get half as many, twice as large ink strokes. FRAME RATE offers a steady 40 on 120 Hz screens.
+- ATK pad (F2, 2026-12-25): `atk_gesture.gd` reads the finished line once, `gesture_combat.gd` alone owns the finger: tap, swipe, bent swipe, or only a guard; gate [30].
+- Two fighters (F2, 2026-12-25): `off_head.gd` (nobody stands on a head, PvP too), `pair_camera.gd` (locked camera in high juggles, `cam_juggle_*`), blows taken vibrate; `tools/pair_view.sh`; gates [31] [21].
+- Update of the APK (F2, 2026-12-25): a new APK drops the old one's patches (`Ota.drop_stale`), `tools/apk_update_rehearsal.sh` runs before anything is published, `tools/pack_list.py`; gate [23].
+- Touch layout (F2, 2026-12-25): `touch_layout.gd`: every control 48 dp or more, none on another, clear of hole and edge; edit mode SETTINGS > BUTTONS (`touch_edit.gd`), saved in the profile; menus likewise; gate [32].
+- Teaching fight (F2, 2026-12-25): `teach_fight.gd`: seven lessons by doing, waits for the player, no trace in the save; offered at the first start, HOW TO FIGHT in the main menu; `tools/teach_clip.sh`; gate [33].
 
 ## In progress
-- Block F1 stopped for the user's review. Waiting for the Redmi: look bench (decides whether Ink v2 becomes the default), 40 against uncapped, 0.55 in Gothic, the feel of vibration and sound.
+- Block F2 stopped for the user's review. Waiting for the Redmi: installing apk-bdaa38d, the look bench (decides whether Ink v2 becomes the default), 40 against uncapped, 0.55 in Gothic, the feel of vibration, sound, buttons, juggle camera and teaching fight.
 - Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi: `bash tools/bench_looks.sh looks <serial>`, then the default look (F1 3c)  2. Redmi: `pace` and `scale`, no arena under 50 fps  3. User: feel of hits, sound, 40 fps; the questions in the backlog's F1 row  4. Relay deployed, then two phones on ONLINE  5. A new base APK (patches are over 70 MB); iQOO only if `adb` lists it
+1. Redmi: apk-bdaa38d over the old one (`adb install -r`), then `bash tools/bench_looks.sh looks <serial>` and the default look (F1 3c)  2. Redmi: `pace` and `scale`, no arena under 50 fps  3. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  4. Relay deployed, then two phones on ONLINE  5. iQOO only if `adb` lists it
 
 ## Known bugs / flaws
-- One swipe of 90 px or more on the ATK pad strikes twice (the pad's old and new handler answer the same touch); fixing it halves swipe damage on the phone: the user decides.
-- A rival launched straight up can land on the head of a player who stands still and stay there (4 to 5 s in the test; a training dummy had not come down after 5 s). A rival juggled high (seen: 16 m) takes both fighters out of the locked camera's picture.
-- Blows the player takes do not vibrate (they do not pass hit_feel); a tap the full queue drops still gives ink.
+- A tap the full queue drops still gives ink.
+- When a pillar comes between lens and fighters in a high juggle the camera has to jump inwards (seen once in 24 bot fights).
+- The developer tabs and the tuning rail have rows of 27 to 29 dp; everything a player uses is 48 dp or more.
 - The bench gate leans on this PC's profile: with an empty one two checks of perf_test fail (VRM outline drops pixels in open sleeves by design).
 - Redmi: 1% low 26 fps against the 40 target; no first-use hitch is left in the worst list, what remains is steady GPU load in GOTHIC_ECLIPSE and the feint-break frame (49 ms).
 - Fixed 2026-12-24: the rival's RIPOSTE and HYPER-ARMOR counters hit the player now (`rival_counter_mult` 1.5), so mashing is punished in solo.
@@ -68,7 +73,7 @@ As of 2026-12-25 · block "F1 Make it felt" · base 05c22d8
 - Redmi: `restricted_networking_mode` was 1 (OTA failed); set to 0 on 2026-12-21. If it returns, no in-game network works.
 
 ## Phone numbers
-- 2026-12-25: no phone connected, nothing of F1 measured on it. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
+- 2026-12-25: no phone connected, nothing of F1 or F2 measured on it. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
 - 2026-12-24: no phone was connected; Ink v2 on the Redmi is not measured. PC (T2000, 1200x540): LOW Varkhen Current / Ink v2 2.00 / 1.98 ms, HIGH 2.6-3.2 / 2.6-3.1 ms.
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).

@@ -159,6 +159,10 @@ func _ready() -> void:
 	menu.setup(self)
 	add_child(menu)
 	move_child(menu, 0) # above the HUD this node paints, below its panels and popups
+	teach = TeachFight.new()
+	teach.setup(self)
+	add_child(teach)
+	move_child(teach, 0)
 	get_tree().quit_on_go_back = false # Android back walks the screens (go_back), it never drops the player out
 	apply_frame_cap()
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
@@ -216,6 +220,7 @@ func run_sustained() -> void:
 		return
 	if dev_panel.visible:
 		_toggle_dev_panel()
+	teach.stop()
 	if not perf_hud.start_sustained():
 		_show_toast("Sustained test unavailable (already running, or in a PvP match)")
 
@@ -224,6 +229,7 @@ func run_calibration() -> void:
 		return
 	if dev_panel.visible:
 		_toggle_dev_panel()
+	teach.stop()
 	if not perf_hud.start_calibration():
 		_show_toast("Tuning unavailable (already running, or in a PvP match)")
 
@@ -233,11 +239,19 @@ func run_benchmark(ab: bool = false) -> void:
 		return
 	if dev_panel.visible:
 		_toggle_dev_panel()
+	teach.stop()
 	if not (perf_hud.start_ab() if ab else perf_hud.start_benchmark()):
 		_show_toast("Benchmark unavailable (already running, or in a PvP match)")
 
 func in_menu() -> bool:
 	return menu != null and menu.is_open()
+
+# The teaching fight is on (teach_fight.gd).
+const TeachFight := preload("res://teach_fight.gd")
+var teach: Control = null
+
+func teaching() -> bool:
+	return teach != null and teach.on
 
 # The menu opens when the game was started for a person: from the boot scene, not from a test, a bench or a PvP rehearsal.
 # (OtaConfirm is the timer boot.gd leaves at the root; APKs built before the menu existed have it too.)
@@ -246,7 +260,7 @@ func _open_menu_at_start() -> void:
 		return
 	if not auto_pvp.cfg.is_empty() or FileAccess.file_exists(AutoBench.REMOTE_ARGS_PATH) or not AutoBench.parse_remote(OS.get_cmdline_user_args()).is_empty():
 		return
-	menu.open()
+	menu.open(MainMenu.Page.MAIN if _tune_bool("teach_seen", false) else MainMenu.Page.WELCOME)
 
 # Android back button and Esc: closes the top-most thing. From a fight it opens the pause menu, from there back to the fight.
 func go_back() -> void:
@@ -657,7 +671,7 @@ func _victory_title_phase() -> bool:
 
 # "" | "VICTORY" | "DEFEAT". In a linked match the round decides (the local stand-in has no KO of its own).
 func _match_result() -> String:
-	if in_menu():
+	if in_menu() or teaching(): # the teaching fight has its own last line
 		return ""
 	if fp_mod != null and fp_mod.is_p2p_connected:
 		if fp_mod.match_state.round_state in ["KO", "REMATCH_READY"]:
@@ -1181,7 +1195,7 @@ func _sync_live_tuner() -> void:
 	if combat.tune_bool("hud_hide_tune", true) and not tuner_open and combat.player != null:
 		var rv: Node3D = combat.primary_rival()
 		duel_on = is_instance_valid(rv) and rv.global_position.distance_to(combat.player.global_position) < 14.0
-	tuner_pill.visible = shown and not duel_on
+	tuner_pill.visible = shown and not duel_on and not teaching()
 	tuner_panel.visible = shown and tuner_open
 	combat.tuner_exclusion_rects.clear()
 	if not shown:
@@ -1304,6 +1318,7 @@ func start_boss_rush() -> void:
 	# V11: starting the gauntlet is a mode switch; clear any live Ink Cut and force
 	# the time scale back so the 0.15 slow-mo from a paused menu can never leak in.
 	_abort_active_ink_cut_safe("mode_switch")
+	teach.stop()
 	boss_rush_active = true
 	boss_rush_stage = 0
 	boss_rush_clears = 0
@@ -2796,7 +2811,7 @@ func get_hud_snapshot() -> Dictionary:
 			mastery = raw_mastery
 	var cleared_title: String = str(titles[clampi(cleared_region, 0, titles.size() - 1)]) if not titles.is_empty() else ""
 	snap["victory"] = {
-		"active": combat.result_state == "VICTORY" and not summary.is_empty(),
+		"active": combat.result_state == "VICTORY" and not summary.is_empty() and not teaching(),
 		"region_title": cleared_title,
 		"rank": str(summary.get("rank", "")),
 		"score": int(summary.get("score", 0)),
@@ -4271,7 +4286,7 @@ func sync_touch() -> void:
 		return
 	touch.user = player.data_store.touch_layout
 	if not touch.update(get_viewport_rect().size, TouchLayout.screen_facts(), player.data_store.tuning_get, {"split": _tune_bool("ab_art_split_buttons", false),
-			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true)}):
+			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching()}):
 		return
 	place_touch()
 
@@ -4484,6 +4499,8 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 	if player == null or combat == null or combat.is_point_in_tuner(pos):
 		return
 	match touch.button_at(pos):
+		"skip":
+			teach.skip()
 		"gate":
 			player.confirm_shortcut_gate_travel()
 			_gate_near = false

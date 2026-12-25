@@ -26,8 +26,12 @@ const SPEC: Dictionary = {
 	"radar": ["RADAR", "bar", Vector2(88.0, 88.0)],
 	"gate": ["ENTER GATE", "box", Vector2(236.0, 42.0)],
 	"tune": ["TUNE", "box", Vector2(84.0, 30.0)],
+	"skip": ["SKIP", "box", Vector2(100.0, 44.0)],
+	"line": ["LINE", "bar", Vector2(640.0, 58.0)],
+	"thumb": ["LEFT THUMB", "bar", Vector2(130.0, 170.0)],
 }
-const GUESTS: Array[String] = ["gate", "tune"] # there only now and then: not in the edit mode, they look for a free place themselves
+# There only now and then: not in the edit mode, they look for a free place themselves. The last three belong to the teaching fight.
+const GUESTS: Array[String] = ["gate", "tune", "skip", "line", "thumb"]
 
 # What a phone would say, for stills and tests on a PC: {"dpi": int, "screen": Vector2i, "safe": Rect2i}. Empty = the real screen.
 static var pretend: Dictionary = {}
@@ -93,6 +97,9 @@ func update(view_size: Vector2, facts: Dictionary, tune: Callable, options: Dict
 		off["pierce"] = true
 	if not bool(options.get("radar", true)):
 		off["radar"] = true
+	if not bool(options.get("teach", false)):
+		for id in ["skip", "line", "thumb"]:
+			off[id] = true
 	solve()
 	return true
 
@@ -105,10 +112,10 @@ func area() -> Rect2:
 	var edge: float = edge_dp * dp
 	return Rect2(inset.x + edge, inset.y + edge, view.x - inset.x - inset.z - edge * 2.0, view.y - inset.y - inset.w - edge * 2.0)
 
-# The health bars: fixed, and never under a button.
+# The health bars (and the combo counter under the player's): fixed, and never under a button.
 func walls() -> Array[Rect2]:
 	var bar: float = minf(440.0, view.x * 0.42)
-	return [Rect2(22.0, 16.0, minf(300.0, view.x * 0.24), 56.0), Rect2((view.x - bar) * 0.5, 8.0, bar, 74.0)]
+	return [Rect2(22.0, 16.0, minf(300.0, view.x * 0.24), 82.0), Rect2((view.x - bar) * 0.5, 8.0, bar, 74.0)]
 
 # --- Sizes and places ----------------------------------------------------------------------------------------------------
 
@@ -175,6 +182,12 @@ func default_centre(id: String) -> Vector2:
 			return Vector2(view.x * 0.5, art_top - gap * 3.0 - base_size("mana").y - half.y)
 		"tune":
 			return Vector2(a.end.x - half.x, a.position.y + menu.y + gap + half.y)
+		"skip": # under the player's own health
+			return Vector2(a.position.x + half.x, walls()[0].end.y + gap + half.y)
+		"line": # under the rival's
+			return Vector2(view.x * 0.5, walls()[1].end.y + gap * 1.5 + half.y)
+		"thumb": # left half, right of WEAVE
+			return Vector2(view.x * 0.36, view.y * 0.6)
 	return view * 0.5
 
 # What the player placed comes first; everything else stands at its default, or beside it when that place is taken.
@@ -187,6 +200,9 @@ func solve() -> void:
 			var dims: Vector2 = base_size(id) * scale_of(id)
 			var mine: Dictionary = user.get(id, {})
 			var want: Vector2 = Vector2(float(mine["x"]), float(mine["y"])) * view if own else default_centre(id)
+			# The lesson's line between buttons that stand everywhere: narrower until it fits (its letters shrink with it).
+			while GUESTS.has(id) and kind(id) == "bar" and dims.x > 80.0 and blocker(id, _rect(dims, free_spot(id, dims, want))) != "":
+				dims *= 0.85
 			items[id] = {"rect": _rect(dims, free_spot(id, dims, want)), "scale": scale_of(id), "alpha": alpha_of(id)}
 
 func _rect(size: Vector2, middle: Vector2) -> Rect2:
