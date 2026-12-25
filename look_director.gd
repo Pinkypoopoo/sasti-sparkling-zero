@@ -5,6 +5,21 @@ extends Node
 # data, so this is the only place that knows what a key drives.
 
 const LookLibrary := preload("res://look_library.gd")
+const BRUSH: Texture2D = preload("res://ui/ink/brush.png")
+static var _brush: Texture2D = null
+
+# The painted dry brush with its smaller copies, made here once: far walls would flicker without them.
+static func brush_texture() -> Texture2D:
+	if _brush == null:
+		var picture: Image = BRUSH.get_image()
+		if picture == null or picture.is_empty(): # the headless renderer keeps no pictures
+			return BRUSH
+		if picture.is_compressed():
+			picture.decompress()
+		picture.convert(Image.FORMAT_L8)
+		picture.generate_mipmaps()
+		_brush = ImageTexture.create_from_image(picture)
+	return _brush
 const SKY_SHADER := preload("res://look_sky.gdshader")
 const LookFx := preload("res://look_fx.gd")
 const LightShafts := preload("res://light_shafts.gd")
@@ -190,6 +205,7 @@ func _apply_ink_comic(data: Dictionary) -> void:
 			"ic2_floor": Vector4(ds.tuning_get("ic2_crack_m", 3.4), ds.tuning_get("ic2_crack_w", 0.05), ds.tuning_get("ic2_crack_split", 0.6), 0.0),
 			"ic2_wall": Vector4(ds.tuning_get("ic2_wall_foot", 1.1), ds.tuning_get("ic2_strokes", 5.0), ds.tuning_get("ic2_stroke_lit", 0.16), ds.tuning_get("ic2_stroke_dark", 0.5)),
 			"ic2_light": Vector2(ds.tuning_get("ic2_light", 0.14), ds.tuning_get("ic2_light_m", 5.0)),
+			"ic2_brush_tex": brush_texture(), "ic2_brush_m": ds.tuning_get("ic2_brush_m", 3.0),
 			"ic2_edge": Vector2(ds.tuning_get("ic2_edge_w", 2.2), ds.tuning_get("ic2_uneven", 0.45))})
 	if player.has_method("set_ink_comic"):
 		player.set_ink_comic(on, ink_values(data), v2)

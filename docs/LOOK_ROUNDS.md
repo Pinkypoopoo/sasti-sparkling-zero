@@ -53,3 +53,5 @@ there in a dash).
 
 ## Tool tests
 - **Blender MCP** (ahujasid/mcp-for-blender 2.7.0, GPL-3.0 since 2.4.0; localhost, telemetry off, safe mode on, no paid generator): DROPPED. The three poses above were found with it (1.0-1.6 s per try), the same script in plain Blender takes 2.1 s without a window, a server or a telemetry address. It cannot see the face or the game's shader. Safe mode did refuse a script that read the home folder.
+- **Material Maker** 1.8 (MIT, own folder outside the repo, exported from the command line; it needs a GPU and does not quit by itself): KEPT as a tool. Its dry brush (`art/ink/brush.ptex` -> `ui/ink/brush.png`, 512 x 512, one grey channel, 81 KB) replaces the formula strokes on the walls: `ic2_brush_m` (3 m per picture, 0 = the old strokes). Its cracks and ink blots were no better than the shader's own and are not used. One texture fetch per wall pixel, Redmi cost UNPROVEN.
+  Again: `material_maker.x86_64 --export-material --target "Godot/Godot 4 Standard" -o <dir> art/ink/brush.ptex`, then `magick <dir>/brush_albedo.png -colorspace Gray -resize 512x512 -equalize -depth 8 ui/ink/brush.png`.

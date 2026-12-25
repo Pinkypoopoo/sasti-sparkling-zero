@@ -278,6 +278,7 @@ func _check_ink_v2() -> void:
 	check(player.anime_mat.shader.code.contains("ic2_black") and player.vrm_outline_mat.shader.code.contains("px = ic2_line.x") and arena.shader.code.contains("ic2_floor.z"), "Ink v2 on: cel, ink shell and arena are recompiled")
 	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 5.0), "Ink v2: the line width slider reaches the ink shell")
 	check(player.anime_mat.shader.code.contains("floor_k = 0.03") and _v4(player.anime_mat, "ic2_cloth").y > 1.5, "Ink v2: dark tones are not lifted to one value, but lit together")
+	check(arena.get_shader_parameter("ic2_brush_tex") is Texture2D and is_equal_approx(float(arena.get_shader_parameter("ic2_brush_m")), ds.tuning_get("ic2_brush_m", 3.0)), "Ink v2: the walls wear the painted brush, its slider reaches them")
 	var pale: Vector2 = arena.get_shader_parameter("ic2_light")
 	check(arena.shader.code.count("mix(color, ic2_pale_col") == 2 and is_equal_approx(pale.x, ds.tuning_get("ic2_light", 0.14)) and pale.x > 0.0 and pale.y > 0.0, "Ink v2: solid black beside the lens has light strokes, in the edge ink and at the foot of the wall (%.2f, gone at %.0f m)" % [pale.x, pale.y])
 	studio.travel_to_region(2)

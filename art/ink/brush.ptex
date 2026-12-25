@@ -1,0 +1,348 @@
+{
+ "name": "ink",
+ "label": "Graph",
+ "type": "graph",
+ "node_position": {
+  "x": 0,
+  "y": 0
+ },
+ "parameters": {},
+ "nodes": [
+  {
+   "name": "streak",
+   "type": "noise_anisotropic",
+   "node_position": {
+    "x": 0,
+    "y": 0
+   },
+   "parameters": {
+    "scale_x": 3,
+    "scale_y": 34,
+    "smoothness": 1,
+    "interpolation": 1
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "hair",
+   "type": "noise_anisotropic",
+   "node_position": {
+    "x": 220,
+    "y": 0
+   },
+   "parameters": {
+    "scale_x": 6,
+    "scale_y": 200,
+    "smoothness": 1,
+    "interpolation": 1
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "m1",
+   "type": "math",
+   "node_position": {
+    "x": 440,
+    "y": 0
+   },
+   "parameters": {
+    "op": 1,
+    "default_in1": 0,
+    "default_in2": 0,
+    "clamp": true
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "m0",
+   "type": "math",
+   "node_position": {
+    "x": 660,
+    "y": 0
+   },
+   "parameters": {
+    "op": 2,
+    "default_in1": 0,
+    "default_in2": 0.35,
+    "clamp": true
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "wav",
+   "type": "perlin",
+   "node_position": {
+    "x": 880,
+    "y": 0
+   },
+   "parameters": {
+    "scale_x": 3,
+    "scale_y": 3,
+    "iterations": 3,
+    "persistence": 0.5
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "w1",
+   "type": "warp",
+   "node_position": {
+    "x": 1100,
+    "y": 0
+   },
+   "parameters": {
+    "mode": 0,
+    "amount": 0.03,
+    "eps": 0.1
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "t1",
+   "type": "tones_step",
+   "node_position": {
+    "x": 1320,
+    "y": 0
+   },
+   "parameters": {
+    "value": 0.42,
+    "width": 0.06,
+    "invert": false
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "blot",
+   "type": "fbm2",
+   "node_position": {
+    "x": 1540,
+    "y": 0
+   },
+   "parameters": {
+    "noise": 2,
+    "scale_x": 5,
+    "scale_y": 5,
+    "folds": 0,
+    "iterations": 6,
+    "persistence": 0.55,
+    "offset": 0
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "t2",
+   "type": "tones_step",
+   "node_position": {
+    "x": 1760,
+    "y": 0
+   },
+   "parameters": {
+    "value": 0.5,
+    "width": 0.04,
+    "invert": false
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "cell",
+   "type": "voronoi2",
+   "node_position": {
+    "x": 1980,
+    "y": 0
+   },
+   "parameters": {
+    "scale_x": 5,
+    "scale_y": 5,
+    "stretch_x": 1,
+    "stretch_y": 1,
+    "intensity": 1,
+    "randomness": 0.95
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "wav2",
+   "type": "fbm2",
+   "node_position": {
+    "x": 2200,
+    "y": 0
+   },
+   "parameters": {
+    "noise": 2,
+    "scale_x": 9,
+    "scale_y": 9,
+    "folds": 0,
+    "iterations": 4,
+    "persistence": 0.5,
+    "offset": 0
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "w2",
+   "type": "warp",
+   "node_position": {
+    "x": 2420,
+    "y": 0
+   },
+   "parameters": {
+    "mode": 0,
+    "amount": 0.06,
+    "eps": 0.05
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "t3",
+   "type": "tones_step",
+   "node_position": {
+    "x": 2640,
+    "y": 0
+   },
+   "parameters": {
+    "value": 0.045,
+    "width": 0.03,
+    "invert": true
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "rgb",
+   "type": "combine",
+   "node_position": {
+    "x": 2860,
+    "y": 0
+   },
+   "parameters": {},
+   "seed": 0.37,
+   "seed_locked": true
+  },
+  {
+   "name": "Material",
+   "type": "material",
+   "node_position": {
+    "x": 3080,
+    "y": 0
+   },
+   "parameters": {
+    "albedo_color": {
+     "a": 1,
+     "b": 1,
+     "g": 1,
+     "r": 1,
+     "type": "Color"
+    },
+    "metallic": 0,
+    "roughness": 1,
+    "emission_energy": 0,
+    "normal": 0,
+    "ao": 0,
+    "depth_scale": 0,
+    "sss": 0,
+    "size": 9,
+    "flags_transparent": false
+   },
+   "seed": 0.37,
+   "seed_locked": true
+  }
+ ],
+ "connections": [
+  {
+   "from": "hair",
+   "from_port": 0,
+   "to": "m0",
+   "to_port": 0
+  },
+  {
+   "from": "streak",
+   "from_port": 0,
+   "to": "m1",
+   "to_port": 0
+  },
+  {
+   "from": "m0",
+   "from_port": 0,
+   "to": "m1",
+   "to_port": 1
+  },
+  {
+   "from": "m1",
+   "from_port": 0,
+   "to": "w1",
+   "to_port": 0
+  },
+  {
+   "from": "wav",
+   "from_port": 0,
+   "to": "w1",
+   "to_port": 1
+  },
+  {
+   "from": "w1",
+   "from_port": 0,
+   "to": "t1",
+   "to_port": 0
+  },
+  {
+   "from": "blot",
+   "from_port": 0,
+   "to": "t2",
+   "to_port": 0
+  },
+  {
+   "from": "cell",
+   "from_port": 1,
+   "to": "w2",
+   "to_port": 0
+  },
+  {
+   "from": "wav2",
+   "from_port": 0,
+   "to": "w2",
+   "to_port": 1
+  },
+  {
+   "from": "w2",
+   "from_port": 0,
+   "to": "t3",
+   "to_port": 0
+  },
+  {
+   "from": "t1",
+   "from_port": 0,
+   "to": "rgb",
+   "to_port": 0
+  },
+  {
+   "from": "t2",
+   "from_port": 0,
+   "to": "rgb",
+   "to_port": 1
+  },
+  {
+   "from": "t3",
+   "from_port": 0,
+   "to": "rgb",
+   "to_port": 2
+  },
+  {
+   "from": "w1",
+   "from_port": 0,
+   "to": "Material",
+   "to_port": 0
+  }
+ ]
+}

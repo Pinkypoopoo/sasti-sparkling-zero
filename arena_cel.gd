@@ -190,7 +190,15 @@ const IC2_GLSL: String = """
 			float r2 = fract(sin(id * 127.1) * 43758.5453);
 			float along = fract(dot(ic_p, vec2(-ic_dir.y, ic_dir.x)) * 0.09 * dens + r2);
 			float on = (ic_lit ? ic2_wall.z : ic2_wall.w) * (1.0 - smoothstep(ic2_depth.z * 0.6, ic2_depth.z * 1.2, length(VERTEX))) * smoothstep(0.0, 0.25, along) * (1.0 - smoothstep(0.45 + r2 * 0.3, 0.8, along));
-			color = mix(color, ic_ink_col.rgb, step(abs(fract(across) - 0.5) * 2.0, on));
+			if (ic2_brush_m > 0.0) {
+				// The painted brush: its brightness is its share of ink, so the same picture gives thin and thick strokes.
+				float share = (ic_lit ? ic2_wall.z : ic2_wall.w) * 0.8 * (1.0 - smoothstep(ic2_depth.z * 0.6, ic2_depth.z * 1.2, length(VERTEX)));
+				vec2 at = vec2(dot(ic_p, vec2(-ic_dir.y, ic_dir.x)), dot(ic_p, ic_dir)) * dens / (ic2_wall.y * ic2_brush_m);
+				on = step(1.0 - share, texture(ic2_brush_tex, at).r) * step(0.001, share);
+				color = mix(color, ic_ink_col.rgb, on);
+			} else {
+				color = mix(color, ic_ink_col.rgb, step(abs(fract(across) - 0.5) * 2.0, on));
+			}
 			float ic2_thin = ic2_light.x * (1.0 - smoothstep(ic2_light.y * 0.5, ic2_light.y, length(VERTEX)));
 			float ic2_taper = smoothstep(0.05, 0.3, along) * (1.0 - smoothstep(0.35 + r2 * 0.25, 0.75, along));
 			ic2_pale = step(0.001, ic2_thin * ic2_taper) * step(abs(fract(across) - 0.5) * 2.0, ic2_thin * ic2_taper) * step(fract(r2 * 7.3), 0.6);
@@ -247,6 +255,8 @@ uniform vec4 ic2_haze : source_color = vec4(0.267, 0.176, 0.149, 1.0);
 uniform vec4 ic2_depth = vec4(0.0, 0.0, 9999.0, 0.0); // x light on the floor to here m, y half light to here m (0 = one even floor), z haze from here m, w haze strength
 uniform vec2 ic2_pool = vec2(0.0); // where the light lies
 uniform float ic2_ring = 0.0;      // the drawn horizon stands at this radius: the wall behind it is folded away
+uniform sampler2D ic2_brush_tex : filter_linear_mipmap, repeat_enable, hint_default_black; // painted dry brush, see docs/LOOK_ROUNDS.md
+uniform float ic2_brush_m = 0.0; // one picture covers this many metres (0 = the formula strokes)
 uniform vec2 ic2_light = vec2(0.0, 4.0); // light strokes in solid black: x width share, y gone at this distance m
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;

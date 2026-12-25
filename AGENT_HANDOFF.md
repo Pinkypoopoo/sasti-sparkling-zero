@@ -235,6 +235,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Material Maker test: a painted brush on the walls (2026-12-25, order item B2)
+- `ui/ink/brush.png` (own graph `art/ink/brush.ptex`, MIT tool, nothing of the tool in the repo) draws the Ink v2 wall strokes; slider `ic2_brush_m`, 0 = formula strokes as before; mipmaps are made at load (`look_director.brush_texture()`). Before / after in all three arenas looked at; Redmi cost UNPROVEN.
+
 ### Look round 6 and the Blender MCP test (2026-12-25, base 2c3c933)
 - Varkhen's ground pose, heavy and cast are wider and lower (`moves_varkhen.py`, all 18 clips baked again); `trigger_cast_pose()` gives every spell its release drawing (all fighters: `cleave_arc`), timing unchanged; `tools/roster/pose_view.sh` shows key poses from behind in 2 s.
 - Blender MCP: tried 30 minutes, dropped (plain Blender does the same in 2.1 s); nothing of it is in the repo. Rounds 1-6 are done, scores in `docs/LOOK_ROUNDS.md`.
