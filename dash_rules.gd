@@ -30,7 +30,8 @@ static func numbers(p: Node, big: bool = false) -> Array:
 		return [value(p, "superdash_m"), value(p, "superdash_s")]
 	var row: Array = PRESETS[clampi(int(value(p, "dash_preset")), 0, 2)]
 	var own: float = float(p.stats["dash"]) / 62.0 if not p.stats.is_empty() else 1.0
-	return [(8.0 if p.pvp_rules else p.tune_f(row[0], row[1])) * own * p.step_mult, 0.30 if p.pvp_rules else p.tune_f(row[2], row[3])]
+	var race: float = 1.0 if p.pvp_rules else p.step_mult / 1.15 # the profile's own step, 1.15 being the usual one
+	return [(8.0 if p.pvp_rules else p.tune_f(row[0], row[1])) * own * race, 0.30 if p.pvp_rules else p.tune_f(row[2], row[3])]
 
 func begin(p: Node, to: Vector3, big: bool = false) -> void:
 	dir = to.normalized()

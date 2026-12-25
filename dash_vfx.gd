@@ -2105,8 +2105,7 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 		clear_afterimages()
 	match style:
 		0:
-			if not body_stays: # TARGET keeps him in the picture and draws the way over the whole screen (target_dash.gdshader)
-				if visual_root: visual_root.visible = false
+			if not body_stays: # TARGET draws the way over the whole screen (target_dash.gdshader); the body is seen on every tier
 				dash_brush.begin(start_pos, dash_accent)
 			spawn_step_sigil(start_pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 1.0), 1.4)
 		1:
@@ -2129,8 +2128,6 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 			dash_fx_alpha = 0.85
 			dash_fx_timer = 0.22
 		4:
-			if visual_root:
-				visual_root.scale = Vector3(1.85, 0.04, 1.85)
 			spawn_step_sigil(start_pos + Vector3(0, 0.05, 0), Color(0.02, 0.0, 0.04), 1.6)
 		5:
 			dash_fx_mesh.global_position = start_pos.lerp(end_pos, 0.5) + Vector3(0, 1.0, 0)

@@ -288,6 +288,7 @@ POOL=(   # log|arguments, the longest first
     "arena3|--fixed-fps 60 --script res://arena_test.gd -- views"
     "moves|--fixed-fps 60 --script res://moves_test.gd -- half0"
     "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
+    "feel|--fixed-fps 60 --script res://feel_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -716,6 +717,15 @@ scan "drawn face" "$TMP_DIR/face.log"
 grep -q "FACE_TEST_PASS" "$TMP_DIR/face.log" \
     || fail "the drawn face did not reach FACE_TEST_PASS (exit $FACE_RC): $(grep -m3 'FAIL' "$TMP_DIR/face.log" | tr '\n' ' ')"
 ok "every event of a fight has its expression, both halves differ, he blinks and follows the rival, comic faces stay short and out of real hits, the maker saves and loads"
+
+# --- GUARDRAIL 39: how it feels in the hand ------------------------------------------------
+echo "[39] feel"
+result feel
+FEEL_RC=$?
+scan "feel" "$TMP_DIR/feel.log"
+grep -q "FEEL_TEST_PASS" "$TMP_DIR/feel.log" \
+    || fail "the feel test did not reach FEEL_TEST_PASS (exit $FEEL_RC): $(grep -m3 'FAIL' "$TMP_DIR/feel.log" | tr '\n' ' ')"
+ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

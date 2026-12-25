@@ -87,7 +87,7 @@ func tick(p: Node, delta: float) -> void:
 		_show(p, hurt_clip)
 		_loose = hurt_clip
 	elif p.state == p.MoveState.DASH or p.superdash_pierce_timer > 0.0:
-		_dashed = _dash_clip(p)
+		_dashed = ("brake_" if p.dash.braking() else "dash_") + p.dash.way
 		_show(p, _dashed)
 	elif p.state == p.MoveState.GUARD and _guard_s > p.tune_f("target_guard_wait_s", 0.11):
 		_show(p, "guard" if clip != "guard_hit" or _done(p) else "guard_hit")
@@ -132,11 +132,6 @@ func _floored(p: Node, floor_now: bool) -> void:
 		_show(p, "getup", true)
 		_loose = "getup"
 
-func _dash_clip(p: Node) -> String:
-	if p.state != p.MoveState.DASH:
-		return "dash_f"
-	return "dash_" + _way(p, Vector3(p.dash_dir.x, 0.0, p.dash_dir.z))
-
 # f, b, l or r: a direction in the world as he sees it.
 func _way(p: Node, dir: Vector3) -> String:
 	var turn: Basis = p.visual_root.global_basis.orthonormalized()
@@ -154,6 +149,10 @@ func _on_the_floor(p: Node, clip: String, speed: float, _delta: float) -> float:
 		if not _done(p) and (not asked or (clip == "land" and p.active_anim_player.current_animation_position < 0.09)):
 			return 0.0
 	_loose = ""
+	if _dashed != "" and not p.wants_to_move() and clip.begins_with("brake_"): # the planted end of a dash plays out
+		_dashed = ""
+		_loose = clip
+		return 0.0
 	var ahead_now: bool = body_of(p) == null or absf(body_of(p).legs_turn) < 0.5 # he ran the way he looks: only then the front leg can stop him
 	if _dashed != "" or (ahead_now and clip == "run" and (speed < 3.0 or not p.wants_to_move())):
 		_dashed = ""

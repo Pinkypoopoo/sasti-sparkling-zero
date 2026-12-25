@@ -796,3 +796,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `verify.sh` 669 s -> 208 s on the laptop (8 cores, 6 at once because of the free memory). No test removed or weakened. Slowest before: arena 104, overlay 68, movement 66, teaching fight 65, LAN PvP 63, two fighters 31, menu 30, online rooms 28, touch 26, two bots 24, contact 18, sound 15 s.
 - How: 26 tests side by side, each with a home of its own (`XDG_DATA_HOME`), then the 9 that live by the clock; stall, OTA export and warnings alone. Arena runs in four parts, movement in two halves. `GATE_JOBS=1` = one after the other. The same results are asked for in the old order.
 - Found: `perf_test.gd` judged whichever fighter the save of the computer had chosen; it now names the one it is about (hero.glb).
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 1: dash
+- `dash_rules.gd`: a dash is metres in seconds. `dash_preset` (tab 8, and on the TUNE rail in place of DENT DEPTH): A 6 m 0.22 s, B 8 m 0.30 s (default), C 10 m 0.40 s; measured 6.0 / 8.0 / 10.0 m, first speed 36 / 35 / 33 m/s, a tenth of it at the end. Before: 62 m/s x 1.15 for 0.20 s = 14 m, and near a locked rival a jump behind their back.
+- It ends 1.5 m in front of a rival (superdash too), the body is never hidden, 0.25 s pause, a press in the pause waits for it, a blow pressed in the dash comes out of its brake instead of being lost. Only the first 0.20 s slip a blow, as before.
+- Superdash 14 m in 0.42 s (was 25 m). Near the rival (14 m) run and sprint are at 70 % (11 and 19.6 m/s), farther out as before (16 and 28). Dash FOV 78 -> 62. The speed strokes brake with him.
+- Drawings for Varkhen: push-off, flight, a planted brake for each of the four ways. For all fighters: the rule. Linked: always B, with fixed numbers.
+- Gate [39] `feel_test.gd` new.

@@ -6,7 +6,7 @@ extends Node
 const SCENE_SHADER: Shader = preload("res://target_scene.gdshader")
 const FINISH_SHADER: Shader = preload("res://target_finish.gdshader")
 const DASH_SHADER: Shader = preload("res://target_dash.gdshader")
-const DASH_FADE_S: float = 0.22
+const DASH_FADE_S: float = 0.12
 const TIER: int = 4
 const Debris := preload("res://target_debris.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
@@ -234,7 +234,7 @@ func _draw_dash(delta: float) -> void:
 	strokes.visible = _dash_left > 0.0
 	if not strokes.visible:
 		return
-	_dash_run += delta * 62.0 * (1.0 if going else 0.55)
+	_dash_run += delta * (maxf(player.velocity.length(), 8.0) if going else 8.0)
 	_dash_shown += delta
 	if _dash_shown < 1.0 / 30.0 and _dash_run > 3.0:
 		return
@@ -252,7 +252,9 @@ func _draw_dash(delta: float) -> void:
 	_dash.set_shader_parameter("who", Vector4(at.x, at.y, maxf(tall * 0.62 * size_px.y / size_px.x, 0.02), maxf(tall, 0.04)))
 	_dash.set_shader_parameter("way", cam.global_basis.orthonormalized().inverse() * _dash_way)
 	_dash.set_shader_parameter("run", _dash_run)
-	_dash.set_shader_parameter("amount", (_dash_left / DASH_FADE_S if not going else 1.0) * _tune("target_dash", 1.0))
+	# The strokes brake with him: what stands still draws no speed.
+	var pace: float = clampf(player.velocity.length() / maxf(player.dash.length / maxf(player.dash.time, 0.05), 1.0), 0.0, 1.0) if going else 0.35
+	_dash.set_shader_parameter("amount", (_dash_left / DASH_FADE_S if not going else 1.0) * pace * _tune("target_dash", 1.0))
 
 # The lens closes in on a heavy hit and lets go within a third of a second; the HUD steps back while a string runs; a new round sweeps the floor.
 func _feel(delta: float) -> void:

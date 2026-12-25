@@ -77,22 +77,37 @@ static func clips() -> Dictionary:
 	# Braking out of a run or a dash: the front leg is a wall, the body comes after it.
 	var skid: Dictionary = P(V, {"hips": Vector3(-0.02, -0.14, -0.28), "pelvis": Vector3(-8.0, 0.0, 44.0), "chest": Vector3(16.0, 0.0, 10.0), "look": Vector3(6.0, -6.0, 0.0), "ll": Vector3(0.12, 0.52, 0.0), "tl": 14.0, "yl": 18.0, "kl": Vector3(0.3, 1.0, 0.2), "lr": Vector3(-0.22, -0.36, 0.0), "tr": -30.0,
 		"al": Vector3(0.52, 0.44, -0.10), "el": Vector3(0.8, -0.4, -0.7), "ar": Vector3(-0.62, -0.10, -0.34), "er": Vector3(-0.4, -1.0, 0.2)})
+	out["brake_f"] = _brake(skid, P(skid, {"hips": Vector3(-0.02, -0.16, -0.32), "pelvis": Vector3(-6.0, 0.0, 42.0)}), V)
 	out["stop"] = {"keys": [[0, skid, "io"], [3, P(skid, {"hips": Vector3(-0.02, -0.16, -0.32), "pelvis": Vector3(-6.0, 0.0, 42.0)}), "io"], [9, V]], "hold": 1, "in": 0.2, "feet": 0.0}
 
 	# Dash: gone in one drawing. Each way has its own body, his face stays with the rival.
 	var spear: Dictionary = P(V, {"hips": Vector3(0.0, 0.26, -0.34), "pelvis": Vector3(46.0, 0.0, 30.0), "chest": Vector3(16.0, 0.0, 14.0), "look": Vector3(10.0, 0.0, 0.0), "ll": Vector3(0.12, 0.58, 0.12), "tl": 6.0, "yl": 0.0, "kl": Vector3(0.1, 1.0, 0.3),
 		"lr": Vector3(-0.15, -0.72, 0.12), "tr": -64.0, "yr": 14.0, "kr": Vector3(-0.4, 0.6, -1.0), "al": Vector3(0.28, 0.62, 0.20), "el": Vector3(0.9, -0.2, -0.6), "ar": Vector3(-0.34, -0.66, 0.10), "er": Vector3(-0.8, -0.2, 0.7), "pr": Vector3(0.6, 0.0, -1.0)})
 	var spear_b: Dictionary = P(spear, {"hips": Vector3(0.0, 0.30, -0.32), "ar": Vector3(-0.40, -0.68, 0.18), "lr": Vector3(-0.15, -0.76, 0.17)})
-	out["dash_f"] = {"keys": [[0, spear, "hold"], [2, spear_b, "hold"], [4, spear, "hold"], [6, spear_b]], "loop": true, "hold": 2, "in": 0.0, "feet": 0.0, "face": 0.6}
+	# Every way: the push off the floor on the first drawing, the flight held, then a brake of its own (brake_*), planted.
+	var push_f: Dictionary = P(spear, {"hips": Vector3(0.0, 0.12, -0.30), "pelvis": Vector3(40.0, 0.0, 30.0), "lr": Vector3(-0.15, -0.70, 0.0), "tr": -58.0, "ll": Vector3(0.12, 0.34, 0.24), "tl": -16.0, "al": Vector3(0.24, 0.52, 0.0), "ar": Vector3(-0.36, -0.56, -0.06)})
+	out["dash_f"] = _dash(push_f, spear, spear_b)
 	var away: Dictionary = P(V, {"hips": Vector3(0.0, -0.22, -0.20), "pelvis": Vector3(-24.0, 0.0, 26.0), "chest": Vector3(34.0, 0.0, 10.0), "look": Vector3(6.0, 0.0, 0.0), "ll": Vector3(0.13, 0.52, 0.12), "tl": 18.0, "kl": Vector3(0.2, 1.0, 0.2), "lr": Vector3(-0.20, -0.36, 0.05), "tr": -34.0,
 		"al": Vector3(0.20, 0.52, 0.10), "ar": Vector3(0.12, 0.44, 0.02)})
-	out["dash_b"] = {"keys": [[0, away, "hold"], [2, P(away, {"ll": Vector3(0.13, 0.56, 0.18), "hips": Vector3(0.0, -0.24, -0.17)}), "hold"], [4, away]], "loop": true, "hold": 2, "in": 0.0, "feet": 0.0, "face": 0.6}
+	var push_b: Dictionary = P(away, {"hips": Vector3(0.0, -0.10, -0.28), "ll": Vector3(0.13, 0.60, 0.0), "tl": -20.0, "lr": Vector3(-0.20, -0.44, 0.10)})
+	out["dash_b"] = _dash(push_b, away, P(away, {"ll": Vector3(0.13, 0.56, 0.18), "hips": Vector3(0.0, -0.24, -0.17)}))
+	var dig: Dictionary = P(V, {"hips": Vector3(0.0, 0.02, -0.34), "pelvis": Vector3(34.0, 0.0, 26.0), "chest": Vector3(20.0, 0.0, 10.0), "look": Vector3(0.0, 0.0, 0.0), "ll": Vector3(0.15, 0.40, 0.0), "kl": Vector3(0.2, 1.0, 0.0), "lr": Vector3(-0.22, -0.58, 0.0), "tr": -30.0, "yr": 50.0,
+		"al": Vector3(0.22, 0.50, -0.34), "ar": Vector3(-0.56, -0.24, 0.02), "er": Vector3(-0.4, -1.0, 0.3)})
+	out["brake_b"] = _brake(dig, P(dig, {"hips": Vector3(0.0, -0.04, -0.36), "pelvis": Vector3(30.0, 0.0, 26.0)}), V)
 	var slip_l: Dictionary = P(V, {"hips": Vector3(0.20, 0.02, -0.32), "pelvis": Vector3(14.0, 30.0, 10.0), "chest": Vector3(14.0, -10.0, 8.0), "look": Vector3(4.0, 12.0, 0.0), "ll": Vector3(0.62, 0.14, 0.10), "tl": -10.0, "yl": 26.0, "kl": Vector3(1.0, 0.9, 0.5), "lr": Vector3(-0.56, -0.10, 0.04), "tr": -46.0, "yr": 30.0, "kr": Vector3(-0.2, 1.0, 0.0),
 		"al": Vector3(0.46, 0.44, -0.10), "ar": Vector3(-0.72, -0.18, 0.02), "er": Vector3(-0.2, -1.0, 0.3)})
-	out["dash_l"] = {"keys": [[0, slip_l, "hold"], [2, P(slip_l, {"ar": Vector3(-0.72, -0.24, 0.10), "hips": Vector3(0.22, 0.02, -0.30)}), "hold"], [4, slip_l]], "loop": true, "hold": 2, "in": 0.0, "feet": 0.0, "face": 0.6}
+	var push_l: Dictionary = P(slip_l, {"hips": Vector3(0.10, 0.02, -0.32), "lr": Vector3(-0.58, -0.10, 0.0), "tr": -34.0, "ll": Vector3(0.36, 0.16, 0.16)})
+	out["dash_l"] = _dash(push_l, slip_l, P(slip_l, {"ar": Vector3(-0.72, -0.24, 0.10), "hips": Vector3(0.22, 0.02, -0.30)}))
+	var dig_l: Dictionary = P(V, {"hips": Vector3(0.06, 0.0, -0.34), "pelvis": Vector3(16.0, -12.0, 16.0), "chest": Vector3(16.0, -6.0, 8.0), "ll": Vector3(0.56, 0.16, 0.0), "tl": 0.0, "yl": 34.0, "kl": Vector3(1.0, 0.9, 0.2), "lr": Vector3(-0.24, -0.20, 0.0), "tr": -16.0,
+		"al": Vector3(0.50, 0.36, -0.20), "ar": Vector3(-0.36, 0.30, -0.10)})
+	out["brake_l"] = _brake(dig_l, P(dig_l, {"hips": Vector3(0.10, 0.0, -0.36)}), V)
 	var slip_r: Dictionary = P(V, {"hips": Vector3(-0.20, 0.02, -0.32), "pelvis": Vector3(14.0, -30.0, 34.0), "chest": Vector3(14.0, 10.0, 10.0), "look": Vector3(4.0, -12.0, 0.0), "lr": Vector3(-0.62, -0.02, 0.10), "tr": -10.0, "yr": 50.0, "kr": Vector3(-1.0, 0.8, 0.5), "ll": Vector3(0.54, 0.16, 0.04), "tl": -46.0, "yl": 10.0, "kl": Vector3(0.1, 1.0, 0.0),
 		"al": Vector3(0.70, 0.28, 0.06), "el": Vector3(0.2, -1.0, 0.0), "ar": Vector3(0.10, 0.44, -0.06)})
-	out["dash_r"] = {"keys": [[0, slip_r, "hold"], [2, P(slip_r, {"al": Vector3(0.72, 0.22, 0.14), "hips": Vector3(-0.22, 0.02, -0.30)}), "hold"], [4, slip_r]], "loop": true, "hold": 2, "in": 0.0, "feet": 0.0, "face": 0.6}
+	var push_r: Dictionary = P(slip_r, {"hips": Vector3(-0.10, 0.02, -0.32), "ll": Vector3(0.58, 0.12, 0.0), "tl": -34.0, "lr": Vector3(-0.36, 0.0, 0.16)})
+	out["dash_r"] = _dash(push_r, slip_r, P(slip_r, {"al": Vector3(0.72, 0.22, 0.14), "hips": Vector3(-0.22, 0.02, -0.30)}))
+	var dig_r: Dictionary = P(V, {"hips": Vector3(-0.06, 0.0, -0.34), "pelvis": Vector3(16.0, 12.0, 28.0), "chest": Vector3(16.0, 6.0, 8.0), "lr": Vector3(-0.56, -0.06, 0.0), "tr": 0.0, "yr": 56.0, "kr": Vector3(-1.0, 0.8, 0.2), "ll": Vector3(0.24, 0.24, 0.0), "tl": -10.0,
+		"al": Vector3(0.40, 0.44, -0.10), "ar": Vector3(-0.44, 0.10, -0.24)})
+	out["brake_r"] = _brake(dig_r, P(dig_r, {"hips": Vector3(-0.10, 0.0, -0.36)}), V)
 
 	# Jump: up like a spring with one knee, over the top with everything open, down with the feet searching, and the floor takes it all.
 	var up: Dictionary = P(V, {"hips": Vector3(0.0, 0.02, 0.02), "pelvis": Vector3(6.0, 0.0, 18.0), "chest": Vector3(-4.0, 0.0, 6.0), "look": Vector3(6.0, 0.0, 0.0), "ll": Vector3(0.12, 0.26, 0.42), "tl": -30.0, "kl": Vector3(0.2, 1.0, 0.8), "lr": Vector3(-0.12, -0.14, -0.04), "tr": -62.0, "yr": 12.0, "kr": Vector3(-0.2, 1.0, 0.0),
@@ -222,6 +237,12 @@ static func clips() -> Dictionary:
 	var through: Dictionary = P(crash, {"hips": Vector3(0.0, 0.10, -0.52), "pelvis": Vector3(38.0, 0.0, 4.0), "chest": Vector3(36.0, 0.0, 0.0), "look": Vector3(26.0, 0.0, 0.0), "al": Vector3(0.02, 0.66, -0.62), "el": Vector3(1.0, 0.0, 0.2), "pl": Vector3(-1.0, 0.0, 0.0), "ar": Vector3(-0.02, 0.66, -0.62), "er": Vector3(-1.0, 0.0, 0.2), "pr": Vector3(1.0, 0.0, 0.0)})
 	out["slam"] = {"keys": [[0, over_top, "hold"], [5, over_top, "in"], [7, P(through, {"sl": 1.2, "sr": 1.2, "hips": Vector3(0.0, 0.06, -0.40)}), "hold"], [8, through, "hold"], [13, through, "io"], [20, V]], "contact": 8, "limb": "Hand_R", "hold": 1, "in": 0.06, "feet": 0.0}
 	return out
+
+static func _dash(push: Dictionary, fly: Dictionary, fly_b: Dictionary) -> Dictionary:
+	return {"keys": [[0, push, "hold"], [1, push, "snap"], [2, fly, "hold"], [4, fly_b, "hold"], [6, fly]], "hold": 2, "in": 0.0, "feet": 0.0, "face": 0.6}
+
+static func _brake(dig: Dictionary, deep: Dictionary, stance_: Dictionary) -> Dictionary:
+	return {"keys": [[0, dig, "io"], [3, deep, "hold"], [5, deep, "io"], [11, stance_]], "hold": 1, "in": 0.05, "feet": 1.0, "face": 1.0}
 
 # A walking or running cycle that does not slide: while a foot stands it moves back exactly as fast as he goes ahead.
 #   stride  metres a foot covers on the floor; ground = share of the cycle it stands; way = the direction he goes in his own axes

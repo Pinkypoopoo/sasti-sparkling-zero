@@ -1065,7 +1065,7 @@ func _sync_tuning_sections() -> void:
 # =============================================================================
 const TUNER_ROWS: Array = [
 	["move_run_speed", "RUN SPEED"], ["hitstop_scale", "HITSTOP"], ["anime_step_fps", "ANIME FPS"],
-	["dent_heavy_depth", "DENT DEPTH"], ["cel_shadow_cut", "CEL CUT"], ["ink_outline_width", "INK LINE"],
+	["dash_preset", "DASH A B C"], ["cel_shadow_cut", "CEL CUT"], ["ink_outline_width", "INK LINE"],
 	["test_time_scale", "TIME"], ["cam_view_lock", "CAMERA"],
 ]
 const TUNER_WIDTH: float = 268.0
@@ -2081,7 +2081,7 @@ func _export_all_values() -> String:
 	if player:
 		lines.append("")
 		lines.append("[player]")
-		for prop in ["run_speed", "sprint_speed", "dash_speed", "dash_duration", "base_fov",
+		for prop in ["run_speed", "sprint_speed", "base_fov",
 				"anim_step_fps", "cel_cut_threshold", "outline_width", "rim_strength"]:
 			lines.append("%s = %s" % [prop, _fmt_num(float(player.get(prop)))])
 	if combat:
@@ -2183,8 +2183,7 @@ func _build_tab_physics() -> void:
 		["camera_pitch_bias", -45.0, 15.0, 1.0], ["camera_distance", 1.5, 14.0, 0.2],
 		["base_fov", 50.0, 115.0, 1.0], ["camera_sensitivity", 0.05, 1.0, 0.01],
 		["run_speed", 4.0, 45.0, 0.5], ["sprint_speed", 10.0, 70.0, 0.5],
-		["dash_speed", 20.0, 120.0, 1.0], ["dash_duration", 0.05, 0.6, 0.01],
-		["dash_cooldown", 0.0, 0.5, 0.01], ["jump_velocity", 5.0, 35.0, 0.5],
+		["jump_velocity", 5.0, 35.0, 0.5],
 		["air_combo_gravity_scale", 0.02, 1.0, 0.02]
 	]
 	for d in p_defs:

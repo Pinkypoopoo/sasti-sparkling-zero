@@ -16,9 +16,6 @@ var active_race_name: String = "Profile_1"
 @export var run_speed: float = 16.0
 @export var sprint_speed: float = 28.0
 @export var step_speed: float = 34.0
-@export var dash_speed: float = 62.0
-@export var dash_duration: float = 0.20
-@export var dash_cooldown: float = 0.04
 @export var jump_velocity: float = 13.5
 @export var air_combo_gravity_scale: float = 0.15
 @export var camera_distance: float = 4.8
@@ -95,6 +92,10 @@ var cam_rot_y: float = 0.0
 var dash_timer: float = 0.0
 var dash_cd_timer: float = 0.0
 var dash_dir: Vector3 = Vector3.FORWARD
+const DashRules := preload("res://dash_rules.gd")
+var dash := DashRules.new()
+var _dash_wait: Vector3 = Vector3.ZERO # pressed a moment too early: it goes off when it may
+var _dash_wait_s: float = 0.0
 var dash_start_pos: Vector3 = Vector3.ZERO
 var whip_lag_timer: float = 0.0
 var air_hang_timer: float = 0.0
@@ -282,8 +283,6 @@ const ARENA_FALL_THRESHOLD: float = -4.0
 # --- V9 Wave 1: free roam + superdash ---------------------------------------
 # Free roam gives the camera its full orbit and leaves the rival passive. The superdash is a 20-mana, 1.25x piercing lunge.
 const SUPERDASH_MANA_COST: float = 20.0
-const SUPERDASH_PIERCE_TIME: float = 0.28
-const SUPERDASH_SPEED_MULT: float = 1.25
 var free_roam_active: bool = false
 var superdash_pierce_timer: float = 0.0
 # Look pitch is -12 deg (up) to +42 deg (down). cam_rot_x is the pivot rotation,
@@ -2945,13 +2944,8 @@ func _dash_from_flick(_pos: Vector2, dir: Vector2) -> void:
 		# velocity and state so the travel, FOV kick and VFX all behave alike.
 		if dash_cd_timer <= 0.0:
 			air_boost_active = true
-			air_boost_timer = dash_duration
-			state = MoveState.DASH
-			dash_timer = dash_duration
-			dash_cd_timer = dash_cooldown
-			dash_start_pos = global_position
-			dash_dir = w_dir
-			velocity = dash_dir * dash_speed * step_mult
+			_start_dash(w_dir)
+			air_boost_timer = dash.time
 			whip_lag_timer = camera_whip_lag
 			if dash_vfx:
 				dash_vfx.dash_accent = own_accent()
@@ -3052,7 +3046,11 @@ func trigger_dash(dir: Vector3) -> void:
 	if state == MoveState.HITSTUN:
 		if combat: combat.queue_buffered_action("DASH", Vector2(dir.x, dir.z))
 		return
-	if dash_cd_timer > 0.0: return
+	if dash_cd_timer > 0.0:
+		if state != MoveState.DASH or dash.braking():
+			_dash_wait = dir
+			_dash_wait_s = 0.24
+		return
 	if combat: combat.cancel_aura_flex()
 	if combat and combat.try_vanish_counter_on_dash():
 		return
@@ -3070,34 +3068,41 @@ func trigger_dash(dir: Vector3) -> void:
 	if not is_on_floor():
 		_air_dashes += 1
 	_reset_dash_visuals()
-	state = MoveState.DASH
-	dash_timer = dash_duration
-	dash_cd_timer = dash_cooldown
-	dash_start_pos = global_position
-	dash_dir = dir.normalized() if dir.length_squared() > 0.01 else -global_transform.basis.z
-	whip_lag_timer = camera_whip_lag
-
+	var to: Vector3 = dir.normalized() if dir.length_squared() > 0.01 else -global_transform.basis.z
 	if is_locked_on and is_instance_valid(lock_target):
-		var dist_to_t := global_position.distance_to(lock_target.global_position)
-		var to_target := (lock_target.global_position - global_position).normalized()
-		if dist_to_t < 8.5 and dash_dir.dot(Vector3(to_target.x, 0, to_target.z).normalized()) > 0.2:
-			global_position = keep_inside_arena(lock_target.global_position + lock_target.global_transform.basis.z * 2.2)
-			dash_dir = (lock_target.global_position - global_position).normalized()
-			velocity = Vector3.ZERO
-			snap_view_to(lock_target.global_position)
-			trigger_air_hang(0.45)
-		elif dash_dir.dot(Vector3(to_target.x, 0, to_target.z).normalized()) > 0.45:
-			dash_dir = to_target
-			velocity = dash_dir * dash_speed * step_mult
-		else:
-			velocity = dash_dir * dash_speed * step_mult
-	else:
-		velocity = dash_dir * dash_speed * step_mult
+		# Towards the rival is AT the rival (and up to him in the air); the way ends in front of him (dash_rules.gd).
+		var line: Vector3 = lock_target.global_position - global_position
+		var flat := Vector3(line.x, 0.0, line.z).normalized()
+		if to.dot(flat) > 0.45:
+			to = flat if absf(line.y) < 1.2 else line.normalized()
+	_start_dash(to)
 
 	if dash_vfx:
 		dash_vfx.dash_accent = own_accent()
 		dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
 		dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
+
+func _start_dash(to: Vector3, big: bool = false) -> void:
+	state = MoveState.DASH
+	dash_start_pos = global_position
+	dash_dir = to.normalized()
+	dash.begin(self, dash_dir, big)
+	dash_timer = dash.time
+	dash_cd_timer = dash.time + DashRules.value(self, "dash_cd_s")
+	velocity = dash_dir * dash.length / maxf(dash.time, 0.05)
+	whip_lag_timer = camera_whip_lag
+	_dash_wait_s = 0.0
+
+# Only the first part of a dash slips a blow, however long the dash is.
+func dash_evades() -> bool:
+	return state == MoveState.DASH and dash.t <= DashRules.value(self, "dash_evade_s")
+
+func end_dash() -> void:
+	_reset_dash_visuals()
+	superdash_pierce_timer = 0.0
+	dash_timer = 0.0
+	velocity = dash_dir * minf(velocity.length(), 3.0) if not wants_to_move() else dash_dir * minf(velocity.length(), run_speed * DashRules.run_share(self))
+	state = MoveState.AIR if not is_on_floor() else MoveState.GROUND
 
 # V9 Wave 1: B-variant superdash. 20 mana buys a 1.25x piercing 0.28 s lunge that
 # shatters pillars on the way out. Every optional VFX hook is has_method()-guarded
@@ -3126,14 +3131,9 @@ func trigger_superdash_pierce() -> bool:
 	var fwd: Vector3 = -visual_root.global_transform.basis.z if visual_root else -global_transform.basis.z
 	fwd.y = 0.0
 	dash_dir = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
-	state = MoveState.DASH
-	dash_start_pos = global_position
-	dash_timer = maxf(dash_duration, SUPERDASH_PIERCE_TIME)
-	dash_cd_timer = dash_cooldown
-	superdash_pierce_timer = SUPERDASH_PIERCE_TIME
+	_start_dash(dash_dir, true)
+	superdash_pierce_timer = maxf(dash.time, 0.05)
 	moment("dash")
-	whip_lag_timer = camera_whip_lag
-	velocity = dash_dir * dash_speed * step_mult * SUPERDASH_SPEED_MULT
 	play_locomotion_clip("dash_lunge", 0.04)
 	if dash_vfx:
 		if dash_vfx.has_method("spawn_superdash_ring"):
@@ -3663,6 +3663,11 @@ func _do_physics(delta: float) -> void:
 		hp = minf(max_hp, FighterTraits.tick(stats, trait_state, hp, max_hp, delta))
 	mana = minf(max_mana, mana + mana_regen * delta)
 	if dash_cd_timer > 0.0: dash_cd_timer -= delta
+	if _dash_wait_s > 0.0:
+		_dash_wait_s -= delta
+		if dash_cd_timer <= 0.0 and state != MoveState.HITSTUN:
+			_dash_wait_s = 0.0
+			trigger_dash(_dash_wait)
 	if whip_lag_timer > 0.0: whip_lag_timer -= delta
 	if air_hang_timer > 0.0: air_hang_timer -= delta
 	if superdash_pierce_timer > 0.0: superdash_pierce_timer = maxf(0.0, superdash_pierce_timer - delta)
@@ -3727,26 +3732,16 @@ func _do_physics(delta: float) -> void:
 					play_character_anim("idle")
 				state = MoveState.AIR if not is_on_floor() else MoveState.GROUND
 		MoveState.DASH:
-			dash_timer -= delta
-			var spd_mult := 1.35 if dash_style == DashStyle.BLEACH_SONIDO else 1.0
-			if superdash_pierce_timer > 0.0:
-				spd_mult *= SUPERDASH_SPEED_MULT
-			if velocity.length_squared() > 1.0:
-				if not stats.is_empty():
-					spd_mult *= float(stats["dash"]) / 62.0
-				velocity = dash_dir * dash_speed * step_mult * spd_mult
+			velocity = dash.tick(self, delta)
+			dash_timer = dash.time - dash.t
 			if dash_vfx:
 				dash_vfx.check_destruction(global_position, 3.0, dash_dir, false)
-			if dash_style == DashStyle.DBZ_VANISH_RUSH and visual_root:
-				visual_root.visible = dash_timer < (dash_duration * 0.2) or (dash_vfx != null and dash_vfx.body_stays) # the brush stroke carries the way between (dash_brush.gd)
-			elif dash_style == DashStyle.SHADOW_ABYSS_SINK and visual_root:
-				visual_root.scale = Vector3(1.85, 0.04, 1.85)
-			elif dash_style == DashStyle.MACH_CONE_BURST and visual_root:
+			if dash_style == DashStyle.MACH_CONE_BURST and visual_root and not has_own_library():
 				visual_root.rotation.x = deg_to_rad(-42.0)
 				visual_root.scale = Vector3(0.8, 0.8, 1.45)
-			if dash_timer <= 0.0:
-				_reset_dash_visuals()
-				state = MoveState.AIR if not is_on_floor() else MoveState.GROUND
+			if is_locked_on and is_instance_valid(lock_target) and fpp_blend <= 0.0:
+				var to_him: Vector3 = lock_target.global_position - global_position
+				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(to_him, visual_root.rotation.y), minf(1.0, 18.0 * delta))
 		_:
 			var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
 			var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
@@ -3756,7 +3751,7 @@ func _do_physics(delta: float) -> void:
 				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
 			if not stats.is_empty():
 				spd *= float(stats["run"]) / 16.0
-			spd *= FighterTraits.speed(trait_state)
+			spd *= FighterTraits.speed(trait_state) * DashRules.run_share(self)
 			if is_on_floor():
 				_air_dashes = 0
 			if state == MoveState.GUARD:
@@ -3797,6 +3792,8 @@ func _do_physics(delta: float) -> void:
 		_apply_wall_run_velocity(delta, mv_vec)
 	_slide_off_head(delta)
 	move_and_slide()
+	if state == MoveState.DASH and dash.done(): # after the last step, so the whole way is gone
+		end_dash()
 	_after_wall_move(delta)
 	if air_slam_active and (is_on_floor() or global_position.y <= AIR_SLAM_LAND_HEIGHT):
 		_finish_air_slam()

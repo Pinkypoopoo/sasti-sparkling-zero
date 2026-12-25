@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 16
+const PROFILE_SCHEMA_VERSION: int = 17
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -35,6 +35,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	# and further to the side, so fighter and rival are both seen; Varkhen keeps his blades on LOW.
 	16: {"ic2_mute": [0.62, 0.42], "ic2_detail": [0.02, 0.0], "ic2_cloth_min": [0.04, 0.012], "ic2_rim_px": [1.8, 3.0], "cam_shoulder_x": [0.45, 1.0],
 		"cam_tpp_height": [1.25, 1.05], "fighter_back_blades_low": [false, true], "punch_burst_size": [1.1, 2.4]},
+	# 17 (feel first): the lens opens less on a dash, so it can be read.
+	17: {"cam_dash_fov": [78.0, 62.0]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -68,6 +70,21 @@ const TUNING_SPEC: Dictionary = {
 	"wall_run_speed":      [14.0, 48.0, 1.0,  "Wall Run Speed"],
 	# Block 2C: free roam feel. Run speed scales the active profile (16 = 1x).
 	"move_run_speed":      [8.0,  32.0, 0.5,  "Run Speed (Map Roam)"],
+	"move_near_share":     [0.3,  1.0,  0.05, "Run Speed Near The Rival (share)"],
+	"move_near_m":         [4.0,  40.0, 1.0,  "Run Speed: Near Means Within (m)"],
+	"dash_preset":         [0.0,  2.0,  1.0,  "DASH: 0 A short / 1 B balanced / 2 C long"],
+	"dash_a_m":            [2.0,  16.0, 0.5,  "Dash A: way (m)"],
+	"dash_a_s":            [0.1,  0.8,  0.01, "Dash A: time (s)"],
+	"dash_b_m":            [2.0,  16.0, 0.5,  "Dash B: way (m)"],
+	"dash_b_s":            [0.1,  0.8,  0.01, "Dash B: time (s)"],
+	"dash_c_m":            [2.0,  16.0, 0.5,  "Dash C: way (m)"],
+	"dash_c_s":            [0.1,  0.8,  0.01, "Dash C: time (s)"],
+	"dash_cd_s":           [0.0,  1.0,  0.01, "Dash: pause before the next (s)"],
+	"dash_brake_from":     [0.1,  0.9,  0.05, "Dash: brakes after this share of the time"],
+	"dash_gap_m":          [0.9,  3.0,  0.05, "Dash: stops this far from the rival (m)"],
+	"dash_evade_s":        [0.05, 0.6,  0.01, "Dash: slips blows for (s)"],
+	"superdash_m":         [4.0,  30.0, 0.5,  "Superdash: way (m)"],
+	"superdash_s":         [0.1,  1.0,  0.01, "Superdash: time (s)"],
 	"pc_mouse_look_sens":  [0.02, 0.6,  0.01, "PC Mouse Look Sensitivity"],
 	"wall_run_gravity_scale": [0.0, 1.0, 0.05, "Wall Run Gravity"],
 	"wall_kick_force":     [8.0,  32.0, 1.0,  "Wall Kick-Off Force"],
@@ -683,7 +700,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"quality_tier": 1, "render_scale": 0.85,
 	"sdf_face_softness": 0.06, "vertex_shadow_bias": 1.0, "outline_dist_scale": 1.0,
 	"wall_run_speed": 26.0, "wall_run_gravity_scale": 0.15, "wall_kick_force": 18.0,
-	"move_run_speed": 16.0, "pc_mouse_look_sens": 0.18,
+	"move_run_speed": 16.0, "move_near_share": 0.7, "move_near_m": 14.0, "dash_preset": 1.0, "dash_a_m": 6.0, "dash_a_s": 0.22, "dash_b_m": 8.0, "dash_b_s": 0.30, "dash_c_m": 10.0, "dash_c_s": 0.40, "dash_cd_s": 0.25, "dash_brake_from": 0.45, "dash_gap_m": 1.5, "dash_evade_s": 0.20, "superdash_m": 14.0, "superdash_s": 0.42, "pc_mouse_look_sens": 0.18,
 	"water_wave_height": 0.12,
 	"immortal_mode": false, "show_damage_numbers": true,
 	"show_combo_counter": true, "auto_lock_on": true,
@@ -743,7 +760,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.05, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 1.0, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.05, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 1.0, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 62.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
 	"cam_juggle_max_m": 12.0, "cam_juggle_from_m": 2.5, "cam_juggle_fov": 62.0, "cam_juggle_turn": 240.0, "cam_juggle_top": 0.66, "cam_juggle_edge": 0.86, "cam_juggle_low_m": 0.5, "cam_juggle_lead_s": 0.4, "cam_juggle_quick": 15.0, "cam_juggle_back": 4.0, "head_slide_s": 0.2,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
@@ -1179,7 +1196,7 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 			payload["combat_tunables"][prop] = combat.get(prop)
 	if player:
 		for prop in [
-			"run_speed", "sprint_speed", "dash_speed", "dash_duration", "dash_cooldown",
+			"run_speed", "sprint_speed",
 			"jump_velocity", "air_combo_gravity_scale", "camera_distance", "camera_offset_x",
 			"camera_offset_y", "camera_pitch_bias", "base_fov", "anim_step_fps",
 			"cel_cut_threshold", "hatch_width", "outline_width", "rim_strength",

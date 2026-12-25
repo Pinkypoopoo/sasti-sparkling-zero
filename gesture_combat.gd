@@ -2431,7 +2431,7 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 	var flat := Vector2(gap.x, gap.z)
 	if gap.length() > reach + NET_REACH_SLACK_M or (flat.length() > 0.6 and move != FighterStats.Move.SLAM and Vector2(ahead.x, ahead.z).dot(flat.normalized()) < 0.2):
 		return "miss"
-	if player.state == PlayerController.MoveState.DASH:
+	if player.dash_evades():
 		last_combat_action = "DASH EVADE!"
 		return "evade"
 	if parry_window_timer > 0.0 and player.state != PlayerController.MoveState.HITSTUN:
@@ -2587,6 +2587,8 @@ func _tick_strike(delta: float) -> void:
 		if _strike_gap > 0.0:
 			_strike_gap = 0.0 if player.state == PlayerController.MoveState.DASH else _strike_gap - delta # a dash cuts the recovery
 			return
+		if player.state == PlayerController.MoveState.DASH and not player.dash.braking():
+			return
 		if not _strike_queue.is_empty() and player.hitstop_timer <= 0.0:
 			var next: Array = _strike_queue.pop_front()
 			_tap_string_at = int(next[1])
@@ -2632,7 +2634,9 @@ func strike_queue_full() -> bool:
 
 func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
-	if strike_pending() or _strike_gap > 0.0:
+	if player.state == PlayerController.MoveState.DASH and player.dash.braking(): # a blow out of a dash begins with the brake
+		player.end_dash()
+	if strike_pending() or _strike_gap > 0.0 or player.state == PlayerController.MoveState.DASH:
 		if not strike_queue_full():
 			_strike_queue.append([dir, _tap_string_at, AtkTrace.acting])
 			AtkTrace.say("queue", AtkTrace.acting, "%d waiting" % _strike_queue.size())
@@ -3500,7 +3504,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		if parry_window_timer > 0.0:
 			_check_active_parry_against_enemies()
 			return
-		if player.state == PlayerController.MoveState.DASH:
+		if player.dash_evades():
 			if tune_bool("perfect_dodge_enabled", true):
 				# SHADOW STEP: a perfect dodge through an unblockable slam.
 				duel_perfect_dodges += 1
@@ -3529,7 +3533,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		_check_active_parry_against_enemies()
 		return
 
-	if player.state == PlayerController.MoveState.DASH:
+	if player.dash_evades():
 		if tune_bool("perfect_dodge_enabled", true):
 			# SHADOW STEP: a perfect dodge through a parriable strike.
 			duel_perfect_dodges += 1
