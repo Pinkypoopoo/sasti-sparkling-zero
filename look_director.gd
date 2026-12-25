@@ -183,6 +183,7 @@ func _apply_ink_comic(data: Dictionary) -> void:
 			"ic_lines": lines, "ic_shape": shape, "ic_dir": dir,
 			"ic2_floor": Vector4(ds.tuning_get("ic2_crack_m", 3.4), ds.tuning_get("ic2_crack_w", 0.05), ds.tuning_get("ic2_crack_split", 0.6), 0.0),
 			"ic2_wall": Vector4(ds.tuning_get("ic2_wall_foot", 1.1), ds.tuning_get("ic2_strokes", 5.0), ds.tuning_get("ic2_stroke_lit", 0.16), ds.tuning_get("ic2_stroke_dark", 0.5)),
+			"ic2_light": Vector2(ds.tuning_get("ic2_light", 0.14), ds.tuning_get("ic2_light_m", 5.0)),
 			"ic2_edge": Vector2(ds.tuning_get("ic2_edge_w", 2.2), ds.tuning_get("ic2_uneven", 0.45))})
 	if player.has_method("set_ink_comic"):
 		player.set_ink_comic(on, ink_values(data), v2)

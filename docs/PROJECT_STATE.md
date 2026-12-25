@@ -65,7 +65,6 @@ As of 2026-12-25 · block "Phone tests" · base e538918
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
 - Every APK up to bdaa38d: a patch that makes the game fail at the start is not dropped after two tries (the count was always read as 0). Repaired in `ota.gd`, reaches phones with the next APK; until then only the rehearsal before each patch protects them.
 - iQOO: its cracked screen touches itself in one corner, so the bot plays there.
-- Ink v2: the shadow side of a wall or pillar is solid black; right beside the lens it fills up to a third of the screen (Redmi, 2026-12-25). Light strokes in it: the user's call.
 - A tap the full queue drops still gives ink.
 - When a pillar comes between lens and fighters in a high juggle the camera has to jump inwards (seen once in 24 bot fights).
 - The developer tabs and the tuning rail have rows of 27 to 29 dp; everything a player uses is 48 dp or more.

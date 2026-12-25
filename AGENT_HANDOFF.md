@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Order of 2026-12-25, item 3: light strokes on black walls beside the lens (Ink v2)
+- What was there: `ic2_wall_foot` (black up to 1.1 m on dark walls), black pen strokes (`ic2_stroke_*`), `ic2_edge_w` for the inked edges of blocks.
+- Cause of the black third on the Redmi: that edge ink. It is measured in metres, about 30 cm wide, so beside the lens it covers a third of the picture; the black foot comes on top. The shadow colour itself is brown, not black.
+- Now both solid areas carry a few light strokes in the pen direction of the wall, in its lit colour, only near the lens; they get thinner with distance and end at 5 m. Sliders `ic2_light` (0.14, 0 = off) and `ic2_light_m` (5). Share of black in the six blackest views: 43 / 34 / 32 / 14 / 29 / 20 % before, 42 / 34 / 31 / 14 / 28 / 20 % after. PC, LOW, 2400x1080, camera at the wall: no measurable cost (1.90 -> 1.91, 1.82 -> 1.85, 1.99 -> 1.97, 1.84 -> 1.82 ms).
+- TRAP: `look_test.gd` put only the save aside; the game then reads `dev_profile.json.bak`, and the test's own last backup had Ink v2 on, so a second run in a row failed seven checks. It puts both aside now. The other tests that set the save aside still leave the backup in place.
+
 ### Order of 2026-12-25, item 2: the stutter tool (base d8d3426)
 - What was there: the benchmark kept the three worst frames of the whole run and explained those over 45 ms (script, "engine proc / phys", GPU, compiles, first draws in the first six seconds only); gate [20] forces events and looks for frames over 50 ms on this PC.
 - Fault in it: Godot's TIME_PROCESS and TIME_PHYSICS_PROCESS hold the highest value of the last second, not of that frame, so the "engine" numbers in every stall line up to now say little.

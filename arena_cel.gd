@@ -145,6 +145,10 @@ const IC_GLSL: String = """
 # "Ink Comic v2" (Tab 8 `ink_v2`): solid black shadow shapes, broken diagonal strokes on the walls (lit ones too, thinner),
 # a floor split by long inked cracks, wide uneven edges. Compiled in instead of the block above.
 const IC2_GLSL: String = """
+	// Solid black beside the lens (a block's inked edge is 30 cm wide, the foot of a dark wall 1 m high: a third of the screen when the
+	// camera stands at it) gets a few light pen strokes. Only near, and they thin out with distance instead of fading.
+	float ic2_pale = 0.0;
+	vec3 ic2_pale_col = ic_wall_lit.rgb;
 	{
 		bool ic_floor = n.y > 0.7;
 		bool ic_pillar = abs(n.y) < 0.3 && (v_edge.z < 0.01 || min(v_edge.z, v_edge.w) < ic_shape.y);
@@ -183,6 +187,11 @@ const IC2_GLSL: String = """
 			float along = fract(dot(ic_p, vec2(-ic_dir.y, ic_dir.x)) * 0.09 * dens + r2);
 			float on = (ic_lit ? ic2_wall.z : ic2_wall.w) * smoothstep(0.0, 0.25, along) * (1.0 - smoothstep(0.45 + r2 * 0.3, 0.8, along));
 			color = mix(color, ic_ink_col.rgb, step(abs(fract(across) - 0.5) * 2.0, on));
+			float ic2_thin = ic2_light.x * (1.0 - smoothstep(ic2_light.y * 0.5, ic2_light.y, length(VERTEX)));
+			float ic2_taper = smoothstep(0.05, 0.3, along) * (1.0 - smoothstep(0.35 + r2 * 0.25, 0.75, along));
+			ic2_pale = step(0.001, ic2_thin * ic2_taper) * step(abs(fract(across) - 0.5) * 2.0, ic2_thin * ic2_taper) * step(fract(r2 * 7.3), 0.6);
+			ic2_pale_col = ic_l;
+			color = mix(color, ic2_pale_col, ic2_pale * foot);
 		}
 	}
 """
@@ -221,6 +230,7 @@ uniform vec2 ic_dir = vec2(0.7071, 0.7071);
 uniform vec4 ic2_floor = vec4(3.4, 0.05, 0.6, 0.0); // x crack cell m, y crack width m, z share of cells split again
 uniform vec4 ic2_wall = vec4(1.1, 5.0, 0.16, 0.5); // x black foot m, y strokes per metre, z ink share lit, w ink share in shadow
 uniform vec2 ic2_edge = vec2(2.2, 0.5); // x edge ink width x, y uneven
+uniform vec2 ic2_light = vec2(0.0, 4.0); // light strokes in solid black: x width share, y gone at this distance m
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;
 uniform float water_wave = 0.12;
@@ -325,6 +335,7 @@ void fragment() {
 //LOW_LIP}
 		if (d < IC_EDGE_W) {
 			color = IC_EDGE_INK;
+//IC2_EDGE_LIGHT
 //LOW_LIP{
 		} else if (perf_cheap < 0.5 && d < IC_EDGE_W + arena_style.z && dot(grad, grad) > 0.0 && !(n.y > 0.7 && FLOOR_ON)) {
 			vec3 out_dir = normalize((INV_VIEW_MATRIX * vec4(grad, 0.0)).xyz) * (along < size * 0.5 ? -1.0 : 1.0);
@@ -391,7 +402,7 @@ static var low_on: bool = false
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return _tier_code(CEL_CODE).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC_GLSL", IC2_GLSL if ink_v2_on else (IC_GLSL if ink_comic_on else "")).replace("IC_EDGE_INK", _edge_ink()).replace("IC_EDGE_W", "(arena_style.y * ic2_edge.x * (1.0 + ic2_edge.y * sin(along * 2.3 + sin(along * 5.1))))" if ink_v2_on else "arena_style.y")
+	return _tier_code(CEL_CODE).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC2_EDGE_LIGHT", "\t\t\tcolor = mix(color, ic2_pale_col, ic2_pale);" if ink_v2_on else "").replace("//IC_GLSL", IC2_GLSL if ink_v2_on else (IC_GLSL if ink_comic_on else "")).replace("IC_EDGE_INK", _edge_ink()).replace("IC_EDGE_W", "(arena_style.y * ic2_edge.x * (1.0 + ic2_edge.y * sin(along * 2.3 + sin(along * 5.1))))" if ink_v2_on else "arena_style.y")
 
 static func _edge_ink() -> String:
 	return "ic_ink_col.rgb" if ink_comic_on or ink_v2_on else "anime_outline_color.rgb"

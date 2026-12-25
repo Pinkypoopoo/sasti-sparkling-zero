@@ -15,14 +15,14 @@ var player: CharacterBody3D = null
 var studio: Control = null
 var combat: Node = null
 var failures: Array[String] = []
-var _profile := PackedByteArray()
-var _had_profile: bool = false
+# The save and its backup: with the save gone the game reads the backup, and this test's own last one has Ink v2 on.
+var _saves: Dictionary = {CombatData.SAVE_PATH: null, CombatData.SAVE_PATH + ".bak": null}
 
 func _initialize() -> void:
-	_had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
-	if _had_profile:
-		_profile = FileAccess.get_file_as_bytes(CombatData.SAVE_PATH)
-		DirAccess.remove_absolute(CombatData.SAVE_PATH)
+	for path in _saves:
+		if FileAccess.file_exists(path):
+			_saves[path] = FileAccess.get_file_as_bytes(path)
+			DirAccess.remove_absolute(path)
 	scene_node = (load("res://character_movement_test.tscn") as PackedScene).instantiate()
 	root.add_child(scene_node)
 	_main.call_deferred()
@@ -51,12 +51,13 @@ func _main() -> void:
 	await _check_ink_comic()
 	await _check_ink_v2()
 	await _check_fight()
-	if _had_profile:
-		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
-		file.store_buffer(_profile)
-		file.close()
-	elif FileAccess.file_exists(CombatData.SAVE_PATH):
-		DirAccess.remove_absolute(CombatData.SAVE_PATH)
+	for path in _saves:
+		if _saves[path] != null:
+			var file := FileAccess.open(path, FileAccess.WRITE)
+			file.store_buffer(_saves[path])
+			file.close()
+		elif FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
 	print("LOOK_TEST_PASS" if failures.is_empty() else "LOOK_TEST_FAIL: %d check(s) failed" % failures.size())
 	quit(0 if failures.is_empty() else 1)
 
@@ -276,6 +277,8 @@ func _check_ink_v2() -> void:
 	await process_frame
 	check(player.anime_mat.shader.code.contains("ic2_black") and player.vrm_outline_mat.shader.code.contains("px = ic2_line.x") and arena.shader.code.contains("ic2_floor.z"), "Ink v2 on: cel, ink shell and arena are recompiled")
 	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 5.0), "Ink v2: the line width slider reaches the ink shell")
+	var pale: Vector2 = arena.get_shader_parameter("ic2_light")
+	check(arena.shader.code.count("mix(color, ic2_pale_col") == 2 and is_equal_approx(pale.x, ds.tuning_get("ic2_light", 0.14)) and pale.x > 0.0 and pale.y > 0.0, "Ink v2: solid black beside the lens has light strokes, in the edge ink and at the foot of the wall (%.2f, gone at %.0f m)" % [pale.x, pale.y])
 	var edge := player.vrm_outline_mat.next_pass as ShaderMaterial
 	check(edge != null and edge.shader.code.contains("px = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y)") and is_equal_approx(_v4(edge, "ic2_key").x, 2.5) and player.outline_mat.next_pass != null, "Ink v2: a light line of its own inside the black one, on every contour, at least 1.6 px of the rendered picture")
 	check(not player.anime_mat.shader.code.contains("edge_px"), "Ink v2: the edge is no longer read from the normals")
