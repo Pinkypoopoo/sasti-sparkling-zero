@@ -17,20 +17,27 @@ void fragment() {
 
 var region: int = -1
 var ring: float = 0.0
+var colours: String = "" # a change of finish or tier repaints it
 var _verts := PackedVector3Array()
 var _cols := PackedColorArray()
 var _r: float = 90.0
 var _rng := RandomNumberGenerator.new()
+var _open: Color = Color.BLACK     # what is seen through an arch: ink, or on the TARGET tier the light behind it
+var _open_top: Color = Color.BLACK
+var _flat: bool = false            # TARGET tier only until the user has seen it: the other tiers keep the picture they have
+var _plane: float = INF            # middle of the bay or tower being drawn, metres along the ring
 
 static func has_region(idx: int) -> bool:
 	return idx >= 0 and idx <= 2
 
 func build(idx: int, radius: float, look: Dictionary) -> void:
 	region = idx
+	colours = str(look.get("sk_open", "")) + str(look.get("sk_far", ""))
 	ring = radius
 	name = "Skyline"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 400.0
+	_beams.clear()
 	_verts.clear()
 	_cols.clear()
 	_rng.seed = 7411
@@ -40,6 +47,9 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 	var shade: Color = _tone(look, "sk_shade", "#21141a")
 	var ink: Color = _tone(look, "sk_ink", "#0b090c")
 	var glow: Color = _tone(look, "sk_glow", "#c23a2e")
+	_flat = look.has("sk_open")
+	_open = _tone(look, "sk_open", str(look.get("sk_ink", "#0b090c")))
+	_open_top = _tone(look, "sk_open_top", str(look.get("sk_open", look.get("sk_ink", "#0b090c"))))
 	_rng.seed = 7411 + idx * 131
 	match idx:
 		0:
@@ -66,6 +76,63 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 		mat.shader = Shader.new()
 		mat.shader.code = SHADER_CODE
 		material_override = mat
+	_hang_beams(_open)
+
+# TARGET tier: light that falls through the arches and lies on the floor, one long sheet per arch, brightest at the opening.
+const BEAM_CODE: String = """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://grade.gdshaderinc"
+uniform vec3 beam : source_color = vec3(1.0, 0.35, 0.15);
+uniform float strength = 0.35;
+void fragment() {
+	float side = 1.0 - pow(abs(UV.x * 2.0 - 1.0), 2.5);
+	float bars = 1.0 - 0.55 * (step(abs(UV.x - 0.36), 0.025) + step(abs(UV.x - 0.64), 0.025));
+	float dust = 0.85 + 0.15 * sin(UV.y * 9.0 - TIME * 0.35 + UV2.x * 6.0) * sin(UV.x * 11.0 + UV2.x * 3.0);
+	ALBEDO = grade_glow(beam * strength * side * bars * dust * pow(1.0 - UV.y, 1.6));
+}
+"""
+var _beams: Array[Vector4] = [] # u, half width, height, ring
+
+func _hang_beams(colour: Color) -> void:
+	for c in get_children():
+		c.queue_free()
+	if _beams.is_empty():
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(_beams.size()):
+		var b: Vector4 = _beams[i]
+		var turn: float = b.x / b.w
+		var out := Vector3(sin(turn), 0.0, -cos(turn))
+		var along := Vector3(cos(turn), 0.0, sin(turn))
+		var reach: float = b.z * 2.6
+		for layer in range(2): # two sheets at different heights, so the light has a body
+			var hi: float = b.z * (0.95 if layer == 0 else 0.45)
+			var a0: Vector3 = out * (b.w - 0.6) - along * b.y + Vector3.UP * hi
+			var a1: Vector3 = out * (b.w - 0.6) + along * b.y + Vector3.UP * hi
+			var b0: Vector3 = out * (b.w - reach) - along * b.y * 1.25 + Vector3.UP * 0.06
+			var b1: Vector3 = out * (b.w - reach) + along * b.y * 1.25 + Vector3.UP * 0.06
+			for v in [[a0, 0.0, 0.0], [a1, 1.0, 0.0], [b1, 1.0, 1.0], [a0, 0.0, 0.0], [b1, 1.0, 1.0], [b0, 0.0, 1.0]]:
+				st.set_uv(Vector2(v[1], v[2]))
+				st.set_uv2(Vector2(float(i), 0.0))
+				st.add_vertex(v[0])
+	var mi := MeshInstance3D.new()
+	mi.name = "Beams"
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 200.0
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = BEAM_CODE
+	mat.set_shader_parameter("beam", colour)
+	mi.material_override = mat
+	add_child(mi)
+
+func set_beams(strength: float) -> void:
+	for c in get_children():
+		((c as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", strength)
+		(c as MeshInstance3D).visible = strength > 0.0
 
 func triangles() -> int:
 	return int(float(_verts.size()) / 3.0)
@@ -77,6 +144,15 @@ static func _tone(look: Dictionary, key: String, fallback: String) -> Color:
 func _shape(points: PackedVector2Array, col: Color, nearer: float) -> void:
 	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(points)
 	var linear: Color = col.srgb_to_linear()
+	if _flat and _plane < INF:
+		# On the flat face of its own bay or tower. Bent round the ring, a wide wall bulged 20 cm in front of the arch that was drawn on it and hid it.
+		var turn: float = _plane / _r
+		var out: Vector3 = Vector3(sin(turn), 0.0, -cos(turn)) * (_r - nearer)
+		var along := Vector3(cos(turn), 0.0, sin(turn))
+		for i in tris:
+			_verts.append(out + along * (points[i].x - _plane) + Vector3.UP * points[i].y)
+			_cols.append(linear)
+		return
 	for i in tris:
 		var a: float = points[i].x / _r
 		_verts.append(Vector3(sin(a) * (_r - nearer), points[i].y, -cos(a) * (_r - nearer)))
@@ -110,6 +186,7 @@ func _towers(r: float, count: int, col: Color, dark: Color, windows: Color, low:
 	var step: float = TAU * r / float(count)
 	for i in range(count):
 		var u: float = step * (float(i) + _rng.randf_range(-0.28, 0.28))
+		_plane = u
 		var half: float = wide * _rng.randf_range(0.6, 1.15)
 		var top: float = _rng.randf_range(low, high) * (0.72 if i % 3 == 1 else 1.0)
 		var body: float = top * 0.62
@@ -220,6 +297,7 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 	var w: float = TAU * r / float(bays)
 	for i in range(bays):
 		var u: float = w * float(i)
+		_plane = u
 		var h: float = 17.0 + 5.0 * sin(float(i) * 1.9) + _rng.randf_range(-2.0, 3.5)
 		var broken: bool = i % 7 == 3
 		if broken:
@@ -234,7 +312,14 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 			_stroke(Vector2(u, h + 7.9), Vector2(u + w * 0.42, h - 0.4), 0.42, ink, 0.12)
 		var tip: float = h * _rng.randf_range(0.80, 0.90)
 		_arch(u, w * 0.30, 0.0, tip * 0.58, tip, lit, 0.05)
-		_arch(u + 0.12, w * 0.255, 0.0, tip * 0.57, tip * 0.945, ink, 0.10)
+		_arch(u + 0.12, w * 0.255, 0.0, tip * 0.57, tip * 0.945, _open_top, 0.10)
+		if not _open.is_equal_approx(_open_top):
+			_beams.append(Vector4(u + 0.12, w * 0.255, tip, r))
+			# Light behind the arch, brightest at the ground, and two thin columns standing before it.
+			_shape(PackedVector2Array([Vector2(u + 0.12 - w * 0.255, 0.0), Vector2(u + 0.12 + w * 0.255, 0.0), Vector2(u + 0.12 + w * 0.255, tip * 0.24), Vector2(u + 0.12, tip * 0.42), Vector2(u + 0.12 - w * 0.255, tip * 0.30)]), _open, 0.12)
+			for k in [-0.085, 0.085]:
+				_box(u + 0.12 + w * k - 0.16, u + 0.12 + w * k + 0.16, 0.0, tip * 0.84, ink, 0.18)
+			_box(u + 0.12 - w * 0.255, u + 0.12 + w * 0.255, tip * 0.56, tip * 0.585, ink, 0.18)
 		if i % 4 == 1 and not broken:
 			# Tall lancets with light behind them, split by black bars.
 			for k in range(3):
@@ -253,6 +338,7 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 		for k in range(3):
 			var at := Vector2(u + w * _rng.randf_range(-0.42, 0.30), h * _rng.randf_range(0.12, 0.8))
 			_stroke(at, at + Vector2(1.3, 2.6) * _rng.randf_range(0.8, 1.7), 0.13, ink, 0.08)
+	_plane = INF
 	_foot(r, ink)
 
 # The foot of everything lies in shadow, with an uneven upper edge.

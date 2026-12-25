@@ -26,14 +26,15 @@ def P(base=None, **kw):  # as in tools/build_demo_fighter.py
 
 
 moves = {}
-exec(compile(open(os.path.join(HERE, "moves_%s.py" % WHO)).read(), "moves", "exec"), moves)
+moves["__file__"] = os.path.join(HERE, "moves_%s.py" % WHO)
+exec(compile(open(moves["__file__"]).read(), "moves", "exec"), moves)
 table = moves["clips"](P, lambda pose: pose)
 POSES = {w.replace(":", "_"): dict(table[w.split(":")[0]])[int(w.split(":")[1])] for w in WANTED}
 
 sc = bpy.context.scene
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
-bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "models", "roster", "%s_parts.glb" % WHO))
+bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "models", "roster", "%s_parts.glb" % WHO.replace("target_", "")))
 for o in [o for o in bpy.data.objects if o.name.startswith("Icosphere")]:
     bpy.data.objects.remove(o)
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")

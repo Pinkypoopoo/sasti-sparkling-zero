@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Block TARGET LOOK, steps 1 and 2 (2026-12-25, base feb12b0; rule change by the user: no fps target, post-processing allowed, for this work only)
+- Baseline of the laptop on all four tiers in all arenas: `docs/TARGET_LOOK.md`; both phones not tested (not connected).
+- Tier TARGET (`target_look.gd`, two picture passes, `target_debris.gd`, own Varkhen in three faces, own clips, `skyline.gd` with light behind the arches); every part has a `target_*` slider. LOW to ULTRA unchanged: gate [36] `target_test.gd`. The rules against screen reads in `lighting_test` and `fight_test` name the two target files as the only exception.
+- OPEN: the user's pick (3 faces, 3 heavies, 3 finishes). Nothing is carried over before that. The five-fight run is parked on a local branch, not in the repo.
+
 ### The look in all three arenas; Effekseer test (2026-12-25, order items A end and B3)
 - Ink Cathedral and Megastructure have a drawn horizon, light pool, haze and tones of their own (`skyline.gd`, `data/ink_v2_looks.json`); the old wall folds 2 m before it (no block is cut there). Ten other fighters checked by eye in idle and cast.
 - Effekseer: dropped, numbers in `docs/LOOK_ROUNDS.md`; nothing of it is in the repo. OPEN: Redmi cost of the whole look UNPROVEN.

@@ -179,6 +179,7 @@ void fragment() {
 
 static var _libraries: Dictionary = {}
 static var _face_shader: Shader = null
+static var _target_face_shader: Shader = null
 static var _face_materials: Dictionary = {}
 static var _thick_cache: Dictionary = {} # "<source mesh id>:<extra>" -> thickened prop mesh (see _thickened)
 
@@ -188,6 +189,7 @@ static func clear_caches() -> void:
 	_face_materials.clear()
 	_thick_cache.clear()
 	_face_shader = null
+	_target_face_shader = null
 	_moves.clear()
 
 static func is_fighter(root: Node) -> bool:
@@ -261,8 +263,15 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 		return original_path(slot)
 	for candidate in list:
 		if slot > 0 and slider_value(candidate) == slot:
-			return candidate
+			return _target_model(candidate, data_store)
 	return list[0]
+
+# The TARGET tier has a model of its own for Varkhen (tools/roster/build_target.sh), with three faces to choose from.
+static func _target_model(path: String, data_store: Object) -> String:
+	if data_store.quality_tier_index() != data_store.TARGET_TIER:
+		return path
+	var own: String = "%s/target/%s_%s.fighter.scn" % [MODEL_DIR, path.get_file().get_slice(".", 0), ["A", "B", "C"][clampi(int(round(data_store.tuning_get("target_face", 0.0))), 0, 2)]]
+	return own if ResourceLoader.exists(own) else path
 
 static func _skeleton(root: Node) -> Skeleton3D:
 	var found: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
@@ -452,8 +461,13 @@ static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
 	if _face_shader == null:
 		_face_shader = Shader.new()
 		_face_shader.code = FACE_GLSL
+	if path.contains("/target/") and _target_face_shader == null: # the TARGET tier's eyes can burn
+		_target_face_shader = Shader.new()
+		_target_face_shader.code = FACE_GLSL.replace("\t\tc = e.rgb;\n", "\t\tfloat hot = max(e.r, max(e.g, e.b)) - min(e.r, min(e.g, e.b));\n\t\tc = e.rgb * (1.0 + eye_glow * mix(smoothstep(0.2, 0.4, hot), step(0.22, max(e.r, max(e.g, e.b))), eye_all));\n").replace("void fragment() {", "uniform float eye_glow = 0.0;\nuniform float eye_all = 0.0;\nvoid fragment() {")
 	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = _face_shader
+	mat.shader = _target_face_shader if path.contains("/target/") else _face_shader
+	if path.contains("/target/"):
+		mat.set_shader_parameter("eye_glow", {"A": 0.5, "B": 0.0, "C": 5.0}.get(path.get_file().get_slice(".", 0).right(1), 0.0))
 	if ResourceLoader.exists(path):
 		mat.set_shader_parameter("atlas", load(path))
 	var eyes: Dictionary = meta.get("eyes", {}) # drawn roster eyes (vrm_converter.gd _eye_uniforms)
@@ -543,12 +557,25 @@ static func set_loops(ap: AnimationPlayer) -> void:
 # A name that is not listed keeps the shared clip, so a fighter can start with two clips of his own.
 static var _moves: Dictionary = {} # roster id -> the "moves" block
 
+static var target_heavy: int = 0 # TARGET tier: which of his heavies he strikes (target_look.gd)
+
+static func _heavy_variant(id: String) -> Dictionary:
+	var key: String = "%s+%d" % [id, target_heavy]
+	if not _moves.has(key):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
+		var moves: Dictionary = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
+		(moves["clips"]["hook_heavy"] as Dictionary).merge({"clip": ["hook_heavy", "heavy_b", "heavy_c"][target_heavy], "limb": "Hand_R"}, true)
+		_moves[key] = moves
+	return _moves[key]
+
 static func moves_of(root: Node) -> Dictionary:
 	if not is_fighter(root):
 		return {}
 	var id: String = str((root.get_meta("vrm_fighter") as Dictionary).get("roster", ""))
 	if id == "":
 		return {}
+	if target_heavy > 0 and id.begins_with("target/"):
+		return _heavy_variant(id) if bool(root.get_meta("vrm_own_moves", false)) else {}
 	if not _moves.has(id):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
 		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
@@ -646,7 +673,7 @@ static func retarget(player: Node, root: Node3D, skel: Skeleton3D) -> float:
 	var spread: float = player.data_store.tuning_get("vrm_fpp_arm_spread", 14.0) if player.data_store != null else 14.0
 	var own: bool = player.data_store == null or player.data_store.tuning_bool("own_moves", true)
 	root.set_meta("vrm_own_moves", own)
-	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own)]
+	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own) + (str(target_heavy) if str(meta.get("roster", "")).begins_with("target/") else "")]
 	if root.get_meta("vrm_clip_key", "") == key and ap.has_animation_library(""):
 		return float(root.get_meta("vrm_fit", 1.0))
 	root.set_meta("vrm_clip_key", key)

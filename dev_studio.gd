@@ -249,6 +249,8 @@ func in_menu() -> bool:
 
 # The teaching fight is on (teach_fight.gd).
 const TeachFight := preload("res://teach_fight.gd")
+const TargetLook := preload("res://target_look.gd")
+var target_tier: TargetLook = null # the tier above ULTRA
 var teach: Control = null
 
 func teaching() -> bool:
@@ -1028,7 +1030,7 @@ const TUNING_SECTION_NAMES: Array[String] = ["CAMERA", "MOVEMENT & COMBAT", "SHA
 # knob in combat_data.gd always shows up somewhere.
 const TUNING_SECTION_PREFIXES: Dictionary = {
 	0: ["camera_", "cam_", "hud_", "touch_", "fpp_", "pc_mouse", "shake_scale", "auto_lock", "trailer_"],
-	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "ink_v2", "ic2_", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
+	2: ["anime_", "anim_stepped", "cel_", "ink_outline", "ink_v2", "ic2_", "sdf_", "vertex_shadow", "outline_", "lut_", "water_", "impact_slash", "morph_", "dent_", "vfx_", "hurt_vignette", "dmg_number", "show_damage", "use_demo", "demo_", "vrm_", "fighter_", "seinen_", "light_", "npr_", "fx_", "a5_", "c1_", "target_", "sketch_", "ink_sketch", "ink_comic", "ic_"],
 	3: ["sfx_", "music_", "perf_", "haptic", "quality_", "default_quality", "auto_quality", "render_scale", "thermal_"],
 }
 var tuning_section_headers: Array[Button] = []
@@ -2322,6 +2324,9 @@ func _build_tab_visuals() -> void:
 	if look_director == null:
 		look_director = LookDirector.new()
 		look_director.setup(self, player)
+		target_tier = TargetLook.new()
+		target_tier.setup(self)
+		add_child(target_tier)
 		add_child(look_director)
 	look_editor = LookEditor.new()
 	look_editor.setup(look_director)

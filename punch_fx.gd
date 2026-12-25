@@ -124,6 +124,8 @@ func punching() -> bool:
 
 # A punch connected at `at`: the contact drawing is already up (contact_sync.gd), so the burst comes with it.
 func contact(at: Vector3, heavy: bool) -> void:
+	if heavy:
+		player.note_heavy_contact(at)
 	if not enabled:
 		return
 	_burst(at, heavy)

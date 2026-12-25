@@ -338,7 +338,7 @@ func _run() -> void:
 	# --- 16. V5 Task 3: 3-band water floor + ledge floor confirmation ---------
 	_reset_tuning_procedural()
 	check(CombatData.TUNING_BOOLS.has("water_floor_enabled"), "water floor toggle is a tab-8 checkbox")
-	check(CombatData.QUALITY_TIERS.size() == 4, "quality tiers still resolve for water gating")
+	check(CombatData.QUALITY_TIERS.size() == 5 and CombatData.QUALITY_TIERS[3]["label"] == "ULTRA" and CombatData.QUALITY_TIERS[CombatData.TARGET_TIER]["label"] == "TARGET", "quality tiers still resolve for water gating")
 	check(is_equal_approx(float(CombatData.TUNING_DEFAULTS.get("water_ripple_strength", -1.0)), 1.0), "water ripple strength exists in tuning defaults")
 	check(CombatData.TUNING_SPEC.has("water_wave_height") and CombatData.TUNING_SPEC.has("water_ripple_strength"), "water wave + ripple are tab-8 sliders")
 	player.data_store.tuning["auto_quality"] = false

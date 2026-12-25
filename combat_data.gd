@@ -387,6 +387,35 @@ const TUNING_SPEC: Dictionary = {
 	"ic2_pool_out_m":        [0.0,   90.0, 1.0,   "Ink v2: half light on the floor reaches (m, 0 = even)"],
 	"ic2_haze_m":            [10.0,  120.0, 1.0,  "Ink v2: haze begins at (m)"],
 	"ic2_haze":              [0.0,   1.0,  0.05,  "Ink v2: haze strength"],
+	"target_glow":           [0.0,   2.0,  0.05,  "Target tier: glow (0 = off)"],
+	"target_mirror":         [0.0,   1.0,  0.05,  "Target tier: reflections in the floor"],
+	"target_haze":           [0.0,   1.0,  0.05,  "Target tier: haze between the layers"],
+	"target_shafts":         [0.0,   1.5,  0.05,  "Target tier: light shafts from the moon (screen-space, dear)"],
+	"target_beams":          [0.0,   1.5,  0.05,  "Target tier: light falling through the arches"],
+	"target_grade":          [0.0,   1.0,  0.05,  "Target tier: one main colour"],
+	"target_halo":           [0.0,   1.0,  0.05,  "Target tier: light spilling over dark edges"],
+	"target_grain":          [0.0,   0.2,  0.01,  "Target tier: film grain"],
+	"target_vignette":       [0.0,   1.0,  0.05,  "Target tier: dark corners"],
+	"target_rush":           [0.0,   2.0,  0.1,   "Target tier: picture rushes to a heavy hit"],
+	"target_heartbeat":      [0.0,   1.0,  0.05,  "Target tier: heartbeat at low health"],
+	"target_cam_dist":       [1.6,   4.0,  0.05,  "Target tier: camera distance (m)"],
+	"target_cam_min":        [1.6,   4.0,  0.05,  "Target tier: nearest locked camera (m)"],
+	"target_cam_far":        [1.8,   4.5,  0.05,  "Target tier: farthest locked camera (m)"],
+	"target_cam_height":     [0.7,   1.8,  0.05,  "Target tier: camera height (m)"],
+	"target_cam_side":       [-1.2,  1.2,  0.05,  "Target tier: shoulder offset (m)"],
+	"target_push":           [0.0,   14.0, 0.5,   "Target tier: camera pushes in on a heavy hit (deg)"],
+	"target_hud":            [0.0,   1.0,  0.05,  "Target tier: how much of the HUD stays during a combo"],
+	"target_smear":          [0.0,   1.5,  0.05,  "Target tier: smear length"],
+	"target_smear_life":     [0.02,  0.15, 0.01,  "Target tier: smear lifetime (s)"],
+	"target_smear_width":    [0.04,  0.4,  0.01,  "Target tier: smear width (m)"],
+	"target_face":           [0.0,   2.0,  1.0,   "Target tier: face (0 clean, 1 worn, 2 possessed)"],
+	"target_heavy":          [0.0,   2.0,  1.0,   "Target tier: heavy blow (0 door kick, 1 hammer, 2 scythe)"],
+	"target_float":          [0.0,   1.0,  0.05,  "Target tier: old floating blocks of the arena"],
+	"target_finish":         [0.0,   2.0,  1.0,   "Target tier: finish (0 blood moon, 1 ash and ember, 2 brass night)"],
+	"target_debris":         [0.0,   1.5,  0.1,   "Target tier: how hard floor pieces fly (0 = none)"],
+	"target_key":            [0.5,   2.0,  0.05,  "Target tier: the fighters' own key light"],
+	"target_rim":            [0.0,   4.0,  0.1,   "Target tier: the fighters' own rim light"],
+	"target_rim_w":          [0.0,   0.8,  0.02,  "Target tier: width of that rim"],
 	"ic2_brush_m":           [0.0,   12.0, 0.5,   "Ink v2: the painted brush on walls covers this many metres (0 = drawn by formula)"],
 	"ic2_light":             [0.0,   0.6,  0.02,  "Ink v2: light strokes on black walls by the camera"],
 	"ic2_light_m":           [1.0,   12.0, 0.5,   "Ink v2: light strokes end at this distance (m)"],
@@ -688,7 +717,9 @@ const TUNING_DEFAULTS: Dictionary = {
 	"ink_sketch": false, "ink_comic": false, "ink_v2": false, "menu_compare_flip": false, "pvp_online": true,
 	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.012, "ic2_dark_gain": 4.0, "ic2_rim_side": 1.0, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.42, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.0,
 	"ic2_rim_px": 3.0, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
-	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_pool_m": 7.5, "ic2_pool_out_m": 17.0, "ic2_haze_m": 38.0, "ic2_haze": 0.55, "ic2_skyline": true, "ic2_brush_m": 3.0, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
+	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_pool_m": 7.5, "ic2_pool_out_m": 17.0, "ic2_haze_m": 38.0, "ic2_haze": 0.55, "target_glow": 0.8, "target_mirror": 0.6, "target_haze": 0.5, "target_shafts": 0.0, "target_beams": 0.4, "target_grade": 0.6, "target_halo": 0.35, "target_grain": 0.05, "target_vignette": 0.35, "target_rush": 1.0, "target_heartbeat": 1.0, "target_key": 1.8, "target_rim": 2.2, "target_rim_w": 0.40,
+	"target_cam_dist": 2.35, "target_cam_min": 2.1, "target_cam_far": 2.6, "target_cam_height": 1.0, "target_cam_side": 0.9, "target_push": 7.0, "target_hud": 0.25, "target_smear": 1.0, "target_smear_life": 0.09, "target_smear_width": 0.26, "target_face": 0.0, "target_heavy": 0.0, "target_float": 0.0, "target_finish": 0.0, "target_debris": 1.0,
+	"ic2_skyline": true, "ic2_brush_m": 3.0, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
@@ -848,7 +879,11 @@ const QUALITY_TIERS: Array = [
 	{"label": "MID",   "scale": 0.85, "msaa": 0, "shadow": false, "fog": true,  "outline": true,  "afterimage": false, "debris": 16, "cheap": false},
 	{"label": "HIGH",  "scale": 0.92, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
 	{"label": "ULTRA", "scale": 1.00, "msaa": 1, "shadow": false, "fog": true,  "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
+	# How the game should look, without a budget (target_look.gd). Only ever chosen by hand; wears Ink v2 whatever the switch says.
+	{"label": "TARGET", "scale": 1.00, "msaa": 2, "shadow": false, "fog": true, "outline": true,  "afterimage": true,  "debris": 28, "cheap": false},
 ]
+
+const TARGET_TIER: int = 4
 
 func tier_profile(tier: int) -> Dictionary:
 	return QUALITY_TIERS[clampi(tier, 0, QUALITY_TIERS.size() - 1)]
@@ -935,7 +970,13 @@ func _ready() -> void:
 
 var tuning: Dictionary = TUNING_DEFAULTS.duplicate(true)
 
+# On the TARGET tier these values come from sliders of its own; the other tiers never see them.
+const TARGET_OWN: Dictionary = {"cam_tpp_dist": "target_cam_dist", "cam_lock_min": "target_cam_min", "cam_lock_far": "target_cam_far", "cam_tpp_height": "target_cam_height", "cam_shoulder_x": "target_cam_side",
+	"a4_smear": "target_smear", "a4_smear_life": "target_smear_life", "a4_smear_width": "target_smear_width", "a5_debris": "target_float"}
+
 func tuning_get(key: String, fallback: float = 0.0) -> float:
+	if TARGET_OWN.has(key) and quality_tier_index() == TARGET_TIER:
+		key = TARGET_OWN[key]
 	var v = tuning.get(key, TUNING_DEFAULTS.get(key, fallback))
 	if typeof(v) == TYPE_BOOL:
 		return 1.0 if v else 0.0
@@ -944,6 +985,8 @@ func tuning_get(key: String, fallback: float = 0.0) -> float:
 	return fallback
 
 func tuning_bool(key: String, fallback: bool = false) -> bool:
+	if key == "ink_v2" and quality_tier_index() == TARGET_TIER:
+		return true
 	var v = tuning.get(key, TUNING_DEFAULTS.get(key, fallback))
 	if typeof(v) == TYPE_BOOL:
 		return v

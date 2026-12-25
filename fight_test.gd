@@ -6,7 +6,7 @@ extends SceneTree
 
 const Grade := preload("res://grade.gd")
 const SHADER_FILES: Array[String] = [
-	"skyline.gd", "dash_brush.gd",
+	"skyline.gd", "dash_brush.gd", "target_debris.gd",
 	"arena_cel.gd", "character_body_3d.gd", "dash_vfx.gd", "flame_p5_pvp.gd", "fpp_ring.gd",
 	"fx_rig.gd", "punch_fx.gd", "a4_anim.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader", "speed_tunnel.gdshader",
 	"wall_crack.gdshader", "blood.gdshader", "vrm_fighter.gd", "light_shafts.gd", "a5_fx.gd",
@@ -71,6 +71,10 @@ func _main() -> void:
 	await _check_material_walk()
 	_finish()
 
+# The TARGET tier's two picture passes (user order of 2026-12-25: allowed there and only there; target_test.gd holds them to that tier). They work on the
+# finished, already graded picture.
+const TARGET_PASSES: Array[String] = ["target_scene.gdshader", "target_finish.gdshader"]
+
 func _check_shaders() -> void:
 	var missing: Array[String] = []
 	var seen: int = 0
@@ -86,7 +90,7 @@ func _check_shaders() -> void:
 	var unlisted: Array[String] = []
 	var dir := DirAccess.open("res://")
 	for file in dir.get_files():
-		if (file.ends_with(".gd") or file.ends_with(".gdshader")) and not SHADER_FILES.has(file) and not file.ends_with("_test.gd"):
+		if (file.ends_with(".gd") or file.ends_with(".gdshader")) and not SHADER_FILES.has(file) and not TARGET_PASSES.has(file) and not file.ends_with("_test.gd"):
 			if FileAccess.get_file_as_string("res://" + file).contains("shader_type "):
 				unlisted.append(file)
 	check(unlisted.is_empty(), "no shader lives outside that list %s" % str(unlisted))

@@ -1908,7 +1908,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 
 const INK_WIDTH_REFERENCE: float = 0.018
 const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength",
-	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
+	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -2205,8 +2205,36 @@ const IC2_FRAG: String = """
 			// Effect light colours the lit tone; added to it, a spell in the hand turned black cloth pink.
 			vec3 fx_l = min(fx_lights_total(fx_wp, fx_wn), vec3(1.2));
 			ALBEDO = c * (vec3(1.0) + fx_l * 1.5) + fx_l * 0.035 * step(0.004, dot(c, vec3(1.0)));
+//TARGET_FIGHTER
 		}
 """
+# The TARGET tier's own light on a fighter, apart from the arena's: a warm key on the lit shapes, a coloured shade under it, and a hot rim from
+# behind and above that is fixed to the view, so it is there from every side. Brighter than white on purpose: the glow picks it up.
+const TARGET_UNIFORMS: String = """
+uniform vec4 tg_key : source_color = vec4(1.0, 0.93, 0.82, 1.0);
+uniform vec4 tg_shade : source_color = vec4(0.62, 0.40, 0.46, 1.0);
+uniform vec4 tg_rim : source_color = vec4(1.0, 0.34, 0.16, 1.0);
+uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much farther the light comes round the face
+"""
+const TARGET_FRAG: String = """
+			{
+				vec3 lit_t = ALBEDO * tg_key.rgb * (ic_skin ? 0.92 : tg_light.x);
+				vec3 dark_t = ALBEDO * tg_shade.rgb;
+				ALBEDO = mix(dark_t, lit_t, ic_band);
+				float away_t = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+				float left_t = dot(n, normalize(vec3(-0.62, 0.55, -0.35)));
+				float right_t = dot(n, normalize(vec3(0.75, 0.25, -0.55)));
+				float rim_t = step(1.0 - tg_light.z, away_t) * step(0.30, left_t) + 0.55 * step(1.0 - tg_light.z * 0.6, away_t) * step(0.42, right_t);
+				ALBEDO += tg_rim.rgb * tg_light.y * rim_t * (ic_face ? 0.45 : (kind == 7 ? 0.0 : 1.0)) * (0.06 + 0.94 * smoothstep(0.02, 0.12, fl));
+			}
+"""
+var target_on: bool = false
+var target_push: float = 0.0 # degrees the lens closes in on a heavy hit (target_look.gd)
+signal heavy_contact(at: Vector3)
+
+func note_heavy_contact(at: Vector3) -> void:
+	heavy_contact.emit(at)
+
 const IC2_INK_UNIFORMS: String = """
 global uniform vec3 anime_key_dir;
 uniform vec4 ic2_line = vec4(4.2, 0.45, 0.8, 11.0); // x px at 1080p, y uneven width, z extra weight on the shadow side, w swells per metre
@@ -2225,7 +2253,7 @@ const IC2_KEY_FRAG: String = "\tALBEDO = GRADE_VIEW(ic2_key_col.rgb);\n"
 var key_mat: ShaderMaterial = null     # behind outline_mat
 var vrm_key_mat: ShaderMaterial = null # behind vrm_outline_mat
 const IC2_INK_PX: String = "\t\tpx = ic2_line.x * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * (1.0 + ic2_line.y * sin(VERTEX.y * ic2_line.w + sin(VERTEX.x * ic2_line.w * 1.3 + VERTEX.z * 7.0) * 2.0)) * (1.0 + ic2_line.z * clamp(-dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz)), 0.0, 1.0));\n"
-const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth"]
+const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light"]
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
 # LOW tier, Tab 8 perf_low_simple_cel: the parts between //LOW_CUT{ and //LOW_CUT} are not compiled at all (a second
@@ -2251,6 +2279,9 @@ func _ic_cel(code: String, mode: int) -> String:
 	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
 	for i in range(marks.size()):
 		code = code.replace(marks[i], parts[i])
+	code = code.replace("//TARGET_FIGHTER", TARGET_FRAG if target_on and mode == 2 else "")
+	if target_on and mode == 2:
+		code = code.replace("uniform vec4 ic2_earth", TARGET_UNIFORMS + "uniform vec4 ic2_earth").replace("ic2_f * 0.5 - face_lit_bias", "ic2_f * 0.5 - face_lit_bias - tg_light.w")
 	# The floor under dark colours makes steel, coat and hair one tone; Ink v2 sets its own darks further down.
 	return code.replace("//IC2_FLOOR", "\t\tfloor_k = 0.03;" if mode == 2 else "")
 
@@ -2303,7 +2334,9 @@ func _compile_fighter_shaders() -> void:
 func set_ink_comic(on: bool, values: Dictionary = {}, v2: bool = false) -> void:
 	if anime_mat == null:
 		return
-	if on != ink_comic_on or v2 != ink_v2_on:
+	var target: bool = v2 and data_store != null and data_store.quality_tier_index() == CombatData.TARGET_TIER
+	if on != ink_comic_on or v2 != ink_v2_on or target != target_on:
+		target_on = target
 		ink_comic_on = on
 		ink_v2_on = v2
 		_compile_fighter_shaders()
@@ -4284,7 +4317,7 @@ func _do_process(delta: float) -> void:
 		if _fov_force_t <= 0.0 and shot_w <= 0.0 and state != MoveState.DASH and not in_fpp:
 			_fov_base = target_fov
 	# The FOV whip rides the view switch on top of the settled lens.
-	camera.fov = minf(_fov_base + _cam_tune("cam_kick_fov", 14.0) * whip_amount(), _cam_tune("cam_fov_max", 85.0))
+	camera.fov = minf(_fov_base + _cam_tune("cam_kick_fov", 14.0) * whip_amount(), _cam_tune("cam_fov_max", 85.0)) - target_push
 	# The capsule never rolls; only the camera does, and only on a wall.
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)

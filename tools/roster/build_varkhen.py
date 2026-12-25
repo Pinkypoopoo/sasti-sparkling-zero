@@ -35,7 +35,8 @@ def srgb(hexstr):
 	return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c] + [1.0]
 
 
-PAL = json.load(open(argv[2]))["palette"] if len(argv) > 2 else {}
+DATA = json.load(open(argv[2])) if len(argv) > 2 else {}
+PAL = DATA.get("palette", {})
 MATS = {}
 
 
@@ -147,6 +148,7 @@ for side, deg, _span, inset in PANELS:
 bpy.ops.object.mode_set(mode="OBJECT")
 
 PARTS = []
+DETAIL = int(DATA.get("detail", 1))  # 2 on the TARGET tier's own model (tools/roster/build_target.sh): rounder plates, a finer coat
 
 
 def part(name, material, verts, faces, weights, smooth=False, thick=None):
@@ -165,6 +167,31 @@ def part(name, material, verts, faces, weights, smooth=False, thick=None):
 		me.color_attributes.active_color_name = "Thick"
 		me.color_attributes.default_color_name = "Thick"
 	me.update()
+	if DETAIL > 1 and name.startswith(("Coat", "Tabard", "Ember")):
+		import bmesh
+		bm = bmesh.new()
+		bm.from_mesh(me)
+		layer = bm.verts.layers.int.new("src")
+		for i, vert in enumerate(bm.verts):
+			vert[layer] = i + 1
+		bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=0.6)
+		near = [Vector(co) for co in (G(p) for p in verts)]
+		per0 = weights if isinstance(weights, list) else [weights] * len(verts)
+		grown = []
+		for vert in bm.verts:
+			order = sorted(range(len(near)), key=lambda k: (near[k] - vert.co).length_squared)[:2]
+			d = [max((near[k] - vert.co).length, 1e-5) for k in order]
+			w = {}
+			for k, dist in zip(order, d):
+				for bone_name, share in per0[k].items():
+					w[bone_name] = w.get(bone_name, 0.0) + share * (1.0 / dist)
+			total = sum(w.values())
+			grown.append({b: s / total for b, s in w.items()})
+		bm.to_mesh(me)
+		bm.free()
+		weights = grown
+		verts = [None] * len(grown)
+		smooth = True
 	obj = bpy.data.objects.new(name, me)
 	bpy.context.scene.collection.objects.link(obj)
 	if smooth:
@@ -199,6 +226,7 @@ def shell(p0, p1, r0, r1, a0, a1, segs, thick, squash=1.0, rings=2, flare_fn=Non
 	axis = p1 - p0
 	u, v = frame(axis)
 	verts, faces = [], []
+	segs, rings = segs * DETAIL, (rings - 1) * DETAIL + 1
 	cols = segs + 1
 	for layer, dr in enumerate((0.0, -thick)):
 		for ri in range(rings):
@@ -247,6 +275,7 @@ BLADE = mat("Varkhen_Blade_Metal", PAL.get("blade", "#2E2C34"))
 BLADE_EDGE = mat("Varkhen_BladeEdge_Metal", PAL.get("blade_edge", "#9A96A2"))
 
 def cones(name, material, specs, bone, sides=5):
+	sides *= DETAIL
 	"""specs: (base, direction, length, radius). One rigid object of pointed cones (spikes, horns)."""
 	verts, faces = [], []
 	for base, direction, length, radius in specs:
@@ -301,6 +330,7 @@ def trunk_plate(name, material, rows, a0, a1, bone, segs=12, dip=0.0, keel=0.0):
 	"""A plate round the trunk through rows [(height, standoff off the body)], bottom to top, 8 mm thick.
 	dip > 0 pulls the edges down at the front centre (chevron plates); keel > 0 raises a ridge down the front centre."""
 	verts, faces = [], []
+	segs *= DETAIL
 	cols = segs + 1
 	nr = len(rows)
 	last = nr - 1
@@ -335,6 +365,7 @@ def trunk_plate(name, material, rows, a0, a1, bone, segs=12, dip=0.0, keel=0.0):
 def trunk_strip(name, material, rows, a0, a1, bone, segs, dip, keel):
 	"""One-sided band on a trunk plate (same dip and keel rules, every row takes the full dip): a lit edge or an ink gap."""
 	verts, faces = [], []
+	segs *= DETAIL
 	cols = segs + 1
 	for y, pad in rows:
 		hw, cz, rz = trunk(y)
@@ -421,6 +452,7 @@ for side in ("Left", "Right"):
 
 # ---- leather belts: one level, one slung low across the left hip, a buckle ----------------------------------------
 def ring(name, material, y_at, width, pad, bone, segs=20):
+	segs *= DETAIL
 	verts, faces = [], []
 	cols = segs
 	for layer, dr in enumerate((pad, pad - 0.006)):
@@ -549,14 +581,26 @@ def hairline(d):
 
 
 cap_v, cap_f = [], []
-ring_n, seg_n = 9, 16
+ring_n, seg_n = (9, 16) if DETAIL == 1 else (12, 48)
 grid = {}
 for ri in range(ring_n + 1):
 	el = math.pi * 0.5 - math.pi * 0.9 * ri / ring_n
 	for si in range(seg_n):
 		az = 2 * math.pi * si / seg_n
+		if DETAIL > 1:  # every meridian ends exactly on the hairline: no steps; clear of the ear
+			lo, hi = -math.pi * 0.42, math.pi * 0.5
+			for _ in range(24):
+				m = (lo + hi) * 0.5
+				dm = Vector((math.cos(m) * math.cos(az), math.sin(m), math.cos(m) * math.sin(az)))
+				ear = 0.34 * max(0.0, 1.0 - abs(math.sin(az) - 0.12) / 0.5) if abs(math.cos(az)) > 0.5 else 0.0
+				brow = 0.17 * max(0.0, (math.sin(az) - 0.55) / 0.45)  # higher over the forehead: the points of the locks draw the line there
+				if math.sin(m) < hairline(dm) + ear + brow:
+					lo = m
+				else:
+					hi = m
+			el = math.pi * 0.5 - (math.pi * 0.5 - hi) * ri / ring_n
 		d = Vector((math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)))
-		if d.y < hairline(d) and ri > 0:
+		if DETAIL == 1 and d.y < hairline(d) and ri > 0:
 			continue
 		grid[(ri, si)] = len(cap_v)
 		out = 1.03 + 0.07 * max(0.0, -d.z)  # fuller at the back, or the skull shows through
@@ -664,14 +708,86 @@ for k in range(9):  # the hairline itself: short points of uneven depth over the
 for az, dx, ln in ((101, -0.35, 0.062), (86, 0.25, 0.050), (77, 0.60, 0.040)):  # loose strands on the forehead
 	r0, d0 = on_skull(az, 32, 1.09)
 	lock([r0, r0 + Vector((dx * 0.012, 0.004, 0.018)), r0 + Vector((dx * 0.022, -ln * 0.45, 0.027)), r0 + Vector((dx * 0.020, -ln, 0.020))], 0.0075, 0.005)
-part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=False)
+if DETAIL > 1:
+	# TARGET: the same swept shape in a few big clumps. Each is a bent blade with a lens-shaped section, broad in the middle, one clean tip, and
+	# most of them carry a smaller one that splits off near the end.
+	spk_v, spk_f = [], []
+
+	def clump(points, width, thick, samples=9):
+		b0 = len(spk_v)
+		n = len(points)
+
+		def at(t):
+			x = t * (n - 1)
+			i = min(int(x), n - 2)
+			f = x - i
+			p0, p1, p2, p3 = (points[max(0, min(n - 1, i + o))] for o in (-1, 0, 1, 2))
+			return 0.5 * ((2 * p1) + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f ** 3)
+		for k in range(samples):
+			t = k / samples
+			p, q = at(t), at(min(1.0, t + 0.04))
+			along = (q - p).normalized()
+			out = (p - skull_c).normalized()
+			side = along.cross(out).normalized()
+			up = side.cross(along).normalized()
+			w = width * min(1.0, 0.55 + 1.5 * t) * (1.0 - max(0.0, t - 0.3) / 0.7) ** 0.8
+			h = thick * (1.0 - t) ** 0.7
+			for a, b in ((1.0, 0.0), (0.55, 0.75), (0.0, 1.0), (-0.55, 0.75), (-1.0, 0.0), (0.0, -0.55)):
+				spk_v.append(p + side * (w * a) + up * (h * b))
+		spk_v.append(points[-1].copy())
+		tip = len(spk_v) - 1
+		for k in range(samples - 1):
+			for c in range(6):
+				a, b = b0 + k * 6 + c, b0 + k * 6 + (c + 1) % 6
+				spk_f.append((a, a + 6, b + 6, b))
+		for c in range(6):
+			spk_f.append((b0 + (samples - 1) * 6 + (c + 1) % 6, b0 + (samples - 1) * 6 + c, tip))
+
+	def sweep(az, el, reach, lift, width, thick, turn=0.0, split=True):
+		root, d = on_skull(az, el, 0.99)
+		back = Vector((d.x * 0.55 + turn, 0.34, -1.0)).normalized()
+		pts = []
+		for t, off in ((0.0, 1.0), (0.28, 1.20), (0.62, 1.30), (1.0, 1.30 + lift)):
+			q = d + back * (reach * t / 0.1)
+			q.normalize()
+			pts.append(skull_c + Vector((q.x * skull_r.x, q.y * skull_r.y, q.z * skull_r.z)) * off)
+		clump(pts, width, thick)
+		if split:
+			a, b = pts[1], pts[2]
+			outward = (b - skull_c).normalized()
+			clump([a, a.lerp(b, 0.6) + outward * 0.012, b + outward * 0.030 + Vector((turn * 0.05 + d.x * 0.02, 0.012, 0))], width * 0.5, thick * 0.6, 6)
+
+	for x, reach, lift, w in ((-0.95, 0.105, 0.16, 0.030), (-0.52, 0.125, 0.30, 0.036), (-0.05, 0.110, 0.40, 0.040), (0.46, 0.130, 0.26, 0.037), (0.93, 0.100, 0.18, 0.030)):
+		sweep(90 - x * 54, 31 + 7 * (1 - abs(x)), reach, lift, w, 0.024, 0.12 * x)
+	for x, reach, lift, w in ((-0.9, 0.095, 0.34, 0.036), (-0.3, 0.115, 0.46, 0.042), (0.35, 0.100, 0.40, 0.041), (0.95, 0.090, 0.30, 0.036)):
+		sweep(90 - x * 100, 62 - 9 * abs(x), reach, lift, w, 0.026, 0.18 * x)
+	for x, ln, w in ((-0.85, 0.085, 0.034), (-0.3, 0.115, 0.040), (0.28, 0.100, 0.040), (0.85, 0.090, 0.034)):  # the back, tips out
+		r0, d0 = on_skull(-90 - x * 62, 28, 1.02)
+		away = Vector((d0.x * 0.9, -0.22, -1.0)).normalized()
+		clump([r0, r0 + (away + d0 * 0.6).normalized() * ln * 0.4, r0 + away * ln * 0.8 + d0 * 0.012, r0 + away * ln * 1.15 + Vector((0, -0.02, 0))], w, 0.020)
+	for x, w in ((-0.75, 0.030), (0.0, 0.036), (0.75, 0.030)):  # the neck
+		r0, d0 = on_skull(-90 - x * 60, 2, 1.02)
+		clump([r0, r0 + d0 * 0.018 + Vector((0, -0.03, 0)), r0 + d0 * 0.022 + Vector((0, -0.075, 0))], w, 0.014, 7)
+	for sgn in (1.0, -1.0):
+		for az, el, ln, w in ((60, 24, 0.075, 0.026), (92, 14, 0.070, 0.026)):
+			r0, d0 = on_skull(90 - sgn * az, el, 1.01)
+			clump([r0, r0 + d0 * 0.016 + Vector((0, 0.010, -ln * 0.45)), r0 + d0 * 0.022 + Vector((0, 0.016, -ln))], w, 0.013, 7)
+		r0, d0 = on_skull(90 - sgn * 78, 12, 1.02)  # the sideburn grows out of the hair and ends before the ear
+		clump([r0, r0 + d0 * 0.004 + Vector((0, -0.028, 0.0)), r0 + Vector((0, -0.062, 0.002))], 0.020, 0.007, 6)
+	for x, drop, w in ((-0.8, 0.030, 0.026), (-0.35, 0.020, 0.024), (0.12, 0.026, 0.026), (0.55, 0.019, 0.024), (0.9, 0.032, 0.025)):  # the hairline
+		r0, d0 = on_skull(90 - x * 58, 32, 1.05)
+		clump([r0 + Vector((0, 0.018, 0)), r0 + d0 * 0.006, r0 + d0 * -0.002 + Vector((x * 0.005, -drop, 0.001))], w, 0.008, 6)
+	for az, dx, ln, w in ((104, -0.5, 0.078, 0.010), (80, 0.45, 0.056, 0.009)):  # two loose strands
+		r0, d0 = on_skull(az, 36, 1.10)
+		clump([r0, r0 + Vector((dx * 0.014, 0.006, 0.022)), r0 + Vector((dx * 0.030, -ln * 0.5, 0.034)), r0 + Vector((dx * 0.026, -ln, 0.022))], w, 0.006, 8)
+part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=DETAIL > 1)
 # The sheen of the sheet: a few short grey strokes along the front locks.
 SHEEN = mat("Varkhen_Sheen_HAIR", PAL.get("sheen", "#4E4B56"))
 spk_v, spk_f = [], []
 for x, el, ln, w in ((-0.58, 50, 0.022, 0.6), (-0.40, 53, 0.058, 1.25), (-0.27, 58, 0.030, 0.6), (0.10, 60, 0.046, 0.8), (0.52, 50, 0.040, 1.0)):
 	pts = []
 	for t in (0.0, 0.5, 1.0):
-		r0, d0 = on_skull(90 - x * 54, el + t * ln * 420, 1.40 - 0.05 * abs(x) + 0.05 * t)
+		r0, d0 = on_skull(90 - x * 54, el + t * ln * 420, (1.40 if DETAIL == 1 else 1.46) - 0.05 * abs(x) + 0.05 * t)
 		pts.append(r0 + Vector((x * 0.004 * t, 0, 0)))
 	lock(pts, 0.0056 * w, 0.006)
 part("HairSheen", SHEEN, spk_v, spk_f, {"Head": 1.0}, smooth=False)

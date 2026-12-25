@@ -1,0 +1,201 @@
+extends Node
+
+# The TARGET tier: how the game should look, without a budget (user order of 2026-12-25). Above ULTRA, never picked by itself, and nothing of it
+# exists on the other tiers: no pass, no layer, no line in a shader. It wears Ink v2 as its base. Every part has a slider and can be taken out alone.
+
+const SCENE_SHADER: Shader = preload("res://target_scene.gdshader")
+const FINISH_SHADER: Shader = preload("res://target_finish.gdshader")
+const TIER: int = 4
+const Debris := preload("res://target_debris.gd")
+const VrmFighter := preload("res://vrm_fighter.gd")
+
+var studio: Control = null
+var player: Node3D = null
+var on: bool = false
+var sheet: MeshInstance3D = null
+var layer: CanvasLayer = null
+var _scene: ShaderMaterial = null
+var _finish: ShaderMaterial = null
+var _rush: float = 0.0
+var _rush_at: Vector3 = Vector3.ZERO
+var _clock: float = 0.0
+var _beat: float = 0.0
+var debris: Debris = null
+# The three finishes: dark, middle and light of the one main colour, where the middle sits, how much strong colours keep, contrast, air, shafts.
+const FINISH: Array[Dictionary] = [
+	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
+	{"lo": Color("#08080a"), "mid": Color("#7a7069"), "hi": Color("#fff3e0"), "mid_at": 0.40, "keep": 1.0, "contrast": 0.34, "haze": Color("#6f665f"), "shaft": Color("#ffe3c0")},
+	{"lo": Color("#050603"), "mid": Color("#8f7a18"), "hi": Color("#fff2a8"), "mid_at": 0.38, "keep": 0.35, "contrast": 0.26, "haze": Color("#57490c"), "shaft": Color("#ffd84a")}]
+var _finish_now: int = -1
+var _push: float = 0.0
+var _duel_s: float = 0.0
+var _worn: Vector2i = Vector2i(-1, -1)
+
+func setup(p_studio: Control) -> void:
+	studio = p_studio
+	player = studio.player
+	name = "TargetLook"
+	player.heavy_contact.connect(_on_heavy)
+
+func _on_heavy(at: Vector3) -> void:
+	if not on:
+		return
+	rush_to(at, 1.0)
+	_push = 1.0
+	var rival: Node3D = studio.combat.primary_rival()
+	var hard: float = _tune("target_debris", 1.0)
+	if debris != null and rival != null and hard > 0.0:
+		var away: Vector3 = rival.global_position - player.global_position
+		away.y = 0.0
+		var ground: Vector3 = Vector3(rival.global_position.x, rival.global_position.y - 1.0, rival.global_position.z)
+		if ground.y < 0.6: # standing or just off the floor: high in the air nothing breaks
+			ground.y = 0.0
+			debris.burst(ground, away.normalized(), hard)
+
+static func wanted(ds: Node) -> bool:
+	return ds != null and ds.quality_tier_index() >= TIER
+
+func _tune(key: String, fallback: float) -> float:
+	return player.data_store.tuning_get(key, fallback)
+
+func _env() -> Environment:
+	var we := player.get_node_or_null("../WorldEnvironment") as WorldEnvironment
+	return we.environment if we != null else null
+
+func _switch(to: bool) -> void:
+	on = to
+	studio.look_director.apply()
+	var env: Environment = _env()
+	if env != null:
+		env.glow_enabled = false
+	_finish_now = -1
+	if on and sheet == null:
+		sheet = MeshInstance3D.new()
+		sheet.name = "TargetSheet"
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2.0, 2.0)
+		sheet.mesh = quad
+		sheet.extra_cull_margin = 16384.0
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_scene = ShaderMaterial.new()
+		_scene.shader = SCENE_SHADER
+		_scene.render_priority = -120
+		sheet.material_override = _scene
+		add_child(sheet)
+		layer = CanvasLayer.new()
+		layer.name = "TargetFinish"
+		layer.layer = -1 # over the 3D picture, under the HUD
+		var rect := ColorRect.new()
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_finish = ShaderMaterial.new()
+		_finish.shader = FINISH_SHADER
+		rect.material = _finish
+		layer.add_child(rect)
+		add_child(layer)
+		debris = Debris.new()
+		add_child(debris)
+	elif not on and sheet != null:
+		debris.queue_free()
+		debris = null
+		player.target_push = 0.0
+		studio.self_modulate.a = 1.0
+		sheet.queue_free()
+		layer.queue_free()
+		sheet = null
+		layer = null
+
+# A heavy blow pulls the picture toward its point for a moment.
+func rush_to(point: Vector3, power: float) -> void:
+	_rush = maxf(_rush, clampf(power, 0.0, 1.0))
+	_rush_at = point
+
+func _process(delta: float) -> void:
+	if player == null or player.data_store == null:
+		return
+	if wanted(player.data_store) != on:
+		_switch(not on)
+	_wear()
+	if not on:
+		return
+	_paint()
+	_feel(delta)
+	var env: Environment = _env()
+	var glow: float = _tune("target_glow", 0.8)
+	if env != null:
+		env.glow_enabled = glow > 0.0
+		env.glow_intensity = glow
+		env.glow_strength = 1.05
+		env.glow_bloom = 0.04
+		env.glow_hdr_threshold = 0.72
+		env.glow_hdr_scale = 1.6
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	_scene.set_shader_parameter("mirror", _tune("target_mirror", 0.6))
+	_scene.set_shader_parameter("haze", _tune("target_haze", 0.5))
+	_scene.set_shader_parameter("shafts", _tune("target_shafts", 0.5))
+	if studio.look_director.skyline != null:
+		studio.look_director.skyline.set_beams(_tune("target_beams", 0.4))
+	var sky: Vector3 = studio.look_director.sun_direction()
+	_scene.set_shader_parameter("light_dir", sky)
+	_rush = maxf(0.0, _rush - delta * 4.5)
+	_clock += delta * 12.0
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var at := Vector2(0.5, 0.5)
+	if cam != null and _rush > 0.0 and not cam.is_position_behind(_rush_at):
+		at = cam.unproject_position(_rush_at) / get_viewport().get_visible_rect().size
+	_finish.set_shader_parameter("rush", _rush * _tune("target_rush", 1.0))
+	_finish.set_shader_parameter("rush_at", at)
+	_finish.set_shader_parameter("clock", floorf(_clock))
+	_finish.set_shader_parameter("grade", _tune("target_grade", 0.6))
+	_finish.set_shader_parameter("halo", _tune("target_halo", 0.35))
+	_finish.set_shader_parameter("grain", _tune("target_grain", 0.05))
+	_finish.set_shader_parameter("vignette", _tune("target_vignette", 0.45))
+	_finish.set_shader_parameter("beat", _heartbeat(delta))
+
+func _paint() -> void:
+	var want: int = clampi(int(round(_tune("target_finish", 0.0))), 0, FINISH.size() - 1)
+	if want == _finish_now:
+		return
+	_finish_now = want
+	studio.look_director.apply()
+	var f: Dictionary = FINISH[want]
+	for key in ["lo", "mid", "hi", "mid_at", "keep", "contrast"]:
+		_finish.set_shader_parameter(key, f[key])
+	_scene.set_shader_parameter("haze_col", f["haze"])
+	_scene.set_shader_parameter("shaft_col", f["shaft"])
+
+# His own model (and the picked face and heavy) comes and goes with the tier.
+func _wear() -> void:
+	var want := Vector2i(int(round(_tune("target_face", 0.0))), int(round(_tune("target_heavy", 0.0)))) if on else Vector2i(-1, -1)
+	if want == _worn:
+		return
+	var was: Vector2i = _worn
+	_worn = want
+	VrmFighter.target_heavy = maxi(0, want.y)
+	if on:
+		studio.look_director.apply() # each face has its own share of shadow
+	if was == Vector2i(-1, -1) and not on:
+		return
+	if player.custom_model_root != null and player.data_store.tuning_get("fighter_model", 0.0) > 0.5:
+		player.swap_custom_model(player.requested_model_path if player.requested_model_path != "" else "res://models/hero.glb")
+
+# The lens closes in on a heavy hit and lets go within a third of a second; the HUD steps back while a string runs; a new round sweeps the floor.
+func _feel(delta: float) -> void:
+	_push = maxf(0.0, _push - delta * 3.4)
+	player.target_push = _tune("target_push", 7.0) * _push * _push
+	var combat: Node = studio.combat
+	var busy: bool = combat.combo_hits >= 2 and combat.combo_timer > 0.0 and combat.result_state == "" and not studio.in_menu()
+	studio.self_modulate.a = move_toward(studio.self_modulate.a, _tune("target_hud", 0.25) if busy else 1.0, delta * 5.0)
+	if combat.duel_elapsed < _duel_s and debris != null:
+		debris.clear()
+	_duel_s = combat.duel_elapsed
+
+# Two beats and a pause, faster the less is left; nothing above a quarter of the health.
+func _heartbeat(delta: float) -> float:
+	var left: float = player.hp / maxf(1.0, player.max_hp)
+	if left > 0.25 or player.hp <= 0.0 or studio.in_menu():
+		_beat = 0.0
+		return 0.0
+	_beat = fmod(_beat + delta * lerpf(1.7, 1.05, left * 4.0), 1.0)
+	var pulse: float = exp(-pow((_beat - 0.10) * 16.0, 2.0)) + 0.7 * exp(-pow((_beat - 0.32) * 14.0, 2.0))
+	return clampf(pulse, 0.0, 1.0) * lerpf(1.0, 0.45, left * 4.0) * _tune("target_heartbeat", 1.0)

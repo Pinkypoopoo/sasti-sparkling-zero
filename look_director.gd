@@ -228,6 +228,8 @@ func ink_values(data: Dictionary = {}) -> Dictionary:
 		"ic2_tone": Vector4(ds.tuning_get("ic2_mute", 0.62), ds.tuning_get("ic2_shade", 0.52), ds.tuning_get("ic2_steps", 0.9), ds.tuning_get("ic2_shadow", 0.22)),
 		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), ds.tuning_get("ic2_dark_gain", 3.6), 0.0, ds.tuning_get("ic2_cloth_min", 0.012)),
 		"ic2_key": Vector4(ds.tuning_get("ic2_rim_px", 1.8), ds.tuning_get("ic2_rim_break", 0.25), ds.tuning_get("ic2_rim_side", 1.0), 0.0), "ic2_key_col": _ic_color(data, "ic_rim"),
+		"tg_key": LookLibrary.color(data, "tg_key", Color("#ffeed2")), "tg_shade": LookLibrary.color(data, "tg_shade", Color("#9e6675")), "tg_rim": LookLibrary.color(data, "tg_rim", Color("#ff5729")),
+		"tg_light": Vector4(ds.tuning_get("target_key", 1.25), ds.tuning_get("target_rim", 2.0), ds.tuning_get("target_rim_w", 0.34), [0.0, -0.34, -0.42][clampi(int(round(ds.tuning_get("target_face", 0.0))), 0, 2)]),
 		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 4.2), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
@@ -288,7 +290,14 @@ func in_ink_v2(data: Dictionary, idx: int) -> Dictionary:
 		return data
 	if _v2_looks.is_empty():
 		_v2_looks = JSON.parse_string(FileAccess.get_file_as_string(INK_V2_FILE))
-	return data.merged(_v2_looks.get(str(idx), {}), true)
+	data = data.merged(_v2_looks.get(str(idx), {}), true)
+	if player.data_store.quality_tier_index() == 4: # TARGET (target_look.gd): the same file's "t" entries on top
+		data = data.merged(_v2_looks.get("t%d" % idx, {}), true)
+		data = data.merged(_v2_looks.get("t%d_%d" % [idx, int(round(player.data_store.tuning_get("target_finish", 0.0)))], {}), true)
+	return data
+
+func sun_direction() -> Vector3:
+	return LookLibrary.sun_vector(_blended())
 
 # The drawn horizon stands only in Ink v2 and only where one was made.
 var skyline: Node3D = null
@@ -296,7 +305,7 @@ var skyline: Node3D = null
 func _place_skyline(data: Dictionary) -> void:
 	var wanted: bool = player.data_store.tuning_bool("ink_v2", false) and Skyline.has_region(region) and player.data_store.tuning_bool("ic2_skyline", true)
 	var ring: float = player.arena_radius()
-	if skyline != null and (not wanted or skyline.region != region or not is_equal_approx(skyline.ring, ring)):
+	if skyline != null and (not wanted or skyline.region != region or skyline.colours != str(data.get("sk_open", "")) + str(data.get("sk_far", "")) or not is_equal_approx(skyline.ring, ring)):
 		skyline.queue_free()
 		skyline = null
 	if wanted and skyline == null and player.get_parent() != null:

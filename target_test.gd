@@ -1,0 +1,129 @@
+extends SceneTree
+
+# Gate [36]: the TARGET tier. It is all there when it is chosen, and on every other tier nothing of it exists: no pass, no layer, no glow, no line in
+# a shader, no model, no camera value. It never chooses itself, blocks nobody and takes no control away.
+const TargetLook := preload("res://target_look.gd")
+var fails: int = 0
+var studio: Control = null
+var player: Node3D = null
+var combat: Node = null
+var ds: Node = null
+var _files: Dictionary = {}
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	fails += 0 if ok else 1
+
+func _initialize() -> void:
+	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:
+		if FileAccess.file_exists(path):
+			_files[path] = FileAccess.get_file_as_bytes(path)
+			DirAccess.remove_absolute(path)
+	root.add_child((load("res://character_movement_test.tscn") as PackedScene).instantiate())
+	_main.call_deferred()
+
+func _frames(n: int) -> void:
+	for _i in range(n):
+		await process_frame
+
+func _tier(t: int) -> void:
+	ds.tuning["quality_tier"] = float(t)
+	ds.tuning["render_scale"] = 1.0
+	player.apply_quality_tier()
+	await _frames(6)
+
+func _env() -> Environment:
+	return (player.get_node("../WorldEnvironment") as WorldEnvironment).environment
+
+func _bare() -> Array:
+	var t: Node = studio.target_tier
+	return [t.sheet == null, t.layer == null, t.debris == null, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
+		player.target_push == 0.0, is_equal_approx(ds.tuning_get("cam_tpp_dist"), float(ds.tuning.get("cam_tpp_dist", 3.0)))]
+
+func _main() -> void:
+	await _frames(40)
+	studio = root.find_child("DevStudio", true, false)
+	player = studio.player
+	combat = studio.combat
+	ds = player.data_store
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["auto_quality", false], ["ink_v2", false]]:
+		ds.tuning[kv[0]] = kv[1]
+	player.swap_custom_model("res://models/hero.glb")
+	studio.travel_to_region(2)
+	await _frames(20)
+	for t in range(4):
+		await _tier(t)
+		check(not _bare().has(false) and not ds.tuning_bool("ink_v2"), "%s: nothing of the target look exists %s" % [ds.tier_label(t), str(_bare())])
+	check(ds.detect_quality_tier() < 4 and TargetLook.wanted(ds) == false, "no device chooses it by itself")
+	await _tier(4)
+	var t4: Node = studio.target_tier
+	check(t4.on and t4.sheet != null and t4.layer != null and t4.layer.layer < 0 and _env().glow_enabled, "TARGET: both passes stand, the finish under the HUD, glow on")
+	check(player.anime_mat.shader.code.contains("tg_rim") and player.anime_mat.shader.code.contains("ic2_shape") and ds.tuning_bool("ink_v2"), "TARGET: fighters have a key and a rim of their own, on Ink v2")
+	check(str(player.active_model_path).contains("/target/Varkhen_A"), "TARGET: Varkhen wears his own model (%s)" % player.active_model_path)
+	check(studio.look_director.skyline != null and studio.look_director.skyline.get_child_count() == 1, "TARGET: light falls through the arches")
+	check(is_equal_approx(ds.tuning_get("cam_tpp_dist"), ds.tuning_get("target_cam_dist")) and ds.tuning_get("cam_tpp_dist") < 3.0, "TARGET: the camera stands closer")
+	for f in range(3):
+		ds.tuning["target_face"] = float(f)
+		ds.tuning["target_heavy"] = float(f)
+		await _frames(4)
+		var clip: Animation = player.active_anim_player.get_animation("hook_heavy")
+		check(str(player.active_model_path).contains("Varkhen_" + ["A", "B", "C"][f]) and clip != null and clip.length > 0.5, "face %d and heavy %d can be picked" % [f, f])
+	ds.tuning["target_face"] = 0.0
+	ds.tuning["target_heavy"] = 0.0
+	await _frames(4)
+	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
+	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
+	combat.duel_elapsed = 9.0
+	await _frames(2)
+	player.heavy_contact.emit(player.global_position + Vector3(0.0, 0.4, -2.0))
+	check(t4.debris.live.size() >= 10 and root.find_children("*", "CollisionObject3D", true, false).size() == bodies, "a heavy blow breaks the floor into %d pieces, none of them a body" % t4.debris.live.size())
+	var pushed: float = 0.0
+	var gone_after: int = 0
+	for i in range(60):
+		await process_frame
+		t4._feel(1.0 / 60.0)
+		pushed = maxf(pushed, player.target_push)
+		if player.target_push > 0.0:
+			gone_after = i
+	check(pushed > 1.0 and gone_after <= 18, "the camera pushes in and is back within 0.3 s (%.1f deg, %d frames)" % [pushed, gone_after])
+	for _i in range(400):
+		t4.debris._process(1.0 / 60.0)
+	var still: bool = true
+	var lowest: float = 9.0
+	for p in t4.debris.live:
+		still = still and p.settle >= 1.0
+		lowest = minf(lowest, p.node.global_position.y)
+	check(still and lowest > -0.3, "the pieces come to rest and stay (%d)" % t4.debris.live.size())
+	for _i in range(20):
+		t4.debris.burst(Vector3.ZERO, Vector3.FORWARD, 1.0)
+	check(t4.debris.live.size() <= t4.debris.MAX_PIECES, "never more than %d of them" % t4.debris.MAX_PIECES)
+	combat.reset_duel()
+	await _frames(3)
+	check(t4.debris.live.is_empty(), "a new round starts on a whole floor")
+	combat.combo_hits = 3
+	combat.combo_timer = 1.0
+	for _i in range(30):
+		t4._feel(1.0 / 60.0)
+	check(is_equal_approx(studio.self_modulate.a, ds.tuning_get("target_hud")), "the HUD steps back during a string")
+	combat.combo_hits = 0
+	for _i in range(60):
+		t4._feel(1.0 / 60.0)
+	check(is_equal_approx(studio.self_modulate.a, 1.0), "and comes back")
+	player.hp = player.max_hp * 0.15
+	var top: float = 0.0
+	for _i in range(60):
+		top = maxf(top, t4._heartbeat(1.0 / 60.0))
+	player.hp = player.max_hp
+	check(top > 0.4 and t4._heartbeat(0.1) == 0.0, "a heartbeat at low health, none when he is well")
+	await _tier(2)
+	check(not _bare().has(false) and is_equal_approx(studio.self_modulate.a, 1.0) and not ds.tuning_bool("ink_v2"), "back on HIGH everything is as it was %s" % str(_bare()))
+	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:
+		if _files.has(path):
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			f.store_buffer(_files[path])
+			f.close()
+		elif FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	print("TARGET_TEST_PASS" if fails == 0 else "TARGET_TEST_FAIL %d" % fails)
+	quit(0 if fails == 0 else 1)

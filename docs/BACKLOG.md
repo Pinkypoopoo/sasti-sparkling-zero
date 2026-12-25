@@ -5,6 +5,14 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+000000000. **Block "TARGET LOOK"** (user order 2026-12-25, fourth; replaces GOLD FIGHTER; everything else waits behind it, stutter fixes and five-fight run included).
+    RULE CHANGE for this work only: post-processing, glow, colour grading, extra lights and layers, higher-poly models, big textures, new shaders, other Godot renderers, Blender and free tools are allowed; no fps target. Still in force: same branch, gate, original characters only, saves kept, no paying, accounts or deploying.
+    STATE: 1 laptop DONE, phones not tested. 2 DONE on PC. 3 stills with the user: WAITING FOR THE PICK. 4 next.
+    1 BASELINE: benchmark on every tier (LOW to ULTRA) in every arena, laptop and each phone that is connected, charged and cool; same view, same fighter; one table (average, 1% low, temperature), one still per tier; missing devices "not tested"; iQOO unattended runs only, a run with ghost touches is discarded.
+    2 TARGET MODE: a new tier above ULTRA, off by default, existing tiers unchanged. One fighter, one arena, one 10 s fight moment. a FACE AND BODY: clean anime face shadows from every angle, readable eyes and mouth, hair in big clumps, higher detail where weak. b LIGHT: fighter key + rim apart from arena key + rim, dark floor, one main colour, glowing backdrop. c FINISH: glow, grading, light shafts, depth haze, light film grain; each alone, keep what helps. d MOTION: 8 key poses pushed past realistic, smears, held poses at 12 fps, fast swings at 24, camera and input at full rate. e HERO FEEL: close shoulder camera, less UI in combos, camera push on heavy hits, heartbeat at low health, no loss of control over 0.3 s. f DEBRIS: pre-cut uneven chunks that fall, settle and stay until the round ends, never block fighters, visual only in PvP.
+    3 MY PICK: 3 faces, 3 heavy poses, 3 finishes, side by side with his references. STOP there and wait; nothing goes to other fighters or lower tiers before his yes.
+    4 TESTER BUILD while waiting: "Send feedback" button that opens a web link stored in data (empty for now), device model, tier, fps and version ready to copy, no personal data, nothing sent by itself; a simple Android download page draft, one big button, 3 steps, not published.
+
 00000000. **Order of 2026-12-25 (third), user resting.** A look first: six shots, up to 6 rounds on Varkhen in Gothic Eclipse: rounds 1-6 DONE on PC, Redmi cost PENDING PHONE, then carry it over. B tool tests, 45 min each: Blender MCP DROPPED, Material Maker KEPT (brush on the walls), Effekseer DROPPED.
     C Redmi over 40 %: look bench, stutter causes. D five-fight run, Easy / Normal / Hard, pick 1 of 3 bonuses, 20 bot runs per difficulty. E new base APK, in place. Then report and STOP.
 

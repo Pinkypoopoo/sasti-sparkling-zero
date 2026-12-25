@@ -596,6 +596,17 @@ grep -q "TEACH_TEST_PASS" "$TMP_DIR/teach.log" \
     || fail "the teaching fight did not reach TEACH_TEST_PASS (exit $TEACH_RC): $(grep -m3 'FAIL' "$TMP_DIR/teach.log" | tr '\n' ' ')"
 ok "move, string, dodge, guard, parry, spell, KO with real touches: every step waits, a wrong move costs nothing, nothing is saved or recorded, SKIP, again from the menu"
 
+# --- GUARDRAIL 36: the TARGET tier ----------------------------------------------------
+echo "[36] target tier"
+bash -n tools/tier_bench.sh || fail "tools/tier_bench.sh has a syntax error"
+bash -n tools/roster/build_target.sh || fail "tools/roster/build_target.sh has a syntax error"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://target_test.gd > "$TMP_DIR/target.log" 2>&1
+TARGET_RC=$?
+scan "target tier" "$TMP_DIR/target.log"
+grep -q "TARGET_TEST_PASS" "$TMP_DIR/target.log" \
+    || fail "the target tier did not reach TARGET_TEST_PASS (exit $TARGET_RC): $(grep -m3 'FAIL' "$TMP_DIR/target.log" | tr '\n' ' ')"
+ok "TARGET is whole when chosen; on LOW to ULTRA nothing of it exists; floor pieces block nobody and go with the round; no control lost for 0.3 s"
+
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
 bash -n tools/export_ios.sh || fail "tools/export_ios.sh has a syntax error"
