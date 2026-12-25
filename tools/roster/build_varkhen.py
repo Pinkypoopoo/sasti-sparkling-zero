@@ -37,6 +37,11 @@ def srgb(hexstr):
 
 DATA = json.load(open(argv[2])) if len(argv) > 2 else {}
 PAL = DATA.get("palette", {})
+HEAD = DATA.get("head", {})  # the TARGET tier's own head (head_varkhen.py) in place of the base face with cap, spikes and scar
+if HEAD:
+	import os
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import head_varkhen
 MATS = {}
 
 
@@ -145,6 +150,16 @@ for side, deg, _span, inset in PANELS:
 		bone.head, bone.tail = G(coat_point(deg, y, inset)), G(coat_point(deg, nxt, inset))
 		bone.parent = prev
 		prev = bone
+if HEAD:
+	import numpy as np
+	for chain, joints in head_varkhen.CHAINS.items():
+		at = [Vector(p) for p in head_varkhen.rig(np.array(joints, float))]
+		prev = eb["Head"]
+		for i in range(len(at) - 1):
+			bone = arm_data.edit_bones.new("%s_%d" % (chain, i))
+			bone.head, bone.tail = G(at[i]), G(at[i + 1])
+			bone.parent = prev
+			prev = bone
 bpy.ops.object.mode_set(mode="OBJECT")
 
 PARTS = []
@@ -407,8 +422,18 @@ trunk_strip("BackplateLip", CUIRASS_EDGE, [(Y(1.22) - 0.001, 0.037), (Y(1.22) + 
 # Sheet: a thick black scarf wound round the neck up to the chin (the coat's cowl); grows with the thicker neck.
 neck = B["Neck"]
 neck_grow = R["Neck"] - 0.0377
-rigid("Cowl", COAT, shell(neck + Vector((0, -0.045, 0.005)), neck + Vector((0, 0.075, 0.012)), 0.092 + neck_grow, 0.072 + neck_grow, 0, 360, 14, 0.014, 0.92,
-	rings=3, flare_fn=lambda t: 1.0 + 0.08 * math.sin(math.pi * t)), "UpperChest")
+if HEAD:
+	# TARGET: the collar ends well below the chin, stands open at the throat and higher at the nape.
+	vs, fs = shell(neck + Vector((0, -0.060, 0.006)), neck + Vector((0, 0.020, -0.004)), 0.104 + neck_grow, 0.080 + neck_grow, 0, 360, 20, 0.012, 0.95, rings=4,
+		flare_fn=lambda t: 1.0 + 0.10 * math.sin(math.pi * t) + 0.05 * t)
+	for p in vs:
+		a = math.atan2(p.x, p.z - neck.z)  # 0 = the throat
+		up = max(0.0, (p.y - neck.y + 0.060) / 0.080)
+		p.y += up * (0.022 * (1.0 - math.cos(a)) * 0.5 - 0.030 * max(0.0, 1.0 - abs(a) / 0.55))
+	rigid("Cowl", COAT, (vs, fs), "UpperChest", smooth=True)
+else:
+	rigid("Cowl", COAT, shell(neck + Vector((0, -0.045, 0.005)), neck + Vector((0, 0.075, 0.012)), 0.092 + neck_grow, 0.072 + neck_grow, 0, 360, 14, 0.014, 0.92,
+		rings=3, flare_fn=lambda t: 1.0 + 0.08 * math.sin(math.pi * t)), "UpperChest")
 
 # ---- arms: bandaged forearms, gauntlets, hand plates -------------------------------------------------------------
 for side in ("Left", "Right"):
@@ -619,7 +644,8 @@ for si in range(seg_n):
 	s1 = (si + 1) % seg_n
 	if (1, si) in grid and (1, s1) in grid:
 		cap_f.append((top, grid[(1, s1)], grid[(1, si)]))
-part("HairCap", HAIR, cap_v, cap_f, {"Head": 1.0}, smooth=True)
+if not HEAD:
+	part("HairCap", HAIR, cap_v, cap_f, {"Head": 1.0}, smooth=True)
 
 spk_v, spk_f = [], []
 
@@ -780,7 +806,8 @@ if DETAIL > 1:
 	for az, dx, ln, w in ((104, -0.5, 0.078, 0.010), (80, 0.45, 0.056, 0.009)):  # two loose strands
 		r0, d0 = on_skull(az, 36, 1.10)
 		clump([r0, r0 + Vector((dx * 0.014, 0.006, 0.022)), r0 + Vector((dx * 0.030, -ln * 0.5, 0.034)), r0 + Vector((dx * 0.026, -ln, 0.022))], w, 0.006, 8)
-part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=DETAIL > 1)
+if not HEAD:
+	part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=DETAIL > 1)
 # The sheen of the sheet: a few short grey strokes along the front locks.
 SHEEN = mat("Varkhen_Sheen_HAIR", PAL.get("sheen", "#4E4B56"))
 spk_v, spk_f = [], []
@@ -790,7 +817,8 @@ for x, el, ln, w in ((-0.58, 50, 0.022, 0.6), (-0.40, 53, 0.058, 1.25), (-0.27, 
 		r0, d0 = on_skull(90 - x * 54, el + t * ln * 420, (1.40 if DETAIL == 1 else 1.46) - 0.05 * abs(x) + 0.05 * t)
 		pts.append(r0 + Vector((x * 0.004 * t, 0, 0)))
 	lock(pts, 0.0056 * w, 0.006)
-part("HairSheen", SHEEN, spk_v, spk_f, {"Head": 1.0}, smooth=False)
+if not HEAD:
+	part("HairSheen", SHEEN, spk_v, spk_f, {"Head": 1.0}, smooth=False)
 
 # ---- face scar: a thin painted stroke over the left brow and cheek (the eye itself is left alone) ------------------
 face = [Vector(p[:3]) for p in RIG["face"]]
@@ -828,7 +856,11 @@ for stroke in (((eye.x + 0.012, eye.y - 0.014), (eye.x - 0.026, eye.y - 0.05)), 
 		n_q = (scar_v[q[1]] - scar_v[q[0]]).cross(scar_v[q[2]] - scar_v[q[0]])
 		_p, n_face = on_face(*stroke[0])
 		scar_f.append(q if n_q.dot(n_face) > 0.0 else tuple(reversed(q)))
-part("Scar", SCAR, scar_v, scar_f, {"Head": 1.0})
+if HEAD:
+	made = head_varkhen.build(HEAD, PAL, (part, mat, G))
+	head_varkhen.hair(made, PAL, (part, mat, G), HEAD)
+else:
+	part("Scar", SCAR, scar_v, scar_f, {"Head": 1.0})
 
 # ---- back blades (prop): sheet = two crescents rising from behind the shoulders like horns -----------------------
 # Each blade is a "C" opening inward: root hidden behind the pauldron, belly swinging out past the shoulder,

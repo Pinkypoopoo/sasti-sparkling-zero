@@ -2214,13 +2214,18 @@ const TARGET_UNIFORMS: String = """
 uniform vec4 tg_key : source_color = vec4(1.0, 0.93, 0.82, 1.0);
 uniform vec4 tg_shade : source_color = vec4(0.62, 0.40, 0.46, 1.0);
 uniform vec4 tg_rim : source_color = vec4(1.0, 0.34, 0.16, 1.0);
-uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much farther the light comes round the face
+uniform vec4 tg_hair = vec4(0.115, 0.075, 0.082, 0.955); // the sheen's colour, a how narrow
+uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much sooner the face falls into shadow
 """
 const TARGET_FRAG: String = """
 			{
 				vec3 lit_t = ALBEDO * tg_key.rgb * (ic_skin ? 0.92 : tg_light.x);
 				vec3 dark_t = ALBEDO * tg_shade.rgb;
 				ALBEDO = mix(dark_t, lit_t, ic_band);
+				if (kind == 7) { // hair: one hard dull sheen along the top of each clump, broken where the clumps part
+					float sheen_t = dot(n, normalize(vec3(-0.35, 0.86, 0.38)));
+					ALBEDO = mix(ALBEDO, tg_key.rgb * tg_hair.rgb, step(tg_hair.a, sheen_t + 0.02 * sin(v_obj.x * 420.0 + v_obj.z * 160.0)) * step(0.5, ic_band));
+				}
 				float away_t = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 				float left_t = dot(n, normalize(vec3(-0.62, 0.55, -0.35)));
 				float right_t = dot(n, normalize(vec3(0.75, 0.25, -0.55)));
@@ -2281,7 +2286,7 @@ func _ic_cel(code: String, mode: int) -> String:
 		code = code.replace(marks[i], parts[i])
 	code = code.replace("//TARGET_FIGHTER", TARGET_FRAG if target_on and mode == 2 else "")
 	if target_on and mode == 2:
-		code = code.replace("uniform vec4 ic2_earth", TARGET_UNIFORMS + "uniform vec4 ic2_earth").replace("ic2_f * 0.5 - face_lit_bias", "ic2_f * 0.5 - face_lit_bias - tg_light.w")
+		code = code.replace("uniform vec4 ic2_earth", TARGET_UNIFORMS + "uniform vec4 ic2_earth").replace("ic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);", "ic_band = v_col.a > 0.5 ? smoothstep(-0.012, 0.012, ic2_nl - cut - tg_light.w) : step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);")
 	# The floor under dark colours makes steel, coat and hair one tone; Ink v2 sets its own darks further down.
 	return code.replace("//IC2_FLOOR", "\t\tfloor_k = 0.03;" if mode == 2 else "")
 
@@ -2298,7 +2303,7 @@ func _vrm_ink_code(mode: int) -> String:
 # The same shell code with its own width and colour, a hair nearer than the black one.
 func _key_code(vrm: bool) -> String:
 	return _ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", "\tif (v_away < -hull_cull) { discard; }" if vrm else "").replace("view_pos.z -= 0.012;", "view_pos.z -= 0.006;") \
-		.replace("//IC2_INK_UNIFORMS", IC2_KEY_UNIFORMS).replace("//IC_INK_PX", IC2_KEY_PX).replace("//IC_INK_FRAG", IC2_KEY_FRAG)
+		.replace("//IC2_INK_UNIFORMS", IC2_KEY_UNIFORMS).replace("//IC_INK_PX", IC2_KEY_PX + "\t\tif (COLOR.g < 0.9) { clip = vec4(0.0, 0.0, -10.0, 1.0); }\n" if target_on else IC2_KEY_PX).replace("//IC_INK_FRAG", IC2_KEY_FRAG) # TARGET: no pale wire round hair and face
 
 func _hang_key_line(mode: int) -> void:
 	if mode == 2 and key_mat == null:
@@ -2311,6 +2316,9 @@ func _hang_key_line(mode: int) -> void:
 		for line in [key_mat, vrm_key_mat]:
 			line.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04) if data_store != null else 0.04)
 		vrm_key_mat.set_shader_parameter("hull_cull", data_store.tuning_get("vrm_hull_cull", 0.4) if data_store != null else 0.4)
+	elif key_mat != null and key_mat.shader.code != _key_code(false):
+		key_mat.shader.code = _key_code(false)
+		vrm_key_mat.shader.code = _key_code(true)
 	outline_mat.next_pass = key_mat if mode == 2 else null
 	vrm_outline_mat.next_pass = vrm_key_mat if mode == 2 else null
 

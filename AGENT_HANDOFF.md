@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 1: Varkhen's head built again (2026-12-25, base a86eba3)
+- Picks of the user are the defaults now: heavy C, finish A. The three rejected faces are gone from the repo.
+- `tools/roster/head_varkhen.py` (two CC0 bases in `art/heads/`, landmark warp, painted skin, lids, lashes, brows, scar, hair clumps on six chains), `vrm_converter_target.gd` (subclass, so the shared converter and its hash stay as they are), `target_face.gdshader`, own normals and `target_face_cut` in the cel shader (TARGET only), no pale inner line on hair and face, a dull sheen on the clumps. `target_face` 0 / 1; gate [36] checks both.
+- OPEN: the user's yes on the head. Not carried to other fighters or tiers.
+
 ### Tester build: send feedback, download page draft (2026-12-25, base f2a5ac1)
 - SETTINGS > SEND FEEDBACK (`feedback.gd`, `main_menu.gd` Page.FEEDBACK): version, device model, tier, fps of the last fight, ready to copy; a button opens the https link of `data/feedback.json` (empty: the button is not there). Nothing is sent, no serial, no account, no path. Checks in `menu_test`, thumb sizes in `touch_layout_test`.
 - `docs/tester_page/index.html`: draft for Android testers, one button, three steps, NOT published, the button leads nowhere yet.

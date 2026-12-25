@@ -17,5 +17,8 @@ Raw `.vrm` files are git-ignored (large). Download them again from the source be
   of this game: since 2026-12-24 slot 15, Ismere (own body shape, face, hair, outfit, moves; `data/roster/ismere.json`), stands where the
   bare sample used to show up as the default rival.
 
+## target/Varkhen_A, target/Varkhen_B (TARGET tier, own Varkhen)
+- Body: as above. Heads: `art/heads/README.md` (both CC0; B = Blender Studio, Human Base Meshes, Dan Ulrich).
+
 ## Other candidates checked and rejected
 - godot-vrm samples: Alicia Solid (Nikoniko/DWANGO licence, restricted) and Godette (CC-BY 3.0, low-poly, no anime character).

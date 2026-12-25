@@ -35,13 +35,21 @@
 	},
 	"base_vrm": "AvatarSample_D_Darkness",
 	"out": "target/Varkhen_B",
-	"parts": "res://models/roster/target/varkhen_parts.glb",
+	"parts": "res://models/roster/target/varkhen_b_parts.glb",
 	"build": "bash tools/roster/build_target.sh b",
 	"hide_materials": [
 		"_HAIR",
 		"Tops_01",
 		"Shoes_01",
-		"FaceEyelash"
+		"FaceEyelash",
+		"_Face_00_SKIN",
+		"FaceMouth",
+		"EyeWhite",
+		"FaceEyeline",
+		"FaceBrow",
+		"EyeIris",
+		"EyeHighlight",
+		"EyeExtra"
 	],
 	"suit": {
 		"color": "#16141B",
@@ -58,7 +66,7 @@
 			"Little"
 		]
 	},
-	"skin": "#AF8F8C",
+	"skin": "#CBA38F",
 	"body": {
 		"note": "Block H 1b: broad adult male on the base skeleton (roster_shape.gd). The asset stands ~1.80 m; the game fits every VRM fighter to the hero's head height.",
 		"scale": {
@@ -166,43 +174,42 @@
 		"eyes": {
 			"dx": -1,
 			"dy": 2,
-			"w": 42,
-			"top": 4.6,
-			"bot": 5.4,
-			"slant": 0.22,
-			"lid_pow": 4.5,
-			"lid_w": 4.6,
-			"iris_r": 4.4,
-			"pupil_r": 1.2,
-			"iris_y": 1.2,
-			"bag": 7,
-			"white": "#DCCFC0",
+			"w": 40,
+			"top": 5.2,
+			"bot": 5.2,
+			"slant": 0.19,
+			"lid_pow": 3.5,
+			"lid_w": 3.2,
+			"iris_r": 5.0,
+			"pupil_r": 1.5,
+			"iris_y": 0.8,
+			"bag": 4,
+			"white": "#D0C4B6",
 			"lid": "#8A685C",
 			"brow": [
 				[
-					-31,
-					2,
-					4.8
+					-30,
+					4,
+					3.5
 				],
 				[
-					-3,
-					9,
-					7.2
+					-2,
+					12,
+					5.2
 				],
 				[
-					33,
-					23,
-					2.0
+					30,
+					25,
+					1.5
 				]
-			],
-			"low_w": 1.4
+			]
 		},
 		"mouth": {
 			"dy": -2,
-			"w": 54,
-			"frown": 6.0,
-			"line_w": 4.0,
-			"lip_w": 22,
+			"w": 50,
+			"frown": 4.5,
+			"line_w": 3.2,
+			"lip_w": 18,
 			"lip_y": 9
 		},
 		"a5_scale": {
@@ -212,20 +219,16 @@
 		},
 		"paint": {
 			"note": "Block H 1c: 2-tone face skin painted into the atlas (vrm_converter.gd _paint_face_skin). Sheet face (k-means): light #DEBA9D, shadow #AF8A76, ink #120B08. The albedo here is pre-compensated so the arena render (region 0, HIGH) lands on the sheet's values: skin and shadow were measured on the still and scaled per channel. ic_tint does the same for Ink Comic (no arena key there). jaw_line_m / jaw_facing: the jaw ink width and how far round the jaw it sits (normal z).",
-			"shadow": "#6E5553",
+			"shadow": "#88706E",
 			"ink": "#1E120E",
 			"nose_side": -1,
-			"line_m": 0.0026,
-			"jaw_line_m": 0.003,
-			"jaw_facing": 0.75,
+			"line_m": 0.0018,
+			"jaw_line_m": 0.005,
+			"jaw_facing": 0.6,
 			"ic_tint": "#FFF7E0"
 		}
 	},
 	"ink_comic_own_skin": true,
-	"trim": {
-		"material": "Face_00_SKIN",
-		"max_abs_x": 0.093
-	},
 	"iris_tint": "#B83A28",
 	"drop_springs": [
 		"HairJoint",
@@ -335,6 +338,68 @@
 				"CoatSkirt_R_1",
 				"CoatSkirt_R_2"
 			]
+		},
+		{
+			"name": "HairTail",
+			"joints": [
+				"HairTail_0",
+				"HairTail_1",
+				"HairTail_2",
+				"HairTail_3"
+			],
+			"stiffness": 0.9,
+			"drag": 0.35,
+			"gravity": 0.7
+		},
+		{
+			"name": "HairTopL",
+			"joints": [
+				"HairTopL_0",
+				"HairTopL_1"
+			],
+			"stiffness": 5.0,
+			"drag": 0.45,
+			"gravity": 0.05
+		},
+		{
+			"name": "HairTopC",
+			"joints": [
+				"HairTopC_0",
+				"HairTopC_1"
+			],
+			"stiffness": 5.0,
+			"drag": 0.45,
+			"gravity": 0.05
+		},
+		{
+			"name": "HairTopR",
+			"joints": [
+				"HairTopR_0",
+				"HairTopR_1"
+			],
+			"stiffness": 5.0,
+			"drag": 0.45,
+			"gravity": 0.05
+		},
+		{
+			"name": "HairLockL",
+			"joints": [
+				"HairLockL_0",
+				"HairLockL_1"
+			],
+			"stiffness": 12.0,
+			"drag": 0.5,
+			"gravity": 0.0
+		},
+		{
+			"name": "HairLockR",
+			"joints": [
+				"HairLockR_0",
+				"HairLockR_1"
+			],
+			"stiffness": 12.0,
+			"drag": 0.5,
+			"gravity": 0.0
 		}
 	],
 	"spring_settings": {
@@ -360,12 +425,24 @@
 		"ember": "#FF482B",
 		"bandage": "#B8A894",
 		"leather": "#3B2A22",
-		"hair": "#0E0D12",
+		"hair": "#1A161E",
 		"scar": "#7A3A36",
 		"blade": "#2E2C34",
 		"blade_edge": "#9A96A2",
-		"sheen": "#6A6472"
+		"skin": "#CBA38F",
+		"skin_shade": "#9A6E63",
+		"skin_ink": "#22110F",
+		"tie": "#7A2A20"
 	},
 	"ink_comic_own_accent": true,
-	"detail": 2
+	"detail": 2,
+	"head": {
+		"base": "b",
+		"info": "res://models/roster/target/varkhen_b_head.json",
+		"iris": "#C22C12",
+		"iris_dark": "#4A0C0A",
+		"white": "#EFE6DA",
+		"lid": "#7E5B55",
+		"glow": 0.6
+	}
 }

@@ -1,0 +1,115 @@
+extends "res://vrm_converter.gd"
+
+# The converter for the TARGET tier's own Varkhen (tools/roster/build_target.sh): his head comes finished out of Blender
+# (tools/roster/head_varkhen.py), so nothing of the base face is measured, reshaped, painted or drawn on. Everything else is the normal converter,
+# which stays untouched (its hash stamps every other fighter).
+# Face-detail features of this head (target_face.gdshader): 9 / 10 right / left eyeball, 11 upper lash, 12 brow, 13 mouth.
+const FEATURES: Dictionary = {1: 10, 7: 11, 8: 12, 0: 13} # by the draw rank of the material name (vrm_map.gd detail_rank)
+const EYE_REACH: float = 0.026
+const MOUTH_REACH: float = 0.020
+var head_info: Dictionary = {}
+
+func _collect(root: Node3D) -> bool:
+	head_info = JSON.parse_string(FileAccess.get_file_as_string(str((roster["head"] as Dictionary)["info"])))
+	if not super._collect(root):
+		return false
+	var neck: int = _skel.find_bone("Neck")
+	var cut: float = _skel.get_bone_global_rest(neck).origin.y - 0.02
+	var kept: Array = []
+	for t in _tris:
+		var tri: Vector3i = t["i"]
+		if bool(t["detail"]):
+			for v in [tri.x, tri.y, tri.z]:
+				_vertex_feat[v] = int(FEATURES.get(int(t["rank"]), 13))
+				if _vertex_feat[v] == 10 and _pos[v].x < 0.0:
+					_vertex_feat[v] = 9
+		elif int(t["group"]) == 0 and not t.has("roster") and minf(_pos[tri.x].y, minf(_pos[tri.y].y, _pos[tri.z].y)) > cut:
+			continue # the base neck: the new head has one
+		kept.append(t)
+	_tris = kept
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			_face_paint_tile = _vertex_btex[v]
+			break
+	return true
+
+func _shape_face() -> void:
+	pass
+
+func _paint_face_skin() -> void:
+	pass
+
+func _draw_eyes() -> void:
+	pass
+
+func _face_normals(_blend: float) -> void:
+	super._face_normals(0.0) # only measures the face; the normals are Blender's
+
+# How far a point of the eyeball or the lash lies up the opening: 0 on the lower lid, 1 on the upper one (the ball), metres above the lower lid (the lash).
+func _bake_expression_centres() -> void:
+	_vertex_dy.resize(_pos.size())
+	_vertex_dy.fill(0.0)
+	for v in range(_pos.size()):
+		if _vertex_feat[v] < 9 or _vertex_feat[v] > 11:
+			continue
+		var x: float = absf(_pos[v].x)
+		var lids: Array = head_info["lids"]
+		var a: Array = lids[0]
+		var b: Array = lids[-1]
+		for i in range(lids.size() - 1):
+			if x >= float(lids[i][0]) and x <= float(lids[i + 1][0]):
+				a = lids[i]
+				b = lids[i + 1]
+				break
+		var k: float = clampf((x - float(a[0])) / maxf(float(b[0]) - float(a[0]), 1e-6), 0.0, 1.0)
+		var low: float = lerpf(float(a[1]), float(b[1]), k)
+		var high: float = lerpf(float(a[2]), float(b[2]), k)
+		_vertex_dy[v] = (_pos[v].y - low) / maxf(high - low, 0.0015) if _vertex_feat[v] < 11 else maxf(minf(_pos[v].y, high) - low, 0.0)
+
+func _bake_strive_masks() -> void:
+	var drawn: PackedVector3Array = _nor.duplicate()
+	super._bake_strive_masks()
+	var eye := Vector3(float(head_info["eye"][0]), float(head_info["eye"][1]), float(head_info["eye"][2]))
+	var mouth := Vector3(0.0, float(head_info["mouth"][1]), float(head_info["mouth"][2]))
+	for v in range(_pos.size()):
+		if _vertex_group[v] == 3:
+			var p := Vector3(absf(_pos[v].x), _pos[v].y, _pos[v].z)
+			_vertex_width[v] = 0.85 * smoothstep(EYE_REACH * 0.8, EYE_REACH * 1.25, p.distance_to(eye)) * smoothstep(MOUTH_REACH * 0.8, MOUTH_REACH * 1.4, p.distance_to(mouth))
+		elif _vertex_group[v] == 1:
+			_nor[v] = drawn[v].lerp(_nor[v], 0.35).normalized() # every clump keeps its lit and its dark plane
+			_vertex_width[v] = 0.85 # below the light inner edge's limit: no pale wire round the hair
+
+# Every hair chain has a temper of its own (json springs: stiffness, drag, gravity): the tail swings, the clumps on the crown only give.
+func _graft_springs(root: Node3D) -> void:
+	super._graft_springs(root)
+	var secondary: Node = root.get_node_or_null("secondary")
+	if secondary == null:
+		return
+	for chain in (secondary.get("spring_bones") as Array):
+		for spec in (roster["springs"] as Array):
+			if str((spec as Dictionary)["name"]) != str(chain.resource_name):
+				continue
+			for pair in [["stiffness", "stiffness_force"], ["drag", "drag_force"], ["gravity", "gravity_power"]]:
+				if (spec as Dictionary).has(pair[0]):
+					var values: Variant = chain.get(pair[1])
+					for i in range(values.size()):
+						values[i] = float(spec[pair[0]])
+					chain.set(pair[1], values)
+
+# One skin per node: the second surface numbers its bones by its own list, so they are renumbered to the shared one.
+func _merge_skin(existing: Skin, unit: Dictionary) -> Skin:
+	var merged: Skin = super._merge_skin(existing, unit)
+	var at: Dictionary = {}
+	for i in range(merged.get_bind_count()):
+		at[merged.get_bind_name(i)] = i
+	var own: Skin = unit["skin"]
+	var ids: PackedInt32Array = (unit["arrays"] as Array)[Mesh.ARRAY_BONES]
+	for i in range(ids.size()):
+		ids[i] = int(at[own.get_bind_name(ids[i])])
+	(unit["arrays"] as Array)[Mesh.ARRAY_BONES] = ids
+	return merged
+
+func _eye_uniforms() -> Dictionary:
+	var h: Dictionary = roster["head"]
+	return {"own_head": true, "iris_col": Color(str(h["iris"])), "iris_dark": Color(str(h["iris_dark"])), "ball_white": Color(str(h["white"])), "lid": Color(str(h["lid"])),
+		"ink": Color(str((roster["palette"] as Dictionary)["skin_ink"])), "eye_glow": float(h.get("glow", 0.5))}

@@ -52,6 +52,8 @@ func _initialize() -> void:
 			print("VRM_CONVERT_FAIL")
 			quit(1)
 			return
+		if (parsed as Dictionary).has("head"): # the TARGET tier's own head, finished in Blender
+			conv = (load("res://tools/roster/vrm_converter_target.gd") as GDScript).new()
 		conv.roster = parsed
 		vrm_name = str((parsed as Dictionary).get("base_vrm", vrm_name))
 	conv.proxy_blend = proxy_blend

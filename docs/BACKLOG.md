@@ -5,9 +5,20 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+0000000000. **Block "TARGET LOOK 2"** (user order 2026-12-25, fifth; goes BEFORE the five-fight run and the phone benches; TARGET tier, look first, no fps target; one commit + gate per item; the arena look of Gothic Eclipse is approved, do not change it).
+    PICKS: heavy C (scythe), finish A (blood moon) for Gothic Eclipse; faces A, B, C rejected.
+    1 FACE REBUILD Varkhen: shape before shading; two bases compared; layered hair; healed scar; front, 3/4, side, below next to the old one. **BUILT, WAITING FOR THE USER'S YES.** The rest goes on.
+    2 CLOTH AND HAIR BONES: report what moves now; spring chains for coat, belt ends, tail, big clumps; drag on dashes, whip on heavy hits, settle; no clipping through legs or camera; stepped 12 fps and smooth, a clip of each. TODO
+    3 DASH: thick orange, white and black streaks plus thin speed lines in the real direction (forward past the camera, backward inward, left / right sideways, diagonals blended); fighter visible; gone within 0.25 s; clip of all directions. (The picture for it did not arrive.) TODO
+    4 KI BLAST: tap stays fast, hold charges in 3 stages (light gathering, floor glow, debris lifting); bright core, spiky trailing edge, arcs, light on floor and fighter; impact: one white-black frame, burst, sparks, embers, floor shockwave, smoke; the rival flinches by strength; never hide his pose. TODO
+    5 OTHER TWO ARENAS to the same level: dark mirror floor, glowing shapes behind, separate arena light; Ink Cathedral finish B, Megastructure finish C; each its own architecture. TODO
+    6 DEBRIS: thicker, darker, rougher slabs, light only on the edges. TODO
+    END: a new 10-second film with all of it plus a contact sheet, then STOP.
+    ALSO (user, 2026-12-25, right after item 1): why the Redmi was "not connected" while plugged in; scripts find it by USB serial or Wi-Fi address and tell "plugged in but not visible to adb" from "not connected"; Redmi baseline at the next natural break when above 40% and cool.
+
 000000000. **Block "TARGET LOOK"** (user order 2026-12-25, fourth; replaces GOLD FIGHTER; everything else waits behind it, stutter fixes and five-fight run included).
     RULE CHANGE for this work only: post-processing, glow, colour grading, extra lights and layers, higher-poly models, big textures, new shaders, other Godot renderers, Blender and free tools are allowed; no fps target. Still in force: same branch, gate, original characters only, saves kept, no paying, accounts or deploying.
-    STATE: 1 laptop DONE, phones not tested. 2 DONE on PC. 3 stills with the user: WAITING FOR THE PICK. 4 DONE (link and page address come from the user).
+    STATE: 1 laptop DONE, phones not tested. 2 DONE on PC. 3 PICKED (see the block above). 4 DONE (link and page address come from the user).
     1 BASELINE: benchmark on every tier (LOW to ULTRA) in every arena, laptop and each phone that is connected, charged and cool; same view, same fighter; one table (average, 1% low, temperature), one still per tier; missing devices "not tested"; iQOO unattended runs only, a run with ghost touches is discarded.
     2 TARGET MODE: a new tier above ULTRA, off by default, existing tiers unchanged. One fighter, one arena, one 10 s fight moment. a FACE AND BODY: clean anime face shadows from every angle, readable eyes and mouth, hair in big clumps, higher detail where weak. b LIGHT: fighter key + rim apart from arena key + rim, dark floor, one main colour, glowing backdrop. c FINISH: glow, grading, light shafts, depth haze, light film grain; each alone, keep what helps. d MOTION: 8 key poses pushed past realistic, smears, held poses at 12 fps, fast swings at 24, camera and input at full rate. e HERO FEEL: close shoulder camera, less UI in combos, camera push on heavy hits, heartbeat at low health, no loss of control over 0.3 s. f DEBRIS: pre-cut uneven chunks that fall, settle and stay until the round ends, never block fighters, visual only in PvP.
     3 MY PICK: 3 faces, 3 heavy poses, 3 finishes, side by side with his references. STOP there and wait; nothing goes to other fighters or lower tiers before his yes.

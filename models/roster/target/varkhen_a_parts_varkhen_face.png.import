@@ -2,24 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://br264p3xtgwfy"
-path.s3tc="res://.godot/imported/Varkhen_A.face.png-8c9a94d1fde359d983267ce70b8fc185.s3tc.ctex"
-path.etc2="res://.godot/imported/Varkhen_A.face.png-8c9a94d1fde359d983267ce70b8fc185.etc2.ctex"
+uid="uid://gn3npuq3q1rs"
+path="res://.godot/imported/varkhen_a_parts_varkhen_face.png-c455291dad524d27dacfee82af15d97d.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
+}
+generator_parameters={
+"md5": "841733278c4c3b88a180f51c168af07c"
 }
 
 [deps]
 
-source_file="res://models/vrm/target/Varkhen_A.face.png"
-dest_files=["res://.godot/imported/Varkhen_A.face.png-8c9a94d1fde359d983267ce70b8fc185.s3tc.ctex", "res://.godot/imported/Varkhen_A.face.png-8c9a94d1fde359d983267ce70b8fc185.etc2.ctex"]
+source_file="res://models/roster/target/varkhen_a_parts_varkhen_face.png"
+dest_files=["res://.godot/imported/varkhen_a_parts_varkhen_face.png-c455291dad524d27dacfee82af15d97d.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.8
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -39,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

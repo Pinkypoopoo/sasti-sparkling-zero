@@ -34,13 +34,22 @@ All four tiers run at the same speed here because this laptop is held back by it
 
 The clock of the graphics chip moves during such short runs: the single numbers are good for an order, not for a sum.
 
-- **Fighter**: own model in three faces (`tools/roster/build_target.sh`, 22,700 triangles of parts), hair in big clumps, own key and rim light fixed to the view.
+- **Fighter**: own model with a modelled head (`tools/roster/build_target.sh`, `head_varkhen.py`, 57,800 triangles in all), hair in layered clumps on bones, own key and rim light fixed to the view.
 - **Motion**: `tools/roster/moves_target_varkhen.py`, eight pushed key poses and two more heavies; blows at 24 drawings a second, held poses at 12; contact frames and lengths unchanged, so the fight is the same.
 - **Feel**: close shoulder camera, HUD at a quarter during strings, the lens closes in on a heavy hit (0.3 s), picture rush, heartbeat under a quarter of the health.
 - **Debris**: `target_debris.gd`, floor slabs cut beforehand into 15 uneven pieces; they fall, lie and stay until the round ends; no bodies, picture only.
 
-## To pick (waiting for the user)
-Face `target_face` 0 clean, 1 worn, 2 possessed. Heavy `target_heavy` 0 door kick, 1 hammer, 2 scythe. Finish `target_finish` 0 blood moon, 1 ash and ember, 2 brass night. **Nothing goes to other fighters or lower tiers before the user says yes.**
+## Picks (user, 2026-12-25)
+Heavy C (scythe) and finish A (blood moon) for Gothic Eclipse: now the defaults. Faces A, B and C all rejected, so the head was built again.
+
+## The head (second order, item 1): WAITING FOR THE USER'S YES
+`target_face` 0 = his old VRoid head reshaped, 1 = Blender Studio's CC0 head reshaped (default, recommended). Both go through the same tool:
+- `tools/roster/head_varkhen.py` moves about 60 measured points of the base head to Varkhen's own proportions (narrow skull, cheekbones, jaw, chin, nose bridge, brow ridge, slanted lids) and bends the rest smoothly after them.
+- Eyeballs lie behind real lids; upper lash, brows and mouth are shapes of their own (`target_face.gdshader`); blink and expressions work as before.
+- Skin picture 3072 px, painted by position on the head: eye hollow, lid crease, frown, nose, lip. The scar is dented into the mesh: pale raised edges, a dark line on one side, a gap in the brow. No jaw bars.
+- The face is lit by its own softened shape (`target_face_cut`), no longer by the shared face mask.
+- Hair: a flat under layer, seven big swept clumps with smaller points between them, combed sides, a tail behind a tie, two loose locks; the hairline is painted into the scalp in uneven points. Six bone chains, 14 joints.
+- The collar ends below the chin.
 
 The film: `tools/target_moment.gd` (Movie Maker).
 

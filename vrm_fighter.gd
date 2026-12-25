@@ -266,11 +266,11 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 			return _target_model(candidate, data_store)
 	return list[0]
 
-# The TARGET tier has a model of its own for Varkhen (tools/roster/build_target.sh), with three faces to choose from.
+# The TARGET tier has a model of its own for Varkhen (tools/roster/build_target.sh), with two heads to compare.
 static func _target_model(path: String, data_store: Object) -> String:
 	if data_store.quality_tier_index() != data_store.TARGET_TIER:
 		return path
-	var own: String = "%s/target/%s_%s.fighter.scn" % [MODEL_DIR, path.get_file().get_slice(".", 0), ["A", "B", "C"][clampi(int(round(data_store.tuning_get("target_face", 0.0))), 0, 2)]]
+	var own: String = "%s/target/%s_%s.fighter.scn" % [MODEL_DIR, path.get_file().get_slice(".", 0), ["A", "B"][clampi(int(round(data_store.tuning_get("target_face", 1.0))), 0, 1)]]
 	return own if ResourceLoader.exists(own) else path
 
 static func _skeleton(root: Node) -> Skeleton3D:
@@ -417,7 +417,7 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool, owner: 
 			mat.set_meta("no_outline", true)
 		cache[key] = mat
 		player._sync_cel_materials()
-	var proxy_face: bool = player.data_store.tuning_get("vrm_face_mode", 0.0) > 0.5
+	var proxy_face: bool = player.data_store.tuning_get("vrm_face_mode", 0.0) > 0.5 or (meta.get("eyes", {}) as Dictionary).has("own_head") # a modelled face is lit by its own shape
 	mat.set_shader_parameter("face_vrm", 0.0 if proxy_face else 1.0)
 	mat.set_shader_parameter("face_proxy", 1.0 if proxy_face else 0.0)
 	mat.set_shader_parameter("ic_own_accent", 1.0 if bool(meta.get("ink_comic_own_accent", false)) else 0.0)
@@ -461,13 +461,10 @@ static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
 	if _face_shader == null:
 		_face_shader = Shader.new()
 		_face_shader.code = FACE_GLSL
-	if path.contains("/target/") and _target_face_shader == null: # the TARGET tier's eyes can burn
-		_target_face_shader = Shader.new()
-		_target_face_shader.code = FACE_GLSL.replace("\t\tc = e.rgb;\n", "\t\tfloat hot = max(e.r, max(e.g, e.b)) - min(e.r, min(e.g, e.b));\n\t\tc = e.rgb * (1.0 + eye_glow * mix(smoothstep(0.2, 0.4, hot), step(0.22, max(e.r, max(e.g, e.b))), eye_all));\n").replace("void fragment() {", "uniform float eye_glow = 0.0;\nuniform float eye_all = 0.0;\nvoid fragment() {")
+	if path.contains("/target/") and _target_face_shader == null:
+		_target_face_shader = load("res://target_face.gdshader") as Shader
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = _target_face_shader if path.contains("/target/") else _face_shader
-	if path.contains("/target/"):
-		mat.set_shader_parameter("eye_glow", {"A": 0.5, "B": 0.0, "C": 5.0}.get(path.get_file().get_slice(".", 0).right(1), 0.0))
 	if ResourceLoader.exists(path):
 		mat.set_shader_parameter("atlas", load(path))
 	var eyes: Dictionary = meta.get("eyes", {}) # drawn roster eyes (vrm_converter.gd _eye_uniforms)
@@ -772,6 +769,8 @@ static func _setup_springs(player: Node, root: Node3D, skel: Skeleton3D) -> void
 	var cap: int = int(player.data_store.tuning_get("vrm_spring_joints", 24.0)) if player.data_store != null else 24
 	if _tier(player) == 0:
 		cap = 0
+	elif _tier(player) == player.data_store.TARGET_TIER:
+		cap = 96
 	var chains: Array = secondary.get("spring_bones")
 	var wanted: Array = []
 	var used: int = 0

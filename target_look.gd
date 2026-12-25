@@ -166,7 +166,7 @@ func _paint() -> void:
 
 # His own model (and the picked face and heavy) comes and goes with the tier.
 func _wear() -> void:
-	var want := Vector2i(int(round(_tune("target_face", 0.0))), int(round(_tune("target_heavy", 0.0)))) if on else Vector2i(-1, -1)
+	var want := Vector2i(int(round(_tune("target_face", 1.0))), int(round(_tune("target_heavy", 2.0)))) if on else Vector2i(-1, -1)
 	if want == _worn:
 		return
 	var was: Vector2i = _worn

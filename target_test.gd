@@ -60,17 +60,19 @@ func _main() -> void:
 	var t4: Node = studio.target_tier
 	check(t4.on and t4.sheet != null and t4.layer != null and t4.layer.layer < 0 and _env().glow_enabled, "TARGET: both passes stand, the finish under the HUD, glow on")
 	check(player.anime_mat.shader.code.contains("tg_rim") and player.anime_mat.shader.code.contains("ic2_shape") and ds.tuning_bool("ink_v2"), "TARGET: fighters have a key and a rim of their own, on Ink v2")
-	check(str(player.active_model_path).contains("/target/Varkhen_A"), "TARGET: Varkhen wears his own model (%s)" % player.active_model_path)
+	check(str(player.active_model_path).contains("/target/Varkhen_B"), "TARGET: Varkhen wears his own model (%s)" % player.active_model_path)
 	check(studio.look_director.skyline != null and studio.look_director.skyline.get_child_count() == 1, "TARGET: light falls through the arches")
 	check(is_equal_approx(ds.tuning_get("cam_tpp_dist"), ds.tuning_get("target_cam_dist")) and ds.tuning_get("cam_tpp_dist") < 3.0, "TARGET: the camera stands closer")
 	for f in range(3):
-		ds.tuning["target_face"] = float(f)
+		ds.tuning["target_face"] = float(mini(f, 1))
 		ds.tuning["target_heavy"] = float(f)
 		await _frames(4)
 		var clip: Animation = player.active_anim_player.get_animation("hook_heavy")
-		check(str(player.active_model_path).contains("Varkhen_" + ["A", "B", "C"][f]) and clip != null and clip.length > 0.5, "face %d and heavy %d can be picked" % [f, f])
-	ds.tuning["target_face"] = 0.0
-	ds.tuning["target_heavy"] = 0.0
+		check(str(player.active_model_path).contains("Varkhen_" + ["A", "B", "B"][f]) and clip != null and clip.length > 0.5, "head %d and heavy %d can be picked" % [mini(f, 1), f])
+		var eyes: Dictionary = (player.custom_model_root.get_meta("vrm_fighter") as Dictionary)["eyes"]
+		check(eyes.has("own_head") and is_equal_approx(player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("HairTail_0")).origin.x, -0.0), "head %d is a modelled one, its hair hangs on bones" % mini(f, 1))
+	ds.tuning["target_face"] = 1.0
+	ds.tuning["target_heavy"] = 2.0
 	await _frames(4)
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()

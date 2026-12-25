@@ -1,4 +1,4 @@
-As of 2026-12-25 · block "Tester build" · base f2a5ac1
+As of 2026-12-25 · block "TARGET LOOK 2, item 1" · base a86eba3
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
@@ -58,7 +58,7 @@ As of 2026-12-25 · block "Tester build" · base f2a5ac1
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- TARGET LOOK (`docs/TARGET_LOOK.md`): built for Varkhen in Gothic Eclipse, waits for the user's pick of face, heavy and finish. Behind it: Redmi look bench and stutter causes, five-fight run (half built, parked), new base APK.
+- TARGET LOOK (`docs/TARGET_LOOK.md`): built for Varkhen in Gothic Eclipse; heavy C and finish A picked; new head built, waits for the user's yes; items 2 to 6 of TARGET LOOK 2 follow (`docs/BACKLOG.md`). Behind it: Redmi look bench and stutter causes, five-fight run (half built, parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
 - Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.

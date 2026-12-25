@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c2f7y13dp6val"
-path="res://.godot/imported/varkhen_parts.glb-407b89b3b4510bde2a0124ab922ae868.scn"
+uid="uid://c1f4422mbh7m4"
+path="res://.godot/imported/varkhen_a_parts.glb-6d39cd26dfac0341d4c88147f5102f58.scn"
 
 [deps]
 
-source_file="res://models/roster/target/varkhen_parts.glb"
-dest_files=["res://.godot/imported/varkhen_parts.glb-407b89b3b4510bde2a0124ab922ae868.scn"]
+source_file="res://models/roster/target/varkhen_a_parts.glb"
+dest_files=["res://.godot/imported/varkhen_a_parts.glb-6d39cd26dfac0341d4c88147f5102f58.scn"]
 
 [params]
 
