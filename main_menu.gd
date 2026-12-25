@@ -12,7 +12,7 @@ const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -307,7 +307,7 @@ func _place_camera() -> void:
 	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
 	ahead.y = 0.0
 	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(_tune("menu_cam_yaw", 16.0)))
-	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME]
+	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME, Page.FEEDBACK]
 	var dist: float = _tune("menu_cam_dist", 3.6) if close_up else _tune("menu_select_dist", 4.6)
 	_cam.fov = 32.0
 	var aim_y: float = 1.12 if close_up else 0.98
@@ -324,7 +324,7 @@ func _place_camera() -> void:
 		return
 	# The fighter stands right of the middle, beside the text.
 	var wide: float = 2.0 * dist * tan(deg_to_rad(_cam.fov * 0.5)) * view.x / maxf(1.0, view.y)
-	_cam.h_offset = -wide * (0.3 if page == Page.SETTINGS else (0.2 if close_up else 0.255))
+	_cam.h_offset = -wide * (0.3 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.2 if close_up else 0.255))
 
 func _process(delta: float) -> void:
 	if not is_open():
@@ -369,7 +369,7 @@ func back() -> void:
 			if studio.fp_mod.is_p2p_connected:
 				studio.fp_mod.disconnect_p2p()
 			_go(Page.MAIN)
-		Page.LAYOUT:
+		Page.LAYOUT, Page.FEEDBACK:
 			_go(Page.SETTINGS)
 		Page.RIVAL, Page.COMPARE:
 			_go(Page.PLAYER)
@@ -418,6 +418,18 @@ func act(id: String) -> void:
 			studio.teach.start()
 		"touch_edit":
 			_go(Page.LAYOUT)
+		"feedback":
+			_copied = false
+			_go(Page.FEEDBACK)
+		"feedback_copy":
+			DisplayServer.clipboard_set("\n".join(studio.feedback.lines(_tier_name())))
+			_copied = true
+			_layout()
+			queue_redraw()
+		"feedback_open":
+			var link: String = studio.feedback.link()
+			if link != "":
+				OS.shell_open(link)
 		"fight", "training", "pvp":
 			intent = id
 			_go(Page.PLAYER)
@@ -463,6 +475,11 @@ func act(id: String) -> void:
 		"set_all":
 			studio._toggle_dev_panel()
 			studio._select_tab(7)
+
+var _copied: bool = false # the feedback lines are on the clipboard
+
+func _tier_name() -> String:
+	return str(player.data_store.tier_label(player.data_store.quality_tier_index()))
 
 # Off, 25, 50, 75, 100 %, and round again.
 static func next_volume(now: float) -> float:
@@ -699,6 +716,12 @@ func _layout() -> void:
 				var at3 := Vector2(a.position.x + (w3 + gap * 2.0) * float(floori(float(i) / float(per))), y3 + (h + gap) * float(i % per))
 				_add(rows3[i][0], Rect2(at3, Vector2(w3, h)), rows3[i][1], "button", false, rows3[i][2])
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+			_add("feedback", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "SEND FEEDBACK")
+		Page.FEEDBACK:
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+			_add("feedback_copy", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 200.0, h), "COPIED" if _copied else "COPY", "button", studio.feedback.link() == "")
+			if studio.feedback.link() != "":
+				_add("feedback_open", Rect2(a.position.x + 390.0 + gap * 2.0, a.end.y - h, 270.0, h), "OPEN THE FORM", "button", true)
 		Page.LAYOUT:
 			_panel = Rect2()
 			if edit.dragging:
@@ -792,7 +815,7 @@ func _draw() -> void:
 	var shade: float = _tune("menu_shade", 0.9)
 	_hb.begin()
 	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
-	var top_x: float = v.x * (0.76 if page == Page.SETTINGS else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
+	var top_x: float = v.x * (0.76 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
 	var low_x: float = top_x - v.y * 0.16
 	if page in [Page.COMPARE, Page.LAYOUT]:
 		shade = 0.0 # both fighters in full light, no sheets; in the edit mode the HUD node paints the background
@@ -910,6 +933,15 @@ func _titles(a: Rect2, acc: Color) -> void:
 			_text(Vector2(a.position.x, a.position.y + t * 1.3), "LEAVE THE ARENA?", t * 1.2, BONE, 10.0)
 		Page.SETTINGS:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SETTINGS", t * 1.2, BONE, 10.0)
+		Page.FEEDBACK:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SEND FEEDBACK", t * 1.2, BONE, 10.0)
+			var y: float = a.position.y + t * 2.3
+			for line in studio.feedback.lines(_tier_name()):
+				_text(Vector2(a.position.x, y), line, t * 0.6, BONE, 7.0, a.size.x * 0.6)
+				y += t * 0.85
+			var how: String = "Copy this, open the form, paste it there and write what you saw." if studio.feedback.link() != "" else "The form has no address yet. Copy this and send it the way you got the game."
+			_text(Vector2(a.position.x, y + t * 0.35), how, t * 0.5, BONE_DIM, 6.0, a.size.x * 0.62)
+			_text(Vector2(a.position.x, y + t * 1.05), "The game sends nothing by itself. These four lines are all there is.", t * 0.5, BONE_DIM, 6.0, a.size.x * 0.62)
 		Page.LAYOUT:
 			if _panel.size.x <= 0.0:
 				return

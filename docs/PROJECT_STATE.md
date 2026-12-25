@@ -1,4 +1,4 @@
-As of 2026-12-25 · block "TARGET LOOK" · base feb12b0
+As of 2026-12-25 · block "Tester build" · base f2a5ac1
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
@@ -55,9 +55,10 @@ As of 2026-12-25 · block "TARGET LOOK" · base feb12b0
 - Ink v2: light strokes on solid black walls beside the lens (`ic2_light`, `ic2_light_m`); gate [12].
 - Look rounds (2026-12-25): `tools/look_shots.gd` (six fixed shots), `skyline.gd` (a drawn horizon for each arena), `data/ink_v2_looks.json` (values per arena), `dash_brush.gd` (dash and spell strokes), drawn hit burst and ink splash, figure shadow `ic2_cast_shadow`, painted brush on the walls `ic2_brush_m`, Varkhen's hair and poses, `pose_view.sh`; scores in `docs/LOOK_ROUNDS.md`; gates [9] [12] [18].
 - TARGET tier (2026-12-25): above ULTRA, by hand only: `target_look.gd`, `target_scene.gdshader`, `target_finish.gdshader`, `target_debris.gd`, `tools/roster/build_target.sh`, `tools/target_moment.gd`, `tools/tier_bench.sh`; gate [36].
+- Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- TARGET LOOK (`docs/TARGET_LOOK.md`): built for Varkhen in Gothic Eclipse, waits for the user's pick of face, heavy and finish. Then a tester build (feedback button, download page draft). Behind it: Redmi look bench and stutter causes, five-fight run (half built, parked), new base APK.
+- TARGET LOOK (`docs/TARGET_LOOK.md`): built for Varkhen in Gothic Eclipse, waits for the user's pick of face, heavy and finish. Behind it: Redmi look bench and stutter causes, five-fight run (half built, parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
 - Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.

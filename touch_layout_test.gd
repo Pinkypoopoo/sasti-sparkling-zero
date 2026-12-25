@@ -351,7 +351,7 @@ func _check_menus() -> void:
 		var wrong := PackedStringArray()
 		menu.intent = "fight"
 		menu.open()
-		for page in ["MAIN", "SETTINGS", "PLAYER", "RIVAL", "ARENA", "QUIT", "COMPARE", "LAYOUT"]:
+		for page in ["MAIN", "SETTINGS", "FEEDBACK", "PLAYER", "RIVAL", "ARENA", "QUIT", "COMPARE", "LAYOUT"]:
 			menu._go(menu.Page[page])
 			await _frames(3)
 			var rects: Dictionary = {}

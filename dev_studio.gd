@@ -250,6 +250,8 @@ func in_menu() -> bool:
 # The teaching fight is on (teach_fight.gd).
 const TeachFight := preload("res://teach_fight.gd")
 const TargetLook := preload("res://target_look.gd")
+const Feedback := preload("res://feedback.gd")
+var feedback: Feedback = Feedback.new() # what a tester can copy
 var target_tier: TargetLook = null # the tier above ULTRA
 var teach: Control = null
 
@@ -2573,6 +2575,7 @@ func _process(delta: float) -> void:
 	StallLog.add("HUD logic", t0)
 
 func _do_process(delta: float) -> void:
+	feedback.tick(delta, combat != null and not in_menu() and not get_tree().paused and combat.result_state == "" and not perf_hud.bench_running)
 	_mana_dry_flash = maxf(0.0, _mana_dry_flash - delta)
 	if toast_timer > 0.0:
 		toast_timer = maxf(0.0, toast_timer - delta)
