@@ -1,0 +1,37 @@
+# Look rounds (order of 2026-12-25, A)
+
+Goal: Ink v2 as close as possible to the user's description of the ink repaint (the picture itself never arrived) and to the saved private references, in
+technique only. One fighter (01 Varkhen), one arena (Gothic Eclipse), LOW at 2400x1080. Six fixed shots: `tools/look_shots.gd`. Scores 1 to 10, harsh, mine.
+
+| round | what | face | silhouette, pose | shadow shapes | line | colour | background | effects |
+|---|---|---|---|---|---|---|---|---|
+| 0 | state of fbb074a | 4 | 3 | 4 | 3 | 3 | 2 | 2 |
+| 1 | arena: drawn gothic horizon in three depth layers, light on the floor in two steps, haze, own colours | 4 | 3 | 5 | 3 | 6 | 6 | 2 |
+| 2 | fighter: steel, coat, hair and leather keep their own dark tones; light edge on the lit side only; blades on LOW; camera over the shoulder | 6 | 6 | 6 | 5 | 7 | 6 | 2 |
+| 3 | effects: drawn hit burst on the chest, ink thrown on the floor, brush stroke for the dash, effect light tints instead of bleaching | 6 | 6 | 6 | 6 | 7 | 6 | 6 |
+| 4 | hair after the design sheet: one swept mass in broad locks, points at the hairline, grey sheen | 7 | 7 | 6 | 6 | 7 | 6 | 6 |
+
+Why it looked like cheap 3D at the start: (1) an evenly lit arena without depth, plank walls with the same stripes near and far; (2) the fighter seen small
+from behind, hiding the rival, all armour one brown; (3) effects that are bare geometry (flat black polygon as crater, whole body pink, a tiny star, nobody
+there in a dash).
+
+## Round 1: arena (Ink v2, Gothic Eclipse only)
+- `skyline.gd`: far scenery as flat cut-outs in one mesh, drawn from numbers; the plank wall behind it is folded away in the vertex shader, its collider stays.
+- `data/ink_v2_looks.json`: what Ink v2 changes in a region's look; Current never reads it.
+- `arena_cel.gd`: `ic2_pool_m`, `ic2_pool_out_m` (light under the fight), `ic2_haze_m`, `ic2_haze` (two flat steps), strokes end before the haze, no water squiggles. Switch `ic2_skyline`.
+- Redmi cost: unproven until the phone is benched.
+
+## Round 2: the fighter reads
+- Cause of the one brown: `vrm_black_floor` (0.07) lifted every dark texel to one value before the look saw it, then Ink v2 lifted it again to one earth tone. In Ink v2 the floor is gone; dark
+  tones are lit together (`ic2_dark_gain`), so their order from the design sheet stays. "Painted detail is ink" (`ic2_detail`) had never worked because of that floor and would now eat hair and coat: off.
+- `ic2_rim_side`: the light inner edge only where the light comes from, thicker (3 px); the all-round line broke into dots at the phone's render scale.
+- Camera (both looks): `cam_shoulder_x` 0.45 -> 1.0, `cam_tpp_height` 1.25 -> 1.05. Distance and lens stay: the user's rule from C1 is that the fighter fills 45 to 55 % of the picture's height. Profile schema 16 moves saved old defaults.
+
+## Round 3: effects
+- The hit burst stood 1.35 m above the body's middle, over the rival's head: it sits on the chest now, more than twice as large (`punch_burst_size` 2.4), thirteen uneven spikes, white, colour, ink.
+- `dash_vfx._ink_burst_mesh()`: spikes and drops of ink instead of a flat twelve-sided disc (unlit, one mesh).
+- `dash_brush.gd`: Z-Vanish switches the fighter off for 80 % of a dash and drew nothing in between; ragged ink streaks with a little of his accent colour carry the way now. Feel and timing are unchanged.
+- Ink v2 multiplied: `fx_lights_total` was added to black cloth, so a spell in the hand turned it pink.
+
+## Round 4: hair (01 Varkhen)
+- `tools/roster/build_varkhen.py`: 9 locks from the brow, 9 over the crown, 9 at the back, short sides and neck, three loose strands, six strokes of sheen. 17,198 / 5,592 triangles (HIGH / LOW), 11 draw calls.

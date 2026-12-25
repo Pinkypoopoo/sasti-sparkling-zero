@@ -363,11 +363,11 @@ func _check_roster(ds: Object, reference: Dictionary) -> void:
 	ds.tuning["quality_tier"] = 0.0
 	player.apply_quality_tier()
 	VrmFighter.refresh(player)
-	check(not blades.visible, "blades hidden on LOW by default (fighter_back_blades_low off)")
-	ds.tuning["fighter_back_blades_low"] = true
-	VrmFighter.refresh(player)
-	check(blades.visible, "fighter_back_blades_low keeps them on LOW")
+	check(blades.visible, "blades stay on LOW: they are his silhouette (look round 2)")
 	ds.tuning["fighter_back_blades_low"] = false
+	VrmFighter.refresh(player)
+	check(not blades.visible, "fighter_back_blades_low off hides them on LOW")
+	ds.tuning["fighter_back_blades_low"] = true
 	ds.tuning["quality_tier"] = 3.0
 	player.apply_quality_tier()
 	ds.tuning["fighter_back_blades"] = false

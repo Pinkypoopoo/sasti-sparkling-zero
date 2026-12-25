@@ -50,6 +50,9 @@ var crater_pool: Array[MeshInstance3D] = []
 var crater_idx: int = 0
 var stone_mat: StandardMaterial3D = null
 var dark_stone_mat: StandardMaterial3D = null
+const DashBrush := preload("res://dash_brush.gd")
+var dash_brush: DashBrush = null
+var dash_accent: Color = Color(0.9, 0.3, 0.15) # the fighter's own accent (character_body_3d.gd)
 var flora_mat: ShaderMaterial = null
 
 # --- V5 stylized anime water floor + 2-tone cel smoke ----------------------
@@ -1160,20 +1163,47 @@ void fragment() {
 			"mesh": d_mi, "vel": Vector3.ZERO, "rot_vel": Vector3.ZERO, "timer": 0.0
 		})
 
-	var crater_mesh := CylinderMesh.new()
-	crater_mesh.top_radius = 2.6
-	crater_mesh.bottom_radius = 2.8
-	crater_mesh.height = 0.08
-	crater_mesh.radial_segments = 12
+	var crater_mesh := _ink_burst_mesh()
+	var crater_ink := StandardMaterial3D.new()
+	crater_ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	crater_ink.albedo_color = Color(0.035, 0.03, 0.04)
+	crater_ink.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in range(6):
 		var c_mi := MeshInstance3D.new()
 		c_mi.mesh = crater_mesh
 		c_mi.top_level = true
 		c_mi.visible = false
-		c_mi.material_override = dark_stone_mat
+		c_mi.material_override = crater_ink
 		c_mi.add_to_group("fx_mesh")
 		add_child(c_mi)
 		crater_pool.append(c_mi)
+
+# What a heavy blow leaves on the floor: ink thrown outward in uneven spikes with a few loose drops, not a disc. Lies flat, about 2.6 m far.
+static func _ink_burst_mesh() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90210
+	var pts := PackedVector3Array()
+	var spikes: int = 26
+	for i in range(spikes):
+		var a: float = TAU * (float(i) + rng.randf_range(-0.3, 0.3)) / float(spikes)
+		var half: float = TAU / float(spikes) * rng.randf_range(0.35, 0.62)
+		var foot: float = rng.randf_range(0.55, 0.85)
+		var tip: float = rng.randf_range(1.0, 1.5) if i % 3 != 0 else rng.randf_range(1.9, 2.8)
+		var l := Vector3(cos(a - half) * foot, 0.0, sin(a - half) * foot)
+		var r := Vector3(cos(a + half) * foot, 0.0, sin(a + half) * foot)
+		pts.append_array(PackedVector3Array([Vector3.ZERO, l, r, l, Vector3(cos(a) * tip, 0.0, sin(a) * tip), r]))
+		if i % 4 == 1: # a drop that flew off
+			var at := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(1.8, 3.0)
+			var s: float = rng.randf_range(0.05, 0.14)
+			var out := Vector3(cos(a), 0.0, sin(a)) * s * 2.6
+			var side := Vector3(-sin(a), 0.0, cos(a)) * s
+			pts.append_array(PackedVector3Array([at - out * 0.4, at + side, at + out, at - out * 0.4, at + out, at - side]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = pts
+	var out_mesh := ArrayMesh.new()
+	out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out_mesh
 
 # --- V10 Ink Blotch single-draw-call MultiMesh pool ----------------------
 func _setup_ink_blotch_pool() -> void:
@@ -2052,6 +2082,10 @@ func trigger_style_fx(style: int, start_pos: Vector3, end_pos: Vector3, visual_r
 	match style:
 		0:
 			if visual_root: visual_root.visible = false
+			if dash_brush == null:
+				dash_brush = DashBrush.new()
+				add_child(dash_brush)
+			dash_brush.begin(start_pos, dash_accent)
 			spawn_step_sigil(start_pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 1.0), 1.4)
 		1:
 			if allow_afterimage and visual_root:
@@ -2089,6 +2123,8 @@ func update_vfx(delta: float, is_dashing: bool, style: int, visual_root: Node3D,
 	water_boss_pos = boss_pos if boss_pos.length_squared() > 0.01 else water_boss_pos
 	_update_water_floor(player_pos)
 	_update_cel_smoke(delta)
+	if dash_brush != null:
+		dash_brush.follow(delta, is_dashing, player_pos)
 	# Camera-to-Player Wall Occlusion Dithering
 	if cam_pos.length_squared() > 0.01:
 		var cam_to_p := cam_pos.distance_to(player_pos)

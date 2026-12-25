@@ -31,16 +31,23 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
 	float a = atan(p.y, p.x) + seed;
-	// Six-point starburst in the middle.
-	float star = 0.2 + 0.2 * abs(fract(a * 3.0 / 3.14159) - 0.5) * 2.0;
-	// Speed lines thinning outward, pushed further as the burst ages.
-	float spoke = abs(fract(a * lines / 6.28318 + seed) - 0.5);
-	float line = step(spoke, 0.07 * (1.0 - r)) * step(0.42 + grow * 0.3, r) * step(r, 1.0);
-	float body = step(r, star * (1.0 - grow * 0.5));
-	if (body + line < 0.5) {
+	// A drawn burst: thirteen spikes of uneven length, white inside, the look's colour round it, ink as the outer line.
+	float turn = a / 6.28318 * 13.0;
+	float at_spike = floor(turn);
+	float len = fract(sin(at_spike * 91.7 + floor(seed * 10.0)) * 43758.5453);
+	float point = 1.0 - abs(fract(turn) - 0.5) * 2.0;
+	float star = (0.24 + (0.12 + 0.34 * len * len) * point * point) * (1.0 - grow * 0.35);
+	// Shards flying outward: thick at the inner end, gone at the outer, half of them ink.
+	float spokes = a * lines / 6.28318 + seed;
+	float pick = fract(sin(floor(spokes) * 57.3) * 43758.5453);
+	float reach = 0.62 + 0.38 * pick;
+	float line = step(abs(fract(spokes) - 0.5), 0.13 * (reach - r)) * step(0.40 + grow * 0.35 + 0.1 * pick, r) * step(r, reach);
+	if (r > star * 1.16 && line < 0.5) {
 		discard;
 	}
-	ALBEDO = GRADE_VIEW(r < star * 0.6 ? core_color : (line > 0.5 ? core_color : edge_color));
+	vec3 ink = vec3(0.0027, 0.0023, 0.0033);
+	vec3 col = r < star * 0.58 ? core_color : (r < star * 0.92 ? edge_color : ink);
+	ALBEDO = GRADE_VIEW(r > star * 1.16 ? (pick > 0.5 ? core_color : ink) : col);
 	ALPHA = 1.0 - grow * grow;
 }
 """

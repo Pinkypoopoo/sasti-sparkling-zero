@@ -1,0 +1,23 @@
+{
+	"_note": "What Ink v2 changes in a region's look (data/looks/*.json); Current never reads it. ic_* = arena and fighter tones, sk_* = drawn horizon (skyline.gd).",
+	"2": {
+		"sky_top": "#1c060b",
+		"sky_horizon": "#94292a",
+		"cloud_color": "#42101a",
+		"cloud_amount": 0.95,
+		"ic_wall_lit": "#4a363a",
+		"ic_wall_shade": "#281a20",
+		"ic_pillar": "#3f2e36",
+		"ic_floor_lit": "#75655a",
+		"ic_floor_mid": "#483a3b",
+		"ic_floor_shade": "#261c22",
+		"ic_haze": "#481a22",
+		"sk_far": "#6d2429",
+		"sk_mid": "#43161e",
+		"sk_lit": "#3e2b34",
+		"sk_shade": "#22161e",
+		"sk_ink": "#0b090c",
+		"sk_glow": "#c9563a",
+		"ic_rim": "#c08f7f"
+	}
+}

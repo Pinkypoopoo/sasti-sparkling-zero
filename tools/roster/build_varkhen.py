@@ -545,7 +545,7 @@ skull_r = Vector((0.098, hb[4] * 0.5 + 0.012, hb[5] * 0.5 + 0.008))
 def hairline(d):
 	# Hair covers the top and back of the skull; the face stays clear, the temples come down to the ear line.
 	front = max(0.0, min(1.0, (d.z + 0.1) / 0.75))
-	return -0.62 * (1.0 - front) + 0.32 * front
+	return -0.62 * (1.0 - front) + 0.34 * front
 
 
 cap_v, cap_f = [], []
@@ -559,7 +559,8 @@ for ri in range(ring_n + 1):
 		if d.y < hairline(d) and ri > 0:
 			continue
 		grid[(ri, si)] = len(cap_v)
-		cap_v.append(skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)))
+		out = 1.03 + 0.07 * max(0.0, -d.z)  # fuller at the back, or the skull shows through
+		cap_v.append(skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)) * out)
 for ri in range(ring_n):
 	for si in range(seg_n):
 		s1 = (si + 1) % seg_n
@@ -591,26 +592,89 @@ def spike(base, direction, length, radius, sides=5):
 		spk_f.append((b0 + s, b0 + (s + 1) % sides, b0 + sides))
 
 
-# Sheet: short black hair standing up and swept back in sharp spikes (tallest on the crown).
-for i in range(64):
-	el = math.radians(random.uniform(-30, 85))
-	az = math.radians(random.uniform(0, 360))
-	d = Vector((math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)))
-	if d.y < hairline(d) + 0.08 or d.z > 0.8:
-		continue
-	base = skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)) * 0.98
-	sweep = (d * 0.5 + Vector((0, 0.75, -0.45))).normalized()
-	spike(base, sweep, random.uniform(0.06, 0.09) + 0.05 * max(0.0, d.y), random.uniform(0.018, 0.026))
-# Fringe: a few short strands over the forehead, falling forward and down; sideburns at the temples.
-for k in range(5):
-	x = -0.05 + 0.1 * k / 4
-	d = Vector((x / skull_r.x, 0.55, 0.72)).normalized()
-	base = skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z))
-	spike(base, Vector((x * 2.5, -0.8, 0.6)), random.uniform(0.045, 0.065), 0.016)
-for sgn in (1.0, -1.0):
-	base = skull_c + Vector((sgn * skull_r.x * 0.97, -0.25 * skull_r.y, 0.25 * skull_r.z))
-	spike(base, Vector((sgn * 0.2, -1.0, 0.15)), 0.07, 0.016)
-part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=True)  # smooth: flat facets caught the hair rim as grey
+def on_skull(az, el, off):
+	"""A point off the skull: az 90 = front, 0 = his left ear, -90 = back; el up; off = times the skull's radius."""
+	a, e = math.radians(az), math.radians(el)
+	d = Vector((math.cos(e) * math.cos(a), math.sin(e), math.cos(e) * math.sin(a)))
+	return skull_c + Vector((d.x * skull_r.x, d.y * skull_r.y, d.z * skull_r.z)) * off, d
+
+
+def lock(points, width, thick):
+	"""One lock of hair: a flat blade along `points` (3 or more), widest near the root, a sharp tip. Three-sided, so it keeps one clean edge."""
+	b0 = len(spk_v)
+	n = len(points)
+	for k in range(n - 1):
+		along = (points[k + 1] - points[max(0, k - 1)]).normalized()
+		out = (points[k] - skull_c).normalized()
+		side = along.cross(out).normalized()
+		w = width * (0.75, 1.0, 0.72, 0.4)[min(k, 3)]
+		spk_v.append(points[k] + side * w)
+		spk_v.append(points[k] - side * w)
+		spk_v.append(points[k] + out * thick * (1.0 if k else 0.4))
+	spk_v.append(points[-1])
+	for k in range(n - 2):
+		for c in range(3):
+			a, b = b0 + k * 3 + c, b0 + k * 3 + (c + 1) % 3
+			spk_f.append((a, b, b + 3, a + 3))
+	for c in range(3):
+		a, b = b0 + (n - 2) * 3 + c, b0 + (n - 2) * 3 + (c + 1) % 3
+		spk_f.append((a, b, b0 + (n - 1) * 3))
+
+
+# Sheet (look round 4): one dark mass swept back from the brow over the crown in broad pointed locks, short at the sides and the neck,
+# three loose strands on the forehead. The needles of step 1 are gone.
+def swept(az0, el0, rise, length, width, lift, turn=0.0):
+	"""A lock that starts at az0/el0, runs back over the skull and lifts off at its tip."""
+	pts = []
+	for k, (t, off) in enumerate(((0.0, 1.0), (0.30, 1.14 + rise), (0.70, 1.20 + rise * 1.5), (1.0, 1.20 + rise * 1.7 + lift))):
+		root, d = on_skull(az0, el0, 1.0)
+		back = Vector((d.x * 0.55 + turn, 0.30, -1.0)).normalized()
+		q = d + back * (length * t / 0.1)
+		q.normalize()
+		pts.append(skull_c + Vector((q.x * skull_r.x, q.y * skull_r.y, q.z * skull_r.z)) * off)
+	lock(pts, width, 0.013)
+
+
+for k in range(9):  # from the brow up and back
+	x = (k - 4) / 4.0
+	swept(90 - x * 54, 27 + 6 * (1 - abs(x)) + (k % 2) * 4, 0.17 - 0.07 * abs(x), 0.090 + 0.014 * (k % 3), 0.024, 0.12 + 0.10 * (k % 2), 0.10 * x)
+for k in range(9):  # over the crown
+	x = (k - 4) / 4.0
+	swept(90 - x * 95, 62 - 10 * abs(x), 0.17 - 0.05 * abs(x), 0.080 + 0.014 * ((k + 1) % 3), 0.026, 0.18 + 0.12 * ((k + 1) % 2), 0.16 * x)
+for k in range(9):  # the back of the head, tips out and down
+	x = (k - 4) / 4.0
+	r0, d0 = on_skull(-90 - x * 62, 38 - (k % 2) * 12, 1.03)
+	out = Vector((d0.x * 0.9, -0.10 - 0.25 * (k % 2), -1.0)).normalized()
+	lock([r0, r0 + (out + d0 * 0.4).normalized() * 0.028, r0 + out * 0.058 + d0 * 0.012, r0 + out * (0.085 + 0.012 * (k % 3)) + Vector((0, -0.012, 0))], 0.022, 0.012)
+for k in range(7):  # the neck, short
+	x = (k - 3) / 3.0
+	r0, d0 = on_skull(-90 - x * 58, 4 - (k % 2) * 10, 1.0)
+	lock([r0, r0 + d0 * 0.012 + Vector((0, -0.020, 0)), r0 + d0 * 0.012 + Vector((0, -0.048, 0))], 0.020, 0.008)
+for sgn in (1.0, -1.0):  # the sides, short and combed back, and a sideburn before the ear
+	for k in range(4):
+		r0, d0 = on_skull(90 - sgn * (62 + 16 * k), 26 - 7 * k + 6 * (k % 2), 1.0)
+		lock([r0, r0 + d0 * 0.012 + Vector((0, 0.006, -0.024)), r0 + d0 * 0.016 + Vector((0, 0.012, -0.058))], 0.017, 0.008)
+	r0, d0 = on_skull(90 - sgn * 72, -4, 1.0)
+	lock([r0, r0 + d0 * 0.004 + Vector((0, -0.028, 0.002)), r0 + Vector((0, -0.062, 0.006))], 0.012, 0.006)
+for k in range(9):  # the hairline itself: short points of uneven depth over the brow, deepest at the temples
+	x = (k - 4) / 4.0
+	r0, d0 = on_skull(90 - x * 58, 30, 1.075)
+	drop = (0.012, 0.021, 0.014, 0.024, 0.016)[k % 5] + 0.012 * abs(x)
+	lock([r0 + Vector((0, 0.012, 0)), r0 + d0 * 0.001 + Vector((0, -drop * 0.4, 0.001)), r0 + d0 * -0.002 + Vector((x * 0.004, -drop, 0))], 0.019, 0.004)
+for az, dx, ln in ((101, -0.35, 0.062), (86, 0.25, 0.050), (77, 0.60, 0.040)):  # loose strands on the forehead
+	r0, d0 = on_skull(az, 32, 1.09)
+	lock([r0, r0 + Vector((dx * 0.012, 0.004, 0.018)), r0 + Vector((dx * 0.022, -ln * 0.45, 0.027)), r0 + Vector((dx * 0.020, -ln, 0.020))], 0.0075, 0.005)
+part("HairSpikes", HAIR, spk_v, spk_f, {"Head": 1.0}, smooth=False)
+# The sheen of the sheet: a few short grey strokes along the front locks.
+SHEEN = mat("Varkhen_Sheen_HAIR", PAL.get("sheen", "#4E4B56"))
+spk_v, spk_f = [], []
+for x, el, ln in ((-0.62, 52, 0.030), (-0.34, 57, 0.040), (-0.08, 60, 0.034), (0.20, 58, 0.044), (0.46, 54, 0.036), (0.70, 49, 0.026)):
+	pts = []
+	for t in (0.0, 0.5, 1.0):
+		r0, d0 = on_skull(90 - x * 54, el + t * ln * 420, 1.40 - 0.05 * abs(x) + 0.05 * t)
+		pts.append(r0 + Vector((x * 0.004 * t, 0, 0)))
+	lock(pts, 0.0060, 0.006)
+part("HairSheen", SHEEN, spk_v, spk_f, {"Head": 1.0}, smooth=False)
 
 # ---- face scar: a thin painted stroke over the left brow and cheek (the eye itself is left alone) ------------------
 face = [Vector(p[:3]) for p in RIG["face"]]

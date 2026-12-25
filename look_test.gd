@@ -277,8 +277,21 @@ func _check_ink_v2() -> void:
 	await process_frame
 	check(player.anime_mat.shader.code.contains("ic2_black") and player.vrm_outline_mat.shader.code.contains("px = ic2_line.x") and arena.shader.code.contains("ic2_floor.z"), "Ink v2 on: cel, ink shell and arena are recompiled")
 	check(is_equal_approx(_v4(player.vrm_outline_mat, "ic2_line").x, 5.0), "Ink v2: the line width slider reaches the ink shell")
+	check(player.anime_mat.shader.code.contains("floor_k = 0.03") and _v4(player.anime_mat, "ic2_cloth").y > 1.5, "Ink v2: dark tones are not lifted to one value, but lit together")
 	var pale: Vector2 = arena.get_shader_parameter("ic2_light")
 	check(arena.shader.code.count("mix(color, ic2_pale_col") == 2 and is_equal_approx(pale.x, ds.tuning_get("ic2_light", 0.14)) and pale.x > 0.0 and pale.y > 0.0, "Ink v2: solid black beside the lens has light strokes, in the edge ink and at the foot of the wall (%.2f, gone at %.0f m)" % [pale.x, pale.y])
+	studio.travel_to_region(2)
+	await _frames(3)
+	var sky: MeshInstance3D = studio.look_director.skyline
+	check(sky != null and sky.is_inside_tree() and sky.mesh.get_surface_count() == 1 and sky.triangles() < 9000 and not studio.look_director.shafts.visible, "Ink v2: Gothic Eclipse has its drawn horizon, one draw call (%d triangles), and no window slabs" % (sky.triangles() if sky != null else 0))
+	check(float(ArenaCel.material(2).get_shader_parameter("ic2_ring")) > 50.0 and _v4(ArenaCel.material(2), "ic2_depth").y > 0.0 and _v4(ArenaCel.material(0), "ic2_depth").y == 0.0, "Ink v2: light on the floor and haze only where a region has them")
+	ds.tuning["ink_v2"] = false
+	studio.look_director.apply()
+	await _frames(3)
+	check(studio.look_director.skyline == null and studio.look_director.shafts.visible and float(ArenaCel.material(2).get_shader_parameter("ic2_ring")) == 0.0 and studio.look_director._blended()["sky_horizon"] == LookLibrary.region_look(2)["sky_horizon"], "Current look: old wall, old sky, no horizon")
+	ds.tuning["ink_v2"] = true
+	studio.travel_to_region(0)
+	await _frames(3)
 	var edge := player.vrm_outline_mat.next_pass as ShaderMaterial
 	check(edge != null and edge.shader.code.contains("px = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y)") and is_equal_approx(_v4(edge, "ic2_key").x, 2.5) and player.outline_mat.next_pass != null, "Ink v2: a light line of its own inside the black one, on every contour, at least 1.6 px of the rendered picture")
 	check(not player.anime_mat.shader.code.contains("edge_px"), "Ink v2: the edge is no longer read from the normals")

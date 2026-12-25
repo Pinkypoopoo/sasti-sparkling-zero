@@ -2,6 +2,7 @@ class_name PlayerController
 extends CharacterBody3D
 
 const StallLog := preload("res://stall_log.gd")
+const RosterInfo := preload("res://roster_info.gd")
 const CombatDataScript = preload("res://combat_data.gd")
 const DashVFXScript = preload("res://dash_vfx.gd")
 const VrmFighter = preload("res://vrm_fighter.gd")
@@ -680,7 +681,9 @@ void fragment() {
 //LOW_CUT}
 			base = tex;
 		}
-		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15));
+		float floor_k = 1.0;
+//IC2_FLOOR
+		base = max(base, vec3(albedo_floor * 0.9, albedo_floor * 0.9, albedo_floor * 1.15) * floor_k);
 	}
 	if (kind < 3 || kind > 6) {
 		base = ref_desat(base);
@@ -2157,7 +2160,7 @@ const IC_INK_FRAG: String = "\tALBEDO = GRADE_VIEW(ic_ink.rgb);\n"
 const IC2_UNIFORMS: String = """
 uniform vec4 ic2_shape = vec4(0.3, 0.12, 9.0, 0.45); // x how far below the tone edge the black starts, y brushed edge, z strokes per metre, w black along the contour
 uniform vec4 ic2_tone = vec4(0.62, 0.52, 0.42, 0.22); // x muted, y second tone brightness, z flat steps per doubling, w how much of the lit side the shadow takes
-uniform vec4 ic2_cloth = vec4(0.05, 0.0, 0.0, 0.04); // x painted detail darker than this is ink, w lit dark cloth is never darker than earth x this
+uniform vec4 ic2_cloth = vec4(0.05, 2.0, 0.0, 0.012); // x painted detail darker than this is ink, y dark cloth and steel are lit this much, w lit dark cloth is never darker than earth x this
 uniform float ic2_front = 1.1; // how much of the ink light comes from the camera side: a fighter against the light keeps his shapes
 uniform vec4 ic2_earth : source_color = vec4(0.82, 0.72, 0.58, 1.0); // the tint every colour is pulled to
 """
@@ -2181,7 +2184,8 @@ const IC2_FRAG: String = """
 			float fl = dot(flat_c, vec3(0.299, 0.587, 0.114));
 			flat_c = mix(flat_c, ic2_earth.rgb / dot(ic2_earth.rgb, vec3(0.299, 0.587, 0.114)) * fl * (ic_skin ? 1.0 : 0.72 - 0.4 * clamp((max(max(base.r, base.g), base.b) - min(min(base.r, base.g), base.b)) * 1.5, 0.0, 1.0)), ic2_tone.x * (ic_skin ? 0.4 : 1.0));
 			bool ic_dark = !ic_skin && fl < ic_params.y;
-			vec3 lit_c = ic_dark ? max(flat_c, max(ic_cloth_lit.rgb, ic2_earth.rgb * ic2_cloth.w)) : flat_c;
+			// Dark things are lifted together, not to one floor: steel stays lighter than cloth, cloth lighter than hair, each in its own hue.
+			vec3 lit_c = ic_dark ? max(flat_c * (1.0 + (ic2_cloth.y - 1.0) * exp(-fl * 22.0)), ic2_earth.rgb * ic2_cloth.w) : flat_c;
 			vec3 c = mix(lit_c * (ic_skin ? mix(ic2_tone.y, 1.0, 0.25) : ic2_tone.y * (ic_dark ? 0.5 : 1.0)), lit_c, ic_band);
 			if (!ic_face) {
 				// The black: deep shadow, the contour that turns away from the light, and the darkest painted detail.
@@ -2189,7 +2193,9 @@ const IC2_FRAG: String = """
 				float drawn = ic_skin || use_albedo_tex < 0.5 ? 0.0 : step(luma, ic2_cloth.x); // only a painted atlas has drawn detail
 				c = mix(c, ic_ink_fill.rgb, max(ic2_black, max(side, drawn)));
 			}
-			ALBEDO = c + fx_lights_total(fx_wp, fx_wn) * 0.8;
+			// Effect light colours the lit tone; added to it, a spell in the hand turned black cloth pink.
+			vec3 fx_l = min(fx_lights_total(fx_wp, fx_wn), vec3(1.2));
+			ALBEDO = c * (vec3(1.0) + fx_l * 1.5) + fx_l * 0.035 * step(0.004, dot(c, vec3(1.0)));
 		}
 """
 const IC2_INK_UNIFORMS: String = """
@@ -2200,10 +2206,11 @@ uniform vec4 ic2_line = vec4(4.2, 0.45, 0.8, 11.0); // x px at 1080p, y uneven w
 # too, whose flat normals never turn away from the camera (the edge used to be read from the normals and was missing there, dark on
 # dark). Never thinner than 1.6 px of the rendered picture, or a low render scale breaks it into dots. Compiled and drawn in v2 only.
 const IC2_KEY_UNIFORMS: String = """
-uniform vec4 ic2_key = vec4(1.8, 0.25, 0.0, 0.0); // x px at 1080p, y how much thinner in the breaks
+global uniform vec3 anime_key_dir;
+uniform vec4 ic2_key = vec4(1.8, 0.25, 0.0, 0.0); // x px at 1080p, y how much thinner in the breaks, z 1 = only on the side the light comes from
 uniform vec4 ic2_key_col : source_color = vec4(0.88, 0.84, 0.76, 1.0);
 """
-const IC2_KEY_PX: String = "\t\tpx = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y) * step(0.01, ic2_key.x) * COLOR.g * taper * (1.0 - ic2_key.y * step(0.35, sin(VERTEX.y * 13.0 + VERTEX.x * 9.0)));\n"
+const IC2_KEY_PX: String = "\t\tpx = max(ic2_key.x, 1728.0 / VIEWPORT_SIZE.y) * step(0.01, ic2_key.x) * COLOR.g * taper * (1.0 - ic2_key.y * step(0.35, sin(VERTEX.y * 13.0 + VERTEX.x * 9.0))) * mix(1.0, step(0.12, dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz * vec3(1.0, 0.5, 0.25) + vec3(0.0, 0.55, 0.0)))), ic2_key.z);\n"
 const IC2_KEY_FRAG: String = "\tALBEDO = GRADE_VIEW(ic2_key_col.rgb);\n"
 var key_mat: ShaderMaterial = null     # behind outline_mat
 var vrm_key_mat: ShaderMaterial = null # behind vrm_outline_mat
@@ -2234,7 +2241,8 @@ func _ic_cel(code: String, mode: int) -> String:
 	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
 	for i in range(marks.size()):
 		code = code.replace(marks[i], parts[i])
-	return code
+	# The floor under dark colours makes steel, coat and hair one tone; Ink v2 sets its own darks further down.
+	return code.replace("//IC2_FLOOR", "\t\tfloor_k = 0.03;" if mode == 2 else "")
 
 func _ic_ink(code: String, mode: int) -> String:
 	code = code.replace("//IC2_INK_UNIFORMS", IC2_INK_UNIFORMS if mode == 2 else "")
@@ -2863,6 +2871,7 @@ func _dash_from_flick(_pos: Vector2, dir: Vector2) -> void:
 			velocity = dash_dir * dash_speed * step_mult
 			whip_lag_timer = camera_whip_lag
 			if dash_vfx:
+				dash_vfx.dash_accent = own_accent()
 				dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
 				dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
 		return
@@ -3003,6 +3012,7 @@ func trigger_dash(dir: Vector3) -> void:
 		velocity = dash_dir * dash_speed * step_mult
 
 	if dash_vfx:
+		dash_vfx.dash_accent = own_accent()
 		dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
 		dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
 
@@ -3639,7 +3649,7 @@ func _do_physics(delta: float) -> void:
 			if dash_vfx:
 				dash_vfx.check_destruction(global_position, 3.0, dash_dir, false)
 			if dash_style == DashStyle.DBZ_VANISH_RUSH and visual_root:
-				visual_root.visible = dash_timer < (dash_duration * 0.2)
+				visual_root.visible = dash_timer < (dash_duration * 0.2) # the brush stroke carries the way between (dash_brush.gd)
 			elif dash_style == DashStyle.SHADOW_ABYSS_SINK and visual_root:
 				visual_root.scale = Vector3(1.85, 0.04, 1.85)
 			elif dash_style == DashStyle.MACH_CONE_BURST and visual_root:
@@ -3764,6 +3774,11 @@ func _update_stepped_animation(delta: float) -> void:
 				elif state != MoveState.HITSTUN:
 					visual_root.position.y = sin(stepped_time * 3.5) * 0.04
 					visual_root.rotation.x = 0.0
+
+# The one strong colour of the fighter who is worn (data/roster/*.json); the crimson of the game for anybody else.
+func own_accent() -> Color:
+	var slot: int = int(round(data_store.tuning_get("vrm_model", 0.0))) if data_store != null else 0
+	return RosterInfo.of(slot).get("accent", Color("#E0171F"))
 
 func view_lock() -> int:
 	if data_store == null:

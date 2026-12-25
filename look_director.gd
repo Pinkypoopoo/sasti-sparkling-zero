@@ -10,6 +10,8 @@ const LookFx := preload("res://look_fx.gd")
 const LightShafts := preload("res://light_shafts.gd")
 const A5Fx := preload("res://a5_fx.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
+const Skyline := preload("res://skyline.gd")
+const INK_V2_FILE: String = "res://data/ink_v2_looks.json"
 const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_horizon",
 	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
 const PHASE_BLEND_S: float = 1.4
@@ -88,6 +90,7 @@ func apply() -> void:
 		sun.light_energy = atmo["sun_energy"]
 	studio.region_hud_accent = atmo["hud_accent"]
 	_place_shafts(data, atmo)
+	_place_skyline(data)
 	_apply_a5(data)
 	var angle: float = deg_to_rad(LookLibrary.num(data, "hatch_angle", 45.0))
 	var hatch: float = 0.0 if ab_off == "hatch" else LookLibrary.num(data, "hatch_density", 1.0)
@@ -175,12 +178,15 @@ func _apply_ink_comic(data: Dictionary) -> void:
 	var lines := Vector4(ds.tuning_get("ic_hatch_density", 26.0), ds.tuning_get("ic_hatch_width", 0.22), ds.tuning_get("ic_seam_m", 0.026), ds.tuning_get("ic_arena_hatch", 0.6))
 	var shape := Vector4(ds.tuning_get("ic_tile_m", 2.0), ds.tuning_get("ic_pillar_w", 2.6), ds.tuning_get("ic_pillar_shade", 0.62), ds.tuning_get("ic_cracks", 0.35))
 	for r in range(3):
-		var look_r: Dictionary = data if r == region else LookLibrary.region_look(r)
+		var look_r: Dictionary = data if r == region else in_ink_v2(LookLibrary.region_look(r), r)
 		ArenaCelScript.set_ink_comic_values(r, {
 			"ic_wall_lit": _ic_color(look_r, "ic_wall_lit"), "ic_wall_shade": _ic_color(look_r, "ic_wall_shade"),
 			"ic_floor_lit": _ic_color(look_r, "ic_floor_lit"), "ic_floor_shade": _ic_color(look_r, "ic_floor_shade"),
 			"ic_pillar_col": _ic_color(look_r, "ic_pillar"), "ic_ink_col": _ic_color(look_r, "ic_ink"),
 			"ic_lines": lines, "ic_shape": shape, "ic_dir": dir,
+			"ic2_floor_mid": LookLibrary.color(look_r, "ic_floor_mid", _ic_color(look_r, "ic_floor_shade")),
+			"ic2_haze": LookLibrary.color(look_r, "ic_haze", _ic_color(look_r, "ic_wall_shade")),
+			"ic2_depth": Vector4(ds.tuning_get("ic2_pool_m", 11.0), ds.tuning_get("ic2_pool_out_m", 24.0), ds.tuning_get("ic2_haze_m", 38.0), ds.tuning_get("ic2_haze", 0.55)) if look_r.has("ic_haze") else Vector4(0.0, 0.0, 9999.0, 0.0),
 			"ic2_floor": Vector4(ds.tuning_get("ic2_crack_m", 3.4), ds.tuning_get("ic2_crack_w", 0.05), ds.tuning_get("ic2_crack_split", 0.6), 0.0),
 			"ic2_wall": Vector4(ds.tuning_get("ic2_wall_foot", 1.1), ds.tuning_get("ic2_strokes", 5.0), ds.tuning_get("ic2_stroke_lit", 0.16), ds.tuning_get("ic2_stroke_dark", 0.5)),
 			"ic2_light": Vector2(ds.tuning_get("ic2_light", 0.14), ds.tuning_get("ic2_light_m", 5.0)),
@@ -204,8 +210,8 @@ func ink_values(data: Dictionary = {}) -> Dictionary:
 		"ic2_front": ds.tuning_get("ic2_front", 1.1),
 		"ic2_shape": Vector4(ds.tuning_get("ic2_black", 0.3), ds.tuning_get("ic2_brush", 0.12), ds.tuning_get("ic2_brush_n", 9.0), ds.tuning_get("ic2_contour", 0.45)),
 		"ic2_tone": Vector4(ds.tuning_get("ic2_mute", 0.62), ds.tuning_get("ic2_shade", 0.52), ds.tuning_get("ic2_steps", 0.9), ds.tuning_get("ic2_shadow", 0.22)),
-		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), 0.0, 0.0, ds.tuning_get("ic2_cloth_min", 0.04)),
-		"ic2_key": Vector4(ds.tuning_get("ic2_rim_px", 1.8), ds.tuning_get("ic2_rim_break", 0.25), 0.0, 0.0), "ic2_key_col": _ic_color(data, "ic_rim"),
+		"ic2_cloth": Vector4(ds.tuning_get("ic2_detail", 0.02), ds.tuning_get("ic2_dark_gain", 3.6), 0.0, ds.tuning_get("ic2_cloth_min", 0.012)),
+		"ic2_key": Vector4(ds.tuning_get("ic2_rim_px", 1.8), ds.tuning_get("ic2_rim_break", 0.25), ds.tuning_get("ic2_rim_side", 1.0), 0.0), "ic2_key_col": _ic_color(data, "ic_rim"),
 		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 4.2), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.
@@ -258,8 +264,35 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 		mi.set_instance_shader_parameter("char_rim", Vector4(rim.r, rim.g, rim.b, rim.a))
 		mi.set_instance_shader_parameter("char_outline", Vector4(ink.r, ink.g, ink.b, ink.a))
 
+# Ink v2 brings its own colours for some regions (data/ink_v2_looks.json). The region's look itself is never touched.
+var _v2_looks: Dictionary = {}
+
+func in_ink_v2(data: Dictionary, idx: int) -> Dictionary:
+	if player == null or player.data_store == null or not player.data_store.tuning_bool("ink_v2", false):
+		return data
+	if _v2_looks.is_empty():
+		_v2_looks = JSON.parse_string(FileAccess.get_file_as_string(INK_V2_FILE))
+	return data.merged(_v2_looks.get(str(idx), {}), true)
+
+# The drawn horizon stands only in Ink v2 and only where one was made.
+var skyline: Node3D = null
+
+func _place_skyline(data: Dictionary) -> void:
+	var wanted: bool = player.data_store.tuning_bool("ink_v2", false) and Skyline.has_region(region) and player.data_store.tuning_bool("ic2_skyline", true)
+	var ring: float = player.arena_radius()
+	if skyline != null and (not wanted or skyline.region != region or not is_equal_approx(skyline.ring, ring)):
+		skyline.queue_free()
+		skyline = null
+	if wanted and skyline == null and player.get_parent() != null:
+		skyline = Skyline.new()
+		skyline.build(region, ring, data)
+		player.get_parent().add_child.call_deferred(skyline)
+	if shafts != null and is_instance_valid(shafts):
+		shafts.visible = not wanted # its bright slabs belong to the old walls
+	ArenaCelScript.material(region).set_shader_parameter("ic2_ring", ring - 0.6 if wanted else 0.0)
+
 func _blended() -> Dictionary:
-	var data: Dictionary = look()
+	var data: Dictionary = in_ink_v2(look(), region)
 	if phase_blend <= 0.0:
 		return data
 	var blend: float = _phase_step()
@@ -276,6 +309,19 @@ func _write_shared(data: Dictionary) -> void:
 		if data.has(key):
 			player.data_store.tuning[key] = float(data[key])
 			_applied[key] = float(data[key])
+
+# The light on the floor lies under the fight: between the two while they are close, else under the player.
+var _pool_at: Vector2 = Vector2.INF
+
+func _move_pool() -> void:
+	var at: Vector3 = player.global_position
+	var rival: Node3D = studio.combat.primary_rival() if studio.combat != null else null
+	if rival != null and rival.global_position.distance_to(at) < 16.0:
+		at = at.lerp(rival.global_position, 0.5)
+	var flat := Vector2(at.x, at.z)
+	if _pool_at.distance_to(flat) > 0.05:
+		_pool_at = flat
+		ArenaCelScript.material(region).set_shader_parameter("ic2_pool", flat)
 
 func pull_tuning() -> void:
 	var changed: Dictionary = {}
@@ -300,6 +346,8 @@ func _process(delta: float) -> void:
 		phase_blend = move_toward(phase_blend, target, delta / PHASE_BLEND_S)
 		if not is_equal_approx(before, _phase_step()):
 			apply()
+	if player.data_store.tuning_bool("ink_v2", false):
+		_move_pool()
 	_fighter_timer -= delta
 	_force_left -= delta
 	var fpp: bool = player.fpp_lens_active()
@@ -307,7 +355,7 @@ func _process(delta: float) -> void:
 		_fighter_timer = CHARACTER_REFRESH_S
 		# A Tab 8 edit of the Ink Comic switch or a slider shows within half a second.
 		if _ink_comic_sig() != _ic_sig:
-			_apply_ink_comic(_blended())
+			apply()
 		var model: Node = player.get_parent().find_child("BossVeilModel", true, false)
 		var state: Array = [fpp,
 			player.custom_model_root.get_instance_id() if player.custom_model_root != null else 0,

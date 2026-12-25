@@ -6,6 +6,7 @@ extends SceneTree
 
 const Grade := preload("res://grade.gd")
 const SHADER_FILES: Array[String] = [
+	"skyline.gd", "dash_brush.gd",
 	"arena_cel.gd", "character_body_3d.gd", "dash_vfx.gd", "flame_p5_pvp.gd", "fpp_ring.gd",
 	"fx_rig.gd", "punch_fx.gd", "a4_anim.gd", "world_story.gd", "cel_fx.gdshader", "look_sky.gdshader", "speed_tunnel.gdshader",
 	"wall_crack.gdshader", "blood.gdshader", "vrm_fighter.gd", "light_shafts.gd", "a5_fx.gd",
@@ -315,7 +316,7 @@ func _check_c1_camera() -> void:
 	for key in ["cam_tpp_dist", "cam_tpp_height", "cam_tpp_fov", "cam_shoulder_x", "cam_pitch_down", "cam_pitch_up", "cam_pitch_down_air", "cam_lock_min", "cam_lock_far", "cam_lock_cap", "cam_air_pullout", "cam_air_dist_max", "cam_air_fov", "cam_air_follow", "cam_dash_fov", "cam_fpp_fov", "cam_kick_fov", "cam_kick_in_s", "cam_kick_out_s", "cam_fov_max", "cam_fpp_hide_m", "cam_fpp_show_m", "jump_apex_m", "jump_launcher_m", "player_gravity", "fast_fall_mult"]:
 		check(CombatData.TUNING_SPEC.has(key) and CombatData.TUNING_DEFAULTS.has(key), "C1: slider %s exists with a default" % key)
 	var d: Dictionary = CombatData.TUNING_DEFAULTS
-	check(is_equal_approx(float(d["cam_tpp_dist"]), 3.0) and is_equal_approx(float(d["cam_tpp_height"]), 1.25) and is_equal_approx(float(d["cam_tpp_fov"]), 54.0) and is_equal_approx(float(d["cam_shoulder_x"]), 0.45), "C1: defaults are arm 3.0 m, pivot 1.25 m, FOV 54, shoulder +0.45")
+	check(is_equal_approx(float(d["cam_tpp_dist"]), 3.0) and is_equal_approx(float(d["cam_tpp_height"]), 1.05) and is_equal_approx(float(d["cam_tpp_fov"]), 54.0) and is_equal_approx(float(d["cam_shoulder_x"]), 1.0), "look round 2: defaults are arm 3.0 m, pivot 1.05 m, FOV 54, shoulder +1.0, so both fighters are seen")
 	check(float(d["cam_dash_fov"]) <= 85.0 and float(d["cam_fpp_fov"]) <= 85.0 and float(d["cam_fov_max"]) <= 85.0, "C1: no FOV default above 85")
 	player.data_store.tuning["cam_drama"] = 0.8
 	player.set_view_lock(PlayerController.ViewLock.TPP)
@@ -549,8 +550,21 @@ func _check_c1_stage4() -> void:
 	player.fpp_blend = 0.0
 	director._advance_occlude()
 
+# Look round 3: a dash is drawn while the fighter is gone, and the stroke goes away again.
+func _check_dash_brush() -> void:
+	var vfx: Node = player.dash_vfx
+	vfx.trigger_style_fx(0, player.global_position, player.global_position + Vector3(6.0, 0.0, 0.0), null, false)
+	var brush: MeshInstance3D = vfx.dash_brush
+	check(brush != null and brush.visible, "a Z-Vanish dash leaves a brush stroke")
+	brush.follow(0.1, false, player.global_position)
+	brush.follow(0.1, false, player.global_position)
+	check(not brush.visible, "and it is gone 0.2 s after the dash")
+	check(vfx.crater_pool[0].mesh is ArrayMesh and vfx.crater_pool[0].mesh.get_aabb().size.y < 0.01, "a heavy blow throws ink on the floor, no disc")
+	check(player.own_accent() == Color("#E0171F") or player.own_accent().a > 0.0, "the stroke takes the fighter's own accent")
+
 # Cross-device PvP hook: inert without its launch words, parses them with, and is wired into the studio.
 func _check_auto_pvp() -> void:
+	_check_dash_brush()
 	var AP = preload("res://auto_pvp.gd")
 	check(AP.parse_words(PackedStringArray(["--fixed-fps"])).is_empty() and AP.parse_words(PackedStringArray([])).is_empty(), "PvP hook: no launch words, no run")
 	var w: Dictionary = AP.parse_words(PackedStringArray(["ssz_pvp role=join ip=192.168.0.225 port=7778 code=TEST1 pass=pw seconds=60 ai=bag\n"]))

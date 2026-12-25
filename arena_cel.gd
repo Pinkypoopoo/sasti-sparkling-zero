@@ -161,6 +161,10 @@ const IC2_GLSL: String = """
 		color = ic_lit ? ic_l : ic_s;
 		if (ic_floor) {
 			// Cast shadows are black. Cracks: the borders between big bent cells, thick and thin along their length.
+			if (ic2_depth.y > 0.0) {
+				float out_m = distance(v_wpos.xz, ic2_pool) + brush * 1.3 + sin(ic_p.x * 0.7 + ic_p.y * 0.9) * 0.8;
+				color = out_m < ic2_depth.x ? color : (out_m < ic2_depth.y ? ic2_floor_mid.rgb : ic_floor_shade.rgb);
+			}
 			color = v_kind < 0.6 ? ic_ink_col.rgb : color;
 			vec2 q = ic_p / ic2_floor.x;
 			// Straight pieces with corners, like broken stone: triangle waves, not sines.
@@ -185,7 +189,7 @@ const IC2_GLSL: String = """
 			float id = floor(across);
 			float r2 = fract(sin(id * 127.1) * 43758.5453);
 			float along = fract(dot(ic_p, vec2(-ic_dir.y, ic_dir.x)) * 0.09 * dens + r2);
-			float on = (ic_lit ? ic2_wall.z : ic2_wall.w) * smoothstep(0.0, 0.25, along) * (1.0 - smoothstep(0.45 + r2 * 0.3, 0.8, along));
+			float on = (ic_lit ? ic2_wall.z : ic2_wall.w) * (1.0 - smoothstep(ic2_depth.z * 0.6, ic2_depth.z * 1.2, length(VERTEX))) * smoothstep(0.0, 0.25, along) * (1.0 - smoothstep(0.45 + r2 * 0.3, 0.8, along));
 			color = mix(color, ic_ink_col.rgb, step(abs(fract(across) - 0.5) * 2.0, on));
 			float ic2_thin = ic2_light.x * (1.0 - smoothstep(ic2_light.y * 0.5, ic2_light.y, length(VERTEX)));
 			float ic2_taper = smoothstep(0.05, 0.3, along) * (1.0 - smoothstep(0.35 + r2 * 0.25, 0.75, along));
@@ -193,6 +197,14 @@ const IC2_GLSL: String = """
 			ic2_pale_col = ic_l;
 			color = mix(color, ic2_pale_col, ic2_pale * foot);
 		}
+	}
+"""
+
+# Distance in two flat steps toward the colour of the air, like layers of paint; the step wanders a little so it is no ring.
+const IC2_HAZE: String = """
+	{
+		float far_m = length(VERTEX) + sin(v_wpos.x * 0.31 + v_wpos.z * 0.27) * 2.5;
+		color = mix(color, ic2_haze.rgb, (step(ic2_depth.z, far_m) + step(ic2_depth.z * 1.75, far_m)) * 0.5 * ic2_depth.w);
 	}
 """
 
@@ -230,6 +242,11 @@ uniform vec2 ic_dir = vec2(0.7071, 0.7071);
 uniform vec4 ic2_floor = vec4(3.4, 0.05, 0.6, 0.0); // x crack cell m, y crack width m, z share of cells split again
 uniform vec4 ic2_wall = vec4(1.1, 5.0, 0.16, 0.5); // x black foot m, y strokes per metre, z ink share lit, w ink share in shadow
 uniform vec2 ic2_edge = vec2(2.2, 0.5); // x edge ink width x, y uneven
+uniform vec4 ic2_floor_mid : source_color = vec4(0.271, 0.235, 0.169, 1.0);
+uniform vec4 ic2_haze : source_color = vec4(0.267, 0.176, 0.149, 1.0);
+uniform vec4 ic2_depth = vec4(0.0, 0.0, 9999.0, 0.0); // x light on the floor to here m, y half light to here m (0 = one even floor), z haze from here m, w haze strength
+uniform vec2 ic2_pool = vec2(0.0); // where the light lies
+uniform float ic2_ring = 0.0;      // the drawn horizon stands at this radius: the wall behind it is folded away
 uniform vec2 ic2_light = vec2(0.0, 4.0); // light strokes in solid black: x width share, y gone at this distance m
 // Region 3 water: a see-through tint with drawn bands, painted by the floor itself.
 uniform float water_on = 0.0;
@@ -282,6 +299,9 @@ void vertex() {
 	v_wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	v_base = COLOR.rgb * arena_tint.rgb;
 //LOW_VERT
+	if (ic2_ring > 0.0 && length(v_wpos.xz) > ic2_ring && (abs(v_wnrm.y) < 0.5 || v_wpos.y > 1.0)) {
+		VERTEX = vec3(0.0);
+	}
 	int piece = clamp(int(UV2.y - 0.5), 0, 63);
 	if (piece_gone[piece] > 0.5 || (paint_off > 0.5 && COLOR.a < 0.9)) {
 		VERTEX = vec3(0.0);
@@ -345,10 +365,11 @@ void fragment() {
 //LOW_LIP}
 		}
 	}
+//IC2_HAZE
 	// Arenas take only a faint tint: at full strength the two light bands paint
 	// a disc over half the screen.
 	color += fx_lights_total(v_wpos, n) * 0.18 * (base + 0.1);
-	if (water_on > 0.5 && n.y > 0.9 && v_wpos.y < 0.05) {
+	if (water_on > 0.5 && IC2_DRY n.y > 0.9 && v_wpos.y < 0.05) {
 		color = water_over(color, v_wpos.xz);
 	}
 	float ink = step(dot(color, vec3(0.299, 0.587, 0.114)), 0.12);
@@ -402,7 +423,7 @@ static var low_on: bool = false
 # The tier decides: LOW draws no ink hull over the arena at all (a second pass over the
 # whole merged mesh), the other tiers keep it.
 static func _cel_code() -> String:
-	return _tier_code(CEL_CODE).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("//IC2_EDGE_LIGHT", "\t\t\tcolor = mix(color, ic2_pale_col, ic2_pale);" if ink_v2_on else "").replace("//IC_GLSL", IC2_GLSL if ink_v2_on else (IC_GLSL if ink_comic_on else "")).replace("IC_EDGE_INK", _edge_ink()).replace("IC_EDGE_W", "(arena_style.y * ic2_edge.x * (1.0 + ic2_edge.y * sin(along * 2.3 + sin(along * 5.1))))" if ink_v2_on else "arena_style.y")
+	return _tier_code(CEL_CODE).replace("//FX_LIGHT_GLSL", FxRigScript.LIGHT_GLSL).replace("//FLOOR_GLSL", FLOOR_GLSL if floor_on else "").replace("FLOOR_ON", "true" if floor_on else "false").replace("//OCCLUDE_UNIFORM", OCCLUDE_UNIFORM if occlude_on else "").replace("//OCCLUDE_FRAG", OCCLUDE_FRAG.replace("OCC_NORMAL_TEST", "abs(n.y) < 0.7") if occlude_on else "").replace("//SKETCH_GLSL", SKETCH_GLSL if sketch_on else "").replace("IC2_DRY", "ic2_depth.y <= 0.0 &&" if ink_v2_on else "").replace("//IC2_HAZE", IC2_HAZE if ink_v2_on else "").replace("//IC2_EDGE_LIGHT", "\t\t\tcolor = mix(color, ic2_pale_col, ic2_pale);" if ink_v2_on else "").replace("//IC_GLSL", IC2_GLSL if ink_v2_on else (IC_GLSL if ink_comic_on else "")).replace("IC_EDGE_INK", _edge_ink()).replace("IC_EDGE_W", "(arena_style.y * ic2_edge.x * (1.0 + ic2_edge.y * sin(along * 2.3 + sin(along * 5.1))))" if ink_v2_on else "arena_style.y")
 
 static func _edge_ink() -> String:
 	return "ic_ink_col.rgb" if ink_comic_on or ink_v2_on else "anime_outline_color.rgb"

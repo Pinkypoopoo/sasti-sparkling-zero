@@ -4,7 +4,7 @@ extends Node
 const SAVE_PATH: String = "user://dev_profile.json"
 # Version of the profile layout (story_state keeps its own number). A file with
 # no version is 1.
-const PROFILE_SCHEMA_VERSION: int = 15
+const PROFILE_SCHEMA_VERSION: int = 16
 # {version: {tuning key: [old default, new default]}}. A saved value moves only
 # while it still equals the OLD default, so a deliberate tweak survives.
 const DEFAULT_MIGRATIONS: Dictionary = {
@@ -31,6 +31,10 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	14: {"ic2_rim_px": [2.2, 1.8], "ic2_rim_break": [0.5, 0.25], "ic2_line_px": [3.4, 4.2]},
 	# 15 (F1): the 0.55 render scale now belongs to Gothic Eclipse alone (LOW tier) and is on.
 	15: {"low_scale_055": [false, true]},
+	# 16 (look rounds): Ink v2 keeps steel, cloth and hair apart, its light edge lies on the lit side only; the camera stands lower
+	# and further to the side, so fighter and rival are both seen; Varkhen keeps his blades on LOW.
+	16: {"ic2_mute": [0.62, 0.42], "ic2_detail": [0.02, 0.0], "ic2_cloth_min": [0.04, 0.012], "ic2_rim_px": [1.8, 3.0], "cam_shoulder_x": [0.45, 1.0],
+		"cam_tpp_height": [1.25, 1.05], "fighter_back_blades_low": [false, true], "punch_burst_size": [1.1, 2.4]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -237,7 +241,7 @@ const TUNING_SPEC: Dictionary = {
 	"punch_ghost_size":      [0.5,   2.0,  0.05,  "Punch: fist copy size"],
 	"punch_ghost_fade":      [0.05,  0.4,  0.01,  "Punch: fist copy fade (s)"],
 	"punch_chain_s":         [0.2,   1.0,  0.05,  "Punch: rapid chain window (s)"],
-	"punch_burst_size":      [0.0,   2.5,  0.05,  "Punch: starburst size (m)"],
+	"punch_burst_size":      [0.0,   4.0,  0.05,  "Punch: starburst size (m)"],
 	"punch_line_mult":       [0.0,   2.0,  0.1,   "Punch: speed line count x"],
 	"punch_smoke_size":      [0.0,   1.0,  0.05,  "Punch: smoke size while punching x"],
 	"punch_dash_ghosts":     [0.0,   3.0,  1.0,   "Dash: ink copies per step"],
@@ -365,6 +369,8 @@ const TUNING_SPEC: Dictionary = {
 	"ic2_steps":             [0.3,   4.0,  0.1,   "Ink v2: brightness steps (low = flatter)"],
 	"ic2_detail":            [0.0,   0.2,  0.005, "Ink v2: painted detail darker than this is ink"],
 	"ic2_rim_px":            [0.0,   8.0,  0.1,   "Ink v2: light inner edge of every contour (px at 1080p; at least 1.6 px of the rendered picture, 0 = off)"],
+	"ic2_rim_side":          [0.0,   1.0,  0.05,  "Ink v2: inner edge only where the light comes from"],
+	"ic2_dark_gain":         [1.0,   8.0,  0.1,   "Ink v2: dark cloth and steel lit this much (keeps them apart)"],
 	"ic2_rim_break":         [0.0,   1.0,  0.05,  "Ink v2: how broken the inner edge is"],
 	"ic2_cloth_min":         [0.0,   0.2,  0.005, "Ink v2: darkest lit cloth"],
 	"ic2_line_px":           [0.5,   10.0, 0.1,   "Ink v2: outline px at 1080p"],
@@ -377,6 +383,10 @@ const TUNING_SPEC: Dictionary = {
 	"ic2_strokes":           [1.0,   20.0, 0.5,   "Ink v2: wall strokes per metre"],
 	"ic2_stroke_lit":        [0.0,   0.9,  0.02,  "Ink v2: stroke width on lit walls"],
 	"ic2_stroke_dark":       [0.0,   0.9,  0.02,  "Ink v2: stroke width on dark walls"],
+	"ic2_pool_m":            [2.0,   40.0, 0.5,   "Ink v2: light on the floor reaches (m)"],
+	"ic2_pool_out_m":        [0.0,   90.0, 1.0,   "Ink v2: half light on the floor reaches (m, 0 = even)"],
+	"ic2_haze_m":            [10.0,  120.0, 1.0,  "Ink v2: haze begins at (m)"],
+	"ic2_haze":              [0.0,   1.0,  0.05,  "Ink v2: haze strength"],
 	"ic2_light":             [0.0,   0.6,  0.02,  "Ink v2: light strokes on black walls by the camera"],
 	"ic2_light_m":           [1.0,   12.0, 0.5,   "Ink v2: light strokes end at this distance (m)"],
 	"ic2_edge_w":            [0.5,   6.0,  0.1,   "Ink v2: edge ink on arena blocks x"],
@@ -517,6 +527,7 @@ const TUNING_BOOLS: Dictionary = {
 	"ink_sketch":                "Ink sketch experiment: boiling uneven outline, paper grain, sketch lines, muted palette (off by default)",
 	"pvp_online":                "PvP room screen opens on ONLINE (OFF = Same Wi-Fi)",
 	"menu_compare_flip":         "Menu: COMPARE LOOKS shows one fighter that changes look (OFF = two side by side)",
+	"ic2_skyline":               "Ink v2: drawn gothic horizon in Gothic Eclipse instead of the plank wall",
 	"ink_v2":                    "Ink Comic v2 look: large black shadow shapes, uneven thick lines, two flat earthy tones, cracked floor (off by default)",
 	"ink_comic":                 "Ink Comic look preset: hard 2 bands, thick black ink, bone rim on dark cloth, object-space hatching, inked floor (off by default)",
 	"cam_show_fpp_ring":         "Auto FPP: show the radius rings",
@@ -608,7 +619,7 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"fpp_show_torso": false, "fpp_arms_always": true, "low_fighter_ink": true, "vrm_low_full_mesh": true, "fighter_back_blades": true, "fighter_back_blades_low": false, "face_lit_bias": 0.3, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
+	"fpp_show_torso": false, "fpp_arms_always": true, "low_fighter_ink": true, "vrm_low_full_mesh": true, "fighter_back_blades": true, "fighter_back_blades_low": true, "face_lit_bias": 0.3, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
@@ -673,14 +684,14 @@ const TUNING_DEFAULTS: Dictionary = {
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,
 	"ink_sketch": false, "ink_comic": false, "ink_v2": false, "menu_compare_flip": false, "pvp_online": true,
-	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.04, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.62, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.02,
-	"ic2_rim_px": 1.8, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
-	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
+	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.012, "ic2_dark_gain": 4.0, "ic2_rim_side": 1.0, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.42, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.0,
+	"ic2_rim_px": 3.0, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
+	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_pool_m": 7.5, "ic2_pool_out_m": 17.0, "ic2_haze_m": 38.0, "ic2_haze": 0.55, "ic2_skyline": true, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.25, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 0.45, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.05, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 1.0, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 78.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
 	"cam_juggle_max_m": 12.0, "cam_juggle_from_m": 2.5, "cam_juggle_fov": 62.0, "cam_juggle_turn": 240.0, "cam_juggle_top": 0.66, "cam_juggle_edge": 0.86, "cam_juggle_low_m": 0.5, "cam_juggle_lead_s": 0.4, "cam_juggle_quick": 15.0, "cam_juggle_back": 4.0, "head_slide_s": 0.2,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
@@ -699,7 +710,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"npr_outline_tint": 0.03, "fx_max_screen": 0.3, "fx_step_fps": 12.0, "arena_bake_ms": 4.0,
 	"punch_smear_frames": 1.0, "punch_smear_len": 0.8, "fpp_smear_len": 0.12, "cam_clear_m": 0.2, "fx_lens_clear_m": 1.0, "cam_lock_center": 0.6, "punch_boil": 0.008,
 	"punch_ghosts": 3.0, "punch_ghost_size": 1.0, "punch_ghost_fade": 0.14, "punch_chain_s": 0.45,
-	"punch_burst_size": 1.1, "punch_smoke_size": 0.25, "punch_light_mult": 0.15, "punch_line_mult": 1.0, "fpp_punch_kick": 1.0, "fpp_near_cut": 0.47, "fpp_outline_mult": 1.5, "fpp_sleeve_cap_m": 0.14, "fpp_outline_taper_m": 0.30, "fpp_outline_taper_min": 0.4,
+	"punch_burst_size": 2.4, "punch_smoke_size": 0.25, "punch_light_mult": 0.15, "punch_line_mult": 1.0, "fpp_punch_kick": 1.0, "fpp_near_cut": 0.47, "fpp_outline_mult": 1.5, "fpp_sleeve_cap_m": 0.14, "fpp_outline_taper_m": 0.30, "fpp_outline_taper_min": 0.4,
 	"cloak_max_lift": 48.0, "cloak_snap_m": 1.5,
 	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
 	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,

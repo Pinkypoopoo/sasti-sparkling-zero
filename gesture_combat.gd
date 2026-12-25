@@ -3887,7 +3887,7 @@ func _dent_rival(t: Node3D, is_heavy: bool) -> void:
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
 	if player.is_unarmed() and player.punch_fx != null:
-		player.punch_fx.contact(t.global_position + Vector3(0.0, 1.35, 0.0) - dir * 0.35, is_heavy)
+		player.punch_fx.contact(t.global_position + Vector3(0.0, 0.42, 0.0) - dir * 0.35, is_heavy) # his chest: the body's origin is its middle
 	if t.has_method("apply_impact_dent"):
 		t.call("apply_impact_dent", t.global_position + Vector3(0.0, 1.0, 0.0) - dir * 0.18, dir, is_heavy)
 		player.fx_hit_flash(t, "heavy_hit" if is_heavy else "light_hit")
