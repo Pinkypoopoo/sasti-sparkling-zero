@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the debug APK: build/ssz-debug.apk
-#   bash tools/export_android.sh
+#   bash tools/export_android.sh                      build, rehearse the update of the published APK, publish
+#   SSZ_NO_PUBLISH=1 bash tools/export_android.sh     the same without publishing
 # Needs the Godot 4.7.1 Android export templates, the Android SDK and JDK 17
 # (paths are set in Godot's editor settings).
 set -uo pipefail
@@ -48,7 +49,10 @@ if [ -n "$AAPT" ]; then
 	done
 	echo "  ok   APK network permissions: INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE"
 fi
+# On a phone it goes over the published APK: same key, the old patch goes, the save stays. Anything else must not be published.
+bash tools/apk_update_rehearsal.sh || fail "this APK does not update the published one cleanly"
 echo "Install: adb install -r $APK   (or copy it to the phone and tap it)"
 
+[ "${SSZ_NO_PUBLISH:-0}" != 1 ] || { echo "Not published (SSZ_NO_PUBLISH=1)."; exit 0; }
 # Every rebuilt APK also goes to a GitHub pre-release (newest 3 kept); a failure here never fails the build.
 bash tools/publish_apk.sh || echo "  note: publishing the pre-release failed, the APK is still in $APK"

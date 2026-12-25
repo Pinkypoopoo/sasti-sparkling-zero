@@ -65,6 +65,9 @@ func _clear_buttons() -> void:
 
 func _run() -> void:
 	var state: Dictionary = Ota.load_state()
+	var gone: PackedStringArray = Ota.drop_stale(state, Ota.apk_build())
+	if not gone.is_empty():
+		print("OTA_BOOT dropped patch %s: apk %s is newer" % [", ".join(gone), Ota.apk_id(Ota.apk_build())])
 	if Ota.boot_guard(state):
 		title.text = "Update rolled back"
 		detail.text = "The last patch did not start twice, so the bundled build runs."

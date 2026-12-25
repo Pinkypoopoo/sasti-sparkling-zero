@@ -45,6 +45,9 @@ fi
 rm -f "$PACK"
 "$GODOT_BIN" --headless --path . --export-patch "$PRESET" "$PACK" --patches "$BASE_PACK" >"$LOG" 2>&1 || fail "patch export"
 [ -s "$PACK" ] || fail "no patch pack was written"
+# Every patch carries all that changed since its base APK, so patches only grow until there is a new base.
+echo "  patch: $(python3 -I tools/pack_list.py "$PACK" --short)"
+[ "$(stat -c %s "$PACK")" -lt 15000000 ] || echo "  NOTE: that is a big download for every phone, and every later patch carries it again. A new base APK (bash tools/export_android.sh) makes patches small."
 bash tools/patch_rehearsal.sh "$BASE_PACK" "$PACK" "$BASE_APK" "$HASH" || fail "the base build does not boot with this patch"
 bash tools/make_patch.sh "$PACK" build/ota || fail "manifest"
 git checkout -- build_id.json 2>/dev/null || true
@@ -61,7 +64,7 @@ echo "PATCH_PUBLISHED: $(gh release view "$TAG" --json url -q .url)"
 # GitHub's public list lags a few seconds behind a new release; a phone started before that only sees the previous patch.
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 for _ in $(seq 1 24); do
-	LIST="$(curl -fsS "https://api.github.com/repos/$REPO/releases?per_page=8" 2>/dev/null)" # captured first: grep -q under pipefail fails the pipe
+	LIST="$(curl -fsS "https://api.github.com/repos/$REPO/releases?per_page=30" 2>/dev/null)" # captured first: grep -q under pipefail fails the pipe
 	[[ "$LIST" == *"\"$TAG\""* ]] && { echo "  ok   $TAG is on the public list"; break; }
 	sleep 5
 done

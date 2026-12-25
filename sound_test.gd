@@ -206,9 +206,11 @@ func _check_music() -> void:
 	check(heard.size() == 3, "each arena has its own looping track (%s)" % str(heard))
 	var other: AudioStreamPlayer = bank._decks[1 - bank._live]
 	check(await _until(func() -> bool: return not other.playing, 3.0), "the last arena's track has faded out")
-	bank.play_music("menu")
-	var ok: bool = await _until(func() -> bool: return bank.deck_playing() and (bank._decks[bank._live].stream as AudioStream).resource_path.ends_with("menu.ogg"), 4.0)
+	# The real menu: the HUD picks the track ten times a second, so a mere play_music("menu") was a race against the arena's own track.
+	studio.menu.open()
+	var ok: bool = await _until(func() -> bool: return bank.deck_playing() and (bank._decks[bank._live].stream as AudioStream).resource_path.ends_with("menu.ogg"), 6.0)
 	check(ok, "the menu has its own")
+	studio.menu.close()
 	# Ducking, on the bus.
 	await _wait(1.4)
 	var calm: float = _bus_db(SoundBank.BUS_MUSIC)

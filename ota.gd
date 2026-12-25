@@ -14,7 +14,8 @@ const BUILD_PATH: String = "res://build_id.json"
 # Where the state and packs live; the headless gate points these at scratch paths.
 static var state_path: String = "user://ota_state.json"
 static var pack_dir: String = "user://ota"
-const RELEASES_API: String = "https://api.github.com/repos/Pinkypoopoo/sasti-sparkling-zero/releases?per_page=8"
+# 30: more than are ever kept (3 patches, up to 5 APKs), because the list is not in date order and the newest could be the last one.
+const RELEASES_API: String = "https://api.github.com/repos/Pinkypoopoo/sasti-sparkling-zero/releases?per_page=30"
 const RELEASES_PAGE: String = "https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases"
 const MANIFEST_ASSET: String = "manifest.json"
 const MAX_UNCONFIRMED: int = 2
@@ -91,6 +92,9 @@ static func parse_manifest(text: String) -> Dictionary:
 static func decide(manifest: Dictionary, build: Dictionary, state: Dictionary) -> String:
 	if manifest.is_empty():
 		return "current"
+	# Not newer than the APK itself: nothing in it for us, whichever APK it was made for.
+	if int(manifest["seq"]) <= int(build.get("seq", 0)):
+		return "current"
 	if str(manifest["base_apk"]) != apk_id(build):
 		return "new_apk"
 	if (state["bad"] as Array).has(str(manifest["commit"])):
@@ -143,7 +147,7 @@ static func stage(state: Dictionary, manifest: Dictionary) -> void:
 	state["unconfirmed"] = 0
 	prune(state)
 
-# Keeps only the packs the state refers to.
+# Keeps only the packs the state refers to; what a cut-off download left behind goes too.
 static func prune(state: Dictionary) -> void:
 	var keep: Array = []
 	for k in ["active", "previous"]:
@@ -153,7 +157,7 @@ static func prune(state: Dictionary) -> void:
 	if dir == null:
 		return
 	for fname in dir.get_files():
-		if fname.ends_with(".pck") and not keep.has(fname):
+		if (fname.ends_with(".pck") or fname.ends_with(".pck.part")) and not keep.has(fname):
 			dir.remove(fname)
 
 # Boot guard, before anything is mounted: two boots in a row that never reached 3 s of play drop the active pack.
@@ -170,6 +174,23 @@ static func boot_guard(state: Dictionary) -> bool:
 # stored patch of the old one must not mount. Entries saved before "base" existed were full packs: they still may.
 static func fits(entry: Dictionary, build: Dictionary) -> bool:
 	return str(entry.get("base", "")) in ["", apk_id(build)]
+
+# A newer APK was installed over an older one: the old one's patches go, and the space they take. The APKs up to b2da901 saved no "base"
+# with a patch, so the order number tells: a patch is always newer than the APK it was made for. Returns the commits dropped.
+static func drop_stale(state: Dictionary, build: Dictionary) -> PackedStringArray:
+	var gone := PackedStringArray()
+	for k in ["active", "previous"]:
+		var entry: Dictionary = state[k]
+		if entry.is_empty() or (fits(entry, build) and int(entry.get("seq", 0)) > int(build.get("seq", 0))):
+			continue
+		gone.append(str(entry.get("commit", "?")))
+		state[k] = {}
+		if k == "active":
+			state["unconfirmed"] = 0
+	if not gone.is_empty():
+		save_state(state)
+		prune(state)
+	return gone
 
 # Mounts the active pack (counting the boot as unconfirmed until the game has run for a while).
 static func mount_active(state: Dictionary) -> bool:

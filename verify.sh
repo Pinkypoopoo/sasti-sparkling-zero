@@ -482,7 +482,8 @@ ok "remote_bench.sh parses; the summary shows refresh switched, A/B GPU deltas a
 # --- GUARDRAIL 23: OTA patch -------------------------------------------------------
 echo "[23] OTA patch"
 bash -n tools/patch_rehearsal.sh && grep -q -- '--export-patch' tools/export_patch.sh && grep -q 'patch_rehearsal.sh' tools/export_patch.sh || fail "export_patch.sh no longer exports changed files only, or skips the boot rehearsal"
-bash -n tools/export_patch.sh && bash -n tools/make_patch.sh && bash -n tools/native_fp.sh || fail "an OTA tooling script has a syntax error"
+bash -n tools/export_patch.sh && bash -n tools/make_patch.sh && bash -n tools/native_fp.sh && bash -n tools/apk_update_rehearsal.sh || fail "an OTA tooling script has a syntax error"
+[ "$(grep -n 'apk_update_rehearsal.sh ||' tools/export_android.sh | cut -d: -f1)" -lt "$(grep -n 'bash tools/publish_apk.sh' tools/export_android.sh | cut -d: -f1)" ] || fail "export_android.sh publishes an APK without rehearsing the update of the published one"
 FP_A="$(bash tools/native_fp.sh)"; FP_B="$(bash tools/native_fp.sh)"
 [ -n "$FP_A" ] && [ "$FP_A" = "$FP_B" ] || fail "tools/native_fp.sh is empty or not stable"
 OTA_BUILD_BAK="$TMP_DIR/build_id.json.bak"

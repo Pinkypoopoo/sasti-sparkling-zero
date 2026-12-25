@@ -33,6 +33,7 @@ func _main() -> void:
 	check(Ota.decide(_manifest("bbb2222", 105, "aaa1111"), build, state) == "update", "newer commit, same APK: update")
 	check(Ota.decide(_manifest("bbb2222", 100, "aaa1111"), build, state) == "current", "same sequence: nothing to do")
 	check(Ota.decide(_manifest("bbb2222", 105, "zzz9999"), build, state) == "new_apk", "different base APK: New APK needed")
+	check(Ota.decide(_manifest("bbb2222", 95, "zzz9999"), build, state) == "current", "a patch older than this APK, made for the one before: nothing to do")
 	(state["bad"] as Array).append("bbb2222")
 	check(Ota.decide(_manifest("bbb2222", 105, "aaa1111"), build, state) == "skip", "a rolled-back commit is not offered again")
 	state = Ota.default_state()
@@ -78,6 +79,24 @@ func _main() -> void:
 	check(not Ota.mount_active(state) and (state["active"] as Dictionary).is_empty(), "a stored patch of an older APK is dropped at boot, not mounted")
 	state["previous"] = {"commit": "eee5555", "file": "x.pck", "base": "zzz9999"}
 	check(Ota.roll_back(state, build) == "bundled", "roll back skips a previous patch made for another APK")
+	# A newer APK installed over an older one that had patches: they go at the first start, also those saved without a base (seq 90 < 100).
+	for n in ["ssz-patch-old9999.pck", "ssz-patch-old8888.pck", "ssz-patch-cut7777.pck.part"]:
+		var f2: FileAccess = FileAccess.open(Ota.pack_dir + "/" + n, FileAccess.WRITE)
+		f2.store_string("x")
+		f2.close()
+	var over: Dictionary = Ota.default_state()
+	over["active"] = {"commit": "old9999", "seq": 90, "file": "ssz-patch-old9999.pck"}
+	over["previous"] = {"commit": "old8888", "seq": 80, "file": "ssz-patch-old8888.pck"}
+	over["unconfirmed"] = 1
+	(over["bad"] as Array).append("bad0000")
+	check(Array(Ota.drop_stale(over, build)) == ["old9999", "old8888"] and (over["active"] as Dictionary).is_empty() and (over["previous"] as Dictionary).is_empty() and int(over["unconfirmed"]) == 0,
+		"a newer APK over an older one: the old APK's patches are dropped, though nothing says which APK they were for")
+	check(DirAccess.get_files_at(Ota.pack_dir).is_empty() and (Ota.load_state()["active"] as Dictionary).is_empty() and Ota.load_state()["bad"] == ["bad0000"], "... their files are gone too, the bad list stays")
+	over["active"] = {"commit": "new1111", "seq": 105, "file": "x.pck", "base": "aaa1111"}
+	over["previous"] = {"commit": "new0000", "seq": 104, "file": "y.pck"}
+	check(Ota.drop_stale(over, build).is_empty() and str((over["active"] as Dictionary)["commit"]) == "new1111" and not (over["previous"] as Dictionary).is_empty(), "patches newer than this APK stay")
+	over["active"] = {"commit": "eee5555", "seq": 130, "file": "x.pck", "base": "zzz9999"}
+	check(Array(Ota.drop_stale(over, build)) == ["eee5555"], "a patch made for another APK is dropped whatever its number")
 	check(Ota.apk_page(_manifest("bbb2222", 105, "zzz9999")).ends_with("/releases/tag/apk-zzz9999"), "New APK needed opens the release that has the APK")
 	check(Ota.auto_update(Ota.default_state()), "auto update defaults ON")
 	Ota.set_auto_update(false)
