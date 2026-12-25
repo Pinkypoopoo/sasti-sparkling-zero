@@ -146,6 +146,30 @@ func burst(at: Vector3, away: Vector3, power: float) -> void:
 		p.spin = Vector3(_rng.randf_range(-7.0, 7.0), _rng.randf_range(-3.0, 3.0), _rng.randf_range(-7.0, 7.0)) * (0.35 + near)
 		live.append(p)
 
+# One loose stone for others to move (a charging ki blast lifts them); let_fall gives it back to gravity and it stays like the rest.
+func chip(at: Vector3, size: float) -> MeshInstance3D:
+	var cut: Array = _cuts[_rng.randi() % PATTERNS]
+	var n := MeshInstance3D.new()
+	n.mesh = (cut[_rng.randi() % cut.size()] as Dictionary)["mesh"]
+	n.material_override = _mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	n.scale = Vector3.ONE * size
+	n.global_position = at
+	n.quaternion = Quaternion(Vector3(_rng.randf_range(-1.0, 1.0), 1.0, _rng.randf_range(-1.0, 1.0)).normalized(), _rng.randf() * TAU)
+	return n
+
+func let_fall(n: MeshInstance3D, floor_y: float) -> void:
+	var p := Piece.new()
+	p.node = n
+	p.floor_y = floor_y
+	p.rest_h = 0.02
+	p.vel = Vector3(_rng.randf_range(-1.2, 1.2), _rng.randf_range(0.0, 1.4), _rng.randf_range(-1.2, 1.2))
+	p.spin = Vector3(_rng.randf_range(-5.0, 5.0), 0.0, _rng.randf_range(-5.0, 5.0))
+	live.append(p)
+	while live.size() > MAX_PIECES:
+		(live.pop_front() as Piece).node.queue_free()
+
 func clear() -> void:
 	for p in live:
 		p.node.queue_free()

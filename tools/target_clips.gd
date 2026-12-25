@@ -49,6 +49,8 @@ func _main() -> void:
 	match str(opt.get("mode", "cloth")):
 		"cloth":
 			await _cloth()
+		"ki":
+			await _ki()
 		"dash":
 			await _dashes()
 	print("CLIP_END %d" % Engine.get_process_frames())
@@ -75,6 +77,39 @@ func _dashes() -> void:
 		player.lock_target = rival
 		player.trigger_dash(_toward().rotated(Vector3.UP, deg_to_rad(turn)))
 		await _wait(1.0)
+
+# A tap, then the three stages of the charge, each let go at a rival who stands still. The thumb is played by the game's own fields.
+func _ki() -> void:
+	player.data_store.tuning["rival_hp_mult"] = 40.0
+	await _marks(15.0)
+	print("CLIP_START %d" % Engine.get_process_frames())
+	for hold in [0.0, 0.62, 1.1, 1.75]:
+		await _blast(hold, 15.0, "KI")
+	cam_from = Vector3(7.5, 0.9, -3.4) # and once more from the side
+	cam_fov = 58.0
+	await _blast(1.75, 11.0, "SIDE")
+
+func _blast(hold: float, gap: float, label: String) -> void:
+	await _marks(gap)
+	if label == "SIDE":
+		_look_from(Vector3(8.6, 1.3, 1.2), Vector3(0.0, 1.0, -0.6), 58.0, 0.0)
+	player.is_locked_on = true
+	player.lock_target = rival
+	player.mana = player.max_mana
+	print("%s %.2f %d" % [label, hold, Engine.get_process_frames()])
+	await _wait(0.2)
+	if hold > 0.0:
+		combat.left_weave_touch_id = 77
+		var began: int = Engine.get_process_frames()
+		combat.magic.pick("UP")
+		while float(Engine.get_process_frames() - began) / 60.0 < hold:
+			combat.left_press_time = Time.get_ticks_msec() / 1000.0 - float(Engine.get_process_frames() - began) / 60.0
+			await _frames(1)
+		combat.left_weave_touch_id = -1
+	print("KI_GO %d" % Engine.get_process_frames())
+	combat.magic.element = ""
+	combat.magic.cast("fire", combat.magic.intensity_for(hold))
+	await _wait(1.9)
 
 func _cloth() -> void:
 	await _marks(11.0)

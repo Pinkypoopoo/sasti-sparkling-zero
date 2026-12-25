@@ -37,8 +37,44 @@ func _env() -> Environment:
 
 func _bare() -> Array:
 	var t: Node = studio.target_tier
-	return [t.sheet == null, t.layer == null, t.debris == null, t.strokes == null, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
+	return [t.sheet == null, t.layer == null, t.debris == null, t.strokes == null, t.ki == null and not combat.magic.own_pictures and (combat.projectiles[0]["mesh"] as MeshInstance3D).layers == 1, not _env().glow_enabled, not player.anime_mat.shader.code.contains("tg_rim"), not str(player.active_model_path).contains("/target/"),
 		player.target_push == 0.0, is_equal_approx(ds.tuning_get("cam_tpp_dist"), float(ds.tuning.get("cam_tpp_dist", 3.0)))]
+
+# A ki blast: a tap goes off at once, a hold climbs three stages, the hit flashes for a moment and the rival gives way by strength.
+func _ki() -> void:
+	var ki: Node3D = studio.target_tier.ki
+	var rival: Node3D = combat.primary_rival()
+	ds.tuning["rival_hp_mult"] = 40.0
+	combat.reset_duel()
+	await _frames(4)
+	check((combat.projectiles[0]["mesh"] as MeshInstance3D).layers == 0 and combat.magic._orb.layers == 0, "the old ball and orb are out of sight")
+	for i in range(3):
+		var wanted: float = [0.05, 0.5, 1.0][i]
+		var before: int = combat.magic.stage_for(wanted)
+		player.global_position = Vector3(0.0, 1.0, 5.0)
+		player.velocity = Vector3.ZERO
+		rival.global_position = Vector3(0.0, 1.0, -5.0)
+		player.is_locked_on = true
+		player.lock_target = rival
+		player.mana = player.max_mana
+		ki.last_hit = {}
+		var stood: Vector3 = rival.global_position
+		combat.magic.cast("fire", wanted)
+		var flew: bool = false
+		var flash: float = 0.0
+		for _k in range(90):
+			await physics_frame
+			await process_frame
+			flew = flew or not ki._flying.is_empty()
+			flash = maxf(flash, ki.flash)
+		check(flew and int(ki.last_hit.get("stage", -1)) == before and int(ki.last_hit.get("kind", -1)) == clampi(before - 1, 0, 2), "charge %.2f = stage %d: it flies, hits, and he gives way in kind %d" % [wanted, before, int(ki.last_hit.get("kind", -1))])
+		check(flash <= 0.0501 and (flash > 0.0) == (before > 0), "the white picture stands %.2f s" % flash)
+		if before == 3:
+			check(rival.global_position.distance_to(stood) > 1.5, "a full blast throws him %.1f m" % rival.global_position.distance_to(stood))
+	await _frames(120)
+	check(ki.shapes.is_empty() and ki._dark.is_empty(), "nothing of it is left behind (%d)" % ki.shapes.size())
+	ds.tuning["rival_hp_mult"] = 1.0
+	combat.reset_duel()
 
 # A dash: he stays in the picture, the strokes run in the direction he takes and are gone within a quarter of a second.
 func _dash() -> void:
@@ -132,6 +168,7 @@ func _main() -> void:
 	await _frames(4)
 	await _cloth()
 	await _dash()
+	await _ki()
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
 	combat.duel_elapsed = 9.0

@@ -17,6 +17,7 @@ uniform float vignette = 0.45;
 uniform float rush = 0.0;        // 0..1 blur toward `rush_at`
 uniform vec2 rush_at = vec2(0.5);
 uniform float beat = 0.0;        // 0..1 low-health heartbeat
+uniform float flash = 0.0;       // seconds left of the one white-and-black picture of a strong blast
 uniform float clock = 0.0;       // steps 12 times a second
 
 float hash(vec2 p) {
@@ -48,6 +49,9 @@ void fragment() {
 		float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
 		ramp = mix(ramp, c, keep * smoothstep(0.42, 0.72, sat));
 		c = mix(c, ramp, grade);
+	}
+	if (flash > 0.0) { // white where it was dark, ink where it was light
+		c = mix(vec3(1.0, 0.97, 0.92), vec3(0.01, 0.005, 0.008), step(0.27, dot(c, vec3(0.299, 0.587, 0.114))));
 	}
 	float corner = length((uv - 0.5) * vec2(1.12, 1.0));
 	c *= 1.0 - vignette * smoothstep(0.35, 0.78, corner);

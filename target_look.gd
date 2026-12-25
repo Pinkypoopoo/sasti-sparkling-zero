@@ -10,6 +10,7 @@ const DASH_FADE_S: float = 0.22
 const TIER: int = 4
 const Debris := preload("res://target_debris.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
+const Ki := preload("res://target_ki.gd")
 
 var studio: Control = null
 var player: Node3D = null
@@ -29,6 +30,7 @@ var _rush_at: Vector3 = Vector3.ZERO
 var _clock: float = 0.0
 var _beat: float = 0.0
 var debris: Debris = null
+var ki: Ki = null
 # The three finishes: dark, middle and light of the one main colour, where the middle sits, how much strong colours keep, contrast, air, shafts.
 const FINISH: Array[Dictionary] = [
 	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
@@ -115,7 +117,12 @@ func _switch(to: bool) -> void:
 		add_child(layer)
 		debris = Debris.new()
 		add_child(debris)
+		ki = Ki.new()
+		add_child(ki)
+		ki.setup(player, studio.combat, debris)
 	elif not on and sheet != null:
+		ki.leave()
+		ki = null
 		debris.queue_free()
 		debris = null
 		player.target_push = 0.0
@@ -174,6 +181,7 @@ func _process(delta: float) -> void:
 	_finish.set_shader_parameter("halo", _tune("target_halo", 0.35))
 	_finish.set_shader_parameter("grain", _tune("target_grain", 0.05))
 	_finish.set_shader_parameter("vignette", _tune("target_vignette", 0.45))
+	_finish.set_shader_parameter("flash", ki.flash if ki != null else 0.0)
 	_finish.set_shader_parameter("beat", _heartbeat(delta))
 
 func _paint() -> void:

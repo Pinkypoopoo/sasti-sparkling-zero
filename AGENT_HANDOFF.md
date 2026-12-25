@@ -235,6 +235,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 4: ki blast (2026-12-25)
+- The blast is the held element of `elemental_magic.gd` (three thresholds, damage, speed unchanged). On TARGET `target_ki.gd` + `target_ki.gdshader` draw it: a ball that pulls light in, floor glow, 5 / 11 / 18 floor stones that rise with the stages, arcs, a ring at every step up; a comet with a white core and torn spikes, light on floor and fighters, a tail that runs into the hit; one 0.05 s white-and-ink picture, a burst BEHIND the rival with him as an ink figure in front of it, floor shockwave, sparks, embers, smoke.
+- `target_flinch.gd` tips his bones over whatever he does: head snap, stagger, thrown back. A full blast slides him further (19 m/s) against the machine only; a match keeps its numbers.
+- `magic.own_pictures` / `combat.hush` keep the general hit drawings away meanwhile; the old flame cards are off (`target_aura` 0). Gate [36].
+
 ### TARGET LOOK 2, item 3: the dash (2026-12-25)
 - `target_dash.gdshader`: one screen pass, on only while a dash lasts and 0.22 s after it. Every line of sight is split into the angle round the direction of the dash and the place along it, so the strokes rush past forward, are pulled inward backward, sweep sideways, and every diagonal comes by itself. Thick orange, white and ink strokes, thin lines between, depth-tested, a free oval round him.
 - On TARGET he stays visible in a dash (`dash_vfx.body_stays`), the old brush and the speed tunnel are off there. `target_dash` 0..1. Gate [36]: he is seen, the direction is his, gone within 0.25 s. The picture the user meant did not arrive; built from the words.

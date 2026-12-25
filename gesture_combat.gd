@@ -90,6 +90,7 @@ var build_rot_deg: float = 0.0
 var delete_mode_active: bool = false
 
 var projectiles: Array[Dictionary] = []
+var hush: bool = false # TARGET: a ki blast brings its own pictures (target_ki.gd), the general hit drawings stay away
 const DashBrush := preload("res://dash_brush.gd")
 var spell_strokes: Array[Dictionary] = [] # {"node": DashBrush, "orb": the orb it follows}
 var spell_stroke_at: int = 0
@@ -2921,14 +2922,15 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		_boss_anim(s, "guard_sway")
 	if player and player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT))
-		player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
+		if not hush:
+			player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
 		player.dash_vfx.check_destruction(t.global_position, 4.5, launch_vec, launch_vec.y < -6.0)
 	if player != null:
 		if attack_kind == "AIR_SLAM":
 			player.moment("air_slam")
 		elif launch_vec.y > 8.0:
 			player.moment("launch")
-		elif heavy_blow:
+		elif heavy_blow and not hush:
 			player.moment("heavy_hit")
 	var below_half: bool = s["hp"] <= float(s["max_hp"]) * BOSS_PHASE2_HP_RATIO
 	if s["hp"] <= 0.0:
@@ -3090,6 +3092,8 @@ func reset_duel() -> void:
 # angle_deg is the screen-space tilt of the bisect line; flash scales the white
 # frame. Both are cosmetic, so a crit and a KO can read differently.
 func trigger_impact_slash(world_pos: Vector3, angle_deg: float = -35.0, flash: float = 1.0) -> void:
+	if hush:
+		return
 	impact_slash_pos_3d = world_pos
 	impact_slash_angle = deg_to_rad(angle_deg + randf_range(-7.0, 7.0))
 	impact_slash_timer = IMPACT_SLASH_TIME

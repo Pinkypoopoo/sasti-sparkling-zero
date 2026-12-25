@@ -28,6 +28,7 @@ const FPP_ORB_SCALE: float = 0.18 # default of the `fpp_orb_scale` slider (was 0
 
 var combat: Node = null
 var player: Node3D = null
+var own_pictures: bool = false  # TARGET: target_ki.gd draws charge, flight and hit; what is drawn here stays away
 var element: String = ""        # picked by the flick, "" until then
 var cast_count: int = 0
 var last_cast: Dictionary = {}  # what the last cast spawned, for the tests
@@ -167,9 +168,10 @@ func cast(e: String, wanted: float) -> bool:
 	if not slot.is_empty():
 		combat.stroke_behind(slot["mesh"], look["edge"], scale_to)
 	if player.dash_vfx != null:
-		player.dash_vfx.spawn_step_sigil(player.global_position, look["edge"], 1.2 + 1.0 * i)
+		if not own_pictures:
+			player.dash_vfx.spawn_step_sigil(player.global_position, look["edge"], 1.2 + 1.0 * i)
 		player.dash_vfx.play_sfx("dual_cast_fire")
-	if stage >= 3:
+	if stage >= 3 and not own_pictures:
 		player.moment(str(look["moment"]))
 	return not slot.is_empty()
 
@@ -263,6 +265,11 @@ func fly(p: Dictionary, delta: float) -> void:
 		(p["mesh"] as MeshInstance3D).rotate_object_local(Vector3.RIGHT, 6.0 * delta)
 
 func on_hit(p: Dictionary, t: Node3D) -> void:
+	combat.hush = own_pictures
+	_on_hit(p, t)
+	combat.hush = false
+
+func _on_hit(p: Dictionary, t: Node3D) -> void:
 	var e: String = p["element"]
 	var i: float = p["intensity"]
 	var stage: int = p["stage"]
@@ -297,7 +304,7 @@ func on_hit(p: Dictionary, t: Node3D) -> void:
 			combat.apply_damage(t, dmg, post * 1.4, dir * (13.0 + 15.0 * i) + Vector3(0.0, 3.5, 0.0), stage >= 2, "HEAVY")
 	player.fx_hit_flash(combat._rival_model_root(t), "finisher" if stage >= 3 else ("heavy_hit" if stage >= 1 else "light_hit"))
 	player.fx_light_pulse(at, look["edge"], 1.2 + 1.2 * i, 0.12)
-	if player.dash_vfx != null:
+	if player.dash_vfx != null and not own_pictures:
 		player.dash_vfx.spawn_step_sigil(at, look["edge"], 1.5 + 1.5 * i)
 	if stage >= 2 and (e == "fire" or e == "stone"):
 		_explode(p, at)
@@ -315,8 +322,10 @@ func _explode(p: Dictionary, at: Vector3) -> void:
 				var out: Vector3 = ((other as Node3D).global_position - at).normalized()
 				combat.apply_damage(other as Node3D, float(p["dmg"]) * 0.6 * falloff, 30.0, out * 9.0 + Vector3(0.0, 4.0, 0.0))
 	if player.dash_vfx != null:
-		player.dash_vfx.spawn_meteor_impact(Vector3(at.x, 0.0, at.z))
 		player.dash_vfx.check_destruction(at, radius, Vector3.UP, stage >= 3)
+		if own_pictures:
+			return
+		player.dash_vfx.spawn_meteor_impact(Vector3(at.x, 0.0, at.z))
 		player.dash_vfx.spawn_cel_smoke(at, 6, Vector3.UP, 1.0 + 0.5 * float(stage - 2))
 	combat.trigger_impact_slash(at, -35.0, 1.0 + 0.2 * float(stage - 2))
 
@@ -374,5 +383,6 @@ func _do_process(_delta: float) -> void:
 	if stage > _stage_shown and not dual:
 		player.fx_light_pulse(_anchor.global_position, edge, 1.2 + 0.3 * float(stage), 0.1)
 		if player.dash_vfx != null:
-			player.dash_vfx.spawn_step_sigil(player.global_position, edge, 1.0 + 0.4 * float(stage))
+			if not own_pictures:
+				player.dash_vfx.spawn_step_sigil(player.global_position, edge, 1.0 + 0.4 * float(stage))
 	_stage_shown = stage
