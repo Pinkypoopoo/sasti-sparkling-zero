@@ -1,8 +1,8 @@
-As of 2026-12-25 · block "Phone tests" · base 4015b8d
+As of 2026-12-25 · block "Phone tests" · base e538918
 # Project state (rewritten at the end of every block)
-**HEAD:** the phone-test tools (one commit), on top of the iPad test build 4015b8d and Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), e701b3d (docs); pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** the phone tests (1c0c7ec tools, e538918 benchmark in one view, then the match between two phones), on top of the iPad test build 4015b8d and Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), e701b3d (docs); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-6ba9087 (F2 items 4 and 5, 0.8 MB on base apk-bdaa38d); the patch with the bot match follows this commit.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-e538918 (F2 items 4 and 5, the test match, the benchmark in one view; 0.9 MB on base apk-bdaa38d), on both phones since 2026-12-25; the next one only makes the test bot wait for a person.
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
@@ -50,16 +50,16 @@ As of 2026-12-25 · block "Phone tests" · base 4015b8d
 - Touch layout (F2, 2026-12-25): `touch_layout.gd`: every control 48 dp or more, none on another, clear of hole and edge; edit mode SETTINGS > BUTTONS (`touch_edit.gd`), saved in the profile; menus likewise; gate [32].
 - Teaching fight (F2, 2026-12-25): `teach_fight.gd`: seven lessons by doing, waits for the player, no trace in the save; offered at the first start, HOW TO FIGHT in the main menu; `tools/teach_clip.sh`; gate [33].
 - iPad test build (2026-12-25): iOS preset, `tools/export_ios.sh` + `tools/ipa_check.py`, GitHub job on a free Mac runner, `device.gd` keeps vibration, APK patches and QUIT quiet on iOS; `docs/IPAD.md`; gate [34].
-- Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; every benchmark run is measured in one view and its card names look, fighters and build; `docs/REMOTE_BENCH.md`; gate [35].
+- Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`; Redmi and iQOO agreed on every KO), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; every benchmark run is measured in one view and its card names look, fighters and build; `docs/REMOTE_BENCH.md`; gate [35].
 
 ## In progress
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
-- Two phones: the bot match is ready on the PC, the run on Redmi and iQOO is next, then the user against the bot; if both agree, the login steps for the relay.
+- Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.
 - Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi over 40 %: `bash tools/bench_looks.sh looks <serial>` and the default look, then `pace` and `scale`, no arena under 50 fps  2. `bash tools/bot_match.sh phones <Redmi> <iQOO>`, then with `--human`  3. Relay deployed (login steps to the user, no deploy without a yes), then ONLINE over the internet  4. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  5. iPad: install, the iPad rows of the phone checklist
+1. Redmi over 40 %: `bash tools/bench_looks.sh looks <serial>` and the default look, then `pace` and `scale`, no arena under 50 fps  2. Relay deployed (the user logs in, no deploy without a yes), then ONLINE over the internet, one phone on mobile data  3. The user against the bot again: `bash tools/bot_match.sh <Redmi> <iQOO> --human`  4. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  5. iPad: install, the iPad rows of the phone checklist
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
@@ -86,7 +86,8 @@ As of 2026-12-25 · block "Phone tests" · base 4015b8d
   Redmi LOW, THIRD person, 23 % battery, 32 C: 55.7 / 59.6 / 68.6 avg, 28.3 / 26.8 / 30.5 1% low, GPU 14.9 / 13.4 / 11.2 ms (Gothic at 0.55), worst frame 46 ms: every arena over 50.
   iQOO ULTRA at scale 1.0, first person, other apps busy meanwhile: 76.2 / 88.4 / 88.0 avg, 32.6 / 37.8 / 36.7 1% low, GPU 7.8 / 6.7 / 7.0 ms, worst frame 37 ms.
   Every Redmi result before this one was first person: do not set them against each other (the benchmark pins its view since this block).
-- 2026-12-25: the Redmi's look bench waits for the battery. Two copies on this PC over a 60 ms line: ping 132 ms, both agree on two KOs. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
+- 2026-12-25, matches over the laptop's relay and the USB cables: Redmi against iQOO, bots, two rounds: ping 25 ms (slow 43, worst 67), 1096 of 1097 packets, no disconnect, 0 script errors, both KOs agreed within 43 ms, health the same 99.7 % of the time, a fighter's picture 0.1 m from the real place once 40 ms of way are taken out; Redmi about 53 fps while fighting, iQOO never under 91. A person on the Redmi, 5 minutes, three KOs: the same.
+- 2026-12-25: the Redmi's look bench waits for the battery. PC (LOW, 2400x1080): Current / Ink v2 without edge / Ink v2 0.47 / 0.46 / 0.48 ms in Ink Cathedral, 0.49 / 0.50 / 0.51 in Gothic Eclipse.
 - 2026-12-24: no phone was connected; Ink v2 on the Redmi is not measured. PC (T2000, 1200x540): LOW Varkhen Current / Ink v2 2.00 / 1.98 ms, HIGH 2.6-3.2 / 2.6-3.1 ms.
 - Newest bench-results file is still I2220_315ca0c (2026-12-17); nothing newer from the phones.
 - Redmi M2101K6P LOW (48fa203, 2026-12-23): 51.9 avg / 26.1 1% low / GPU 16.40 ms, worst frame 49 ms (156 on 2026-12-22, 73 before the letters were warmed). Five runs of the night with fighters mixed: 51.7-56.5 avg. Target 55 / 40: average close, 1% low missed; GOTHIC_ECLIPSE is the slow arena (GPU 19 ms).

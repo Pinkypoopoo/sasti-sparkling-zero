@@ -52,10 +52,12 @@ Nothing on the phone is deleted, its log neither.
 ## Two phones against each other (tools/bot_match.sh)
 A real online match over a relay on this laptop, to the KO and through rematches, and afterwards the question whether both sides saw the same fight.
 ```
-bash tools/bot_match.sh pc                                   # two copies on this PC, no phone needed
-bash tools/bot_match.sh phones <serial 1> <serial 2>           # bot against bot
-bash tools/bot_match.sh phones <serial 1> <serial 2> --human   # you on the first phone, the bot on the second
+bash tools/bot_match.sh pc pc                          # two copies on this PC, no phone needed
+bash tools/bot_match.sh <serial> pc                    # a phone against a copy on this PC
+bash tools/bot_match.sh <serial 1> <serial 2>          # two phones, bot against bot
+bash tools/bot_match.sh <serial 1> <serial 2> --human  # you on the first phone; the bot waits in every round until you move or strike
 ```
+Played on 2026-12-25: Redmi against PC, Redmi against iQOO (bots), a person on the Redmi against the bot on the iQOO: `MATCH_AGREES` every time.
 Each phone reaches the relay through its own USB cable (`adb reverse`), so no Wi-Fi and no internet is involved; the relay listens on this machine only.
 The words for the game go into `files/remote_pvp.args` (`auto_pvp.gd`, `relay=`), the bot is `pvp_bot.gd`; it walks, dashes, guards, parries and strikes
 through the calls a finger makes, with 0.18 to 0.34 s to react. A phone the bot plays on hears no touch, so a cracked screen cannot play along.

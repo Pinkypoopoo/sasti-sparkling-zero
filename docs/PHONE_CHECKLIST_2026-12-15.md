@@ -195,8 +195,8 @@ When Android asks to allow network / nearby devices, allow it.
 - [ ] Teaching fight: comes by itself at the first start, SKIP works, HOW TO FIGHT in the main menu plays it again. Let someone play it who does not know the game: where do they stop? How long does it take (planned: about 90 s)?
 
 ## 2026-12-25: two phones in one match (docs/REMOTE_BENCH.md)
-- [ ] Both phones on USB with the same patch, over 15 % battery, unlocked: `bash tools/bot_match.sh phones <serial 1> <serial 2>` ends with MATCH_AGREES.
-- [ ] The same with `--human`: you on the first phone. After a KO tap REMATCH. Do blows land when they look like it? Does the other fighter move smoothly?
+- [x] Both phones on USB with the same patch, unlocked: `bash tools/bot_match.sh <serial 1> <serial 2>` ends with MATCH_AGREES (2026-12-25, Redmi and iQOO, two rounds: ping 25 ms, nothing lost, 0 script errors).
+- [ ] The same with `--human`: you on the first phone. After a KO tap REMATCH. Do blows land when they look like it? Does the other fighter move smoothly? (Played once on 2026-12-25: both phones agree on three KOs, but no strike came from the person; taps placed on the Redmi's ATK button do land.)
 
 ## 2026-12-25: iPad test build (install: docs/IPAD.md)
 - [ ] It starts, full screen, landscape, and turns over when the iPad is turned over. Bottom left says `ipa <commit>`.

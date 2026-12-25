@@ -8,7 +8,7 @@ OUT="${1:-$(mktemp -d)}"
 mkdir -p "$OUT"
 rc=0
 # A port of its own: a match between two phones may be running on this PC.
-RELAY_PORT="${RELAY_PORT:-8791}" bash tools/bot_match.sh pc --rounds 1 --hp 0.3 --seconds 90 --slots 4,8 --out "$OUT" > "$OUT/match.txt" 2>&1
+RELAY_PORT="${RELAY_PORT:-8791}" bash tools/bot_match.sh pc pc --rounds 1 --hp 0.3 --seconds 90 --slots 4,8 --out "$OUT" > "$OUT/match.txt" 2>&1
 if ! grep -q "^MATCH_AGREES" "$OUT/match.txt" || grep -q "^BOT_MATCH" "$OUT/match.txt"; then
 	echo "BOT_MATCH_TEST_FAILED: the match itself"
 	tail -8 "$OUT/match.txt"

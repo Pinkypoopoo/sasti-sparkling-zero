@@ -10,8 +10,9 @@ extends Node
 # This is test tooling: it only drives the existing module (flame_p5_pvp.gd) and never changes netcode behaviour.
 #
 # With relay=... it is a real match in an online room instead, to the KO and on into rematches:
-#   ssz_pvp role=host|join relay=ws://127.0.0.1:8787 code=TWOBOTS play=bot|human [slot=3] [rounds=2] [hp=0.4] [seconds=300]
-# play=bot fights by itself (pvp_bot.gd) and hears no touch, play=human leaves the fighter to the player and only writes the log. Ten times
+#   ssz_pvp role=host|join relay=ws://127.0.0.1:8787 code=TWOBOTS play=bot|human [slot=3] [rounds=2] [hp=0.4] [seconds=300] [wait=1]
+# play=bot fights by itself (pvp_bot.gd) and hears no touch, with wait=1 it stands still in every round until the other one moves or
+# strikes (for a match against a person). play=human leaves the fighter to the player and only writes the log. Ten times
 # a second a line SSZ_MATCH says where both fighters are here, their health, the round, ping and packet counts; tools/match_compare.py lays
 # the lines of both sides over each other. The relay may only be an encrypted one or this device itself (relay_link.gd), which over a USB
 # cable is the laptop: tools/bot_match.sh. Nothing of it reaches the save.
@@ -65,6 +66,8 @@ var peer_mark: Vector3 = Vector3.ZERO
 # The match in an online room.
 var bot: PvpBot = null
 var bot_wait: float = BOT_WAIT_S
+var foe_stood := Vector3.INF           # wait=1: the bot fights once the person has left this place or struck
+var foe_ready: bool = false
 var trap: ErrorTrap = null
 var rounds: Array[Dictionary] = []     # one per KO
 var round_state: String = ""
@@ -129,6 +132,7 @@ func _read_cfg() -> Dictionary:
 	found["slot"] = int(str(found.get("slot", "0")))
 	found["rounds"] = maxi(1, int(str(found.get("rounds", "1"))))
 	found["hp"] = clampf(float(str(found.get("hp", "1"))), 0.05, 1.0)
+	found["wait"] = str(found.get("wait", "0")) == "1"
 	return found
 
 # Nothing else may start a fight of its own while a test match is asked for (auto_bench.gd).
@@ -350,6 +354,7 @@ func _enter_room() -> void:
 	if cfg["play"] == "bot":
 		bot = PvpBot.new()
 		bot.setup(player, studio.combat, hash(cfg["role"]))
+		foe_ready = not bool(cfg["wait"])
 	t_start_ms = Time.get_ticks_msec()
 	_emit("SSZ_MATCH_START role=%s play=%s code=%s rounds=%d hp=%.2f os=%s model=%s" % [cfg["role"], cfg["play"], cfg["code"], cfg["rounds"], cfg["hp"], OS.get_name(), OS.get_model_name().replace(" ", "_")])
 	phase = "room"
@@ -469,10 +474,19 @@ func _physics_process(delta: float) -> void:
 		if bot_wait <= 0.0:
 			bot.stop()
 		bot_wait = BOT_WAIT_S
+		foe_stood = Vector3.INF
+		foe_ready = not bool(cfg["wait"])
 		return
 	bot_wait -= delta
-	if bot_wait <= 0.0:
-		bot.step(delta, td.global_position, bool(studio.combat.target_stats[td].get("net_swing", false)))
+	if bot_wait > 0.0:
+		return
+	var foe_swings: bool = bool(studio.combat.target_stats[td].get("net_swing", false))
+	if not foe_ready: # he may still be picking the phone up
+		if foe_stood == Vector3.INF:
+			foe_stood = td.global_position
+		foe_ready = foe_swings or td.global_position.distance_to(foe_stood) > 1.0
+		return
+	bot.step(delta, td.global_position, foe_swings)
 
 # The bot's phone answers to nobody: a cracked screen that touches itself must not play along.
 func _input(event: InputEvent) -> void:
