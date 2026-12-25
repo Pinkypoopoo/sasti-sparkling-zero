@@ -53,14 +53,23 @@ func _main() -> void:
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	# Worst case for getting over the wall: the extra air step is on.
 	player.data_store.tuning["ab_jump_air_step"] = true
-	for region in range(3):
-		studio.travel_to_region(region)
+	# The gate runs it in parts side by side (`-- walls0`, `walls1`, `walls2` = one arena each, `-- views`); without a word it does everything.
+	var words: PackedStringArray = OS.get_cmdline_user_args()
+	if not words.has("views"):
+		for region in range(3):
+			if not words.is_empty() and not words.has("walls%d" % region):
+				continue
+			studio.travel_to_region(region)
+			await ticks(5)
+			_check_walls(region)
+			await _check_walk(region)
+	else: # the views are looked at in the last arena, as after the walk
+		studio.travel_to_region(2)
 		await ticks(5)
-		_check_walls(region)
-		await _check_walk(region)
-	await _check_rival_leash()
-	await _check_zones()
-	await _check_proximity()
+	if words.is_empty() or words.has("views"):
+		await _check_rival_leash()
+		await _check_zones()
+		await _check_proximity()
 	_release()
 	if _had_profile:
 		var f := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)

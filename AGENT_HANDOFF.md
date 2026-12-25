@@ -791,3 +791,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item C: his moves
 - String is now jab, rising uppercut, hammer from the air; one brush stroke of the fist on contact (`target_smear.gd`); the neck keeps its limit while he looks at the rival. Damage, reach and times unchanged.
 - The user's new block "FEEL FIRST" is on top of `docs/BACKLOG.md`; items D to I wait behind it.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 5: faster gate
+- `verify.sh` 669 s -> 208 s on the laptop (8 cores, 6 at once because of the free memory). No test removed or weakened. Slowest before: arena 104, overlay 68, movement 66, teaching fight 65, LAN PvP 63, two fighters 31, menu 30, online rooms 28, touch 26, two bots 24, contact 18, sound 15 s.
+- How: 26 tests side by side, each with a home of its own (`XDG_DATA_HOME`), then the 9 that live by the clock; stall, OTA export and warnings alone. Arena runs in four parts, movement in two halves. `GATE_JOBS=1` = one after the other. The same results are asked for in the old order.
+- Found: `perf_test.gd` judged whichever fighter the save of the computer had chosen; it now names the one it is about (hero.glb).

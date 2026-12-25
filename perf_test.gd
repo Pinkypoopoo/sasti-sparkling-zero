@@ -514,6 +514,10 @@ func _check_calibration() -> void:
 func _check_near_cut() -> void:
 	# Earlier runs can end with the rival close enough for first person.
 	player.data_store.tuning["cam_view_lock"] = 1
+	# Asked of the game's own hero: the ink line of a converted fighter cuts its back away with a discard, on purpose. It used to be asked of
+	# whichever fighter the save of this computer had chosen.
+	player.data_store.tuning["fighter_model"] = 0.0
+	player.swap_custom_model("res://models/hero.glb")
 	await wait(1.5)
 	var has_discard := func() -> bool:
 		for node in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):

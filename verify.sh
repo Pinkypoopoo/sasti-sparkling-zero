@@ -271,10 +271,87 @@ else
     ok "models/*.glb imported"
 fi
 
+# --- The tests run side by side, each in a home of its own (saves, profiles, records), so none sees another's files. The sections below only
+# ask for the results, in their old order. Tests that live by the clock (real time, two processes) begin when the others have all started and
+# at most two still run, three at a time. What measures milliseconds (stall), exports a pack or writes override.cfg (warnings) runs alone, after them.
+# GATE_JOBS=1 brings back one after the other.
+if [ -z "${GATE_JOBS:-}" ]; then # half the threads, and never more than fit into the free memory (0.6 GB each)
+    GATE_JOBS=$(( $(nproc) / 2 ))
+    FREE_JOBS=$(( $(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4000) / 600 ))
+    [ "$GATE_JOBS" -le "$FREE_JOBS" ] || GATE_JOBS=$FREE_JOBS
+    [ "$GATE_JOBS" -ge 1 ] || GATE_JOBS=1
+fi
+POOL=(   # log|arguments, the longest first
+    "arena|--fixed-fps 60 --script res://arena_test.gd -- walls0"
+    "arena1|--fixed-fps 60 --script res://arena_test.gd -- walls1"
+    "arena2|--fixed-fps 60 --script res://arena_test.gd -- walls2"
+    "arena3|--fixed-fps 60 --script res://arena_test.gd -- views"
+    "moves|--fixed-fps 60 --script res://moves_test.gd -- half0"
+    "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
+    "pair|--fixed-fps 60 --script res://pair_test.gd"
+    "contact|--fixed-fps 60 --script res://contact_test.gd"
+    "f15|--script res://f15_test.gd"
+    "touch_layout|--fixed-fps 60 --script res://touch_layout_test.gd"
+    "stats|--fixed-fps 60 --script res://stats_test.gd"
+    "look|--fixed-fps 60 --script res://look_test.gd"
+    "combat|--fixed-fps 60 --script res://combat_test.gd"
+    "target|--fixed-fps 60 --script res://target_test.gd"
+    "fight|--fixed-fps 60 --script res://fight_test.gd"
+    "face|--fixed-fps 60 --script res://face_test.gd"
+    "vrm_rt|--fixed-fps 60 --script res://vrm_runtime_test.gd"
+    "chars|--script res://character_test.gd"
+    "story|--script res://story_test.gd"
+    "light|--script res://lighting_test.gd"
+    "punch|--fixed-fps 60 --script res://punch_test.gd"
+    "magic|--fixed-fps 60 --script res://magic_test.gd"
+    "vrm|--fixed-fps 60 --script res://vrm_test.gd"
+    "a4|--fixed-fps 60 --script res://a4_test.gd"
+    "ios|--script res://ios_test.gd"
+    "bake|--script res://tools/bake_arenas.gd -- --check"
+)
+CLOCK=(
+    "teach|--script res://teach_test.gd"
+    "perf|--script res://perf_test.gd"
+    "pvp|bash tools/pvp_net_test.sh"
+    "menu|--script res://menu_test.gd"
+    "online|bash tools/pvp_online_test.sh"
+    "touch|--script res://touch_test.gd"
+    "bots|bash tools/bot_match_test.sh"
+    "sound|--script res://sound_test.gd"
+    "smoke|--script res://smoke_test.gd"
+)
+run_one() { # $1 = log|arguments
+    local n="${1%%|*}" a="${1#*|}" t0 rc
+    t0=$(date +%s%N)
+    mkdir -p "$TMP_DIR/home/$n"
+    # shellcheck disable=SC2086
+    if [ "${a#bash }" != "$a" ]; then
+        XDG_DATA_HOME="$TMP_DIR/home/$n" $a "$TMP_DIR/$n" > "$TMP_DIR/$n.out" 2>&1
+    else
+        XDG_DATA_HOME="$TMP_DIR/home/$n" "$GODOT_BIN" --headless --path . $a > "$TMP_DIR/$n.log" 2>&1
+    fi
+    rc=$?
+    echo "$(( ($(date +%s%N) - t0) / 1000000 )) $n" >> "$TMP_DIR/times"
+    echo $rc > "$TMP_DIR/$n.rc"
+}
+room_for() { while [ "$(jobs -rp | wc -l)" -ge "$1" ]; do wait -n; done; }
+result() { # $1 = log; sets $? to the exit code of that test
+    [ -f "$TMP_DIR/$1.rc" ] || fail "the test behind $1.log never ran"
+    return "$(cat "$TMP_DIR/$1.rc")"
+}
+echo "[3a] ${#POOL[@]} tests, $GATE_JOBS at once, then ${#CLOCK[@]} by the clock"
+GATE_T0=$SECONDS
+for ROW in "${POOL[@]}"; do room_for "$GATE_JOBS"; run_one "$ROW" & done
+CLOCK_JOBS=$(( GATE_JOBS < 5 ? GATE_JOBS : 5 ))
+[ "$GATE_JOBS" -lt 3 ] || room_for 3
+for ROW in "${CLOCK[@]}"; do room_for "$CLOCK_JOBS"; run_one "$ROW" & done
+wait
+ok "$((SECONDS - GATE_T0)) s side by side; the longest: $(sort -rn "$TMP_DIR/times" | head -5 | awk '{printf "%s %.0f s, ", $2, $1 / 1000}')"
+
 # The import above can pass while the model quietly loses a bone or a Slot_ node,
 # so the engine-facing names get their own check.
 echo "[3b/7] character contract"
-"$GODOT_BIN" --headless --path . --script res://character_test.gd > "$TMP_DIR/chars.log" 2>&1
+result chars
 CHARS_RC=$?
 scan "character contract" "$TMP_DIR/chars.log"
 grep -q "CHARACTER_TEST_PASS" "$TMP_DIR/chars.log" \
@@ -289,7 +366,7 @@ ok "booted clean"
 
 # --- GUARDRAIL 5: smoke test (touch input + dev panel) -----------------------
 echo "[5/7] smoke test"
-"$GODOT_BIN" --headless --path . --script res://smoke_test.gd > "$TMP_DIR/smoke.log" 2>&1
+result smoke
 SMOKE_RC=$?
 scan "smoke test" "$TMP_DIR/smoke.log"
 grep -q "SMOKE_TEST_PASS" "$TMP_DIR/smoke.log" \
@@ -298,7 +375,7 @@ ok "touch input + dev panel"
 
 # --- GUARDRAIL 6: combat loop (damage, KO, retry, tuning, save/load) ---------
 echo "[6/7] combat loop"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://combat_test.gd > "$TMP_DIR/combat.log" 2>&1
+result combat
 COMBAT_RC=$?
 # The dummy renderer (servers/rendering/dummy) logs a null theme/font material when
 # fontconfig is missing in CI. That file only exists in --headless builds, so the
@@ -312,7 +389,7 @@ ok "combat checks (hit, combo, KO, retry, immortal, defeat, tuning, tiers, menu)
 
 # --- GUARDRAIL 7: story schema ----------------------------------------------
 echo "[7/7] story schema"
-"$GODOT_BIN" --headless --path . --script res://story_test.gd > "$TMP_DIR/story.log" 2>&1
+result story
 STORY_RC=$?
 scan "story schema" "$TMP_DIR/story.log"
 grep -q "STORY_SCHEMA_PASS" "$TMP_DIR/story.log" \
@@ -321,7 +398,7 @@ ok "data/story_nodes.json valid (origins, nodes, choices, links)"
 
 # --- GUARDRAIL 8: anime lighting ---------------------------------------------
 echo "[8] lighting"
-"$GODOT_BIN" --headless --path . --script res://lighting_test.gd > "$TMP_DIR/light.log" 2>&1
+result light
 LIGHT_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/light.log"
 scan "lighting" "$TMP_DIR/light.log"
@@ -331,7 +408,7 @@ ok "key light math, shader wiring, tunables round-trip, no post effects"
 
 # --- GUARDRAIL 9: performance HUD + benchmark --------------------------------
 echo "[9] performance overlay + benchmark"
-"$GODOT_BIN" --headless --path . --script res://perf_test.gd > "$TMP_DIR/perf.log" 2>&1
+result perf
 PERF_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/perf.log"
 scan "perf" "$TMP_DIR/perf.log"
@@ -341,7 +418,7 @@ ok "overlay reports its metrics, 5 s per region benchmark runs and restores the 
 
 # --- GUARDRAIL 10: F1.5 frame & clarity --------------------------------------
 echo "[10] frame & clarity"
-"$GODOT_BIN" --headless --path . --script res://f15_test.gd > "$TMP_DIR/f15.log" 2>&1
+result f15
 F15_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/f15.log"
 scan "frame & clarity" "$TMP_DIR/f15.log"
@@ -351,17 +428,19 @@ ok "shared cel arena batch, ring rules, framing, Player HUD, shader warm-up"
 
 # --- GUARDRAIL 11: arena walls + camera zones --------------------------------
 echo "[11] arena walls + camera zones"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://arena_test.gd > "$TMP_DIR/arena.log" 2>&1
-ARENA_RC=$?
-sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/arena.log"
-scan "arena" "$TMP_DIR/arena.log"
-grep -q "ARENA_TEST_PASS" "$TMP_DIR/arena.log" \
-    || fail "arena test did not reach ARENA_TEST_PASS (exit $ARENA_RC): $(grep -m2 'FAIL' "$TMP_DIR/arena.log" | tr '\n' ' ')"
+for HALF in arena arena1 arena2 arena3; do # the walls of each arena, the views
+    result $HALF
+    ARENA_RC=$?
+    sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/$HALF.log"
+    scan "arena" "$TMP_DIR/$HALF.log"
+    grep -q "ARENA_TEST_PASS" "$TMP_DIR/$HALF.log" \
+        || fail "arena test did not reach ARENA_TEST_PASS (exit $ARENA_RC): $(grep -m2 'FAIL' "$TMP_DIR/$HALF.log" | tr '\n' ' ')"
+done
 ok "visible walls hold in 8 directions, nothing moves the player, zones own the camera"
 
 # --- GUARDRAIL 12: anime look kit ---------------------------------------------
 echo "[12] anime look kit"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://look_test.gd > "$TMP_DIR/look.log" 2>&1
+result look
 LOOK_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/look.log"
 scan "look" "$TMP_DIR/look.log"
@@ -371,7 +450,7 @@ ok "valid looks, shared materials, painted shadows, effects under 35% of the scr
 
 # --- GUARDRAIL 13: hand-drawn punches ----------------------------------------
 echo "[13] hand-drawn punches"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://punch_test.gd > "$TMP_DIR/punch.log" 2>&1
+result punch
 PUNCH_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/punch.log"
 scan "punch" "$TMP_DIR/punch.log"
@@ -381,7 +460,7 @@ ok "fists, smears, pooled copies, cloak clamp, hero.glb budget"
 
 # --- GUARDRAIL 16: fight direction -------------------------------------------
 echo "[16] fight direction"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://fight_test.gd > "$TMP_DIR/fight.log" 2>&1
+result fight
 FIGHT_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/fight.log"
 scan "fight direction" "$TMP_DIR/fight.log"
@@ -391,7 +470,7 @@ ok "every shader graded, grades cut and restore cleanly"
 
 # --- GUARDRAIL 17: elemental magic -------------------------------------------
 echo "[17] elemental magic"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://magic_test.gd > "$TMP_DIR/magic.log" 2>&1
+result magic
 MAGIC_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/magic.log"
 scan "elemental magic" "$TMP_DIR/magic.log"
@@ -401,7 +480,7 @@ ok "4 elements x 3 intensities: size, speed, mana, effects, no orphans"
 
 # --- GUARDRAIL 18: VRM fighters -------------------------------------------
 echo "[18] VRM fighters"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://vrm_test.gd > "$TMP_DIR/vrm.log" 2>&1
+result vrm
 VRM_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/vrm.log"
 scan "VRM fighters" "$TMP_DIR/vrm.log"
@@ -411,7 +490,7 @@ ok "converted VRM fighters: budgets (20k / 6k tris, 12 draw calls), rig names, s
 
 # --- GUARDRAIL 19: VRM fighter in the live player ------------------------------
 echo "[19] VRM runtime"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://vrm_runtime_test.gd > "$TMP_DIR/vrm_rt.log" 2>&1
+result vrm_rt
 VRMRT_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/vrm_rt.log"
 scan "VRM runtime" "$TMP_DIR/vrm_rt.log"
@@ -421,7 +500,7 @@ ok "VRM fighter live: toggle, retargeted clips (<=12 deg), palette cel + face ma
 
 # --- GUARDRAIL 25: main menu + fighter select -------------------------------------
 echo "[25] main menu"
-"$GODOT_BIN" --headless --path . --script res://menu_test.gd > "$TMP_DIR/menu.log" 2>&1
+result menu
 MENU_RC=$?
 sed -i '/^ERROR: Parameter "material" is null\.$/{N;/at: material_get_instance_shader_parameters (servers\/rendering\/dummy\//d}' "$TMP_DIR/menu.log"
 scan "main menu" "$TMP_DIR/menu.log"
@@ -444,7 +523,7 @@ for PERM in internet vibrate access_network_state access_wifi_state change_wifi_
     grep -q "^permissions/$PERM=true" export_presets.cfg \
         || fail "the Android preset lacks permissions/$PERM=true (no network socket, or no vibration, without it)"
 done
-bash tools/pvp_net_test.sh "$TMP_DIR/pvp" > "$TMP_DIR/pvp.out" 2>&1
+result pvp
 PVP_RC=$?
 grep -q "PVP_NET_ALL_PASS" "$TMP_DIR/pvp.out" \
     || { grep -E 'FAIL|PVP_NET' "$TMP_DIR/pvp.out" | head -8; fail "the two-process PvP test did not pass (exit $PVP_RC)"; }
@@ -453,7 +532,7 @@ ok "network permissions in the preset; host + client over loopback: link, wrong 
 # --- GUARDRAIL 28: online rooms over a local relay ---------------------------------
 echo "[28] online rooms"
 command -v node > /dev/null || fail "node is missing: the relay gate runs relay/local.mjs with it"
-bash tools/pvp_online_test.sh "$TMP_DIR/online" > "$TMP_DIR/online.out" 2>&1
+result online
 grep -q "PVP_ONLINE_ALL_PASS" "$TMP_DIR/online.out" \
     || { grep -E 'FAIL|relay:' "$TMP_DIR/online.out" | head -8; fail "the online match over the local relay did not pass"; }
 ok "relay rules (full, wrong code, rate limits, seats) and a match through 100 ms, jitter and a cut line: blows count once, 30 packets/s at most"
@@ -461,7 +540,7 @@ ok "relay rules (full, wrong code, rate limits, seats) and a match through 100 m
 # --- GUARDRAIL 35: two bots in one online match (real time) -------------------------
 echo "[35] two bots"
 bash -n tools/bot_match.sh || fail "tools/bot_match.sh has a syntax error"
-bash tools/bot_match_test.sh "$TMP_DIR/bots" > "$TMP_DIR/bots.out" 2>&1
+result bots
 grep -q "BOT_MATCH_TEST_PASS" "$TMP_DIR/bots.out" \
     || { tail -8 "$TMP_DIR/bots.out"; fail "two copies of the game did not agree on the match their bots played"; }
 python3 -I tools/atk_report.py tools/fixtures/atk_person.log tools/fixtures/atk_other.log > "$TMP_DIR/atk.txt" 2>&1
@@ -540,7 +619,7 @@ ok "a patch exports, verifies (sha256), mounts headless, and changes the build i
 
 # --- GUARDRAIL 24: A4 animation technique ------------------------------------------
 echo "[24] A4 animation technique"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://a4_test.gd > "$TMP_DIR/a4.log" 2>&1
+result a4
 scan "A4 animation" "$TMP_DIR/a4.log"
 grep -q "A4_TEST_PASS" "$TMP_DIR/a4.log" \
     || fail "the A4 test did not reach A4_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/a4.log" | tr '\n' ' ')"
@@ -548,7 +627,7 @@ ok "key clips hold on twos/threes, key poses move the torso, the smear ribbon is
 
 # --- GUARDRAIL 26: contact sync -----------------------------------------------
 echo "[26] contact sync"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://contact_test.gd > "$TMP_DIR/contact.log" 2>&1
+result contact
 scan "contact sync" "$TMP_DIR/contact.log"
 grep -q "CONTACT_TEST_PASS" "$TMP_DIR/contact.log" \
     || fail "the contact test did not reach CONTACT_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/contact.log" | tr '\n' ' ')"
@@ -556,7 +635,7 @@ ok "every fighter, every move: damage, hitstop and the contact drawing share one
 
 # --- GUARDRAIL 27: fighter stats ----------------------------------------------
 echo "[27] fighter stats"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://stats_test.gd > "$TMP_DIR/stats.log" 2>&1
+result stats
 scan "fighter stats" "$TMP_DIR/stats.log"
 grep -q "STATS_TEST_PASS" "$TMP_DIR/stats.log" \
     || fail "the stats test did not reach STATS_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/stats.log" | tr '\n' ' ')"
@@ -564,7 +643,7 @@ ok "health, damage, reach, wind-ups and the unique trait of every selectable fig
 
 # --- GUARDRAIL 29: sound ---------------------------------------------------------
 echo "[29] sound"
-"$GODOT_BIN" --headless --path . --script res://sound_test.gd > "$TMP_DIR/sound.log" 2>&1
+result sound
 scan "sound" "$TMP_DIR/sound.log"
 grep -q "SOUND_TEST_PASS" "$TMP_DIR/sound.log" \
     || fail "the sound test did not reach SOUND_TEST_PASS: $(grep -m3 'FAIL' "$TMP_DIR/sound.log" | tr '\n' ' ')"
@@ -572,7 +651,7 @@ ok "41 licensed CC0 files, eight and more at once, a parry never cuts a punch, o
 
 # --- GUARDRAIL 30: touch (real time) ------------------------------------------
 echo "[30] touch"
-"$GODOT_BIN" --headless --path . --script res://touch_test.gd > "$TMP_DIR/touch.log" 2>&1
+result touch
 TOUCH_RC=$?
 scan "touch" "$TMP_DIR/touch.log"
 grep -q "TOUCH_TEST_PASS" "$TMP_DIR/touch.log" \
@@ -581,7 +660,7 @@ ok "one swipe is one strike at 45 and 60 fps, quick swipes all count, a guard le
 
 # --- GUARDRAIL 31: two fighters -------------------------------------------------
 echo "[31] two fighters"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://pair_test.gd > "$TMP_DIR/pair.log" 2>&1
+result pair
 PAIR_RC=$?
 scan "two fighters" "$TMP_DIR/pair.log"
 grep -q "PAIR_TEST_PASS" "$TMP_DIR/pair.log" \
@@ -590,7 +669,7 @@ ok "nobody stands on a head (off within 0.3 s), the locked camera keeps both in 
 
 # --- GUARDRAIL 32: touch layout ---------------------------------------------------
 echo "[32] touch layout"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://touch_layout_test.gd > "$TMP_DIR/touch_layout.log" 2>&1
+result touch_layout
 LAYOUT_RC=$?
 scan "touch layout" "$TMP_DIR/touch_layout.log"
 grep -q "TOUCH_LAYOUT_TEST_PASS" "$TMP_DIR/touch_layout.log" \
@@ -600,7 +679,7 @@ ok "every button 48 dp or more, none on another, clear of hole and edges on nine
 # --- GUARDRAIL 33: teaching fight (real time) ---------------------------------------
 echo "[33] teaching fight"
 bash -n tools/teach_clip.sh || fail "tools/teach_clip.sh has a syntax error"
-"$GODOT_BIN" --headless --path . --script res://teach_test.gd > "$TMP_DIR/teach.log" 2>&1
+result teach
 TEACH_RC=$?
 scan "teaching fight" "$TMP_DIR/teach.log"
 grep -q "TEACH_TEST_PASS" "$TMP_DIR/teach.log" \
@@ -611,7 +690,7 @@ ok "move, string, dodge, guard, parry, spell, KO with real touches: every step w
 echo "[36] target tier"
 bash -n tools/tier_bench.sh || fail "tools/tier_bench.sh has a syntax error"
 bash -n tools/roster/build_target.sh || fail "tools/roster/build_target.sh has a syntax error"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://target_test.gd > "$TMP_DIR/target.log" 2>&1
+result target
 TARGET_RC=$?
 scan "target tier" "$TMP_DIR/target.log"
 grep -q "TARGET_TEST_PASS" "$TMP_DIR/target.log" \
@@ -620,16 +699,18 @@ ok "TARGET is whole when chosen; on LOW to ULTRA nothing of it exists; floor pie
 
 # --- GUARDRAIL 37: movement ----------------------------------------------------------
 echo "[37] movement"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://moves_test.gd > "$TMP_DIR/moves.log" 2>&1
-MOVES_RC=$?
-scan "movement" "$TMP_DIR/moves.log"
-grep -q "MOVES_TEST_PASS" "$TMP_DIR/moves.log" \
-    || fail "the movement did not reach MOVES_TEST_PASS (exit $MOVES_RC): $(grep -m3 'FAIL' "$TMP_DIR/moves.log" | tr '\n' ' ')"
+for HALF in moves moves2; do # every second change from one move into another
+    result $HALF
+    MOVES_RC=$?
+    scan "movement" "$TMP_DIR/$HALF.log"
+    grep -q "MOVES_TEST_PASS" "$TMP_DIR/$HALF.log" \
+        || fail "the movement did not reach MOVES_TEST_PASS (exit $MOVES_RC): $(grep -m3 'FAIL' "$TMP_DIR/$HALF.log" | tr '\n' ' ')"
+done
 ok "every drawing and every change from one move into another keeps to the limits of a body, no hand in him, feet stand, the coat hangs still, blows land on their drawing"
 
 # --- GUARDRAIL 38: the drawn face ------------------------------------------------------
 echo "[38] drawn face"
-"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://face_test.gd > "$TMP_DIR/face.log" 2>&1
+result face
 FACE_RC=$?
 scan "drawn face" "$TMP_DIR/face.log"
 grep -q "FACE_TEST_PASS" "$TMP_DIR/face.log" \
@@ -656,7 +737,7 @@ for CHANGE in 'export_presets.cfg|s/permissions\/internet=true/permissions\/inte
     FP_THEN="$(fp_with "${CHANGE%%|*}" "${CHANGE#*|}")"
     [ "${#FP_THEN}" = 64 ] && [ "$FP_THEN" != "$FP_NOW" ] || fail "an Android setting no longer asks for a new APK (${CHANGE%%|*}: $FP_THEN)"
 done
-"$GODOT_BIN" --headless --path . --script res://ios_test.gd > "$TMP_DIR/ios.log" 2>&1
+result ios
 IOS_RC=$?
 scan "iPad build" "$TMP_DIR/ios.log"
 grep -q "IOS_TEST_PASS" "$TMP_DIR/ios.log" \
@@ -665,7 +746,7 @@ ok "iPad preset and its free, hand-started job; vibration, APK patches and QUIT 
 
 # --- GUARDRAIL 14: baked arenas ----------------------------------------------
 echo "[14] baked arenas"
-"$GODOT_BIN" --headless --path . -s res://tools/bake_arenas.gd -- --check > "$TMP_DIR/bake.log" 2>&1
+result bake
 BAKE_RC=$?
 scan "bake check" "$TMP_DIR/bake.log"
 grep -q "BAKE_PASS" "$TMP_DIR/bake.log" \
@@ -693,5 +774,6 @@ if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git 
 fi
 
 echo
+echo "took $SECONDS s"
 echo "VERIFY_PASSED: 8 tabs, ${#REQUIRED_SIGNATURES[@]} signatures, invariants, import, boot, smoke, combat loop, story schema, lighting, perf, frame & clarity, arena, looks, punches, fight direction, magic, VRM fighters, main menu, frame stalls, LAN PvP, online rooms, two bots, remote bench tooling, OTA patch, A4 animation, contact sync, fighter stats, sound, touch, two fighters, touch layout, teaching fight, iPad build, bakes, warnings."
 exit 0

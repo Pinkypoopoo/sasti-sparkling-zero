@@ -154,9 +154,15 @@ func _main() -> void:
 
 	# Every move into every other one.
 	var moves: Array[String] = ["idle", "walk", "back", "side", "run", "dash_f", "dash_b", "dash_l", "dash_r", "jump", "light", "heavy", "guard", "parry", "hurt", "hurt_heavy", "down"]
+	# The gate runs it in halves side by side (`-- half0`, `-- half1`: every second change); without a word it does everything.
+	var words: PackedStringArray = OS.get_cmdline_user_args()
+	var count: int = -1
 	for a in moves:
 		for b in moves:
 			if a == b and a != "light":
+				continue
+			count += 1
+			if words.has("half%d" % (1 - count % 2)):
 				continue
 			await _marks(6.0 if a in ["dash_f", "run", "walk"] or b in ["dash_f", "run", "walk"] else 3.0)
 			player.dash_cd_timer = 0.0
@@ -171,7 +177,7 @@ func _main() -> void:
 	for key in worst:
 		if told or fails < 10:
 			print("       %s: %s" % [key, worst[key][1]])
-	check(worst.is_empty(), "%d changes from one move into another keep to the limits (%d do not)" % [moves.size() * (moves.size() - 1) + 1, worst.size()])
+	check(worst.is_empty(), "%d changes from one move into another keep to the limits (%d do not)" % [int((count + 1) * (0.5 if words.has("half0") or words.has("half1") else 1.0)), worst.size()])
 
 	# Coming to rest: after each move he goes back to his stance without one drawing that jumps.
 	var skel: Skeleton3D = player.active_skeleton
