@@ -1,0 +1,56 @@
+# Movement (block "MOVE LIKE ANIME", 2026-12-26)
+
+Varkhen on the TARGET tier only. Nothing here reaches another fighter or a lower tier before the user says yes.
+
+## What was there, and what was wrong with it (A1)
+
+Every move and the changes between them were filmed at 60 pictures a second and measured on the skeleton (`tools/move_film.gd`, `tools/anim_audit.gd`, limits in `pose_limits.gd`).
+Before: 239 findings over 26 moves. The causes:
+
+| What was seen | Where | Cause |
+|---|---|---|
+| knee twisted 81 deg too far, arm across the head in the first pictures of a dash | all four dashes | every dash began with the wind-up of the shoulder blow, whichever way he went |
+| forearm and wrist in the head, shoulder wrung to 133-177 deg | light 1, light 2, parry, dash | the key poses were solved on another skeleton (the demo fighter's) and carried over as turns; the arms and legs of both differ |
+| fists and wrists 3-5 cm in the belly | walk, run, win | the same |
+| feet slide 0.3-1.7 m in a clip, sink up to 21 cm into the floor | 13 of 22 clips | the clips blended the turns of the joints, so a foot was wherever hip and knee happened to put it |
+| a guard flashes up before every blow | light, heavy | a finger on ATK is a guard until it lifts, and the guard was drawn at once |
+| snap back to the stance | after a hit, a parry, a fall | the end of a hit stun started the idle clip without a transition |
+| parry, riposte and the combined cast were a side slash | parry, cast | those clips never existed in the file the game takes them from; it fell back without a word |
+| the energy ball of the combined blast sat BEHIND his back | cast | the hands were sent ahead along -Z; converted models look along +Z. **Every converted fighter has this** |
+| arms spin like a propeller | knocked down, beaten | the "rag doll" wrote sine waves into the arms, the spine and the head |
+| no jump, no landing, no getting up, no braking | jump, fall, dash | he stood or ran in the air; there were no such clips |
+| the coat jumps up while he stands still | stance | the leg pushed the cloth out and the push stayed in it as speed: it bounced six times a second for ever |
+
+## How it works now
+
+- `varkhen_moves.gd`: his key drawings, 37 clips, each with a first-person sister. Original, hand-keyed; no motion file from anybody.
+- `pose_solver.gd` solves a drawing on HIS skeleton: feet by the ball of the foot, arms with a bend left in them, the shoulder blade goes with the arm, a wrung upper arm shares with the elbow, a hand that would lie in his body is pushed out.
+- `tools/bake_moves.gd` writes `models/moves/target_varkhen.res` and stops on a broken limit. `tools/pose_sheet.gd` draws the clips under a plain light.
+- `target_body.gd` (in the game): the difference to the last move melts away over a few drawings; a standing foot keeps its spot and takes a step when the body leaves it; chest, neck and head turn to the rival; finger shapes.
+- `target_moves.gd` picks the clip when he is not striking. Damage, reach, wind-up and recovery times are unchanged.
+- First person: the lens stands at his real eye height, forearms and hands are drawn, plates and blades are not.
+- Sliders (Tab 8): `target_blend`, `target_feet`, `target_step_lift`, `target_face_rival`, `target_guard_wait_s`, `target_taunt_s`, `target_tired_share`, `target_fpp_cut`, `target_fpp_hands`.
+- Gate [37] `moves_test.gd`: 720 drawings and 273 changes from one move into another; fails when a joint passes its limit, a hand enters the body, a standing foot moves or the coat jumps.
+
+## The other fighters (A5, list only, nothing changed)
+
+Measured with `tools/anim_audit.gd` on HIGH. Numbers = clips with the finding.
+
+| Fighter | clean clips | foot slides | hand or elbow in the body | foot in the floor | joints past their limit |
+|---|---|---|---|---|---|
+| Neris | 4 of 22 | 13 | 8 | - | wrist twist 2, shoulder twist 2, elbow 1 |
+| Zevrik | 3 of 22 | 18 | 5 | 8 | shoulder back 7, shoulder twist 4, knee 3, neck 3, thigh 2 |
+| Dromak | 4 of 22 | 17 | 5 | 4 | neck 3, thigh 1, shoulder twist 1, elbow 1 |
+| Ilyth | 1 of 22 | 17 | 5 | 2 | wrist twist 13, shoulder twist 2, knee 1 |
+| Othren | 0 of 22 | 18 | 12 | 6 | wrist twist 20, shoulder twist 3, knee 2 |
+| Saevra | 2 of 22 | 18 | 5 | 2 | neck 3, shoulder twist 2, knee 1 |
+| Kharzul | 0 of 22 | 18 | 10 | 9 | knee turned out 17 (also standing) |
+| Rhaziel | 3 of 22 | 17 | 6 | 3 | shoulder twist 3, elbow 2 |
+| Maelith | 0 of 22 | 18 | 11 | - | shoulder twist 19 (also standing) |
+| Ismere | 6 of 22 | 14 | 4 | 2 | knee 3, shoulder twist 2 |
+| Void Wanderer | 2 of 18 | 13 | 9 | - | shoulder twist 7, elbow 3 |
+| Gilded Veil | 0 of 13 | 13 | 7 | - | shoulder twist 7 |
+| Ink-Vein Oni | 0 of 13 | 13 | 10 | - | shoulder twist 7 |
+| Eclipse Sovereign | 0 of 13 | 13 | 10 | - | shoulder twist 7 |
+
+All of them share: no parry, riposte or combined-cast clip on the converted models, no jump, landing, braking or getting up, and (converted ones) the ball behind the back.

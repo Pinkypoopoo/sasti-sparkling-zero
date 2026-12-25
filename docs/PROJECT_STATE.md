@@ -1,4 +1,4 @@
-As of 2026-12-25 · block "TARGET LOOK 2, items 1 to 6" · base a86eba3
+As of 2026-12-26 · block "MOVE LIKE ANIME", item A · base c51e95b
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
@@ -55,6 +55,7 @@ As of 2026-12-25 · block "TARGET LOOK 2, items 1 to 6" · base a86eba3
 - Ink v2: light strokes on solid black walls beside the lens (`ic2_light`, `ic2_light_m`); gate [12].
 - Look rounds (2026-12-25): `tools/look_shots.gd` (six fixed shots), `skyline.gd` (a drawn horizon for each arena), `data/ink_v2_looks.json` (values per arena), `dash_brush.gd` (dash and spell strokes), drawn hit burst and ink splash, figure shadow `ic2_cast_shadow`, painted brush on the walls `ic2_brush_m`, Varkhen's hair and poses, `pose_view.sh`; scores in `docs/LOOK_ROUNDS.md`; gates [9] [12] [18].
 - TARGET tier (2026-12-25): above ULTRA, by hand only: `target_look.gd` (finish per arena), `target_scene/finish/dash/face/ki.gdshader`, `target_debris.gd`, own Varkhen with a modelled head (`tools/roster/head_varkhen.py`, `vrm_converter_target.gd`, `build_target.sh`), cloth and hair on 50 joints (`target_cloth.gd`), dash strokes, ki blast (`target_ki.gd`, `target_flinch.gd`), own Ink Cathedral and Megastructure (`skyline.gd` `_nave`, `_engine`); films `tools/target_clips.gd`, `tools/target_moment.gd`; bench `tools/tier_bench.sh`; gate [36].
+- Movement library (2026-12-26, Varkhen on TARGET only): `varkhen_moves.gd` (37 clips + first person), `pose_solver.gd`, `pose_limits.gd`, `tools/bake_moves.gd` -> `models/moves/target_varkhen.res`; in the game `target_body.gd` (melting from move to move, planted feet, looks at the rival, finger shapes) and `target_moves.gd` (which clip); measuring `tools/anim_audit.gd`, `tools/move_film.gd`, `tools/pose_sheet.gd`; list of faults and of the other fighters' faults in `docs/MOVES.md`; gate [37].
 - Phones by name (2026-12-25): `tools/find_phone.sh` over USB or Wi-Fi, six answers; names in `~/.config/ssz/phones`.
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 

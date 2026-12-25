@@ -237,82 +237,9 @@
 		"Bust"
 	],
 	"moves": {
-		"note": "Block M2. Own key poses: tools/roster/moves_varkhen.py, baked by build_moves.py. Not listed = shared clip.",
-		"licence": "Original, hand-keyed for this game (no mocap, nothing traced or copied).",
-		"file": "res://models/moves/target_varkhen_moves.glb",
-		"tap": [
-			"jab_l",
-			"cross_r",
-			"light_3"
-		],
-		"heavy": [
-			"hook_heavy"
-		],
-		"clips": {
-			"fist_idle": {
-				"hold": 2
-			},
-			"idle": {
-				"hold": 2
-			},
-			"guard_sway": {
-				"hold": 2
-			},
-			"walk_prowl": {
-				"hold": 2
-			},
-			"run_stride": {
-				"hold": 2
-			},
-			"dash_lunge": {
-				"hold": 1
-			},
-			"jab_l": {
-				"hold": 1,
-				"limb": "Hand_L"
-			},
-			"cross_r": {
-				"hold": 1,
-				"limb": "Hand_R"
-			},
-			"light_3": {
-				"hold": 1,
-				"limb": "Hand_L"
-			},
-			"light_3_fpp": {
-				"shared": "cross_r_fpp"
-			},
-			"hook_heavy": {
-				"hold": 1,
-				"limb": "Foot_R"
-			},
-			"cleave_arc": {
-				"hold": 2,
-				"contact": 0.2917
-			},
-			"awaken_roar": {
-				"hold": 2
-			},
-			"hit_recoil": {
-				"hold": 2
-			},
-			"slash_side": {
-				"hold": 1
-			},
-			"slash_up": {
-				"hold": 1
-			},
-			"slash_down": {
-				"contact": 0.2083,
-				"hold": 1
-			},
-			"intro": {
-				"hold": 2
-			},
-			"win_pose": {
-				"hold": 2
-			}
-		}
+		"note": "His own movement, solved on his own skeleton: varkhen_moves.gd (key drawings), pose_solver.gd, tools/bake_moves.gd.",
+		"licence": "Original, hand-keyed for this game (no motion capture, nothing traced or copied).",
+		"library": "res://models/moves/target_varkhen.res"
 	},
 	"springs": [],
 	"spring_settings": {

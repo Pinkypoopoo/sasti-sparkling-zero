@@ -415,7 +415,15 @@ const TUNING_SPEC: Dictionary = {
 	"target_cloth_whip":     [0.0,   2.0,  0.1,   "Target tier: how hard a heavy blow throws cloth and hair"],
 	"target_cloth_pull":     [0.3,   3.0,  0.1,   "Target tier: how fast cloth goes back into shape"],
 	"target_face_cut":       [-0.4,  0.4,  0.02,  "Target tier: face shadow (- less, + more)"],
-	"target_heavy":          [0.0,   2.0,  1.0,   "Target tier: heavy blow (0 door kick, 1 hammer, 2 scythe)"],
+	"target_blend":          [0.0,   3.0,  0.1,   "Moves: time from one into the next x"],
+	"target_feet":           [0.0,   1.0,  0.1,   "Moves: feet keep their spot on the floor"],
+	"target_step_lift":      [0.0,   0.3,  0.01,  "Moves: how high a foot is lifted for a step (m)"],
+	"target_face_rival":     [0.0,   1.0,  0.1,   "Moves: head and chest turn to the rival"],
+	"target_guard_wait_s":   [0.0,   0.4,  0.01,  "Moves: guard is drawn after holding (s; it blocks at once)"],
+	"target_taunt_s":        [0.0,   30.0, 0.5,   "Moves: he taunts after standing still (s, 0 = never)"],
+	"target_tired_share":    [0.0,   0.6,  0.05,  "Moves: he stands tired below this share of his health"],
+	"target_fpp_cut":        [0.0,   0.8,  0.01,  "Target tier, first person: hide own parts nearer than (m)"],
+	"target_fpp_hands":      [0.8,   2.5,  0.05,  "Target tier, first person: hand size x"],
 	"target_float":          [0.0,   1.0,  0.05,  "Target tier: old floating blocks of the arena"],
 	"target_finish":         [0.0,   3.0,  1.0,   "Target tier: finish (0 by arena, 1 blood moon, 2 ash and ember, 3 brass)"],
 	"target_debris":         [0.0,   1.5,  0.1,   "Target tier: how hard floor pieces fly (0 = none)"],
@@ -724,7 +732,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.012, "ic2_dark_gain": 4.0, "ic2_rim_side": 1.0, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.42, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.0,
 	"ic2_rim_px": 3.0, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
 	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_pool_m": 7.5, "ic2_pool_out_m": 17.0, "ic2_haze_m": 38.0, "ic2_haze": 0.55, "target_glow": 0.8, "target_mirror": 0.6, "target_haze": 0.5, "target_shafts": 0.0, "target_beams": 0.4, "target_grade": 0.6, "target_halo": 0.35, "target_grain": 0.05, "target_vignette": 0.35, "target_rush": 1.0, "target_heartbeat": 1.0, "target_key": 1.8, "target_rim": 2.2, "target_rim_w": 0.40,
-	"target_cam_dist": 2.35, "target_cam_min": 2.1, "target_cam_far": 2.6, "target_cam_height": 1.0, "target_cam_side": 0.9, "target_push": 7.0, "target_hud": 0.25, "target_smear": 1.0, "target_smear_life": 0.09, "target_smear_width": 0.26, "target_face": 1.0, "target_face_cut": 0.14, "target_aura": 0.0, "target_dash": 1.0, "target_cloth_step": 1.0, "target_cloth_whip": 1.0, "target_cloth_pull": 1.0, "target_heavy": 2.0, "target_float": 0.0, "target_finish": 0.0, "target_debris": 1.0,
+	"target_cam_dist": 2.35, "target_cam_min": 2.1, "target_cam_far": 2.6, "target_cam_height": 1.0, "target_cam_side": 0.9, "target_push": 7.0, "target_hud": 0.25, "target_smear": 1.0, "target_smear_life": 0.09, "target_smear_width": 0.26, "target_face": 1.0, "target_blend": 1.0, "target_feet": 1.0, "target_step_lift": 0.09, "target_face_rival": 1.0, "target_guard_wait_s": 0.11, "target_taunt_s": 7.0, "target_tired_share": 0.25, "target_fpp_cut": 0.16, "target_fpp_hands": 1.2, "target_face_cut": 0.14, "target_aura": 0.0, "target_dash": 1.0, "target_cloth_step": 1.0, "target_cloth_whip": 1.0, "target_cloth_pull": 1.0, "target_float": 0.0, "target_finish": 0.0, "target_debris": 1.0,
 	"ic2_skyline": true, "ic2_brush_m": 3.0, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
@@ -978,7 +986,7 @@ var tuning: Dictionary = TUNING_DEFAULTS.duplicate(true)
 
 # On the TARGET tier these values come from sliders of its own; the other tiers never see them.
 const TARGET_OWN: Dictionary = {"cam_tpp_dist": "target_cam_dist", "cam_lock_min": "target_cam_min", "cam_lock_far": "target_cam_far", "cam_tpp_height": "target_cam_height", "cam_shoulder_x": "target_cam_side",
-	"a4_smear": "target_smear", "a4_smear_life": "target_smear_life", "a4_smear_width": "target_smear_width", "a5_debris": "target_float", "a5_aura": "target_aura"}
+	"a4_smear": "target_smear", "a4_smear_life": "target_smear_life", "a4_smear_width": "target_smear_width", "a5_debris": "target_float", "a5_aura": "target_aura", "fpp_near_cut": "target_fpp_cut", "vrm_fpp_hand_scale": "target_fpp_hands"}
 
 func tuning_get(key: String, fallback: float = 0.0) -> float:
 	if TARGET_OWN.has(key) and quality_tier_index() == TARGET_TIER:

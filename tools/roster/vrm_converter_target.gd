@@ -33,6 +33,29 @@ func _collect(root: Node3D) -> bool:
 			break
 	return true
 
+# First person sees his forearms, gauntlets and fists, whole. Everything that hangs on the upper arms or the trunk (pauldrons, plates, blades, coat)
+# would stand before the lens: 3 = never drawn there.
+func _classify_hands() -> void:
+	super._classify_hands()
+	var arm := PackedByteArray() # 2 = forearm and hand, 1 = upper arm: only the sleeve itself, not the plates on it
+	for b in range(_skel.get_bone_count()):
+		var part: int = 0
+		var up: int = b
+		while up >= 0 and part == 0:
+			part = 2 if _skel.get_bone_name(up).begins_with("Elbow_") else (1 if _skel.get_bone_name(up).begins_with("Arm_") else 0)
+			up = _skel.get_bone_parent(up)
+		arm.append(part)
+	for v in range(_pos.size()):
+		var share: float = 0.0
+		var sleeve: bool = _vertex_group[v] == 0 or _vertex_suit[v] == 1
+		for j in range(4):
+			var part: int = arm[_bones[v * 4 + j]]
+			share += _weights[v * 4 + j] * (1.0 if part == 2 or (part == 1 and sleeve) else 0.0)
+		if share < 0.5:
+			_vertex_hand[v] = 3.0
+		elif _vertex_hand[v] > 1.5:
+			_vertex_hand[v] = 0.0
+
 func _shape_face() -> void:
 	pass
 

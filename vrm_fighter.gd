@@ -191,6 +191,7 @@ static func clear_caches() -> void:
 	_face_shader = null
 	_target_face_shader = null
 	_moves.clear()
+	_library_moves.clear()
 
 static func is_fighter(root: Node) -> bool:
 	return root != null and is_instance_valid(root) and root.has_meta("vrm_fighter")
@@ -554,16 +555,44 @@ static func set_loops(ap: AnimationPlayer) -> void:
 # A name that is not listed keeps the shared clip, so a fighter can start with two clips of his own.
 static var _moves: Dictionary = {} # roster id -> the "moves" block
 
-static var target_heavy: int = 0 # TARGET tier: which of his heavies he strikes (target_look.gd)
+# A movement library of his own, solved on his own skeleton (tools/bake_moves.gd): the names the game asks for -> his clips. Each clip carries hold,
+# contact, limb and so on as metadata, which becomes the same table the json "clips" block gives the others.
+const LIBRARY_NAMES: Dictionary = {"fist_idle": "idle", "guard_sway": "guard", "walk_prowl": "walk", "run_stride": "run", "dash_lunge": "dash_f", "hit_recoil": "hurt", "ko_collapse": "lose",
+	"jab_l": "light_1", "cross_r": "light_2", "hook_heavy": "heavy", "uppercut_launch": "light_3", "slash_side": "light_1", "slash_up": "light_2", "slash_down": "heavy",
+	"cleave_arc": "cleave", "awaken_roar": "awaken", "air_slam": "slam", "feint_snap": "feint", "win_pose": "win", "parry_deflect_left": "parry", "parry_deflect_right": "parry", "parry_riposte": "riposte"}
+static var _library_moves: Dictionary = {} # library path -> the "moves" table made of it
 
-static func _heavy_variant(id: String) -> Dictionary:
-	var key: String = "%s+%d" % [id, target_heavy]
-	if not _moves.has(key):
+static func library_path(meta: Dictionary) -> String:
+	var id: String = str(meta.get("roster", ""))
+	if not id.begins_with("target/"):
+		return ""
+	if not _moves.has(id):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
-		var moves: Dictionary = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
-		(moves["clips"]["hook_heavy"] as Dictionary).merge({"clip": ["hook_heavy", "heavy_b", "heavy_c"][target_heavy], "limb": "Hand_R"}, true)
-		_moves[key] = moves
-	return _moves[key]
+		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
+	return str((_moves[id] as Dictionary).get("library", ""))
+
+static func has_library(root: Node) -> bool:
+	return is_fighter(root) and bool(root.get_meta("vrm_own_moves", false)) and library_path(root.get_meta("vrm_fighter")) != ""
+
+static func _library_table(path: String) -> Dictionary:
+	if not _library_moves.has(path):
+		var lib: AnimationLibrary = load(path) as AnimationLibrary
+		var clips: Dictionary = {}
+		var names: Dictionary = {}
+		for own_name in lib.get_animation_list():
+			names[str(own_name)] = str(own_name)
+		for game_name in LIBRARY_NAMES:
+			names[game_name] = LIBRARY_NAMES[game_name]
+			names[game_name + "_fpp"] = str(LIBRARY_NAMES[game_name]) + "_fpp"
+		for name in names:
+			var anim: Animation = lib.get_animation(names[name])
+			var e: Dictionary = {"hold": anim.get_meta("hold", 2), "overlay": 0.0, "authored": true}
+			if anim.has_meta("contact"):
+				e["contact"] = float(anim.get_meta("contact")) / 24.0
+				e["limb"] = anim.get_meta("limb")
+			clips[name] = e
+		_library_moves[path] = {"tap": ["jab_l", "cross_r", "light_3"], "heavy": ["hook_heavy"], "clips": clips}
+	return _library_moves[path]
 
 static func moves_of(root: Node) -> Dictionary:
 	if not is_fighter(root):
@@ -571,8 +600,8 @@ static func moves_of(root: Node) -> Dictionary:
 	var id: String = str((root.get_meta("vrm_fighter") as Dictionary).get("roster", ""))
 	if id == "":
 		return {}
-	if target_heavy > 0 and id.begins_with("target/"):
-		return _heavy_variant(id) if bool(root.get_meta("vrm_own_moves", false)) else {}
+	if has_library(root):
+		return _library_table(library_path(root.get_meta("vrm_fighter")))
 	if not _moves.has(id):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
 		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
@@ -670,12 +699,14 @@ static func retarget(player: Node, root: Node3D, skel: Skeleton3D) -> float:
 	var spread: float = player.data_store.tuning_get("vrm_fpp_arm_spread", 14.0) if player.data_store != null else 14.0
 	var own: bool = player.data_store == null or player.data_store.tuning_bool("own_moves", true)
 	root.set_meta("vrm_own_moves", own)
-	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own) + (str(target_heavy) if str(meta.get("roster", "")).begins_with("target/") else "")]
+	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own)]
 	if root.get_meta("vrm_clip_key", "") == key and ap.has_animation_library(""):
 		return float(root.get_meta("vrm_fit", 1.0))
 	root.set_meta("vrm_clip_key", key)
 	if not _libraries.has(key):
-		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread}, moves_of(root))
+		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread}, {} if has_library(root) else moves_of(root))
+		if has_library(root):
+			_lay_library(_libraries[key]["library"], library_path(meta))
 	var built: Dictionary = _libraries[key]
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
@@ -705,6 +736,17 @@ static func _build_library(source_path: String, anchor: Node, skel: Skeleton3D, 
 		if lib.has_animation(clip):
 			lib.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	return {"library": lib, "fit": fit}
+
+# His own library over the shared clips, under its own names and under the names the game asks for.
+static func _lay_library(lib: AnimationLibrary, path: String) -> void:
+	var own: AnimationLibrary = load(path) as AnimationLibrary
+	var clips: Dictionary = _library_table(path)["clips"]
+	for name in clips:
+		var plain: String = str(name).trim_suffix("_fpp")
+		var from: String = str(LIBRARY_NAMES.get(plain, plain)) + ("_fpp" if str(name).ends_with("_fpp") else "")
+		if lib.has_animation(name):
+			lib.remove_animation(name)
+		lib.add_animation(name, own.get_animation(from))
 
 static func _retarget_clip(src: Animation, src_skel: Skeleton3D, dst_skel: Skeleton3D, skel_path: String, fit: float, fpp: Dictionary) -> Animation:
 	var out: Animation = Animation.new()
@@ -794,6 +836,9 @@ static func _target_cloth(player: Node, root: Node3D, skel: Skeleton3D) -> bool:
 		return false
 	if skel.get_node_or_null("TargetCloth") == null:
 		skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
+		var body: SkeletonModifier3D = (load("res://target_body.gd") as GDScript).new()
+		body.setup(skel, player.data_store, root.get_node("AnimationPlayer"), _hand_rig(skel))
+		skel.add_child(body)
 		var cloth: SkeletonModifier3D = (load("res://target_cloth.gd") as GDScript).new()
 		cloth.setup(skel, player.data_store)
 		skel.add_child(cloth)
@@ -810,6 +855,7 @@ static func reset_springs(root: Node) -> void:
 	var secondary: Node = root.get_node_or_null("secondary")
 	var skel: Skeleton3D = _skeleton(root)
 	if skel != null and skel.has_node("TargetCloth"):
+		skel.get_node("TargetBody").rest()
 		skel.get_node("TargetCloth").rest()
 		return
 	if secondary == null or skel == null:
@@ -888,7 +934,7 @@ static func _pose_hands(skel: Skeleton3D, rig: Array, curl: float) -> void:
 # Fixed fists for a model that has no player logic (rivals).
 static func set_fists(root: Node, curl: float = 1.0) -> void:
 	var skel: Skeleton3D = _skeleton(root)
-	if skel == null:
+	if skel == null or skel.has_node("TargetBody"):
 		return
 	if not root.has_meta("vrm_hand_rig"):
 		root.set_meta("vrm_hand_rig", _hand_rig(skel))
@@ -913,6 +959,8 @@ static func tick_hands(player: Node, root: Node, dt: float) -> void:
 	if skel == null:
 		return
 	_scale_hands(player, root, skel)
+	if skel.has_node("TargetBody"): # his fingers follow his clips (target_body.gd)
+		return
 	if not root.has_meta("vrm_hand_rig"):
 		root.set_meta("vrm_hand_rig", _hand_rig(skel))
 		root.set_meta("vrm_hand_blend", -1.0)

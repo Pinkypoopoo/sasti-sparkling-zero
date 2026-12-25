@@ -1,0 +1,291 @@
+extends SkeletonModifier3D
+
+# The body of a fighter with a movement library of his own (varkhen_moves.gd), between the drawing the clip shows and the cloth that hangs on it:
+#   from one move into the next: the difference to what stood there before melts away over a few drawings, so nothing snaps
+#   feet: a foot that stands stays on its spot of the floor; one that has to be somewhere else takes a step, it never slides
+#   the chest, the neck and the head turn to the rival; the legs may run another way than the chest looks
+#   hands: fist, open, claw, calling
+# Works in drawings (24 a second, 12 for held clips) like the clips; between two drawings nothing moves but the feet's spot on the floor.
+const DRAW: float = 1.0 / 24.0
+const SHAPES: Dictionary = { # thumb, index, middle, ring, little: 0 open .. 1 shut
+	"fist": [1.0, 1.0, 1.0, 1.0, 1.0], "open": [0.1, 0.16, 0.12, 0.16, 0.24], "claw": [0.45, 0.42, 0.38, 0.42, 0.5], "grip": [0.9, 0.82, 0.8, 0.82, 0.86], "call": [0.8, 0.12, 0.18, 1.0, 1.0], "cup": [0.25, 0.28, 0.24, 0.28, 0.34],
+}
+const Limits := preload("res://pose_limits.gd")
+const HEAD_MAX: float = 78.0      # degrees the face may turn against the chest
+const FINGERS: Array[String] = ["Thumb", "Index", "Middle", "Ring", "Little"]
+
+var ap: AnimationPlayer = null
+var data_store: Node = null
+var host: Node3D = null            # the body that carries him (its hitstop holds the picture)
+var aim: Variant = null            # what he looks at, a place in the world
+var legs_turn: float = 0.0         # radians the pelvis and the legs run away from where the chest looks
+var sink: float = 0.0              # metres his stance gives way (a charge)
+var tremble: float = 0.0           # metres
+var eyes: bool = false             # first person: only the arms are seen, the feet are nobody's business
+var shapes: Array = []             # overrides the clip's hands: [left, right] names
+
+var _bones: PackedInt32Array = []
+var _id: Dictionary = {}
+var _raw: Array[Quaternion] = []
+var _out: Array[Quaternion] = []
+var _gap: Array[Quaternion] = []
+var _hips_out := Vector3.ZERO
+var _hips_gap := Vector3.ZERO
+var _clip: String = ""
+var _at: float = -1.0
+var _dur: float = 0.0
+var _clock: float = 0.0
+var _tick: float = 0.0
+var _started: bool = false
+var _feet: Array[Dictionary] = []
+var _look := Vector2.ZERO
+var _turned: float = 0.0
+var _sunk: float = 0.0
+var _front := Vector3.BACK
+var _side := Vector3.LEFT
+var _finger: Array = []            # [bone, rest, axis, degrees, finger, hand]
+var _curl: Array = [[1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0]]
+var _time: float = 0.0
+var _rest_chest := Basis.IDENTITY
+var _rest_head := Basis.IDENTITY
+
+func setup(skel: Skeleton3D, player_ds: Node, p_ap: AnimationPlayer, rig: Array) -> void:
+	name = "TargetBody"
+	data_store = player_ds
+	ap = p_ap
+	add_to_group("target_body")
+	for n in ["Hips", "Spine", "ChestLow", "Chest", "Neck", "Head", "Arm_L", "Elbow_L", "Hand_L", "Arm_R", "Elbow_R", "Hand_R", "Hip_L", "Knee_L", "Foot_L", "Hip_R", "Knee_R", "Foot_R"]:
+		_id[n] = skel.find_bone(n)
+	for s in ["L", "R"]:
+		_id["Clav_" + s] = skel.get_bone_parent(_id["Arm_" + s])
+		for c in skel.get_bone_children(_id["Foot_" + s]):
+			if skel.get_bone_name(c).ends_with("Toes"):
+				_id["Toe_" + s] = c
+	for n in _id:
+		if _id[n] >= 0 and not _bones.has(_id[n]):
+			_bones.append(_id[n])
+	_bones.sort() # parents first
+	for b in _bones:
+		_raw.append(Quaternion.IDENTITY)
+		_out.append(skel.get_bone_rest(b).basis.get_rotation_quaternion())
+		_gap.append(Quaternion.IDENTITY)
+	_side = skel.get_bone_global_rest(_id["Arm_L"]).origin - skel.get_bone_global_rest(_id["Arm_R"]).origin
+	_side.y = 0.0
+	_side = _side.normalized()
+	_front = Vector3.UP.cross(_side).normalized()
+	_rest_chest = skel.get_bone_global_rest(_id["Chest"]).basis.orthonormalized().inverse()
+	_rest_head = skel.get_bone_global_rest(_id["Head"]).basis.orthonormalized().inverse()
+	for s in ["L", "R"]:
+		_feet.append({"hip": _id["Hip_" + s], "knee": _id["Knee_" + s], "foot": _id["Foot_" + s], "spot": Vector3.ZERO, "held": false, "from": Vector3.ZERO, "t": 1.0, "dur": 0.0, "last": Vector3.ZERO, "turn": Basis.IDENTITY})
+	for j in rig:
+		var bone_name: String = skel.get_bone_name(int(j["bone"]))
+		var hand: int = 0 if _under(skel, int(j["bone"]), _id["Hand_L"]) else 1
+		for f in range(5):
+			if bone_name.contains(FINGERS[f]):
+				_finger.append([int(j["bone"]), j["rest"], j["axis"], float(j["deg"]), f, hand])
+
+func _under(skel: Skeleton3D, bone: int, top: int) -> bool:
+	while bone >= 0:
+		if bone == top:
+			return true
+		bone = skel.get_bone_parent(bone)
+	return false
+
+func _tune(key: String, fallback: float) -> float:
+	return data_store.tuning_get(key, fallback) if data_store != null else fallback
+
+# A teleport or a new round: whatever stood there before is forgotten.
+func rest() -> void:
+	_started = false
+	for f in _feet:
+		f["held"] = false
+		f["t"] = 1.0
+
+func _meta(key: String, fallback: Variant) -> Variant:
+	if ap == null or not ap.has_animation(_clip):
+		return fallback
+	return ap.get_animation(_clip).get_meta(key, fallback)
+
+func _process_modification_with_delta(delta: float) -> void:
+	var skel: Skeleton3D = get_skeleton()
+	if skel == null or ap == null or not is_instance_valid(ap):
+		return
+	var clip: String = ap.assigned_animation
+	var at: float = ap.current_animation_position if ap.is_playing() else _at
+	if not ap.has_animation(clip) or not ap.get_animation(clip).has_meta("in"):
+		_started = false
+		return # a shared clip: shown as it is
+	var held: bool = host != null and is_instance_valid(host) and float(host.get("hitstop_timer")) > 0.0
+	if not held:
+		_time += delta
+	for i in range(_bones.size()):
+		_raw[i] = skel.get_bone_pose_rotation(_bones[i])
+	var hips: Vector3 = skel.get_bone_pose_position(_id["Hips"])
+	var fresh: bool = clip != _clip or (at < _at - 0.02 and not _loops(clip))
+	var drawn: bool = fresh or not is_equal_approx(at, _at)
+	_clip = clip
+	_at = at
+	if fresh:
+		_dur = float(_meta("in", 0.12)) * _tune("target_blend", 1.0) if _started else 0.0
+		_clock = 0.0
+		for i in range(_bones.size()):
+			_gap[i] = (_out[i] * _raw[i].inverse()).normalized()
+		_hips_gap = _hips_out - hips
+	_started = true
+	if not held:
+		_clock += delta
+		_tick += delta
+	# While he comes out of the last move every drawing at 24 a second counts, also in a clip that is drawn on twos.
+	var melting: bool = _clock <= _dur + DRAW
+	if _tick >= DRAW:
+		_tick = fmod(_tick, DRAW)
+		drawn = drawn or melting or not eyes
+		_ease_extras()
+	if drawn:
+		var w: float = 0.0 if _dur <= 0.0 else 1.0 - smoothstep(0.0, 1.0, (_clock + DRAW) / (_dur + DRAW))
+		for i in range(_bones.size()):
+			_out[i] = (Quaternion.IDENTITY.slerp(_gap[i], w) * _raw[i]).normalized() if w > 0.001 else _raw[i]
+		_hips_out = hips + _hips_gap * w
+	for i in range(_bones.size()):
+		skel.set_bone_pose_rotation(_bones[i], _out[i])
+	var shake := Vector3(sin(_time * 71.0), sin(_time * 53.0 + 1.3), sin(_time * 61.0 + 2.1)) * tremble
+	skel.set_bone_pose_position(_id["Hips"], _hips_out + (Vector3.ZERO if eyes else Vector3.DOWN * _sunk) + shake * 0.3)
+	if not eyes:
+		if absf(_turned) > 0.01:
+			_turn_legs(skel)
+		_turn_to_rival(skel)
+		_stand(skel, delta if not held else 0.0)
+	_hands(skel, delta)
+
+func _loops(clip: String) -> bool:
+	return ap.get_animation(clip).loop_mode != Animation.LOOP_NONE
+
+# What the game asks for beside the clip follows in drawings too.
+func _ease_extras() -> void:
+	_turned = move_toward(_turned, legs_turn, 0.24)
+	_sunk = lerpf(_sunk, sink, 0.35)
+	var want := Vector2.ZERO
+	var skel: Skeleton3D = get_skeleton()
+	if aim is Vector3:
+		var head: Vector3 = skel.global_transform * skel.get_bone_global_pose(_id["Head"]).origin
+		var to: Vector3 = skel.global_basis.orthonormalized().inverse() * ((aim as Vector3) - head)
+		var flat: float = Vector2(to.dot(_side), to.dot(_front)).length()
+		if flat > 0.3:
+			want = Vector2(clampf(atan2(to.dot(_side), to.dot(_front)), -1.15, 1.15), clampf(atan2(to.y, flat), -0.6, 0.6))
+	want *= float(_meta("face", 1.0)) * _tune("target_face_rival", 1.0)
+	_look = _look.lerp(want, 0.4)
+
+func _spin(skel: Skeleton3D, bone: int, by: Basis) -> void:
+	var p: int = skel.get_bone_parent(bone)
+	var over: Basis = skel.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis.IDENTITY
+	skel.set_bone_pose_rotation(bone, (over.inverse() * by * skel.get_bone_global_pose(bone).basis.orthonormalized()).get_rotation_quaternion())
+
+func _turn_to_rival(skel: Skeleton3D) -> void:
+	if _look.length_squared() < 0.0004:
+		return
+	var way: float = signf(Vector3.UP.cross(_front).dot(_side)) # a positive turn about up brings the face to the L side or away from it
+	var free: float = 1.0 # a head that is already turned far has only the rest of the way left
+	for part in [["ChestLow", 0.12], ["Chest", 0.14], ["Neck", 0.3], ["Head", 0.44]]:
+		if part[0] == "Neck":
+			var chest: Basis = skel.get_bone_global_pose(_id["Chest"]).basis.orthonormalized() * _rest_chest
+			var head: Basis = skel.get_bone_global_pose(_id["Head"]).basis.orthonormalized() * _rest_head
+			var now: float = Limits.twist_deg((chest.inverse() * head).get_rotation_quaternion(), Vector3.UP)
+			var more: float = rad_to_deg(_look.x * 0.74 * way)
+			if absf(more) > 1.0:
+				free = clampf((clampf(now + more, -HEAD_MAX, HEAD_MAX) - now) / more, 0.0, 1.0)
+		if int(_id[part[0]]) >= 0:
+			var share: float = float(part[1]) * free
+			var yaw := Basis(Vector3.UP, _look.x * share * way)
+			var pitch := Basis((yaw * _side).normalized(), -_look.y * share * signf(_side.cross(_front).dot(Vector3.DOWN)))
+			_spin(skel, _id[part[0]], pitch * yaw)
+
+# The pelvis goes with the way he runs, the spine gives it back, so chest and arms stay with the rival.
+func _turn_legs(skel: Skeleton3D) -> void:
+	_spin(skel, _id["Hips"], Basis(Vector3.UP, _turned))
+	for part in [["Spine", 0.25], ["ChestLow", 0.3], ["Chest", 0.3]]:
+		if int(_id[part[0]]) >= 0:
+			_spin(skel, _id[part[0]], Basis(Vector3.UP, -_turned * float(part[1])))
+
+func _stand(skel: Skeleton3D, delta: float) -> void:
+	var place: Transform3D = skel.global_transform
+	var planted: float = float(_meta("feet", 0.0)) * _tune("target_feet", 1.0)
+	var speed: float = 0.0
+	if host is CharacterBody3D:
+		speed = Vector2((host as CharacterBody3D).velocity.x, (host as CharacterBody3D).velocity.z).length()
+		if not (host as CharacterBody3D).is_on_floor():
+			planted = 0.0
+	var lifted: float = _tune("target_step_lift", 0.09)
+	for k in range(2):
+		var f: Dictionary = _feet[k]
+		var pose: Transform3D = skel.get_bone_global_pose(f["foot"])
+		var goal: Vector3 = place * pose.origin
+		var where: Vector3 = goal
+		if planted > 0.05 and speed < 1.2:
+			if not bool(f["held"]):
+				f["held"] = true
+				f["from"] = f["last"] if (f["last"] as Vector3) != Vector3.ZERO and (f["last"] as Vector3).distance_to(goal) < 1.6 else goal
+				f["spot"] = goal
+				f["t"] = 0.0
+				var far: float = (f["from"] as Vector3).distance_to(goal)
+				f["dur"] = clampf(far * 0.5, 0.0, 0.24) + (0.05 if k == 1 and far > 0.2 else 0.0)
+			elif float(f["t"]) >= float(f["dur"]) and (f["spot"] as Vector3).distance_to(goal) > lerpf(0.30, 0.14, planted):
+				f["from"] = f["spot"] # the body has turned or drifted away from it: a step
+				f["spot"] = goal
+				f["t"] = 0.0
+				f["dur"] = 0.18
+			f["t"] = float(f["t"]) + delta
+			if float(f["t"]) < float(f["dur"]):
+				var u: float = floorf(float(f["t"]) / DRAW + 1.0) * DRAW / float(f["dur"])
+				var way: float = smoothstep(0.0, 1.0, u)
+				f["spot"] = (f["spot"] as Vector3).lerp(goal, 0.5) # the body may still be moving
+				where = (f["from"] as Vector3).lerp(f["spot"], way)
+				where.y = maxf(where.y, goal.y) + sin(clampf(u, 0.0, 1.0) * PI) * minf(lifted, (f["from"] as Vector3).distance_to(f["spot"]) * 0.5)
+			else:
+				where = f["spot"]
+				where.y = goal.y
+		else:
+			f["held"] = false
+			if _dur > 0.0 and _clock <= _dur + DRAW: # out of the last move: over the floor, not through it
+				var melt: float = clampf(_clock / maxf(_dur, 0.001), 0.0, 1.0)
+				where.y += sin(melt * PI) * lifted * 0.5
+			where.y = maxf(where.y, place.origin.y + 0.10 * place.basis.get_scale().y) if host == null or not (host is CharacterBody3D) or (host as CharacterBody3D).is_on_floor() else where.y
+		f["last"] = where
+		if where.distance_squared_to(goal) > 1.0e-6 or _sunk > 0.001:
+			_leg(skel, f, place.affine_inverse() * where, pose.basis)
+
+# Two bones to a new ankle; the knee keeps the side the drawing gave it, the foot its angle to the floor.
+func _leg(skel: Skeleton3D, f: Dictionary, ankle: Vector3, foot: Basis) -> void:
+	var a: Vector3 = skel.get_bone_global_pose(f["hip"]).origin
+	var b: Vector3 = skel.get_bone_global_pose(f["knee"]).origin
+	var c: Vector3 = skel.get_bone_global_pose(f["foot"]).origin
+	var l1: float = a.distance_to(b)
+	var l2: float = b.distance_to(c)
+	var to: Vector3 = ankle - a
+	var d: float = clampf(to.length(), absf(l1 - l2) + 0.05, (l1 + l2) * 0.995)
+	var u: Vector3 = to.normalized()
+	var pole: Vector3 = b - a - (c - a).normalized() * (b - a).dot((c - a).normalized())
+	pole = pole if pole.length() > 0.01 else _front
+	pole = (pole - u * pole.dot(u)).normalized()
+	var along: float = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+	var knee: Vector3 = a + u * along + pole * sqrt(maxf(l1 * l1 - along * along, 0.0))
+	_spin(skel, f["hip"], Basis(Quaternion((b - a).normalized(), (knee - a).normalized())))
+	var c2: Vector3 = skel.get_bone_global_pose(f["foot"]).origin
+	_spin(skel, f["knee"], Basis(Quaternion((c2 - knee).normalized(), (a + u * d - knee).normalized())))
+	var over: Basis = skel.get_bone_global_pose(f["knee"]).basis.orthonormalized()
+	skel.set_bone_pose_rotation(f["foot"], (over.inverse() * foot.orthonormalized()).get_rotation_quaternion())
+
+func _hands(skel: Skeleton3D, delta: float) -> void:
+	var names: Array = shapes
+	if names.is_empty():
+		var word: String = str(_meta("hands", "fist"))
+		names = [word, word]
+		for row in _meta("hands_at", []):
+			if _at * 24.0 >= float(row[0]) - 0.01:
+				names = [row[1], row[2]]
+	var quick: float = minf(1.0, delta * 22.0)
+	for h in range(2):
+		var want: Array = SHAPES.get(names[h], SHAPES["fist"])
+		for f in range(5):
+			_curl[h][f] = lerpf(_curl[h][f], want[f], quick)
+	for j in _finger:
+		skel.set_bone_pose_rotation(j[0], (j[1] as Quaternion) * Quaternion(j[2], deg_to_rad(j[3]) * float(_curl[j[5]][j[4]])))

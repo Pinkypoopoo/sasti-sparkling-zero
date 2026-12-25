@@ -1,0 +1,187 @@
+extends RefCounted
+
+# Which clip a fighter with a movement library of his own shows when he is not striking: standing, prowling, running, braking, each dash, jump and
+# landing, guard, hurt, down, up again, the end of a round. The game decides what he does; this only draws it. Blows come through play_combat_clip.
+const RUN_FROM: float = 7.2     # m/s
+const HURT_HEAVY: float = 9.0   # a push of at least this many metres per second folds him
+var _air_fall: float = 0.0
+var _was_air: bool = false
+var _loose: String = ""         # a clip that may finish on its own as long as nobody asks for anything
+var _guard_s: float = 0.0
+var _down: int = 0              # 0 on his feet, 1 in the air, 2 on the floor
+var _still_s: float = 0.0
+var _side: int = 0
+var _dashed: String = ""
+var hurt_clip: String = "hurt"
+
+static func body_of(p: Node) -> SkeletonModifier3D:
+	var skel: Skeleton3D = p.active_skeleton
+	return skel.get_node_or_null("TargetBody") as SkeletonModifier3D if skel != null and is_instance_valid(skel) else null
+
+# apply_hitstun / trigger_ragdoll_ko tell how hard it was.
+func struck(p: Node, push: Vector3, thrown: bool) -> void:
+	_loose = ""
+	if thrown:
+		_down = 1
+		_show(p, "fly", true)
+		return
+	_side = 1 - _side
+	hurt_clip = "hurt_heavy" if push.length() >= HURT_HEAVY else ("hurt" if _side == 0 else "hurt_b")
+	_show(p, hurt_clip, true)
+
+func blocked(p: Node) -> void:
+	_show(p, "guard_hit", true)
+	_loose = "guard_hit"
+
+func reset() -> void:
+	_down = 0
+	_loose = ""
+	_still_s = 0.0
+	_was_air = false
+	_dashed = ""
+
+func _show(p: Node, clip: String, again: bool = false, speed: float = 1.0) -> void:
+	var ap: AnimationPlayer = p.active_anim_player
+	var wanted: String = clip
+	if p.fpp_view_active and ap.has_animation(clip + "_fpp"):
+		wanted = clip + "_fpp"
+	if not ap.has_animation(wanted):
+		return
+	if p.current_anim_clip == wanted and ap.assigned_animation == wanted and not again:
+		ap.speed_scale = speed
+		return
+	ap.play(wanted, 0.0, speed)
+	ap.speed_scale = speed
+	ap.seek(0.0, true)
+	p.current_anim_clip = wanted
+
+func _done(p: Node) -> bool:
+	var ap: AnimationPlayer = p.active_anim_player
+	return not ap.is_playing() or ap.current_animation_position >= ap.current_animation_length - 0.02
+
+func _now(p: Node) -> String:
+	return str(p.current_anim_clip).trim_suffix("_fpp")
+
+func tick(p: Node, delta: float) -> void:
+	var body: SkeletonModifier3D = body_of(p)
+	var flat := Vector2(p.velocity.x, p.velocity.z)
+	var speed: float = flat.length()
+	var floor_now: bool = p.is_on_floor() or (p.velocity.y < 1.0 and p.global_position.y - p._floor_y < 0.35) # a dash or a slope is no jump
+	var clip: String = _now(p)
+	var legs: float = 0.0
+	if body != null:
+		body.host = p
+		body.eyes = p.fpp_view_active
+		var rival: Node3D = p.combat.primary_rival() if p.combat != null else null
+		body.aim = null
+		if rival != null and is_instance_valid(rival):
+			body.aim = rival.global_position + Vector3(0.0, 0.55, 0.0)
+	_fall(p, floor_now)
+	if _down > 0 or p.is_defeated:
+		_floored(p, floor_now)
+	elif p.posing_win():
+		_show(p, "win")
+	elif p.slash_anim_lock > 0.0 and not (clip in ["idle", "walk", "walk_b", "walk_l", "walk_r", "run"]):
+		_loose = clip # a blow, a parry, a cast: it is shown by whoever started it
+	elif p.state == p.MoveState.HITSTUN:
+		_show(p, hurt_clip)
+		_loose = hurt_clip
+	elif p.state == p.MoveState.DASH or p.superdash_pierce_timer > 0.0:
+		_dashed = _dash_clip(p)
+		_show(p, _dashed)
+	elif p.state == p.MoveState.GUARD and _guard_s > p.tune_f("target_guard_wait_s", 0.11):
+		_show(p, "guard" if clip != "guard_hit" or _done(p) else "guard_hit")
+	elif not floor_now:
+		if p.velocity.y > 1.5:
+			_show(p, "jump")
+		elif clip != "fall":
+			_show(p, "fall")
+	else:
+		legs = _on_the_floor(p, clip, speed, delta)
+	_guard_s = _guard_s + delta if p.state == p.MoveState.GUARD else 0.0
+	_still_s = _still_s + delta if _now(p) in ["idle", "taunt"] and speed < 0.3 else 0.0
+	if body != null:
+		body.legs_turn = legs
+
+func _fall(p: Node, floor_now: bool) -> void:
+	if not floor_now:
+		_air_fall = minf(_air_fall, p.velocity.y)
+		_was_air = true
+	elif _was_air:
+		_was_air = false
+		if _air_fall < -4.0 and _down == 0 and p.slash_anim_lock <= 0.0 and p.state != p.MoveState.DASH and p.state != p.MoveState.HITSTUN:
+			_show(p, "land", true)
+			_loose = "land"
+		_air_fall = 0.0
+
+func _floored(p: Node, floor_now: bool) -> void:
+	if _down == 0: # beaten without being thrown
+		_show(p, "lose")
+		return
+	if _down == 1:
+		_show(p, "fly")
+		var up_long: bool = p.active_anim_player.current_animation_position > 0.16 or _now(p) != "fly"
+		if floor_now and up_long and p.velocity.y <= 0.5:
+			_down = 2
+			_show(p, "down", true)
+		return
+	if p.is_defeated:
+		_show(p, "down")
+	elif p.state != p.MoveState.HITSTUN:
+		_down = 0
+		_show(p, "getup", true)
+		_loose = "getup"
+
+func _dash_clip(p: Node) -> String:
+	if p.state != p.MoveState.DASH:
+		return "dash_f"
+	return "dash_" + _way(p, Vector3(p.dash_dir.x, 0.0, p.dash_dir.z))
+
+# f, b, l or r: a direction in the world as he sees it.
+func _way(p: Node, dir: Vector3) -> String:
+	var turn: Basis = p.visual_root.global_basis.orthonormalized()
+	var ahead: float = dir.dot(-turn.z)
+	var right: float = dir.dot(turn.x) # Arm_L hangs on his +X side (the rig's own names)
+	if absf(ahead) >= absf(right) * 0.9:
+		return "f" if ahead > 0.0 else "b"
+	return "l" if right > 0.0 else "r"
+
+func _on_the_floor(p: Node, clip: String, speed: float, _delta: float) -> float:
+	var still: bool = speed < 0.5
+	if _loose != "" and clip == _loose:
+		# The end of a blow, a landing, getting up: it finishes, unless he already goes somewhere.
+		var asked: bool = p.wants_to_move()
+		if not _done(p) and (not asked or (clip == "land" and p.active_anim_player.current_animation_position < 0.09)):
+			return 0.0
+	_loose = ""
+	var ahead_now: bool = body_of(p) == null or absf(body_of(p).legs_turn) < 0.5 # he ran the way he looks: only then the front leg can stop him
+	if _dashed != "" or (ahead_now and clip == "run" and (speed < 3.0 or not p.wants_to_move())):
+		_dashed = ""
+		if not p.wants_to_move() and clip != "stop":
+			_show(p, "stop", true)
+			_loose = "stop"
+			return 0.0
+	if still:
+		var tired: bool = p.hp < p.max_hp * p.tune_f("target_tired_share", 0.25)
+		if clip == "taunt" and not _done(p):
+			return 0.0
+		if not tired and _still_s > p.tune_f("target_taunt_s", 7.0) and p.tune_f("target_taunt_s", 7.0) > 0.0 and _calm(p):
+			_still_s = 0.0
+			_show(p, "taunt", true)
+			return 0.0
+		_show(p, "idle_tired" if tired else "idle")
+		return 0.0
+	var way: String = _way(p, Vector3(p.velocity.x, 0.0, p.velocity.z).normalized())
+	if speed < RUN_FROM or way == "b":
+		var name: String = "walk" if way == "f" else "walk_" + way
+		_show(p, name, false, clampf(speed / float(p.active_anim_player.get_animation(name).get_meta("speed", 4.0)), 0.55, 2.4))
+		return 0.0
+	_show(p, "run", false, clampf(speed / float(p.active_anim_player.get_animation("run").get_meta("speed", 14.0)), 0.75, 1.35))
+	var turn: Basis = p.visual_root.global_basis.orthonormalized()
+	var dir := Vector3(p.velocity.x, 0.0, p.velocity.z).normalized()
+	return clampf((-turn.z).signed_angle_to(dir, Vector3.UP), -1.25, 1.25)
+
+func _calm(p: Node) -> bool:
+	if p.combat == null or p.combat.primary_rival() == null or not p.combat.result_state.is_empty():
+		return false
+	return p.global_position.distance_to(p.combat.primary_rival().global_position) > 3.5

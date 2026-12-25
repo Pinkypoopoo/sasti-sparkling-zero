@@ -1429,6 +1429,7 @@ func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
 	velocity = Vector3.ZERO
 	global_position = at_pos
 	_reset_dash_visuals()
+	own_moves.reset()
 	play_character_anim("idle")
 
 func apply_character_proportions() -> void:
@@ -1833,7 +1834,9 @@ func trigger_weapon_windup(dir: Vector2) -> void:
 
 # arc = false: the caller draws the blade's arc itself, on the contact drawing (spawn_weapon_arc).
 func trigger_weapon_swing(roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92), arc: bool = true) -> void:
-	if absf(roll_deg - 90.0) < 25.0:
+	if has_own_library() and not arc:
+		pass # the blow brings its own clip in the same tick
+	elif absf(roll_deg - 90.0) < 25.0:
 		play_character_anim("slash_up")
 	elif absf(roll_deg + 90.0) < 25.0:
 		play_character_anim("slash_down")
@@ -1888,6 +1891,8 @@ func trigger_ragdoll_ko(duration: float = 1.15, impulse: Vector3 = Vector3(0, 11
 	state = MoveState.HITSTUN
 	hitstun_timer = maxf(hitstun_timer, duration)
 	velocity = impulse
+	if has_own_library():
+		own_moves.struck(self, impulse, true)
 	ragdoll_ang_vel = Vector3(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0), randf_range(-10.0, 10.0))
 	trigger_hitstop(0.055, 0.65)
 	if dash_vfx:
@@ -2009,11 +2014,15 @@ func apply_hitstun(duration: float, knock_vec: Vector3) -> void:
 	hitstun_timer = duration
 	velocity = knock_vec
 	trigger_hitstop(0.04, 0.35)
-	if visual_root:
+	if has_own_library():
+		own_moves.struck(self, knock_vec, false)
+	elif visual_root:
 		visual_root.rotation.x = deg_to_rad(24.0)
 
 func trigger_sonic_sway_pose(duration: float = 0.28) -> void:
 	sway_timer = maxf(sway_timer, duration)
+	if has_own_library():
+		return # a tap is a blow, not a guard: the guard shows when it is held or when something stops against it
 	play_character_anim("guard_sway")
 
 func apply_race_by_name(r_name: String) -> void:
@@ -2642,6 +2651,8 @@ func play_combat_clip(preferred: String, fallback: String, lock_sec: float = 0.3
 	slash_anim_lock = maxf(slash_anim_lock, lock_sec)
 	if chosen.is_empty() or active_anim_player == null:
 		return ""
+	if fpp_view_active and has_own_library() and active_anim_player.has_animation(chosen + "_fpp"):
+		chosen += "_fpp"
 	active_anim_player.speed_scale = 1.0
 	active_anim_player.play(chosen)
 	if tune_bool("anim_stepped_12fps", true):
@@ -2656,6 +2667,8 @@ func play_combat_clip(preferred: String, fallback: String, lock_sec: float = 0.3
 func play_locomotion_clip(clip_name: String, blend: float = 0.12, speed: float = 1.0) -> bool:
 	if active_anim_player == null:
 		return false
+	if has_own_library():
+		blend = 0.0 # his body melts one move into the next (target_body.gd)
 	if slash_anim_lock > 0.0 and clip_name != current_anim_clip:
 		return false
 	if not active_anim_player.has_animation(clip_name):
@@ -2674,9 +2687,25 @@ func posing_win() -> bool:
 	return combat != null and not is_defeated and str(combat.get("result_state")) == "VICTORY" and is_on_floor() \
 		and active_anim_player != null and active_anim_player.has_animation("win_pose")
 
+# A fighter with a movement library of his own (TARGET tier) is drawn by target_moves.gd.
+var own_moves := TargetMoves.new()
+const TargetMoves := preload("res://target_moves.gd")
+var _move_wish: bool = false
+
+func wants_to_move() -> bool:
+	return _move_wish
+
+func has_own_library() -> bool:
+	return custom_model_root != null and active_anim_player != null and VrmFighter.has_library(custom_model_root)
+
 # One decision per physics tick: defeated > hitstun > dash > guard > run > idle.
 func _update_locomotion_clips() -> void:
 	if active_anim_player == null:
+		return
+	if has_own_library():
+		if posing_win() and camera != null and visual_root != null:
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(camera.global_position - global_position, visual_root.rotation.y) + 0.4, 0.2)
+		own_moves.tick(self, get_physics_process_delta_time())
 		return
 	if is_defeated:
 		play_locomotion_clip("ko_collapse", 0.08)
@@ -3419,6 +3448,8 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	# A4: key attack clips are drawn on twos or threes, and an impact frame freezes every pose.
 	A4Anim.ensure(ap, self)
+	if str(ap.current_animation) == "" and ap.has_meta("swing"):
+		ap.remove_meta("swing")
 	if ap.has_meta("swing"): # a wind-up is on: the combat tick shows its drawings and the contact (contact_sync.gd)
 		ap.set_meta("a4_held", true)
 		return
@@ -3448,7 +3479,7 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 	var step: float = 1.0 / rate
 	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
 	var stepped_now: bool = false
-	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and ap.current_animation_length > 0.05
+	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and not own.has("authored") and ap.current_animation_length > 0.05
 	while accum >= step - 1e-5:
 		accum -= step
 		var speed: float = 1.0
@@ -3459,7 +3490,7 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		stepped_now = true
 	ap.set_meta("step_accum", accum)
 	ap.set_meta("a4_held", a4_key != "" and not stepped_now)
-	if stepped_now and a4_key != "":
+	if stepped_now and a4_key != "" and not own.has("authored"):
 		A4Anim.on_step(ap, self, a4_key)
 
 # Tab 8 / live tuner cel + ink knobs. Applied only when the number changes, so
@@ -3644,6 +3675,7 @@ func _do_physics(delta: float) -> void:
 
 	var mv_vec := Vector2.ZERO
 	var is_sprint_drag := false
+	_move_wish = false
 	# One analog source per tick: free left-half drag, then the WEAVE pad, then keys.
 	var drag := Vector2.ZERO
 	if left_touch_id != -1 and is_left_dragging:
@@ -3657,6 +3689,7 @@ func _do_physics(delta: float) -> void:
 		mv_vec = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		is_sprint_drag = Input.is_action_pressed("dash")
 
+	_move_wish = mv_vec.length() > 0.05
 	_tick_wall_run(delta, mv_vec, is_sprint_drag)
 
 	match state:
@@ -3670,14 +3703,15 @@ func _do_physics(delta: float) -> void:
 				if is_on_floor() and velocity.y < -2.0:
 					velocity.y = absf(velocity.y) * ragdoll_bouncy
 					if dash_vfx: dash_vfx.check_destruction(global_position, 3.2, Vector3.DOWN, true)
-				if tilt_pivot:
+				if tilt_pivot and not has_own_library():
 					# Tumble pitches and rolls only; yaw is never accumulated.
 					tilt_pivot.rotation.x += ragdoll_ang_vel.x * delta
 					tilt_pivot.rotation.z += ragdoll_ang_vel.z * delta
 					ragdoll_ang_vel = ragdoll_ang_vel.lerp(Vector3.ZERO, 3.0 * delta)
-				_update_ragdoll_bones(delta)
-				if ragdoll_timer <= 0.0:
-					play_character_anim("idle")
+				if not has_own_library():
+					_update_ragdoll_bones(delta)
+					if ragdoll_timer <= 0.0:
+						play_character_anim("idle")
 			else:
 				velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
 				velocity.z = lerpf(velocity.z, 0.0, 8.0 * delta)
@@ -3686,7 +3720,8 @@ func _do_physics(delta: float) -> void:
 			if hitstun_timer <= 0.0:
 				ragdoll_timer = 0.0
 				_reset_dash_visuals()
-				play_character_anim("idle")
+				if not has_own_library():
+					play_character_anim("idle")
 				state = MoveState.AIR if not is_on_floor() else MoveState.GROUND
 		MoveState.DASH:
 			dash_timer -= delta
@@ -4151,6 +4186,8 @@ const BODY_HALF_M: float = 0.9
 func ground_offset() -> float:
 	if not tune_bool("model_on_ground", true):
 		return 0.0
+	if has_own_library():
+		return -BODY_HALF_M # his lens stands where his eyes are, in both views
 	return -BODY_HALF_M * (1.0 - (0.0 if p5_camera_override else smoothstep(0.0, 1.0, fpp_blend)))
 
 func _ground_model() -> void:
@@ -4740,7 +4777,9 @@ func _update_cast_targets() -> void:
 	var chest: Vector3 = active_skeleton.get_bone_global_pose(active_skeleton.find_bone("Chest")).origin
 	var separation: float = spread_m * clampf(0.3 + 0.4 * _cast_charge + 0.6 * _cast_spread, 0.12, 1.35)
 	var reach: float = 0.2 + 0.18 * _cast_charge
-	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, -reach)
+	# A converted fighter looks along +Z of his own skeleton, the procedural one along -Z. Without this the ball sat behind his back.
+	var ahead: float = reach if has_own_library() else -reach
+	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, ahead)
 	if fpp_blend > 0.0 and camera != null:
 		# First person: the hands belong in front of the lens (a chest-relative target left them
 		# below the camera, so the arms vanished during a WEAVE cast).
@@ -4753,4 +4792,4 @@ func _update_cast_targets() -> void:
 		var shoulder: Vector3 = active_skeleton.get_bone_global_rest(active_skeleton.find_bone(arms[i])).origin
 		var side: float = 1.0 if shoulder.x >= 0.0 else -1.0
 		_cast_targets[i].position = center + Vector3(side * separation * 0.5, 0.0, 0.0) + shake * side
-		_cast_poles[i].position = chest + Vector3(side * 0.7, -0.35, 0.1)
+		_cast_poles[i].position = chest + Vector3(side * 0.7, -0.35, -0.1 * signf(ahead))

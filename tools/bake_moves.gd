@@ -1,0 +1,95 @@
+extends SceneTree
+
+# Solves a fighter's own key drawings on his own skeleton and writes them as an animation library.
+#   godot --headless --path . -s res://tools/bake_moves.gd -- [check]
+# Source: varkhen_moves.gd (poses) + pose_solver.gd. Result: models/moves/target_varkhen.res. Every clip carries what the game needs to know as metadata:
+# contact, hold, in, feet, face, speed, limb, hands. Prints each drawing that breaks a limit; "check" writes nothing.
+# First person: every clip gets a <name>_fpp sister, the same drawings with a quiet trunk and the hands brought before the eyes.
+const Moves := preload("res://varkhen_moves.gd")
+const Solver := preload("res://pose_solver.gd")
+const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
+const OUT: String = "res://models/moves/target_varkhen.res"
+const FPS: float = 24.0
+
+func _init() -> void:
+	_main.call_deferred()
+
+func _main() -> void:
+	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
+	root.add_child(model)
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for c in skel.get_children():
+		if c is SkeletonModifier3D:
+			(c as SkeletonModifier3D).active = false
+	var ap: AnimationPlayer = model.get_node("AnimationPlayer")
+	var skel_path: String = str(ap.get_node(ap.root_node).get_path_to(skel))
+	var solver := Solver.new()
+	solver.setup(skel)
+	var lib := AnimationLibrary.new()
+	var clips: Dictionary = Moves.clips()
+	var wrong: int = 0
+	var drawings: int = 0
+	for name in clips:
+		for eyes in [false, true]:
+			var clip: Dictionary = clips[name]
+			var keys: Array = clip["keys"]
+			var last: int = int(keys[keys.size() - 1][0])
+			var anim := Animation.new()
+			anim.length = float(last) / FPS
+			anim.loop_mode = Animation.LOOP_LINEAR if bool(clip.get("loop", false)) and not clip.has("loop_from") else Animation.LOOP_NONE
+			anim.step = 1.0 / FPS
+			var turn: Dictionary = {}
+			for b in solver.driven:
+				turn[b] = anim.add_track(Animation.TYPE_ROTATION_3D)
+				anim.track_set_path(turn[b], NodePath("%s:%s" % [skel_path, skel.get_bone_name(b)]))
+			var hips: int = skel.find_bone("Hips")
+			var shift: Dictionary = {}
+			for b in [hips] + Array(solver.stretched):
+				shift[b] = anim.add_track(Animation.TYPE_POSITION_3D)
+				anim.track_set_path(shift[b], NodePath("%s:%s" % [skel_path, skel.get_bone_name(b)]))
+			for i in range(last + 1):
+				var pose: Dictionary = Solver.pose_at(keys, float(i))
+				if eyes:
+					pose = _for_eyes(pose)
+				var bad: Array = solver.apply(pose)
+				drawings += 1
+				if not eyes:
+					for f in bad:
+						wrong += 1
+						print("LIMIT %s @%d %s %.1f (by %.1f)" % [name, i, f["what"], f["is"], f["by"]])
+				var t: float = float(i) / FPS
+				for b in turn:
+					anim.rotation_track_insert_key(turn[b], t, skel.get_bone_pose_rotation(b))
+				for b in shift:
+					anim.position_track_insert_key(shift[b], t, skel.get_bone_pose_position(b))
+			for key in clip:
+				if key != "keys":
+					anim.set_meta(key, clip[key])
+			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
+	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
+	if not OS.get_cmdline_user_args().has("check"):
+		var err: int = ResourceSaver.save(lib, OUT, ResourceSaver.FLAG_COMPRESS)
+		print("BAKED %s %s %d bytes" % [OUT, error_string(err), FileAccess.get_file_as_bytes(OUT).size()])
+	model.free()
+	quit(0 if wrong == 0 else 1)
+
+# The lens sits in his head: the trunk stays under it, and the hands come up into the picture.
+func _for_eyes(pose: Dictionary) -> Dictionary:
+	var out: Dictionary = pose.duplicate()
+	var hips: Vector3 = out.get("hips", Solver.BASE["hips"])
+	var pelvis: Vector3 = out.get("pelvis", Vector3.ZERO)
+	var chest: Vector3 = out.get("chest", Solver.BASE["chest"])
+	out["hips"] = Vector3(hips.x * 0.3, clampf(hips.y * 0.25, -0.05, 0.08), hips.z * 0.6)
+	out["pelvis"] = Vector3(clampf(pelvis.x, -10.0, 14.0), pelvis.y * 0.2, pelvis.z * 0.5)
+	out["chest"] = Vector3(clampf(chest.x, -8.0, 10.0), chest.y * 0.2, chest.z * 0.6)
+	out["look"] = Vector3.ZERO
+	# The chest turns less, so what was ahead of him is turned back by the difference; low hands are lifted, all of them pushed ahead.
+	var less: float = deg_to_rad(pelvis.z * 0.5 + chest.z * 0.4)
+	for s in ["l", "r"]:
+		var hand: Vector3 = out.get("a" + s, Solver.BASE["a" + s])
+		hand = hand.rotated(Vector3(0.0, 0.0, 1.0), less)
+		hand.z += 0.16 if hand.z > -0.3 else 0.16 + (-0.3 - hand.z) * 0.6
+		hand.y = maxf(hand.y + 0.06, 0.24)
+		out["a" + s] = hand.limit_length(1.0)
+		out["e" + s] = (out.get("e" + s, Solver.BASE["e" + s]) as Vector3).rotated(Vector3(0.0, 0.0, 1.0), less) + Vector3(0.0, 0.0, -0.4)
+	return out

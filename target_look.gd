@@ -39,7 +39,7 @@ const FINISH: Array[Dictionary] = [
 var _finish_now: int = -1
 var _push: float = 0.0
 var _duel_s: float = 0.0
-var _worn: Vector2i = Vector2i(-1, -1)
+var _worn: int = -1 # which of his heads is on, -1 = the ordinary model
 
 func setup(p_studio: Control) -> void:
 	studio = p_studio
@@ -203,17 +203,16 @@ func _paint() -> void:
 	_scene.set_shader_parameter("haze_col", f["haze"])
 	_scene.set_shader_parameter("shaft_col", f["shaft"])
 
-# His own model (and the picked face and heavy) comes and goes with the tier.
+# His own model (and the picked face) comes and goes with the tier.
 func _wear() -> void:
-	var want := Vector2i(int(round(_tune("target_face", 1.0))), int(round(_tune("target_heavy", 2.0)))) if on else Vector2i(-1, -1)
+	var want := int(round(_tune("target_face", 1.0))) if on else -1
 	if want == _worn:
 		return
-	var was: Vector2i = _worn
+	var was: int = _worn
 	_worn = want
-	VrmFighter.target_heavy = maxi(0, want.y)
 	if on:
 		studio.look_director.apply() # each face has its own share of shadow
-	if was == Vector2i(-1, -1) and not on:
+	if was < 0 and not on:
 		return
 	if player.custom_model_root != null and player.data_store.tuning_get("fighter_model", 0.0) > 0.5:
 		player.swap_custom_model(player.requested_model_path if player.requested_model_path != "" else "res://models/hero.glb")

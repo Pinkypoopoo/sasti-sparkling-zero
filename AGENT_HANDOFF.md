@@ -776,3 +776,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Built: `VrmFighter.audit_materials` (null sampler, stub under 8 px, one flat colour) + gate check in `vrm_runtime_test.gd` (gate [19]); a face/albedo atlas that fails to load now drops to palette colours instead of a null sampler.
 - Hair reads blown-out white: report only (pale hair albedo + rim + angel ring under a strong key; slider `vrm_hair_rim`).
 - Launcher icon (NEW_APK_NEEDED, batch with the next APK; OTA patches cannot change it): hero bust, 3/4 view, dark gradient, accent-red rim on the shadow side. `tools/icon_render.gd` (two stills: hero + empty arena) -> `tools/icon_composite.py` -> `icon.png` 1024, `icon_192.png`, `icon_adaptive_fg.png` / `icon_adaptive_bg.png` 432; `export_presets.cfg` launcher_icons keys, `project.godot` config/icon = icon.png. Patch `patch-1e6e563` ships only the texture guard.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item A: movement faults, fitted skeleton, blends, coat, audit
+- Varkhen on the TARGET tier only. 239 measured faults over 26 moves, causes in `docs/MOVES.md`. His movement is now a library solved on his own skeleton (`varkhen_moves.gd`, `pose_solver.gd`, `tools/bake_moves.gd`), worn through `target_body.gd` and `target_moves.gd`. The two earlier heavies (kick, hammer) and `target_heavy` are gone: the user picked the scythe.
+- Coat: the leg's push stayed in the cloth as speed; a contact now takes it. First person: lens at his eye height, forearms whole, no plates before the lens.
+- Combined cast: the hands (and the ball) were behind the back on every converted fighter; corrected for Varkhen on TARGET only, listed for the others.
+- Damage, reach, wind-up and recovery times unchanged. Gate [37] new (720 drawings, 273 changes of move).
+- Redmi baseline of the installed build (fbb074a): LOW 44 / 49 / 48 fps, MID 28 / 29 / 24, HIGH 20 / 21 / 18, ULTRA 18 / 20 / 15 (Ink Cathedral / Megastructure / Gothic), `bench/M2101K6P/2026-12-26_*`. Not measured: the cost of the new movement.

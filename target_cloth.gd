@@ -175,6 +175,8 @@ func _swing(skel: Skeleton3D, c: Chain, at: Transform3D, lens: Vector3, ground: 
 		var next: Vector3 = p + (p - c.old[k]) * keep + Vector3.DOWN * float(c.kind["fall"]) * STEP * STEP + (base.origin + drawn - p) * pull * 0.12
 		if c.beside != null: # it shares the swing of its neighbour
 			next += ((c.beside.cur[k] - c.beside.spot[k]) - (next - base.origin - drawn)) * c.follow
+		var speed: Vector3 = next - p
+		var touched: bool = false
 		if bool(c.kind["legs"]):
 			for leg in _legs:
 				var q: Vector3 = Geometry3D.get_closest_point_to_segment(next, leg[3], leg[4])
@@ -182,7 +184,10 @@ func _swing(skel: Skeleton3D, c: Chain, at: Transform3D, lens: Vector3, ground: 
 				if off.length_squared() < float(leg[5]) * float(leg[5]):
 					var way: Vector3 = off if off.length_squared() > 1.0e-6 else drawn
 					way += (base.origin + drawn - q) * 0.4 # out on the side where the cloth belongs
-					next = q + way.normalized() * float(leg[5])
+					way = way.normalized()
+					next = q + way * float(leg[5])
+					speed -= way * speed.dot(way) # a leg stops the cloth, it does not throw it: the push out must not turn into speed
+					touched = true
 		var from_lens: Vector3 = next - lens
 		if from_lens.length_squared() < LENS * LENS:
 			next = lens + from_lens.normalized() * LENS
@@ -192,8 +197,10 @@ func _swing(skel: Skeleton3D, c: Chain, at: Transform3D, lens: Vector3, ground: 
 		var bend: float = straight.angle_to(dir)
 		if bend > limit:
 			dir = straight.slerp(dir, limit / bend).normalized() if bend < PI - 0.01 else straight
-		c.old[k] = p
+			speed = Vector3.ZERO
+			touched = true
 		c.cur[k] = base.origin + dir * reach
+		c.old[k] = c.cur[k] - speed * 0.7 if touched else p
 		var turned := Basis(Quaternion(straight, dir)) * base.basis
 		c.out[k] = (parent.basis.orthonormalized().inverse() * turned.orthonormalized()).get_rotation_quaternion()
 		parent = Transform3D(turned, base.origin)

@@ -27,11 +27,7 @@ for key in ("a", "b"):
 	d["palette"].update({"skin": "#CBA38F", "skin_shade": "#9A6E63", "skin_ink": "#22110F", "hair": "#1A161E", "tie": "#7A2A20"})
 	d["skin"] = d["palette"]["skin"]
 	d["springs"] = []  # cloth and hair hang on target_cloth.gd, not on the add-on's springs
-	d["moves"]["file"] = "res://models/moves/target_varkhen_moves.glb"
-	clips = d["moves"]["clips"]
-	for name in ("jab_l", "cross_r", "light_3", "hook_heavy", "slash_side", "slash_up", "slash_down", "dash_lunge"):
-		clips[name] = dict(clips.get(name, {}), hold=1)  # fast swings: every drawing of the 24
-	for name in ("fist_idle", "idle", "guard_sway", "walk_prowl", "cleave_arc", "hit_recoil", "win_pose"):
-		clips[name] = dict(clips.get(name, {}), hold=2)  # held poses: 12 a second
+	d["moves"] = {"note": "His own movement, solved on his own skeleton: varkhen_moves.gd (key drawings), pose_solver.gd, tools/bake_moves.gd.",
+		"licence": "Original, hand-keyed for this game (no motion capture, nothing traced or copied).", "library": "res://models/moves/target_varkhen.res"}
 	json.dump(d, open(os.path.join(out_dir, "varkhen_%s.json" % key), "w"), indent="\t", ensure_ascii=False)
 	print("TARGET_VARIANT", d["id"])

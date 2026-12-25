@@ -618,6 +618,15 @@ grep -q "TARGET_TEST_PASS" "$TMP_DIR/target.log" \
     || fail "the target tier did not reach TARGET_TEST_PASS (exit $TARGET_RC): $(grep -m3 'FAIL' "$TMP_DIR/target.log" | tr '\n' ' ')"
 ok "TARGET is whole when chosen; on LOW to ULTRA nothing of it exists; floor pieces block nobody and go with the round; no control lost for 0.3 s"
 
+# --- GUARDRAIL 37: movement ----------------------------------------------------------
+echo "[37] movement"
+"$GODOT_BIN" --headless --fixed-fps 60 --path . --script res://moves_test.gd > "$TMP_DIR/moves.log" 2>&1
+MOVES_RC=$?
+scan "movement" "$TMP_DIR/moves.log"
+grep -q "MOVES_TEST_PASS" "$TMP_DIR/moves.log" \
+    || fail "the movement did not reach MOVES_TEST_PASS (exit $MOVES_RC): $(grep -m3 'FAIL' "$TMP_DIR/moves.log" | tr '\n' ' ')"
+ok "every drawing and every change from one move into another keeps to the limits of a body, no hand in him, feet stand, the coat hangs still, blows land on their drawing"
+
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
 bash -n tools/export_ios.sh || fail "tools/export_ios.sh has a syntax error"
