@@ -3,7 +3,8 @@ extends MeshInstance3D
 # Ink v2's drawn horizon: the far part of an arena as flat painted scenery in three depth layers, like the cut-out backgrounds of an animated
 # film. One mesh, one draw call, colours in the vertices, no light. The nearest layer stands a hand's breadth in front of the arena's wall
 # (which keeps its collider and is folded away by the arena shader while this is up); the towers behind it only show above it.
-# Our own drawing, made here from numbers: nothing traced. Gothic Eclipse has one; other regions get theirs when that look is approved.
+# Our own drawing, made here from numbers: nothing traced. 0 Ink Cathedral: a choir with rose windows, 1 Megastructure: slabs, bridges and slots of
+# light, 2 Gothic Eclipse: towers over an arcade.
 
 const SHADER_CODE: String = """
 shader_type spatial;
@@ -22,7 +23,7 @@ var _r: float = 90.0
 var _rng := RandomNumberGenerator.new()
 
 static func has_region(idx: int) -> bool:
-	return idx == 2
+	return idx >= 0 and idx <= 2
 
 func build(idx: int, radius: float, look: Dictionary) -> void:
 	region = idx
@@ -39,9 +40,20 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 	var shade: Color = _tone(look, "sk_shade", "#21141a")
 	var ink: Color = _tone(look, "sk_ink", "#0b090c")
 	var glow: Color = _tone(look, "sk_glow", "#c23a2e")
-	_towers(radius + 62.0, 21, far, far.darkened(0.16), far.lightened(0.10), 74.0, 122.0, 9.0)
-	_towers(radius + 28.0, 17, mid, mid.darkened(0.25), glow, 52.0, 88.0, 11.0)
-	_arcade(radius - 0.35, 44, lit, shade, ink, glow)
+	_rng.seed = 7411 + idx * 131
+	match idx:
+		0:
+			_towers(radius + 62.0, 13, far, far.darkened(0.14), far.lightened(0.12), 60.0, 104.0, 15.0)
+			_choir(radius + 24.0, 9, mid, mid.darkened(0.22), glow)
+			_arcade(radius - 0.35, 36, lit, shade, ink, glow)
+		1:
+			_slabs(radius + 66.0, 15, far, far.darkened(0.15), far.lightened(0.14), 58.0, 128.0, 17.0)
+			_slabs(radius + 26.0, 12, mid, mid.darkened(0.25), glow, 34.0, 78.0, 14.0)
+			_bulwark(radius - 0.35, 38, lit, shade, ink, glow)
+		_:
+			_towers(radius + 62.0, 21, far, far.darkened(0.16), far.lightened(0.10), 74.0, 122.0, 9.0)
+			_towers(radius + 28.0, 17, mid, mid.darkened(0.25), glow, 52.0, 88.0, 11.0)
+			_arcade(radius - 0.35, 44, lit, shade, ink, glow)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -115,6 +127,94 @@ func _towers(r: float, count: int, col: Color, dark: Color, windows: Color, low:
 		# Low roofs between the towers, so the sky never touches the ground.
 		_box(u - step * 0.6, u + step * 0.6, 0.0, body * _rng.randf_range(0.30, 0.44), dark, -0.3)
 
+# Great gables with a round window each, a low nave between them.
+func _choir(r: float, count: int, col: Color, dark: Color, glow: Color) -> void:
+	_r = r
+	var step: float = TAU * r / float(count)
+	for i in range(count):
+		var u: float = step * (float(i) + _rng.randf_range(-0.12, 0.12))
+		var half: float = _rng.randf_range(11.0, 15.0)
+		var body: float = _rng.randf_range(26.0, 36.0)
+		_box(u - step * 0.6, u + step * 0.6, 0.0, body * 0.55, dark, -0.3)
+		_shape(PackedVector2Array([Vector2(u - half, 0.0), Vector2(u + half, 0.0), Vector2(u + half, body), Vector2(u, body + half * 1.5), Vector2(u - half, body)]), col, 0.0)
+		_shape(PackedVector2Array([Vector2(u + half * 0.3, 0.0), Vector2(u + half, 0.0), Vector2(u + half, body), Vector2(u + half * 0.3, body + half * 1.05)]), dark, 0.05)
+		for side in [-1.0, 1.0]:
+			_box(u + side * half - 1.7, u + side * half + 1.7, 0.0, body * 1.12, col if side < 0.0 else dark, 0.10)
+			_spire(u + side * half, 2.1, body * 1.1, body * 1.1 + 15.0, col, dark, 0.12)
+		if i % 2 == 0:
+			_rose(Vector2(u, body * 0.98), half * 0.40, glow, dark, 0.2)
+
+func _rose(at: Vector2, rad: float, glow: Color, bars: Color, nearer: float) -> void:
+	var rim := PackedVector2Array()
+	var pane := PackedVector2Array()
+	for i in range(20):
+		var d := Vector2.from_angle(TAU * float(i) / 20.0)
+		rim.append(at + d * rad * 1.18)
+		pane.append(at + d * rad)
+	_shape(rim, bars.darkened(0.3), nearer)
+	_shape(pane, glow, nearer + 0.05)
+	for i in range(6):
+		var d := Vector2.from_angle(PI * float(i) / 6.0)
+		var n: Vector2 = d.orthogonal() * rad * 0.055
+		_shape(PackedVector2Array([at - d * rad + n, at + d * rad + n, at + d * rad - n, at - d * rad - n]), bars, nearer + 0.1)
+
+# Blocks without scale: stepped heads, arms that hang over nothing, bridges from one to the next, rows of lit slots.
+func _slabs(r: float, count: int, col: Color, dark: Color, windows: Color, low: float, high: float, wide: float) -> void:
+	_r = r
+	var step: float = TAU * r / float(count)
+	for i in range(count):
+		var u: float = step * (float(i) + _rng.randf_range(-0.2, 0.2))
+		var half: float = wide * _rng.randf_range(0.55, 1.1)
+		var top: float = _rng.randf_range(low, high) * (0.6 if i % 3 == 1 else 1.0)
+		var notch: float = half * _rng.randf_range(0.4, 0.9)
+		_box(u - step * 0.6, u + step * 0.6, 0.0, low * _rng.randf_range(0.35, 0.5), dark, -0.3)
+		_shape(PackedVector2Array([Vector2(u - half, 0.0), Vector2(u + half, 0.0), Vector2(u + half, top * 0.86), Vector2(u + half - notch, top * 0.86), Vector2(u + half - notch, top), Vector2(u - half, top * 0.97)]), col, 0.0)
+		_box(u + half * 0.45, u + half, 0.0, top * 0.86, dark, 0.05)
+		var arm: float = -1.0 if i % 2 == 0 else 1.0
+		var y: float = top * _rng.randf_range(0.5, 0.72)
+		_shape(PackedVector2Array([Vector2(u + arm * half * 0.9, y), Vector2(u + arm * half * 2.1, y + 1.0), Vector2(u + arm * half * 2.1, y + top * 0.09), Vector2(u + arm * half * 0.9, y + top * 0.12)]), dark, 0.08)
+		_box(u, u + step, low * 0.62, low * 0.62 + 1.6, dark, -0.2)
+		for k in range(3):
+			var ly: float = top * _rng.randf_range(0.3, 0.8)
+			if i % 2 == 0:
+				_box(u - half * 0.8, u - half * _rng.randf_range(-0.2, 0.4), ly, ly + 0.9, windows, 0.12)
+
+# The arena's own wall there: plates of uneven height between girders, a few gates with light behind them, crossed braces and cables.
+func _bulwark(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
+	_r = r
+	var w: float = TAU * r / float(bays)
+	for i in range(bays):
+		var u: float = w * float(i)
+		var h: float = 15.0 + 7.0 * sin(float(i) * 2.3) + _rng.randf_range(-2.0, 5.0)
+		_shape(PackedVector2Array([Vector2(u - w * 0.5, 0.0), Vector2(u + w * 0.5, 0.0), Vector2(u + w * 0.5, h * 0.86), Vector2(u + w * 0.18, h * 0.86), Vector2(u + w * 0.10, h), Vector2(u - w * 0.5, h)]), shade, 0.0)
+		# One plate lies in the light, its seams are ink.
+		var y0: float = h * _rng.randf_range(0.30, 0.42)
+		_shape(PackedVector2Array([Vector2(u - w * 0.40, y0), Vector2(u + w * 0.30, y0), Vector2(u + w * 0.30, h * 0.74), Vector2(u + w * 0.16, h * 0.80), Vector2(u - w * 0.40, h * 0.80)]), lit, 0.05)
+		_box(u - w * 0.5, u + w * 0.5, y0 - 0.55, y0, ink, 0.12)
+		if i % 5 == 2:
+			_box(u - w * 0.24, u + w * 0.24, 0.0, y0 * 0.92, ink, 0.14)
+			_box(u - w * 0.17, u + w * 0.17, y0 * 0.62, y0 * 0.74, glow, 0.2)
+			_box(u - w * 0.03, u + w * 0.03, 0.0, y0 * 0.62, glow, 0.2)
+		elif i % 5 == 4:
+			for k in range(4):
+				_box(u - w * 0.34, u - w * 0.34 + w * 0.12 * float(1 + (k + i) % 4), h * 0.46 + float(k) * 1.1, h * 0.46 + float(k) * 1.1 + 0.42, glow, 0.2)
+		else:
+			_stroke(Vector2(u - w * 0.40, y0), Vector2(u + w * 0.30, h * 0.78), 0.20, ink, 0.15)
+			if i % 2 == 0:
+				_stroke(Vector2(u + w * 0.30, y0), Vector2(u - w * 0.40, h * 0.78), 0.15, ink, 0.15)
+		# The girder between two bays, with its flanges, and a cable that sags to the next.
+		var p: float = u + w * 0.5
+		var ph: float = h * _rng.randf_range(1.0, 1.35)
+		_box(p - 1.5, p + 0.4, 0.0, ph, lit, 0.30)
+		_box(p + 0.4, p + 1.3, 0.0, ph, ink, 0.28)
+		for k in range(3):
+			var fy: float = ph * (0.25 + 0.3 * float(k))
+			_box(p - 2.0, p + 1.8, fy, fy + 0.7, shade, 0.34)
+			_box(p - 2.0, p + 1.8, fy - 0.25, fy, ink, 0.34)
+		_stroke(Vector2(p, ph * 0.98), Vector2(p + w * 0.5, ph * 0.72), 0.10, ink, 0.4)
+		_stroke(Vector2(p + w * 0.5, ph * 0.72), Vector2(p + w, ph * 0.90), 0.10, ink, 0.4)
+	_foot(r, ink)
+
 func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
 	_r = r
 	var w: float = TAU * r / float(bays)
@@ -153,7 +253,10 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 		for k in range(3):
 			var at := Vector2(u + w * _rng.randf_range(-0.42, 0.30), h * _rng.randf_range(0.12, 0.8))
 			_stroke(at, at + Vector2(1.3, 2.6) * _rng.randf_range(0.8, 1.7), 0.13, ink, 0.08)
-	# The foot of everything lies in shadow, with an uneven upper edge.
+	_foot(r, ink)
+
+# The foot of everything lies in shadow, with an uneven upper edge.
+func _foot(r: float, ink: Color) -> void:
 	var edge := PackedVector2Array()
 	var length: float = TAU * r
 	for i in range(90):

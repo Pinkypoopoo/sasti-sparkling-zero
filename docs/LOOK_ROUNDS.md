@@ -51,7 +51,13 @@ there in a dash).
 - `character_body_3d.trigger_cast_pose()`: a cast began a side slash and the orb was gone before the arms had moved; it starts on the release drawing now. Timing of the spell unchanged.
 - `tools/roster/pose_view.sh`: poses from behind in 2 s, without baking.
 
+## Carried over to the other arenas and fighters
+- `skyline.gd`: Ink Cathedral (a choir with rose windows at dusk) and Megastructure (slabs, bridges, slots of light) have their own drawn horizon, one draw call each, with their own tones in `data/ink_v2_looks.json`; light pool and haze in all three.
+- The old wall is folded away 2 m before the horizon instead of 0.6 m: there no block of any arena is cut (measured; at 0.6 m half slabs of the Megastructure folded to the middle and stood across the picture).
+- All ten other roster fighters looked at in idle and cast: shadow, stroke, cast pose and line work on every one. Their hair and poses are unchanged; only Varkhen got new ones.
+
 ## Tool tests
 - **Blender MCP** (ahujasid/mcp-for-blender 2.7.0, GPL-3.0 since 2.4.0; localhost, telemetry off, safe mode on, no paid generator): DROPPED. The three poses above were found with it (1.0-1.6 s per try), the same script in plain Blender takes 2.1 s without a window, a server or a telemetry address. It cannot see the face or the game's shader. Safe mode did refuse a script that read the home folder.
 - **Material Maker** 1.8 (MIT, own folder outside the repo, exported from the command line; it needs a GPU and does not quit by itself): KEPT as a tool. Its dry brush (`art/ink/brush.ptex` -> `ui/ink/brush.png`, 512 x 512, one grey channel, 81 KB) replaces the formula strokes on the walls: `ic2_brush_m` (3 m per picture, 0 = the old strokes). Its cracks and ink blots were no better than the shader's own and are not used. One texture fetch per wall pixel, Redmi cost UNPROVEN.
   Again: `material_maker.x86_64 --export-material --target "Godot/Godot 4 Standard" -o <dir> art/ink/brush.ptex`, then `magick <dir>/brush_albedo.png -colorspace Gray -resize 512x512 -equalize -depth 8 ui/ink/brush.png`.
+- **Effekseer** 1.80 (MIT, CC0 samples; plugin 1.80.5.1 loads on Godot 4.7.1, Mobile renderer): DROPPED. Six hits at once, PC, 1200 x 540: its ToonHit 3.6 ms and 82 draw calls, our drawn burst 0.19 ms and 6. Its ribbon slash costs the same as ours but is a soft gradient. It needs a native library (2.6 MB per processor type) and so a new APK for every update. Compared with its own samples only; an effect drawn for this game was not made (that needs its editor by hand). Numbers taken while the gate ran on the same PC.

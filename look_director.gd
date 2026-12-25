@@ -305,7 +305,8 @@ func _place_skyline(data: Dictionary) -> void:
 		player.get_parent().add_child.call_deferred(skyline)
 	if shafts != null and is_instance_valid(shafts):
 		shafts.visible = not wanted # its bright slabs belong to the old walls
-	ArenaCelScript.material(region).set_shader_parameter("ic2_ring", ring - 0.6 if wanted else 0.0)
+	# Two metres before the wall: there no block of any arena is cut (at 0.6 m half a slab of the Megastructure folded to the middle).
+	ArenaCelScript.material(region).set_shader_parameter("ic2_ring", ring - 2.0 if wanted else 0.0)
 
 func _blended() -> Dictionary:
 	var data: Dictionary = in_ink_v2(look(), region)

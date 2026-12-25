@@ -285,7 +285,15 @@ func _check_ink_v2() -> void:
 	await _frames(3)
 	var sky: MeshInstance3D = studio.look_director.skyline
 	check(sky != null and sky.is_inside_tree() and sky.mesh.get_surface_count() == 1 and sky.triangles() < 9000 and not studio.look_director.shafts.visible, "Ink v2: Gothic Eclipse has its drawn horizon, one draw call (%d triangles), and no window slabs" % (sky.triangles() if sky != null else 0))
-	check(float(ArenaCel.material(2).get_shader_parameter("ic2_ring")) > 50.0 and _v4(ArenaCel.material(2), "ic2_depth").y > 0.0 and _v4(ArenaCel.material(0), "ic2_depth").y == 0.0, "Ink v2: light on the floor and haze only where a region has them")
+	check(float(ArenaCel.material(2).get_shader_parameter("ic2_ring")) > 50.0 and _v4(ArenaCel.material(2), "ic2_depth").y > 0.0 and _v4(ArenaCel.material(0), "ic2_depth").y > 0.0 and _v4(ArenaCel.material(1), "ic2_depth").y > 0.0, "Ink v2: light on the floor and haze in every region")
+	for r in range(2):
+		studio.travel_to_region(r)
+		await _frames(3)
+		sky = studio.look_director.skyline
+		check(sky != null and sky.region == r and sky.mesh.get_surface_count() == 1 and sky.triangles() < 9000, "Ink v2: region %d has a horizon of its own (%d triangles)" % [r, sky.triangles() if sky != null else 0])
+		check(is_equal_approx(float(ArenaCel.material(r).get_shader_parameter("ic2_ring")), player.arena_radius() - 2.0), "and the old wall is folded two metres before it, where no block is cut")
+	studio.travel_to_region(2)
+	await _frames(3)
 	ds.tuning["ink_v2"] = false
 	studio.look_director.apply()
 	await _frames(3)

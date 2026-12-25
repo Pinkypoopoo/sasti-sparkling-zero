@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### The look in all three arenas; Effekseer test (2026-12-25, order items A end and B3)
+- Ink Cathedral and Megastructure have a drawn horizon, light pool, haze and tones of their own (`skyline.gd`, `data/ink_v2_looks.json`); the old wall folds 2 m before it (no block is cut there). Ten other fighters checked by eye in idle and cast.
+- Effekseer: dropped, numbers in `docs/LOOK_ROUNDS.md`; nothing of it is in the repo. OPEN: Redmi cost of the whole look UNPROVEN.
+
 ### Material Maker test: a painted brush on the walls (2026-12-25, order item B2)
 - `ui/ink/brush.png` (own graph `art/ink/brush.ptex`, MIT tool, nothing of the tool in the repo) draws the Ink v2 wall strokes; slider `ic2_brush_m`, 0 = formula strokes as before; mipmaps are made at load (`look_director.brush_texture()`). Before / after in all three arenas looked at; Redmi cost UNPROVEN.
 
