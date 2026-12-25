@@ -206,6 +206,14 @@ class Head:
 			r[1:-1, c] = (r[:-2, c] + r[1:-1, c] * 2 + r[2:, c]) / 4.0
 		return r
 
+	def normal_at(self, q):
+		"""The softened normal of the finished skin nearest to a point."""
+		at, _n, face, _d = self.near.find_nearest(Vector(q))
+		ids = self.faces[face]
+		w = 1.0 / np.maximum(np.linalg.norm(self.points[ids] - np.array(at), axis=1), 1e-4)
+		n = (self.normals[ids] * w[:, None]).sum(axis=0)
+		return n / np.linalg.norm(n)
+
 	def surf(self, x, y, lift=0.0):
 		"""A point on the face, over the eye opening bridged between the lids."""
 		r = self.lids[1 if x > 0 else -1]
@@ -326,7 +334,7 @@ SCAR_SIDE = -1
 def hair_edge(x, y, z):
 	"""How far (cm) a point of the scalp lies inside the hair: > 0 = hair. The line runs in uneven points."""
 	ax = np.abs(x)
-	line = np.interp(ax, [0.0, 1.2, 2.6, 4.2, 5.4, 6.1, 6.6], [6.0, 6.5, 6.9, 6.1, 4.6, 2.6, 0.2])
+	line = np.interp(ax, [0.0, 1.2, 2.6, 4.2, 5.4, 6.1, 6.6], [5.7, 6.1, 6.4, 5.7, 4.3, 2.5, 0.2])
 	h = y - line
 	side = np.where(z < 9.2, np.minimum(6.4 - z + np.clip(y, -9, 6) * 0.35, 3.0), -9.0)  # before the ear, a short sideburn
 	nape = np.where(z < 2.2, y + 7.0, -9.0)
@@ -352,36 +360,16 @@ def paint_skin(head, v, f, uv, pal):
 
 	def on(points):
 		return [head.surf(a, b) for a, b in points]
-	for k in (1, -1):
-		r = head.lids[k]
-		up = [(k * r[i, 0], r[i, 2]) for i in range(0, len(r), 2)]
-		lo = [(k * r[i, 0], r[i, 1]) for i in range(0, len(r), 2)]
-		# the hollow between brow and lid is a tone darker: it frames the eye
-		ax = x * k
-		top = np.interp(ax, r[:, 0], r[:, 2])
-		brow = np.interp(ax, [1.2, 3.2, 5.8], [1.0, 1.85, 2.4])
-		hollow = np.clip(np.minimum(np.minimum(brow - y, y - top + 0.4), np.minimum((ax - 1.3) * 0.8, (5.75 - ax) * 0.42 - np.maximum(top + 0.55 - y, 0.0) * 0.3)) / 0.03, 0, 1) * (z > 9)
-		lay(hollow, shade)
-		crease = [(a + k * 0.02, b + 0.22 + 0.10 * math.sin(math.pi * i / max(len(up) - 1, 1))) for i, (a, b) in enumerate(up)]
-		lay(line_mask(pos, on(smooth_curve(crease[1:], 20)), 0.05), ink)
-		lay(line_mask(pos, on(lo[len(lo) // 3:]), lambda t: 0.05 + 0.05 * t), ink)
-		bag = [(k * 1.75, -.85), (k * 2.5, -1.35), (k * 3.5, -1.45), (k * 4.3, -1.15)]
-		lay(line_mask(pos, on(smooth_curve(bag, 16)), 0.045) * 0.75, ink)
-		lay(line_mask(pos, on(smooth_curve([(k * .42, 1.05), (k * .55, 1.7), (k * .42, 2.3)], 10)), 0.07), ink)  # the frown
-		lay(line_mask(pos, on(smooth_curve([(k * 1.25, -4.0), (k * 1.12, -3.55), (k * .95, -3.35)], 8)), 0.05), ink)  # the wing of the nose
-		lay(line_mask(pos, on(smooth_curve([(k * 2.35, -6.65), (k * 2.5, -7.0), (k * 2.45, -7.35)], 8)), 0.06), ink)  # the corner of the mouth
 	if head.base == "a":  # this face has no nostrils of its own
 		for k in (1, -1):
 			lay(line_mask(pos, on([(k * .25, -4.28), (k * .6, -4.2)]), 0.10), ink)
-	lay(line_mask(pos, on(smooth_curve([(-1.0, -8.15), (0, -8.3), (1.0, -8.15)], 10)), 0.07), ink)  # under the lower lip
-	lip = np.clip((np.minimum(y + 7.5, -6.95 - y) * np.clip(1.5 - np.abs(x), 0, 1)) / 0.05, 0, 1) * (z > 13)
-	lay(lip * 0.5, shade)
-	# the cut: a pale raised edge on both sides, a thin dark line on the side the light does not reach
-	for part in SCAR:
-		c = on(smooth_curve(part, 28))
-		lay(line_mask(pos, c, lambda t: 0.36), np.minimum(skin * 1.16 + 0.05, 1.0))
-		lay(line_mask(pos, c, lambda t: 0.18), shade * 0.9)
-		lay(line_mask(pos, [q + np.array([-0.05, 0.0, 0.0]) for q in c], lambda t: 0.085), ink)
+	neck = np.clip((-11.3 - y - np.clip(z - 8.0, 0, 6) * 0.22) / 0.05, 0, 1) * (z > 1.0)
+	lay(neck, shade)  # the neck lies in the shadow of the jaw, hatched downward with strokes of uneven length
+	turn = np.degrees(np.arctan2(x, z - 3.0))
+	place = turn / 7.0
+	reach = 0.35 + 0.65 * np.abs(np.sin(np.floor(place) * 12.9898) * 43758.5453 % 1.0)
+	stroke = np.clip((0.075 - np.abs(place - np.floor(place) - 0.5) * (1.0 + 0.6 * np.clip(-11.5 - y, 0, 6) / 5.0)) / 0.03, 0, 1) * (y > -11.3 - 5.2 * reach)
+	lay(neck * stroke * (z > 3.0), ink)
 	lay(np.clip(hair_edge(x, y, z) / 0.03 + 0.5, 0, 1), hair)
 	im = bpy.data.images.new("VarkhenFaceSkin", TEX, TEX, alpha=False)
 	flat = np.ones((TEX, TEX, 4), np.float32)
@@ -403,10 +391,42 @@ def sink_scar(head, v, n):
 	return v
 
 
+# The face moves on few bones (target_face.gd turns and shifts them): what lies under each, in the head's frame (cm): middle, reach.
+SPOTS = {
+	"FaceLipL": ((2.5, -6.75, 13.7), 1.7), "FaceLipR": ((-2.5, -6.75, 13.7), 1.7),
+	"FaceCheekL": ((4.1, -3.2, 12.3), 2.4), "FaceCheekR": ((-4.1, -3.2, 12.3), 2.4),
+	"FaceBrowL": ((2.3, 1.7, 14.4), 1.9), "FaceBrowR": ((-2.3, 1.7, 14.4), 1.9),
+	"FaceNose": ((0.0, -3.4, 15.4), 1.5),
+}
+MOUTH_Y = -6.88
+
+
+def jaw_share(v):
+	"""How much of the jaw's turn a point takes: all of the chin, nothing above the line of the mouth, a wide soft change over the cheeks."""
+	ax = np.abs(v[:, 0])
+	soft = 0.10 + 2.6 * smoothstep(1.9, 5.4, ax)
+	line = MOUTH_Y + 0.55 * smoothstep(2.0, 5.5, ax)
+	return smoothstep(-soft, soft, line - v[:, 1]) * smoothstep(3.6, 8.6, v[:, 2])
+
+
 def bone_weights(v):
 	s = v[:, 1] + 11.0 + (v[:, 2] - 5.0) * 0.35
-	w = smoothstep(-2.5, 1.5, s)
-	return [{"Head": 1.0} if a > 0.995 else ({"Neck": 1.0} if a < 0.005 else {"Head": float(a), "Neck": float(1.0 - a)}) for a in w]
+	neck = 1.0 - smoothstep(-2.5, 1.5, s)
+	jaw = jaw_share(v) * (1.0 - neck)
+	spots = {}
+	for name, (at, reach) in SPOTS.items():
+		spots[name] = 0.85 * np.exp(-np.sum(((v - np.array(at)) / reach) ** 2, axis=1))
+	out = []
+	for i in range(len(v)):
+		one = {"Neck": float(neck[i]), "FaceJaw_0": float(jaw[i])}
+		best = max(spots, key=lambda k: spots[k][i])
+		one[best + "_0"] = float(spots[best][i]) * (1.0 - float(neck[i]))
+		over = sum(one.values())
+		if over > 1.0:
+			one = {k: a / over for k, a in one.items()}
+		one["Head"] = max(0.0, 1.0 - sum(one.values()))
+		out.append({k: a for k, a in one.items() if a > 0.005})
+	return out
 
 
 def build(cfg, pal, tools):
@@ -462,13 +482,15 @@ def build(cfg, pal, tools):
 	nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
 	ob.data.set_sharp_from_angle(angle=math.pi)
 	ob.data.normals_split_custom_set_from_vertices([G(p) for p in nn])
+	head.points, head.normals, head.near, head.faces = v, nn, tree_of(v, f), f
 	cards(head, tools)
 	if "info" in cfg:  # what the converter has to know: the lids, the middle of the left eye, the mouth
 		r = head.lids[1]
 		lids = np.stack([r[:, 0], r[:, 1], r[:, 3]], axis=1), np.stack([r[:, 0], r[:, 2], r[:, 4]], axis=1)
 		lo, up = rig(lids[0]), rig(lids[1])
 		info = {"lids": [[round(float(a[0]), 5), round(float(a[1]), 5), round(float(b[1]), 5)] for a, b in zip(lo, up)],
-			"eye": [round(float(c), 5) for c in rig(head.surf(3.3, 0.0))], "mouth": [round(float(c), 5) for c in rig(head.surf(0.001, -6.8))]}
+			"eye": [round(float(c), 5) for c in rig(head.surf(3.3, 0.0))], "mouth": [round(float(c), 5) for c in rig(head.surf(0.001, -6.8))],
+			"lid_cm": [[round(float(x), 3), round(float(np.interp(x, r[:, 0], r[:, 1])), 3), round(float(np.interp(x, r[:, 0], r[:, 2])), 3)] for x in np.linspace(r[0, 0], r[-1, 0], 8)]}
 		json.dump(info, open(os.path.join(HERE, "..", "..", cfg["info"].replace("res://", "")), "w"))
 	return head
 
@@ -493,7 +515,7 @@ def grid_faces(rows, cols, base, flip):
 def cards(head, tools):
 	"""Eyes, lashes, brows and mouth: unlit drawing on the face surface (vrm_converter_target.gd gives them their feature numbers)."""
 	mat = tools[1]
-	white, lash, brow, mouth = (mat("Varkhen_%s" % s, "#FFFFFF") for s in ("EyeWhite", "EyeLash", "FaceBrow", "FaceMouth"))
+	white, lash, mouth = (mat("Varkhen_%s" % s, "#FFFFFF") for s in ("EyeWhite", "EyeLash", "FaceMouth"))
 	for k, side in ((1, "L"), (-1, "R")):
 		r = head.lids[k]
 		cx, cy = 3.3, 0.03
@@ -523,35 +545,56 @@ def cards(head, tools):
 				vs.append(p)
 				us.append((t, max((y - low) * 0.01 * SIZE, 0.0)))
 		card("EyeLash_" + side, lash, tools, vs, [q for q in grid_faces(len(xs), 3, 0, k > 0)], us)
-		# the brow: a wedge, low and heavy at the nose; his right one has the gap the cut left
-		ctl = smooth_curve([(1.05, .92), (2.2, 1.52), (3.7, 2.18), (5.0, 2.52), (6.0, 2.32)], 30)
-		gap = (0.535, 0.60) if k == SCAR_SIDE else (2.0, 2.0)
-		vs, us, fs = [], [], []
-		for i, (x, y) in enumerate((c[0], c[1]) for c in ctl):
-			t = i / 30.0
-			half = np.interp(t, [0.0, 0.06, 0.35, 0.7, 1.0], [0.10, 0.31, 0.36, 0.24, 0.02])
-			if gap[0] < 1.0:
-				half *= np.clip(min(abs(t - gap[0]), abs(t - gap[1])) / 0.03, 0.0, 1.0) if not gap[0] < t < gap[1] else 0.0
-			for o in (-1.0, 0.0, 1.0):
-				p = head.surf(k * (x - o * half * 0.35), y + o * half, 0.07 if o else 0.14)
-				vs.append(p)
-				us.append((t, 0.0))
-			if i and not (gap[0] < t < gap[1] + 0.034):
-				b = (i - 1) * 3
-				for c in range(2):
-					q = (b + c, b + c + 1, b + c + 4, b + c + 3)
-					fs.append(q if k > 0 else tuple(reversed(q)))
-		card("Brow_" + side, brow, tools, vs, [tuple(reversed(q)) for q in fs], us)
-	vs, us = [], []
-	rows, cols = 9, 17
-	for i in range(rows):
-		for j in range(cols):
-			x = -2.7 + 5.4 * j / (cols - 1)
-			y = -8.6 + 3.0 * i / (rows - 1)
-			z = max(head.surf(x + dx, y + dy)[2] for dx in (-0.15, 0, 0.15) for dy in (-0.25, 0, 0.25))
-			vs.append((x, y, z + 0.06))
-			us.append((0.5 + x * 0.01 / 0.1, 0.5 + (y + 6.80) * 0.01 / 0.1))
-	card("Mouth", mouth, tools, vs, grid_faces(rows, cols, 0, False), us)
+	sheet(head, tools, mouth)
+
+
+SHEET = 40.0  # cm of the face across the whole picture: UV = 0.5 + cm / SHEET
+
+
+def sheet(head, tools, material):
+	"""One thin sheet over the front of the face: brows, lines, mouth and shadow shapes are drawn on it (target_face.gdshader). It bridges the mouth, so a
+	jaw that opens stretches it, and leaves the eyes free."""
+	part, _mat, G = tools
+	xs, ys = np.linspace(-6.0, 6.0, 61), np.concatenate([np.linspace(-11.1, -7.4, 15), np.linspace(-7.2, -6.6, 13), np.linspace(-6.4, 7.2, 57)])
+	rows, cols = len(ys), len(xs)
+	grid_y = np.repeat(ys[:, None], cols, axis=1)
+	hole = {}  # column -> the rows that lie on the lower and on the upper lid: the sheet ends exactly there
+	for j, x in enumerate(xs):
+		lids = head.lids[1 if x > 0 else -1]
+		if lids[0, 0] < abs(x) < lids[-1, 0]:
+			low, high = np.interp(abs(x), lids[:, 0], lids[:, 1]) - 0.02, np.interp(abs(x), lids[:, 0], lids[:, 2]) + 0.02
+			a, b = int(np.searchsorted(ys, low, "right")) - 1, int(np.searchsorted(ys, high, "left"))
+			grid_y[a, j], grid_y[b, j] = low, high
+			hole[j] = (a, b)
+	pts = np.array([[head.surf(x if abs(x) > 1e-6 else 1e-4, grid_y[i, j]) for j, x in enumerate(xs)] for i in range(rows)])
+	for _ in range(5):  # over the slit of the mouth and the nostrils without a dent
+		z = pts[..., 2].copy()
+		m = (np.abs(pts[..., 1] + 6.9) < 0.7) & (np.abs(pts[..., 0]) < 2.8) | (np.abs(pts[..., 1] + 4.3) < 0.55) & (np.abs(pts[..., 0]) < 1.5)
+		avg = (np.roll(z, 1, 0) + np.roll(z, -1, 0) + np.roll(z, 1, 1) + np.roll(z, -1, 1)) / 4.0
+		pts[..., 2] = np.where(m, np.maximum(z, avg), z)
+	flat = pts.reshape(-1, 3)
+	grid_n = np.array([head.normal_at(q) for q in flat]).reshape(rows, cols, 3)
+	for _ in range(5):
+		pad = np.pad(grid_n, ((1, 1), (1, 1), (0, 0)), mode="edge")
+		grid_n = grid_n * 0.4 + (pad[2:, 1:-1] + pad[:-2, 1:-1] + pad[1:-1, 2:] + pad[1:-1, :-2]) * 0.15
+	normals = grid_n.reshape(-1, 3)
+	normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+	out = flat + normals * (0.05 + 0.06 * np.exp(-((flat[:, 1] + 4.2) / 0.6) ** 2 - (flat[:, 0] / 1.3) ** 2))[:, None]
+	faces = []
+	for i in range(rows - 1):
+		for j in range(cols - 1):
+			quad = (i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j)
+			if j in hole and j + 1 in hole and i >= max(hole[j][0], hole[j + 1][0]) and i + 1 <= min(hole[j][1], hole[j + 1][1]):
+				continue
+			if np.ptp(flat[list(quad)][:, 2]) > 1.1:  # the edge of the cheek, seen from the front
+				continue
+			faces.append(quad)
+	of = sorted({i for q in faces for i in q})
+	used, faces = drop_unused(out, [list(q) for q in faces])
+	ob = part("FaceSheet", material, [Vector(p) for p in rig(used)], faces, bone_weights(used), True)
+	layer = ob.data.uv_layers.new(name="UVMap")
+	layer.data.foreach_set("uv", [c for q in faces for i in q for c in (0.5 + used[i][0] / SHEET, 0.5 - used[i][1] / SHEET)])  # glTF turns v round
+	ob.data.normals_split_custom_set_from_vertices([G(normals[i]) for i in of])
 
 
 # ---- hair -------------------------------------------------------------------------------------------------------------
@@ -567,6 +610,8 @@ CHAINS = {
 	"HairTopR": [(-3.4, 11.0, 4.5), (-3.9, 13.0, 0.0), (-4.0, 13.6, -5.0)],
 	"HairLockL": [(1.6, 7.3, 14.4), (2.7, 5.2, 15.7), (3.3, 2.0, 15.6)],
 	"HairLockR": [(-0.5, 7.4, 14.0), (-1.1, 5.2, 16.0), (-1.0, 2.6, 15.8)],
+	"FaceJaw": [(0, -3.4, 4.8), (0, -10.3, 13.6)],
+	**{name: [at, (at[0], at[1], at[2] + 1.5)] for name, (at, _reach) in SPOTS.items()},
 }
 
 
@@ -585,9 +630,41 @@ def on_scalp(tree, way):
 	return np.array(hit) if hit is not None else MID + way * 8.0
 
 
+def paint_hair(pal):
+	"""Four strands side by side, root at the bottom: flat hair, ink lines that run along it, thin at both ends and broken here and there, a few lighter ones."""
+	size_x, size_y = 1024, 1024
+	base, ink = hexc(pal["hair"]), np.array([0.012, 0.010, 0.014])
+	img = np.empty((size_y, size_x, 3))
+	img[:] = base
+	rng = np.random.default_rng(7)
+	ys = (np.arange(size_y) + 0.5) / size_y
+	xs = (np.arange(size_x) + 0.5) / size_x * 4.0
+	for col in range(4):
+		def line(at, drift, start, end, wide, colour):
+			t = np.clip((ys - start) / max(end - start, 1e-6), 0, 1)
+			middle = at + drift * (t - 0.3) + (0.5 - at) * np.clip(ys, 0, 1) ** 2 * 0.25
+			half = wide * np.sin(np.pi * t) ** 0.7 * (1.0 - (np.abs(t - rng.uniform(0.3, 0.8)) < 0.022))
+			m = np.clip((half[:, None] - np.abs(xs[None, :] - col - middle[:, None])) / 0.006 + 0.5, 0, 1) * (half[:, None] > 0.002)
+			img[:] = img * (1 - m[..., None]) + colour * m[..., None]
+		for i in range(4):
+			line(rng.uniform(0.12, 0.88), rng.uniform(-0.10, 0.10), rng.uniform(0.0, 0.25), rng.uniform(0.55, 0.95), rng.uniform(0.015, 0.035), base * 1.9 + 0.012)
+		for at in (0.10, 0.27, 0.42, 0.58, 0.74, 0.90):
+			line(at + rng.uniform(-0.05, 0.05), rng.uniform(-0.07, 0.07), rng.uniform(0.0, 0.3), rng.uniform(0.7, 1.0), rng.uniform(0.010, 0.030), ink)
+	im = bpy.data.images.new("VarkhenHair", size_x, size_y, alpha=False)
+	flat = np.ones((size_y, size_x, 4), np.float32)
+	flat[..., :3] = np.clip(img, 0, 1)
+	im.pixels.foreach_set(flat.ravel())
+	im.filepath_raw = os.path.join(bpy.app.tempdir, "varkhen_hair.png")
+	im.file_format = "PNG"
+	im.save()
+	im.pack()
+	return im
+
+
 class Hair:
 	def __init__(self):
-		self.v, self.f, self.w = [], [], []
+		self.v, self.f, self.w, self.uv = [], [], [], []
+		self.n = 0
 
 	def clump(self, pts, width, thick, chain=None, samples=12, roll=0.0, up_from=None, root=0.62, blunt=0.8):
 		"""A bent blade along pts: lens section with a ridge off its middle, so it always shows a lit and a dark plane; one clean tip."""
@@ -610,8 +687,11 @@ class Hair:
 			h = thick * (1.0 - t) ** 0.6 * (0.7 + 0.3 * min(1.0, t / 0.25))
 			for a, b in ring:
 				self.v.append(c[i] + side * (w * a) + up * (h * b))
+				self.uv.append(((self.n % 4 + 0.06 + 0.88 * (a * 0.5 + 0.5)) / 4.0, t))
 				self.w.append(self._bones(chain, t))
 		self.v.append(c[-1])
+		self.uv.append(((self.n % 4 + 0.5) / 4.0, 1.0))
+		self.n += 1
 		self.w.append(self._bones(chain, 1.0))
 		tip = len(self.v) - 1
 		for i in range(samples - 1):
@@ -697,9 +777,24 @@ def hair(head, pal, tools, _cfg):
 			pts.append(p + np.array([x * (0.5 + 1.3 * t), y * (0.8 + 0.9 * t), z]))
 		h.clump(pts, w, w * 0.62, ("HairTail", 4, 0.05), samples=14, up_from=(0.0, -6.0, -5.0), root=0.55, roll=x * 12)
 	# two locks come loose over the brow, thick at the root
-	h.clump([(1.0, 7.0, 13.2), (1.9, 7.4, 14.8), (2.7, 5.2, 15.7), (3.3, 2.0, 15.6)], 0.85, 0.5, ("HairLockL", 2, 0.15), samples=12, up_from=(1.0, 2.0, 6.0), root=0.9, blunt=0.7)
-	h.clump([(-0.2, 7.1, 13.3), (-0.7, 7.7, 15.0), (-1.1, 5.4, 16.0), (-1.0, 3.2, 15.7)], 0.6, 0.4, ("HairLockR", 2, 0.15), samples=12, up_from=(-0.6, 2.0, 6.0), root=0.9, blunt=0.7)
-	part("HairClumps", mat("Varkhen_Clumps_HAIR", pal["hair"]), [Vector(p) for p in rig(np.array(h.v))], h.f, h.w, True)
+	for a, b, c, d, w, th, lock in (  # and a fringe that has fallen out of the sweep: pointed strands in two layers, thick at the root, none alike
+			((1.0, 7.0, 13.2), (1.9, 7.5, 14.9), (2.8, 5.0, 15.9), (3.5, 1.2, 15.5), 0.95, 0.5, "HairLockL"),
+			((-0.2, 7.1, 13.3), (-0.9, 7.8, 15.1), (-1.6, 5.2, 16.2), (-1.9, 1.6, 15.8), 0.80, 0.45, "HairLockR"),
+			((0.4, 7.2, 13.4), (0.5, 7.5, 15.3), (0.2, 5.6, 16.2), (-0.35, 3.1, 16.0), 0.50, 0.35, "HairLockR"),
+			((2.2, 6.8, 12.8), (3.6, 7.1, 14.2), (4.7, 4.8, 14.3), (5.2, 1.7, 13.3), 0.75, 0.42, "HairLockL"),
+			((3.3, 6.5, 12.0), (5.0, 6.4, 12.9), (6.1, 3.8, 12.2), (6.5, -0.6, 10.8), 0.70, 0.40, "HairLockL"),
+			((-2.0, 6.9, 12.8), (-3.2, 7.4, 14.3), (-4.0, 5.3, 14.9), (-4.1, 2.7, 14.4), 0.70, 0.42, "HairLockR"),
+			((-3.2, 6.6, 12.0), (-4.9, 6.7, 13.0), (-5.9, 4.2, 12.6), (-6.5, 0.2, 11.0), 0.75, 0.42, "HairLockR"),
+			((1.6, 7.0, 13.4), (2.6, 7.9, 15.0), (3.7, 6.4, 15.7), (4.4, 4.0, 15.2), 0.42, 0.30, "HairLockL"),
+			((-1.2, 7.1, 13.4), (-2.0, 7.9, 14.9), (-2.9, 6.3, 15.8), (-3.1, 3.9, 15.5), 0.40, 0.30, "HairLockR")):
+		h.clump([a, b, c, d], w, th, (lock, 2, 0.15), samples=12, up_from=(a[0] * 0.8, 2.0, 6.0), root=0.85, blunt=0.75, roll=10 if a[0] > 0 else -10)
+	hair_mat = mat("Varkhen_Clumps_HAIR", "#FFFFFF")
+	node = hair_mat.node_tree.nodes.new("ShaderNodeTexImage")
+	node.image = paint_hair(pal)
+	hair_mat.node_tree.links.new(node.outputs["Color"], hair_mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+	ob = part("HairClumps", hair_mat, [Vector(p) for p in rig(np.array(h.v))], h.f, h.w, True)
+	layer = ob.data.uv_layers.new(name="UVMap")
+	layer.data.foreach_set("uv", [c for q in h.f for i in q for c in h.uv[i]])
 	# the tie
 	tie_v, tie_f = [], []
 	for i in range(3):

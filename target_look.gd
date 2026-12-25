@@ -39,7 +39,7 @@ const FINISH: Array[Dictionary] = [
 var _finish_now: int = -1
 var _push: float = 0.0
 var _duel_s: float = 0.0
-var _worn: int = -1 # which of his heads is on, -1 = the ordinary model
+var _worn: int = -1 # 1 = he wears it, -1 = the ordinary model
 
 func setup(p_studio: Control) -> void:
 	studio = p_studio
@@ -203,9 +203,9 @@ func _paint() -> void:
 	_scene.set_shader_parameter("haze_col", f["haze"])
 	_scene.set_shader_parameter("shaft_col", f["shaft"])
 
-# His own model (and the picked face) comes and goes with the tier.
+# His own model comes and goes with the tier.
 func _wear() -> void:
-	var want := int(round(_tune("target_face", 1.0))) if on else -1
+	var want: int = 1 if on else -1
 	if want == _worn:
 		return
 	var was: int = _worn

@@ -35,7 +35,7 @@ All four tiers run at the same speed here because this laptop is held back by it
 The clock of the graphics chip moves during such short runs: the single numbers are good for an order, not for a sum.
 
 - **Fighter**: own model with a modelled head (`tools/roster/build_target.sh`, `head_varkhen.py`, 57,800 triangles in all), hair in layered clumps on bones, own key and rim light fixed to the view.
-- **Motion**: `tools/roster/moves_target_varkhen.py`, eight pushed key poses and two more heavies; blows at 24 drawings a second, held poses at 12; contact frames and lengths unchanged, so the fight is the same.
+- **Motion** (replaced on 2026-12-26 by `varkhen_moves.gd`, see `docs/MOVES.md`): eight pushed key poses and two more heavies; blows at 24 drawings a second, held poses at 12; contact frames and lengths unchanged, so the fight is the same.
 - **Feel**: close shoulder camera, HUD at a quarter during strings, the lens closes in on a heavy hit (0.3 s), picture rush, heartbeat under a quarter of the health.
 - **Debris**: `target_debris.gd`, floor slabs cut beforehand into 15 uneven pieces; they fall, lie and stay until the round ends; no bodies, picture only.
 
@@ -64,3 +64,11 @@ The older film: `tools/target_moment.gd` (Movie Maker).
 
 ## Found on the way
 - The pointed arches of the drawn horizon have been invisible since look round 1: a wide flat wall bulged in front of them. Repaired on TARGET only, because the other tiers were to stay as they are.
+
+## The drawn face (2026-12-26)
+
+Quality target: a drawing the user sent (techniques only; it is not in the repo). Four rounds, all kept.
+- One thin sheet lies over the front of the face (`head_varkhen.py` `sheet()`), UV = centimetres of the head. The shader draws on it: brows with a torn edge and the gap of the cut, folds and creases, nose, mouth with two rows of teeth, tongue and dark, shadow shapes (hair on the forehead, hollow of the eye, side of the nose, cheek seen from the side, jaw seen from below). Lines are thick in the corners and at the jaw, hair-thin elsewhere, with small breaks; fine ones thin out with distance (`target_face_far`) instead of flickering.
+- Expressions are numbers (`target_face.gd` PARAMS), left and right apart; `target_face_asym` scales the difference.
+- Bones: jaw, corners of the mouth, cheeks, brows, nose. The same bones carry the small corrections for side, 3/4 and low view (`target_face_fit`).
+- Honest scores against the drawing (front / 3/4 / low): calm 7 / 7 / 6, wide grin 7 / 7 / 6, shout 7 / 7 / 6 (before: 4 / 4 / 3, 2 / 2 / 2, 2 / 2 / 2). Biggest difference left: two flat skin tones where the drawing has a soft warm one between them.

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://gn3npuq3q1rs"
-path="res://.godot/imported/varkhen_a_parts_varkhen_face.png-c455291dad524d27dacfee82af15d97d.ctex"
+uid="uid://ch3epkq7gs281"
+path="res://.godot/imported/varkhen_b_parts_varkhen_hair.png-88cd92e570a62c12c9ec785d79904926.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "841733278c4c3b88a180f51c168af07c"
+"md5": "a5900ea646b011a918b33c86cb65e925"
 }
 
 [deps]
 
-source_file="res://models/roster/target/varkhen_a_parts_varkhen_face.png"
-dest_files=["res://.godot/imported/varkhen_a_parts_varkhen_face.png-c455291dad524d27dacfee82af15d97d.ctex"]
+source_file="res://models/roster/target/varkhen_b_parts_varkhen_hair.png"
+dest_files=["res://.godot/imported/varkhen_b_parts_varkhen_hair.png-88cd92e570a62c12c9ec785d79904926.ctex"]
 
 [params]
 

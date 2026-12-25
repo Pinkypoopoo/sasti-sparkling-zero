@@ -91,6 +91,7 @@ var last_boss_rush_summary: Dictionary = {}
 # --- Mobile touch layout -----------------------------------------------------
 # The 8 sections keep their engine tab names (verify.sh + combat_test assert them)
 # but the tiny native tab bar is hidden and replaced by this 2 x 4 pill grid.
+const ExpressionMaker := preload("res://expression_maker.gd")
 const MOBILE_TAB_LABELS: Array[String] = [
 	"1 · CAMERA", "2 · PROFILE", "3 · MOVES", "4 · SPELLS",
 	"5 · SHADERS", "6 · WORLD", "7 · STORY", "8 · TUNING"
@@ -2390,6 +2391,9 @@ func _build_tab_world_and_char() -> void:
 	_add_row(vb, player, "eye_hue", 0.0, 1.0, 0.02)
 	_add_row(vb, player, "eye_pupil_scale", 0.4, 2.2, 0.05)
 	_add_row(vb, player, "eye_glow_strength", 0.2, 5.0, 0.1)
+	var maker := ExpressionMaker.new()
+	maker.setup(self)
+	vb.add_child(maker)
 
 	var lbl_j := Label.new(); lbl_j.text = "— SPRING-BONE JIGGLE & KNOCKOUT RAGDOLL PHYSICS —"
 	vb.add_child(lbl_j)

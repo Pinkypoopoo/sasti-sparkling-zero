@@ -155,14 +155,9 @@ func _main() -> void:
 	check(str(player.active_model_path).contains("/target/Varkhen_B"), "TARGET: Varkhen wears his own model (%s)" % player.active_model_path)
 	check(studio.look_director.skyline != null and studio.look_director.skyline.get_child_count() == 1, "TARGET: light falls through the arches")
 	check(is_equal_approx(ds.tuning_get("cam_tpp_dist"), ds.tuning_get("target_cam_dist")) and ds.tuning_get("cam_tpp_dist") < 3.0, "TARGET: the camera stands closer")
-	for f in range(2):
-		ds.tuning["target_face"] = float(f)
-		await _frames(4)
-		var clip: Animation = player.active_anim_player.get_animation("hook_heavy")
-		check(str(player.active_model_path).contains("Varkhen_" + ["A", "B"][f]) and clip != null and clip.has_meta("contact"), "head %d can be picked and strikes with his own movement" % f)
-		var eyes: Dictionary = (player.custom_model_root.get_meta("vrm_fighter") as Dictionary)["eyes"]
-		check(eyes.has("own_head") and is_equal_approx(player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("HairTail_0")).origin.x, -0.0), "head %d is a modelled one, its hair hangs on bones" % f)
-	ds.tuning["target_face"] = 1.0
+	var strike: Animation = player.active_anim_player.get_animation("hook_heavy")
+	var eyes: Dictionary = (player.custom_model_root.get_meta("vrm_fighter") as Dictionary)["eyes"]
+	check(strike != null and strike.has_meta("contact") and eyes.has("own_head") and is_equal_approx(player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("HairTail_0")).origin.x, -0.0), "his head is a modelled one, his hair hangs on bones, he strikes with his own movement")
 	await _frames(4)
 	await _cloth()
 	await _dash()

@@ -2229,7 +2229,7 @@ uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width
 const TARGET_FRAG: String = """
 			{
 				vec3 lit_t = ALBEDO * tg_key.rgb * (ic_skin ? 0.92 : tg_light.x);
-				vec3 dark_t = ALBEDO * tg_shade.rgb;
+				vec3 dark_t = ALBEDO * tg_shade.rgb * (ic_face ? 1.45 : 1.0); // skin_shade of target_face.gdshader
 				ALBEDO = mix(dark_t, lit_t, ic_band);
 				if (kind == 7) { // hair: one hard dull sheen along the top of each clump, broken where the clumps part
 					float sheen_t = dot(n, normalize(vec3(-0.35, 0.86, 0.38)));
@@ -2301,7 +2301,10 @@ func _ic_cel(code: String, mode: int) -> String:
 
 func _ic_ink(code: String, mode: int) -> String:
 	code = code.replace("//IC2_INK_UNIFORMS", IC2_INK_UNIFORMS if mode == 2 else "")
-	return code.replace("//IC_INK_PX", ["", IC_INK_PX, IC2_INK_PX][mode]).replace("//IC_INK_FRAG", IC_INK_FRAG if mode > 0 else "")
+	var line: String = ["", IC_INK_PX, IC2_INK_PX][mode]
+	if target_on and mode == 2: # his jaw (outline weight 0.87 to 0.9, vrm_converter_target.gd) has the heaviest line of the face
+		line = line.replace("ic2_line.x * COLOR.g", "ic2_line.x * COLOR.g * (COLOR.g > 0.868 && COLOR.g < 0.9 ? 1.9 : 1.0)")
+	return code.replace("//IC_INK_PX", line).replace("//IC_INK_FRAG", IC_INK_FRAG if mode > 0 else "")
 
 func _body_cel_code(mode: int) -> String:
 	return _ic_cel(_cel_src.replace("//NEAR_CUT", ""), mode)

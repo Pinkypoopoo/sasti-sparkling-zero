@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 base = json.load(open(os.path.join(ROOT, "data", "roster", "varkhen.json")))
 out_dir = os.path.join(ROOT, "data", "roster", "target")
 os.makedirs(out_dir, exist_ok=True)
-for key in ("a", "b"):
+for key in ("b",):  # "a", his old face reshaped, was rejected by the user; head_varkhen.py can still build it
 	d = copy.deepcopy(base)
 	d["id"] = "target/varkhen_" + key
 	d["out"] = "target/Varkhen_" + key.upper()

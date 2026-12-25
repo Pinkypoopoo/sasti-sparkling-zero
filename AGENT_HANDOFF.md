@@ -783,3 +783,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Combined cast: the hands (and the ball) were behind the back on every converted fighter; corrected for Varkhen on TARGET only, listed for the others.
 - Damage, reach, wind-up and recovery times unchanged. Gate [37] new (720 drawings, 273 changes of move).
 - Redmi baseline of the installed build (fbb074a): LOW 44 / 49 / 48 fps, MID 28 / 29 / 24, HIGH 20 / 21 / 18, ULTRA 18 / 20 / 15 (Ink Cathedral / Megastructure / Gothic), `bench/M2101K6P/2026-12-26_*`. Not measured: the cost of the new movement.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item B: the drawn face
+- `target_face.gdshader` + `target_face.gd`: 20 expressions, 26 events, blinks, eyes on the rival, comic faces for a heavy that hits air and the end of a taunt (switch `target_comic`), EXPRESSION MAKER in tab 6. Hair with painted strands and a fringe (`head_varkhen.py`). Head A and `target_face` removed. Gate [38] new.
+- Not measured: its cost on any phone.

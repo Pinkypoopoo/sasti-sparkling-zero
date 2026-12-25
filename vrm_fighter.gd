@@ -10,6 +10,7 @@ extends RefCounted
 #   springs     hair and cloth spring chains, capped, fixed timestep, off on LOW, reset on teleports
 
 const VrmMap = preload("res://vrm_map.gd")
+const TargetFace = preload("res://target_face.gd")
 const MODEL_DIR: String = "res://models/vrm"
 const CLIP_SOURCES: Array[String] = ["res://models/demo_fighter.glb", "res://models/hero.glb"]
 const PALETTE_SIZE: int = 48
@@ -267,11 +268,11 @@ static func override_path(path: String, data_store: Object, slider: String = "vr
 			return _target_model(candidate, data_store)
 	return list[0]
 
-# The TARGET tier has a model of its own for Varkhen (tools/roster/build_target.sh), with two heads to compare.
+# The TARGET tier has a model of its own for Varkhen (tools/roster/build_target.sh).
 static func _target_model(path: String, data_store: Object) -> String:
 	if data_store.quality_tier_index() != data_store.TARGET_TIER:
 		return path
-	var own: String = "%s/target/%s_%s.fighter.scn" % [MODEL_DIR, path.get_file().get_slice(".", 0), ["A", "B"][clampi(int(round(data_store.tuning_get("target_face", 1.0))), 0, 1)]]
+	var own: String = "%s/target/%s_B.fighter.scn" % [MODEL_DIR, path.get_file().get_slice(".", 0)]
 	return own if ResourceLoader.exists(own) else path
 
 static func _skeleton(root: Node) -> Skeleton3D:
@@ -378,8 +379,8 @@ static func _apply_materials(player: Node, mi: MeshInstance3D, meta: Dictionary,
 		elif sname == VrmMap.SURFACE_FLAT:
 			mi.set_surface_override_material(s, flat)
 		elif sname == VrmMap.SURFACE_FACE:
-			mi.set_surface_override_material(s, _face_material(meta, player))
-	apply_a5(player, _face_material(meta, player), [cel, flat], meta)
+			mi.set_surface_override_material(s, _face_material(meta, player, owner))
+	apply_a5(player, _face_material(meta, player, owner), [cel, flat], meta)
 
 # Texture mode needs the atlas; Tab 8 "vrm_albedo" can force palette (1) or texture (2) over the model's own default.
 static func texture_mode(player: Node, meta: Dictionary) -> bool:
@@ -452,26 +453,32 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool, owner: 
 		mat.set_shader_parameter("albedo_tex", null)
 	return mat
 
-static func _face_material(meta: Dictionary, player: Node) -> ShaderMaterial:
+static func _face_material(meta: Dictionary, player: Node, owner: String = "hero") -> ShaderMaterial:
 	var path: String = str(meta.get("face_atlas", ""))
 	var low: String = str(meta.get("face_atlas_low", ""))
 	if _tier(player) == 0 and ResourceLoader.exists(low):
 		path = low
-	if _face_materials.has(path):
-		return _face_materials[path]
+	var drawn: bool = path.contains("/target/") # every wearer of a drawn face has expressions of his own
+	var key_now: String = path + (":" + owner if drawn else "")
+	if _face_materials.has(key_now):
+		return _face_materials[key_now]
 	if _face_shader == null:
 		_face_shader = Shader.new()
 		_face_shader.code = FACE_GLSL
-	if path.contains("/target/") and _target_face_shader == null:
-		_target_face_shader = load("res://target_face.gdshader") as Shader
+	if drawn and _target_face_shader == null:
+		_target_face_shader = Shader.new()
+		_target_face_shader.code = (load("res://target_face.gdshader") as Shader).code.replace("//FX_LIGHT_GLSL", (load("res://fx_rig.gd") as GDScript).get("LIGHT_GLSL"))
 	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = _target_face_shader if path.contains("/target/") else _face_shader
+	mat.shader = _target_face_shader if drawn else _face_shader
+	if drawn:
+		mat.set_meta("body", _cel_material(player, meta, true, owner))
+		mat.set_shader_parameter("v", TargetFace.pack(TargetFace.face("calm")))
 	if ResourceLoader.exists(path):
 		mat.set_shader_parameter("atlas", load(path))
 	var eyes: Dictionary = meta.get("eyes", {}) # drawn roster eyes (vrm_converter.gd _eye_uniforms)
 	for key in eyes:
 		mat.set_shader_parameter(key, eyes[key])
-	_face_materials[path] = mat
+	_face_materials[key_now] = mat
 	return mat
 
 # Gate helper: every texture a fighter surface samples is a real picture. A missing or failed texture shows up as
@@ -839,6 +846,9 @@ static func _target_cloth(player: Node, root: Node3D, skel: Skeleton3D) -> bool:
 		var body: SkeletonModifier3D = (load("res://target_body.gd") as GDScript).new()
 		body.setup(skel, player.data_store, root.get_node("AnimationPlayer"), _hand_rig(skel))
 		skel.add_child(body)
+		var face: SkeletonModifier3D = TargetFace.new()
+		face.setup(skel, player.data_store)
+		skel.add_child(face)
 		var cloth: SkeletonModifier3D = (load("res://target_cloth.gd") as GDScript).new()
 		cloth.setup(skel, player.data_store)
 		skel.add_child(cloth)
@@ -1025,6 +1035,13 @@ static func is_charging(player: Node) -> bool:
 
 # forced_key >= 0: the caller (a rival's AI state) chose the key; -1 reads the player's own state.
 static func tick_expression(player: Node, root: Node, dt: float, forced_key: int = -1, look_target: Variant = null) -> void:
+	var drawn: SkeletonModifier3D = _drawn_face(root)
+	if drawn != null: # the drawn face of the TARGET tier chooses for itself (target_face.gd)
+		drawn.aim = look_target
+		drawn.host = player if forced_key < 0 else null
+		drawn.told_event = ["stand", "stand", "stand", "move", "heavy_wind", "guard", "hurt", "lose", "win", "charge_3", "hurt_heavy"][maxi(forced_key, 0)]
+		drawn.material = _face_material(root.get_meta("vrm_fighter"), player, str(root.get_meta("vrm_owner", "hero")))
+		return
 	var timer: float = float(root.get_meta("vrm_expr_timer", 0.0)) - dt
 	if timer > 0.0:
 		return
@@ -1052,6 +1069,12 @@ static func tick_expression(player: Node, root: Node, dt: float, forced_key: int
 	var head: Node = root.find_child("Slot_HeadMask_HERO", true, false)
 	if head is MeshInstance3D:
 		(head as MeshInstance3D).set_instance_shader_parameter("expr", Vector4(shown.x, shown.y, shown.z, strength if key == 8 else 0.0))
+
+static func _drawn_face(root: Node) -> SkeletonModifier3D:
+	if not root.has_meta("vrm_drawn_face"):
+		var skel: Skeleton3D = _skeleton(root)
+		root.set_meta("vrm_drawn_face", skel.get_node_or_null("TargetFace") if skel != null else null)
+	return root.get_meta("vrm_drawn_face") as SkeletonModifier3D
 
 # Rival AI state -> expression key (indices of EXPRESSIONS). 0 lets the idle blink run.
 static func rival_expression(ai_state: int) -> int:
