@@ -1,8 +1,10 @@
 extends SceneTree
 
 # Gate [39]: how the game feels in the hand (block "FEEL FIRST"), measured in the running game.
+#   blows   the fist is on the rival when it counts, the rival bends in the same tick and the way the blow went; out of reach it misses; so do the rival's
 #   dash    each preset goes its metres in its seconds, begins on the next tick, brakes, stands, is seen all the time and ends in front of a rival
 const DashRules := preload("res://dash_rules.gd")
+const Touch := preload("res://body_touch.gd")
 
 var fails: int = 0
 var studio: Control = null
@@ -66,6 +68,8 @@ func _main() -> void:
 	await _ticks(30)
 	rival = combat.primary_rival()
 	await _dash()
+	await _blows()
+	await _his_blows()
 	_restore()
 	print("FEEL_TEST_PASS" if fails == 0 else "FEEL_TEST_FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -163,6 +167,83 @@ func _dash() -> void:
 	ds.tuning["dash_preset"] = 1.0
 	ds.tuning["dash_b_m"] = 8.0
 	check(is_equal_approx(float(linked[1]), 0.30) and absf(float(linked[0]) - 8.0) < 0.01, "linked: preset B for everybody (%.1f m, %.2f s)" % linked)
+
+var _look_now: bool = false
+var _gap: float = INF
+
+func _on_pose() -> void:
+	if _look_now:
+		_look_now = false
+		_gap = float(Touch.blow(player.active_skeleton, _skeleton(rival))["gap"])
+
+func _skeleton(node: Node3D) -> Skeleton3D:
+	for s in node.find_children("*", "Skeleton3D", true, false):
+		if (s as Skeleton3D).find_bone("Hand_L") >= 0 and (s as Skeleton3D).is_visible_in_tree():
+			return s
+	return null
+
+# {hit, gap, bent: the rival's recoil in the tick of the blow}
+func _one_blow(what: String, gap: float) -> Dictionary:
+	await _marks(gap)
+	combat.contact_log.clear()
+	var s: Dictionary = combat.target_stats[rival]
+	var hp: float = s["hp"]
+	s["react_t"] = 0.0
+	_gap = INF
+	match what:
+		"light 1", "light 2", "light 3":
+			combat.tap_combo_step = int(what.right(1)) - 1
+			combat.tap_combo_last_ms = Time.get_ticks_msec()
+			combat.trigger_tap_attack()
+		"heavy": combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		"swipe": combat.trigger_fast_swipe(Vector2.RIGHT, 500.0)
+		"feint": combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
+	for i in range(40):
+		await physics_frame
+		if not combat.contact_log.is_empty():
+			break
+	var out: Dictionary = {"hit": float(s["hp"]) < hp, "bent": float(s.get("react_t", 0.0)) > 0.0}
+	_look_now = true
+	for i in range(3):
+		await process_frame
+	out["gap"] = _gap * 100.0
+	await _ticks(50)
+	return out
+
+func _blows() -> void:
+	player.active_skeleton.skeleton_updated.connect(_on_pose)
+	for what in ["light 1", "light 2", "light 3", "swipe", "heavy", "feint"]:
+		for row in [["near", 1.2], ["middle", 2.2]]:
+			var d: Dictionary = await _one_blow(what, row[1])
+			check(bool(d["hit"]) and float(d["gap"]) < 10.0 and bool(d["bent"]), "%s, %s: it counts with the fist %.1f cm from the skin, the rival bends at once (%s)" % [what, row[0], d["gap"], d["bent"]])
+		var out: Dictionary = await _one_blow(what, 5.0)
+		check(not bool(out["hit"]) and float(out["gap"]) > 60.0, "%s from 5 m misses by %.1f m" % [what, float(out["gap"]) / 100.0])
+	# Struck in the dash's brake, the rival beside him: he turns to him, but not behind his back.
+	player.is_locked_on = false
+	player.active_skeleton.skeleton_updated.disconnect(_on_pose)
+
+# The rival's lunge: his blow counts where his fist can be, not metres before it.
+func _his_blows() -> void:
+	for row in [["close by", 3.0, true], ["out of his lunge", 9.0, false]]:
+		await _marks(row[1])
+		var s: Dictionary = combat.target_stats[rival]
+		combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+		player.hp = player.max_hp
+		player.data_store.tuning["immortal_mode"] = false
+		combat._begin_telegraph(s, rival)
+		s["feint_pending"] = false
+		s["combo_left"] = 1
+		var at: float = -1.0
+		for i in range(150):
+			await physics_frame
+			if player.hp < player.max_hp and at < 0.0:
+				at = _flat(rival.global_position - player.global_position).length()
+				break
+			if int(s["combo_left"]) < 1:
+				break
+		check((at > 0.0 and at < 1.6) if row[2] else at < 0.0, "his blow from %s: %s" % [row[0], "lands %.2f m from body to body" % at if at > 0.0 else "misses"])
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+		player.data_store.tuning["immortal_mode"] = true
 
 func _restore() -> void:
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:

@@ -27,7 +27,7 @@ func _main() -> void:
 	for m in LIST:
 		if not only.is_empty() and not only.has(m):
 			continue
-		await _stand(9.0 if m in ["run", "run_stop", "dash_f", "dash_light", "run_heavy", "ki_tap", "ki_hold", "cast", "walk"] else 3.2)
+		await _stand(9.0 if m in ["run", "run_stop", "dash_f", "dash_light", "run_heavy", "ki_tap", "ki_hold", "cast", "walk"] else (2.2 if m in ["light", "heavy", "parry"] else 3.2))
 		_move = m
 		_worst = {}
 		_last = {}

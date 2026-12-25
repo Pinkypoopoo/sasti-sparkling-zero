@@ -11,6 +11,7 @@ const SHAPES: Dictionary = { # thumb, index, middle, ring, little: 0 open .. 1 s
 	"fist": [1.0, 1.0, 1.0, 1.0, 1.0], "open": [0.1, 0.16, 0.12, 0.16, 0.24], "claw": [0.45, 0.42, 0.38, 0.42, 0.5], "grip": [0.9, 0.82, 0.8, 0.82, 0.86], "call": [0.8, 0.12, 0.18, 1.0, 1.0], "cup": [0.25, 0.28, 0.24, 0.28, 0.34],
 }
 const Limits := preload("res://pose_limits.gd")
+const Touch := preload("res://body_touch.gd")
 const HEAD_MAX: float = 78.0      # degrees the face may turn against the chest
 const FINGERS: Array[String] = ["Thumb", "Index", "Middle", "Ring", "Little"]
 
@@ -157,10 +158,90 @@ func _process_modification_with_delta(delta: float) -> void:
 		if absf(_turned) > 0.01:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
+	_touch(skel)
+	if not eyes:
 		_stand(skel, delta if not held else 0.0)
 	if drawn:
 		_trace(skel, fresh)
 	_hands(skel, delta)
+
+# --- The last hand's breadth: the clip strikes the air in front of him, the rival stands a little higher, lower or beside it. Over the two drawings
+# before the one that lands the arm goes to the nearest spot of the rival's body, stays there while the blow is held and goes back into the clip.
+var _mark: Skeleton3D = null       # whose body
+var _mark_clip: String = ""
+var _mark_by := Vector3.ZERO       # how far the fist is taken out of the drawing, in the world
+var _mark_done: bool = false       # it has landed: the way stays as it was then
+
+func aim_fist(at: Node3D, clip: String) -> void:
+	_mark = null
+	_mark_clip = clip.trim_suffix("_fpp")
+	_mark_done = false
+	_mark_by = Vector3.ZERO
+	if at == null:
+		return
+	for s in at.find_children("*", "Skeleton3D", true, false):
+		if (s as Skeleton3D).find_bone("Chest") >= 0 and (s as Skeleton3D).is_visible_in_tree():
+			_mark = s
+			return
+
+func fist_landed() -> void:
+	_mark_now = true
+
+var _mark_now: bool = false
+
+func _touch(skel: Skeleton3D) -> void:
+	if _mark_clip == "" or _clip.trim_suffix("_fpp") != _mark_clip or (_mark != null and not is_instance_valid(_mark)):
+		return
+	var limb: String = str(_meta("limb", ""))
+	if limb == "" or not (limb.begins_with("Hand") or limb.begins_with("Elbow")):
+		return
+	var from_contact: float = _at * 24.0 - float(_meta("contact", 2))
+	var w: float = smoothstep(-2.4, 0.0, from_contact) if from_contact <= 0.0 else 1.0 - smoothstep(3.0, 7.0, from_contact)
+	if w <= 0.001:
+		return
+	var elbow: bool = limb.begins_with("Elbow")
+	var side: String = limb[6] if elbow else limb[5]
+	if not _mark_done and _mark != null:
+		var fist: Vector3 = Touch.tip(skel, limb)
+		var near: Dictionary = Touch.nearest(_mark, fist)
+		var way: Vector3 = (near["at"] as Vector3) - fist
+		way += way.normalized() * 0.02 if float(near["gap"]) > 0.0 else Vector3.ZERO
+		_mark_by = way.limit_length(_tune("hit_arm_m", 0.6))
+		if _mark_now or from_contact > 0.2:
+			_mark_done = true
+	_mark_now = false
+	if _mark_by.length() < 0.005:
+		return
+	var by: Vector3 = skel.global_basis.orthonormalized().inverse() * _mark_by * w
+	if elbow: # the whole body goes in behind it
+		if not eyes:
+			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + by)
+		return
+	var hands: Array = [side]
+	var other: String = "L" if side == "R" else "R"
+	var a: Vector3 = skel.get_bone_global_pose(_id["Hand_" + side]).origin
+	var b: Vector3 = skel.get_bone_global_pose(_id["Hand_" + other]).origin
+	if a.distance_to(b) < 0.24: # both hands in one hammer
+		hands.append(other)
+	# What the arm alone cannot reach the shoulders give: the hips go along by the rest.
+	var root: Vector3 = skel.get_bone_global_pose(_id["Arm_" + side]).origin
+	var long: float = root.distance_to(skel.get_bone_global_pose(_id["Elbow_" + side]).origin) + skel.get_bone_global_pose(_id["Elbow_" + side]).origin.distance_to(a)
+	var over: float = (a + by).distance_to(root) - long * 0.985
+	var goals: Dictionary = {}
+	for h in hands:
+		goals[h] = skel.get_bone_global_pose(_id["Hand_" + h])
+	if over > 0.0 and not eyes:
+		var give: Vector3 = ((a + by) - root).normalized() * minf(over, 0.36)
+		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + give)
+	for h in hands:
+		var bone: int = _id["Hand_" + h]
+		var wrist: Quaternion = skel.get_bone_pose_rotation(bone) # the hand stays as it sits on the forearm: no broken wrist
+		var goal: Vector3 = (goals[h] as Transform3D).origin + by
+		var point: Vector3 = skel.global_transform.affine_inverse() * Touch.fist(skel, h) + by # the knuckles, not the wrist, have to arrive
+		for _k in range(3):
+			_leg(skel, {"hip": _id["Arm_" + h], "knee": _id["Elbow_" + h], "foot": bone}, goal, Basis.IDENTITY)
+			skel.set_bone_pose_rotation(bone, wrist)
+			goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, h)
 
 func _loops(clip: String) -> bool:
 	return ap.get_animation(clip).loop_mode != Animation.LOOP_NONE

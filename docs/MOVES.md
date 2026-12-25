@@ -61,3 +61,26 @@ All of them share: no parry, riposte or combined-cast clip on the converted mode
 - `target_smear.gd`: one brush stroke of the fist on the contact drawing (sliders `target_smear`, `target_smear_width`); the hit pose is held, the recovery comes back through the hips.
 - Neck: what looking at the rival bends too far goes back (`target_body.gd`).
 - Films from the side, in third and in first person, 26 moves each: one finding left that is not the speed of a blow (left fist 3.5 cm into the padding of the hip while he runs).
+
+## Blows that touch (FEEL FIRST, item 2)
+
+Measured with `tools/hit_table.gd`: centimetres between the front of the fist and the rival's skin on the drawing that lands (minus = in the armour). "misses" = it does not count.
+
+| Blow | near 1.2 m, before | after | middle 2.2 m, before | after | far 3.0 m, before | after | 5 m, before | after |
+|---|---|---|---|---|---|---|---|---|
+| light 1 | 11 | -8 | 45 | -8 | 105 | misses | HIT at 302 | misses |
+| light 2 (uppercut) | 66 | 8 | 115 | 7 | 163 | misses | HIT at 358 | misses |
+| light 3 (hammer) | 7 | -3 | 75 | -3 | 130 | -3 | HIT at 269 | misses |
+| swipe | 7 | -8 | 34 | -7 | 103 | -8 | HIT at 288 | misses |
+| swipe up | 8 | -6 | 39 | -6 | 99 | -6 | HIT at 284 | misses |
+| heavy | 51 | -7 | 89 | -7 | 137 | -7 | HIT at 269 | misses |
+| feint (elbow) | not measured | -4 | not measured | -4 | not measured | -4 | not measured | misses |
+| riposte | 26 | 4 | 120 | 3 | | | | |
+
+- Cause: a blow counted for every rival within 5.2 m, the step in was 0.3 to 1.1 m, and an unhit body never moved: only a parry showed a recoil.
+- `strike_reach.gd`: the reach of each drawing is measured on the fighter; the step in is at most 1.4 m (light), 1.9 (swipe), 2.3 (heavy), times the fighter's own reach number; without a lock he turns to a rival within 50 degrees; out of reach he steps 0.6 m and misses.
+- `target_body.gd` `_touch`: the arm finds the last hand's breadth over two drawings (Varkhen only). `body_touch.gd` knows where a body is.
+- The rival bends and recoils in the tick of the blow, away from it: straight for a jab, sideways for the hook, up for the uppercut, folding for the hammer. After the uppercut both stay at one height, so the hammer finds him.
+- The rival's own blow counts at 1.4 m from body to body (it was 4.2 m); his lunge has to bring him there.
+- Linked: the phone that is hit allows 1.45 m plus 1.2 m for what one of them walks while the packets travel (it was 5.7 m).
+- Open: the other fighters step and miss by the same rule, but their fists stop 10 to 95 cm short of the skin (Kharzul measured); the arm that finds the body is for Varkhen only until the user says yes.

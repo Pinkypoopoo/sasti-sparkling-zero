@@ -1324,15 +1324,12 @@ func _attach_hitbox_to_skeleton(skel: Skeleton3D) -> void:
 	sword_hitbox_area.add_child(col_shape)
 	sword_bone_attachment.add_child(sword_hitbox_area)
 
+const StrikeReach := preload("res://strike_reach.gd")
+
 func is_target_in_blade_arc(target: Node3D) -> bool:
 	if not is_instance_valid(target): return false
-	# 1. Check physical Area3D overlap on BoneAttachment3D first
-	if sword_hitbox_area:
-		for b in sword_hitbox_area.get_overlapping_bodies():
-			if b == target or b.is_ancestor_of(target) or target.is_ancestor_of(b):
-				return true
-	# 2. Continuous directional blade-arc cone check (Prevents hitting behind back & prevents 12-FPS tunneling)
-	var reach := (4.8 if stats.is_empty() else float(stats["reach"])) * weapon_scale * char_height
+	# Whom could he hit from here: the arm, and the step it may take (strike_reach.gd). Whether a blow lands is judged when it does.
+	var reach: float = StrikeReach.range_of(self, "heavy")
 	var to_t := target.global_position - global_position
 	var dist := to_t.length()
 	if dist > reach: return false
@@ -3434,7 +3431,16 @@ func air_dash_left() -> bool:
 	return stats.is_empty() or is_on_floor() or is_wall_running or _air_dashes < (2 if has_trait("second_wind") else 1)
 
 # The contact drawing just went up: the held-drawing effects (smear ribbon) see it like any other new drawing.
+# His fist finds the body it is meant for (target_body.gd); without a body of drawings of his own the step alone has to do.
+func aim_fist(at: Node3D, clip: String) -> void:
+	var body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
+	if body != null:
+		body.aim_fist(at, clip)
+
 func contact_drawn(ap: AnimationPlayer) -> void:
+	var own_body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
+	if own_body != null:
+		own_body.fist_landed()
 	var key: String = A4Anim.key_of(ap.current_animation)
 	if key != "" and tune_bool("anim_stepped_12fps", true):
 		A4Anim.on_step(ap, self, key)
@@ -3791,6 +3797,8 @@ func _do_physics(delta: float) -> void:
 	if is_wall_running:
 		_apply_wall_run_velocity(delta, mv_vec)
 	_slide_off_head(delta)
+	if combat != null:
+		combat.drive_step(delta)
 	move_and_slide()
 	if state == MoveState.DASH and dash.done(): # after the last step, so the whole way is gone
 		end_dash()

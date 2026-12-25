@@ -140,14 +140,15 @@ func _check_numbers(slot: int) -> void:
 	for i in range(4):
 		same = same and absf(float(got[i]) - float(want[i])) < 0.6
 	check(same, "%s: taps and heavy hurt as the file says %s" % [who, str(got)])
-	# Reach: a blow lands just inside it and misses just outside (measured without the step in).
+	# Reach: his arm and the step it may take, which goes by his own number. Just inside it he has him, just outside not.
 	await _stand()
-	rival.global_position = Vector3(0.0, 0.9, 2.2 - float(st["reach"]) + 0.15)
+	var far: float = player.StrikeReach.range_of(player, "heavy")
+	rival.global_position = Vector3(0.0, 0.9, 2.2 - far + 0.15)
 	await _ticks(2)
 	var inside: bool = player.is_target_in_blade_arc(rival)
-	rival.global_position = Vector3(0.0, 0.9, 2.2 - float(st["reach"]) - 0.6)
+	rival.global_position = Vector3(0.0, 0.9, 2.2 - far - 0.6)
 	await _ticks(2)
-	check(inside and not player.is_target_in_blade_arc(rival), "%s: reach %.1f m" % [who, st["reach"]])
+	check(inside and not player.is_target_in_blade_arc(rival), "%s: reach %.1f m (number %.1f)" % [who, far, st["reach"]])
 
 func _with(id: String) -> Dictionary:
 	return {"trait": id}

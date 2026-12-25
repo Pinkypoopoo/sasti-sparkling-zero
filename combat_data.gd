@@ -35,8 +35,8 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	# and further to the side, so fighter and rival are both seen; Varkhen keeps his blades on LOW.
 	16: {"ic2_mute": [0.62, 0.42], "ic2_detail": [0.02, 0.0], "ic2_cloth_min": [0.04, 0.012], "ic2_rim_px": [1.8, 3.0], "cam_shoulder_x": [0.45, 1.0],
 		"cam_tpp_height": [1.25, 1.05], "fighter_back_blades_low": [false, true], "punch_burst_size": [1.1, 2.4]},
-	# 17 (feel first): the lens opens less on a dash, so it can be read.
-	17: {"cam_dash_fov": [78.0, 62.0]},
+	# 17 (feel first): the lens opens less on a dash, so it can be read; the star of a hit no longer covers the fist that lands.
+	17: {"cam_dash_fov": [78.0, 62.0], "punch_burst_size": [2.4, 1.4]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -72,6 +72,14 @@ const TUNING_SPEC: Dictionary = {
 	"move_run_speed":      [8.0,  32.0, 0.5,  "Run Speed (Map Roam)"],
 	"move_near_share":     [0.3,  1.0,  0.05, "Run Speed Near The Rival (share)"],
 	"move_near_m":         [4.0,  40.0, 1.0,  "Run Speed: Near Means Within (m)"],
+	"hit_step_light_m":    [0.0,  4.0,  0.1,  "Blows: step in, light (m)"],
+	"hit_step_swipe_m":    [0.0,  4.0,  0.1,  "Blows: step in, swipe (m)"],
+	"hit_step_heavy_m":    [0.0,  5.0,  0.1,  "Blows: step in, heavy (m)"],
+	"hit_back_m":          [0.0,  1.0,  0.05, "Blows: step back when too near (m)"],
+	"hit_slack_m":         [0.0,  1.0,  0.02, "Blows: still lands when short by (m)"],
+	"hit_turn_deg":        [0.0,  120.0, 5.0, "Blows: turn to a rival within (deg), no lock-on"],
+	"hit_arm_m":           [0.0,  0.8,  0.05, "Blows: the arm finds the body within (m)"],
+	"hit_react":           [0.0,  2.0,  0.05, "Blows: how far the rival bends"],
 	"dash_preset":         [0.0,  2.0,  1.0,  "DASH: 0 A short / 1 B balanced / 2 C long"],
 	"dash_a_m":            [2.0,  16.0, 0.5,  "Dash A: way (m)"],
 	"dash_a_s":            [0.1,  0.8,  0.01, "Dash A: time (s)"],
@@ -700,7 +708,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"quality_tier": 1, "render_scale": 0.85,
 	"sdf_face_softness": 0.06, "vertex_shadow_bias": 1.0, "outline_dist_scale": 1.0,
 	"wall_run_speed": 26.0, "wall_run_gravity_scale": 0.15, "wall_kick_force": 18.0,
-	"move_run_speed": 16.0, "move_near_share": 0.7, "move_near_m": 14.0, "dash_preset": 1.0, "dash_a_m": 6.0, "dash_a_s": 0.22, "dash_b_m": 8.0, "dash_b_s": 0.30, "dash_c_m": 10.0, "dash_c_s": 0.40, "dash_cd_s": 0.25, "dash_brake_from": 0.45, "dash_gap_m": 1.5, "dash_evade_s": 0.20, "superdash_m": 14.0, "superdash_s": 0.42, "pc_mouse_look_sens": 0.18,
+	"move_run_speed": 16.0, "move_near_share": 0.7, "move_near_m": 14.0, "hit_step_light_m": 1.4, "hit_step_swipe_m": 1.9, "hit_step_heavy_m": 2.3, "hit_back_m": 0.35, "hit_slack_m": 0.22, "hit_turn_deg": 50.0, "hit_arm_m": 0.6, "hit_react": 1.0, "dash_preset": 1.0, "dash_a_m": 6.0, "dash_a_s": 0.22, "dash_b_m": 8.0, "dash_b_s": 0.30, "dash_c_m": 10.0, "dash_c_s": 0.40, "dash_cd_s": 0.25, "dash_brake_from": 0.45, "dash_gap_m": 1.5, "dash_evade_s": 0.20, "superdash_m": 14.0, "superdash_s": 0.42, "pc_mouse_look_sens": 0.18,
 	"water_wave_height": 0.12,
 	"immortal_mode": false, "show_damage_numbers": true,
 	"show_combo_counter": true, "auto_lock_on": true,
@@ -779,7 +787,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"npr_outline_tint": 0.03, "fx_max_screen": 0.3, "fx_step_fps": 12.0, "arena_bake_ms": 4.0,
 	"punch_smear_frames": 1.0, "punch_smear_len": 0.8, "fpp_smear_len": 0.12, "cam_clear_m": 0.2, "fx_lens_clear_m": 1.0, "cam_lock_center": 0.6, "punch_boil": 0.008,
 	"punch_ghosts": 3.0, "punch_ghost_size": 1.0, "punch_ghost_fade": 0.14, "punch_chain_s": 0.45,
-	"punch_burst_size": 2.4, "punch_smoke_size": 0.25, "punch_light_mult": 0.15, "punch_line_mult": 1.0, "fpp_punch_kick": 1.0, "fpp_near_cut": 0.47, "fpp_outline_mult": 1.5, "fpp_sleeve_cap_m": 0.14, "fpp_outline_taper_m": 0.30, "fpp_outline_taper_min": 0.4,
+	"punch_burst_size": 1.4, "punch_smoke_size": 0.25, "punch_light_mult": 0.15, "punch_line_mult": 1.0, "fpp_punch_kick": 1.0, "fpp_near_cut": 0.47, "fpp_outline_mult": 1.5, "fpp_sleeve_cap_m": 0.14, "fpp_outline_taper_m": 0.30, "fpp_outline_taper_min": 0.4,
 	"cloak_max_lift": 48.0, "cloak_snap_m": 1.5,
 	"fx_lights_enabled": true, "fx_light_strength": 1.0, "fx_light_radius": 8.0,
 	"fx_light_attack_ms": 60.0, "fx_light_decay_ms": 420.0,

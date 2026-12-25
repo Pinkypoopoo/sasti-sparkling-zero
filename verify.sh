@@ -313,7 +313,6 @@ POOL=(   # log|arguments, the longest first
 CLOCK=(
     "teach|--script res://teach_test.gd"
     "perf|--script res://perf_test.gd"
-    "pvp|bash tools/pvp_net_test.sh"
     "menu|--script res://menu_test.gd"
     "online|bash tools/pvp_online_test.sh"
     "touch|--script res://touch_test.gd"
@@ -340,12 +339,14 @@ result() { # $1 = log; sets $? to the exit code of that test
     [ -f "$TMP_DIR/$1.rc" ] || fail "the test behind $1.log never ran"
     return "$(cat "$TMP_DIR/$1.rc")"
 }
-echo "[3a] ${#POOL[@]} tests, $GATE_JOBS at once, then ${#CLOCK[@]} by the clock"
+echo "[3a] ${#POOL[@]} tests, $GATE_JOBS at once, then $((${#CLOCK[@]} + 1)) by the clock"
 GATE_T0=$SECONDS
 for ROW in "${POOL[@]}"; do room_for "$GATE_JOBS"; run_one "$ROW" & done
 CLOCK_JOBS=$(( GATE_JOBS < 5 ? GATE_JOBS : 5 ))
 [ "$GATE_JOBS" -lt 3 ] || room_for 3
 for ROW in "${CLOCK[@]}"; do room_for "$CLOCK_JOBS"; run_one "$ROW" & done
+[ "$GATE_JOBS" -lt 3 ] || room_for 3 # two copies of the game that measure each other to the tenth of a second: when the laptop is nearly free
+run_one "pvp|bash tools/pvp_net_test.sh" &
 wait
 ok "$((SECONDS - GATE_T0)) s side by side; the longest: $(sort -rn "$TMP_DIR/times" | head -5 | awk '{printf "%s %.0f s, ", $2, $1 / 1000}')"
 
@@ -725,7 +726,7 @@ FEEL_RC=$?
 scan "feel" "$TMP_DIR/feel.log"
 grep -q "FEEL_TEST_PASS" "$TMP_DIR/feel.log" \
     || fail "the feel test did not reach FEEL_TEST_PASS (exit $FEEL_RC): $(grep -m3 'FAIL' "$TMP_DIR/feel.log" | tr '\n' ' ')"
-ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost"
+ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost; every blow counts with the fist within 10 cm of the skin and misses from 5 m; the rival bends at once"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

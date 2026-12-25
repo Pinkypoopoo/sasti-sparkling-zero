@@ -803,3 +803,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Superdash 14 m in 0.42 s (was 25 m). Near the rival (14 m) run and sprint are at 70 % (11 and 19.6 m/s), farther out as before (16 and 28). Dash FOV 78 -> 62. The speed strokes brake with him.
 - Drawings for Varkhen: push-off, flight, a planted brake for each of the four ways. For all fighters: the rule. Linked: always B, with fixed numbers.
 - Gate [39] `feel_test.gd` new.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 2: blows that touch
+- `strike_reach.gd`, `body_touch.gd`, `_touch` in `target_body.gd`, `_react` in `gesture_combat.gd`; table and causes in `docs/MOVES.md`. Every blow of Varkhen lands within 8 cm of the skin (was 7 to 358 cm); from 5 m every blow misses (every one counted before). The rival's blow counts at 1.4 m, not 4.2 m.
+- Hit star 2.4 -> 1.4 m and drawn where the fist lands. Sliders `hit_*`. Gate [39] measures both sides.
+- `FighterStats` reach is now a share of the step in, no longer metres.

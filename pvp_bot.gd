@@ -58,7 +58,7 @@ func step(dt: float, other: Vector3, other_swings: bool) -> void:
 			_answer(dir, dist)
 			return
 	_breath -= dt
-	var reach: float = float(player.stats["reach"]) if not player.stats.is_empty() else 4.8
+	var reach: float = player.StrikeReach.range_of(player, "light")
 	if dist > reach * 0.75 and not combat.strike_pending():
 		if dist > 8.0 and rng.randf() < dt * 1.5:
 			player.trigger_dash(dir)
