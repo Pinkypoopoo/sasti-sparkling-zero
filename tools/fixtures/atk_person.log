@@ -1,0 +1,20 @@
+SSZ_MATCH_START role=host play=human code=X 
+SSZ_ATK clock=1000 touch=1 touch finger=1, 0.2 pad radii from ATK
+SSZ_ATK clock=1001 touch=1 pad state=GROUND
+SSZ_ATK clock=1060 touch=1 lift TAP after 59 ms, moved 1 px, state=GUARD
+SSZ_ATK clock=1061 touch=1 swing jab_l, lands in 83 ms
+SSZ_ATK clock=1144 touch=1 sent blow=1 move=1
+SSZ_ATK clock=2000 touch=2 touch finger=1, 1.7 pad radii from ATK
+SSZ_ATK clock=3000 touch=3 touch finger=1, 0.2 pad radii from ATK
+SSZ_ATK clock=3001 touch=3 pad state=HITSTUN
+SSZ_ATK clock=3050 touch=3 lift TAP after 49 ms, moved 0 px, state=HITSTUN
+SSZ_ATK clock=3050 touch=3 buffer stunned for 0.40 s more
+SSZ_ATK clock=3290 touch=3 dropped still stunned when the buffer ran out
+SSZ_ATK clock=4000 touch=4 touch finger=2, 0.1 pad radii from ATK
+SSZ_ATK clock=4000 touch=4 not_atk finger 1 still counts as down on ATK
+SSZ_ATK clock=5000 touch=5 touch finger=1, 0.2 pad radii from ATK
+SSZ_ATK clock=5001 touch=5 pad state=GROUND
+SSZ_ATK clock=5060 touch=5 lift TAP after 59 ms, moved 1 px, state=GUARD
+SSZ_ATK clock=5061 touch=5 swing jab_l, lands in 83 ms
+SSZ_ATK clock=5100 touch=5 dropped stopped by a hit 44 ms before contact
+SSZ_ATK clock=6000 touch=6 touch finger=1, 9.0 pad radii from ATK

@@ -19,6 +19,12 @@ func add(move: int) -> void:
 	if _sent.size() > KEEP:
 		_sent.pop_front()
 
+func count() -> int:
+	return _count
+
+func seen() -> int:
+	return _seen
+
 func text() -> String:
 	var parts := PackedStringArray()
 	for b in _sent:

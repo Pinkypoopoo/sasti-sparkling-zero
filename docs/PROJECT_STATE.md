@@ -1,8 +1,8 @@
-As of 2026-12-25 · block "Phone tests" · base e538918
+As of 2026-12-25 · block "Cards, stutter, walls, ATK log" · base 22ad542
 # Project state (rewritten at the end of every block)
-**HEAD:** the phone tests (1c0c7ec tools, e538918 benchmark in one view, then the match between two phones), on top of the iPad test build 4015b8d and Block F2: 39a720f (one swipe = one strike), ac8055b (heads, juggle camera, blows taken), bdaa38d (update of the APK), 3237a46 (touch layout), 6ba9087 (teaching fight), e701b3d (docs); pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** the second order of 2026-12-25: d8d3426 (nothing over an end card), db3b16a (stutter tool), 22ad542 (light strokes on black walls), then the ATK log; before it the phone tests (1c0c7ec, e538918, d7e1cfa) and the iPad test build 4015b8d; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-e538918 (F2 items 4 and 5, the test match, the benchmark in one view; 0.9 MB on base apk-bdaa38d), on both phones since 2026-12-25; the next one only makes the test bot wait for a person.
+**Latest OTA patch:** see the newest `patch-*` release on base apk-bdaa38d (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases); a new base APK with the repaired patch safety net closes this order.
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
@@ -51,6 +51,8 @@ As of 2026-12-25 · block "Phone tests" · base e538918
 - Teaching fight (F2, 2026-12-25): `teach_fight.gd`: seven lessons by doing, waits for the player, no trace in the save; offered at the first start, HOW TO FIGHT in the main menu; `tools/teach_clip.sh`; gate [33].
 - iPad test build (2026-12-25): iOS preset, `tools/export_ios.sh` + `tools/ipa_check.py`, GitHub job on a free Mac runner, `device.gd` keeps vibration, APK patches and QUIT quiet on iOS; `docs/IPAD.md`; gate [34].
 - Phone tests (2026-12-25): two bots (or a person and a bot) play an online match to the KO, on two phones over USB or in two copies here (`pvp_bot.gd`, `auto_pvp.gd relay=`, `tools/bot_match.sh`; Redmi and iQOO agreed on every KO), `tools/match_compare.py` says whether both saw the same fight; ping in the SYNC; `tools/phone_state.sh`, rest breaks between benches; every benchmark run is measured in one view and its card names look, fighters and build; `docs/REMOTE_BENCH.md`; gate [35].
+- End cards, stutter tool, ATK log (2026-12-25): `dev_studio.end_card_open()` clears hit words and sparks for every card; the benchmark keeps the 20 slowest frames per arena, taken apart (`stall_log.gd`, `tools/stutter_report.py`, `--passes 2`); `atk_trace.gd` + `tools/atk_report.py` follow every press on ATK to its hit on the other phone; gates [9] [22] [28] [30] [35].
+- Ink v2: light strokes on solid black walls beside the lens (`ic2_light`, `ic2_light_m`); gate [12].
 
 ## In progress
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
@@ -59,7 +61,7 @@ As of 2026-12-25 · block "Phone tests" · base e538918
 - Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi over 40 %: `bash tools/bench_looks.sh looks <serial>` and the default look, then `pace` and `scale`, no arena under 50 fps  2. Relay deployed (the user logs in, no deploy without a yes), then ONLINE over the internet, one phone on mobile data  3. The user against the bot again: `bash tools/bot_match.sh <Redmi> <iQOO> --human`  4. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  5. iPad: install, the iPad rows of the phone checklist
+1. Redmi over 40 %: `bash tools/bench_looks.sh looks <serial>` and the default look; `remote_bench.sh --passes 2` and `tools/stutter_report.py`: top 3 causes with proof, then the fixes (1% low 40+)  2. Relay deployed (the user logs in, no deploy without a yes), then ONLINE over the internet, one phone on mobile data  3. The user against the bot again: `bash tools/bot_match.sh <Redmi> <iQOO> --human`, the ATK report says where a blow got lost  4. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  5. iPad: install, the iPad rows of the phone checklist
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.

@@ -23,6 +23,7 @@ const RESULT_PATH: String = "user://remote_pvp.json"
 const BOOT_S: float = 6.0
 const LINK_TIMEOUT_S: float = 30.0
 const PvpBot := preload("res://pvp_bot.gd")
+const AtkTrace := preload("res://atk_trace.gd")
 # All in real time: a KO slows the game down, not the network.
 const ROOM_TIMEOUT_MS: int = 180000  # both phones start in their own time
 const ROOM_RETRY_MS: int = 4000      # the relay lets one address knock 20 times a minute
@@ -355,6 +356,8 @@ func _enter_room() -> void:
 		bot = PvpBot.new()
 		bot.setup(player, studio.combat, hash(cfg["role"]))
 		foe_ready = not bool(cfg["wait"])
+	if bool(cfg["wait"]) or cfg["play"] == "human": # a person plays: every press is followed to its hit
+		AtkTrace.start()
 	t_start_ms = Time.get_ticks_msec()
 	_emit("SSZ_MATCH_START role=%s play=%s code=%s rounds=%d hp=%.2f os=%s model=%s" % [cfg["role"], cfg["play"], cfg["code"], cfg["rounds"], cfg["hp"], OS.get_name(), OS.get_model_name().replace(" ", "_")])
 	phase = "room"
@@ -456,6 +459,8 @@ func _note(line: String) -> void:
 	unwritten.append(line)
 
 func _flush() -> void:
+	for line in AtkTrace.take():
+		_note(line)
 	if unwritten.is_empty():
 		return
 	var f := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE)
@@ -490,6 +495,11 @@ func _physics_process(delta: float) -> void:
 
 # The bot's phone answers to nobody: a cracked screen that touches itself must not play along.
 func _input(event: InputEvent) -> void:
+	if AtkTrace.on and bot == null and event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		var touch := event as InputEventScreenTouch
+		AtkTrace.touch += 1
+		var off: float = touch.position.distance_to(studio.combat.right_dot_pos) / maxf(1.0, studio.combat.right_dot_collapsed_r)
+		AtkTrace.say("touch", AtkTrace.touch, "finger=%d, %.1f pad radii from ATK%s" % [touch.index, off, "" if phase == "match" else ", no match yet"])
 	if bot != null and busy() and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
 		get_viewport().set_input_as_handled()
 
@@ -522,6 +532,7 @@ func _end_match(ok: bool, why: String) -> void:
 	studio.combat.ai_mode = ai_mode_before
 	if int(cfg["slot"]) > 0:
 		_wear_own()
+	AtkTrace.on = false
 	if trap != null:
 		OS.remove_logger(trap)
 	if OS.get_name() == "Android":

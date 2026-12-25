@@ -534,6 +534,7 @@ var room_arena_btn: Button = null
 # missing = no link and a text that says what to do. Blows travel as move numbers, each repeated in several packets.
 const FighterStats := preload("res://fighter_stats.gd")
 const PvpBlows := preload("res://pvp_blows.gd")
+const AtkTrace := preload("res://atk_trace.gd")
 const UPDATE_TEXT: String = "UPDATE BOTH PHONES: the two games have different fighter numbers. Open the game on each phone with internet on, let it update and restart, then join again."
 var blows := PvpBlows.new()
 var blow_results: Array[String] = [] # what the peer's last blows did here, for the test and the log
@@ -557,10 +558,17 @@ func _set_pvp_rules(on: bool) -> void:
 func _on_own_blow(move: int) -> void:
 	if is_p2p_connected and match_state.round_state == "ACTIVE":
 		blows.add(move)
+		AtkTrace.say("sent", AtkTrace.acting, "blow=%d move=%d" % [blows.count(), move])
+	else:
+		AtkTrace.say("dropped", AtkTrace.acting, "landed when no round was running")
 
 func _take_blows(txt: String, td: Node3D, from: Vector3, yaw: float, live: bool) -> void:
-	for move in blows.take(txt):
+	var fresh: Array[int] = blows.take(txt)
+	var no: int = blows.seen() - fresh.size()
+	for move in fresh:
+		no += 1
 		if not live or match_state.round_state != "ACTIVE":
+			AtkTrace.say("verdict", 0, "blow=%d late: the round was over" % no)
 			continue # thrown in a round that is over: seen, but it hurts nobody
 		attack_pulses_in += 1
 		if move > FighterStats.CAGE:
@@ -569,6 +577,8 @@ func _take_blows(txt: String, td: Node3D, from: Vector3, yaw: float, live: bool)
 			continue
 		var did: String = combat_ref.call("take_net_blow", td, FighterStats.of(peer_slot), move, from, yaw)
 		blow_results.append(did)
+		if AtkTrace.on:
+			AtkTrace.say("verdict", 0, "blow=%d %s, %.1f m away, fighter %s" % [no, did, player_ref.global_position.distance_to(from), "stunned" if float(player_ref.get("hitstun_timer")) > 0.0 else "free"])
 		if did == "hit" or did == "block":
 			pvp_hits_taken += 1
 		elif did == "parry" and bool(player_ref.call("has_trait", "aureate_cage")):

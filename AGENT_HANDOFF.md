@@ -235,6 +235,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### Order of 2026-12-25, item 7, the log: every press on ATK followed to its hit
+- What was there: `tools/tap_loss.gd` (presses against swings, solo, on this PC), the bot match's verdict list; nothing joined a finger with its blow.
+- `atk_trace.gd`: in a test match against a person every touch gets a number; touch, pad, lift, stun buffer, queue, swing, contact, blow on the wire and the other phone's verdict each write a line with it, or the reason why it ended there. `tools/bot_match.sh ... --human` prints `tools/atk_report.py` at the end.
+- With simulated fingers on this PC, every fifth press beside the pad: 55 presses, 36 arrived (32 hits, 4 parries), 19 lost, every one with its reason (9 beside the pad, 4 queue full, 4 after the KO, 2 stopped by a hit). The match with the user is still to be played.
+- Gates: [30] (a tap says pad, lift, swing; silent in a normal fight), [35] (the report on made-up logs).
+
 ### Order of 2026-12-25, item 3: light strokes on black walls beside the lens (Ink v2)
 - What was there: `ic2_wall_foot` (black up to 1.1 m on dark walls), black pen strokes (`ic2_stroke_*`), `ic2_edge_w` for the inked edges of blocks.
 - Cause of the black third on the Redmi: that edge ink. It is measured in metres, about 30 cm wide, so beside the lens it covers a third of the picture; the black foot comes on top. The shadow colour itself is brown, not black.

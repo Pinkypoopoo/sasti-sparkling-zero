@@ -464,6 +464,10 @@ bash -n tools/bot_match.sh || fail "tools/bot_match.sh has a syntax error"
 bash tools/bot_match_test.sh "$TMP_DIR/bots" > "$TMP_DIR/bots.out" 2>&1
 grep -q "BOT_MATCH_TEST_PASS" "$TMP_DIR/bots.out" \
     || { tail -8 "$TMP_DIR/bots.out"; fail "two copies of the game did not agree on the match their bots played"; }
+python3 -I tools/atk_report.py tools/fixtures/atk_person.log tools/fixtures/atk_other.log > "$TMP_DIR/atk.txt" 2>&1
+grep -q "5  presses meant for ATK" "$TMP_DIR/atk.txt" && grep -q "on the other phone: hit 1" "$TMP_DIR/atk.txt" && grep -q "1 x lost: still stunned when the buffer ran out" "$TMP_DIR/atk.txt" \
+    && grep -q "1 x lost: stopped by a hit before contact" "$TMP_DIR/atk.txt" && grep -q "beside the pad" "$TMP_DIR/atk.txt" && grep -q "still counts as down" "$TMP_DIR/atk.txt" \
+    || fail "tools/atk_report.py loses a press: $(head -12 "$TMP_DIR/atk.txt" | tr '\n' ' ')"
 ok "a round to the KO over the relay: both sides agree on health, places and the winner, no trace in the save; falsified logs are caught"
 
 # --- GUARDRAIL 22: remote bench tooling (Wi-Fi ADB) -------------------------------

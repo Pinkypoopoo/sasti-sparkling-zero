@@ -109,6 +109,15 @@ func _check_pad() -> void:
 		said.append("%.0f px%s: %d" % [g[0], " steering" if g[3] else "", blows])
 	check(right, "%.0f fps: one swipe is one strike, however long (%s)" % [fps, ", ".join(said)])
 
+	# Every station of a press says so (atk_trace.gd), and says nothing in a normal fight.
+	var trace: Script = load("res://atk_trace.gd")
+	check(not trace.on and trace.lines.is_empty(), "the ATK log sleeps in a normal fight")
+	trace.start()
+	trace.touch = 1
+	await _blows_of(PackedVector2Array([pad, pad]), 0.08)
+	var told: String = "\n".join(trace.take())
+	trace.on = false
+	check("touch=1 pad" in told and "touch=1 lift TAP" in told and "touch=1 swing" in told and not "dropped" in told, "a tap is followed from the pad to the swing")
 	var tap: int = await _blows_of(PackedVector2Array([pad, pad]), 0.08)
 	var hold: int = await _blows_of(PackedVector2Array([pad, pad]), 0.6)
 	var before: int = combat.move_count

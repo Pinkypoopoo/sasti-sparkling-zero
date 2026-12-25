@@ -43,6 +43,7 @@ func ai_state_label(s: Dictionary) -> String:
 	return AI_STATE_LABELS[clampi(int(st), 0, AI_STATE_LABELS.size() - 1)]
 
 # The two pads. Place and size come from the touch layout; a press opens a pad by this many HUD units, so the finger can travel.
+const AtkTrace := preload("res://atk_trace.gd")
 const StallLog := preload("res://stall_log.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 const WEAVE_OPENS_BY: float = 89.0
@@ -1031,7 +1032,13 @@ func submit_ink_cut_stroke(start_pt: Vector2, end_pt: Vector2, chord_ratio: floa
 
 func queue_buffered_action(act_type: String, vec: Vector2 = Vector2.ZERO, more: Vector2 = Vector2.ZERO) -> void:
 	if input_buffer_timer > 0.0 and int(BUFFER_LADDER.get(act_type, 0)) < int(BUFFER_LADDER.get(buffered_action_type, 0)):
+		AtkTrace.say("dropped", AtkTrace.acting, "stunned, and a %s already waits" % buffered_action_type)
 		return
+	if AtkTrace.on and act_type != "DASH":
+		if input_buffer_timer > 0.0:
+			AtkTrace.say("dropped", _buffer_no, "stunned, a newer press took its place")
+		_buffer_no = AtkTrace.acting
+		AtkTrace.say("buffer", _buffer_no, "stunned for %.2f s more" % player.hitstun_timer)
 	buffered_action_type = act_type
 	buffered_action_vec = vec
 	buffered_action_more = more
@@ -1051,7 +1058,10 @@ func _tick_input_buffer(delta: float) -> void:
 		return
 	if player.state == PlayerController.MoveState.HITSTUN:
 		input_buffer_timer -= delta
+		if AtkTrace.on and input_buffer_timer <= 0.0:
+			AtkTrace.say("dropped", _buffer_no, "still stunned when the buffer ran out")
 		return
+	AtkTrace.acting = _buffer_no
 	var act: String = buffered_action_type
 	var vec: Vector2 = buffered_action_vec
 	var more: Vector2 = buffered_action_more
@@ -1873,21 +1883,28 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if is_spell_weaving() and _handle_weave_input(event):
+		if AtkTrace.on and event is InputEventScreenTouch and event.pressed:
+			AtkTrace.say("not_atk", AtkTrace.touch, "a spell is being woven")
 		return
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if is_point_on_button(event.position) or is_point_in_tuner(event.position):
+				AtkTrace.say("not_atk", AtkTrace.touch, "on another button")
 				return
 			# While Ink Cut is live the right side belongs to the cut stroke.
 			if is_ink_cut_active() and event.position.x >= get_viewport().get_visible_rect().size.x * 0.40:
 				return
 			if is_point_in_right_dot(event.position) and right_touch_id == -1:
 				right_touch_id = event.index
+				_atk_no = AtkTrace.touch
+				AtkTrace.say("pad", _atk_no, "state=%s" % PlayerController.MoveState.keys()[player.state])
 				right_press_time = Time.get_ticks_msec() / 1000.0
 				_start_right_orb(event.position)
 				if absf(right_press_time - left_press_time) <= tune("super_parry_window", 0.09):
 					_trigger_super_parry()
+			elif is_point_in_right_dot(event.position):
+				AtkTrace.say("not_atk", AtkTrace.touch, "finger %d still counts as down on ATK" % right_touch_id)
 			elif is_point_in_left_dot(event.position) and left_weave_touch_id == -1:
 				left_weave_touch_id = event.index
 				left_press_time = Time.get_ticks_msec() / 1000.0
@@ -1994,6 +2011,8 @@ func get_move_drag() -> Vector2:
 const AtkGesture := preload("res://atk_gesture.gd")
 var _atk_line := PackedVector2Array() # where the finger has been since it went down
 var _atk_down_ms: int = 0
+var _atk_no: int = 0      # the touch that is down (atk_trace.gd)
+var _buffer_no: int = 0   # the touch that waits in the stun buffer
 
 func _start_right_orb(pos: Vector2) -> void:
 	cancel_aura_flex()
@@ -2035,11 +2054,16 @@ func _drag_right_orb(pos: Vector2) -> void:
 func _release_right_orb(pos: Vector2, lost: bool = false) -> void:
 	sonic_sway_holding = false
 	if end_atk_hold():
+		AtkTrace.say("lift", _atk_no, "nothing: the hold became an aura flex")
 		is_right_dot_active = right_dot_pinned
 		return
 	_atk_line.append(pos)
 	var drawn: Dictionary = AtkGesture.read(_atk_line, float(Time.get_ticks_msec() - _atk_down_ms), tune("atk_tap_ms", 220.0), tune("atk_swipe_px", 24.0), tune("atk_bend_deg", 100.0))
 	var kind: int = int(drawn["kind"])
+	if AtkTrace.on:
+		AtkTrace.acting = _atk_no
+		var why: String = " nothing: taken away by the system" if lost else (" nothing: an ink cut is open" if is_ink_cut_active() else ("" if _pc_can_act() else " nothing: menu, build mode, spell or end of the fight"))
+		AtkTrace.say("lift", _atk_no, "%s after %d ms, moved %.0f px, state=%s%s" % [AtkGesture.Kind.keys()[kind], Time.get_ticks_msec() - _atk_down_ms, _atk_line[0].distance_to(pos), PlayerController.MoveState.keys()[player.state], why])
 	# A touch the system took away, an open Ink Cut, a menu or the end of the fight: the finger lifts, nothing strikes.
 	if not lost and not is_ink_cut_active() and _pc_can_act():
 		match kind:
@@ -2521,6 +2545,13 @@ func _begin_strike(clip: String, wind: float, land: Callable) -> void:
 		player.dash_vfx.play_sfx(DashVFX.SFX_SWING_HEAVY if wind >= windup_s(true) - 0.001 else DashVFX.SFX_SWING)
 
 func _cancel_strike(drop_queue: bool = true) -> void:
+	if AtkTrace.on and not (_strike.is_empty() and (_strike_queue.is_empty() or not drop_queue)):
+		var why: String = "stopped by a hit" if player.state == PlayerController.MoveState.HITSTUN else ("stopped by a dash" if player.state == PlayerController.MoveState.DASH else "stopped (%s)" % PlayerController.MoveState.keys()[player.state])
+		if not _strike.is_empty():
+			AtkTrace.say("dropped", int(_strike.get("no", 0)), "%s %.0f ms before contact" % [why, maxf(0.0, float(_strike["wind"]) - float(_strike["t"])) * 1000.0])
+		if drop_queue:
+			for waiting in _strike_queue:
+				AtkTrace.say("dropped", int(waiting[2]), "waiting in the queue, " + why)
 	if not _strike.is_empty():
 		ContactSync.release(_strike["ap"])
 	_strike = {}
@@ -2535,6 +2566,7 @@ func _tick_strike(delta: float) -> void:
 		if not _strike_queue.is_empty() and player.hitstop_timer <= 0.0:
 			var next: Array = _strike_queue.pop_front()
 			_tap_string_at = int(next[1])
+			AtkTrace.acting = int(next[2])
 			_commit_strike(next[0])
 			_tap_string_at = -1
 		return
@@ -2553,6 +2585,7 @@ func _tick_strike(delta: float) -> void:
 func _contact_now() -> void:
 	var done: Dictionary = _strike
 	_strike = {}
+	AtkTrace.acting = int(done.get("no", 0))
 	if is_instance_valid(done["ap"]):
 		ContactSync.strike(done["ap"], done["clip"], done["contact"])
 		player.contact_drawn(done["ap"])
@@ -2577,7 +2610,10 @@ func _commit_strike(dir: Vector2) -> void:
 	if not player or not player.data_store or player.state == PlayerController.MoveState.HITSTUN: return
 	if strike_pending() or _strike_gap > 0.0:
 		if not strike_queue_full():
-			_strike_queue.append([dir, _tap_string_at])
+			_strike_queue.append([dir, _tap_string_at, AtkTrace.acting])
+			AtkTrace.say("queue", AtkTrace.acting, "%d waiting" % _strike_queue.size())
+		else:
+			AtkTrace.say("dropped", AtkTrace.acting, "one blow runs and %d wait" % _strike_queue.size())
 		return
 	cancel_aura_flex()
 	if is_ai_counter_glinting() and ai_pending_punish == "DEFLECT_RIPOSTE":
@@ -2650,6 +2686,8 @@ func _commit_strike(dir: Vector2) -> void:
 	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd, move))
 	_strike["heavy"] = heavy
 	_strike["move"] = move
+	_strike["no"] = AtkTrace.acting
+	AtkTrace.say("swing", AtkTrace.acting, "%s, lands in %.0f ms" % [clip, wind * 1000.0])
 
 # The blow itself, on the contact drawing: sparks, sound, hitstop and damage in one tick.
 func _land_strike(slot_key: String, attack_kind: String, fwd: Vector3, move: int = 0) -> void:

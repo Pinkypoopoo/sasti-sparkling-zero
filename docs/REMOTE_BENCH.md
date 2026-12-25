@@ -62,6 +62,8 @@ bash tools/bot_match.sh <serial> pc                    # a phone against a copy 
 bash tools/bot_match.sh <serial 1> <serial 2>          # two phones, bot against bot
 bash tools/bot_match.sh <serial 1> <serial 2> --human  # you on the first phone; the bot waits in every round until you move or strike
 ```
+After a `--human` match `tools/atk_report.py` follows every press of the person on ATK, over both phones: touch, pad, lift, stun buffer or queue,
+swing, contact, blow sent, verdict on the other phone; whatever got lost says where and why (`atk_trace.gd`, on in such a match only).
 Played on 2026-12-25: Redmi against PC, Redmi against iQOO (bots), a person on the Redmi against the bot on the iQOO: `MATCH_AGREES` every time.
 Each phone reaches the relay through its own USB cable (`adb reverse`), so no Wi-Fi and no internet is involved; the relay listens on this machine only.
 The words for the game go into `files/remote_pvp.args` (`auto_pvp.gd`, `relay=`), the bot is `pvp_bot.gd`; it walks, dashes, guards, parries and strikes

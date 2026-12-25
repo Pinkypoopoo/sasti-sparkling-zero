@@ -118,3 +118,6 @@ done
 echo "relay: $(node -e "fetch('http://127.0.0.1:$PORT/stats').then(r=>r.text()).then(t=>console.log(t))")"
 echo "logs: $OUT"
 python3 -I tools/match_compare.py "$OUT/host.log" "$OUT/join.log" --code "$CODE"
+RC=$?
+[ "$HUMAN" = 0 ] || python3 -I tools/atk_report.py "$OUT/host.log" "$OUT/join.log" --all
+exit $RC
