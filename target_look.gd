@@ -35,7 +35,7 @@ var ki: Ki = null
 const FINISH: Array[Dictionary] = [
 	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
 	{"lo": Color("#08080a"), "mid": Color("#7a7069"), "hi": Color("#fff3e0"), "mid_at": 0.40, "keep": 1.0, "contrast": 0.34, "haze": Color("#6f665f"), "shaft": Color("#ffe3c0")},
-	{"lo": Color("#050603"), "mid": Color("#8f7a18"), "hi": Color("#fff2a8"), "mid_at": 0.38, "keep": 0.35, "contrast": 0.26, "haze": Color("#57490c"), "shaft": Color("#ffd84a")}]
+	{"lo": Color("#080503"), "mid": Color("#a3700f"), "hi": Color("#ffe9a0"), "mid_at": 0.38, "keep": 0.35, "contrast": 0.30, "haze": Color("#4c300a"), "shaft": Color("#ffd84a")}]
 var _finish_now: int = -1
 var _push: float = 0.0
 var _duel_s: float = 0.0
@@ -184,8 +184,15 @@ func _process(delta: float) -> void:
 	_finish.set_shader_parameter("flash", ki.flash if ki != null else 0.0)
 	_finish.set_shader_parameter("beat", _heartbeat(delta))
 
+# Every arena has a finish of its own: ash and ember in the Ink Cathedral, brass in the Megastructure, blood moon in the Gothic Eclipse. 1 to 3 force one.
+const BY_ARENA: Array[int] = [1, 2, 0]
+
+static func finish_of(who: Node) -> int:
+	var forced: int = int(round(who.data_store.tuning_get("target_finish", 0.0)))
+	return clampi(forced - 1, 0, 2) if forced > 0 else BY_ARENA[clampi(who.current_region_index(), 0, 2)]
+
 func _paint() -> void:
-	var want: int = clampi(int(round(_tune("target_finish", 0.0))), 0, FINISH.size() - 1)
+	var want: int = finish_of(player)
 	if want == _finish_now:
 		return
 	_finish_now = want

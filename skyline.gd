@@ -53,10 +53,21 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 	_rng.seed = 7411 + idx * 131
 	match idx:
 		0:
+			if _flat: # TARGET: the inside of a nave, light behind the glass
+				_towers(radius + 62.0, 13, far, far.darkened(0.3), far.lightened(0.12), 70.0, 116.0, 13.0)
+				_nave(radius - 0.35, 15, lit, shade, ink, glow)
+				_finish_mesh()
+				return
 			_towers(radius + 62.0, 13, far, far.darkened(0.14), far.lightened(0.12), 60.0, 104.0, 15.0)
 			_choir(radius + 24.0, 9, mid, mid.darkened(0.22), glow)
 			_arcade(radius - 0.35, 36, lit, shade, ink, glow)
 		1:
+			if _flat: # TARGET: the wall of a machine without scale, light in its slots
+				_slabs(radius + 70.0, 15, far, far.darkened(0.3), far.lightened(0.2), 70.0, 150.0, 15.0)
+				_slabs(radius + 28.0, 12, mid, mid.darkened(0.35), glow, 44.0, 92.0, 12.0)
+				_engine(radius - 0.35, 14, lit, shade, ink, glow)
+				_finish_mesh()
+				return
 			_slabs(radius + 66.0, 15, far, far.darkened(0.15), far.lightened(0.14), 58.0, 128.0, 17.0)
 			_slabs(radius + 26.0, 12, mid, mid.darkened(0.25), glow, 34.0, 78.0, 14.0)
 			_bulwark(radius - 0.35, 38, lit, shade, ink, glow)
@@ -64,6 +75,9 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 			_towers(radius + 62.0, 21, far, far.darkened(0.16), far.lightened(0.10), 74.0, 122.0, 9.0)
 			_towers(radius + 28.0, 17, mid, mid.darkened(0.25), glow, 52.0, 88.0, 11.0)
 			_arcade(radius - 0.35, 44, lit, shade, ink, glow)
+	_finish_mesh()
+
+func _finish_mesh() -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -340,6 +354,167 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 			_stroke(at, at + Vector2(1.3, 2.6) * _rng.randf_range(0.8, 1.7), 0.13, ink, 0.08)
 	_plane = INF
 	_foot(r, ink)
+
+# TARGET, Ink Cathedral: bays as wide as a house between clustered columns, a rose window of nine metres over a row of lancets in every third one, three
+# tall lancets in the others, ribs that meet over them, and candles at the foot.
+func _nave(r: float, bays: int, lit: Color, shade: Color, ink: Color, ember: Color) -> void:
+	_r = r
+	var w: float = TAU * r / float(bays)
+	for i in range(bays):
+		var u: float = w * float(i)
+		_plane = u
+		var h: float = 47.0 + _rng.randf_range(-3.0, 5.0)
+		_box(u - w * 0.52, u + w * 0.52, 0.0, h, shade, 0.0)
+		_arch(u, w * 0.43, 0.0, h * 0.60, h * 0.97, lit, 0.04)
+		_arch(u, w * 0.40, 0.0, h * 0.60, h * 0.94, shade, 0.08)
+		if i % 3 == 0:
+			var mid := Vector2(u, h * 0.60)
+			_wheel(mid, 9.2, ink, ember)
+			for k in range(5):
+				_window(u + (float(k) - 2.0) * w * 0.135, w * 0.047, 4.5, h * 0.26, h * 0.32 - absf(float(k) - 2.0) * 0.8, ink)
+			_beams.append(Vector4(u, w * 0.20, h * 0.62, r))
+		else:
+			for k in range(3):
+				var x: float = u + (float(k) - 1.0) * w * 0.235
+				var tall: float = h * (0.80 if k == 1 else 0.64)
+				_window(x, w * 0.082, 5.0, tall * 0.76, tall, ink)
+				if k == 1:
+					_beams.append(Vector4(x, w * 0.10, tall, r))
+			_box(u - w * 0.36, u + w * 0.36, h * 0.335, h * 0.345, ink, 0.30)
+		# Ribs that spring from the columns and meet above the glass.
+		for side in [-1.0, 1.0]:
+			_stroke(Vector2(u + side * w * 0.46, h * 0.52), Vector2(u + side * w * 0.05, h * 0.985), 0.62, ink, 0.32)
+			_stroke(Vector2(u + side * w * 0.47, h * 0.46), Vector2(u + side * w * 0.12, h * 0.93), 0.22, lit, 0.36)
+		# Clustered column: four shafts, one of them in the light, rings and a heavy foot.
+		var p: float = u + w * 0.5
+		_box(p - 2.6, p + 2.6, 0.0, h * 1.02, shade.darkened(0.25), 0.40)
+		_box(p - 2.2, p - 1.2, 0.0, h, lit, 0.46)
+		_box(p - 0.7, p + 0.2, 0.0, h, shade, 0.46)
+		_box(p + 0.9, p + 2.4, 0.0, h, ink, 0.46)
+		for k in range(3):
+			_box(p - 3.0, p + 3.0, h * (0.20 + 0.22 * float(k)), h * (0.20 + 0.22 * float(k)) + 0.9, ink, 0.52)
+			_box(p - 3.0, p + 0.4, h * (0.20 + 0.22 * float(k)) + 0.55, h * (0.20 + 0.22 * float(k)) + 0.9, lit, 0.54)
+		_box(p - 3.6, p + 3.6, 0.0, 2.6, shade, 0.56)
+		_box(p - 3.6, p + 3.6, 2.3, 2.6, lit, 0.58)
+		# Candles: a bank of small flames before the wall, never two of one height.
+		for k in range(9):
+			var x: float = u + w * (float(k) - 4.0) * 0.082 + _rng.randf_range(-0.4, 0.4)
+			var y: float = 1.5 + _rng.randf_range(0.0, 1.3)
+			_box(x - 0.18, x + 0.18, 0.0, y, lit.lightened(0.25), 0.60)
+			_shape(PackedVector2Array([Vector2(x - 0.34, y + 0.35), Vector2(x, y - 0.06), Vector2(x + 0.34, y + 0.35), Vector2(x + 0.05, y + 1.75)]), ember, 0.64)
+	_plane = INF
+	_foot(r, ink)
+
+# A lancet with light behind it: glass in three tones, brightest low down, lead bars across it.
+func _window(u: float, half: float, y0: float, spring: float, tip: float, ink: Color) -> void:
+	_arch(u, half * 1.22, y0 - 0.6, spring, tip + half * 0.7, ink, 0.12)
+	_arch(u, half, y0, spring, tip, _open_top, 0.16)
+	_shape(PackedVector2Array([Vector2(u - half, y0), Vector2(u + half, y0), Vector2(u + half, lerpf(y0, spring, 0.62)), Vector2(u, lerpf(y0, spring, 0.82)), Vector2(u - half, lerpf(y0, spring, 0.70))]), _open_top.lerp(_open, 0.55), 0.18)
+	_shape(PackedVector2Array([Vector2(u - half, y0), Vector2(u + half, y0), Vector2(u + half, lerpf(y0, spring, 0.30)), Vector2(u, lerpf(y0, spring, 0.46)), Vector2(u - half, lerpf(y0, spring, 0.36))]), _open, 0.20)
+	_box(u - 0.13, u + 0.13, y0, tip * 0.985, ink, 0.24)
+	var y: float = y0 + half * 1.6
+	while y < spring:
+		_box(u - half, u + half, y, y + 0.22, ink, 0.24)
+		y += half * 1.9
+
+# The rose window: twelve petals of light round an ember heart.
+func _wheel(at: Vector2, rad: float, ink: Color, ember: Color) -> void:
+	var rim := PackedVector2Array()
+	var pane := PackedVector2Array()
+	for i in range(36):
+		var d := Vector2.from_angle(TAU * float(i) / 36.0)
+		rim.append(at + d * rad * 1.14)
+		pane.append(at + d * rad)
+	_shape(rim, ink, 0.12)
+	_shape(pane, _open_top, 0.16)
+	for i in range(12):
+		var turn: float = TAU * float(i) / 12.0
+		var petal := PackedVector2Array()
+		for k in range(12):
+			var a: float = TAU * float(k) / 12.0
+			petal.append(at + Vector2(rad * (0.64 + 0.27 * cos(a)), rad * 0.150 * sin(a) * (1.0 + 0.45 * cos(a))).rotated(turn))
+		_shape(petal, _open if i % 2 == 0 else _open_top.lerp(_open, 0.6), 0.20)
+		var n: Vector2 = Vector2.from_angle(turn + TAU / 24.0)
+		_shape(PackedVector2Array([at + n * rad * 0.30 + n.orthogonal() * 0.16, at + n * rad + n.orthogonal() * 0.22, at + n * rad - n.orthogonal() * 0.22, at + n * rad * 0.30 - n.orthogonal() * 0.16]), ink, 0.24)
+	for ring_k in [[0.34, ink, 0.26], [0.27, ember, 0.28], [0.12, _open, 0.30]]:
+		var disc := PackedVector2Array()
+		for i in range(20):
+			disc.append(at + Vector2.from_angle(TAU * float(i) / 20.0) * rad * float(ring_k[0]))
+		_shape(disc, ring_k[1], ring_k[2])
+
+# TARGET, Megastructure: no arch anywhere. Blocks that climb out of the picture, cut by slots of light of every width; a turbine as wide as a house, gates that
+# step inward to a burning middle, decks and pipes across it all.
+func _engine(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
+	_r = r
+	var w: float = TAU * r / float(bays)
+	for i in range(bays):
+		var u: float = w * float(i)
+		_plane = u
+		var h: float = 44.0 + 16.0 * sin(float(i) * 2.1) + _rng.randf_range(-3.0, 6.0)
+		_box(u - w * 0.52, u + w * 0.52, 0.0, h, shade, 0.0)
+		_shape(PackedVector2Array([Vector2(u - w * 0.44, h * 0.55), Vector2(u + w * 0.12, h * 0.55), Vector2(u + w * 0.12, h * 0.90), Vector2(u - w * 0.10, h * 0.90), Vector2(u - w * 0.10, h * 0.98), Vector2(u - w * 0.44, h * 0.98)]), lit, 0.04)
+		match i % 4:
+			0: # slots of every width, floor to sky
+				var x: float = u - w * 0.38
+				while x < u + w * 0.36:
+					var wide: float = [0.5, 1.9, 0.8, 3.0, 0.6][_rng.randi() % 5]
+					var top: float = h * _rng.randf_range(0.42, 0.93)
+					_box(x - 0.45, x + wide + 0.45, 0.0, top + 0.6, ink, 0.10)
+					_box(x, x + wide, 0.0, top, _open_top, 0.14)
+					_box(x, x + wide, 0.0, top * 0.55, _open, 0.17)
+					if wide > 1.5:
+						_beams.append(Vector4(x + wide * 0.5, wide * 0.55, minf(top, 24.0), r))
+						var bar: float = _rng.randf_range(2.0, 4.0)
+						while bar < top:
+							_box(x - 0.3, x + wide + 0.3, bar, bar + 0.5, ink, 0.22)
+							bar += _rng.randf_range(3.0, 6.5)
+					x += wide + _rng.randf_range(1.6, 3.4)
+			1: # plates and rows of small lights
+				for k in range(7):
+					var y: float = h * (0.12 + 0.115 * float(k))
+					var from: float = _rng.randf_range(-0.40, 0.0)
+					_box(u + w * from, u + w * (from + _rng.randf_range(0.08, 0.34)), y, y + 0.7, glow, 0.16)
+					_box(u - w * 0.46, u + w * 0.46, y - 1.0, y - 0.7, ink, 0.12)
+			2: # the turbine
+				_turbine(Vector2(u, 17.0), 12.0, ink, shade)
+				_beams.append(Vector4(u, 7.0, 24.0, r))
+			3: # a gate that steps inward
+				for k in range(5):
+					var f: float = 1.0 - 0.17 * float(k)
+					_shape(PackedVector2Array([Vector2(u - w * 0.40 * f, 0.0), Vector2(u + w * 0.40 * f, 0.0), Vector2(u + w * 0.33 * f, 31.0 * f), Vector2(u - w * 0.33 * f, 31.0 * f)]), [ink, lit, ink, _open_top, _open][k], 0.10 + 0.04 * float(k))
+				_box(u - 0.5, u + 0.5, 0.0, 31.0 * 0.45, ink, 0.32)
+				_beams.append(Vector4(u, w * 0.13, 16.0, r))
+		# Between two bays a pylon that leans out over the ring, with a deck and pipes to the next.
+		var p: float = u + w * 0.5
+		var ph: float = h * _rng.randf_range(0.9, 1.25)
+		_shape(PackedVector2Array([Vector2(p - 3.4, 0.0), Vector2(p + 2.6, 0.0), Vector2(p + 1.5, ph), Vector2(p - 2.0, ph)]), shade.darkened(0.3), 0.40)
+		_shape(PackedVector2Array([Vector2(p - 3.4, 0.0), Vector2(p - 1.9, 0.0), Vector2(p - 1.3, ph), Vector2(p - 2.0, ph)]), lit, 0.44)
+		for k in range(5):
+			_box(p - 3.6, p + 2.9, 4.0 + 8.0 * float(k), 4.9 + 8.0 * float(k), ink, 0.48)
+		_box(p - 0.35, p + 0.35, 5.6, 11.0, glow, 0.50)
+		var deck: float = _rng.randf_range(22.0, 34.0)
+		_box(p - w * 0.30, p + w * 0.36, deck, deck + 1.7, ink, 0.52)
+		_box(p - w * 0.30, p + w * 0.36, deck + 1.25, deck + 1.7, lit, 0.55)
+		for k in range(3):
+			_stroke(Vector2(p - 2.0, deck - 1.0 - 2.4 * float(k)), Vector2(p + w * 0.55, deck - 5.0 - 2.4 * float(k)), 0.26, ink, 0.50)
+	_plane = INF
+	_foot(r, ink)
+
+func _turbine(at: Vector2, rad: float, ink: Color, shade: Color) -> void:
+	for disc_k in [[1.16, ink, 0.10], [1.07, shade, 0.12], [1.0, _open_top, 0.14], [0.80, _open, 0.16]]:
+		var disc := PackedVector2Array()
+		for i in range(40):
+			var q: Vector2 = at + Vector2.from_angle(TAU * float(i) / 40.0) * rad * float(disc_k[0])
+			disc.append(Vector2(q.x, maxf(q.y, 0.0)))
+		_shape(disc, disc_k[1], disc_k[2])
+	for i in range(14):
+		var turn: float = TAU * float(i) / 14.0
+		_shape(PackedVector2Array([at + Vector2(rad * 0.20, -0.5).rotated(turn), at + Vector2(rad * 0.98, -1.5).rotated(turn), at + Vector2(rad * 0.98, 0.2).rotated(turn), at + Vector2(rad * 0.20, 0.7).rotated(turn)]), ink, 0.20)
+	for hub_k in [[0.30, ink, 0.24], [0.20, shade, 0.26], [0.09, _open, 0.28]]:
+		var hub := PackedVector2Array()
+		for i in range(20):
+			hub.append(at + Vector2.from_angle(TAU * float(i) / 20.0) * rad * float(hub_k[0]))
+		_shape(hub, hub_k[1], hub_k[2])
 
 # The foot of everything lies in shadow, with an uneven upper edge.
 func _foot(r: float, ink: Color) -> void:

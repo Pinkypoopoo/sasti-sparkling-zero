@@ -26,6 +26,7 @@ const LightShafts := preload("res://light_shafts.gd")
 const A5Fx := preload("res://a5_fx.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
 const Skyline := preload("res://skyline.gd")
+const TargetLook := preload("res://target_look.gd")
 const INK_V2_FILE: String = "res://data/ink_v2_looks.json"
 const PHASE_KEYS: Dictionary = {"sky_top": "p2_sky_top", "sky_horizon": "p2_sky_horizon",
 	"fog_color": "p2_fog_color", "key_color": "p2_key_color", "shadow_tint": "p2_shadow_tint"}
@@ -293,7 +294,8 @@ func in_ink_v2(data: Dictionary, idx: int) -> Dictionary:
 	data = data.merged(_v2_looks.get(str(idx), {}), true)
 	if player.data_store.quality_tier_index() == 4: # TARGET (target_look.gd): the same file's "t" entries on top
 		data = data.merged(_v2_looks.get("t%d" % idx, {}), true)
-		data = data.merged(_v2_looks.get("t%d_%d" % [idx, int(round(player.data_store.tuning_get("target_finish", 0.0)))], {}), true)
+		if idx == 2:
+			data = data.merged(_v2_looks.get("t2_%d" % TargetLook.finish_of(player), {}), true)
 	return data
 
 func sun_direction() -> Vector3:

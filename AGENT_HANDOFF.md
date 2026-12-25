@@ -235,6 +235,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `Ota.check_summary(fetched, verdict, build, state)` + `boot.gd` print one `OTA_BOOT check: ...` line per boot: fetch error (network/releases/manifest), `verdict=` update/current/new_apk/skip with the apk_seq / active_seq / manifest_seq it was decided from, or `disabled`. Gate: `ota_test.gd` (4 checks). Before this, only a failed download printed.
 - `tools/remote_bench.sh` waits up to ~15 s for the game pid after `am start` (was one check); `verify.sh` greps for the wait. Not exercisable without a phone: real check = the USB run after the new APK.
 
+### TARGET LOOK 2, item 5: the other two arenas (2026-12-25)
+- On TARGET only: Ink Cathedral = a nave (bays as wide as a house, rose windows of nine metres over lancets, clustered columns, ribs, banks of candles) in ash and ember; Megastructure = a machine wall (slots of light of every width, a turbine, gates that step inward, leaning pylons, decks) in brass. `skyline.gd` `_nave`, `_engine`; light sheets from every window; `t0`, `t1` in `data/ink_v2_looks.json` (dark mirror floor, own fighter key and rim, dark fog instead of the pale grey one).
+- `target_finish` 0 = by arena (default), 1 to 3 force one. Gothic Eclipse looks as before. Gate [36].
+
 ### TARGET LOOK 2, item 6: debris (2026-12-25)
 - Floor pieces 20 to 40 cm thick (were 9 to 22), cuts broken once more, sides that bulge and break back twice, nearly black stone with pits, grains and cracks; light only along the broken edges that face up or the light behind. Nothing else changed: no bodies, they fall, lie, stay until the round ends.
 

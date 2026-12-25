@@ -213,6 +213,10 @@ func _main() -> void:
 		top = maxf(top, t4._heartbeat(1.0 / 60.0))
 	player.hp = player.max_hp
 	check(top > 0.4 and t4._heartbeat(0.1) == 0.0, "a heartbeat at low health, none when he is well")
+	for arena in [[0, 1], [1, 2], [2, 0]]:
+		studio.travel_to_region(arena[0])
+		await _frames(12)
+		check(t4._finish_now == arena[1] and studio.look_director.skyline.region == arena[0] and studio.look_director.skyline.get_child_count() == 1, "arena %d has a finish and light of its own (%d)" % [arena[0], t4._finish_now])
 	await _tier(2)
 	check(not _bare().has(false) and is_equal_approx(studio.self_modulate.a, 1.0) and not ds.tuning_bool("ink_v2"), "back on HIGH everything is as it was %s" % str(_bare()))
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:

@@ -417,7 +417,7 @@ const TUNING_SPEC: Dictionary = {
 	"target_face_cut":       [-0.4,  0.4,  0.02,  "Target tier: face shadow (- less, + more)"],
 	"target_heavy":          [0.0,   2.0,  1.0,   "Target tier: heavy blow (0 door kick, 1 hammer, 2 scythe)"],
 	"target_float":          [0.0,   1.0,  0.05,  "Target tier: old floating blocks of the arena"],
-	"target_finish":         [0.0,   2.0,  1.0,   "Target tier: finish (0 blood moon, 1 ash and ember, 2 brass night)"],
+	"target_finish":         [0.0,   3.0,  1.0,   "Target tier: finish (0 by arena, 1 blood moon, 2 ash and ember, 3 brass)"],
 	"target_debris":         [0.0,   1.5,  0.1,   "Target tier: how hard floor pieces fly (0 = none)"],
 	"target_key":            [0.5,   2.0,  0.05,  "Target tier: the fighters' own key light"],
 	"target_rim":            [0.0,   4.0,  0.1,   "Target tier: the fighters' own rim light"],
