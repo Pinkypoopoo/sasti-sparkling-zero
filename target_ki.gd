@@ -7,7 +7,7 @@ extends Node3D
 const KI_SHADER: Shader = preload("res://target_ki.gdshader")
 const Flinch := preload("res://target_flinch.gd")
 const DRAW_S: float = 1.0 / 24.0
-const BALL_M: Array[float] = [0.42, 0.62, 0.86, 1.18]    # the ball's quad per stage
+const BALL_M: Array[float] = [0.38, 0.52, 0.68, 0.88]    # the ball's quad per stage
 const GLOW_M: Array[float] = [1.0, 1.9, 2.9, 4.2]
 const STONES: Array[int] = [0, 5, 11, 18]
 const HEAD_M: Array[float] = [0.34, 0.46, 0.62, 0.86]    # half width of the flying blast

@@ -1,4 +1,4 @@
-As of 2026-12-25 · block "TARGET LOOK 2, item 1" · base a86eba3
+As of 2026-12-25 · block "TARGET LOOK 2, items 1 to 6" · base a86eba3
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
@@ -54,11 +54,12 @@ As of 2026-12-25 · block "TARGET LOOK 2, item 1" · base a86eba3
 - End cards, stutter tool, ATK log (2026-12-25): `dev_studio.end_card_open()` clears hit words and sparks for every card; the benchmark keeps the 20 slowest frames per arena, taken apart (`stall_log.gd`, `tools/stutter_report.py`, `--passes 2`); `atk_trace.gd` + `tools/atk_report.py` follow every press on ATK to its hit on the other phone; gates [9] [22] [28] [30] [35].
 - Ink v2: light strokes on solid black walls beside the lens (`ic2_light`, `ic2_light_m`); gate [12].
 - Look rounds (2026-12-25): `tools/look_shots.gd` (six fixed shots), `skyline.gd` (a drawn horizon for each arena), `data/ink_v2_looks.json` (values per arena), `dash_brush.gd` (dash and spell strokes), drawn hit burst and ink splash, figure shadow `ic2_cast_shadow`, painted brush on the walls `ic2_brush_m`, Varkhen's hair and poses, `pose_view.sh`; scores in `docs/LOOK_ROUNDS.md`; gates [9] [12] [18].
-- TARGET tier (2026-12-25): above ULTRA, by hand only: `target_look.gd`, `target_scene.gdshader`, `target_finish.gdshader`, `target_debris.gd`, `tools/roster/build_target.sh`, `tools/target_moment.gd`, `tools/tier_bench.sh`; gate [36].
+- TARGET tier (2026-12-25): above ULTRA, by hand only: `target_look.gd` (finish per arena), `target_scene/finish/dash/face/ki.gdshader`, `target_debris.gd`, own Varkhen with a modelled head (`tools/roster/head_varkhen.py`, `vrm_converter_target.gd`, `build_target.sh`), cloth and hair on 50 joints (`target_cloth.gd`), dash strokes, ki blast (`target_ki.gd`, `target_flinch.gd`), own Ink Cathedral and Megastructure (`skyline.gd` `_nave`, `_engine`); films `tools/target_clips.gd`, `tools/target_moment.gd`; bench `tools/tier_bench.sh`; gate [36].
+- Phones by name (2026-12-25): `tools/find_phone.sh` over USB or Wi-Fi, six answers; names in `~/.config/ssz/phones`.
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- TARGET LOOK (`docs/TARGET_LOOK.md`): built for Varkhen in Gothic Eclipse; heavy C and finish A picked; new head built, waits for the user's yes; items 2 to 6 of TARGET LOOK 2 follow (`docs/BACKLOG.md`). Behind it: Redmi look bench and stutter causes, five-fight run (half built, parked), new base APK.
+- TARGET LOOK 2 (`docs/BACKLOG.md`): all six items built on the laptop, film and contact sheet with the user. WAITS for the user's yes on the head and the pick smooth / stepped cloth. Nothing carried to other fighters or tiers. No phone has seen any of it. Behind it: Redmi baseline (its USB link broke off at 14:33 on 2026-12-25), look bench, stutter causes, five-fight run (parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
 - Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.

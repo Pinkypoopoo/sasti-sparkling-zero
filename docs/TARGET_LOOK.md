@@ -54,7 +54,13 @@ Heavy C (scythe) and finish A (blood moon) for Gothic Eclipse: now the defaults.
 ## Cloth and hair
 50 joints on 19 chains, `target_cloth.gd`. `target_cloth_step` 1 drawn 12 a second (default), 0 smooth; `target_cloth_whip`, `target_cloth_pull`.
 
-The film: `tools/target_moment.gd` (Movie Maker).
+## Dash, ki blast, arenas, debris (items 3 to 6)
+- `target_dash` strokes over the picture in the real direction, gone in 0.22 s. Ki blast: `target_ki.gd`, stages at the thresholds `magic_th1..3`.
+- `target_finish` 0 = by arena: ash and ember (Ink Cathedral), brass (Megastructure), blood moon (Gothic Eclipse); 1 to 3 force one.
+- Films of single parts: `tools/target_clips.gd` mode = cloth, dash, ki, debris, film (part = a, b, c).
+- Graphics cost of all this: not measured, on the laptop neither (no fps target for this work).
+
+The older film: `tools/target_moment.gd` (Movie Maker).
 
 ## Found on the way
 - The pointed arches of the drawn horizon have been invisible since look round 1: a wide flat wall bulged in front of them. Repaired on TARGET only, because the other tiers were to stay as they are.

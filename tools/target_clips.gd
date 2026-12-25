@@ -49,6 +49,8 @@ func _main() -> void:
 	match str(opt.get("mode", "cloth")):
 		"cloth":
 			await _cloth()
+		"film":
+			await _film(str(opt.get("part", "a")))
 		"debris":
 			await _broken()
 		"ki":
@@ -79,6 +81,84 @@ func _dashes() -> void:
 		player.lock_target = rival
 		player.trigger_dash(_toward().rotated(Vector3.UP, deg_to_rad(turn)))
 		await _wait(1.0)
+
+# The parts of the ten-second film; every CUT line is one shot, tools put them together: a = Gothic Eclipse, b = Ink Cathedral, c = Megastructure.
+func _cut(shot: String) -> void:
+	print("CUT %s %d" % [shot, Engine.get_process_frames()])
+
+func _hold(seconds: float) -> void:
+	combat.left_weave_touch_id = 77
+	var began: int = Engine.get_process_frames()
+	combat.magic.pick("UP")
+	while float(Engine.get_process_frames() - began) / 60.0 < seconds:
+		combat.left_press_time = Time.get_ticks_msec() / 1000.0 - float(Engine.get_process_frames() - began) / 60.0
+		await _frames(1)
+	combat.left_weave_touch_id = -1
+	combat.magic.element = ""
+	combat.magic.cast("fire", 1.0)
+
+func _film(part: String) -> void:
+	player.data_store.tuning["rival_hp_mult"] = 40.0
+	player.data_store.tuning["vrm_blink_s"] = 9.0
+	print("CLIP_START %d" % Engine.get_process_frames())
+	if part == "a":
+		await _marks(9.0)
+		for i in range(80): # slowly past his face
+			var h: Vector3 = _head()
+			var ahead: Vector3 = _ahead()
+			var t: float = float(i) / 80.0
+			_look_from(h + ahead.rotated(Vector3.UP, deg_to_rad(lerpf(48.0, 20.0, t))) * lerpf(0.95, 0.72, t) + Vector3(0.0, lerpf(-0.18, -0.02, t), 0.0), h + Vector3(0.0, 0.01, 0.0), 30.0, lerpf(9.0, 3.0, t))
+			if i == 20:
+				_cut("face")
+			if i == 44:
+				for cloth in get_nodes_in_group("target_cloth"):
+					cloth.whip(ahead * -4.0)
+			await _frames(1)
+		_cut("face_end")
+		_own_cam_off()
+		await _marks(13.0)
+		await _wait(0.3)
+		_cut("dash")
+		player.trigger_dash(_toward())
+		await _wait(0.62)
+		player.is_locked_on = true
+		player.lock_target = rival
+		combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		await _wait(1.0)
+		_cut("dash_end")
+		await _marks(9.0)
+		_look_from(Vector3(-1.9, 0.62, 2.2), Vector3(0.12, 1.15, 4.4), 50.0, 5.0) # low before him, so his face and the light show
+		await _wait(0.2)
+		await _hold(1.6)
+		_cut("charge")
+		combat.magic.cancel()
+		await _wait(0.5)
+	elif part == "b":
+		await _marks(12.0)
+		await _wait(0.3)
+		_cut("side")
+		player.trigger_dash(_toward().rotated(Vector3.UP, deg_to_rad(90.0)))
+		await _wait(0.7)
+		player.is_locked_on = true
+		player.lock_target = rival
+		await _hold(0.75)
+		_cut("side_go")
+		await _wait(0.9)
+		_cut("side_end")
+	else:
+		await _marks(11.0)
+		_look_from(Vector3(8.6, 1.3, 1.2), Vector3(0.0, 1.0, -0.6), 58.0, 0.0)
+		await _wait(0.2)
+		await _hold(1.75)
+		_cut("blast")
+		await _wait(1.3)
+		_cut("blast_end")
+		_own_cam_off()
+		await _marks(3.0)
+		_cut("last")
+		combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		await _wait(1.3)
+		_cut("last_end")
 
 # Floor broken twice, seen from close by, then lying still.
 func _broken() -> void:

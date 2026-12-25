@@ -51,9 +51,10 @@ void fragment() {
 	vec3 white = mix(core, vec3(1.0), 0.75) * 2.6;
 	if (kind == 0) {
 		// A core that breathes, flames that lick outward, and strokes of light that run INTO it.
-		float lick = n1(ang * 3.2 + 40.0) * 0.6 + n1(ang * 9.0 + 9.0) * 0.4;
+		float tooth = (ang + PI) / TAU * 19.0;
+		float lick = h1(floor(tooth)) * (1.0 - fract(tooth)) * 1.25 + 0.12 * n1(ang * 9.0 + 9.0); // torn points that turn one way, no petals
 		float body = 0.24 + 0.10 * power;
-		float flame = body * (1.45 + 0.9 * lick);
+		float flame = body * (1.28 + 0.95 * lick);
 		float slot = floor((ang + PI) / TAU * 26.0);
 		float run = fract(h1(slot) - TIME * (0.9 + 0.8 * h1(slot + 5.0)) * -1.0);
 		float at = mix(1.0, body, run);
