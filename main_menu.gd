@@ -852,6 +852,9 @@ func _card_texture(e: Dictionary) -> Texture2D:
 	var path: String = str(e["card"])
 	if path == "":
 		return null
+	if studio.target_tier != null and studio.target_tier.on: # the tier with a model of his own has a portrait of its own
+		var own: String = path.replace(".png", "_target.png")
+		path = own if ResourceLoader.exists(own) else path
 	if not _textures.has(path):
 		_textures[path] = load(path)
 	return _textures[path]

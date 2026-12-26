@@ -44,7 +44,7 @@ func _main() -> void:
 				break
 			run.draw_offer()
 			run.take(run.offer[rng.randi() % 3])
-		print("RUN %s seed %d fighter %d wins %d time %.0f health %s bonuses %s" % [level, run_seed, mine, run.wins, float(run.ledger["elapsed"]), "/".join(end_hp), "+".join(PackedStringArray(run.taken))])
+		print("RUN %s seed %d fighter %d wins %d time %.0f health %s bonuses %s damage %.0f parries %d finishers %d score %s rank %s" % [level, run_seed, mine, run.wins, float(run.ledger["elapsed"]), "/".join(end_hp), "+".join(PackedStringArray(run.taken)), float(run.summary["damage_taken"]), int(run.summary["parries"]), int(run.summary["finishers"]), str(run.summary["score"]), str(run.summary["rank"])])
 	quit()
 
 const RosterInfoScript := preload("res://roster_info.gd")

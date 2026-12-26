@@ -170,12 +170,26 @@ func _on_blow(move: int) -> void:
 	if on and state == "fight" and count("blood") > 0 and player.hp > 0.0:
 		player.hp = minf(player.max_hp, player.hp + player.max_hp * BLOOD_SHARE * float(count("blood")))
 
-# The end, won or lost: grade it like the boss rush (five fights brought down to its three), keep the best per level.
+# What a run is worth. Every fight won counts most, then parries and finishers; slow fights and blows taken cost, but never more than a win brings.
+# (It borrowed the boss rush's numbers at first: there a run of ordinary length was worth 0, and one lost in the first fight more than a finished one.)
+const RANKS: Array = [["S", 1250], ["A", 1050], ["B", 880], ["C", 0]]
+const LEVEL_WORTH: Dictionary = {"easy": 1.0, "normal": 1.15, "hard": 1.3}
+
+static func grade(p_level: String, p_wins: int, elapsed: float, damage: float, parries: int, finishers: int) -> Array:
+	var fights: float = float(mini(STAGES, p_wins + (0 if p_wins >= STAGES else 1)))
+	var slow: float = minf(160.0, maxf(0.0, elapsed / fights - 18.0) * 8.0)
+	var hurt: float = minf(400.0, 400.0 * damage / (1000.0 * fights))
+	var score: int = maxi(0, roundi((200.0 * p_wins + 12.0 * parries + 30.0 * finishers - (slow + hurt) * fights / float(STAGES)) * float(LEVEL_WORTH.get(p_level, 1.0))))
+	for band in RANKS:
+		if score >= int(band[1]):
+			return [str(band[0]), score]
+	return ["C", score]
+
+# The end, won or lost: grade it, keep the best per level.
 func finish() -> void:
-	var share: float = float(studio.BOSS_RUSH_STAGES) / float(STAGES)
-	var grade: Array = studio.grade_gauntlet(float(ledger["elapsed"]) * share, float(ledger["damage_taken"]) * share, int(ledger["parries"]), int(ledger["finishers"]))
+	var got: Array = grade(level, wins, float(ledger["elapsed"]), float(ledger["damage_taken"]), int(ledger["parries"]), int(ledger["finishers"]))
 	summary = ledger.duplicate()
-	summary.merge({"level": level, "wins": wins, "won": wins >= STAGES, "rank": grade[0] if wins >= STAGES else "-", "score": grade[1], "bonuses": taken.duplicate(), "rivals": rivals.duplicate()})
+	summary.merge({"level": level, "wins": wins, "won": wins >= STAGES, "rank": got[0] if wins >= STAGES else "-", "score": got[1], "bonuses": taken.duplicate(), "rivals": rivals.duplicate()})
 	var best: Dictionary = studio.story_mgr.record_run_result(level, wins, str(summary["rank"]), float(ledger["elapsed"])) if studio.story_mgr != null else {}
 	summary["best"] = best
 	_give_back()

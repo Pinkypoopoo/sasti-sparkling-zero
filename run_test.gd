@@ -108,12 +108,22 @@ func _main() -> void:
 	var kept: Dictionary = doc["tuning"]
 	check(is_equal_approx(float(kept["enemy_damage"]), float(before["enemy_damage"])) and is_equal_approx(float(kept["rival_hp_mult"]), float(before["rival_hp_mult"])), "a save made in a run holds his own values")
 	for i in range(1, 5):
+		combat.duel_damage_taken = 120.0 # what a real fight leaves behind
+		combat.duel_parries_landed = 2
+		combat.duel_elapsed = 25.0
 		await _ko()
 		_tick_past_title()
 		if i < 4:
 			menu.act("bonus:" + run.offer[0])
 			await _frames(4)
 	check(menu.page == menu.Page.RUN_END and bool(run.summary["won"]) and run.summary["wins"] == 5 and str(run.summary["rank"]) in ["S", "A", "B", "C"], "after the fifth: the result card, rank %s" % run.summary.get("rank"))
+	check(is_equal_approx(float(run.summary["damage_taken"]), 480.0) and int(run.summary["parries"]) == 8 and float(run.summary["elapsed"]) >= 100.0 and int(run.summary["score"]) > 900,
+		"the card adds up all fights: %.0f damage, %d parries, %.0f s, score %d" % [run.summary["damage_taken"], run.summary["parries"], run.summary["elapsed"], run.summary["score"]])
+	var Run: GDScript = load("res://five_run.gd")
+	var worst: Array = Run.grade("easy", 5, 400.0, 5000.0, 0, 0)
+	var lost: Array = Run.grade("hard", 0, 10.0, 0.0, 10, 5)
+	check(int(worst[1]) > int(lost[1]) and int(worst[1]) > 0 and str(Run.grade("easy", 5, 90.0, 0.0, 10, 5)[0]) == "S" and int(Run.grade("hard", 5, 150.0, 2000.0, 9, 3)[1]) > int(Run.grade("easy", 5, 150.0, 2000.0, 9, 3)[1]),
+		"the slowest finished run is worth more than any lost one (%d, %d), a clean one is an S, Hard is worth more than Easy" % [worst[1], lost[1]])
 	check(int((run.summary["best"] as Dictionary).get("wins", 0)) == 5 and studio.story_mgr.run_best.has("easy"), "the best run per level is kept")
 	var same: bool = true
 	for key in before:

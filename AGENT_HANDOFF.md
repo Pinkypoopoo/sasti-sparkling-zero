@@ -907,3 +907,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 
 ### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 4: the moons (plan only)
 - The sky holds four discs in every arena and tier: Shukla (white) and Krishna (black) from `ensure_twin_moons`, the arena's light drawn as a disc with a ring, and a small painted moon opposite it (`a5_paint`). `docs/WORLD_PLAN.md` now has exactly two moons, normal until halfway, then one red and one in eclipse, by the player's kind mistake; the climb to the moon is the second half. Regions joined by paths. Nothing in the game changed.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 5: result of the five fights, TARGET in the menus
+- The picture with 0 damage, 0 parries and score 0 was test data, set by hand for the screenshot. Damage and parries are counted (24 bot runs: 980 to 5332 damage, 2 to 24 parries).
+- But the score was broken: the formula of the three-fight boss rush gave most finished runs 0 points and rank C, and a run lost in the first fight up to 741. `five_run.gd` has a grade of its own now (S 1250, A 1050, B 880; Normal x1.15, Hard x1.3). Gate [43] checks the sums, that every finished run beats every lost one, and that a clean one is an S.
+- With TARGET on every menu page showed the TARGET Varkhen already; new is his portrait in the fighter grid (`ui/roster/varkhen_target.png`, made in the game by `tools/roster/target_card.gd` + `cut_target_card.py`).
