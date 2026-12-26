@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH: String = "res://data/fighter_stats.json"
 # What a blow is called on the wire and in the damage table.
-enum Move { NONE, TAP1, TAP2, TAP3, HEAVY, SWIPE, FEINT, RIPOSTE, CLEAVE, SLAM, CRACK, SPELL, KI0, KI1, KI2, KI3, CAST0, CAST1, CAST2, CAST3 } # KI / CAST: a held blast by its strength
+enum Move { NONE, TAP1, TAP2, TAP3, HEAVY, SWIPE, FEINT, RIPOSTE, CLEAVE, SLAM, CRACK, SPELL, KI0, KI1, KI2, KI3, CAST0, CAST1, CAST2, CAST3, DRAW, SHEATH } # KI / CAST: a held blast by its strength
 const CAGE: int = 32 # CAGE + move = "your blow was parried, a quarter comes back" (Aureate Cage over the network)
 const STRING_REF: float = 215.0 # Varkhen's three taps: power 1.0
 const CRACK_SHARE: float = 0.4
@@ -25,6 +25,14 @@ static func of(slot: int) -> Dictionary:
 	return (doc()["fighters"] as Dictionary).get(str(slot), {})
 
 # Same numbers = same text, whatever the file's spacing or key order.
+# The same fighter with his weapon drawn: what the "weapon" block names replaces his own numbers.
+static func armed(stats: Dictionary) -> Dictionary:
+	var out: Dictionary = stats.duplicate()
+	for key in stats.get("weapon", {}):
+		if stats.has(key) or key == "blade_m":
+			out[key] = stats["weapon"][key]
+	return out
+
 static func checksum() -> String:
 	return JSON.stringify(doc()["fighters"], "", true).sha256_text().left(10)
 

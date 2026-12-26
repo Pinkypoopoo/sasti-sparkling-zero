@@ -210,6 +210,13 @@ func _touch(skel: Skeleton3D) -> void:
 	if not _mark_done and _mark != null:
 		var fist: Vector3 = Touch.tip(skel, limb)
 		var near: Dictionary = Touch.nearest(_mark, fist)
+		if _clip.begins_with("w_") and skel.has_node("WeaponMode"): # the edge has to find it, not the hand
+			near["gap"] = INF
+			for point: Vector3 in skel.get_node("WeaponMode").cutting(limb[5]):
+				var at_edge: Dictionary = Touch.nearest(_mark, point)
+				if float(at_edge["gap"]) < float(near["gap"]):
+					near = at_edge
+					fist = point
 		var way: Vector3 = (near["at"] as Vector3) - fist
 		way += way.normalized() * 0.02 if float(near["gap"]) > 0.0 else Vector3.ZERO
 		_mark_by = way.limit_length(_tune("hit_arm_m", 0.6))

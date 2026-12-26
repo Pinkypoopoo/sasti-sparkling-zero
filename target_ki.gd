@@ -323,7 +323,7 @@ func _impact(rival: Node3D, way: Vector3, stage: int, look: Dictionary) -> void:
 # Light: the head snaps back. Middle: he staggers. Full: he is thrown and slides.
 # A fist (gesture_combat.gd): the part it struck gives way in the same picture.
 func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void:
-	var stage: int = int(Flinch.BY_CLIP.get(clip, 3)) + 1
+	var stage: int = int(Flinch.BY_CLIP.get(clip.trim_prefix("w_"), 3)) + 1
 	_flinch(rival, way, stage)
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.turn = 1.0 if from_right else -1.0

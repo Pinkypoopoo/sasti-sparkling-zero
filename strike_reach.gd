@@ -37,6 +37,8 @@ static func reach(p: Node, clip: String, contact: float) -> float:
 	for l in ([limb] if limb != "" else ["Hand_L", "Hand_R"]):
 		if skel.find_bone(l) >= 0:
 			best = maxf(best, (Touch.tip(skel, l) - p.global_position).dot(ahead))
+	if clip.begins_with("w_"): # the blade goes on where the hand ends
+		best += float(p.stats.get("blade_m", 0.0))
 	if was != "" and ap.has_animation(was):
 		ap.play(was)
 		ap.seek(at, true)

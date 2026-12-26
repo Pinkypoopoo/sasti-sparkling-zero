@@ -47,6 +47,7 @@ func _main() -> void:
 	ap.add_animation_library("", ResourceLoader.load(LIB, "", ResourceLoader.CACHE_MODE_IGNORE))
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var blades: Node = (load("res://weapon_mode.gd") as GDScript).call("of", model, true)
 	var rig: Array = (load("res://vrm_fighter.gd") as GDScript).call("_hand_rig", skel)
 	var cam := Camera3D.new()
 	root.add_child(cam)
@@ -73,6 +74,12 @@ func _main() -> void:
 		ap.play(clip)
 		ap.seek(minf(anim.length - 0.0001, float(shots[k].get_slice(":", 1)) / 24.0), true)
 		(load("res://vrm_fighter.gd") as GDScript).call("_pose_hands", skel, rig, 0.35 if str(anim.get_meta("hands", "fist")) == "open" else 1.0)
+		if blades != null: # armed clips show them in his hands from the drawing on which he takes them
+			var at: float = float(shots[k].get_slice(":", 1))
+			var takes: float = float(anim.get_meta("grab", 0.0))
+			blades.set_process(false)
+			blades.held = 0.0 if not clip.begins_with("w_") or (clip == "w_draw" and at < takes) or (clip == "w_sheath" and at >= takes) else 1.0
+			blades._place()
 		for shape in [false, true]:
 			env.environment.background_color = Color.WHITE if shape else Color(0.62, 0.62, 0.64)
 			floor_mesh.visible = not shape

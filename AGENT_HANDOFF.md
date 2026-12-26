@@ -855,3 +855,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item F: wall run
 - `wall_run.gd` (Varkhen; `wall_run_new`), gate [41] `wall_test.gd`; before/after table and the list of faults in `docs/MOVES.md`.
 - `fight_camera.gd`: `_hold` keeps the fighter in the picture, a lost rival is found within 0.34 s; the correction is kept apart from the camera's own movement (fed back into it, it lost the rival for over a second).
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item E: weapon mode
+- `weapon_mode.gd`, `varkhen_blades.gd` (13 clips), `weapon` block in `data/fighter_stats.json`, moves DRAW / SHEATH on the wire, touch button `weapon`, key X, gate [42] `weapon_test.gd`. Table and the proposals for the other fighters in `docs/MOVES.md`.
+- `target_body.gd`: the arm brings the edge of a blade to the body like it brings a fist.
+- Stats file changed, so both phones need this patch before a linked match.

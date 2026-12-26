@@ -555,8 +555,12 @@ func _set_pvp_rules(on: bool) -> void:
 		elif not on and combat_ref.is_connected("blow_landed", landed):
 			combat_ref.disconnect("blow_landed", landed)
 
+var peer_armed: bool = false # the other phone's fighter has his weapon in his hands
+
 func _on_own_blow(move: int) -> void:
-	if is_p2p_connected and match_state.round_state == "ACTIVE":
+	if is_p2p_connected and (move == FighterStats.Move.DRAW or move == FighterStats.Move.SHEATH):
+		blows.add(move) # also between two rounds: the next one is fought with what he holds
+	elif is_p2p_connected and match_state.round_state == "ACTIVE":
 		blows.add(move)
 		AtkTrace.say("sent", AtkTrace.acting, "blow=%d move=%d" % [blows.count(), move])
 	else:
@@ -567,6 +571,10 @@ func _take_blows(txt: String, td: Node3D, from: Vector3, yaw: float, live: bool)
 	var no: int = blows.seen() - fresh.size()
 	for move in fresh:
 		no += 1
+		if move == FighterStats.Move.DRAW or move == FighterStats.Move.SHEATH:
+			peer_armed = move == FighterStats.Move.DRAW
+			combat_ref.call("show_net_weapon", td, peer_armed)
+			continue
 		if not live or match_state.round_state != "ACTIVE":
 			AtkTrace.say("verdict", 0, "blow=%d late: the round was over" % no)
 			continue # thrown in a round that is over: seen, but it hurts nobody
@@ -575,7 +583,7 @@ func _take_blows(txt: String, td: Node3D, from: Vector3, yaw: float, live: bool)
 			combat_ref.call("take_net_cage", move - FighterStats.CAGE)
 			blow_results.append("cage")
 			continue
-		var did: String = combat_ref.call("take_net_blow", td, FighterStats.of(peer_slot), move, from, yaw)
+		var did: String = combat_ref.call("take_net_blow", td, FighterStats.armed(FighterStats.of(peer_slot)) if peer_armed else FighterStats.of(peer_slot), move, from, yaw)
 		blow_results.append(did)
 		if AtkTrace.on:
 			AtkTrace.say("verdict", 0, "blow=%d %s, %.1f m away, fighter %s" % [no, did, player_ref.global_position.distance_to(from), "stunned" if float(player_ref.get("hitstun_timer")) > 0.0 else "free"])
@@ -1289,6 +1297,8 @@ func _on_link_established(remote_ip: String, r_code: String) -> void:
 	is_p2p_connected = true
 	blows.reset()
 	blow_results.clear()
+	peer_armed = false
+	player_ref.call("put_weapon_away")
 	_set_pvp_rules(true)
 	_go_to_match_region()
 	if studio_ref != null and studio_ref.get("menu") != null:

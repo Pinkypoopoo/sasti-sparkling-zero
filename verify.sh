@@ -291,6 +291,7 @@ POOL=(   # log|arguments, the longest first
     "feel|--fixed-fps 60 --script res://feel_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
+    "weapon|--fixed-fps 60 --script res://weapon_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -747,6 +748,15 @@ scan "wall run" "$TMP_DIR/wall.log"
 grep -q "WALL_TEST_PASS" "$TMP_DIR/wall.log" \
     || fail "the wall test did not reach WALL_TEST_PASS (exit $WALL_RC): $(grep -m3 'FAIL' "$TMP_DIR/wall.log" | tr '\n' ' ')"
 ok "in every arena, from every angle: he gets on the wall, stays on it with his soles on the stone, jumps clear of it, strikes from it; the camera keeps him and finds the rival again"
+
+# --- GUARDRAIL 42: weapon mode ------------------------------------------------
+echo "[42] weapon mode"
+result weapon
+WEAPON_RC=$?
+scan "weapon mode" "$TMP_DIR/weapon.log"
+grep -q "WEAPON_TEST_PASS" "$TMP_DIR/weapon.log" \
+    || fail "the weapon test did not reach WEAPON_TEST_PASS (exit $WEAPON_RC): $(grep -m3 'FAIL' "$TMP_DIR/weapon.log" | tr '\n' ' ')"
+ok "one tap draws, one tap puts back, a hit stops it; armed blows are later, harder and reach farther, the edge within 10 cm of the skin; the other phone counts the same numbers; without a weapon there is no button"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

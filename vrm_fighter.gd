@@ -601,6 +601,17 @@ static func _library_table(path: String) -> Dictionary:
 		_library_moves[path] = {"tap": ["jab_l", "launch", "light_3"], "heavy": ["hook_heavy"], "clips": clips}
 	return _library_moves[path]
 
+# Armed (weapon_mode.gd): "w_" + the usual name, where he has one.
+static var _armed_moves: Dictionary = {}
+
+static func _armed_table(table: Dictionary) -> Dictionary:
+	if not _armed_moves.has(table):
+		var out: Dictionary = table.duplicate()
+		for list in ["tap", "heavy"]:
+			out[list] = (table[list] as Array).map(func(clip: String) -> String: return "w_" + clip if (table["clips"] as Dictionary).has("w_" + clip) else clip)
+		_armed_moves[table] = out
+	return _armed_moves[table]
+
 static func moves_of(root: Node) -> Dictionary:
 	if not is_fighter(root):
 		return {}
@@ -608,7 +619,8 @@ static func moves_of(root: Node) -> Dictionary:
 	if id == "":
 		return {}
 	if has_library(root):
-		return _library_table(library_path(root.get_meta("vrm_fighter")))
+		var table: Dictionary = _library_table(library_path(root.get_meta("vrm_fighter")))
+		return _armed_table(table) if bool(root.get_meta("armed", false)) else table
 	if not _moves.has(id):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
 		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}

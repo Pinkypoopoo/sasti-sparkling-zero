@@ -1981,6 +1981,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_K:
 			if key.pressed:
 				trigger_heavy_attack()
+		KEY_X:
+			player.toggle_weapon()
 		KEY_V:
 			if key.pressed and _pc_can_act():
 				trigger_smart_art()
@@ -2442,7 +2444,7 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 		_send_fault_line("rival", from, ahead, FighterStats.damage(peer_stats, move))
 		return "miss" # the crack itself will tell
 	var gap: Vector3 = player.global_position - from
-	var reach: float = 5.5 if move == FighterStats.Move.SLAM else NET_TOUCH_M
+	var reach: float = 5.5 if move == FighterStats.Move.SLAM else NET_TOUCH_M + float(peer_stats.get("blade_m", 0.0))
 	var flat := Vector2(gap.x, gap.z)
 	var thrown: bool = move >= FighterStats.Move.KI0 and move <= FighterStats.Move.CAST3 # it flew here: how far he stands and where he looks say nothing
 	if not thrown and gap.length() > reach + NET_REACH_SLACK_M or (not thrown and flat.length() > 0.6 and move != FighterStats.Move.SLAM and Vector2(ahead.x, ahead.z).dot(flat.normalized()) < 0.2):
@@ -2474,6 +2476,19 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if big else DashVFX.SFX_PUNCH_LIGHT))
 	last_combat_action = "BLOCKED" if blocked else "HIT!"
 	return "block" if blocked else "hit"
+
+# The other phone's fighter drew his weapon or put it back.
+func show_net_weapon(td: Node3D, on: bool) -> void:
+	if not target_stats.has(td):
+		return
+	var s: Dictionary = target_stats[td]
+	var node: Node = player.WeaponMode.of(s.get("weapon", null), on)
+	if node == null:
+		return
+	node.show_armed(on)
+	var ap: Variant = s.get("anim", null)
+	if is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("w_draw"):
+		_boss_anim(s, "w_draw" if on else "w_sheath")
 
 # Aureate Cage: the peer parried our move and sends a quarter of it back. It never kills.
 func take_net_cage(move: int) -> void:
@@ -3994,14 +4009,16 @@ func _react(t: Node3D, s: Dictionary, away: Vector3, heavy: bool, blocked: bool)
 		return
 	var ahead: Vector3 = (t.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)
 	ahead = ahead.normalized() if ahead.length() > 0.05 else (away * Vector3(1.0, 0.0, 1.0)).normalized()
-	var clip: String = str(player.current_anim_clip).trim_suffix("_fpp")
-	var by: Vector3 = BLOW_WAY.get(clip, Vector3(0.0, 0.0, 1.0)) if strike_fresh(clip) else Vector3(0.0, 0.0, 1.0)
+	var worn: String = str(player.current_anim_clip).trim_suffix("_fpp")
+	var clip: String = worn.trim_prefix("w_")
+	var fresh: bool = strike_fresh(worn)
+	var by: Vector3 = BLOW_WAY.get(clip, Vector3(0.0, 0.0, 1.0)) if fresh else Vector3(0.0, 0.0, 1.0)
 	s["react_way"] = (ahead * by.z + ahead.cross(Vector3.UP) * by.x).normalized() * (-0.7 if by.y < -0.5 else 1.0) # struck from above he folds towards it
 	s["react_t"] = REACT_S
 	for part in get_tree().get_nodes_in_group("target_ki"): # TARGET: head, chin, side or crown answer by themselves
-		if not blocked and strike_fresh(clip):
+		if not blocked and fresh:
 			part.struck(t, clip, ahead, clip in ["hook_heavy", "cross_r", "cleave_arc"])
-	if clip == "light_3" and strike_fresh(clip) and not blocked:
+	if clip == "light_3" and fresh and not blocked:
 		s["drop_s"] = 0.0 # struck down: he hits the floor, lies a moment and comes up again
 	s["react_deg"] = (10.0 if blocked else (26.0 if heavy else 17.0)) * tune("hit_react", 1.0)
 	var ap: Variant = s.get("anim", null)

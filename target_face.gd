@@ -209,7 +209,7 @@ func _happening() -> String:
 		return told_event if told_event != "" else "stand"
 	var p: Node3D = host
 	var c: Node = p.combat
-	var clip: String = str(p.current_anim_clip).trim_suffix("_fpp")
+	var clip: String = str(p.current_anim_clip).trim_suffix("_fpp").trim_prefix("w_")
 	if p.is_defeated:
 		return "lose"
 	if c != null and str(c.result_state) == "VICTORY":

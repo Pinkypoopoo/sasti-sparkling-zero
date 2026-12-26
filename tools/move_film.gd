@@ -5,7 +5,8 @@ extends "res://tools/target_clips.gd"
 # Prints MOVE <name> <first frame>, and with audit=1 the same measurements as tools/anim_audit.gd, taken from the pose that is really shown.
 const Limits := preload("res://pose_limits.gd")
 const LIST: Array[String] = ["idle", "walk", "walk_back", "walk_side", "run", "run_stop", "dash_f", "dash_b", "dash_l", "dash_r", "jump", "light", "heavy", "guard", "parry", "hurt_light", "hurt_heavy", "knockdown",
-	"ki_tap", "ki_hold", "cast", "dash_light", "run_heavy", "tired", "win", "lose"]
+	"ki_tap", "ki_hold", "cast", "dash_light", "run_heavy", "tired", "win", "lose",
+	"w_draw", "w_idle", "w_walk", "w_run", "w_light", "w_heavy", "w_guard", "w_sheath"]
 
 var view: String = "side"
 var _body: RefCounted = null
@@ -27,7 +28,7 @@ func _main() -> void:
 	for m in LIST:
 		if not only.is_empty() and not only.has(m):
 			continue
-		await _stand(9.0 if m in ["run", "run_stop", "dash_f", "dash_light", "run_heavy", "ki_tap", "ki_hold", "cast", "walk"] else (2.2 if m in ["light", "heavy", "parry"] else 3.2))
+		await _stand(9.0 if m in ["w_run", "w_walk", "run", "run_stop", "dash_f", "dash_light", "run_heavy", "ki_tap", "ki_hold", "cast", "walk"] else (2.2 if m in ["light", "heavy", "parry", "w_light", "w_heavy"] else 3.2))
 		_move = m
 		_worst = {}
 		_last = {}
@@ -208,6 +209,47 @@ func _do_tired() -> void:
 	player.hp = player.max_hp * 0.15
 	await _wait(1.6)
 	player.hp = player.max_hp
+
+# With the weapon in his hands; the first of them draws it if nobody has.
+func _arm(on: bool) -> void:
+	if player.weapon_armed() != on:
+		player.toggle_weapon()
+		await _wait(0.9)
+
+func _do_w_draw() -> void:
+	await _arm(true)
+
+func _do_w_idle() -> void:
+	await _arm(true)
+	await _wait(1.8)
+
+func _do_w_walk() -> void:
+	await _arm(true)
+	await _do_walk()
+
+func _do_w_run() -> void:
+	await _arm(true)
+	await _do_run()
+
+func _do_w_light() -> void:
+	await _arm(true)
+	for _i in range(3):
+		combat.tap_combo_last_ms = Time.get_ticks_msec()
+		combat.trigger_tap_attack()
+		await _wait(0.42)
+	await _wait(0.7)
+
+func _do_w_heavy() -> void:
+	await _arm(true)
+	await _do_heavy()
+
+func _do_w_guard() -> void:
+	await _arm(true)
+	await _do_guard()
+
+func _do_w_sheath() -> void:
+	await _arm(true)
+	await _arm(false)
 
 func _do_win() -> void:
 	combat.result_state = "VICTORY"

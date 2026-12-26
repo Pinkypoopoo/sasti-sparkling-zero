@@ -7,6 +7,7 @@ extends SceneTree
 # First person: every clip gets a <name>_fpp sister, the same drawings with a quiet trunk and the hands brought before the eyes.
 const Moves := preload("res://varkhen_moves.gd")
 const Blasts := preload("res://varkhen_blasts.gd")
+const Blades := preload("res://varkhen_blades.gd")
 const Solver := preload("res://pose_solver.gd")
 const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
 const OUT: String = "res://models/moves/target_varkhen.res"
@@ -29,6 +30,7 @@ func _main() -> void:
 	var lib := AnimationLibrary.new()
 	var clips: Dictionary = Moves.clips()
 	clips.merge(Blasts.clips())
+	clips.merge(Blades.clips())
 	var wrong: int = 0
 	var drawings: int = 0
 	for name in clips:
@@ -86,10 +88,15 @@ func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 	for s in ["l", "r"]:
 		var way: float = 1.0 if s == "l" else -1.0
 		var rest := Vector3(way * 0.40, 0.66, -0.20) if guard else Vector3(way * 0.50, 0.64, -0.44)
+		if name.begins_with("w_"): # blades stand up at both edges of the picture
+			rest = Vector3(way * 0.62, 0.62, -0.26)
 		var own: Vector3 = (pose.get("a" + s, calm["a" + s]) as Vector3) - (calm["a" + s] as Vector3)
-		out["a" + s] = (rest + own * (0.12 if guard or name in ["fly", "down", "getup"] else 0.30)).limit_length(1.0)
+		out["a" + s] = (rest + own * (0.12 if guard or name.begins_with("w_") or name in ["fly", "down", "getup"] else 0.30)).limit_length(1.0)
 		out["e" + s] = Vector3(way * 0.8, -0.3, -0.8)
 		out["p" + s] = Vector3(-way, 0.0, -0.2)
+		if name.begins_with("w_"):
+			out["e" + s] = Vector3(way * 0.15, -0.6, -0.8)
+			out["p" + s] = Vector3(-way * 0.75, 0.0, 0.65)
 	return out
 
 # Out of the middle: the arm that knocks a blow away must not hide who struck.

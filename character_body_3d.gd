@@ -2742,6 +2742,10 @@ func _update_locomotion_clips() -> void:
 	if has_own_library():
 		if posing_win() and camera != null and visual_root != null:
 			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(camera.global_position - global_position, visual_root.rotation.y) + 0.4, 0.2)
+		if weapon != null and is_instance_valid(weapon):
+			weapon.tick(self, get_physics_process_delta_time())
+		elif stats.has("weapon") and WeaponMode.offered(self):
+			_wear_weapon()
 		own_moves.tick(self, get_physics_process_delta_time())
 		return
 	if is_defeated:
@@ -3450,9 +3454,32 @@ func stat_slot() -> int:
 		return 0
 	return int(round(data_store.tuning_get("vrm_model", 0.0)))
 
+# --- Weapon mode (weapon_mode.gd): one tap draws, one tap puts back.
+const WeaponMode := preload("res://weapon_mode.gd")
+var weapon: Node = null # of the model he wears now; null = that one has none
+
+func weapon_armed() -> bool:
+	return weapon != null and is_instance_valid(weapon) and bool(weapon.armed)
+
+func toggle_weapon() -> bool:
+	if not WeaponMode.offered(self):
+		return false
+	_wear_weapon()
+	return weapon != null and weapon.toggle(self)
+
+func put_weapon_away() -> void:
+	if weapon != null and is_instance_valid(weapon):
+		weapon.put_away(self)
+
+func _wear_weapon() -> void:
+	if weapon == null or not is_instance_valid(weapon):
+		weapon = WeaponMode.of(custom_model_root, true)
+
 func refresh_stats() -> void:
 	var had: bool = not stats.is_empty()
 	stats = FighterStats.of(stat_slot())
+	if weapon_armed():
+		stats = FighterStats.armed(stats)
 	if stats.is_empty() and not had and not pvp_rules:
 		return
 	var share: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)

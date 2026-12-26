@@ -4324,7 +4324,7 @@ func sync_touch() -> void:
 		return
 	touch.user = player.data_store.touch_layout
 	if not touch.update(get_viewport_rect().size, TouchLayout.screen_facts(), player.data_store.tuning_get, {"split": _tune_bool("ab_art_split_buttons", false),
-			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching()}):
+			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching(), "weapon": player.WeaponMode.offered(player)}):
 		return
 	place_touch()
 
@@ -4391,6 +4391,8 @@ func _draw_view_button() -> void:
 	if not touch.hidden.has("view"):
 		var locked: bool = player.view_lock() != 0
 		_draw_disc("view", "FPP" if player.fpp_view_active else "TPP", "LOCKED" if locked else "AUTO", locked)
+	if touch.has("weapon"):
+		_draw_disc("weapon", "SHEATH" if player.weapon_armed() else "DRAW", str(player.stats.get("weapon", {}).get("word", "")), player.weapon_armed())
 
 # A round control: ink disc, bone rim, one word, a small second line.
 func _draw_disc(id: String, word: String, under: String, hot: bool) -> void:
@@ -4548,6 +4550,9 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 			_jump_flash_until_ms = Time.get_ticks_msec() + 140
 			queue_redraw()
 			player.request_jump()
+		"weapon":
+			player.toggle_weapon()
+			queue_redraw()
 		"lock":
 			var now: int = Time.get_ticks_msec()
 			player.toggle_lock_on(now - _lock_tap_ms < 280)

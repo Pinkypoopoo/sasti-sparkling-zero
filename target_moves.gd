@@ -42,9 +42,9 @@ func reset() -> void:
 
 func _show(p: Node, clip: String, again: bool = false, speed: float = 1.0) -> void:
 	var ap: AnimationPlayer = p.active_anim_player
-	var wanted: String = clip
-	if p.fpp_view_active and ap.has_animation(clip + "_fpp"):
-		wanted = clip + "_fpp"
+	var wanted: String = "w_" + clip if p.weapon_armed() and ap.has_animation("w_" + clip) else clip
+	if p.fpp_view_active and ap.has_animation(wanted + "_fpp"):
+		wanted += "_fpp"
 	if not ap.has_animation(wanted):
 		return
 	if p.current_anim_clip == wanted and ap.assigned_animation == wanted and not again:
@@ -100,7 +100,7 @@ func _done(p: Node) -> bool:
 	return not ap.is_playing() or ap.current_animation_position >= ap.current_animation_length - 0.02
 
 func _now(p: Node) -> String:
-	return str(p.current_anim_clip).trim_suffix("_fpp")
+	return str(p.current_anim_clip).trim_suffix("_fpp").trim_prefix("w_")
 
 func tick(p: Node, delta: float) -> void:
 	var body: SkeletonModifier3D = body_of(p)

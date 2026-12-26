@@ -154,3 +154,40 @@ What was wrong:
 Now: `wall_run.gd` looks for the stone instead of touching it, keeps its own speed and height, climbs when the stick points into the wall (0.9 s), and ends with a reason (`why`). `target_body.gd` puts the soles on the stone. Clips `wall_climb`, `wall_jump`. Sliders `wall_*`, switch `wall_run_new`. The other fighters keep the first version until the user says yes.
 Camera, for every fighter: `fight_camera.gd` turns after him when he would leave the picture and hurries when the rival has left it: racing past a rival 18 times, he is gone for 0.13 s at most.
 Linked: the leap and the run are only movement, which the packets carry already; the blow is sent when he arrives.
+
+## Weapon mode (item E, 2026-12-26, Varkhen on TARGET)
+
+One tap on DRAW (round button on the arc of the right thumb, down and left of ATK; key X) takes the two crescents off his back, one more puts them back. Drawing 0.17 s until they count, 0.58 s in all; a hit before that stops it.
+
+| | fists | crescents |
+|---|---|---|
+| light 1 / 2 / 3 | 59 / 64 / 89 | 70 / 75 / 105 |
+| heavy | 134 | 158 |
+| wind-up light / heavy | 5 / 10 frames | 7 / 13 frames |
+| pauses in the string | 13, 16, 26 frames | 15, 18, 29 frames |
+| damage a second over the whole string | 170 | 169 |
+| farthest light 1 | misses at 3.05 m | lands at 3.05 m |
+
+- So: the same damage over time, reach against speed. All numbers stand in `data/fighter_stats.json` (`weapon`), which both phones compare on connecting.
+- `weapon_mode.gd` is for everybody: a `weapon` block in the stats, a worn piece on the model (it is cut into harness and blades while loading), clips called `w_` + the usual name. A missing clip falls back to the bare-handed one.
+- Linked: drawing and putting back are numbered moves (DRAW, SHEATH), repeated in every packet like blows, also between two rounds.
+- Own clips: draw, sheath, stance, walk in four directions, run, guard, light 1 to 3, heavy (`varkhen_blades.gd`). Jump, dash, parry, feint and blasts are the usual ones with the blades in his fists.
+
+### One weapon for each of the others (proposal only, nothing built)
+
+| fighter | weapon | why |
+|---|---|---|
+| Zevrik, the Hollow Gale | two feather-thin wing blades along the forearms | fast, fights in the air, hands stay free |
+| Dromak, the Burial King | a coffin lid of stone on a chain | grappler: pulls in, then crushes |
+| Kharzul, the Fault Walker | a short pillar as a hammer | breaks the floor, his crack goes farther |
+| Neris, the Drowned Saint | a bell on a long cord | flowing circles, answers a blow |
+| Ilyth, the Cinder Widow | burning claws on every finger | already fights with claws, only longer |
+| Othren, the Tide Collector | a harpoon with a line | holds the middle distance and pulls |
+| Saevra, the Silent Vulture | one long needle | one exact stab, then gone |
+| Rhaziel, the Furnace Pilgrim | a glowing censer on a chain | heavy swings that leave fire |
+| Maelith, the Frozen Oracle | a staff that grows ice at its tip | keeps everybody far away |
+| Ismere, the Pale Moth | two fans | circles, cuts with the edge, hides the hand |
+| Void Wanderer, the First Blade | the hilt of a sword whose blade is only a shadow | "swordless": it appears for the cut |
+| Gilded Veil, the Apostate | a mirror shield | patient counter: turns blows back |
+| Ink-Vein Oni | an iron club | breaks guards |
+| Eclipse Sovereign | a ring blade that comes back | feint and pursuit |
