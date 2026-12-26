@@ -36,7 +36,7 @@ func _main() -> void:
 	for name in clips:
 		for eyes in [false, true]:
 			var clip: Dictionary = clips[name]
-			var keys: Array = clip["keys"]
+			var keys: Array = clip.get("eyes", clip["keys"]) if eyes else clip["keys"] # "eyes" = drawings of its own for first person
 			var last: int = int(keys[keys.size() - 1][0])
 			var anim := Animation.new()
 			anim.length = float(last) / FPS
@@ -67,7 +67,7 @@ func _main() -> void:
 				for b in shift:
 					anim.position_track_insert_key(shift[b], t, skel.get_bone_pose_position(b))
 			for key in clip:
-				if key != "keys":
+				if key != "keys" and key != "eyes":
 					anim.set_meta(key, clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])

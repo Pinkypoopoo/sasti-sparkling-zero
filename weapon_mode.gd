@@ -282,8 +282,11 @@ func cutting(side: String) -> Array[Vector3]:
 func _place() -> void:
 	if _skel == null or not is_instance_valid(_worn):
 		return
+	var body: Node = _skel.get_node_or_null("TargetBody")
+	var own_eyes: bool = body != null and bool(body.eyes) and held <= 0.0 # on his back they are behind his eyes: a deep turn swung one before the lens
 	for b in blades:
 		var mi: MeshInstance3D = b["mi"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if own_eyes else _worn.cast_shadow
 		mi.visible = _worn.visible or held > 0.0
 		mi.layers = _worn.layers if held <= 0.0 else 1 # the back is hidden from his own eyes, his hands are not
 		var on_back: Transform3D = _skel.get_bone_global_pose(b["bone"]) * _skel.get_bone_global_rest(b["bone"]).affine_inverse() * (b["frame"] as Transform3D)

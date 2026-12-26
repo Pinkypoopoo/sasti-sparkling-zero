@@ -5,6 +5,7 @@ extends RefCounted
 # He fights side-on behind his lead arm (Arm_L), low, on the balls of his feet: a short coil, one stretched drawing, a blow that stands still, and a
 # recovery that costs him something. 24 drawings a second; what should stand still is simply drawn again.
 #   "keys"     [drawing, pose, how it goes on: snap / out / in / io / lin / hold]
+#   "eyes"     the same for first person, where the third-person drawings would leave the picture
 #   "contact"  the drawing on which the blow lands; "hold" 1 = 24 drawings a second, 2 = 12
 #   "in"       seconds he takes to come into the clip from whatever he did before; "feet" 1 = feet stay where they stand on the floor
 #   "face"     how much head and chest turn to the rival (0..1); "speed" metres per second a cycle was drawn for
@@ -48,20 +49,38 @@ static func clips() -> Dictionary:
 	var breathe: Dictionary = P(V, {"hips": Vector3(-0.035, -0.09, -0.262), "chest": Vector3(7.0, 4.0, 12.0), "al": Vector3(0.73, 0.45, -0.02), "ar": Vector3(-0.67, 0.1, -0.3)})
 	var sink: Dictionary = P(V, {"hips": Vector3(-0.062, -0.085, -0.315), "chest": Vector3(15.0, 4.0, 13.0), "al": Vector3(0.7, 0.47, -0.12), "ar": Vector3(-0.65, 0.1, -0.41)})
 	out["idle"] = {"keys": [[0, V, "io"], [14, breathe, "io"], [18, breathe, "io"], [36, sink, "io"], [48, V]], "loop": true, "hold": 2, "in": 0.2, "feet": 1.0}
-	# Tired: a hand on the front knee, the other arm hangs, the whole back heaves.
-	var spent: Dictionary = P(V, {"hips": Vector3(-0.02, -0.1, -0.22), "pelvis": Vector3(38.0, 5.0, 22.0), "chest": Vector3(50.0, 10.0, 4.0), "look": Vector3(38.0, 8.0, 6.0),
-		"al": Vector3(0.4, 0.36, -0.78), "el": Vector3(1.0, -0.4, 0.2), "pl": Vector3(0.0, 0.3, -1.0), "ar": Vector3(-0.74, 0.02, -0.62), "er": Vector3(-1.0, -0.5, 0.2), "pr": Vector3(1.0, 0.0, 0.0), "tr": -6.0, "ll": Vector3(0.28, 0.34, 0.0), "lr": Vector3(-0.32, -0.3, 0.0)})
-	var heave: Dictionary = P(spent, {"hips": Vector3(-0.02, -0.1, -0.185), "chest": Vector3(38.0, 10.0, 4.0), "look": Vector3(26.0, 8.0, 6.0), "ar": Vector3(-0.76, 0.0, -0.6)})
-	out["idle_tired"] = {"keys": [[0, spent, "io"], [9, heave, "io"], [12, heave, "io"], [26, spent, "io"], [30, spent]], "loop": true, "hold": 2, "in": 0.35, "feet": 1.0, "hands": "open"}
-	# Taunt: he straightens up, knocks the bracers together once, opens the front hand and calls him with two fingers.
-	var tall: Dictionary = P(V, {"hips": Vector3(0.0, -0.04, -0.05), "pelvis": Vector3(-2.0, 0.0, 38.0), "chest": Vector3(-6.0, 0.0, 6.0), "look": Vector3(-8.0, -8.0, 0.0), "ll": Vector3(0.15, 0.20, 0.0), "tr": -4.0,
+	# Restless: he comes up out of the stance onto one leg, one elbow goes up past his ear and rolls the shoulder round, the hand is shaken out low.
+	var loose: Dictionary = P(V, {"hips": Vector3(0.09, -0.02, -0.12), "pelvis": Vector3(4.0, 9.0, 16.0), "chest": Vector3(4.0, -8.0, 4.0), "look": Vector3(4.0, -6.0, 6.0), "ll": Vector3(0.20, 0.12, 0.0), "yl": 14.0, "kl": Vector3(0.2, 1.0, 0.0), "lr": Vector3(-0.30, -0.26, 0.0), "tr": -20.0,
+		"al": Vector3(0.40, 0.16, -0.80), "el": Vector3(0.8, -0.8, 0.0), "ar": Vector3(-0.42, 0.06, -0.82), "er": Vector3(-0.9, -0.6, 0.0)})
+	var roll_a: Dictionary = P(loose, {"hips": Vector3(0.14, -0.02, -0.14), "pelvis": Vector3(4.0, 16.0, 18.0), "chest": Vector3(0.0, -34.0, 30.0), "look": Vector3(4.0, 24.0, 10.0), "ar": Vector3(-0.26, 0.10, 0.28), "er": Vector3(-1.0, -0.5, 0.3)})
+	var roll_b: Dictionary = P(loose, {"hips": Vector3(0.12, 0.0, -0.10), "pelvis": Vector3(-4.0, 12.0, 18.0), "chest": Vector3(-20.0, -18.0, 22.0), "look": Vector3(-8.0, 28.0, 0.0), "ar": Vector3(-0.54, -0.02, 0.04), "er": Vector3(-1.0, -0.4, -0.1)})
+	var roll_c: Dictionary = P(loose, {"chest": Vector3(16.0, 8.0, 4.0), "look": Vector3(16.0, -4.0, -4.0), "ar": Vector3(-0.80, -0.36, -0.40), "er": Vector3(-0.8, -1.0, 0.2)})
+	var shake_a: Dictionary = P(loose, {"chest": Vector3(4.0, -8.0, 16.0), "ar": Vector3(-0.80, -0.06, -0.50), "fr": Vector3(-0.8, 0.0, -0.6)})
+	var shake_b: Dictionary = P(loose, {"chest": Vector3(4.0, -8.0, 14.0), "ar": Vector3(-0.72, -0.02, -0.62), "fr": Vector3(0.3, 0.2, -1.0)})
+	var other: Dictionary = P(V, {"hips": Vector3(-0.16, -0.12, -0.20), "pelvis": Vector3(6.0, -12.0, 30.0), "chest": Vector3(4.0, 16.0, 10.0), "look": Vector3(4.0, -26.0, -8.0), "tl": 8.0})
+	out["idle_b"] = {"keys": [[0, V, "io"], [6, loose, "io"], [10, roll_a, "io"], [15, roll_b, "io"], [19, roll_c, "io"], [23, roll_a, "io"], [27, roll_b, "io"], [31, loose, "io"], [33, shake_a, "snap"], [35, shake_b, "snap"], [37, shake_a, "snap"], [39, shake_b, "io"], [46, other, "io"], [52, other, "io"], [60, V]],
+		"hold": 2, "in": 0.25, "feet": 0.8, "hands_at": [[0, "fist", "fist"], [30, "fist", "open"], [44, "fist", "fist"]]}
+	# Tired: bent over, one hand on the ribs, the other arm dead weight. The back heaves three times, then the back of the hand goes over the mouth.
+	var spent: Dictionary = P(V, {"hips": Vector3(-0.05, -0.08, -0.34), "pelvis": Vector3(36.0, 8.0, 26.0), "chest": Vector3(56.0, 14.0, 8.0), "look": Vector3(56.0, 14.0, 8.0),
+		"ar": Vector3(-0.06, 0.34, -0.46), "er": Vector3(-1.0, -0.5, 0.2), "pr": Vector3(1.0, -0.4, 0.0), "al": Vector3(0.26, 0.16, -0.90), "el": Vector3(1.0, -0.4, 0.0), "pl": Vector3(-1.0, 0.0, 0.0), "tr": -10.0, "ll": Vector3(0.40, 0.36, 0.0), "yl": 24.0, "lr": Vector3(-0.40, -0.34, 0.0)})
+	var heave: Dictionary = P(spent, {"hips": Vector3(0.0, -0.10, -0.13), "pelvis": Vector3(24.0, 4.0, 26.0), "chest": Vector3(18.0, 8.0, 10.0), "look": Vector3(12.0, 8.0, 4.0), "al": Vector3(0.44, -0.02, -0.84), "ar": Vector3(-0.10, 0.34, -0.40), "er": Vector3(-1.0, -0.5, 0.5)})
+	var wipe_a: Dictionary = P(heave, {"chest": Vector3(26.0, 6.0, 0.0), "look": Vector3(20.0, 6.0, -8.0), "al": Vector3(-0.10, 0.40, 0.18), "el": Vector3(1.0, -0.5, 0.0), "pl": Vector3(0.0, 1.0, 0.0)})
+	var wipe_b: Dictionary = P(wipe_a, {"chest": Vector3(20.0, 4.0, 16.0), "look": Vector3(12.0, 2.0, -16.0), "al": Vector3(0.40, 0.40, 0.16)})
+	var flick: Dictionary = P(spent, {"chest": Vector3(34.0, 10.0, 12.0), "look": Vector3(26.0, 8.0, 2.0), "al": Vector3(0.88, 0.06, -0.34), "el": Vector3(0.4, -1.0, 0.0)})
+	var sway: Dictionary = P(spent, {"hips": Vector3(-0.12, -0.10, -0.36), "pelvis": Vector3(36.0, -4.0, 26.0), "chest": Vector3(58.0, 4.0, 8.0)})
+	out["idle_tired"] = {"keys": [[0, spent, "io"], [6, heave, "io"], [8, heave, "io"], [16, spent, "io"], [22, sway, "io"], [28, heave, "io"], [30, heave, "io"], [38, spent, "io"], [44, spent, "io"], [50, heave, "io"], [55, wipe_a, "io"], [59, wipe_a, "in"], [62, wipe_b, "hold"], [65, wipe_b, "snap"], [67, flick, "hold"], [69, flick, "io"], [78, spent]], "loop": true, "hold": 2, "in": 0.35, "feet": 1.0, "hands": "open"}
+	# Taunt: he straightens up, knocks the bracers together once, throws both arms wide, chin up, and calls him with two fingers.
+	var tall: Dictionary = P(V, {"hips": Vector3(0.0, -0.04, -0.05), "pelvis": Vector3(-2.0, 0.0, 24.0), "chest": Vector3(-6.0, 0.0, 6.0), "look": Vector3(-8.0, -8.0, 0.0), "ll": Vector3(0.15, 0.20, 0.0), "tr": -4.0,
 		"al": Vector3(0.10, 0.44, -0.50), "ar": Vector3(-0.16, 0.12, -0.86), "er": Vector3(-0.5, -1.0, 0.0)})
 	var knock_up: Dictionary = P(tall, {"al": Vector3(0.10, 0.50, 0.02), "el": Vector3(1.0, 0.0, 0.0), "ar": Vector3(0.10, 0.52, -0.02), "er": Vector3(-1.0, 0.0, 0.0)})
 	var knock: Dictionary = P(tall, {"chest": Vector3(2.0, 0.0, 4.0), "look": Vector3(-4.0, -6.0, 0.0), "al": Vector3(-0.16, 0.50, -0.10), "el": Vector3(1.0, 0.1, 0.1), "ar": Vector3(0.24, 0.52, -0.10), "er": Vector3(-1.0, 0.1, 0.1)})
-	var call_a: Dictionary = P(tall, {"look": Vector3(-14.0, -14.0, 4.0), "chest": Vector3(-9.0, 0.0, 14.0), "al": Vector3(0.42, 0.74, -0.06), "el": Vector3(0.5, -0.2, -1.0), "pl": Vector3(0.0, -0.4, 1.0), "fl": Vector3(0.5, 0.8, 0.25)})
-	var call_b: Dictionary = P(call_a, {"fl": Vector3(0.1, 0.2, 1.0), "al": Vector3(0.40, 0.68, -0.02)})
-	out["taunt"] = {"keys": [[0, V, "io"], [6, tall, "io"], [10, knock_up, "in"], [12, knock, "hold"], [16, knock, "io"], [22, call_a, "hold"], [26, call_a, "snap"], [28, call_b, "io"], [31, call_a, "snap"], [33, call_b, "hold"], [40, call_b, "io"], [48, V]],
-		"hold": 2, "in": 0.2, "feet": 0.6, "hands_at": [[0, "fist", "fist"], [18, "call", "fist"], [42, "fist", "fist"]]}
+	var wide_a: Dictionary = P(tall, {"hips": Vector3(0.0, 0.02, -0.06), "pelvis": Vector3(-8.0, 0.0, 28.0), "chest": Vector3(-20.0, 0.0, 10.0), "look": Vector3(-22.0, -8.0, 4.0), "ll": Vector3(0.28, 0.26, 0.0), "lr": Vector3(-0.32, -0.24, 0.0),
+		"al": Vector3(0.90, 0.10, -0.26), "el": Vector3(0.1, -0.5, -1.0), "pl": Vector3(0.0, 0.4, 1.0), "ar": Vector3(-0.92, 0.0, -0.22), "er": Vector3(-0.1, -0.5, -1.0), "pr": Vector3(0.0, 0.4, 1.0)})
+	var wide_b: Dictionary = P(wide_a, {"hips": Vector3(0.0, 0.03, -0.03), "chest": Vector3(-25.0, 0.0, 10.0), "al": Vector3(0.93, 0.02, -0.08), "ar": Vector3(-0.93, -0.06, -0.04)})
+	var call_a: Dictionary = P(wide_a, {"look": Vector3(-14.0, -14.0, 4.0), "chest": Vector3(-9.0, 0.0, 14.0), "al": Vector3(0.62, 0.62, 0.02), "el": Vector3(0.7, -0.2, -1.0), "pl": Vector3(0.0, -0.4, 1.0), "fl": Vector3(0.5, 0.8, 0.25)})
+	var call_b: Dictionary = P(call_a, {"fl": Vector3(0.1, 0.2, 1.0), "al": Vector3(0.58, 0.56, 0.06)})
+	out["taunt"] = {"keys": [[0, V, "io"], [5, tall, "io"], [9, knock_up, "in"], [11, knock, "hold"], [14, knock, "snap"], [17, wide_a, "io"], [21, wide_b, "io"], [30, wide_a, "io"], [34, call_a, "snap"], [36, call_b, "io"], [39, call_a, "snap"], [41, call_b, "hold"], [46, call_b, "io"], [54, V]],
+		"hold": 2, "in": 0.2, "feet": 0.6, "hands_at": [[0, "fist", "fist"], [15, "open", "open"], [32, "call", "open"], [47, "fist", "fist"]]}
 
 	# ---- on his feet ----------------------------------------------------------------------------------------------------------------
 	# Prowling: he never stands up out of his stance. The guard stays, the hips stay level, the feet do the work.
@@ -173,15 +192,27 @@ static func clips() -> Dictionary:
 	out["heavy"] = {"keys": [[0, scy_load, "out"], [2, scy_deep, "hold"], [3, scy_long, "hold"], [4, scy_hit, "hold"], [5, scy_hit, "out"], [8, scy_push, "hold"], [9, scy_push, "snap"], [12, scy_thru, "hold"], [15, scy_thru, "io"], [19, P(V, {"hips": Vector3(0.0, 0.10, -0.30), "pelvis": Vector3(16.0, 0.0, -6.0), "chest": Vector3(24.0, 0.0, -8.0), "ar": Vector3(0.10, 0.30, -0.56), "lr": Vector3(-0.22, -0.02, 0.06)}), "io"], [25, V]], "contact": 4, "limb": "Hand_R", "hold": 1, "in": 0.07, "feet": 0.0}
 
 	# ---- guard ----------------------------------------------------------------------------------------------------------------------
-	var shut: Dictionary = P(V, {"hips": Vector3(0.0, -0.12, -0.4), "pelvis": Vector3(12.0, 0.0, 14.0), "chest": Vector3(26.0, 0.0, 2.0), "look": Vector3(12.0, 0.0, 0.0), "ll": Vector3(0.32, 0.32, 0.0), "lr": Vector3(-0.38, -0.3, 0.0), "tr": -12.0,
-		"al": Vector3(0.74, 0.2, 0.56), "el": Vector3(0.95, -0.1, -0.7), "pl": Vector3(0.0, -1.0, 0.0), "ar": Vector3(-0.7, 0.18, 0.54), "er": Vector3(-0.95, -0.1, -0.7), "pr": Vector3(0.0, -1.0, 0.0)})
-	out["guard"] = {"keys": [[0, shut, "io"], [10, P(shut, {"hips": Vector3(0.0, -0.10, -0.38), "chest": Vector3(23.0, 0.0, 2.0)}), "io"], [20, shut]], "loop": true, "hold": 2, "in": 0.06, "feet": 1.0}
-	# The blow that stops against it: everything gives a hand's breadth and comes back.
-	out["guard_hit"] = {"keys": [[0, P(shut, {"hips": Vector3(0.0, -0.26, -0.42), "pelvis": Vector3(-8.0, 0.0, 14.0), "chest": Vector3(34.0, 0.0, 2.0), "al": Vector3(0.28, 0.40, 0.30), "ar": Vector3(-0.24, 0.38, 0.28)}), "hold"], [3, P(shut, {"hips": Vector3(0.0, -0.22, -0.40)}), "io"], [8, shut]], "hold": 1, "in": 0.0, "feet": 1.0}
-	# Parry: the lead forearm knocks the blow out of the air; the back fist is already loaded.
-	var turn_away: Dictionary = P(V, {"hips": Vector3(0.02, 0.08, -0.32), "pelvis": Vector3(8.0, 0.0, 44.0), "chest": Vector3(4.0, -6.0, 34.0), "look": Vector3(4.0, 0.0, 0.0), "ll": Vector3(0.32, 0.46, 0.0), "al": Vector3(0.86, 0.26, 0.34), "el": Vector3(0.6, -0.6, -0.8), "pl": Vector3(0.4, -1.0, 0.0), "ar": Vector3(-0.62, -0.18, -0.24), "er": Vector3(-0.8, -1.0, 0.2), "lr": Vector3(-0.38, -0.4, 0.0)})
-	var knock_in: Dictionary = P(turn_away, {"pelvis": Vector3(10.0, 0.0, 14.0), "chest": Vector3(12.0, 0.0, -6.0), "al": Vector3(-0.10, 0.62, 0.16), "sl": 1.2})
-	out["parry"] = {"keys": [[0, knock_in, "hold"], [1, turn_away, "hold"], [6, turn_away, "snap"], [8, P(turn_away, {"al": Vector3(0.84, 0.20, 0.30), "hips": Vector3(0.04, 0.05, -0.30)}), "io"], [14, V]], "hold": 1, "in": 0.0, "feet": 0.5}
+	# A gate: square to the rival, feet far apart, deep in both knees, both forearms up like posts outside his shoulders.
+	var shut: Dictionary = P(V, {"hips": Vector3(0.0, -0.10, -0.50), "pelvis": Vector3(8.0, 0.0, 28.0), "chest": Vector3(18.0, 0.0, 8.0), "look": Vector3(10.0, 0.0, 0.0), "ll": Vector3(0.52, 0.34, 0.0), "yl": 30.0, "kl": Vector3(0.9, 1.0, 0.0), "lr": Vector3(-0.56, -0.36, 0.0), "yr": 56.0, "kr": Vector3(-1.0, 0.4, 0.0), "tr": 0.0,
+		"al": Vector3(0.78, 0.18, 0.42), "el": Vector3(1.0, 0.0, -0.9), "pl": Vector3(-0.3, -1.0, 0.0), "ar": Vector3(-0.78, 0.10, 0.42), "er": Vector3(-1.0, 0.0, -0.9), "pr": Vector3(0.3, -1.0, 0.0)})
+	out["guard"] = {"keys": [[0, shut, "io"], [10, P(shut, {"hips": Vector3(0.0, -0.09, -0.43), "chest": Vector3(16.0, 0.0, 0.0)}), "io"], [20, shut]], "loop": true, "hold": 2, "in": 0.06, "feet": 1.0}
+	# The blow that stops against it: the arms are crushed onto his chest, the body bends over them, he is driven back on his heels, then pushes the gate
+	# open again. Two of them, one shoulder first and then the other.
+	var crush: Dictionary = P(shut, {"hips": Vector3(0.0, -0.36, -0.52), "pelvis": Vector3(-8.0, 4.0, 30.0), "chest": Vector3(44.0, 8.0, 22.0), "look": Vector3(28.0, 6.0, 8.0), "tl": 26.0, "tr": 0.0, "kl": Vector3(0.6, 1.0, 0.0),
+		"al": Vector3(0.10, 0.46, 0.26), "el": Vector3(0.9, 0.3, -0.9), "ar": Vector3(-0.16, 0.40, 0.14), "er": Vector3(-0.9, 0.3, -0.9)})
+	var crush_b: Dictionary = P(crush, {"hips": Vector3(-0.08, -0.34, -0.48), "pelvis": Vector3(-14.0, -8.0, 14.0), "chest": Vector3(14.0, -14.0, -26.0), "look": Vector3(10.0, -10.0, -14.0), "al": Vector3(0.40, 0.40, 0.10), "ar": Vector3(-0.10, 0.44, 0.36)})
+	var braced: Dictionary = P(shut, {"kl": Vector3(0.8, 1.0, 0.0), "hips": Vector3(0.02, -0.26, -0.52), "pelvis": Vector3(2.0, 2.0, 4.0), "chest": Vector3(32.0, 3.0, 8.0), "look": Vector3(18.0, 2.0, 4.0), "tl": 8.0, "al": Vector3(0.36, 0.42, 0.40), "ar": Vector3(-0.40, 0.38, 0.34)})
+	out["guard_hit"] = {"keys": [[0, crush, "hold"], [3, crush, "out"], [7, braced, "io"], [13, shut]], "hold": 1, "in": 0.0, "feet": 1.0}
+	out["guard_hit_b"] = {"keys": [[0, crush_b, "hold"], [3, crush_b, "out"], [7, P(braced, {"chest": Vector3(26.0, -4.0, -6.0)}), "io"], [13, shut]], "hold": 1, "in": 0.0, "feet": 1.0}
+	# Parry: the lead arm comes from his own hip and rips the blow away outward; there it stands, arm, back and rear leg in one line, the other fist loaded low.
+	var turn_away: Dictionary = P(V, {"hips": Vector3(0.14, 0.24, -0.34), "pelvis": Vector3(6.0, -6.0, 26.0), "chest": Vector3(2.0, -20.0, 14.0), "look": Vector3(4.0, -6.0, 0.0), "ll": Vector3(0.50, 0.50, 0.0), "yl": 24.0, "kl": Vector3(0.8, 1.0, 0.0), "lr": Vector3(-0.50, -0.50, 0.0), "tr": -40.0, "yr": 40.0, "kr": Vector3(-0.8, 0.8, 0.0),
+		"al": Vector3(0.96, 0.10, 0.02), "el": Vector3(0.0, -0.4, -1.0), "pl": Vector3(0.0, -1.0, 0.2), "ar": Vector3(-0.70, -0.24, -0.50), "er": Vector3(-0.5, -1.0, 0.4)})
+	var knock_in: Dictionary = P(turn_away, {"hips": Vector3(-0.02, 0.04, -0.38), "pelvis": Vector3(12.0, 0.0, 10.0), "chest": Vector3(22.0, 0.0, -14.0), "al": Vector3(0.10, 0.80, 0.10), "el": Vector3(0.9, 0.0, -0.5), "sl": 1.25, "ar": Vector3(-0.50, 0.10, -0.40)})
+	var settle: Dictionary = P(turn_away, {"hips": Vector3(0.10, 0.18, -0.36), "chest": Vector3(6.0, -14.0, 14.0), "al": Vector3(0.92, 0.16, -0.08)})
+	# Before his own eyes it is a smaller thing: the fist flies up beside the rival and stands there; an arm flung wide would leave the picture.
+	var eye_long: Dictionary = P(V, {"hips": Vector3(0.02, 0.08, -0.32), "pelvis": Vector3(10.0, 0.0, 14.0), "chest": Vector3(12.0, 0.0, -6.0), "al": Vector3(-0.10, 0.62, 0.16), "sl": 1.2, "ar": Vector3(-0.62, -0.18, -0.24)})
+	var eye_hit: Dictionary = P(eye_long, {"pelvis": Vector3(8.0, 0.0, 44.0), "chest": Vector3(4.0, -6.0, 34.0), "al": Vector3(0.86, 0.26, 0.34), "el": Vector3(0.6, -0.6, -0.8), "pl": Vector3(0.4, -1.0, 0.0), "sl": 1.0})
+	out["parry"] = {"keys": [[0, knock_in, "hold"], [1, turn_away, "hold"], [6, turn_away, "io"], [9, settle, "io"], [16, V]], "eyes": [[0, eye_long, "hold"], [1, eye_hit, "hold"], [6, eye_hit, "io"], [16, V]], "hold": 1, "in": 0.0, "feet": 0.5}
 	var palm_long: Dictionary = P(cross_long, {"ar": Vector3(0.02, 0.86, -0.10), "pr": Vector3(0.0, 1.0, -0.4)})
 	var palm_hit: Dictionary = P(cross_hit, {"hips": Vector3(0.05, 0.42, -0.34), "ar": Vector3(-0.68, 0.68, -0.02), "fr": Vector3(-0.2, 0.3, 1.0), "pr": Vector3(-0.7, 0.8, 0.0)})
 	out["riposte"] = {"keys": [[0, turn_away, "hold"], [1, palm_long, "hold"], [2, palm_hit, "hold"], [3, palm_hit, "out"], [7, P(palm_hit, {"hips": Vector3(0.06, 0.46, -0.36)}), "io"], [11, P(V, {"hips": Vector3(0.0, 0.10, -0.24), "pelvis": Vector3(12.0, 0.0, 10.0), "ar": Vector3(0.02, 0.30, -0.30)}), "io"], [15, V]], "contact": 2, "limb": "Hand_R", "hold": 1, "in": 0.0, "feet": 0.0, "hands_at": [[0, "fist", "claw"], [9, "fist", "fist"]]}

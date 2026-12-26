@@ -328,6 +328,14 @@ func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.turn = 1.0 if from_right else -1.0
 
+# Parried: the arm that struck flies wide open and stays there a moment.
+func flung_open(rival: Node3D, way: Vector3) -> void:
+	_flinch(rival, way, Flinch.OPEN + 1)
+
+# Dust at the feet of somebody who is driven over the floor.
+func plough(who: Node3D, seconds: float) -> void:
+	_slides[who] = maxf(float(_slides.get(who, 0.0)), seconds)
+
 func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 	var root: Node = combat._rival_model_root(rival)
 	if root == null:
@@ -341,7 +349,7 @@ func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 		f = Flinch.new()
 		f.name = "TargetFlinch"
 		skel.add_child(f)
-	var kind: int = clampi(stage - 1, 0, 6)
+	var kind: int = clampi(stage - 1, 0, Flinch.OPEN)
 	f.start(kind, way)
 	return kind
 

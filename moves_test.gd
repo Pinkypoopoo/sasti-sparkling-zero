@@ -96,6 +96,64 @@ func _do(what: String) -> void:
 		"hurt_heavy": player.apply_hitstun(0.36, -way * 11.0 + Vector3.UP * 3.0)
 		"down": player.trigger_ragdoll_ko(0.9, -way * 9.0 + Vector3.UP * 6.0)
 
+# A blow that stops against his guard drives him back; a parry freezes on its finished pose and flings the rival's arm open; left alone he does three
+# different things.
+func _answers() -> void:
+	var s: Dictionary = combat.target_stats[rival]
+	await _marks(2.4)
+	combat.set_pc_guard(true)
+	await _frames(14)
+	var hits: Array = []
+	for i in range(2):
+		combat.parry_window_timer = 0.0
+		s["telegraph_kind"] = "PARRIABLE"
+		s["posture"] = 0.0
+		var from: Vector3 = player.global_position
+		var hp: float = player.hp
+		combat._resolve_enemy_strike_on_player(rival, s)
+		await _frames(3)
+		var clip: String = player.current_anim_clip
+		await _frames(40)
+		var way: Vector3 = player.global_position - from
+		hits.append([clip, way.length(), way.dot(from - rival.global_position) > 0.0, player.hp >= hp])
+	combat.set_pc_guard(false)
+	check(hits[0][0] != hits[1][0] and str(hits[0][0]).begins_with("guard_hit") and hits[0][1] > 0.35 and hits[0][1] < 1.1 and hits[0][2] and hits[0][3], "a blocked blow slides him %.2f m back, the arms give, first one shoulder, then the other, no health lost %s" % [hits[0][1], str(hits)])
+	ds.tuning["guard_push"] = 0.0
+	await _marks(2.4)
+	combat.set_pc_guard(true)
+	await _frames(14)
+	combat.parry_window_timer = 0.0
+	s["telegraph_kind"] = "PARRIABLE"
+	var stood: Vector3 = player.global_position
+	combat._resolve_enemy_strike_on_player(rival, s)
+	await _frames(30)
+	combat.set_pc_guard(false)
+	ds.tuning.erase("guard_push")
+	check(player.global_position.distance_to(stood) < 0.1, "with the slider at 0 he stands (%.2f m)" % player.global_position.distance_to(stood))
+	await _marks(2.4)
+	combat._perform_deflect_parry(rival, s, false)
+	await _frames(8)
+	var flinch: Node = null
+	for part in get_nodes_in_group("target_ki"):
+		for sk in combat._rival_model_root(rival).find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+			flinch = sk
+	check(player.hitstop_timer > 0.0 and player.active_anim_player.current_animation_position > 0.035, "a parry freezes on the finished pose, not on the swing (drawing %.1f)" % (player.active_anim_player.current_animation_position * 24.0))
+	check(flinch != null and flinch.kind == flinch.OPEN and flinch.strength() > 0.8, "the arm that struck is flung open and held there")
+	ds.tuning["target_taunt_s"] = 5.0
+	ds.tuning["target_restless_s"] = 1.0
+	await _marks(6.0)
+	var seen: Array[String] = []
+	for _i in range(460):
+		await _frames(1)
+		if not seen.has(str(player.current_anim_clip)):
+			seen.append(str(player.current_anim_clip))
+	ds.tuning["target_taunt_s"] = 0.0
+	check(seen == (["idle", "idle_b", "taunt"] as Array[String]), "left alone he breathes, gets restless, then taunts %s" % str(seen))
+	player.hp = player.max_hp * 0.1
+	await _frames(20)
+	check(player.current_anim_clip == "idle_tired", "almost beaten he is bent over (%s)" % player.current_anim_clip)
+	player.hp = player.max_hp
+
 func _undo() -> void:
 	_stick(Vector2.ZERO)
 	combat.set_pc_guard(false)
@@ -236,6 +294,8 @@ func _main() -> void:
 		await _frames(30)
 		var entry: Dictionary = combat.contact_log[0] if not combat.contact_log.is_empty() else {}
 		check(str(entry.get("clip", "")) == pair[1] and absf(float(entry.get("at", -1.0)) * 24.0 - float(pair[2])) < 0.1 and absi(int(entry.get("frame", 0)) - from - int(pair[3])) <= 2, "%s lands on drawing %d, %d ticks after the press %s" % [pair[0], pair[2], pair[3], str(entry)])
+
+	await _answers()
 
 	# First person: his own drawings, and no plate of his shoulders before the lens.
 	ds.tuning["cam_view_lock"] = 2.0

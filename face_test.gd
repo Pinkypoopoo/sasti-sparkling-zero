@@ -132,6 +132,15 @@ func _fight() -> void:
 	check(_face().name_now in ["exhausted", "fear"], "almost beaten he shows it (%s)" % _face().name_now)
 	player.hp = player.max_hp
 
+# A copy of the whole fighter (the playtest makes some) carries a face that nobody has set up: it only has to stay calm and quiet.
+func _copied() -> void:
+	var twin: Node3D = (player.custom_model_root as Node3D).duplicate() as Node3D
+	player.get_parent().add_child(twin)
+	await _frames(20)
+	var faces: Array[Node] = twin.find_children("TargetFace", "SkeletonModifier3D", true, false)
+	check(faces.is_empty() or str(faces[0].get("name_now")) == "calm", "a copy of him keeps a calm face (%d copied)" % faces.size())
+	twin.free()
+
 func _maker() -> void:
 	var maker: Control = studio.find_child("ExpressionMaker", true, false)
 	check(maker != null and studio.tab_container.get_tab_count() == 8, "the maker stands in a tab that was there before (%d tabs)" % studio.tab_container.get_tab_count())
@@ -168,6 +177,7 @@ func _main() -> void:
 	check(player.active_skeleton.has_node("TargetFace") and _face().material != null, "he has a drawn face")
 	_list()
 	await _fight()
+	await _copied()
 	await _maker()
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak", TargetFace.OWN_FILE]:
 		if _files.has(path):

@@ -7,6 +7,7 @@ As of 2026-12-26 · block EVENING ORDER running (docs/BACKLOG.md, top) · base a
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- Pose loop 3 (2026-12-26, Varkhen on TARGET): guard as a gate with blocked blows that slide him (`guard_push`), parry that stands, rival's arm flung open, three idles, tired with a hand on the ribs; scores in `docs/MOVES.md`; gates [37] [38].
 - Sky (2026-12-26): exactly two moons; the arena's light is only a glow (`look_sky.gdshader`, `tools/sky_shots.gd`).
 - Keyboard and Linux (2026-12-26): `keys.gd` (18 named actions, SETTINGS > KEYS, saved), touch buttons hide for key and mouse, full screen (F11), `tools/export_linux.sh`; gate [44].
 - Framing and readability (2026-12-26): fighter 55 to 65 % of the height, wall run in the middle 60 %, thin outline light and a lighter floor pool on TARGET (`target_edge*`, `target_pool`), `tools/readable_still.gd/.py`.

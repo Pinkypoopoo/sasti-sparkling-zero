@@ -928,3 +928,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — EVENING ORDER, item 1: exactly two moons
 - `look_sky.gdshader`: the arena light's disc and ring and the small painted moon opposite it are gone, on every tier; what is left of the light in the sky is a wide faint glow. The light itself, its direction and the shadows did not change. `look_test.gd` fails if the sky draws a disc again or if there are not exactly two moons.
 - `docs/IPAD.md`: Apple's login refuses iLoader (-29004) and Impactor (503); no iPad files until the user asks.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — EVENING ORDER, item 2: pose loop 3
+- `varkhen_moves.gd`, `varkhen_blades.gd`: guard, guard_hit, guard_hit_b, parry, idle_b, taunt, idle_tired redrawn or new (75 clips, 0 limits broken). `target_moves.gd` `blocked()` is called now (`character_body_3d.guard_struck`, from `gesture_combat.gd` for the rival's blow and for a linked one): 0.7 m of slide, slider `guard_push`.
+- A parry's freeze shows drawing 1; `target_flinch.gd` kind OPEN throws the rival's arm open; sliders `target_restless_s`, `target_taunt_s`.
+- Found on the way: a fighter copied with `duplicate()` ran an unprepared `TargetFace` (122 script errors in the playtest with TARGET on in the profile); it stays calm now. A blade on his back covered the left of the picture in first person during the riposte; it only throws a shadow there now.

@@ -2473,6 +2473,8 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 		player.trigger_ragdoll_ko(1.4, knock * 1.5)
 	elif not blocked:
 		player.apply_hitstun(0.3 if big else 0.2, knock)
+	else:
+		player.guard_struck(knock)
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if big else DashVFX.SFX_PUNCH_LIGHT))
 	last_combat_action = "BLOCKED" if blocked else "HIT!"
@@ -3607,6 +3609,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 			return
 	elif guard_up and not (_rival_trait(s, "grave_grip") and int(s.get("combo_left", 0)) <= 1 and player.global_position.distance_to(td.global_position) <= FighterStats.GRIP_REACH_M):
 		_trigger_sonic_sway(true)
+		player.guard_struck(player.global_position - td.global_position)
 		duel_parries_landed += 1
 		s["posture"] = minf(s["max_posture"], s["posture"] + 35.0)
 		if s["posture"] >= s["max_posture"]:
@@ -4224,6 +4227,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	s["vel"] = away * (7.0 if is_heavy else 4.0)
 	s["posture"] = minf(s["max_posture"], s["posture"] + (45.0 if is_heavy else 30.0))
 	_boss_anim(s, "hit_recoil")
+	for part in get_tree().get_nodes_in_group("target_ki"): # TARGET: his weapon arm is flung wide open
+		part.flung_open(td, away)
 	player.hit_feel("parry", td.global_position - player.global_position)
 	player.fx_hit_flash(_rival_model_root(td), "parry")
 	trigger_impact_slash(player.global_position.lerp(td.global_position, 0.5) + Vector3(0.0, 1.2, 0.0), -42.0 if from_left else 42.0, 1.1 if is_heavy else 0.9)

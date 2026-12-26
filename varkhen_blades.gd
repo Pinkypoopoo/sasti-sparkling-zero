@@ -86,7 +86,15 @@ static func clips() -> Dictionary:
 	out["w_hook_heavy"] = {"keys": [[0, heavy_load, "out"], [3, P(heavy_load, {"hips": Vector3(-0.16, -0.23, -0.46)}), "hold"], [4, heavy_long, "hold"], [5, heavy_hit, "hold"], [6, heavy_hit, "out"], [10, heavy_push, "hold"], [11, heavy_push, "snap"], [14, heavy_thru, "hold"], [18, heavy_thru, "io"], [28, W]], "contact": 5, "limb": "Hand_R", "hold": 1, "in": 0.08, "feet": 0.0}
 
 	# ---- guard -----------------------------------------------------------------------------------------------------------------------
-	var shut: Dictionary = P(W, {"hips": Vector3(0.0, -0.12, -0.42), "pelvis": Vector3(12.0, 0.0, 12.0), "chest": Vector3(22.0, 0.0, 2.0), "look": Vector3(10.0, 0.0, 0.0), "ll": Vector3(0.34, 0.32, 0.0), "lr": Vector3(-0.40, -0.30, 0.0), "tr": -12.0,
-		"al": Vector3(0.46, 0.50, 0.24), "el": Vector3(0.9, -0.2, -0.8), "pl": Vector3(-0.8, -0.5, 0.0), "ar": Vector3(-0.42, 0.50, 0.24), "er": Vector3(-0.9, -0.2, -0.8), "pr": Vector3(0.8, -0.5, 0.0)})
+	var shut: Dictionary = P(W, {"hips": Vector3(0.0, -0.10, -0.48), "pelvis": Vector3(8.0, 0.0, 28.0), "chest": Vector3(20.0, 0.0, 8.0), "look": Vector3(10.0, 0.0, 0.0), "ll": Vector3(0.50, 0.34, 0.0), "yl": 30.0, "kl": Vector3(0.7, 1.0, 0.0), "lr": Vector3(-0.54, -0.36, 0.0), "yr": 56.0, "kr": Vector3(-1.0, 0.4, 0.0), "tr": 0.0,
+		"al": Vector3(0.66, 0.42, 0.20), "el": Vector3(0.9, -0.2, -0.8), "pl": Vector3(-0.8, -0.5, 0.0), "ar": Vector3(-0.72, 0.30, 0.20), "er": Vector3(-0.9, -0.2, -0.8), "pr": Vector3(0.8, -0.5, 0.0)})
+	# The same gate with steel in it (varkhen_moves.gd): crushed, driven back, open again.
+	var crush: Dictionary = P(shut, {"hips": Vector3(0.05, -0.32, -0.48), "pelvis": Vector3(-4.0, 6.0, 12.0), "chest": Vector3(36.0, 6.0, 14.0), "look": Vector3(22.0, 4.0, 6.0), "tl": 22.0, "tr": 10.0, "al": Vector3(0.30, 0.44, 0.16), "ar": Vector3(-0.28, 0.42, 0.10)})
+	out["w_guard_hit"] = {"keys": [[0, crush, "hold"], [3, crush, "out"], [7, P(shut, {"hips": Vector3(0.02, -0.24, -0.48), "chest": Vector3(30.0, 2.0, 6.0)}), "io"], [13, shut]], "hold": 1, "in": 0.0, "feet": 1.0}
+	# Spent: both points on the floor beside him, he hangs between them and pumps air.
+	var spent: Dictionary = P(W, {"hips": Vector3(-0.02, -0.06, -0.26), "pelvis": Vector3(34.0, 4.0, 14.0), "chest": Vector3(46.0, 8.0, 0.0), "look": Vector3(38.0, 8.0, 4.0), "ll": Vector3(0.36, 0.30, 0.0), "lr": Vector3(-0.38, -0.30, 0.0), "tr": -10.0,
+		"al": Vector3(0.62, 0.14, -0.66), "el": Vector3(0.9, -0.5, 0.0), "pl": Vector3(-0.4, 0.8, -0.4), "ar": Vector3(-0.62, 0.10, -0.66), "er": Vector3(-0.9, -0.5, 0.0), "pr": Vector3(0.4, 0.8, -0.4)})
+	var heave: Dictionary = P(spent, {"hips": Vector3(-0.01, -0.08, -0.16), "pelvis": Vector3(26.0, 3.0, 14.0), "chest": Vector3(24.0, 6.0, 0.0), "look": Vector3(16.0, 6.0, 2.0), "al": Vector3(0.70, 0.06, -0.58), "ar": Vector3(-0.70, 0.02, -0.58)})
+	out["w_idle_tired"] = {"keys": [[0, spent, "io"], [8, heave, "io"], [10, heave, "io"], [22, spent]], "loop": true, "hold": 2, "in": 0.3, "feet": 1.0}
 	out["w_guard"] = {"keys": [[0, shut, "io"], [10, P(shut, {"hips": Vector3(0.0, -0.12, -0.44), "chest": Vector3(25.0, 0.0, 2.0)}), "io"], [20, shut]], "loop": true, "hold": 2, "in": 0.07, "feet": 1.0}
 	return out

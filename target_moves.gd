@@ -13,6 +13,10 @@ var _still_s: float = 0.0
 var _side: int = 0
 var _dashed: String = ""
 var hurt_clip: String = "hurt"
+const SLIDE_S: float = 0.42     # a blocked blow slides him this long
+var _block: String = "guard_hit"
+var _stood: int = 0             # which of the standing clips comes next
+var _snap_s: float = 0.0
 
 static func body_of(p: Node) -> SkeletonModifier3D:
 	var skel: Skeleton3D = p.active_skeleton
@@ -29,9 +33,22 @@ func struck(p: Node, push: Vector3, thrown: bool) -> void:
 	hurt_clip = "hurt_heavy" if push.length() >= HURT_HEAVY else ("hurt" if _side == 0 else "hurt_b")
 	_show(p, hurt_clip, true)
 
-func blocked(p: Node) -> void:
-	_show(p, "guard_hit", true)
-	_loose = "guard_hit"
+# A blow that stopped against his guard: the arms give, he is driven back and his feet plough the floor. Which shoulder takes it changes every time.
+func blocked(p: Node, push: Vector3) -> void:
+	_side = 1 - _side
+	_block = "guard_hit" if _side == 0 or p.weapon_armed() else "guard_hit_b"
+	_guard_s = 9.0 # the guard is up by now, also on the first tick of a press
+	_show(p, _block, true)
+	_loose = _block
+	p.trigger_hitstop(0.0, 0.3)
+	p.vibrate("light")
+	var speed: float = p.tune_f("guard_push", 5.0)
+	var flat := Vector3(push.x, 0.0, push.z)
+	if speed > 0.0 and flat.length() > 0.01 and p.is_on_floor():
+		p.velocity = flat.normalized() * speed
+		p.slide_s = SLIDE_S
+		for part in p.get_tree().get_nodes_in_group("target_ki"):
+			part.plough(p, SLIDE_S)
 
 func reset() -> void:
 	_down = 0
@@ -39,6 +56,7 @@ func reset() -> void:
 	_still_s = 0.0
 	_was_air = false
 	_dashed = ""
+	_stood = 0
 
 func _show(p: Node, clip: String, again: bool = false, speed: float = 1.0) -> void:
 	var ap: AnimationPlayer = p.active_anim_player
@@ -121,6 +139,10 @@ func tick(p: Node, delta: float) -> void:
 		body.sink = 0.0
 		body.tremble = 0.0
 	_feel(p, delta)
+	# A parry freezes the picture in the very tick it happens: the freeze has to hold the finished pose, not the swing towards it.
+	_snap_s = _snap_s + delta if clip.begins_with("parry_deflect") and p.hitstop_timer > 0.0 else 0.0
+	if _snap_s > 0.03 and p.active_anim_player.current_animation_position < 0.04:
+		p.active_anim_player.seek(1.0 / 24.0, true)
 	_fall(p, floor_now)
 	if _down > 0 or p.is_defeated:
 		_floored(p, floor_now)
@@ -128,7 +150,7 @@ func tick(p: Node, delta: float) -> void:
 		_show(p, "win")
 	elif p.combat != null and p.combat.magic != null and p.combat.magic.charging() and p.state != p.MoveState.HITSTUN:
 		_gather(p, clip, body)
-	elif p.slash_anim_lock > 0.0 and not (clip in ["idle", "walk", "walk_b", "walk_l", "walk_r", "run"]):
+	elif p.slash_anim_lock > 0.0 and not (clip in ["idle", "idle_b", "walk", "walk_b", "walk_l", "walk_r", "run"]):
 		_loose = clip # a blow, a parry, a cast: it is shown by whoever started it
 	elif p.state == p.MoveState.HITSTUN:
 		_show(p, hurt_clip)
@@ -143,7 +165,7 @@ func tick(p: Node, delta: float) -> void:
 			_show(p, "run", false, clampf(speed / float(p.active_anim_player.get_animation("run").get_meta("speed", 14.0)), 0.75, 1.35))
 		_loose = ""
 	elif p.state == p.MoveState.GUARD and _guard_s > p.tune_f("target_guard_wait_s", 0.11):
-		_show(p, "guard" if clip != "guard_hit" or _done(p) else "guard_hit")
+		_show(p, "guard" if not clip.begins_with("guard_hit") or _done(p) else _block)
 	elif not floor_now:
 		if p.velocity.y > 1.5:
 			_show(p, "jump")
@@ -152,7 +174,7 @@ func tick(p: Node, delta: float) -> void:
 	else:
 		legs = _on_the_floor(p, clip, speed, delta)
 	_guard_s = _guard_s + delta if p.state == p.MoveState.GUARD else 0.0
-	_still_s = _still_s + delta if _now(p) in ["idle", "taunt"] and speed < 0.3 else 0.0
+	_still_s = _still_s + delta if _now(p) in ["idle", "idle_b", "taunt"] and speed < 0.3 else 0.0
 	if body != null:
 		body.legs_turn = legs
 
@@ -241,11 +263,15 @@ func _on_the_floor(p: Node, clip: String, speed: float, _delta: float) -> float:
 			return 0.0
 	if still:
 		var tired: bool = p.hp < p.max_hp * p.tune_f("target_tired_share", 0.25)
-		if clip == "taunt" and not _done(p):
+		if clip in ["taunt", "idle_b"] and not tired and not _done(p) and (clip == "idle_b" or _calm(p)):
 			return 0.0
-		if not tired and _still_s > p.tune_f("target_taunt_s", 7.0) and p.tune_f("target_taunt_s", 7.0) > 0.0 and _calm(p):
-			_still_s = 0.0
-			_show(p, "taunt", true)
+		# Left alone he breathes, then he gets restless, then he calls the rival; and again.
+		var taunt_s: float = p.tune_f("target_taunt_s", 7.0)
+		var wait_s: float = minf(p.tune_f("target_restless_s", 2.6), taunt_s) if _stood == 0 else taunt_s
+		if not tired and taunt_s > 0.0 and _still_s > wait_s and (_stood == 0 or _calm(p)):
+			_show(p, "taunt" if _stood == 1 or wait_s <= 0.0 else "idle_b", true)
+			_stood = 1 - _stood
+			_still_s = 0.0 if _stood == 0 else _still_s
 			return 0.0
 		_show(p, "idle_tired" if tired else "idle")
 		return 0.0

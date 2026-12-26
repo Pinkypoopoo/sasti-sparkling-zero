@@ -102,7 +102,8 @@ func _dash() -> void:
 func _cloth() -> void:
 	var cloth: SkeletonModifier3D = player.active_skeleton.get_node("TargetCloth")
 	check(cloth.joints() >= 45, "coat, flap, belt ends and hair hang on %d joints" % cloth.joints())
-	await _frames(90)
+	player.data_store.tuning["target_taunt_s"] = 0.0 # he only breathes: a rolled shoulder would move the coat on its own
+	await _frames(150)
 	var still: Array = _points(cloth)
 	cloth.whip(Vector3(0.0, 0.0, 9.0))
 	var most: float = 0.0
@@ -117,6 +118,7 @@ func _cloth() -> void:
 					for leg in cloth._legs:
 						deepest = minf(deepest, c.cur[k].distance_to(Geometry3D.get_closest_point_to_segment(c.cur[k], leg[3], leg[4])) - float(leg[5]))
 	var left: float = _apart(still, _points(cloth))
+	player.data_store.tuning.erase("target_taunt_s")
 	check(most > 0.15 and left < 0.12, "a blow throws the cloth %.2f m and it settles (%.2f m off)" % [most, left])
 	check(deepest > -0.04, "no joint lies inside a leg (deepest %.3f m)" % deepest)
 

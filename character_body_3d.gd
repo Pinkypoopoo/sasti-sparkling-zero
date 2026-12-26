@@ -1449,6 +1449,7 @@ func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
 	global_position = at_pos
 	_reset_dash_visuals()
 	own_moves.reset()
+	slide_s = 0.0
 	play_character_anim("idle")
 
 func apply_character_proportions() -> void:
@@ -2770,6 +2771,12 @@ func posing_win() -> bool:
 
 # A fighter with a movement library of his own (TARGET tier) is drawn by target_moves.gd.
 var own_moves := TargetMoves.new()
+var slide_s: float = 0.0 # a blocked blow is still pushing him over the floor (target_moves.gd)
+
+# A blow stopped against the raised guard. Only the one with a library of his own gives way for now.
+func guard_struck(push: Vector3) -> void:
+	if has_own_library() and not is_defeated and state != MoveState.HITSTUN:
+		own_moves.blocked(self, push)
 const TargetMoves := preload("res://target_moves.gd")
 var _move_wish: bool = false
 
@@ -3866,6 +3873,9 @@ func _do_physics(delta: float) -> void:
 			if state == MoveState.GUARD:
 				spd *= 0.35
 			var hold: float = 14.0 * delta * wall.grip() # thrown off a wall he flies on
+			if slide_s > 0.0: # driven back behind his guard: the feet do not grip at once
+				slide_s -= delta
+				hold *= 0.45
 			velocity.x = lerpf(velocity.x, t_dir.x * spd, hold)
 			velocity.z = lerpf(velocity.z, t_dir.z * spd, hold)
 

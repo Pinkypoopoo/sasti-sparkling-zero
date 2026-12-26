@@ -143,13 +143,13 @@ func _tune(key: String, fallback: float) -> float:
 
 func _process_modification_with_delta(delta: float) -> void:
 	var skel: Skeleton3D = get_skeleton()
-	if skel == null:
+	if skel == null or shown.is_empty(): # a copy of the fighter (duplicate()) carries this node, but nobody has set it up: it keeps a calm face
 		return
 	_time += delta
 	_tick += delta
 	_held = maxf(0.0, _held - delta)
 	_comic_s = maxf(0.0, _comic_s - delta)
-	if _tick >= STEP or shown.is_empty():
+	if _tick >= STEP:
 		_tick = fmod(_tick, STEP)
 		_choose(skel)
 		for i in range(shown.size()):

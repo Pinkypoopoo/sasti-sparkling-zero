@@ -142,7 +142,24 @@ Same way of scoring: Claude's own, by eye. Black shapes and stills from the game
 | weapon stance | 6 | 7 | 7 | 7.5 | weight goes from the back leg to the front and home, the high blade circles, the low one dips and flicks; both show their broad side from behind |
 | first person, armed | 6.5 | 7 | 7.5 | 7.5 | blade 14 cm farther out and 16 cm lower at rest |
 
-Weakest three now: guard, parry and idle or tired (6.5 each).
+Weakest three then: guard, parry and idle or tired (6.5 each).
+
+### Pose loop 3 (2026-12-26, evening), three rounds
+
+Same way of scoring. What was found first: from behind idle, guard and parry were nearly the same black shape, because the two blades and the shoulder plates hide what he does with his
+arms; the drawing for a blocked blow existed, but no code ever played it; and the freeze of a parry held the swing, not the finished pose.
+
+| move | before | 1 | 2 | 3 | what changed |
+|---|---|---|---|---|---|
+| guard | 6.5 | 8 | - | 8 | a gate: feet far apart, deep in both knees, forearms up like posts beside the blades. A blocked blow crushes the arms onto his chest, slides him 0.7 m back with dust at the feet, one shoulder first, then the other (`guard_push`) |
+| parry | 6.5 | 7 | 8 | 8 | one swing, then arm, back and rear leg stand in one line for the whole freeze and longer; the rival's weapon arm is flung up and open (`target_flinch.gd`, OPEN) |
+| idle | 6.5 | 7 | - | 7.5 | three: breathing; restless (up on one leg, a shoulder rolls, the hand is shaken out, the neck to the other side); a taunt with both arms wide (`target_restless_s`, `target_taunt_s`) |
+| tired | 6.5 | 7 | 7.5 | 7.5 | bent to the hips, a hand on the ribs, back and shoulders heave fast in and slowly out, then the back of the hand over the mouth |
+
+- Armed he has his own guard hit and his own tired stance (points of the blades down).
+- First person: the parry has drawings of its own ("eyes" in `varkhen_moves.gd`); a blade on his back no longer swings before the lens.
+- Input, damage and reach are the same. New: after a blocked blow he stands 0.7 m farther away.
+- Weakest three now: hurt light, light combo, run (7 each). The wipe of the mouth is hard to see from behind.
 
 ## Wall run (item F, 2026-12-26, Varkhen)
 
