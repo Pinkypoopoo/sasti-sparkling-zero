@@ -2430,6 +2430,16 @@ func set_near_cut(root: Node, on: bool) -> void:
 			if on and mat.shader == anime_mat.shader:
 				mi.set_surface_override_material(s, _cut_material(mat))
 
+# A change of tier or model hangs the ordinary materials back on: in first person his own shoulders would stand before the lens.
+func near_cut_worn(root: Node) -> bool:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for s in range(mi.get_surface_override_material_count()):
+			var mat := mi.get_surface_override_material(s) as ShaderMaterial
+			if mat != null and mat.shader == anime_mat.shader:
+				return false
+	return true
+
 func _cut_material(mat: ShaderMaterial) -> ShaderMaterial:
 	if not _cut_mats.has(mat):
 		var copy := mat.duplicate() as ShaderMaterial
@@ -2883,8 +2893,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		request_jump()
 	if event.is_action_pressed("dash"):
 		var in_v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-		var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+		var cf: Vector3 = stick_ahead()
+		var cr: Vector3 = cf.cross(Vector3.UP)
 		var d := (cr * in_v.x + cf * -in_v.y).normalized()
 		if d.length_squared() < 0.01: d = cf
 		trigger_dash(d)
@@ -2930,8 +2940,8 @@ func _try_superdash_flick(_now: float) -> void:
 	_dash_from_flick(Vector2.LEFT, Vector2.RIGHT)
 
 func _dash_from_flick(_pos: Vector2, dir: Vector2) -> void:
-	var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-	var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+	var cf: Vector3 = stick_ahead()
+	var cr: Vector3 = cf.cross(Vector3.UP)
 	var w_dir := (cr * dir.x + cf * -dir.y).normalized()
 	if w_dir.length_squared() < 0.01:
 		return
@@ -3749,8 +3759,8 @@ func _do_physics(delta: float) -> void:
 				var to_him: Vector3 = lock_target.global_position - global_position
 				visual_root.rotation.y = lerp_angle(visual_root.rotation.y, facing_yaw(to_him, visual_root.rotation.y), minf(1.0, 18.0 * delta))
 		_:
-			var cf := -camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-			var cr := camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+			var cf: Vector3 = stick_ahead()
+			var cr: Vector3 = cf.cross(Vector3.UP)
 			var t_dir := (cr * mv_vec.x + cf * -mv_vec.y).normalized()
 			var spd := (sprint_speed if is_sprint_drag else run_speed) * minf(1.0, mv_vec.length())
 			if data_store and not pvp_rules:
@@ -3874,6 +3884,87 @@ func own_accent() -> Color:
 	var slot: int = int(round(data_store.tuning_get("vrm_model", 0.0))) if data_store != null else 0
 	return RosterInfo.of(slot).get("accent", Color("#E0171F"))
 
+# Where "up" on the stick goes: at the locked rival, else into the picture. The fight camera looks across the two, so its own axis would be off by that angle.
+func stick_ahead() -> Vector3:
+	if fight_cam_on() and is_locked_on and is_instance_valid(lock_target) and fpp_blend <= 0.0:
+		return Vector3(-sin(fight_cam.bearing), 0.0, -cos(fight_cam.bearing))
+	var f: Vector3 = -camera.global_basis.z
+	f.y = 0.0
+	return f.normalized()
+
+const FightCamera := preload("res://fight_camera.gd")
+var fight_cam := FightCamera.new()
+var _arm_mask: int = -1 # what the old spring arm bumps into, kept while the fight camera leads
+
+func fight_cam_on() -> bool:
+	return tune_bool("cam_fight", true)
+
+# The menu, first person or the old camera takes over.
+func _leave_fight_cam() -> void:
+	fight_cam.stop()
+	if _arm_mask >= 0:
+		spring_arm.collision_mask = _arm_mask
+		_arm_mask = -1
+
+func _fight_cam_numbers() -> Dictionary:
+	return {"near": _cam_tune("cam_fight_dist", 3.6), "far": _cam_tune("cam_fight_far", 12.0), "across_near": _cam_tune("cam_fight_across_near", 32.0), "across_far": _cam_tune("cam_fight_across_far", 10.0),
+		"pitch": _cam_tune("cam_fight_pitch", -5.0), "quick": _cam_tune("cam_fight_quick", 9.0), "wide": _cam_tune("cam_fight_wide", 0.86), "top": _cam_tune("cam_fight_top", 0.8), "low": _cam_tune("cam_fight_low", 0.92),
+		"shoulder": _cam_tune("cam_fight_shoulder", 0.55), "open": _cam_tune("cam_fight_open", 14.0), "down": _cam_tune("cam_pitch_down", 16.0), "up": _cam_tune("cam_pitch_up", 12.0),
+		"ring": arena_radius() - 1.3, "floor": _pair_floor(), "fov": _cam_tune("cam_tpp_fov", 54.0), "aspect": _aspect()}
+
+func _aspect() -> float:
+	var size_px: Vector2 = get_viewport().get_visible_rect().size
+	return size_px.x / maxf(1.0, size_px.y)
+
+# Third person as a whole (fight_camera.gd): where the lens stands, how it looks, how far it opens. Shots may only open or close it a little and tilt it a
+# little; they never take a body out of the picture.
+func _tick_fight_cam(delta: float, shake: Vector3, shot_w: float, shot_fov: float, shot_roll: float) -> void:
+	var v: Dictionary = _fight_cam_numbers()
+	var him: Node3D = lock_target if is_locked_on and is_instance_valid(lock_target) and not posing_win() else null
+	var win: bool = posing_win()
+	if win:
+		v["shoulder"] = 0.0
+		v["near"] = _cam_tune("cam_win_dist", 3.2)
+		v["low"] = _cam_tune("cam_win_low", 0.1)
+		v["top"] = 0.86
+	v["back"] = 0.15 * cam_pull # a throw, a dash, a big spell: a little farther off
+	if fight_director != null and fight_director.shot_dist > 1.0:
+		v["near"] = float(v["near"]) * fight_director.shot_dist
+	camera_pitch_min = -float(v["down"])
+	camera_pitch_max = float(v["up"])
+	cam_rot_x = clampf(cam_rot_x, camera_pitch_min, camera_pitch_max)
+	cam_rot_y = wrapf(cam_rot_y, -180.0, 180.0)
+	fight_cam.step(self, him, delta, camera.fov, float(v["aspect"]), deg_to_rad(cam_rot_y), deg_to_rad(cam_rot_x), v)
+	fight_cam.home(self, him, v)
+	if him != null:
+		cam_rot_y = rad_to_deg(fight_cam.yaw)
+		cam_rot_x = rad_to_deg(fight_cam.pitch)
+	var view: Basis = Basis(Vector3.UP, fight_cam.yaw) * Basis(Vector3.RIGHT, fight_cam.pitch)
+	var lens: Vector3 = fight_cam.lens + (view.x * shake.x + view.y * shake.y) * _cam_tune("cam_shake_share", 0.45)
+	if _arm_mask < 0:
+		_arm_mask = spring_arm.collision_mask
+	spring_arm.collision_mask = 0 # the lens has looked for its own way round the walls
+	spring_arm.position = Vector3.ZERO
+	spring_arm.spring_length = fight_cam.reach
+	camera.position = Vector3(0.0, 0.0, fight_cam.reach) # the arm itself would bring it there one tick later
+	camera_pivot.global_position = lens - view.z * fight_cam.reach
+	camera_pivot.global_rotation = Vector3(fight_cam.pitch, fight_cam.yaw, 0.0)
+	var target_fov: float = float(v["fov"]) + fight_cam.open
+	if state == MoveState.DASH:
+		target_fov = maxf(target_fov, _cam_tune("cam_dash_fov", 62.0))
+	if shot_fov > 0.0:
+		target_fov = lerpf(target_fov, shot_fov, shot_w * _cam_tune("cam_shot_share", 0.5))
+	if _fov_base <= 0.0:
+		_fov_base = camera.fov
+	_fov_base = lerpf(_fov_base, target_fov, minf(1.0, 12.0 * delta))
+	_was_fpp = false
+	_fov_force_t = 0.0
+	camera.fov = minf(_fov_base + _cam_tune("cam_kick_fov", 14.0) * whip_amount() * 0.4, _cam_tune("cam_fov_max", 85.0)) - target_push * _cam_tune("cam_shot_share", 0.5)
+	camera.rotation = Vector3(0.0, 0.0, lerpf(camera.rotation.z, (camera_roll_target + shot_roll) * _cam_tune("cam_roll_share", 0.3), minf(1.0, 9.0 * delta)))
+	punch_kick = 0.0
+	_pair.rest(delta, 20.0)
+	_pair_arm = 0.0
+
 func view_lock() -> int:
 	if data_store == null:
 		return ViewLock.AUTO
@@ -3886,10 +3977,17 @@ func set_view_lock(value: int) -> void:
 # The HUD button: a tap locks the view the player is not in.
 func tap_view_button() -> void:
 	set_view_lock(ViewLock.TPP if fpp_view_active else ViewLock.FPP)
+	_keep_view()
+
+# The chosen view is there again next time.
+func _keep_view() -> void:
+	if data_store != null and not pvp_rules:
+		data_store.save_to_disk(self, combat)
 
 func cycle_camera_mode() -> int:
-	var next: int = (view_lock() + 1) % VIEW_LOCK_LABELS.size()
+	var next: int = ViewLock.TPP if view_lock() == ViewLock.FPP else ViewLock.FPP # the player chooses; AUTO is left to the slider
 	set_view_lock(next)
+	_keep_view()
 	shortcut_banner = "CAMERA: " + VIEW_LOCK_LABELS[next]
 	shortcut_banner_timer = 1.2
 	return next
@@ -4221,6 +4319,7 @@ func _do_process(delta: float) -> void:
 		_floor_y = global_position.y
 	_sync_sketch(delta)
 	if p5_camera_override:
+		_leave_fight_cam()
 		_reset_fpp_view()
 		return
 	_restore_view()
@@ -4276,6 +4375,11 @@ func _do_process(delta: float) -> void:
 		shot_height = lerpf(1.0, fight_director.shot_height, beat)
 		frame_dist = minf(frame_dist * lerpf(1.0, fight_director.shot_dist, beat), CAM_ARM_HARD_MAX)
 		whip_lag_timer = maxf(whip_lag_timer, fight_director.shot_lag)
+
+	if fight_cam_on() and fpp_w <= 0.0 and spring_arm != null and camera_pivot != null:
+		_tick_fight_cam(delta, shake_offset, shot_w, shot_fov, shot_roll)
+		return
+	_leave_fight_cam()
 
 	# C1: in the air the pivot follows the player's height at 65% (the rival, or the floor, supplies the other 35%), so a jump
 	# never carries the lens up with it.

@@ -35,8 +35,9 @@ const DEFAULT_MIGRATIONS: Dictionary = {
 	# and further to the side, so fighter and rival are both seen; Varkhen keeps his blades on LOW.
 	16: {"ic2_mute": [0.62, 0.42], "ic2_detail": [0.02, 0.0], "ic2_cloth_min": [0.04, 0.012], "ic2_rim_px": [1.8, 3.0], "cam_shoulder_x": [0.45, 1.0],
 		"cam_tpp_height": [1.25, 1.05], "fighter_back_blades_low": [false, true], "punch_burst_size": [1.1, 2.4]},
-	# 17 (feel first): the lens opens less on a dash, so it can be read; the star of a hit no longer covers the fist that lands.
-	17: {"cam_dash_fov": [78.0, 62.0], "punch_burst_size": [2.4, 1.4]},
+	# 17 (feel first): the lens opens less on a dash, so it can be read; the star of a hit no longer covers the fist that lands;
+	# the view is the one the player chose, nothing switches it in a fight.
+	17: {"cam_view_lock": [0.0, 1.0], "cam_dash_fov": [78.0, 62.0], "punch_burst_size": [2.4, 1.4]},
 	5: {"cam_fpp_enter_radius": [4.0, 3.5], "cam_fpp_exit_radius": [5.5, 6.5], "cam_fpp_min_hold": [0.8, 2.0]},
 }
 
@@ -548,6 +549,22 @@ const TUNING_SPEC: Dictionary = {
 	"fx_hit_flash_strength": [0.0,   1.0,  0.05,  "Hit Flash Strength"],
 	"fx_blob_shadow_alpha":  [0.0,   1.0,  0.05,  "Blob Shadow Opacity"],
 	"fx_blob_shadow_size":   [0.3,   1.6,  0.05,  "Blob Shadow Size"],
+	"cam_fight_dist":        [2.4,   6.0,  0.1,   "Fight camera: nearest to you (m)"],
+	"cam_fight_far":         [5.0,   16.0, 0.5,   "Fight camera: farthest (m)"],
+	"cam_fight_across_near": [0.0,   70.0, 1.0,   "Fight camera: looks across you two, close (deg)"],
+	"cam_fight_across_far":  [0.0,   45.0, 1.0,   "Fight camera: looks across you two, far (deg)"],
+	"cam_fight_pitch":       [-20.0, 10.0, 0.5,   "Fight camera: tilt (deg, - = down)"],
+	"cam_fight_quick":       [3.0,   25.0, 0.5,   "Fight camera: how fast it follows"],
+	"cam_fight_wide":        [0.5,   1.0,  0.02,  "Fight camera: width of the picture used"],
+	"cam_fight_top":         [0.5,   1.0,  0.02,  "Fight camera: room up to the health bars"],
+	"cam_fight_low":         [0.5,   1.0,  0.02,  "Fight camera: room under the feet"],
+	"cam_fight_shoulder":    [-1.2,  1.2,  0.05,  "Fight camera: beside you without a lock (m)"],
+	"cam_fight_open":        [0.0,   30.0, 1.0,   "Fight camera: opens at a wall (deg)"],
+	"cam_win_dist":          [2.4,   6.0,  0.1,   "Victory: distance to the winner (m)"],
+	"cam_win_low":           [0.0,   0.9,  0.02,  "Victory: his feet this far under the middle of the picture"],
+	"cam_shake_share":       [0.0,   1.5,  0.05,  "Camera: share of the shake"],
+	"cam_roll_share":        [0.0,   1.5,  0.05,  "Camera: share of the roll"],
+	"cam_shot_share":        [0.0,   1.0,  0.05,  "Camera: share of the zooms"],
 	"cam_tpp_dist":          [2.0,   4.5,  0.05,  "TPP: spring arm length (m)"],
 	"cam_tpp_height":        [0.8,   1.8,  0.05,  "TPP: pivot height (m)"],
 	"cam_ground_follow":     [0.0,   1.0,  0.05,  "TPP: how far the pivot comes down with the grounded model"],
@@ -604,6 +621,7 @@ const TUNING_BOOLS: Dictionary = {
 	"ink_v2":                    "Ink Comic v2 look: large black shadow shapes, uneven thick lines, two flat earthy tones, cracked floor (off by default)",
 	"ink_comic":                 "Ink Comic look preset: hard 2 bands, thick black ink, bone rim on dark cloth, object-space hatching, inked floor (off by default)",
 	"cam_show_fpp_ring":         "Auto FPP: show the radius rings",
+	"cam_fight":                 "Fight camera: whole bodies always in the picture (off = the old one)",
 	"target_comic":              "Target tier: short comic faces (a heavy that hits air, a taunt)",
 	"cam_fpp_face_rival":        "Auto FPP: turn to the rival on entry (no lock-on)",
 	"immortal_mode":       "Sandbox Immortal (cannot die)",
@@ -694,7 +712,7 @@ const TUNING_BOOLS: Dictionary = {
 const TUNING_DEFAULTS: Dictionary = {
 	"trailer_minimal_hud": false,
 	"lut_strength": 0.45, "ink_cut_duration_ms": 720.0,
-	"fpp_show_torso": false, "fpp_arms_always": true, "low_fighter_ink": true, "vrm_low_full_mesh": true, "fighter_back_blades": true, "fighter_back_blades_low": true, "face_lit_bias": 0.3, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
+	"fpp_show_torso": false, "fpp_arms_always": true, "low_fighter_ink": true, "vrm_low_full_mesh": true, "fighter_back_blades": true, "fighter_back_blades_low": true, "face_lit_bias": 0.3, "fpp_orb_scale": 0.18, "fpp_orb_drop_m": 0.05, "cam_view_lock": 1.0, "fpp_cast_forward_m": 0.66, "fpp_cast_drop_m": 0.14, "magic_release_fwd_m": 0.9, "fx_word_floor_px": 96.0, "fx_dome_max_scale": 2.0, "fx_flame_aura_width": 0.8, "ui_victory_s": 1.6, "cam_whip_s": 0.12, "cam_whip_fov": 9.0, "cam_btn_hold_s": 0.45,
 	"cam_zone_hysteresis": 0.4, "cam_zone_default_size": 8.0, "cam_zone_default_blend": 0.22,
 	"cam_fpp_enter_radius": 3.5, "cam_fpp_exit_radius": 6.5, "cam_fpp_min_hold": 2.0, "cam_fpp_after_s": 1.0, "cam_fpp_lock_dwell_s": 0.75, "cam_fpp_max_height_diff": 3.0,
 	"cam_show_fpp_ring": true, "cam_fpp_face_rival": true,
@@ -762,13 +780,13 @@ const TUNING_DEFAULTS: Dictionary = {
 	"menu_compare_gap": 1.7, "menu_compare_dist": 5.0, "menu_compare_flip_s": 1.6, "ic2_front": 1.1, "ic2_black": 0.3, "ic2_cloth_min": 0.012, "ic2_dark_gain": 4.0, "ic2_rim_side": 1.0, "ic2_shadow": 0.22, "ic2_brush": 0.12, "ic2_brush_n": 9.0, "ic2_contour": 0.45, "ic2_mute": 0.42, "ic2_shade": 0.52, "ic2_steps": 0.9, "ic2_detail": 0.0,
 	"ic2_rim_px": 3.0, "ic2_rim_break": 0.25, "ic2_line_px": 4.2, "ic2_uneven": 0.45, "ic2_line_dark": 0.8, "ic2_crack_m": 3.4, "ic2_crack_w": 0.05, "ic2_crack_split": 0.6,
 	"ic2_wall_foot": 1.1, "ic2_strokes": 5.0, "ic2_stroke_lit": 0.16, "ic2_stroke_dark": 0.5, "ic2_pool_m": 7.5, "ic2_pool_out_m": 17.0, "ic2_haze_m": 38.0, "ic2_haze": 0.55, "target_glow": 0.8, "target_mirror": 0.6, "target_haze": 0.5, "target_shafts": 0.0, "target_beams": 0.4, "target_grade": 0.6, "target_halo": 0.35, "target_grain": 0.05, "target_vignette": 0.35, "target_rush": 1.0, "target_heartbeat": 1.0, "target_key": 1.8, "target_rim": 2.2, "target_rim_w": 0.40,
-	"target_cam_dist": 2.35, "target_cam_min": 2.1, "target_cam_far": 2.6, "target_cam_height": 1.0, "target_cam_side": 0.9, "target_push": 7.0, "target_hud": 0.25, "target_smear": 1.0, "target_smear_life": 0.09, "target_smear_width": 0.26, "target_face_asym": 1.0, "target_face_lines": 1.0, "target_face_far": 0.075, "target_face_shapes": 1.0, "target_face_fit": 1.0, "target_comic": true, "target_blend": 1.0, "target_feet": 1.0, "target_step_lift": 0.09, "target_face_rival": 1.0, "target_guard_wait_s": 0.11, "target_taunt_s": 7.0, "target_tired_share": 0.25, "target_fpp_cut": 0.16, "target_fpp_hands": 1.2, "target_face_cut": 0.14, "target_aura": 0.0, "target_dash": 1.0, "target_cloth_step": 1.0, "target_cloth_whip": 1.0, "target_cloth_pull": 1.0, "target_float": 0.0, "target_finish": 0.0, "target_debris": 1.0,
+	"target_cam_dist": 2.35, "target_cam_min": 2.1, "target_cam_far": 2.6, "target_cam_height": 1.0, "target_cam_side": 0.9, "target_push": 7.0, "target_hud": 0.25, "target_smear": 1.0, "target_smear_life": 0.09, "target_smear_width": 0.26, "target_face_asym": 1.0, "target_face_lines": 1.0, "target_face_far": 0.075, "target_face_shapes": 1.0, "target_face_fit": 1.0, "cam_fight": true, "target_comic": true, "target_blend": 1.0, "target_feet": 1.0, "target_step_lift": 0.09, "target_face_rival": 1.0, "target_guard_wait_s": 0.11, "target_taunt_s": 7.0, "target_tired_share": 0.25, "target_fpp_cut": 0.16, "target_fpp_hands": 1.0, "target_face_cut": 0.14, "target_aura": 0.0, "target_dash": 1.0, "target_cloth_step": 1.0, "target_cloth_whip": 1.0, "target_cloth_pull": 1.0, "target_float": 0.0, "target_finish": 0.0, "target_debris": 1.0,
 	"ic2_skyline": true, "ic2_brush_m": 3.0, "ic2_light": 0.14, "ic2_light_m": 5.0, "ic2_edge_w": 2.2,
 	 "ic_outline_px": 2.6, "ic_rim_px": 1.5, "ic_dark_luma": 0.18, "ic_accent_sat": 0.3, "ic_accent_shade": 0.55, "ic_other_shade": 0.45,
 	"ic_hatch_density": 26.0, "ic_hatch_width": 0.22, "ic_hatch_angle": 45.0, "ic_hatch_skin": 0.0, "ic_arena_hatch": 0.6, "ic_tile_m": 2.0, "ic_seam_m": 0.026, "ic_cracks": 0.35, "ic_pillar_w": 2.6, "ic_pillar_shade": 0.62,
 	"hud_hide_tune": true, "perf_governor_enabled": true, "perf_auto_bench": true, "tuner_pauses_combat": true, "perf_scale_min": 0.6, "perf_scale_max": 1.0,
 	"perf_remote_seconds": 5.0, "perf_remote_start_s": 6.0, "perf_remote_seed": 7000.0,
-	"cam_tpp_dist": 3.0, "cam_tpp_height": 1.05, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 1.0, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 62.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
+	"cam_fight_dist": 3.5, "cam_fight_far": 12.0, "cam_fight_across_near": 40.0, "cam_fight_across_far": 10.0, "cam_fight_pitch": -5.0, "cam_fight_quick": 9.0, "cam_fight_wide": 0.86, "cam_fight_top": 0.8, "cam_fight_low": 0.92, "cam_fight_shoulder": 0.55, "cam_fight_open": 14.0, "cam_win_dist": 3.2, "cam_win_low": 0.16, "cam_shake_share": 0.45, "cam_roll_share": 0.3, "cam_shot_share": 0.5, "cam_tpp_dist": 3.0, "cam_tpp_height": 1.05, "cam_ground_follow": 1.0, "cam_tpp_fov": 54.0, "cam_shoulder_x": 1.0, "cam_pitch_down": 16.0, "cam_pitch_up": 12.0, "cam_pitch_down_air": 45.0, "cam_lock_min": 2.5, "cam_lock_far": 3.1, "cam_lock_cap": 4.2, "cam_air_pullout": 1.25, "cam_air_dist_max": 4.4, "cam_air_fov": 58.0, "cam_air_follow": 0.65, "cam_dash_fov": 62.0, "cam_fpp_fov": 82.0, "cam_kick_fov": 14.0, "cam_kick_in_s": 0.1, "cam_kick_out_s": 0.167, "cam_fov_max": 85.0, "cam_fpp_hide_m": 0.45, "cam_fpp_show_m": 0.55, "jump_apex_m": 2.6, "jump_launcher_m": 4.6, "player_gravity": 30.0, "fast_fall_mult": 1.35, "cam_lock_spread": 0.12,
 	"cam_juggle_max_m": 12.0, "cam_juggle_from_m": 2.5, "cam_juggle_fov": 62.0, "cam_juggle_turn": 240.0, "cam_juggle_top": 0.66, "cam_juggle_edge": 0.86, "cam_juggle_low_m": 0.5, "cam_juggle_lead_s": 0.4, "cam_juggle_quick": 15.0, "cam_juggle_back": 4.0, "head_slide_s": 0.2,
 	"use_demo_fighter": false, "demo_maskless_head": false, "demo_unarmed_gauntlets": true,
 	"morph_shoulder_width": 0.0, "morph_torso_build": 0.0, "morph_jaw_sharpness": 0.0,
@@ -1167,7 +1185,7 @@ static func migrate_profile(doc: Dictionary, device: String = OS.get_model_name(
 				(saved as Dictionary)[key] = change[1]
 	# Schema 4: AUTO now means proximity. A view locked by an old tap would hide it.
 	if from_version < 4 and saved is Dictionary:
-		(saved as Dictionary)["cam_view_lock"] = 0
+		(saved as Dictionary)["cam_view_lock"] = 1
 	# A4-fix: a profile saved before `a4_smear_life` existed still holds the old full-length smear default.
 	if saved is Dictionary and (saved as Dictionary).has("a4_smear") and not (saved as Dictionary).has("a4_smear_life") and is_equal_approx(float((saved as Dictionary)["a4_smear"]), 1.0):
 		(saved as Dictionary)["a4_smear"] = 0.5

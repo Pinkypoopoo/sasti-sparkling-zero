@@ -2,10 +2,20 @@ extends SceneTree
 
 # Gate [39]: how the game feels in the hand (block "FEEL FIRST"), measured in the running game.
 #   blows   the fist is on the rival when it counts, the rival bends in the same tick and the way the blow went; out of reach it misses; so do the rival's
+#   camera  a wild fight in every arena, at the walls and in the air: whole bodies in the picture, the locked rival never gone for more than half a second,
+#           the lens in no wall, the view never switched by itself
 #   dash    each preset goes its metres in its seconds, begins on the next tick, brakes, stands, is seen all the time and ends in front of a rival
 const DashRules := preload("res://dash_rules.gd")
 const Touch := preload("res://body_touch.gd")
 
+class Last extends Node: # ticks after everybody else
+	signal done
+	func _init() -> void:
+		process_priority = 4000
+	func _process(_dt: float) -> void:
+		done.emit()
+
+var _last := Last.new()
 var fails: int = 0
 var studio: Control = null
 var player: PlayerController = null
@@ -24,6 +34,8 @@ func _initialize() -> void:
 			_files[path] = FileAccess.get_file_as_bytes(path)
 			DirAccess.remove_absolute(path)
 	root.add_child((load("res://character_movement_test.tscn") as PackedScene).instantiate())
+	root.size = Vector2i(1280, 576) # the shape of a phone; without a window it would be a square
+	root.add_child(_last)
 	_main.call_deferred()
 
 func _ticks(n: int) -> void:
@@ -65,6 +77,30 @@ func _main() -> void:
 	player.apply_quality_tier()
 	player.swap_custom_model("res://models/hero.glb")
 	studio.travel_to_region(2)
+	await _ticks(30)
+	rival = combat.primary_rival()
+	if OS.get_cmdline_user_args().has("watch"): # only the camera, longer, the old one too: -- watch
+		for old in ([true, false] if OS.get_cmdline_user_args().has("both") else [false]):
+			ds.tuning["cam_fight"] = not old
+			for region in range(3):
+				var w: Dictionary = await _wild(region, 60.0)
+				print("WATCH %s arena %d: %s" % ["old" if old else "new", region, str(w)])
+				print("WALL %s arena %d: %s" % ["old" if old else "new", region, str(await _along_the_wall(region))])
+		_restore()
+		quit(0)
+		return
+	if OS.get_cmdline_user_args().has("clip"): # one wild fight to look at (--write-movie), with the old camera: -- clip old
+		ds.tuning["cam_fight"] = not OS.get_cmdline_user_args().has("old")
+		studio.visible = false
+		await _wild(0, 20.0)
+		_restore()
+		quit(0)
+		return
+	await _camera()
+	studio.travel_to_region(2)
+	await _ticks(30)
+	rival = combat.primary_rival()
+	await _own_eyes()
 	await _ticks(30)
 	rival = combat.primary_rival()
 	await _dash()
@@ -244,6 +280,185 @@ func _his_blows() -> void:
 		check((at > 0.0 and at < 1.6) if row[2] else at < 0.0, "his blow from %s: %s" % [row[0], "lands %.2f m from body to body" % at if at > 0.0 else "misses"])
 		combat.ai_mode = combat.AIMode.STATIC_BAG
 		player.data_store.tuning["immortal_mode"] = true
+
+# Standing at the wall, all the way round: the rival along it, before it, and him with his back in it. Seconds the rival is gone at the end of each stand.
+func _along_the_wall(region: int) -> Dictionary:
+	studio.travel_to_region(region)
+	await _ticks(30)
+	rival = combat.primary_rival()
+	var out: Dictionary = {"stands": 0, "gone": 0, "behind the wall": 0, "where": ""}
+	for deg in range(0, 360, 20):
+		for how in range(3):
+			var out_way := Vector3(cos(deg_to_rad(deg)), 0.0, sin(deg_to_rad(deg)))
+			var along: Vector3 = out_way.cross(Vector3.UP)
+			var r: float = player.arena_radius() - 0.6
+			player.global_position = out_way * r + Vector3.UP
+			rival.global_position = out_way * r + Vector3.UP + [along * 2.4, -out_way * 2.6, -out_way * 1.6 + along * 5.0][how]
+			player.is_locked_on = true
+			player.lock_target = rival
+			for i in range(75):
+				await _last.done
+			out["stands"] = int(out["stands"]) + 1
+			var lens: Vector3 = player.camera.global_position
+			if Vector2(lens.x, lens.z).length() > player.arena_radius() - 1.0:
+				out["behind the wall"] = int(out["behind the wall"]) + 1
+			if not _in_picture(rival, false) or not _in_picture(player, false):
+				out["gone"] = int(out["gone"]) + 1
+				out["where"] = "%d deg, way %d" % [deg, how]
+	return out
+
+# Is he in the picture: soles, middle and crown inside it, nothing solid before his chest.
+func _in_picture(who: Node3D, whole: bool) -> bool:
+	var cam: Camera3D = player.camera
+	var size_px: Vector2 = cam.get_viewport().get_visible_rect().size
+	var inside: int = 0
+	for h in [-0.9, 0.1, 0.8]:
+		var p: Vector3 = who.global_position + Vector3.UP * float(h)
+		if not cam.is_position_behind(p) and Rect2(Vector2.ZERO, size_px).has_point(cam.unproject_position(p)):
+			inside += 1
+	if inside < (3 if whole else 2):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, who.global_position + Vector3.UP * 0.4)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or not (hit["collider"] is StaticBody3D)
+
+# Both race, dash, jump, strike and jump behind each other, half of it with a back to the wall.
+# Can the two bodies see each other (or could they, with the rival at `at`)?
+func _in_sight(at: Vector3 = Vector3.INF) -> bool:
+	var a: Vector3 = player.global_position + Vector3.UP * 0.4
+	var b: Vector3 = (rival.global_position if at == Vector3.INF else at) + Vector3.UP * 0.4
+	for from_him in [false, true]:
+		var line := PhysicsRayQueryParameters3D.create(b if from_him else a, a if from_him else b)
+		line.exclude = [player.get_rid(), (rival as CollisionObject3D).get_rid()]
+		var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(line)
+		if not hit.is_empty() and hit["collider"] is StaticBody3D:
+			return false
+	return true
+
+func _free(at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.45
+	q.shape = ball
+	q.transform = Transform3D(Basis.IDENTITY, Vector3(at.x, 1.1, at.z))
+	for h in player.get_world_3d().direct_space_state.intersect_shape(q, 8):
+		if h["collider"] is StaticBody3D and Vector2(at.x, at.z).length() < player.arena_radius() - 0.6:
+			return false
+	return _in_sight(at)
+
+func _wild(region: int, seconds: float) -> Dictionary:
+	studio.travel_to_region(region)
+	await _ticks(30)
+	rival = combat.primary_rival()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 41 + region
+	var out: Dictionary = {"rival gone": 0.0, "me gone": 0.0, "cut": 0.0, "in wall": 0, "switched": 0, "behind cover": 0.0, "worst at": "", "share": 0.0}
+	var gone: float = 0.0
+	var lost: float = 0.0
+	var seen_as: bool = player.fpp_view_active
+	await _marks(6.0)
+	var point := PhysicsPointQueryParameters3D.new()
+	for i in range(int(seconds * 60.0)):
+		if i % 240 == 0: # another corner: the open floor, or close to the wall
+			for _k in range(40): # nobody stands inside a block
+				var a: float = dice.randf() * TAU
+				var far: float = dice.randf_range(4.0, 30.0) if i % 480 == 0 else 86.0
+				player.global_position = player.keep_inside_arena(Vector3(cos(a) * far, 1.2, sin(a) * far))
+				var b: float = dice.randf() * TAU
+				rival.global_position = player.keep_inside_arena(player.global_position + Vector3(cos(b), 0.0, sin(b)) * dice.randf_range(1.5, 7.0))
+				if _free(rival.global_position) and _free(player.global_position):
+					break
+			player.is_locked_on = true
+			player.lock_target = rival
+			gone = 0.0
+			lost = 0.0
+		if i % 60 == 20:
+			_stick(Vector2.from_angle(dice.randf() * TAU) * 90.0)
+		if i % 60 == 50:
+			_stick(Vector2.ZERO)
+		if i % 45 == 10:
+			match dice.randi() % 5:
+				0, 1: player.trigger_dash(Vector3.RIGHT.rotated(Vector3.UP, dice.randf() * TAU))
+				2: player.request_jump()
+				3: combat.trigger_tap_attack()
+				4: # a jump behind his back
+					var behind: Vector3 = player.keep_inside_arena(player.global_position - player.stick_ahead() * 2.2)
+					if _free(behind):
+						rival.global_position = behind
+		await _last.done # the picture as it is drawn: after everybody's own tick
+		if i % 240 < 20:
+			continue
+		# Behind a ruin that stands between the two no lens beside him can show the rival: that is cover, counted apart.
+		if _in_picture(rival, false):
+			gone = 0.0
+		elif _in_sight():
+			gone += 1.0 / 60.0
+		else:
+			out["behind cover"] = float(out["behind cover"]) + 1.0 / 60.0
+		if gone > float(out["rival gone"]):
+			out["rival gone"] = gone
+			out["worst at"] = "%.0f s, him %s, rival %s, lens %s" % [i / 60.0, player.global_position.snappedf(0.1), rival.global_position.snappedf(0.1), player.camera.global_position.snappedf(0.1)]
+		lost = 0.0 if _in_picture(player, false) else lost + 1.0 / 60.0
+		out["me gone"] = maxf(float(out["me gone"]), lost)
+		out["cut"] = float(out["cut"]) + (0.0 if _in_picture(player, true) else 1.0)
+		point.position = player.camera.global_position
+		for h in player.get_world_3d().direct_space_state.intersect_point(point, 4):
+			if h["collider"] is StaticBody3D:
+				out["in wall"] = int(out["in wall"]) + 1
+				break
+		if player.fpp_view_active != seen_as:
+			seen_as = player.fpp_view_active
+			out["switched"] = int(out["switched"]) + 1
+	out["cut"] = snappedf(float(out["cut"]) / (seconds * 60.0) * 100.0, 0.1)
+	var cam: Camera3D = player.camera
+	out["share"] = snappedf(1.85 / (2.0 * tan(deg_to_rad(cam.fov) * 0.5) * maxf(0.1, (player.global_position - cam.global_position).dot(-cam.global_basis.z))), 0.01)
+	_stick(Vector2.ZERO)
+	return out
+
+# First person: his own hands stand beside the rival, not before him, and a change of model in it does not hang his shoulders before the lens.
+func _own_eyes() -> void:
+	ds.tuning["cam_view_lock"] = 2.0
+	await _marks(3.0)
+	await _ticks(40)
+	player.swap_custom_model("res://models/hero.glb")
+	await _ticks(60)
+	check(player.fpp_view_active and player.near_cut_worn(player.custom_model_root), "first person: after a change of model the parts at the lens are cut away again")
+	var hidden: PackedStringArray = []
+	var before: float = 0.0
+	for what in ["stand", "walk", "guard", "dash"]:
+		await _marks(3.0)
+		match what:
+			"walk": _stick(Vector2(26.0, 0.0))
+			"guard": combat.set_pc_guard(true)
+			"dash": player.trigger_dash(_toward().rotated(Vector3.UP, PI * 0.5))
+		for i in range(30):
+			await _last.done
+			var cam: Camera3D = player.camera
+			var chest: Vector2 = cam.unproject_position(rival.global_position + Vector3.UP * 0.3)
+			var half: float = cam.unproject_position(rival.global_position + Vector3.UP * 0.3 + cam.global_basis.x * 0.32).distance_to(chest)
+			for s in ["L", "R"]:
+				var hand: Vector3 = Touch.fist(player.active_skeleton, s)
+				if not cam.is_position_behind(hand) and i > 8:
+					var at: Vector2 = cam.unproject_position(hand)
+					var high: bool = at.y < cam.unproject_position(rival.global_position + Vector3.DOWN * 0.5).y
+					if absf(at.x - chest.x) < half and high:
+						before += 1.0
+						if not hidden.has(what):
+							hidden.append(what)
+		combat.set_pc_guard(false)
+		_stick(Vector2.ZERO)
+	check(before == 0.0, "first person: standing, walking, guarding, dashing no hand is before the rival (%s)" % str(hidden))
+	ds.tuning["cam_view_lock"] = 1.0
+	await _ticks(60)
+
+func _camera() -> void:
+	for region in range(3):
+		var w: Dictionary = await _wild(region, 16.0)
+		check(float(w["rival gone"]) <= 0.5 and float(w["me gone"]) <= 0.4 and int(w["in wall"]) == 0 and int(w["switched"]) == 0 and float(w["cut"]) < 6.0,
+			"arena %d, a wild fight: the rival out of the picture for %.2f s at most, he for %.2f s, feet or head cut in %.1f %% of the pictures, lens in a wall %d times, view switched %d times (%s)" % [region, w["rival gone"], w["me gone"], w["cut"], w["in wall"], w["switched"], w["worst at"]])
+		var stood: Dictionary = await _along_the_wall(region)
+		check(int(stood["gone"]) == 0 and int(stood["behind the wall"]) == 0, "arena %d, %d stands with the back at the wall: %d without one of the two in the picture, %d with the lens behind the drawn wall (%s)" % [region, stood["stands"], stood["gone"], stood["behind the wall"], stood["where"]])
 
 func _restore() -> void:
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:

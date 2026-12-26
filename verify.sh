@@ -726,7 +726,7 @@ FEEL_RC=$?
 scan "feel" "$TMP_DIR/feel.log"
 grep -q "FEEL_TEST_PASS" "$TMP_DIR/feel.log" \
     || fail "the feel test did not reach FEEL_TEST_PASS (exit $FEEL_RC): $(grep -m3 'FAIL' "$TMP_DIR/feel.log" | tr '\n' ' ')"
-ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost; every blow counts with the fist within 10 cm of the skin and misses from 5 m; the rival bends at once"
+ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost; every blow counts with the fist within 10 cm of the skin and misses from 5 m; the rival bends at once; the camera keeps both whole, before every wall, and never changes the view by itself"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

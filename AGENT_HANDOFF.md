@@ -808,3 +808,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `strike_reach.gd`, `body_touch.gd`, `_touch` in `target_body.gd`, `_react` in `gesture_combat.gd`; table and causes in `docs/MOVES.md`. Every blow of Varkhen lands within 8 cm of the skin (was 7 to 358 cm); from 5 m every blow misses (every one counted before). The rival's blow counts at 1.4 m, not 4.2 m.
 - Hit star 2.4 -> 1.4 m and drawn where the fist lands. Sliders `hit_*`. Gate [39] measures both sides.
 - `FighterStats` reach is now a share of the step in, no longer metres.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 3: camera
+- `fight_camera.gd` (switch `cam_fight`, on; off = the old one): solves for the nearest place from which both whole bodies fit, on the floor and in the air; looks across the two when they are close (40 deg), over the shoulder when far; at a wall it takes another side. The stick's "up" is the way to the rival. All fighters, all tiers.
+- The recording's fault, reproduced: with the back at the wall the old lens went behind the DRAWN wall (columns and windows stand up to 1 m before the solid one). Old: 36 of 54 stands along the wall with the lens behind it, 18 of 54 without a fighter in the picture for as long as they stood there. New: 0 and 0 in all three arenas.
+- Wild fight, 60 s per arena, old -> new: feet or head cut 18.3 / 10.2 / 18.0 % -> 3.6 / 0.5 / 2.0 %; lens in a wall 226 / 37 / 191 pictures -> 0; rival gone at most 0.70 / 0.57 / 0.52 s -> 0.63 / 0.38 / 0.40 s (time behind a ruin that stands between the two is cover and counted apart: no lens beside him sees round it).
+- No switch between first and third person by itself: default is third person (saved AUTO becomes it), button and C key go between the two, the choice is saved.
+- First person: hands low at the sides except for his own blows; `look_director.gd` put off its own safety net in first person, so after a change of model or tier his shoulders stayed before the lens for good: fixed.
+- Shake x 0.45, roll x 0.3, zooms x 0.5 (sliders `cam_*_share`). Victory: winner in the middle, card centred under his feet, the beaten rival falls and stays down (he stood there before).
+- Gate [39] holds all of this; `feel_test.gd -- watch both` is the long comparison.

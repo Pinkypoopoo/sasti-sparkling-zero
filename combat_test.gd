@@ -3149,10 +3149,10 @@ func _run_block_3() -> void:
 	var here: Vector3 = player.global_position
 	var home: Vector3 = rival.global_position
 	# 43d. Only zones and the button choose the view.
-	player.set_view_lock(0)
+	player.set_view_lock(1)
 	rival.global_position = here + Vector3(0.0, 0.0, -2.0)
 	_t43_camera(0.5)
-	check(not player.fpp_view_active, "43d. with no zone a close duel stays third person")
+	check(not player.fpp_view_active, "43d. a close duel stays in the third person the player chose")
 	combat.spell_weave_state = combat.SPELL_WEAVE_CHARGE
 	_t43_camera(0.5)
 	check(not player.fpp_view_active, "43d. a dual-thumb cast does not change the view")
@@ -3164,7 +3164,7 @@ func _run_block_3() -> void:
 	_t43_camera(0.5)
 	check(player.view_lock() == 1 and not player.fpp_view_active and player.camera.get_cull_mask_value(2), "43d. a button tap locks the other view")
 	player.set_view_lock(0)
-	check(player.cycle_camera_mode() == 1 and player.cycle_camera_mode() == 2 and player.cycle_camera_mode() == 0, "43d. cycle_camera_mode() walks AUTO -> TPP -> FPP -> AUTO")
+	check(player.cycle_camera_mode() == 2 and player.cycle_camera_mode() == 1 and player.cycle_camera_mode() == 2, "43d. cycle_camera_mode() goes from third to first person and back, never to a view that switches by itself")
 	_t43_camera(0.5)
 	var second := Node3D.new()
 	scene_node.add_child(second)

@@ -270,7 +270,7 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 		var ds = player.data_store
 		cut_params = Vector4(ds.tuning_get("fpp_sleeve_cap_m", 0.14), ds.tuning_get("fpp_outline_taper_m", 0.30), ds.tuning_get("fpp_outline_taper_min", 0.4), 0.0)
 	var signature: Array = [rim, ink, near_cut, cut_params, ab_off, root.get_child_count(), root.get_instance_id()]
-	if not force and _painted.get(root.get_instance_id(), []) == signature:
+	if not force and _painted.get(root.get_instance_id(), []) == signature and (near_cut == 0.0 or player.near_cut_worn(root)):
 		return
 	_painted[root.get_instance_id()] = signature
 	if root == player.custom_model_root:
@@ -395,7 +395,8 @@ func _process(delta: float) -> void:
 			if forced:
 				_step_applied.clear()
 			_fighter_state = state
-			_force_left = CHARACTER_FORCE_S
+			if forced: # first person looks twice a second: that must not put off the safety net, or a cut that was lost stays lost
+				_force_left = CHARACTER_FORCE_S
 			apply_characters(forced)
 		watch_effects()
 

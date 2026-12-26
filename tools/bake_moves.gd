@@ -50,7 +50,7 @@ func _main() -> void:
 			for i in range(last + 1):
 				var pose: Dictionary = Solver.pose_at(keys, float(i))
 				if eyes:
-					pose = _for_eyes(pose)
+					pose = _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
 				if not eyes:
@@ -72,6 +72,23 @@ func _main() -> void:
 		print("BAKED %s %s %d bytes" % [OUT, error_string(err), FileAccess.get_file_as_bytes(OUT).size()])
 	model.free()
 	quit(0 if wrong == 0 else 1)
+
+# Whole arms before the lens only while he does something with them. Else the hands rest low at both sides, where they hide nobody; a guard is held
+# a little higher, the rival between the fists. What the clip does with the hands is still felt, a third of it.
+const OWN_ARMS: Array = ["parry", "riposte", "cleave", "slam", "feint", "cast", "awaken", "win"]
+
+func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
+	var out: Dictionary = _for_eyes(pose)
+	var calm: Dictionary = Moves.stance()
+	var guard: bool = name.begins_with("guard")
+	for s in ["l", "r"]:
+		var way: float = 1.0 if s == "l" else -1.0
+		var rest := Vector3(way * 0.40, 0.66, -0.20) if guard else Vector3(way * 0.50, 0.64, -0.44)
+		var own: Vector3 = (pose.get("a" + s, calm["a" + s]) as Vector3) - (calm["a" + s] as Vector3)
+		out["a" + s] = (rest + own * (0.12 if guard else 0.30)).limit_length(1.0)
+		out["e" + s] = Vector3(way * 0.8, -0.3, -0.8)
+		out["p" + s] = Vector3(-way, 0.0, -0.2)
+	return out
 
 # The lens sits in his head: the trunk stays under it, and the hands come up into the picture.
 func _for_eyes(pose: Dictionary) -> Dictionary:

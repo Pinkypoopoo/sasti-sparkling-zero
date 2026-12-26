@@ -2069,8 +2069,8 @@ func _drag_right_orb(pos: Vector2) -> void:
 			player.trigger_weapon_windup(d2)
 			if player.state != PlayerController.MoveState.WINDUP and player.state != PlayerController.MoveState.HITSTUN:
 				player.state = PlayerController.MoveState.WINDUP
-				var cf := -player.camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-				var cr := player.camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+				var cf: Vector3 = player.stick_ahead()
+				var cr: Vector3 = cf.cross(Vector3.UP)
 				player.velocity += (cr * d2.x + cf * -d2.y).normalized() * 14.0
 	else:
 		sonic_sway_holding = true
@@ -2257,8 +2257,8 @@ func _vec_to_cardinal(d: Vector2) -> String:
 
 func _execute_swipe_step(dir_str: String) -> void:
 	if not player or player.state == PlayerController.MoveState.HITSTUN: return
-	var cf := -player.camera.global_transform.basis.z; cf.y = 0.0; cf = cf.normalized()
-	var cr := player.camera.global_transform.basis.x; cr.y = 0.0; cr = cr.normalized()
+	var cf: Vector3 = player.stick_ahead()
+	var cr: Vector3 = cf.cross(Vector3.UP)
 	var step_dir := cf
 	match dir_str:
 		"UP": step_dir = cf
@@ -2994,6 +2994,8 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	s["state_timer"] = 999.0
 	s["combo_left"] = 0
 	_reset_rival_string_state(s)
+	_boss_anim(s, "ko_collapse")
+	s["react_clip"] = false
 	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 	s["stagger_immunity"] = 0.0
 	trigger_impact_slash(t.global_position + Vector3(0, 1.4, 0), -28.0, 1.35)
@@ -3100,6 +3102,7 @@ func reset_duel() -> void:
 		if not is_instance_valid(t) or not (t is Node3D): continue
 		var td := t as Node3D
 		var s: Dictionary = target_stats[td]
+		_stand_up(td, s)
 		s["hp"] = s["max_hp"]
 		s["trait_state"] = FighterTraits.fresh()
 		s["posture"] = 0.0
@@ -3384,7 +3387,9 @@ func _on_player_whiff() -> void:
 func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist: bool) -> void:
 	if not player or player.hitstop_timer > 0.0: return
 	_tick_reaction(td, s, delta)
-	if s["ai_state"] == AIState.DEAD: return
+	if s["ai_state"] == AIState.DEAD:
+		_lay_down(td, s, delta)
+		return
 	var to_p := player.global_position - td.global_position
 	var flat_to_p := Vector2(to_p.x, to_p.z)
 	var dist := to_p.length()
@@ -3981,6 +3986,34 @@ func _lean_rival(t: Node3D, s: Dictionary) -> void:
 		s["model_basis"] = model.basis
 	model.basis = (Basis(axis.normalized(), bend) if axis.length() > 0.01 and bend > 0.0005 else Basis.IDENTITY) * (s["model_basis"] as Basis)
 
+# Beaten he falls over backwards, away from the last blow, once he touches the floor, and stays there.
+func _lay_down(t: Node3D, s: Dictionary, delta: float) -> void:
+	var model: Node3D = _rival_model_root(t)
+	if model == t or t.global_position.y > 1.25 or player == null:
+		return
+	if not s.has("model_basis"):
+		s["model_basis"] = model.basis
+	if not s.has("model_at"):
+		s["model_at"] = model.position
+	var down: float = minf(1.0, float(s.get("lie_down", 0.0)) + delta / 0.34)
+	s["lie_down"] = down
+	var away: Vector3 = s.get("react_way", t.global_position - player.global_position)
+	away.y = 0.0
+	var axis: Vector3 = Vector3.UP.cross(t.global_basis.orthonormalized().inverse() * away.normalized()) if away.length() > 0.05 else Vector3.RIGHT
+	model.basis = Basis(axis.normalized(), deg_to_rad(86.0) * down * down) * (s["model_basis"] as Basis)
+	model.position = (s["model_at"] as Vector3) + Vector3.UP * 0.14 * down
+
+func _stand_up(t: Node3D, s: Dictionary) -> void:
+	var model: Node3D = _rival_model_root(t)
+	if model != t and s.has("model_basis"):
+		model.basis = s["model_basis"]
+	if model != t and s.has("model_at"):
+		model.position = s["model_at"]
+	for key in ["model_basis", "model_at", "lie_down"]:
+		s.erase(key)
+	s["react_t"] = 0.0
+	s["react_clip"] = false
+
 func _tick_reaction(t: Node3D, s: Dictionary, delta: float) -> void:
 	if float(s.get("react_t", 0.0)) <= 0.0:
 		return
@@ -3989,7 +4022,7 @@ func _tick_reaction(t: Node3D, s: Dictionary, delta: float) -> void:
 	if float(s["react_t"]) <= 0.0:
 		s.erase("model_basis")
 		var ap: Variant = s.get("anim", null)
-		if bool(s.get("react_clip", false)) and is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).assigned_animation == "hit_recoil":
+		if bool(s.get("react_clip", false)) and not (int(s["ai_state"]) in [AIState.DEAD, AIState.RAGDOLL_KO]) and is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).assigned_animation == "hit_recoil":
 			_boss_anim(s, "fist_idle" if (ap as AnimationPlayer).has_animation("fist_idle") else "idle")
 		s["react_clip"] = false
 

@@ -724,19 +724,19 @@ func _sync_result_overlay() -> void:
 	if result_visible:
 		result_overlay.visible = not (fp_mod != null and bool(fp_mod.get("p5_pause_active")))
 
-# Block M2: a win shows the fighter, so the card stands on the right and he keeps the left and the middle. Once the title
-# has had its time only the button row is left, under the rank card.
-const RESULT_CENTRE_X: float = 0.74
-const RANK_CARD_BOTTOM: float = 8.0 # rank card's lower edge, px under the middle of the screen
+# A win shows the fighter: he stands in the upper half (character_body_3d.gd, cam_win_*), the card lies in the middle under his feet. Once the
+# title has had its time only the button row is left, under the rank card.
+const RANK_CARD_BOTTOM: float = 196.0 # rank card's lower edge, px under the middle of the screen: the card lies in the middle, under the winner's feet
 
 func _place_result_card(win: bool, title_on: bool) -> void:
 	var half: float = 280.0 if win else 330.0
 	var vp_w: float = get_viewport_rect().size.x
-	var centre: float = minf(vp_w * RESULT_CENTRE_X, vp_w - half - 16.0) if win else vp_w * 0.5
+	var centre: float = vp_w * 0.5
 	result_overlay.offset_left = centre - vp_w * 0.5 - half
 	result_overlay.offset_right = centre - vp_w * 0.5 + half
-	result_overlay.offset_top = -105.0 if title_on else RANK_CARD_BOTTOM + 12.0
-	result_overlay.offset_bottom = 105.0 if title_on else RANK_CARD_BOTTOM + 112.0
+	var down: float = RANK_CARD_BOTTOM + 7.0 if win else 0.0
+	result_overlay.offset_top = -105.0 + down if title_on else RANK_CARD_BOTTOM + 12.0
+	result_overlay.offset_bottom = 105.0 + down if title_on else RANK_CARD_BOTTOM + 112.0
 
 func _rival_title() -> String:
 	var td: Node3D = combat.primary_rival()
@@ -3285,7 +3285,7 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 		if gauntlet_done:
 			card_h += 22.0
 		var card_y: float = vp.y * 0.5 + RANK_CARD_BOTTOM - card_h
-		var card_x: float = clampf(minf(vp.x * RESULT_CENTRE_X, vp.x - 296.0) - card_w * 0.5, margin, maxf(margin, vp.x - margin - card_w))
+		var card_x: float = clampf(vp.x * 0.5 - card_w * 0.5, margin, maxf(margin, vp.x - margin - card_w))
 		var stamp: String = str(vic["rank"])
 		var stamp_col: Color = SEINEN_INK_GOLD if stamp == "S" else (SEINEN_INK_BONE if stamp == "A" else SEINEN_INK_CRIMSON)
 		_draw_ink_panel(Vector2(card_x, card_y), Vector2(card_w, card_h), SEINEN_INK_GOLD)
