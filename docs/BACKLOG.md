@@ -5,6 +5,17 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
 
 ## Queue
 
+000000000000000. **EVENING ORDER: "get Varkhen approved"** (user, 2026-12-26 evening; TOP). Varkhen only, TARGET look first. One commit + gate per item, clips under 5 MB, for each item first report what exists.
+    ANSWERS: Varkhen is not approved yet, this round is to get him there; other fighters and weapon mode below TARGET keep waiting · the two false discs go · the kind mistake, which moon turns red, enemies on the paths: story, not decided, do not build or guess it · controller and Windows PC: later · iPad: Apple's login blocks iLoader (-29004) and Impactor (503), note it in docs/IPAD.md, build no iPad files until the user asks.
+    1 (**DONE**) SKY: remove the arena light's ringed disc and the small painted moon. Exactly two moons stay. The arena light itself stays as it is.
+    2 (TODO) POSE LOOP 3, up to 3 rounds, same scoring. Guard, parry, idle and tired are the weakest at 6.5. a Guard: heavy and wide; every blocked hit pushes him back, bends the arms and slides the feet. b Parry: one sharp snap, a held pose, the rival's weapon arm thrown wide open. c Idle: at least 3 that differ clearly from behind: calm breathing, restless with a shoulder roll, a taunt after a few seconds. d Tired: heavy breathing in shoulders and back, one hand wiping blood or holding the ribs.
+    3 (TODO) FACE IN THE FIGHT: his expression changes with what happens: attack shout, pain, rage at low health, smirk after a parry, exhausted. Eyes follow the rival. Close-ups from the front, 3/4 and side. Hair must read as big pointed clumps, not a cap.
+    4 (TODO) IMPACT: a heavy hit feels huge: 1-2 drawn impact frames in black, white and the arena colour, a short freeze, ink speed lines, dust and debris that stays on the ground. Light hits stay small so heavy ones stand out. Sliders for all, plus a switch to reduce flashing.
+    5 (TODO) ONE ANIME FIGHT, 15 seconds, real gameplay with the normal game camera, no staged shots: dash in, light combo, parry, heavy, wall run strike, blades drawn, full blast, knockdown. Watch it as one scene, list the 5 moments that look least like anime, fix those 5, film it again.
+    6 (TODO) BUILDS: patch and Linux build from the final commit; check that both start.
+    RULES: input delay, damage and reach don't change. Never raise a score without a visible change. The recommended option on anything reversible, logged, no stopping to ask.
+    AT THE END: the fight before/after, face close-ups, the score table, what is untested, what the user must decide.
+
 00000000000000. **DAY ORDER** (user, 2026-12-26 afternoon; TOP). One commit + gate per item, clips under 5 MB, for each item first report what exists.
     ANSWERS: dash A is the new default, B and C stay switchable · other fighters: nothing yet, Varkhen first until the user says yes · world: big regions joined by paths, not one open field, plan only · PC: the official Godot export templates may be downloaded (about 1 GB), no accounts, no paying.
     1 (**DONE**) FRAMING, third person: at normal fighting distance he fills 55-65 % of the screen height, whole body and rival still visible (replaces the older 45-55 %). Wall run: he stays in the middle 60 % of the width. Find out why the clip of the living arena ends on the ceiling with no fighter; if it can happen in play, fix it and add a test.

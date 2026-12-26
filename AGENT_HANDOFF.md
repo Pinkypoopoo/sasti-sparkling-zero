@@ -924,3 +924,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 
 ### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER closed: phone check of the new APK
 - Redmi: apk-f4073d6 installed over the old one (`install -r`), the save byte for byte the same, old patches dropped, main menu up, no script error; then patch-cde0912 (0.7 MB instead of 26) fetched and running. Not measured: frame rate, TARGET, a fight. The iQOO was not connected.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — EVENING ORDER, item 1: exactly two moons
+- `look_sky.gdshader`: the arena light's disc and ring and the small painted moon opposite it are gone, on every tier; what is left of the light in the sky is a wide faint glow. The light itself, its direction and the shadows did not change. `look_test.gd` fails if the sky draws a disc again or if there are not exactly two moons.
+- `docs/IPAD.md`: Apple's login refuses iLoader (-29004) and Impactor (503); no iPad files until the user asks.

@@ -22,14 +22,14 @@ But for the small court at the end nothing here is built. Numbers marked *measur
 - Every region keeps its light and colour in the first half; after the turn a second, red light comes from the other side, so the shadows change.
 - Cost: two materials that exist; the turn is one number from 0 to 1.
 
-What the sky of the Gothic Eclipse shows today (found by looking into it, nothing changed yet):
+What the sky showed until 2026-12-26 (the last two are gone since then, by the user's word; `look_sky.gdshader` draws nothing round any more, gate look_test checks it):
 | disc | what it is | in the plan |
 |---|---|---|
 | white, large | Shukla | stays, a moon |
 | black with a burning edge | Krishna | stays, but pale and whole until the turn |
-| pale with a thin ring and a wide halo | the arena's own light (the sun of `look_sky.gdshader`), it stands where the shadows come from | must stop looking like a moon: only a glow, no disc, no ring |
-| small, pale, with a ring, opposite the light, mostly behind the player | a moon painted into the same sky (`a5_paint`) | goes |
-So the sky holds four discs, in all three arenas and on every tier. Taking the last two out is a small step of its own; it waits for the user's word, because it changes the approved look of the arenas a little.
+| pale with a thin ring and a wide halo | the arena's own light (the sun of `look_sky.gdshader`), it stands where the shadows come from | DONE: only a wide faint glow is left, no disc, no ring; the light and the shadows are the same |
+| small, pale, with a ring, opposite the light, mostly behind the player | a moon painted into the same sky (`a5_paint`) | DONE: gone |
+So exactly two moons stand in the sky now, in all three arenas and on every tier. `tools/sky_shots.gd` takes stills of the whole sky.
 
 **How it loads.** Three rings, only along the way the player walks:
 1. *Here*: the place he stands in, complete (colliders, fighters, life).
@@ -52,4 +52,4 @@ The Redmi's Gothic Eclipse already runs at 0.55 of its size. A way must therefor
 **Smallest first test: built the same day, for you to judge** (TARGET, Gothic Eclipse, east wall, switch `world_court`): a gate, a passage of 16 m, a round court of 24 m radius, the rival follows. On the laptop it costs nothing measurable. Next to it would come a real way of 60 to 120 m. The test answers the three open questions: does running there feel good, does the camera cope with a narrow place, does the Redmi stay over 40 pictures a second while the court is built.
 
 **Decided:** big regions with paths; exactly two moons, the turn halfway, the player's kind mistake, the climb to the moon as second half.
-**To decide by you:** 1. what the kind mistake is, and for whom it was meant; 2. which of the two moons turns red; 3. may the two false discs leave the sky now; 4. whether paths may hold small enemies.
+**To decide by you:** 1. what the kind mistake is, and for whom it was meant; 2. which of the two moons turns red; 3. whether paths may hold small enemies. All three are story; the user has not decided them (2026-12-26): do not build or guess them.

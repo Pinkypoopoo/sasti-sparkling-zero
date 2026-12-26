@@ -179,7 +179,10 @@ func _check_a5_world() -> void:
 		check(is_equal_approx(float(mat.get_shader_parameter("lens_clear")), 1.7) and mat.shader.code.contains("* lens"), "%s keep off the lens (fx_lens_clear_m)" % layer)
 	ds.tuning.erase("fx_lens_clear_m")
 	var sky: ShaderMaterial = studio.look_director.sky_material
-	check(sky != null and float(sky.get_shader_parameter("a5_paint")) > 0.0, "the painted sky (ridge, moon, stars) is on")
+	check(sky != null and float(sky.get_shader_parameter("a5_paint")) > 0.0, "the painted sky (ridge, stars) is on")
+	var painted: String = sky.shader.code.get_slice("void sky()", 1)
+	check(not painted.contains("moon") and not painted.contains("step(0.998") and not painted.contains("step(0.997"), "the sky shader draws no disc and no ring of its own")
+	check(studio.story_mgr.moon_pivot != null and studio.story_mgr.moon_pivot.get_child_count() == 2, "exactly two moons stand in the sky")
 	var world: Vector4 = ArenaCel.material(0).get_shader_parameter("a5_world")
 	check(world.x > 0.0 and world.z > 0.0, "the arena palette uniforms (desaturate %.2f, flat shadow %.2f) reach the arena material" % [world.x, world.z])
 	for key in ["a5_motes", "a5_mote_count", "a5_mote_glow", "a5_wind", "a5_debris", "a5_sky_paint", "a5_world_desat", "a5_flat_shadow"]:

@@ -3,6 +3,11 @@
 GitHub builds an UNSIGNED IPA on a Mac of its own; iLoader on this PC signs it with a free Apple ID and installs it over USB.
 Nobody but the person at the iLoader window ever types the Apple ID: it is in no file, script, log or GitHub setting of this project.
 
+## Paused since 2026-12-26: Apple's login refuses the tools
+iLoader stops with error -29004 and Impactor with error 503 when the Apple ID is typed in. That is Apple's side: our file is not even looked at.
+So no new iPad files are built until the user asks. The last good one is run 51948166079 (commit cde0912, kept by GitHub until 2027-01-25).
+To find out whether it works again: open iLoader and sign in; when the login goes through, the steps below hold as they are.
+
 ## Build it
     gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1
 On the website: Actions > "Build iOS Unsigned IPA" > Run workflow > "Use workflow from" **Pinkypoopoo-patch-1**. The copy on `main` is old and

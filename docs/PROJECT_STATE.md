@@ -1,4 +1,4 @@
-As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base cde0912
+As of 2026-12-26 · block EVENING ORDER running (docs/BACKLOG.md, top) · base a7aa167
 # Project state (rewritten at the end of every block)
 **HEAD:** the day order on top of the night order: framing 8edd17c, readability 3a8d457, pose loop 2 fce4d99, world plan fd1f4c7, run grade f4073d6, then the keyboard and the Linux build; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
@@ -7,6 +7,7 @@ As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base cde0912
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- Sky (2026-12-26): exactly two moons; the arena's light is only a glow (`look_sky.gdshader`, `tools/sky_shots.gd`).
 - Keyboard and Linux (2026-12-26): `keys.gd` (18 named actions, SETTINGS > KEYS, saved), touch buttons hide for key and mouse, full screen (F11), `tools/export_linux.sh`; gate [44].
 - Framing and readability (2026-12-26): fighter 55 to 65 % of the height, wall run in the middle 60 %, thin outline light and a lighter floor pool on TARGET (`target_edge*`, `target_pool`), `tools/readable_still.gd/.py`.
 - Five-fight run (2026-12-26): `five_run.gd`, menu pages, seven bonuses, best run per level, a grade of its own, bot balance 60 / 25 / 10 % (`tools/bot_runs.sh`); gate [43].

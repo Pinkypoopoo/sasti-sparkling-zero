@@ -520,7 +520,7 @@ const TUNING_SPEC: Dictionary = {
 	"a5_mote_glow":          [0.0,   2.0,  0.05,  "A5 world: mote brightness"],
 	"a5_wind":               [0.0,   3.0,  0.1,   "A5 world: wind on motes and debris"],
 	"a5_debris":             [0.0,   1.0,  0.05,  "A5 world: foreground debris density (0 = off)"],
-	"a5_sky_paint":          [0.0,   1.0,  0.05,  "A5 world: painted sky (ridge, moon, ink stars)"],
+	"a5_sky_paint":          [0.0,   1.0,  0.05,  "A5 world: painted sky (ridge, ink stars)"],
 	"a5_world_desat":        [0.0,   1.0,  0.05,  "A5 world: arena desaturation"],
 	"a5_flat_shadow":        [0.0,   1.0,  0.05,  "A5 world: arena shadow flattened to black"],
 	"vrm_spring_joints":     [0.0,   48.0, 4.0,   "VRM hair/cloth spring joints (0 = rigid)"],
