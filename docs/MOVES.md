@@ -104,3 +104,28 @@ Measured by `blast_test.gd` against a rival 5 m away. ki = one thumb on WEAVE, c
 - `varkhen_blasts.gd`: 14 clips: start and gather, a hold for each strength, strain, throw or fist through the ball, recoil, recovery, broken off. The stance sinks up to 3 cm more and shakes, coat and hair lift, the floor cracks and stones rise with each strength, sound, vibration and face follow.
 - In a linked match the ki blasts hurt now; before, only the runic spells crossed the wire. The other phone sees him gather.
 - Third person looks past his shoulder while he gathers, first person shows the ball between his hands (it showed none).
+
+## Pose loop (2026-12-26, Varkhen on TARGET)
+
+Five rounds. Every round: same moves, same camera, key drawings also as plain black shapes (`tools/shape_sheet.gd`). Scores are Claude's own, given by eye from stills
+(silhouette, weight, rhythm, impact, appeal; the mean). The first column is the user's rating. A dash = not changed in that round.
+
+| move | user | 1 | 2 | 3 | 4 | 5 | what changed |
+|---|---|---|---|---|---|---|---|
+| idle | 3.5 | 6.5 | - | - | - | 6.5 | low and wide, weight on the back leg, both elbows clear of the coat |
+| guard | 3.5 | 5 | 6.5 | - | - | 6.5 | both forearms up and wide outside the shoulders |
+| tired | 3.5 | 6.5 | - | - | - | 6.5 | bent over, a hand on the knee, one arm hanging |
+| hurt, light | 3.5 | 5 | 5 | 7 | - | 7 | spine whips, head snaps, back foot slips; two mirrored ones instead of one that looked tired |
+| hurt, heavy | 3.5 | 5.5 | - | - | - | 5.5 | wider stagger; the fold itself still looks like "tired" from behind |
+| light combo | 6.5 | 6.5 | 6.5 | 7 | - | 7 | jab along the line of the shoulders, uppercut with the fist outside the outline |
+| heavy | 5.5 | 5.5 | 7 | - | - | 7 | fist farther behind him, back leg higher |
+| parry | 5.5 | 5.5 | 6.5 | - | - | 6.5 | knock, then a dead stop of five drawings |
+| jump | 4.5 | 5 | 5.5 | - | - | 6 | one line from toe to fist; dust, jolt and vibration on landing |
+| knockdown | 3 | 3.5 | 5 | 5 | 7 | 7 | crack and dust, whole body in the picture, slower get-up over the knee |
+| run | 6 | 6 | - | - | - | 6 | not worked on |
+| first person | 3.5 | 6 | - | 6 | 7 | 7 | hits tilt the view, a fall takes the eyes to the floor, the parrying arm is beside the rival |
+
+- No move reached 8, so the loop ended on its fifth round. Weakest three: heavy hurt 5.5, run 6, jump 6.
+- The rival answers with the part that was struck (`target_flinch.gd`): head for a jab, chin for the uppercut, side for a hook, the whole back for the hammer, which lays him on the floor.
+- Reach, damage and contact drawings are the same: the hit table shows the same hits and misses at every distance; the second light blow touches now (it stopped 8 cm short).
+- Slider `fpp_feel` (0 = the view never moves with a hit).

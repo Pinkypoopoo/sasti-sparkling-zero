@@ -55,6 +55,46 @@ func _show(p: Node, clip: String, again: bool = false, speed: float = 1.0) -> vo
 	ap.seek(0.0, true)
 	p.current_anim_clip = wanted
 
+# Lying or getting up: his head and his feet are far from where he stands, the camera needs both. Empty while he is on his feet.
+func lying(p: Node) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var skel: Skeleton3D = p.active_skeleton
+	if skel == null or not is_instance_valid(skel) or not (_down > 0 or _now(p) in ["down", "getup"]):
+		return out
+	for bone: String in ["Head", "Foot_L", "Foot_R"]:
+		var b: int = skel.find_bone(bone)
+		if b >= 0:
+			out.append(skel.global_transform * skel.get_bone_global_pose(b).origin)
+	return out
+
+# First person: what the body goes through reaches the eyes. x = metres lower, y = roll, z = tilt (radians). A hit is there at once and fades.
+var eyes := Vector3.ZERO
+
+func _feel(p: Node, delta: float) -> void:
+	var goal := Vector3.ZERO
+	var clip: String = _now(p)
+	var t: float = p.active_anim_player.current_animation_position if p.active_anim_player.is_playing() else 9.0
+	match clip:
+		"hurt", "hurt_b":
+			if t < 0.14:
+				goal = Vector3(0.05, 0.15 if clip == "hurt" else -0.15, 0.09)
+		"hurt_heavy":
+			if t < 0.45:
+				goal = Vector3(0.22, -0.06, -0.13) if t < 0.22 else Vector3(0.30, 0.10, 0.03)
+		"fly":
+			goal = Vector3(0.25, 0.10, 0.20)
+		"down":
+			goal = Vector3(1.05, 0.30, 0.10)
+		"getup":
+			goal = Vector3(1.05, 0.30, 0.10).lerp(Vector3(0.42, -0.07, -0.05), smoothstep(0.15, 0.6, t)) * (1.0 - smoothstep(0.75, 1.25, t))
+		"land":
+			if t < 0.14:
+				goal = Vector3(0.20, 0.0, -0.04)
+		"idle_tired":
+			goal = Vector3(0.10, 0.02, 0.0)
+	goal *= p.tune_f("fpp_feel", 1.0)
+	eyes = eyes.lerp(goal, 1.0 - exp(-(30.0 if goal.length() > eyes.length() else 9.0) * delta))
+
 func _done(p: Node) -> bool:
 	var ap: AnimationPlayer = p.active_anim_player
 	return not ap.is_playing() or ap.current_animation_position >= ap.current_animation_length - 0.02
@@ -79,6 +119,7 @@ func tick(p: Node, delta: float) -> void:
 	if body != null and body.sink > 0.0:
 		body.sink = 0.0
 		body.tremble = 0.0
+	_feel(p, delta)
 	_fall(p, floor_now)
 	if _down > 0 or p.is_defeated:
 		_floored(p, floor_now)
@@ -132,7 +173,17 @@ func _fall(p: Node, floor_now: bool) -> void:
 		if _air_fall < -4.0 and _down == 0 and p.slash_anim_lock <= 0.0 and p.state != p.MoveState.DASH and p.state != p.MoveState.HITSTUN:
 			_show(p, "land", true)
 			_loose = "land"
+			_thud(p, clampf((-_air_fall - 6.0) / 12.0, 0.15, 0.8))
 		_air_fall = 0.0
+
+# The floor under him: dust, a crack when he falls hard, a short jolt of the picture.
+func _thud(p: Node, power: float) -> void:
+	if p.dash_vfx != null:
+		p.dash_vfx.spawn_cel_smoke(p.global_position - Vector3.UP * 0.75, 3 + int(power * 4.0), Vector3.UP, 0.5 + power * 0.6)
+	if power > 0.7 and p.fight_director != null:
+		p.fight_director.impacts.ground_crack(p.global_position)
+	p.cam_shake_trauma = minf(1.0, p.cam_shake_trauma + 0.7 * power)
+	p.vibrate("heavy" if power > 0.7 else "light")
 
 func _floored(p: Node, floor_now: bool) -> void:
 	if _down == 0: # beaten without being thrown
@@ -143,6 +194,7 @@ func _floored(p: Node, floor_now: bool) -> void:
 		var up_long: bool = p.active_anim_player.current_animation_position > 0.16 or _now(p) != "fly"
 		if floor_now and up_long and p.velocity.y <= 0.5:
 			_down = 2
+			_thud(p, 1.0)
 			_show(p, "down", true)
 		return
 	if p.is_defeated:

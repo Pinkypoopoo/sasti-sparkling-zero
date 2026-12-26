@@ -846,3 +846,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 
 ### 2026-12-26 · Claude Code (Opus 5.6) — night order: smaller cuffs (from item G)
 - Three sizes built and compared (`SSZ_CUFF=from,to,near,far` for `build_target.sh`): slim, short, long bracer. Kept: short (`cuff` in `target_variants.py`), hand plate a third as wide. Arms take 2.6 % of the picture at rest in first person, 6.6 % in a guard (was 2.9 and 10.0). Other fighters and tiers unchanged.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — POSE LOOP, five rounds
+- Stance, guard, tired, hurts, blows, parry, jump, landing, knockdown and get-up redrawn in `varkhen_moves.gd`; 0 joint limits broken. Table of scores in `docs/MOVES.md`; nothing reached 8 of 10. Tool: `tools/shape_sheet.gd` (black shapes from the game camera).
+- `fight_camera.gd` frames head and feet of a lying fighter (`target_moves.gd` `lying`), `fpp_feel` moves the eyes with hits and falls, `target_flinch.gd` kinds 3 to 6 by the part that was struck, the hammer lays the rival down.
+- Gate [39] checks all of it.

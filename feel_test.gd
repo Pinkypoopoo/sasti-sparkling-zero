@@ -4,6 +4,7 @@ extends SceneTree
 #   blows   the fist is on the rival when it counts, the rival bends in the same tick and the way the blow went; out of reach it misses; so do the rival's
 #   camera  a wild fight in every arena, at the walls and in the air: whole bodies in the picture, the locked rival never gone for more than half a second,
 #           the lens in no wall, the view never switched by itself
+#   taken   thrown down he is whole in the picture and his own eyes go down with him; the part of the rival that was struck answers; the hammer lays him down
 #   dash    each preset goes its metres in its seconds, begins on the next tick, brakes, stands, is seen all the time and ends in front of a rival
 const DashRules := preload("res://dash_rules.gd")
 const Touch := preload("res://body_touch.gd")
@@ -106,6 +107,7 @@ func _main() -> void:
 	await _dash()
 	await _blows()
 	await _his_blows()
+	await _taken()
 	_restore()
 	print("FEEL_TEST_PASS" if fails == 0 else "FEEL_TEST_FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -459,6 +461,60 @@ func _camera() -> void:
 			"arena %d, a wild fight: the rival out of the picture for %.2f s at most, he for %.2f s, feet or head cut in %.1f %% of the pictures, lens in a wall %d times, view switched %d times (%s)" % [region, w["rival gone"], w["me gone"], w["cut"], w["in wall"], w["switched"], w["worst at"]])
 		var stood: Dictionary = await _along_the_wall(region)
 		check(int(stood["gone"]) == 0 and int(stood["behind the wall"]) == 0, "arena %d, %d stands with the back at the wall: %d without one of the two in the picture, %d with the lens behind the drawn wall (%s)" % [region, stood["stands"], stood["gone"], stood["behind the wall"], stood["where"]])
+
+# What happens to a body that is struck.
+func _taken() -> void:
+	# His own fall, from outside: head and both feet in the picture from the floor to the feet again.
+	await _marks(4.0)
+	player.trigger_ragdoll_ko(1.15, -_toward() * 7.0 + Vector3.UP * 4.0)
+	var lay: int = 0
+	var cut: int = 0
+	var frame := Rect2(Vector2.ZERO, player.camera.get_viewport().get_visible_rect().size)
+	for i in range(240):
+		await _last.done
+		var clip: String = str(player.current_anim_clip).trim_suffix("_fpp")
+		if clip != "down" and clip != "getup":
+			continue
+		lay += 1
+		for part: Vector3 in player.own_moves.lying(player):
+			if player.camera.is_position_behind(part) or not frame.has_point(player.camera.unproject_position(part)):
+				cut += 1
+				break
+	check(lay > 40 and cut * 12 <= lay, "thrown down: head and feet in the picture, but for %d of %d pictures" % [cut, lay])
+	# ... and through his own eyes.
+	ds.tuning["cam_view_lock"] = 2.0
+	await _marks(4.0)
+	await _ticks(40)
+	var stands: float = player.camera.global_position.y
+	player.trigger_ragdoll_ko(1.15, -_toward() * 7.0 + Vector3.UP * 4.0)
+	var lowest: float = stands
+	for i in range(260):
+		await _last.done
+		lowest = minf(lowest, player.camera.global_position.y)
+	check(stands - lowest > 0.6 and absf(player.camera.global_position.y - stands) < 0.12, "first person: his eyes go %.2f m down with him and come back to %.2f m of where they were" % [stands - lowest, absf(player.camera.global_position.y - stands)])
+	ds.tuning["cam_view_lock"] = 1.0
+	await _ticks(60)
+	# The rival: a jab moves his head, the uppercut his chin, the hammer folds him.
+	for row in [[0, 3, "the jab: his head"], [1, 4, "the uppercut: his chin"], [2, 6, "the hammer: his whole back"]]:
+		await _marks(1.3)
+		combat.tap_combo_step = int(row[0])
+		combat.tap_combo_last_ms = Time.get_ticks_msec()
+		combat.trigger_tap_attack()
+		await _ticks(16)
+		var answers: Array[Node] = rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false)
+		check(answers.size() == 1 and int(answers[0].kind) == int(row[1]), "%s answers (%s)" % [row[2], str(answers[0].kind) if not answers.is_empty() else "nothing"])
+		await _ticks(120)
+	# The rival: the hammer from above lays him on the floor, and he comes up again.
+	await _marks(1.4)
+	combat.tap_combo_step = 2
+	combat.tap_combo_last_ms = Time.get_ticks_msec()
+	combat.trigger_tap_attack()
+	var s: Dictionary = combat.target_stats[rival]
+	var flat: float = 0.0
+	for i in range(200):
+		await physics_frame
+		flat = maxf(flat, float(s.get("lie_down", 0.0)))
+	check(flat > 0.9 and float(s.get("lie_down", 0.0)) < 0.05 and not s.has("drop_s"), "the hammer lays the rival down (%.2f of 1) and he stands again" % flat)
 
 func _restore() -> void:
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:

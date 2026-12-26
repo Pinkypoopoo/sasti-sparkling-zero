@@ -4183,7 +4183,7 @@ func _fpp_eye_anchor() -> Vector3:
 	if active_skeleton and is_instance_valid(active_skeleton):
 		var head_idx: int = active_skeleton.find_bone("Head")
 		if head_idx >= 0:
-			eye.y = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin).y + FPP_EYE_LIFT
+			eye.y = to_local(active_skeleton.global_transform * active_skeleton.get_bone_global_pose(head_idx).origin).y + FPP_EYE_LIFT - own_moves.eyes.x
 	return eye + Basis(Vector3.UP, deg_to_rad(cam_rot_y)) * Vector3(0.0, 0.0, -(FPP_EYE_FORWARD_TORSO if _shows_torso() else FPP_EYE_FORWARD))
 
 # X2 item 4: the lens never renders from inside solid geometry (a grey screen). Two cheap physics queries per
@@ -4495,6 +4495,9 @@ func _do_process(delta: float) -> void:
 	camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll, 9.0 * delta)
 	punch_kick = move_toward(punch_kick, 0.0, delta * 18.0)
 	camera.rotation.x = deg_to_rad(punch_kick) if fpp_w > 0.0 else deg_to_rad(_pair.tilt)
+	if fpp_w > 0.0: # a hit, a fall, the floor
+		camera.rotation.x += own_moves.eyes.z * fpp_w
+		camera.rotation.z = lerpf(camera.rotation.z, camera_roll_target + shot_roll + own_moves.eyes.y, fpp_w * minf(1.0, 30.0 * delta))
 	if fpp_w > 0.0:
 		_pair.rest(delta, 20.0)
 		_pair_arm = 0.0

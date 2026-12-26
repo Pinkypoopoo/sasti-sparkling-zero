@@ -48,6 +48,7 @@ var _slides: Dictionary = {}  # rival -> seconds of dust at his feet
 var _rng := RandomNumberGenerator.new()
 
 func setup(p_player: Node3D, p_combat: Node, p_debris: Node3D) -> void:
+	add_to_group("target_ki")
 	name = "TargetKi"
 	top_level = true
 	process_priority = 200 # after the hit flash of fx_rig.gd
@@ -320,6 +321,13 @@ func _impact(rival: Node3D, way: Vector3, stage: int, look: Dictionary) -> void:
 		s2["vel"] = Vector3(way.x, 0.0, way.z).normalized() * 19.0
 
 # Light: the head snaps back. Middle: he staggers. Full: he is thrown and slides.
+# A fist (gesture_combat.gd): the part it struck gives way in the same picture.
+func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void:
+	var stage: int = int(Flinch.BY_CLIP.get(clip, 3)) + 1
+	_flinch(rival, way, stage)
+	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+		sk.turn = 1.0 if from_right else -1.0
+
 func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 	var root: Node = combat._rival_model_root(rival)
 	if root == null:
@@ -333,7 +341,7 @@ func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 		f = Flinch.new()
 		f.name = "TargetFlinch"
 		skel.add_child(f)
-	var kind: int = clampi(stage - 1, 0, 2)
+	var kind: int = clampi(stage - 1, 0, 6)
 	f.start(kind, way)
 	return kind
 

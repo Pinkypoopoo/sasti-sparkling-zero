@@ -3994,6 +3994,11 @@ func _react(t: Node3D, s: Dictionary, away: Vector3, heavy: bool, blocked: bool)
 	var by: Vector3 = BLOW_WAY.get(clip, Vector3(0.0, 0.0, 1.0)) if strike_fresh(clip) else Vector3(0.0, 0.0, 1.0)
 	s["react_way"] = (ahead * by.z + ahead.cross(Vector3.UP) * by.x).normalized() * (-0.7 if by.y < -0.5 else 1.0) # struck from above he folds towards it
 	s["react_t"] = REACT_S
+	for part in get_tree().get_nodes_in_group("target_ki"): # TARGET: head, chin, side or crown answer by themselves
+		if not blocked and strike_fresh(clip):
+			part.struck(t, clip, ahead, clip in ["hook_heavy", "cross_r", "cleave_arc"])
+	if clip == "light_3" and strike_fresh(clip) and not blocked:
+		s["drop_s"] = 0.0 # struck down: he hits the floor, lies a moment and comes up again
 	s["react_deg"] = (10.0 if blocked else (26.0 if heavy else 17.0)) * tune("hit_react", 1.0)
 	var ap: Variant = s.get("anim", null)
 	if not blocked and int(s["ai_state"]) != AIState.TELEGRAPH and is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("hit_recoil"):
@@ -4040,12 +4045,37 @@ func _stand_up(t: Node3D, s: Dictionary) -> void:
 		model.basis = s["model_basis"]
 	if model != t and s.has("model_at"):
 		model.position = s["model_at"]
-	for key in ["model_basis", "model_at", "lie_down"]:
+	for key in ["model_basis", "model_at", "lie_down", "drop_s"]:
 		s.erase(key)
 	s["react_t"] = 0.0
 	s["react_clip"] = false
 
+const DROP_LIE_S: float = 0.50
+
+# Struck to the floor by the hammer, and up again. Only the picture; how long he is out of the fight belongs to his state.
+func _tick_drop(t: Node3D, s: Dictionary, delta: float) -> void:
+	if not s.has("drop_s"):
+		return
+	if t.global_position.y > 1.3 and float(s["drop_s"]) <= 0.0:
+		return # still on his way down
+	if float(s["drop_s"]) <= 0.0 and player != null and player.fight_director != null:
+		player.fight_director.impacts.ground_crack(t.global_position)
+		if player.dash_vfx != null:
+			player.dash_vfx.spawn_cel_smoke(t.global_position - Vector3.UP * 0.7, 5, Vector3.UP, 0.9)
+	s["drop_s"] = float(s["drop_s"]) + delta
+	if float(s["drop_s"]) < DROP_LIE_S:
+		_lay_down(t, s, delta * 1.9)
+		return
+	s["lie_down"] = maxf(0.0, float(s.get("lie_down", 0.0)) - delta / 0.34 * 2.0)
+	_lay_down(t, s, delta)
+	if float(s["lie_down"]) <= 0.05:
+		_stand_up(t, s)
+		s.erase("drop_s")
+
 func _tick_reaction(t: Node3D, s: Dictionary, delta: float) -> void:
+	_tick_drop(t, s, delta)
+	if s.has("lie_down"):
+		s["react_t"] = 0.0
 	if float(s.get("react_t", 0.0)) <= 0.0:
 		return
 	s["react_t"] = maxf(0.0, float(s["react_t"]) - delta)

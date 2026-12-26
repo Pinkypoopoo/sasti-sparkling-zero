@@ -98,6 +98,11 @@ func step(p: CharacterBody3D, him: Node3D, dt: float, fov: float, aspect: float,
 		yaw = free_yaw
 		_yaw_v = 0.0
 	var bodies: Array = [[me, LOW_M, HIGH_M]]
+	var parts: Array[Vector3] = p.own_moves.lying(p)
+	if not parts.is_empty(): # on the floor he is long, not tall, and his head (nearest the lens) comes first
+		bodies.clear()
+		for at_part in parts:
+			bodies.append([at_part, -0.42, 0.42])
 	_whip_s = maxf(0.0, _whip_s - dt)
 	var quick: float = float(v["quick"]) * (3.0 if _whip_s > 0.0 else 1.0)
 	if him != null:

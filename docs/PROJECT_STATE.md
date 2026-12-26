@@ -1,4 +1,4 @@
-As of 2026-12-26 · block "FEEL FIRST", all six items · base 2573972
+As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loop · base 794f619
 # Project state (rewritten at the end of every block)
 **HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
@@ -6,6 +6,8 @@ As of 2026-12-26 · block "FEEL FIRST", all six items · base 2573972
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- POSE LOOP (2026-12-26, Varkhen on TARGET): stance, guard, tired, hurts, blows, jump, knockdown redrawn for clear black shapes (`tools/shape_sheet.gd`), rival answers with the struck part (`target_flinch.gd`), camera frames a lying body, `fpp_feel`; scores in `docs/MOVES.md`; gate [39].
+- Held blasts (2026-12-26, Varkhen): `ki_charge.gd`, `varkhen_blasts.gd`, four strengths each for ki and cast, linked too; gate [40]. Smaller cuffs (`cuff` in `target_variants.py`).
 - FEEL FIRST (2026-12-26): `dash_rules.gd` (presets A 6 m, B 8 m, C 10 m, stops 1.5 m before a rival), `strike_reach.gd` + `body_touch.gd` (a blow counts where the fist is, step in, arm finds the skin, rival bends at once), `fight_camera.gd` (both whole bodies in the picture, never behind the drawn wall), first person hands at the sides, victory shot, TARGET at 1440 lines (60 fps on the laptop), gate 669 s -> about 250 s, gate [39] `feel_test.gd`.
 - MOVE LIKE ANIME A to C (2026-12-26): Varkhen's own 42 clips on his skeleton (`varkhen_moves.gd`, `target_body.gd`), drawn face with 20 expressions (`target_face.gd`), gates [37] and [38].
 - Block H step 1 + 1b + 1c Varkhen (2026-12-22): roster pipeline `tools/roster/` (rig dump, Blender parts, `build_fighter.sh`, stills + sheet compare, `silhouette.sh`), converter `--roster` graft, `roster_shape.gd` (body bone scale + face reshape, no new bones), painted 2-tone face tile + jaw/nose ink (`_paint_face_skin`), oversized armour (x1.6 pauldrons, standing plates, flared coat), `data/roster/varkhen.json`; Tab 8 `vrm_model` / `vrm_rival_model`, `fighter_back_blades` (+ `_low`), `fighter_blade_thick_cm`, `roster_face_rim`; per-owner cel materials, per-fighter A5 face scales, Ink Comic own accent + own skin; gates [18] + [19].
@@ -63,6 +65,7 @@ As of 2026-12-26 · block "FEEL FIRST", all six items · base 2573972
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
+- NIGHT ORDER (`docs/BACKLOG.md`): next are wall run (F), weapon mode (E), armour (G), living Gothic Eclipse and world plan (H), PC plan, five-fight run.
 - TARGET LOOK 2 (`docs/BACKLOG.md`): all six items built on the laptop, film and contact sheet with the user. WAITS for the user's yes on the head and the pick smooth / stepped cloth. Nothing carried to other fighters or tiers. No phone has seen any of it. Behind it: Redmi baseline (its USB link broke off at 14:33 on 2026-12-25), look bench, stutter causes, five-fight run (parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.

@@ -52,7 +52,7 @@ func _main() -> void:
 			for i in range(last + 1):
 				var pose: Dictionary = Solver.pose_at(keys, float(i))
 				if eyes:
-					pose = _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
+					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
 				if not eyes:
@@ -87,10 +87,16 @@ func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 		var way: float = 1.0 if s == "l" else -1.0
 		var rest := Vector3(way * 0.40, 0.66, -0.20) if guard else Vector3(way * 0.50, 0.64, -0.44)
 		var own: Vector3 = (pose.get("a" + s, calm["a" + s]) as Vector3) - (calm["a" + s] as Vector3)
-		out["a" + s] = (rest + own * (0.12 if guard else 0.30)).limit_length(1.0)
+		out["a" + s] = (rest + own * (0.12 if guard or name in ["fly", "down", "getup"] else 0.30)).limit_length(1.0)
 		out["e" + s] = Vector3(way * 0.8, -0.3, -0.8)
 		out["p" + s] = Vector3(-way, 0.0, -0.2)
 	return out
+
+# Out of the middle: the arm that knocks a blow away must not hide who struck.
+func _beside(pose: Dictionary) -> Dictionary:
+	var hand: Vector3 = pose["al"]
+	pose["al"] = Vector3(hand.x + 0.42, hand.y - 0.05, hand.z - 0.16).limit_length(1.0)
+	return pose
 
 # The lens sits in his head: the trunk stays under it, and the hands come up into the picture.
 func _for_eyes(pose: Dictionary) -> Dictionary:
