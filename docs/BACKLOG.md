@@ -12,7 +12,7 @@ Status: TODO / DOING / DONE / BLOCKED / PENDING PHONE (built and verified on PC,
     3 (**DONE**) FACE IN THE FIGHT: his expression changes with what happens: attack shout, pain, rage at low health, smirk after a parry, exhausted. Eyes follow the rival. Close-ups from the front, 3/4 and side. Hair must read as big pointed clumps, not a cap.
     4 (**DONE**) IMPACT: a heavy hit feels huge: 1-2 drawn impact frames in black, white and the arena colour, a short freeze, ink speed lines, dust and debris that stays on the ground. Light hits stay small so heavy ones stand out. Sliders for all, plus a switch to reduce flashing.
     5 (**DONE**, `tools/anime_fight.gd`) ONE ANIME FIGHT, 15 seconds, real gameplay with the normal game camera, no staged shots: dash in, light combo, parry, heavy, wall run strike, blades drawn, full blast, knockdown. Watch it as one scene, list the 5 moments that look least like anime, fix those 5, film it again.
-    6 (TODO) BUILDS: patch and Linux build from the final commit; check that both start.
+    6 (**DONE**, patch-5bc6267 and Linux; phones PENDING PHONE) BUILDS: patch and Linux build from the final commit; check that both start.
     RULES: input delay, damage and reach don't change. Never raise a score without a visible change. The recommended option on anything reversible, logged, no stopping to ask.
     AT THE END: the fight before/after, face close-ups, the score table, what is untested, what the user must decide.
 

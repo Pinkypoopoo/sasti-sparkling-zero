@@ -159,7 +159,8 @@ arms; the drawing for a blocked blow existed, but no code ever played it; and th
 - Armed he has his own guard hit and his own tired stance (points of the blades down).
 - First person: the parry has drawings of its own ("eyes" in `varkhen_moves.gd`); a blade on his back no longer swings before the lens.
 - Input, damage and reach are the same. New: after a blocked blow he stands 0.7 m farther away.
-- Weakest three now: hurt light, light combo, run (7 each). The wipe of the mouth is hard to see from behind.
+- The heavy goes from 7 to 8 with the drawn pictures and the thrown rival (2026-12-27, below).
+- Weakest now: light hurt, light combo, run, knock-down (7 each). The wipe of the mouth is hard to see from behind.
 
 ## Wall run (item F, 2026-12-26, Varkhen)
 

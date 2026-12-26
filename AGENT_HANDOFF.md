@@ -949,3 +949,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `tools/anime_fight.gd` (13 s, own inputs, own camera; the rival is told when to strike). The list of the five weakest moments and their fixes: `docs/MOVES.md`, last section.
 - `player.ko_holds()` keeps card, bars and winner's pose back for `target_ko_s`; `target_look._on_heavy` throws the rival (`target_throw` 24 m/s, solo only); `target_flinch.gd` kind RISE + `gesture_combat._tick_drop`; `a5_fx.gd` uniform `flake`; `studio.mana_shown`; `fight_camera.gd` marks full side views down when the rival is farther than 4 m (every tier).
 - Balance: thrown back 4 m he needs a moment longer to answer a heavy; the five-fight run was not measured again. TARGET only.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — EVENING ORDER closed: builds and speed
+- patch-5bc6267 (19.5 MB, base apk-f4073d6) published, rehearsal passed; Linux build from the same commit starts (first page seen). No phone was connected.
+- Laptop, 2400x1080, 15 s an arena: TARGET 60 / 60 / 60 fps, 1 % low 51 / 50 / 54, GPU 4.4 to 4.9 ms; ULTRA 60, 1 % low 52 to 54.
+- `project.godot` in the main folder is the editor's re-saved copy (same values); left as it is.

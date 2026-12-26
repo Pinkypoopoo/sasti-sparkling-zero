@@ -1,10 +1,10 @@
-As of 2026-12-26 · block EVENING ORDER running (docs/BACKLOG.md, top) · base a7aa167
+As of 2026-12-27 · block EVENING ORDER done (docs/BACKLOG.md, top) · base 5bc6267
 # Project state (rewritten at the end of every block)
-**HEAD:** the day order on top of the night order: framing 8edd17c, readability 3a8d457, pose loop 2 fce4d99, world plan fd1f4c7, run grade f4073d6, then the keyboard and the Linux build; pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** the evening order: sky fa538d8, pose loop 3 0e8ea15, face and hair bc1e0b5, drawn heavy hits af0fc01, the filmed fight 5bc6267; pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-cde0912 (0.7 MB, base apk-f4073d6; the Redmi fetched it and runs it). Phones still on apk-bdaa38d need the new APK first.
-**Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (not published).
-**iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-5bc6267 (19.5 MB because of his new head and portrait, base apk-f4073d6; rehearsed on the PC, no phone was connected). Phones still on apk-bdaa38d need the new APK first.
+**Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (built from 5bc6267, starts; not published).
+**iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
 ## Built
 - The filmed fight (2026-12-27, TARGET): `tools/anime_fight.gd` plays 13 s with the game's own inputs and camera; from it: a heavy throws the rival 4 m (solo), he rises over a crouch, the blast is seen from the side, ash instead of dots, the mana bar only while used, the knock-out 1.5 s without a card (`target_throw`, `target_ko_s`, `target_cam_charge`).
