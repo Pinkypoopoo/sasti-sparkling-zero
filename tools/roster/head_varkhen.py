@@ -341,7 +341,7 @@ def hair_edge(x, y, z):
 	behind = np.where((z < 5.6) & (y > -2.4), 1.0, -9.0)
 	inside = np.maximum(np.maximum(h, np.minimum(side, y + 2.2)), np.maximum(np.minimum(nape, 2.4 - z), np.minimum(behind, 5.6 - z)))
 	inside = np.where((ax > 6.0) & (y > -5.6) & (y < 1.4) & (z > 0.9) & (z < 5.6), -9.0, inside)  # the ear
-	teeth = 0.55 * np.abs(((ax * 0.9 + y * 0.35 + z * 0.55) * 1.05 + 0.23 * np.sin(ax * 3.1 + z)) % 1.0 - 0.5) * 2.0
+	teeth = 1.0 * np.abs(((ax * 0.9 + y * 0.35 + z * 0.55) * 1.05 + 0.23 * np.sin(ax * 3.1 + z)) % 1.0 - 0.5) * 2.0
 	return inside - teeth
 
 
@@ -787,7 +787,13 @@ def hair(head, pal, tools, _cfg):
 			((-3.2, 6.6, 12.0), (-4.9, 6.7, 13.0), (-5.9, 4.2, 12.6), (-6.5, 0.2, 11.0), 0.75, 0.42, "HairLockR"),
 			((1.6, 7.0, 13.4), (2.6, 7.9, 15.0), (3.7, 6.4, 15.7), (4.4, 4.0, 15.2), 0.42, 0.30, "HairLockL"),
 			((-1.2, 7.1, 13.4), (-2.0, 7.9, 14.9), (-2.9, 6.3, 15.8), (-3.1, 3.9, 15.5), 0.40, 0.30, "HairLockR")):
-		h.clump([a, b, c, d], w, th, (lock, 2, 0.15), samples=12, up_from=(a[0] * 0.8, 2.0, 6.0), root=0.85, blunt=0.75, roll=10 if a[0] > 0 else -10)
+		# They grow out of the scalp well behind the hairline, under the swept hair, and come over it: no strand begins at the edge.
+		az = math.degrees(math.atan2(a[0], a[2] - 5.0))
+		roots = []
+		for el, off in ((58, 0.5), (42, 1.5)):
+			way = direction(az, el)
+			roots.append(on_scalp(tree, way) + way * off)
+		h.clump([*roots, (np.array(a) + np.array(b)) * 0.5 + np.array([0.0, 0.9, -0.2]), np.array(b) * 0.55 + np.array(c) * 0.45, c, d], w * 0.86, th * 0.8, (lock, 2, 0.45), samples=18, up_from=(a[0] * 0.8, 2.0, 6.0), root=0.35, blunt=0.55, roll=10 if a[0] > 0 else -10)
 	hair_mat = mat("Varkhen_Clumps_HAIR", "#FFFFFF")
 	node = hair_mat.node_tree.nodes.new("ShaderNodeTexImage")
 	node.image = paint_hair(pal)

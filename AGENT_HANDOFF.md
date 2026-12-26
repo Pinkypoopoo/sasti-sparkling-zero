@@ -830,3 +830,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 | pull of a heavy hit (ten full-size reads a pixel) | 1 % low 42.7 in Ink Cathedral | 45.1 | none seen | yes, eight half-size reads, none in the middle |
 - Bench `tools/tier_bench.gd` tier=4, 4590 x 2580, 30 s an arena, before -> after: Ink Cathedral 37.7 / 21.5 -> 59.9 / 45.1 fps (average / 1 % low), graphics chip 22.2 -> 9.1 ms; Megastructure 39.4 / 27.4 -> 60.0 / 49.2, 21.2 -> 8.0 ms; Gothic Eclipse 39.7 / 26.1 -> 60.0 / 52.4, 20.9 -> 8.8 ms. Measured on an invisible screen.
 - The 407 / 118 / 108 ms freezes of the user's bench (01:55) do not come back, not even on a cold start. In that minute this agent's own test gate ran on the same laptop (01:53 to 02:08); the pictures show waiting and even slowness in every part, not one cause. The bench has to be repeated on the user's screen.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 6: face
+- Rage: clenched teeth, corners down, lids slanted, nose and brow lines (`data/expressions.json`). The strands of the fringe grow out of the scalp behind the hairline and come over it (`head_varkhen.py`); before they stood on its edge as cut-off tubes. Comic faces: no shadow of lids and brow, the real eye corners and lashes no longer come through, round eyes from every side (`target_face.gdshader`).
+- The block is through; next are items D to I of "MOVE LIKE ANIME" (drafts of D and F on the local branch `blasts_draft` of the work copy).

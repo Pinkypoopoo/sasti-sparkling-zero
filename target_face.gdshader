@@ -90,11 +90,18 @@ float upper_lid(int side, float px_out) {
 void vertex() {
 	v_feat = UV2.x;
 	v_up = UV2.y;
+	if (v_feat > 12.5 && v[46] > 0.5) { // the drawn sheet lies clear of the corners of the real eyes under it
+		VERTEX += (vec4(normalize(cross(face_left, face_up)), 0.0) * MODEL_MATRIX).xyz * 0.003;
+	}
+	if (v_feat > 8.5 && v_feat < 10.5 && v[46] > 0.5) {
+		// A comic eye is one drawing on the face: it lies over the lids, not behind them. Straight ahead, or the curved ball would spread it.
+		VERTEX += (vec4(normalize(cross(face_left, face_up)), 0.0) * MODEL_MATRIX).xyz * 0.007;
+	}
 	if (v_feat > 10.5 && v_feat < 12.5) {
 		int side = v_feat < 11.5 ? 0 : 1;
 		VERTEX.y -= UV2.y * (1.0 - min(upper_lid(side, mix(-1.9, 2.1, UV.x)), 1.22)) * 0.95;
 		if (v[46] > 0.5) {
-			VERTEX -= NORMAL * 0.012; // a comic face has no lashes
+			VERTEX -= (vec4(normalize(cross(face_left, face_up)), 0.0) * MODEL_MATRIX).xyz * 0.05; // a comic face has no lashes
 		}
 	}
 }
@@ -110,9 +117,9 @@ vec4 comic(vec2 p, float px, int kind) {
 		line = max(line, stroke(p, vec2(-0.7, -6.7), vec2(0.0, -6.45), vec2(0.7, -6.8), 0.16, 0.8, 0.8, 0.0, px));
 		line = max(line, stroke(q, vec2(1.9, 2.5), vec2(2.8, 3.0), vec2(3.9, 2.8), 0.20, 0.7, 0.5, 0.0, px));
 	} else if (kind == 2) { // the blank stare
-		float r = length(e);
-		white = cov(1.22 - r, px);
-		line = max(cov(0.09 - abs(r - 1.22), px), cov(0.17 - r, px));
+		float r = length(e * vec2(0.86, 1.0));
+		white = cov(0.90 - r, px);
+		line = max(cov(0.08 - abs(r - 0.90), px), cov(0.13 - r, px));
 		vec2 m = vec2(p.x, p.y + 7.0);
 		line = max(line, cov(0.08 - abs(length(m * vec2(1.0, 0.8)) - 0.42), px));
 		line = max(line, stroke(q, vec2(1.7, 3.0), vec2(2.8, 3.6), vec2(4.2, 3.2), 0.17, 0.7, 0.5, 0.0, px));
@@ -385,6 +392,7 @@ void fragment() {
 		float view_low = smoothstep(0.10, 0.40, -dot(face_up, eye_w));
 		if (v[46] > 0.5) {
 			vec4 k = comic(p, px, int(v[46] + 0.5));
+			shade *= max(smoothstep(3.0, 3.6, length(vec2((abs(p.x) - 3.0) * 0.8, p.y - 0.4))), smoothstep(-0.9, -1.5, p.y)); // no brow, no lid: nothing there throws a shadow
 			c = mix(mix(lit, dark, shade), k.rgb, k.a);
 			if (v[46] > 2.5) {
 				vec4 m = mouth(p, px, 0.0);
