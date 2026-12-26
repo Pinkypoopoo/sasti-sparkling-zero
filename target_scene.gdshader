@@ -14,6 +14,10 @@ uniform vec3 light_dir = vec3(0.3, 0.35, -0.9);   // toward the backdrop's light
 uniform float haze_from = 6.0;
 uniform float haze_to = 95.0;
 uniform float part = 0.0;                         // how far the arena steps back behind the fighters
+uniform vec4 edge_col : source_color = vec4(1.0, 0.62, 0.48, 1.0); // the thin light on a fighter's outline, a = how strong
+uniform float edge_px = 2.0;                       // its width at 1080 lines
+uniform vec4 pool_col : source_color = vec4(0.45, 0.10, 0.08, 1.0); // the light on the floor round him, a = how strong
+uniform vec4 stand[2];                            // where each fighter stands, world; w 1 = there
 uniform vec4 who[2];                              // each fighter on the screen: middle (0..1), half his height, metres from the lens; w 0 = not there
 
 varying mat4 v_to_world;
@@ -115,6 +119,21 @@ void fragment() {
 			col += shaft_col * (sum / 32.0) * shafts * smoothstep(1.7, 0.0, away);
 		}
 	}
+	// --- a lighter floor round each fighter, so dark cloth has something to stand before
+	bool ground = !sky && wp.y < 0.12;
+	if (pool_col.a > 0.0 && ground) {
+		for (int i = 0; i < 2; i++) {
+			if (stand[i].w > 0.0) {
+				vec2 off = wp.xz - stand[i].xz;
+				vec2 away = normalize(stand[i].xz - cam.xz + vec2(0.0001));
+				off -= away * 0.9; // more of it behind him than before him
+				float k = 1.0 - smoothstep(0.5, 3.4, length(off));
+				k *= 0.88 + 0.12 * step(0.5, fract(length(off) * 1.6)); // painted in rings, not a soft lamp
+				col = col * (1.0 + 0.55 * k * pool_col.a) + pool_col.rgb * k * pool_col.a * 0.34;
+			}
+		}
+	}
+
 	// --- the fighters stand free: right behind them the arena is calmer and darker, whatever colour it has
 	if (part > 0.0) {
 		float calm = 0.0;
@@ -126,8 +145,32 @@ void fragment() {
 				calm = max(calm, (1.0 - smoothstep(0.75, 1.9, r)) * smoothstep(0.9, 2.6, dist - who[i].w));
 			}
 		}
-		calm *= (1.0 - body) * part;
+		calm *= (1.0 - body) * part * (ground ? 0.0 : 1.0); // never the floor: black on black hid his legs
 		col = mix(col, mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 0.7) * 0.36, calm);
+	}
+	// --- a thin line of light on every outline of a fighter: legs, the edge of the coat, an arm before the body. Taken from the depth, so it is there
+	// whatever the surface under it is; most on what is dark, most from above and from the left, where the light of the arenas comes from.
+	if (edge_col.a > 0.0 && !sky) {
+		bool his = false;
+		for (int i = 0; i < 2; i++) {
+			if (who[i].w > 0.0) {
+				vec2 q = (uv - who[i].xy) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 0.8);
+				his = his || (length(q) < who[i].z * 1.6 && abs(dist - who[i].w) < 1.25 && wp.y > 0.03);
+			}
+		}
+		if (his) {
+			vec2 px = vec2(edge_px / 1080.0) * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0);
+			float own = -vp.z;
+			vec4 there;
+			there.x = textureLod(depth_tex, uv + vec2(-px.x, -px.y * 0.45), 0.0).r;
+			there.y = textureLod(depth_tex, uv + vec2(px.x, -px.y * 0.45), 0.0).r;
+			there.z = textureLod(depth_tex, uv + vec2(0.0, -px.y), 0.0).r;
+			there.w = textureLod(depth_tex, uv + vec2(px.x * 0.5, px.y), 0.0).r;
+			vec4 gap = smoothstep(vec4(0.10), vec4(0.26), lin.y / (max(there, vec4(0.000001)) + lin.x) - own);
+			float light = max(max(gap.x, gap.z), max(gap.y * 0.75, gap.w * 0.30));
+			float dark = 1.0 - smoothstep(0.10, 0.55, dot(col, vec3(0.299, 0.587, 0.114)));
+			col = mix(col, max(col, edge_col.rgb), light * edge_col.a * (0.30 + 0.70 * dark));
+		}
 	}
 	ALBEDO = col;
 }

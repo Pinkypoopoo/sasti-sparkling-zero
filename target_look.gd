@@ -154,6 +154,9 @@ func _switch(to: bool) -> void:
 		sheet = null
 		layer = null
 
+# The thin light on an outline and the light on the floor, in the colours each arena has already.
+const LIGHTS: Array = [[Color("f3ead9"), Color("8d8a86")], [Color("ffe9a0"), Color("8a6f22")], [Color("ffb094"), Color("a02a22")]]
+
 # Where the two are on the screen, for the shader that calms the arena behind them. Most in the brass arena: there everything has one colour.
 func _stand_free() -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -168,6 +171,17 @@ func _stand_free() -> void:
 		var at: Vector2 = cam.unproject_position(one.global_position + Vector3.UP * 0.1) / size_px
 		who[i] = Vector4(at.x, at.y, 1.05 / (2.0 * tan(deg_to_rad(cam.fov) * 0.5) * maxf(far, 0.5)), far)
 	_scene.set_shader_parameter("who", who)
+	var stand: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	for i in range(2):
+		var one: Node3D = all[i] as Node3D
+		if one != null and is_instance_valid(one):
+			var high: float = maxf(0.0, one.global_position.y - 1.0)
+			stand[i] = Vector4(one.global_position.x, 0.0, one.global_position.z, 1.0 if high < 2.5 else 0.0)
+	_scene.set_shader_parameter("stand", stand)
+	var tone: Array = LIGHTS[clampi(studio.region_idx, 0, 2)]
+	_scene.set_shader_parameter("edge_col", Color(tone[0], _tune("target_edge", 0.9)))
+	_scene.set_shader_parameter("edge_px", _tune("target_edge_px", 2.2))
+	_scene.set_shader_parameter("pool_col", Color(tone[1], _tune("target_pool", 0.7)))
 	_scene.set_shader_parameter("part", _tune("target_part_%d" % clampi(studio.region_idx, 0, 2), 0.5))
 
 # A heavy blow pulls the picture toward its point for a moment.

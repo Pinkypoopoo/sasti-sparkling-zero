@@ -159,6 +159,10 @@ func _main() -> void:
 	player.note_heavy_contact(player.global_position)
 	await process_frame
 	check(life.stir > 0.8, "TARGET: a heavy blow stirs it (%.2f)" % life.stir)
+	var scene_mat: ShaderMaterial = studio.target_tier._scene
+	var stand: Array = scene_mat.get_shader_parameter("stand")
+	check((scene_mat.get_shader_parameter("edge_col") as Color).a > 0.5 and (scene_mat.get_shader_parameter("pool_col") as Color).a > 0.5 and (stand[0] as Vector4).w > 0.5 and Vector2(stand[0].x - player.global_position.x, stand[0].z - player.global_position.z).length() < 0.5,
+		"TARGET: a thin light on his outline and a lighter floor under him (tools/readable_still.py measures it)")
 	var marked: int = 0
 	var plates: int = 0
 	for mi: MeshInstance3D in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
