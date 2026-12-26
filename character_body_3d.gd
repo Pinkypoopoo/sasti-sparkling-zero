@@ -2768,8 +2768,14 @@ func play_locomotion_clip(clip_name: String, blend: float = 0.12, speed: float =
 	return true
 
 # Block M2: the winner's own pose is on (fighters without one keep the shared idle).
+var ko_s: float = 0.0 # seconds since the rival is beaten (target_look.gd counts them, slow motion or not)
+
+# TARGET: the fall is still being watched; the winner's pose, the turn of the lens and the card wait.
+func ko_holds() -> bool:
+	return combat != null and data_store != null and data_store.quality_tier_index() == 4 and str(combat.get("result_state")) == "VICTORY" and not pvp_rules and ko_s < tune_f("target_ko_s", 1.5)
+
 func posing_win() -> bool:
-	return combat != null and not is_defeated and str(combat.get("result_state")) == "VICTORY" and is_on_floor() \
+	return combat != null and not ko_holds() and not is_defeated and str(combat.get("result_state")) == "VICTORY" and is_on_floor() \
 		and active_anim_player != null and active_anim_player.has_animation("win_pose")
 
 # A fighter with a movement library of his own (TARGET tier) is drawn by target_moves.gd.
@@ -4029,14 +4035,17 @@ func _tick_fight_cam(delta: float, shake: Vector3, shot_w: float, shot_fov: floa
 	var v: Dictionary = _fight_cam_numbers()
 	var him: Node3D = lock_target if is_locked_on and is_instance_valid(lock_target) and not posing_win() else null
 	if combat != null and combat.magic != null and combat.magic.charging(): # what he holds is before him: seen past his shoulder
-		v["across_near"] = maxf(float(v["across_near"]), _cam_tune("cam_fight_charge", 62.0))
-		v["across_far"] = maxf(float(v["across_far"]), _cam_tune("cam_fight_charge", 62.0) * 0.75)
+		var past: float = _cam_tune("cam_fight_charge", 62.0)
+		if data_store.quality_tier_index() == 4: # TARGET: nearly from the side, or his own back hides the ball
+			past = maxf(past, _cam_tune("target_cam_charge", 76.0))
+		v["across_near"] = maxf(float(v["across_near"]), past)
+		v["across_far"] = maxf(float(v["across_far"]), past * 0.75)
 	var win: bool = posing_win()
 	if win:
 		v["shoulder"] = 0.0
 		v["near"] = _cam_tune("cam_win_dist", 3.2)
 		v["low"] = _cam_tune("cam_win_low", 0.1)
-		v["top"] = 0.86
+		v["top"] = 0.70 if data_store.quality_tier_index() == 4 else 0.86 # TARGET: his head stays under the bars at the top
 	v["back"] = 0.15 * cam_pull # a throw, a dash, a big spell: a little farther off
 	if fight_director != null and fight_director.shot_dist > 1.0:
 		v["near"] = float(v["near"]) * fight_director.shot_dist

@@ -755,7 +755,7 @@ func _sync_result_overlay() -> void:
 		result_row.visible = not run.on # in a run its own pages follow
 		result_sub.visible = title_on
 		_place_result_card(want == "VICTORY", title_on)
-	if want != "" and not result_visible:
+	if want != "" and not result_visible and not player.ko_holds():
 		_result_at_ms = Time.get_ticks_msec()
 		_close_pause_overlays()
 		result_visible = true
@@ -2904,7 +2904,7 @@ func get_hud_snapshot() -> Dictionary:
 			mastery = raw_mastery
 	var cleared_title: String = str(titles[clampi(cleared_region, 0, titles.size() - 1)]) if not titles.is_empty() else ""
 	snap["victory"] = {
-		"active": combat.result_state == "VICTORY" and not summary.is_empty() and not teaching() and not run.on,
+		"active": combat.result_state == "VICTORY" and not player.ko_holds() and not summary.is_empty() and not teaching() and not run.on,
 		"region_title": cleared_title,
 		"rank": str(summary.get("rank", "")),
 		"score": int(summary.get("score", 0)),
@@ -4229,6 +4229,7 @@ func _tune_bool(key: String, default: bool = false) -> bool:
 var _gate_near: bool = false
 var _gate_region: String = ""
 var _mana_dry_flash: float = 0.0
+var mana_shown: float = 1.0 # TARGET: the bar lies across his feet, so it is there only while he uses it (target_look.gd)
 # V11: Ink Cut stroke capture state (fresh-down multi-touch + desktop mouse).
 var _ink_cut_pointer_id: int = -1
 var _ink_cut_pts: PackedVector2Array = PackedVector2Array()
@@ -4519,7 +4520,7 @@ func _draw_mobile_controls() -> void:
 	_draw_mobile_button("pierce", "PIERCE", Color(0.95, 0.35, 0.2))
 	_draw_mobile_button("lock", "LOCK", Color(0.95, 0.2, 0.25) if player.is_locked_on else Color(0.72, 0.71, 0.7))
 	var bar: Rect2 = touch.rect("mana")
-	_hb.fade = touch.alpha("mana")
+	_hb.fade = touch.alpha("mana") * mana_shown
 	_hb.draw_rect(bar, Color(0.05, 0.05, 0.08, 0.9))
 	var mana_ratio := 0.0
 	if player.max_mana > 0.0:

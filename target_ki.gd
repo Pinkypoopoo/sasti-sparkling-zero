@@ -324,6 +324,8 @@ func _impact(rival: Node3D, way: Vector3, stage: int, look: Dictionary) -> void:
 # A fist (gesture_combat.gd): the part it struck gives way in the same picture.
 func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void:
 	var stage: int = int(Flinch.BY_CLIP.get(clip.trim_prefix("w_"), 3)) + 1
+	if clip.trim_prefix("w_") == "hook_heavy" and not player.pvp_rules and rival.global_position.y < 1.6:
+		stage = 3 # thrown: he slides away bent backward (target_look.gd gives him the speed)
 	_flinch(rival, way, stage)
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.turn = 1.0 if from_right else -1.0
@@ -348,6 +350,10 @@ func roll_dust(ground: Vector3, much: float) -> void:
 		s.vel = way * _rng.randf_range(3.4, 7.0) * lerpf(0.7, 1.0, minf(much, 1.0)) + Vector3.UP * _rng.randf_range(0.0, 0.35)
 		_place(s, ground + way * _rng.randf_range(0.5, 1.0) + Vector3.UP * 0.06)
 
+# Getting up off the floor: folded over both knees first, then straight.
+func rises(rival: Node3D, way: Vector3) -> void:
+	_flinch(rival, way, Flinch.RISE + 1)
+
 # Dust at the feet of somebody who is driven over the floor.
 func plough(who: Node3D, seconds: float) -> void:
 	_slides[who] = maxf(float(_slides.get(who, 0.0)), seconds)
@@ -365,7 +371,7 @@ func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 		f = Flinch.new()
 		f.name = "TargetFlinch"
 		skel.add_child(f)
-	var kind: int = clampi(stage - 1, 0, Flinch.OPEN)
+	var kind: int = clampi(stage - 1, 0, Flinch.RISE)
 	f.start(kind, way)
 	return kind
 

@@ -944,3 +944,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Third light blow, launcher, riposte: lines and dust by their size, fewer and smaller stones. Jabs: hit star x0.6. Stones between the lens and the fighters stay low; before they hid both.
 - `reduce_flash` (SETTINGS > FLASHES, FULL / REDUCED; also tab 8): no full-screen picture, no black-and-white flip, white flashes at 45 %, half the lines. Off by default; with it off the other tiers look as before.
 - Freeze, damage, reach, input: unchanged.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — EVENING ORDER, item 5: one fight as a scene, five fixes
+- `tools/anime_fight.gd` (13 s, own inputs, own camera; the rival is told when to strike). The list of the five weakest moments and their fixes: `docs/MOVES.md`, last section.
+- `player.ko_holds()` keeps card, bars and winner's pose back for `target_ko_s`; `target_look._on_heavy` throws the rival (`target_throw` 24 m/s, solo only); `target_flinch.gd` kind RISE + `gesture_combat._tick_drop`; `a5_fx.gd` uniform `flake`; `studio.mana_shown`; `fight_camera.gd` marks full side views down when the rival is farther than 4 m (every tier).
+- Balance: thrown back 4 m he needs a moment longer to answer a heavy; the five-fight run was not measured again. TARGET only.

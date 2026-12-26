@@ -4071,12 +4071,13 @@ func _stand_up(t: Node3D, s: Dictionary) -> void:
 		model.basis = s["model_basis"]
 	if model != t and s.has("model_at"):
 		model.position = s["model_at"]
-	for key in ["model_basis", "model_at", "lie_down", "drop_s"]:
+	for key in ["model_basis", "model_at", "lie_down", "drop_s", "rise_s"]:
 		s.erase(key)
 	s["react_t"] = 0.0
 	s["react_clip"] = false
 
 const DROP_LIE_S: float = 0.50
+const RISE_S: float = 0.80
 
 # Struck to the floor by the hammer, and up again. Only the picture; how long he is out of the fight belongs to his state.
 func _tick_drop(t: Node3D, s: Dictionary, delta: float) -> void:
@@ -4091,6 +4092,24 @@ func _tick_drop(t: Node3D, s: Dictionary, delta: float) -> void:
 	s["drop_s"] = float(s["drop_s"]) + delta
 	if float(s["drop_s"]) < DROP_LIE_S:
 		_lay_down(t, s, delta * 1.9)
+		return
+	var own: Array[Node] = get_tree().get_nodes_in_group("target_ki")
+	if not own.is_empty() and _rival_model_root(t) != t: # TARGET: over a crouch, not like a plank
+		if not s.has("rise_s"):
+			s["rise_s"] = 0.0
+			for part in own:
+				part.rises(t, s.get("react_way", t.global_position - player.global_position))
+		var doing: int = int(s["ai_state"])
+		s["rise_s"] = float(s["rise_s"]) + delta * (1.0 if doing in [AIState.IDLE, AIState.PURSUIT, AIState.LAUNCHED] else (1.8 if doing == AIState.TELEGRAPH else 5.0)) # he is up when his blow comes
+		var u: float = clampf(float(s["rise_s"]) / RISE_S, 0.0, 1.0)
+		s["lie_down"] = sqrt(1.0 - smoothstep(0.0, 0.70, u)) # _lay_down squares it
+		_lay_down(t, s, 0.0)
+		var low: float = smoothstep(0.0, 0.30, u) * (1.0 - smoothstep(0.62, 1.0, u))
+		_rival_model_root(t).position = (s["model_at"] as Vector3) + Vector3.UP * (0.14 * float(s["lie_down"]) - 0.46 * low * (1.0 - float(s["lie_down"])))
+		if u >= 1.0:
+			s.erase("rise_s")
+			_stand_up(t, s)
+			s.erase("drop_s")
 		return
 	s["lie_down"] = maxf(0.0, float(s.get("lie_down", 0.0)) - delta / 0.34 * 2.0)
 	_lay_down(t, s, delta)

@@ -273,6 +273,8 @@ func _walls(p: CharacterBody3D, him: Node3D, me: Vector3, dt: float, v: Dictiona
 		if not _hit(space, core + w * share, him.global_position + Vector3.UP * 0.4, skip).is_empty():
 			share -= 0.8
 		share -= 0.015 * float(k) + 0.12 * out
+		if absf(float(row[1])) > 80.0: # from the side both stand at the edges and the wall fills the picture: only if nothing else shows them
+			share -= 0.22 * smoothstep(4.0, 8.0, flat)
 		if share > most:
 			most = share
 			best = k

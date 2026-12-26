@@ -23,13 +23,16 @@ uniform vec3 tint : source_color = vec3(1.0, 0.7, 0.4);
 uniform float strength = 0.7;
 uniform float size = 0.07;
 uniform float lens_clear = 1.0;
+uniform float flake = 0.0; // 1 = TARGET: torn slivers of ash that turn, never a round dot
 varying float v_flick;
+varying flat float v_id;
 float h11(float n) {
 	return fract(sin(n * 127.1) * 43758.5453);
 }
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float id = base.x * 13.7 + base.z * 7.3 + base.y * 3.1;
+	v_id = id;
 	float rise = 0.18 + 0.25 * h11(id);
 	vec3 drift = vec3(sin(TIME * 0.7 + id) * 0.35, rise * TIME, cos(TIME * 0.6 + id * 1.7) * 0.35) + wind * TIME;
 	vec3 rel = base + drift;
@@ -41,12 +44,19 @@ void vertex() {
 	vec3 up = INV_VIEW_MATRIX[1].xyz;
 	// None at the lens: at half a metre a dot of 8 cm was a disc of 150 pixels (Redmi, 2026-12-25). Full size from twice the clear distance on.
 	float lens = lens_clear > 0.0 ? smoothstep(lens_clear, lens_clear * 2.0, distance(CAMERA_POSITION_WORLD, center + rel)) : 1.0;
-	vec3 world = center + rel + (right * VERTEX.x + up * VERTEX.y) * size * lens * (0.6 + h11(id + 3.0));
+	vec3 world = center + rel + (right * VERTEX.x + up * VERTEX.y) * min(size * lens * (0.6 + h11(id + 3.0)), flake > 0.5 ? distance(CAMERA_POSITION_WORLD, center + rel) * 0.011 : 1.0) * (1.0 + 0.7 * flake);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }
 void fragment() {
 	// Hard round dot, never a soft sprite.
 	float dot_mask = step(length(UV - vec2(0.5)), 0.5);
+	if (flake > 0.5) {
+		float turn = v_id * 7.0 + floor(TIME * 12.0) * (0.10 + 0.16 * h11(v_id + 9.0));
+		vec2 p = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (UV - vec2(0.5)) * 2.0;
+		p.y += 0.35 * p.x * p.x; // bent like something burnt
+		float thin = 0.10 + 0.26 * abs(sin(turn * 0.7 + v_id)); // seen from the edge, then from the side
+		dot_mask = step(abs(p.y), thin * (1.0 - p.x * p.x)) * step(abs(p.x), 0.96);
+	}
 	ALBEDO = grade_glow(tint * strength * v_flick);
 	ALPHA = dot_mask;
 }
@@ -245,6 +255,7 @@ func _process(delta: float) -> void:
 	_mote_mat.set_shader_parameter("strength", ds.tuning_get("a5_mote_glow", 0.7))
 	var lens_clear: float = ds.tuning_get("fx_lens_clear_m", 1.0)
 	_mote_mat.set_shader_parameter("lens_clear", lens_clear)
+	_mote_mat.set_shader_parameter("flake", 1.0 if tier == 4 else 0.0)
 	_debris_mat.set_shader_parameter("lens_clear", lens_clear)
 
 # Aura flames while the left thumb charges a spell: the cards ease in and out, strength is the a5_aura slider.

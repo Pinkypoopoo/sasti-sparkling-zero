@@ -45,6 +45,8 @@ const FINISH: Array[Dictionary] = [
 var _finish_now: int = -1
 var _push: float = 0.0
 var _duel_s: float = 0.0
+var _mana_s: float = 0.0
+var _mana_was: float = 0.0
 var _worn: int = -1 # 1 = he wears it, -1 = the ordinary model
 
 func setup(p_studio: Control) -> void:
@@ -79,13 +81,17 @@ func _on_heavy(at: Vector3) -> void:
 		cloth.whip(thrown.normalized() * 7.0 * power)
 	var rival: Node3D = studio.combat.primary_rival()
 	var hard: float = _tune("target_debris", 1.0)
-	if debris != null and rival != null and hard > 0.0:
+	if debris != null and rival != null:
 		var away: Vector3 = rival.global_position - player.global_position
 		away.y = 0.0
 		var ground: Vector3 = Vector3(rival.global_position.x, rival.global_position.y - 1.0, rival.global_position.z)
 		if ground.y < 0.6: # standing or just off the floor: high in the air nothing breaks
 			ground.y = 0.0
-			debris.burst(ground, away.normalized(), hard, power)
+			if power > 0.95 and not player.pvp_rules and studio.combat.target_stats.has(rival): # alone against the machine he is thrown; a match keeps its numbers
+				(studio.combat.target_stats[rival] as Dictionary)["vel"] = away.normalized() * _tune("target_throw", 24.0)
+				ki.plough(rival, 0.6)
+			if hard > 0.0:
+				debris.burst(ground, away.normalized(), hard, power)
 
 static func wanted(ds: Node) -> bool:
 	return ds != null and ds.quality_tier_index() >= TIER
@@ -165,6 +171,8 @@ func _switch(to: bool) -> void:
 		if studio.look_director.skyline != null:
 			studio.look_director.skyline.set_stir(0.0)
 		player.target_push = 0.0
+		player.ko_s = 0.0
+		studio.mana_shown = 1.0
 		studio.self_modulate.a = 1.0
 		sheet.queue_free()
 		strokes.queue_free()
@@ -344,6 +352,16 @@ func _feel(delta: float) -> void:
 	var combat: Node = studio.combat
 	var busy: bool = combat.combo_hits >= 2 and combat.combo_timer > 0.0 and combat.result_state == "" and not studio.in_menu()
 	studio.self_modulate.a = move_toward(studio.self_modulate.a, _tune("target_hud", 0.25) if busy else 1.0, delta * 5.0)
+	# Beaten: the drawing, the flight and the fall belong to the picture alone. Then he poses, and only then the card comes.
+	var real: float = delta / maxf(Engine.time_scale, 0.05)
+	player.ko_s = player.ko_s + real if combat.result_state == "VICTORY" else 0.0
+	if player.ko_holds():
+		studio.self_modulate.a = move_toward(studio.self_modulate.a, 0.0, real * 20.0)
+	# Mana: seen while he gathers or has just spent some, else it only lies across his feet.
+	var used: bool = combat.magic != null and combat.magic.charging() or player.mana < _mana_was - 0.5 or studio._mana_dry_flash > 0.0
+	_mana_was = player.mana
+	_mana_s = 1.6 if used else maxf(0.0, _mana_s - delta)
+	studio.mana_shown = move_toward(studio.mana_shown, 1.0 if _mana_s > 0.0 or _tune("target_hud", 0.25) >= 1.0 else 0.0, delta * 6.0)
 	if combat.duel_elapsed < _duel_s and debris != null:
 		debris.clear()
 		impact.clear()

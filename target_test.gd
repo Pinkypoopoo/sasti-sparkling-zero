@@ -142,6 +142,75 @@ func _drawn_hit() -> void:
 	check(lying >= 3 and hit.stains.size() <= hit.STAINS, "the dust of %d blows still lies there five seconds later" % lying)
 	player.current_anim_clip = ""
 
+# What the filmed fight showed (tools/anime_fight.gd): the heavy throws him, he rises over a crouch, no dots, no bar across the feet, and the knock-out has the
+# picture to itself before any card comes.
+func _five() -> void:
+	var rival: Node3D = combat.primary_rival()
+	var s: Dictionary = combat.target_stats[rival]
+	ds.tuning["rival_hp_mult"] = 40.0
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	var far: Array[float] = []
+	for linked in [false, true]:
+		combat.reset_duel()
+		player.revive(Vector3(0.0, 1.0, 1.1))
+		rival.global_position = Vector3(0.0, 1.0, -1.1)
+		player.is_locked_on = true
+		player.lock_target = rival
+		await _frames(30)
+		s = combat.target_stats[rival]
+		player.pvp_rules = linked
+		player.current_anim_clip = "hook_heavy"
+		var from: Vector3 = rival.global_position
+		s["vel"] = Vector3.ZERO
+		player.heavy_contact.emit(rival.global_position)
+		player.hitstop_timer = 0.0
+		await _frames(60)
+		far.append(rival.global_position.distance_to(from))
+	player.pvp_rules = false
+	check(far[0] > 2.5 and far[1] < 0.3, "a heavy throws the rival %.1f m, in a linked match the picture moves nobody (%.1f m)" % far)
+	var model: Node3D = combat._rival_model_root(rival)
+	var stood: Transform3D = model.transform
+	s["drop_s"] = 0.0
+	s["react_way"] = Vector3.FORWARD
+	var lowest: float = 0.0
+	var most: float = 0.0
+	var tip_was: float = 0.0
+	for _i in range(110):
+		await process_frame
+		var tip: float = rad_to_deg(model.basis.orthonormalized().y.angle_to(stood.basis.orthonormalized().y))
+		if s.has("rise_s"):
+			most = maxf(most, tip_was - tip)
+			lowest = minf(lowest, model.position.y - stood.origin.y)
+		tip_was = tip
+	check(lowest < -0.2 and most < 9.0, "he gets up over a crouch (%.2f m lower), at most %.1f degrees a picture" % [lowest, most])
+	check(not s.has("drop_s") and not s.has("rise_s") and model.position.distance_to(stood.origin) < 0.02, "and stands as he stood before")
+	var fx: Node = root.find_child("A5Motes", true, false)
+	check(fx != null and is_equal_approx(float((fx.material_override as ShaderMaterial).get_shader_parameter("flake")), 1.0), "what floats in the air is torn ash, no round dot")
+	combat.magic.cancel()
+	player.mana = player.max_mana
+	await _frames(130)
+	var hidden: float = studio.mana_shown
+	player.mana = player.max_mana * 0.6
+	await _frames(20)
+	check(hidden < 0.05 and studio.mana_shown > 0.9, "the mana bar comes only when he spends some (%.1f, then %.1f)" % [hidden, studio.mana_shown])
+	combat.reset_duel()
+	await _frames(10)
+	s = combat.target_stats[combat.primary_rival()]
+	combat.apply_damage(combat.primary_rival(), 99999.0, 0.0, Vector3.FORWARD, true, "HEAVY")
+	await _frames(3)
+	var early: bool = studio.result_visible or player.posing_win()
+	for _i in range(400):
+		await process_frame
+		if studio.result_visible:
+			break
+	check(combat.result_state == "VICTORY" and not early and studio.result_visible and player.ko_s >= 1.4, "the knock-out has the picture to itself for %.1f s, then the card comes" % player.ko_s)
+	combat.reset_duel()
+	ds.tuning["rival_hp_mult"] = 1.0
+	player.revive(Vector3(0.0, 1.0, 5.0))
+	player.current_anim_clip = ""
+	await _frames(20)
+	check(player.ko_s == 0.0, "a new round starts from the beginning")
+
 # Cloth and hair: they hang on many joints, a blow throws them, they come to rest again, never inside a leg.
 func _cloth() -> void:
 	var cloth: SkeletonModifier3D = player.active_skeleton.get_node("TargetCloth")
@@ -228,6 +297,7 @@ func _main() -> void:
 	await _dash()
 	await _ki()
 	await _drawn_hit()
+	await _five()
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
 	combat.duel_elapsed = 9.0

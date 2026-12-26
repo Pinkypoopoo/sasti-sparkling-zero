@@ -222,3 +222,20 @@ One tap on DRAW (round button on the arc of the right thumb, down and left of AT
 | Gilded Veil, the Apostate | a mirror shield | patient counter: turns blows back |
 | Ink-Vein Oni | an iron club | breaks guards |
 | Eclipse Sovereign | a ring blade that comes back | feint and pursuit |
+
+## One fight, watched as a scene (2026-12-27)
+
+`tools/anime_fight.gd`: dash in, three light blows, parry and answer, heavy, along the wall and off it with a blow, blades drawn, a cut, the full blast, knock-out; 13 seconds, the game's own
+inputs, camera and HUD. The rival does not roam in it: he takes the blows, strikes when he is told to and is weak enough for the last blast.
+The five moments that looked least like anime, and what became of them:
+
+| moment | before | now |
+|---|---|---|
+| knock-out | the VICTORY box with its buttons came in the picture of the blow; his head behind the health bar | 1.5 s without card or bars, then the pose, his head under the bars |
+| heavy | two drawings, and the rival stood there one step away | he slides 4 m, bent backward, dust at his feet (alone against the machine; a linked match keeps its numbers) |
+| full blast | his own back hid the ball | the lens looks from the side (76 degrees) while he gathers |
+| end of the string | the rival went from lying to standing in a sixth of a second | over a crouch, 0.8 s; quicker when he already strikes |
+| clutter | round red dots in the air, the mana bar across his feet | torn slivers of ash; the bar comes when mana is used |
+
+Also: near a wall the lens prefers half a side view to a full one when the rival is far, so the wall no longer fills the picture. Still weak: on the way to a wall a column can hide him for a tenth of a
+second; the lens does not know the drawn columns.
