@@ -866,3 +866,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `tools/roster/mark_metal.gd` (last step of `build_target.sh`) bakes the place in the rest pose and the edges into CUSTOM0, so marks stay on the plate; `tools/roster/metal_wear.py` draws `metal_wear.png` (original, fixed seed). The breastplate counts as metal on TARGET only. The model file is compressed now: 4.8 -> 2.8 MB.
 - The coat stays cloth; its hem and front edges carry one continuous worn steel band that bends with it (`build_varkhen.py`, TARGET only). Separate plates looked like beads because every loose part gets an ink line.
 - Cost at 4590 x 2580 on the laptop: 0.1 to 0.2 ms, 60 fps in all three arenas. Other fighters and tiers unchanged.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item H: living Gothic Eclipse, fighters stand free, two plans
+- `target_life.gd` + `target_life.gdshader` (TARGET, Gothic Eclipse): clouds, crows that scatter, lanterns on chains, banners, hooded figures in the arches (they step back from whoever comes near), dust; windows flicker (`skyline.gd`, alpha of the glass). A heavy blow stirs all of it. Six draw calls, no script work a frame beyond a few numbers. Sliders `target_life`, `target_wind`. Film: `tools/life_shots.gd`.
+- `target_scene.gdshader` `part`: the arena right behind each fighter is calmer and darker (`target_part_0..2`, most in the brass arena: 31 % less light round the rival). Fighters themselves are exempt.
+- Cost on the laptop at 4590 x 2580: +0.6 ms in Gothic Eclipse, +0.2 ms in the others; 60 fps everywhere.
+- Plans, nothing built: `docs/WORLD_PLAN.md` (ways between arenas, loading in rings, two moons), `docs/PC_PLAN.md` (Windows, Linux, controller).
+- NOT built from item H: the reachable area beyond the wall. It is the "smallest first test" of the world plan.
+- Key X answered on release too; repaired.

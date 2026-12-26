@@ -11,6 +11,7 @@ const TIER: int = 4
 const Debris := preload("res://target_debris.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
 const Ki := preload("res://target_ki.gd")
+const Life := preload("res://target_life.gd")
 
 var studio: Control = null
 var player: Node3D = null
@@ -31,6 +32,7 @@ var _clock: float = 0.0
 var _beat: float = 0.0
 var debris: Debris = null
 var ki: Ki = null
+var life: Life = null
 # The three finishes: dark, middle and light of the one main colour, where the middle sits, how much strong colours keep, contrast, air, shafts.
 const FINISH: Array[Dictionary] = [
 	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
@@ -52,6 +54,8 @@ func _on_heavy(at: Vector3) -> void:
 		return
 	rush_to(at, 1.0)
 	_push = 1.0
+	if life != null:
+		life.shock(at, 1.0)
 	for cloth in get_tree().get_nodes_in_group("target_cloth"):
 		var thrown: Vector3 = (cloth as Node3D).global_position - at
 		thrown.y = 0.0
@@ -120,11 +124,18 @@ func _switch(to: bool) -> void:
 		ki = Ki.new()
 		add_child(ki)
 		ki.setup(player, studio.combat, debris)
+		life = Life.new()
+		life.name = "TargetLife"
+		add_child(life)
 	elif not on and sheet != null:
 		ki.leave()
 		ki = null
 		debris.queue_free()
 		debris = null
+		life.queue_free()
+		life = null
+		if studio.look_director.skyline != null:
+			studio.look_director.skyline.set_stir(0.0)
 		player.target_push = 0.0
 		studio.self_modulate.a = 1.0
 		sheet.queue_free()
@@ -134,6 +145,22 @@ func _switch(to: bool) -> void:
 		layer.queue_free()
 		sheet = null
 		layer = null
+
+# Where the two are on the screen, for the shader that calms the arena behind them. Most in the brass arena: there everything has one colour.
+func _stand_free() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var who: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	var size_px: Vector2 = get_viewport().get_visible_rect().size
+	var all: Array = [player if not player.fpp_lens_active() else null, studio.combat.primary_rival()]
+	for i in range(2):
+		var one: Node3D = all[i] as Node3D
+		if cam == null or one == null or not is_instance_valid(one) or cam.is_position_behind(one.global_position):
+			continue
+		var far: float = cam.global_position.distance_to(one.global_position)
+		var at: Vector2 = cam.unproject_position(one.global_position + Vector3.UP * 0.1) / size_px
+		who[i] = Vector4(at.x, at.y, 1.05 / (2.0 * tan(deg_to_rad(cam.fov) * 0.5) * maxf(far, 0.5)), far)
+	_scene.set_shader_parameter("who", who)
+	_scene.set_shader_parameter("part", _tune("target_part_%d" % clampi(studio.region_idx, 0, 2), 0.5))
 
 # A heavy blow pulls the picture toward its point for a moment.
 func rush_to(point: Vector3, power: float) -> void:
@@ -164,8 +191,11 @@ func _process(delta: float) -> void:
 	_scene.set_shader_parameter("mirror", _tune("target_mirror", 0.6))
 	_scene.set_shader_parameter("haze", _tune("target_haze", 0.5))
 	_scene.set_shader_parameter("shafts", _tune("target_shafts", 0.5))
+	_stand_free()
 	if studio.look_director.skyline != null:
 		studio.look_director.skyline.set_beams(_tune("target_beams", 0.4))
+		studio.look_director.skyline.set_stir(life.stir if life.visible else 0.0)
+	life.follow(delta, studio.region_idx, studio.look_director.skyline, studio.look_director.look(), _tune("target_life", 1.0), _tune("target_wind", 1.0))
 	var sky: Vector3 = studio.look_director.sun_direction()
 	_scene.set_shader_parameter("light_dir", sky)
 	_rush = maxf(0.0, _rush - delta * 4.5)

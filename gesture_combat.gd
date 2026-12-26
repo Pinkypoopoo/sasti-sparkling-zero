@@ -1982,7 +1982,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key.pressed:
 				trigger_heavy_attack()
 		KEY_X:
-			player.toggle_weapon()
+			if key.pressed:
+				player.toggle_weapon()
 		KEY_V:
 			if key.pressed and _pc_can_act():
 				trigger_smart_art()

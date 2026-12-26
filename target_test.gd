@@ -151,6 +151,14 @@ func _main() -> void:
 	await _tier(4)
 	var t4: Node = studio.target_tier
 	check(t4.on and t4.sheet != null and t4.layer != null and t4.layer.layer < 0 and _env().glow_enabled, "TARGET: both passes stand, the finish under the HUD, glow on")
+	studio.travel_to_region(2)
+	for i in range(40):
+		await process_frame
+	var life: Node3D = root.find_child("TargetLife", true, false)
+	check(life != null and life.visible and life.parts.size() == 6 and life.triangles() < 9000, "TARGET: the Gothic Eclipse lives (%d kinds, %d triangles)" % [life.parts.size(), life.triangles()])
+	player.note_heavy_contact(player.global_position)
+	await process_frame
+	check(life.stir > 0.8, "TARGET: a heavy blow stirs it (%.2f)" % life.stir)
 	var marked: int = 0
 	var plates: int = 0
 	for mi: MeshInstance3D in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):

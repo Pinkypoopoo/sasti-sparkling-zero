@@ -10,8 +10,17 @@ const SHADER_CODE: String = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://grade.gdshaderinc"
+uniform float stir = 0.0;
 void fragment() {
-	ALBEDO = GRADE_VIEW(COLOR.rgb);
+	vec3 col = COLOR.rgb;
+	if (COLOR.a < 0.95) { // TARGET: light behind glass. Fire: it breathes, and now and then it ducks
+		float t = floor(TIME * 12.0) / 12.0;
+		float p = COLOR.a * 61.0;
+		float breath = sin(t * 2.1 + p) * 0.5 + sin(t * 5.3 + p * 1.7) * 0.3 + sin(t * 11.0 + p * 2.3) * 0.2;
+		float duck = step(0.93, sin(t * 0.9 + p * 3.1)) * step(0.0, sin(t * 17.0 + p));
+		col *= 1.0 + 0.13 * breath - 0.30 * duck - 0.35 * stir * (0.5 + 0.5 * sin(t * 23.0 + p));
+	}
+	ALBEDO = GRADE_VIEW(col);
 }
 """
 
@@ -24,6 +33,8 @@ var _r: float = 90.0
 var _rng := RandomNumberGenerator.new()
 var _open: Color = Color.BLACK     # what is seen through an arch: ink, or on the TARGET tier the light behind it
 var _open_top: Color = Color.BLACK
+var arches: Array[Vector4] = []    # TARGET, arcade: middle along the ring, tip of the arch, width, 1 = a ruin (target_life.gd hangs things there)
+var bay_r: float = 90.0
 var _flat: bool = false            # TARGET tier only until the user has seen it: the other tiers keep the picture they have
 var _plane: float = INF            # middle of the bay or tower being drawn, metres along the ring
 
@@ -38,6 +49,7 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 400.0
 	_beams.clear()
+	arches.clear()
 	_verts.clear()
 	_cols.clear()
 	_rng.seed = 7411
@@ -143,6 +155,9 @@ func _hang_beams(colour: Color) -> void:
 	mi.material_override = mat
 	add_child(mi)
 
+func set_stir(power: float) -> void:
+	(material_override as ShaderMaterial).set_shader_parameter("stir", power)
+
 func set_beams(strength: float) -> void:
 	for c in get_children():
 		((c as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", strength)
@@ -158,6 +173,8 @@ static func _tone(look: Dictionary, key: String, fallback: String) -> Color:
 func _shape(points: PackedVector2Array, col: Color, nearer: float) -> void:
 	var tris: PackedInt32Array = Geometry2D.triangulate_polygon(points)
 	var linear: Color = col.srgb_to_linear()
+	if _flat and region == 2 and _plane < INF and (col.is_equal_approx(_open) or col.is_equal_approx(_open_top)):
+		linear.a = 0.05 + 0.85 * fposmod(_plane * 0.0618, 1.0) # every bay flickers in its own time
 	if _flat and _plane < INF:
 		# On the flat face of its own bay or tower. Bent round the ring, a wide wall bulged 20 cm in front of the arch that was drawn on it and hid it.
 		var turn: float = _plane / _r
@@ -325,6 +342,9 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 			_stroke(Vector2(u - w * 0.42, h - 0.4), Vector2(u, h + 7.9), 0.28, ink, 0.12)
 			_stroke(Vector2(u, h + 7.9), Vector2(u + w * 0.42, h - 0.4), 0.42, ink, 0.12)
 		var tip: float = h * _rng.randf_range(0.80, 0.90)
+		if _flat:
+			arches.append(Vector4(u, tip, w, 1.0 if broken else 0.0))
+			bay_r = r
 		_arch(u, w * 0.30, 0.0, tip * 0.58, tip, lit, 0.05)
 		_arch(u + 0.12, w * 0.255, 0.0, tip * 0.57, tip * 0.945, _open_top, 0.10)
 		if not _open.is_equal_approx(_open_top):

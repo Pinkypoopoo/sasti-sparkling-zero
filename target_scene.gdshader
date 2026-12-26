@@ -13,6 +13,8 @@ uniform vec3 shaft_col : source_color = vec3(1.0, 0.35, 0.2);
 uniform vec3 light_dir = vec3(0.3, 0.35, -0.9);   // toward the backdrop's light, world
 uniform float haze_from = 6.0;
 uniform float haze_to = 95.0;
+uniform float part = 0.0;                         // how far the arena steps back behind the fighters
+uniform vec4 who[2];                              // each fighter on the screen: middle (0..1), half his height, metres from the lens; w 0 = not there
 
 varying mat4 v_to_world;
 
@@ -112,6 +114,20 @@ void fragment() {
 			}
 			col += shaft_col * (sum / 32.0) * shafts * smoothstep(1.7, 0.0, away);
 		}
+	}
+	// --- the fighters stand free: right behind them the arena is calmer and darker, whatever colour it has
+	if (part > 0.0) {
+		float calm = 0.0;
+		float body = 0.0; // a fighter himself, also the one who stands behind the other
+		for (int i = 0; i < 2; i++) {
+			if (who[i].w > 0.0) {
+				float r = length((uv - who[i].xy) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 0.88)) / max(who[i].z, 0.02);
+				body = max(body, step(r, 1.35) * step(abs(dist - who[i].w), 1.1));
+				calm = max(calm, (1.0 - smoothstep(0.75, 1.9, r)) * smoothstep(0.9, 2.6, dist - who[i].w));
+			}
+		}
+		calm *= (1.0 - body) * part;
+		col = mix(col, mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 0.7) * 0.36, calm);
 	}
 	ALBEDO = col;
 }
