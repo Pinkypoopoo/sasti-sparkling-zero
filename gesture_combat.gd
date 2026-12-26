@@ -3760,7 +3760,9 @@ func _do_physics(delta: float) -> void:
 					player.dash_vfx.check_destruction(td.global_position, 3.5, v, false)
 				v.x = lerpf(v.x, 0.0, 6.0 * delta)
 				v.z = lerpf(v.z, 0.0, 6.0 * delta)
-				if td.global_position.y > 1.0:
+				if player != null and player.pvp_rules: # linked: his height comes with every packet, nothing here pulls him down between two
+					v.y = lerpf(v.y, 0.0, minf(1.0, 14.0 * delta))
+				elif td.global_position.y > 1.0:
 					var g_mult := 0.2 if (player and player.air_hang_timer > 0.0) else 1.0
 					v.y -= 24.0 * g_mult * delta
 				else:

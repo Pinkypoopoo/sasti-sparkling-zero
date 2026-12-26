@@ -103,7 +103,7 @@ func _main() -> void:
 	mod.allow_loopback = true
 	check(mod.open_socket(my_port) == OK, "UDP socket opens on port %d" % my_port)
 	# Fighters stand 3 m apart on the same line, inside the 5.2 m strike range.
-	pin_at = Vector3(0.0, 1.6, 0.0) if role == "host" else Vector3(0.0, 1.6, 2.2)
+	pin_at = Vector3(7.0, 1.6, 0.0) if role == "host" else Vector3(7.0, 1.6, 2.2)
 	player.global_position = pin_at
 	player.velocity = Vector3.ZERO
 	player.hp_regen = 0.0
@@ -189,15 +189,17 @@ func _main() -> void:
 	await _wait(1.5)
 	check(mod.sync_packets_in > 20 and mod.sync_packets_out > 20, "30 Hz sync flows both ways (in %d, out %d)" % [mod.sync_packets_in, mod.sync_packets_out])
 	var proxy: Node3D = _rival_proxy()
-	var want: Vector3 = Vector3(0.0, 1.6, 2.2) if role == "host" else Vector3(0.0, 1.6, 0.0)
-	check(proxy != null and proxy.global_position.distance_to(want) < 1.0, "the remote fighter shows up where the peer stands (%.2f m off)" % (proxy.global_position.distance_to(want) if proxy != null else -1.0))
+	var want: Vector3 = Vector3(7.0, 1.6, 2.2) if role == "host" else Vector3(7.0, 1.6, 0.0)
+	check(proxy != null and proxy.global_position.distance_to(want) < 0.3, "the remote fighter shows up where the peer stands (%.2f m off: %s, he %s)" % [proxy.global_position.distance_to(want) if proxy != null else -1.0, str(proxy.global_position.snappedf(0.01)) if proxy != null else "gone", str(player.global_position.snappedf(0.01))])
 	check(is_equal_approx(player.hp, START_HP) and mod.pvp_hits_taken == 0, "no damage before the peer swings (HP %.0f, hits %d)" % [player.hp, mod.pvp_hits_taken])
 
 	check(str(combat.target_stats[proxy]["boss_name"]).begins_with(mod.RosterInfo.full_name(their_slot)), "the peer's bar carries the fighter's name (%s)" % str(combat.target_stats[proxy]["boss_name"]))
 
 	# --- 2b. Nobody stands on a head: the client's fighter falls onto the host's; both screens must show him off it at once. ---
+	if role == "client":
+		await _wait(0.6) # the host looks at this place a moment later when the laptop is busy
 	var marks: Vector3 = pin_at
-	pin_at = Vector3(0.0, 0.95, 0.0) if role == "host" else Vector3(0.0, 0.95, 4.0)
+	pin_at = Vector3(7.0, 0.95, 0.0) if role == "host" else Vector3(7.0, 0.95, 4.0)
 	await _wait(0.8)
 	if role == "client":
 		pin_at = Vector3.INF

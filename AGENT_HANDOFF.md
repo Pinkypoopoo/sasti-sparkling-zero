@@ -834,3 +834,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 6: face
 - Rage: clenched teeth, corners down, lids slanted, nose and brow lines (`data/expressions.json`). The strands of the fringe grow out of the scalp behind the hairline and come over it (`head_varkhen.py`); before they stood on its edge as cut-off tubes. Comic faces: no shadow of lids and brow, the real eye corners and lashes no longer come through, round eyes from every side (`target_face.gdshader`).
 - The block is through; next are items D to I of "MOVE LIKE ANIME" (drafts of D and F on the local branch `blasts_draft` of the work copy).
+
+### 2026-12-26 · Claude Code (Opus 5.6) — linked matches: the other fighter keeps his height
+- The stand-in of the other phone built up falling speed for ever, so a jumping opponent was drawn to the floor between two packets (0.60 m off in the test, now under 0.3 m and the check is that strict). His height comes from the packets alone.
+- `pvp_net_test.gd` needed a second try in four of five gates: under load the client stood on its next mark when the host looked. It waits now.

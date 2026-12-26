@@ -48,7 +48,7 @@ func _main() -> void:
 	combat = studio.combat
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	combat.reset_duel()
-	pin_at = Vector3(0.0, 1.6, 0.0) if role == "host" else Vector3(0.0, 1.6, 2.2)
+	pin_at = Vector3(7.0, 1.6, 0.0) if role == "host" else Vector3(7.0, 1.6, 2.2)
 	player.hp_regen = 0.0
 	player.data_store.tuning["fighter_model"] = 1.0
 	player.data_store.tuning["vrm_model"] = 4.0 if role == "host" else 8.0
@@ -90,7 +90,7 @@ func _main() -> void:
 	check(mod.sync_packets_in - before >= 45, "positions flow through 100 ms and jitter (%d packets in 2 s)" % (mod.sync_packets_in - before))
 	check(mod.ping_ms > 170.0 and mod.ping_ms < 400.0, "the ping is measured (%d ms over a line that takes 2 x 100)" % mod.ping_ms)
 	var other: Node3D = combat.target_stats.keys()[0]
-	check(other.global_position.distance_to(Vector3(0.0, 1.6, 2.2 if role == "host" else 0.0)) < 1.0, "the other fighter stands where he stands there")
+	check(other.global_position.distance_to(Vector3(7.0, 1.6, 2.2 if role == "host" else 0.0)) < 1.0, "the other fighter stands where he stands there")
 
 	# --- 3. Blows, with the line cut in between (the relay cuts the client's line once) --------------------------------------
 	var moves: Array[int] = [1, 2, 3, 4, 1]
