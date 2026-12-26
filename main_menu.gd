@@ -8,11 +8,12 @@ extends Control
 
 const Device := preload("res://device.gd")
 const HudBatch := preload("res://hud_batch.gd")
+const Keys := preload("res://keys.gd")
 const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK, LEVEL, BONUS, RUN_END }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK, LEVEL, BONUS, RUN_END, KEYS }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -310,7 +311,7 @@ func _place_camera() -> void:
 	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
 	ahead.y = 0.0
 	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(_tune("menu_cam_yaw", 16.0)))
-	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME, Page.FEEDBACK]
+	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME, Page.FEEDBACK, Page.KEYS]
 	var dist: float = _tune("menu_cam_dist", 3.6) if close_up else _tune("menu_select_dist", 4.6)
 	_cam.fov = 32.0
 	var aim_y: float = 1.12 if close_up else 0.98
@@ -372,7 +373,8 @@ func back() -> void:
 			if studio.fp_mod.is_p2p_connected:
 				studio.fp_mod.disconnect_p2p()
 			_go(Page.MAIN)
-		Page.LAYOUT, Page.FEEDBACK:
+		Page.LAYOUT, Page.FEEDBACK, Page.KEYS:
+			_waits_for = ""
 			_go(Page.SETTINGS)
 		Page.RIVAL, Page.COMPARE, Page.LEVEL:
 			_go(Page.PLAYER)
@@ -410,6 +412,11 @@ func act(id: String) -> void:
 		_layout()
 		queue_redraw()
 		return
+	if id.begins_with("key:"):
+		_waits_for = id.get_slice(":", 1)
+		_key_note = ""
+		refresh()
+		return
 	if id.begins_with("level:"):
 		pick_level = id.get_slice(":", 1)
 		_layout()
@@ -434,6 +441,18 @@ func act(id: String) -> void:
 			studio.teach.start()
 		"touch_edit":
 			_go(Page.LAYOUT)
+		"keys":
+			_waits_for = ""
+			_key_note = ""
+			_go(Page.KEYS)
+		"keys_reset":
+			_waits_for = ""
+			_key_note = "ALL KEYS AS THEY WERE"
+			ds.key_binds = {}
+			_keys_changed()
+		"set_screen":
+			studio.set_fullscreen(not studio.is_fullscreen())
+			_setting_changed()
 		"feedback":
 			_copied = false
 			_go(Page.FEEDBACK)
@@ -499,6 +518,49 @@ func act(id: String) -> void:
 		"set_all":
 			studio._toggle_dev_panel()
 			studio._select_tab(7)
+
+# --- Keys (a keyboard is there) ------------------------------------------------------------------------------------------------
+
+var _waits_for: String = "" # the action whose new key is awaited
+var _key_note: String = ""
+
+func _keys_changed() -> void:
+	player._register_input_actions()
+	_setting_changed()
+
+# True = this event is the key the page is waiting for. Esc leaves everything as it was.
+func take_key(event: InputEvent) -> bool:
+	if page != Page.KEYS or _waits_for == "" or not (event is InputEventKey):
+		return false
+	var key: InputEventKey = event
+	if not key.pressed or key.echo:
+		return true
+	var id: String = _waits_for
+	var code: int = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+	if KEY_ESCAPE in [key.keycode, key.physical_keycode]:
+		_waits_for = ""
+		_key_note = ""
+	else:
+		var other: String = Keys.give(player.data_store.key_binds, id, code)
+		if other == "fixed":
+			_key_note = "%s IS TAKEN BY THE GAME ITSELF, PRESS ANOTHER" % Keys.key_name(code)
+		else:
+			_waits_for = ""
+			_key_note = "%s: %s" % [Keys.title(id), Keys.key_name(code)]
+			if other != "":
+				_key_note += ".   %s: %s" % [Keys.title(other), Keys.key_name(Keys.key_of(player.data_store.key_binds, other))]
+			_click()
+			_keys_changed()
+	refresh()
+	return true
+
+func refresh() -> void:
+	if is_open():
+		_layout()
+		queue_redraw()
+
+func _has_keyboard() -> bool:
+	return (player.is_desktop_pc() and TouchLayout.pretend.is_empty()) or not studio.fingers
 
 var _copied: bool = false # the feedback lines are on the clipboard
 
@@ -758,6 +820,10 @@ func _layout() -> void:
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if Device.ios(): # no motor, no switch for it
 				rows3 = rows3.filter(func(row: Array) -> bool: return row[0] != "set_haptics")
+			if _has_keyboard():
+				rows3.insert(rows3.size() - 1, ["keys", "KEYS", "CHANGE" if ds.key_binds.is_empty() else "YOURS"])
+				if player.is_desktop_pc():
+					rows3.insert(2, ["set_screen", "FULL SCREEN", "ON" if studio.is_fullscreen() else "OFF"])
 			# Two columns: one of nine rows has no room for thumb-high ones. BACK keeps the corner it has everywhere.
 			var per: int = ceili(float(rows3.size()) * 0.5)
 			h = minf(h, (a.size.y - _title_px() * 1.5 - gap * float(per)) / float(per + 1))
@@ -768,6 +834,17 @@ func _layout() -> void:
 				_add(rows3[i][0], Rect2(at3, Vector2(w3, h)), rows3[i][1], "button", false, rows3[i][2])
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 			_add("feedback", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "SEND FEEDBACK")
+		Page.KEYS:
+			var lines: int = ceili(float(Keys.ACTIONS.size()) / 3.0)
+			var top: float = a.position.y + _title_px() * 2.4
+			var kh: float = minf(h, (a.end.y - h - gap - top) / float(lines) - gap)
+			var kw: float = (a.size.x - gap * 4.0) / 3.0
+			for i in range(Keys.ACTIONS.size()):
+				var id: String = Keys.ACTIONS[i][0]
+				var shown: String = "PRESS A KEY" if id == _waits_for else Keys.key_name(Keys.key_of(player.data_store.key_binds, id))
+				_add("key:" + id, Rect2(a.position.x + (kw + gap * 2.0) * float(floori(float(i) / float(lines))), top + (kh + gap) * float(i % lines), kw, kh), Keys.ACTIONS[i][1], "button", id == _waits_for, shown)
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+			_add("keys_reset", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "AS THEY WERE")
 		Page.FEEDBACK:
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 			_add("feedback_copy", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 200.0, h), "COPIED" if _copied else "COPY", "button", studio.feedback.link() == "")
@@ -869,7 +946,7 @@ func _draw() -> void:
 	var shade: float = _tune("menu_shade", 0.9)
 	_hb.begin()
 	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
-	var top_x: float = v.x * (0.76 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
+	var top_x: float = v.x * (1.2 if page == Page.KEYS else 0.76 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
 	var low_x: float = top_x - v.y * 0.16
 	if page in [Page.COMPARE, Page.LAYOUT]:
 		shade = 0.0 # both fighters in full light, no sheets; in the edit mode the HUD node paints the background
@@ -992,6 +1069,10 @@ func _titles(a: Rect2, acc: Color) -> void:
 			_text(Vector2(a.position.x, a.position.y + t * 1.3), "LEAVE THE ARENA?", t * 1.2, BONE, 10.0)
 		Page.SETTINGS:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SETTINGS", t * 1.2, BONE, 10.0)
+		Page.KEYS:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "KEYS", t * 1.2, BONE, 10.0)
+			var said: String = _key_note if _key_note != "" else ("Press the new key. Esc: leave it" if _waits_for != "" else "Click a line, then press the key you want. Mouse: left click attacks, right click is the heavy blow, middle click locks on.")
+			_text(Vector2(a.position.x + t * 4.2, a.position.y + t * 0.95), said, t * 0.5, acc if _key_note != "" else BONE_DIM, 6.0, a.size.x - t * 4.2)
 		Page.FEEDBACK:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SEND FEEDBACK", t * 1.2, BONE, 10.0)
 			var y: float = a.position.y + t * 2.3

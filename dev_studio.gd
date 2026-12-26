@@ -170,6 +170,8 @@ func _ready() -> void:
 	move_child(teach, 0)
 	get_tree().quit_on_go_back = false # Android back walks the screens (go_back), it never drops the player out
 	apply_frame_cap()
+	if OS.has_feature("template") and DisplayServer.get_name() != "headless" and _tune_bool("pc_fullscreen", true):
+		set_fullscreen(true)
 	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
 		perf_hud.calib_pending = Calibration.record_for(OS.get_model_name()).is_empty()
 	arena_batch = ArenaBatch.new()
@@ -297,8 +299,46 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		go_back()
 
+# Which hand plays. A key of the game or a real mouse button takes the touch buttons off the picture, a finger brings them back at once (and that
+# touch already counts). Emulated events are the one wearing the other's costume and say nothing.
+const Keys := preload("res://keys.gd")
+var fingers: bool = true
+
+func _note_hand(event: InputEvent) -> void:
+	var now: bool = fingers
+	if event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
+		now = true
+	elif TouchLayout.pretend.is_empty() and ((event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION) or (event.is_pressed() and Keys.used(event))):
+		now = false
+	if now != fingers:
+		fingers = now
+		queue_redraw()
+
+func pads_shown() -> bool:
+	return fingers or menu.page == MainMenu.Page.LAYOUT
+
+# PC: the whole screen or a window. Kept in the save; a build starts with it, a run from the project folder stays a window.
+func set_fullscreen(on: bool) -> void:
+	if not player.is_desktop_pc():
+		return
+	player.data_store.tuning["pc_fullscreen"] = on
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+
+func is_fullscreen() -> bool:
+	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+
 func _input(event: InputEvent) -> void:
+	_note_hand(event)
+	if event is InputEventKey and event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_F11 and player.is_desktop_pc():
+		set_fullscreen(not is_fullscreen())
+		menu.refresh()
+		player.data_store.save_to_disk(player, combat)
+		get_viewport().set_input_as_handled()
+		return
 	if in_menu():
+		if menu.take_key(event):
+			get_viewport().set_input_as_handled()
+			return
 		var esc: bool = event is InputEventKey and (event as InputEventKey).pressed and not event.is_echo() and (event as InputEventKey).keycode == KEY_ESCAPE
 		if esc:
 			go_back()
@@ -2615,7 +2655,7 @@ func _do_process(delta: float) -> void:
 	if btn_menu:
 		btn_menu.visible = not menu_open
 		# Invisible, not hidden: on a phone this corner is the only way back out.
-		btn_menu.modulate.a = touch.alpha("menu") if hud_chrome_visible() else 0.0
+		btn_menu.modulate.a = touch.alpha("menu") if hud_chrome_visible() and fingers else 0.0
 	if toast_label:
 		toast_label.modulate.a = 1.0 if hud_chrome_visible() else 0.0
 	_tick_lut_debounce(delta / maxf(0.05, Engine.time_scale), dev_panel != null and dev_panel.visible and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
@@ -3423,6 +3463,8 @@ func atk_ring_px() -> float:
 	return 96.0
 
 func _draw_gesture_pads() -> void:
+	if not pads_shown():
+		return
 	var l_pos := combat.left_dot_pos
 	var l_open := combat.is_left_dot_active or combat.left_dot_pinned
 	# C1 stage 4: WEAVE is an ink disc with a bone rim (crimson while the sequence pad is open), not a blue orb.
@@ -4406,6 +4448,8 @@ func _tick_view_controls() -> void:
 		camera_zones.set_outlines(dev_panel != null and dev_panel.visible and tab_container.current_tab == 5)
 
 func _draw_view_button() -> void:
+	if not pads_shown():
+		return
 	if not touch.hidden.has("view"):
 		var locked: bool = player.view_lock() != 0
 		_draw_disc("view", "FPP" if player.fpp_view_active else "TPP", "LOCKED" if locked else "AUTO", locked)
@@ -4426,6 +4470,8 @@ func _draw_disc(id: String, word: String, under: String, hot: bool) -> void:
 	_hb.fade = 1.0
 
 func _draw_jump_orb() -> void:
+	if not pads_shown():
+		return
 	var centre: Vector2 = touch.centre("jump")
 	var radius: float = touch.drawn("jump")
 	var z: float = touch.zoom("jump")
@@ -4451,7 +4497,7 @@ func _mobile_lock_rect() -> Rect2:
 	return touch.rect("lock")
 
 func _draw_mobile_button(id: String, text: String, col: Color) -> void:
-	if not touch.has(id):
+	if not touch.has(id) or not pads_shown():
 		return
 	var r: Rect2 = touch.rect(id)
 	var px: int = int(clampf(r.size.y * 0.22, 12.0, 26.0))
@@ -4464,7 +4510,7 @@ func _draw_mobile_button(id: String, text: String, col: Color) -> void:
 func _draw_mobile_controls() -> void:
 	if not player:
 		return
-	drawn_hud_layers["touch_controls"] = true
+	drawn_hud_layers["touch_controls"] = pads_shown()
 	var font := ThemeDB.fallback_font
 	_draw_jump_orb()
 	# No square ATK box and no DASH box: the circular Gesture ATK pad above is the
@@ -4505,7 +4551,7 @@ func _draw_gate_prompt() -> void:
 	var region := _gate_region
 	if region.is_empty():
 		region = "REGION"
-	_hb.draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), "[ ENTER GATE: %s ]" % region, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
+	_hb.draw_string(font, r.position + Vector2(10.0, r.size.y * 0.65), ("[ ENTER GATE: %s ]" % region) if fingers else "[ %s: GATE TO %s ]" % [Keys.key_name(Keys.key_of(player.data_store.key_binds, "gate")), region], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0, 13, Color(1.0, 0.82, 0.24))
 
 func _draw_minimap(_snap: Dictionary) -> void:
 	drawn_hud_layers["minimap"] = true

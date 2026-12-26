@@ -751,6 +751,7 @@ const TUNING_BOOLS: Dictionary = {
 	"menu_at_start":             "Start in the main menu (OFF = straight into a fight)",
 	"teach_seen":                "Teaching fight: has been offered (OFF = offer it again at the next start)",
 	"menu_rival_random":         "Menu: random rival",
+	"pc_fullscreen":             "PC: full screen (F11)",
 	"fighter_stats":             "Fighters fight with their own numbers and trait (data/fighter_stats.json; OFF = all the same)",
 	"menu_show_bosses":          "Fighter select: also show the bosses Ink-Vein Oni and Eclipse Sovereign",
 	"perf_vsync_only":           "At full screen rate let the screen alone pace frames (no second limiter)",
@@ -806,7 +807,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"anim_stepped_12fps": true, "strive_cel": true, "fighter_key_enabled": true, "tone_ramp_enabled": true, "pendulum_enabled": true, "tonemap_linear": false, "auto_update": true, "a4_lock_shadow": true, "a4_hold_jab_l": 2.0, "a4_hold_cross_r": 2.0, "a4_hold_hook_heavy": 3.0, "a4_hold_cleave_arc": 3.0, "a4_key_pose": 1.0, "a4_smear": 0.5, "a4_smear_life": 0.04, "a4_smear_width": 0.14, "a4_impact_frames": 2.0,
 	"ai_habit_adapt_enabled": true,
 	# V10 Wave 4 (Tab 8) defaults
-	"haptics_enabled": true, "haptic_light_ms": 18.0, "haptic_heavy_ms": 32.0, "haptic_parry_ms": 24.0, "haptic_ko_ms": 90.0, "haptic_strength": 2.0,
+	"pc_fullscreen": true, "haptics_enabled": true, "haptic_light_ms": 18.0, "haptic_heavy_ms": 32.0, "haptic_parry_ms": 24.0, "haptic_ko_ms": 90.0, "haptic_strength": 2.0,
 	"lut_grading_enabled": true,
 	"buffer_window_ms": 240.0, "atk_swipe_px": 24.0, "atk_tap_ms": 220.0, "atk_bend_deg": 100.0,
 	"touch_min_dp": 48.0, "touch_edge_dp": 16.0, "touch_gap_dp": 8.0, "touch_max_scale": 2.0, "touch_min_alpha": 0.2, "touch_step": 0.1,
@@ -1176,6 +1177,9 @@ var placed_blocks: Array = []
 const StallLog := preload("res://stall_log.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 var touch_layout: Dictionary = {}
+# Which keys the player changed: {action: physical key} (keys.gd).
+const Keys := preload("res://keys.gd")
+var key_binds: Dictionary = {}
 
 # =============================================================================
 #  Crash-safe profile IO
@@ -1261,6 +1265,7 @@ func save_to_disk(player: Node, combat: Node = null) -> bool:
 	payload["spell_slots"] = spell_slots
 	payload["placed_blocks"] = placed_blocks
 	payload["touch_layout"] = touch_layout
+	payload["key_binds"] = key_binds
 	payload["tuning"] = tuning
 	if not _borrowed.is_empty():
 		payload["tuning"] = tuning.duplicate()
@@ -1297,6 +1302,7 @@ func load_from_disk(player: Node, combat: Node = null) -> void:
 	if typeof(doc.get("placed_blocks", null)) == TYPE_ARRAY:
 		placed_blocks = doc["placed_blocks"]
 	touch_layout = TouchLayout.clean(doc.get("touch_layout"))
+	key_binds = Keys.clean(doc.get("key_binds"))
 	# Build the tuning dict from defaults, then overlay only keys this build knows
 	# and only values whose type we can actually use.
 	var saved_tuning: Dictionary = {}

@@ -1,12 +1,14 @@
-As of 2026-12-26 · block DAY ORDER (docs/BACKLOG.md, top) · base db35126
+As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base f4073d6
 # Project state (rewritten at the end of every block)
-**HEAD:** the night order on top of FEEL FIRST: blasts 2678a15, cuffs 794f619, pose loop 33740cd, wall run 18d28be, weapon mode b715897, armour a531b5f, living arena 43ec675, court d8e69bc, five fights a4017ba; pushed on `Pinkypoopoo-patch-1`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** the newest `patch-*` release on base apk-bdaa38d (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases), about 26 MB. A new base APK would make patches small and bring the repaired safety net.
+**HEAD:** the day order on top of the night order: framing 8edd17c, readability 3a8d457, pose loop 2 fce4d99, world plan fd1f4c7, run grade f4073d6, then the keyboard and the Linux build; pushed on `Pinkypoopoo-patch-1`.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: rehearsed on the PC, PENDING PHONE). apk-63583b6 carries ssz-compat.apk.
+**Latest OTA patch:** the newest `patch-*` release on base apk-f4073d6 (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases). Phones still on apk-bdaa38d need the new APK first.
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
-- Five-fight run (2026-12-26): `five_run.gd`, menu pages, seven bonuses, best run per level, bot balance 60 / 25 / 10 % (`tools/bot_runs.sh`); gate [43].
+- Keyboard and Linux (2026-12-26): `keys.gd` (18 named actions, SETTINGS > KEYS, saved), touch buttons hide for key and mouse, full screen (F11), `tools/export_linux.sh`; gate [44].
+- Framing and readability (2026-12-26): fighter 55 to 65 % of the height, wall run in the middle 60 %, thin outline light and a lighter floor pool on TARGET (`target_edge*`, `target_pool`), `tools/readable_still.gd/.py`.
+- Five-fight run (2026-12-26): `five_run.gd`, menu pages, seven bonuses, best run per level, a grade of its own, bot balance 60 / 25 / 10 % (`tools/bot_runs.sh`); gate [43].
 - Court beyond the wall (2026-12-26, Gothic Eclipse on TARGET): `arena_court.gd`, `target_gate.gd`; shut in linked matches; gate [39].
 - Living Gothic Eclipse (2026-12-26, TARGET): `target_life.gd` (clouds, crows, lanterns, banners, figures, flicker, dust, all stirred by a heavy blow), fighters stand free of the arena (`target_part_*`); plan of the world in `docs/WORLD_PLAN.md`.
 - Armour (2026-12-26, Varkhen on TARGET): drawn metal with scratches, dents, worn edges (`mark_metal.gd`, `metal_wear.py`, `tg_metal`), steel band on the coat; 0.1 to 0.2 ms.
@@ -71,8 +73,8 @@ As of 2026-12-26 · block DAY ORDER (docs/BACKLOG.md, top) · base db35126
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- Nothing is half done. Waiting for the user: which dash preset (B is on); whether the other fighters get the arm that finds the body, own armour and weapons; whether the weapon button also comes to the other tiers; the three questions each in `docs/WORLD_PLAN.md` and `docs/PC_PLAN.md`; the address of the relay.
-- Weakest moves of Varkhen by the score table in `docs/MOVES.md`: heavy hurt 5.5, run 6, jump 6.
+- Nothing is half done. Waiting for the user: approval of Varkhen (then other fighters and the weapon button on the other tiers); which controller; whether the two false discs in the sky go; the questions in `docs/WORLD_PLAN.md`.
+- Weakest moves of Varkhen by the score table in `docs/MOVES.md`: guard, parry, idle and tired 6.5.
 - iPad: unsigned IPA from `ios_ipa.yml`; the user installs it with iLoader and an Apple ID of their own.
 - TARGET has never run on a phone.
 

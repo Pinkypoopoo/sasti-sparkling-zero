@@ -1,6 +1,7 @@
 class_name PlayerController
 extends CharacterBody3D
 
+const Keys := preload("res://keys.gd")
 const StallLog := preload("res://stall_log.gd")
 const RosterInfo := preload("res://roster_info.gd")
 const CombatDataScript = preload("res://combat_data.gd")
@@ -391,6 +392,7 @@ func _ready() -> void:
 	# every saved tunable, because apply_race_by_name() overwrote them.
 	apply_race_by_name(active_race_name)
 	data_store.load_from_disk(self, combat)
+	_register_input_actions()
 	_sync_demo_fighter()
 	if not data_store.placed_blocks.is_empty():
 		dash_vfx.load_serialized_blocks(data_store.placed_blocks)
@@ -2853,24 +2855,9 @@ func _find_skeleton(n: Node) -> Skeleton3D:
 		if r: return r
 	return null
 
+# Every key by name (keys.gd); called again when the save is read and when the player changes one.
 func _register_input_actions() -> void:
-	var acts := {
-		"move_forward": KEY_W, "move_back": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
-		"jump": KEY_SPACE, "dash": KEY_SHIFT, "lock_on": KEY_TAB
-	}
-	var arrows := {
-		"move_forward": KEY_UP, "move_back": KEY_DOWN, "move_left": KEY_LEFT, "move_right": KEY_RIGHT
-	}
-	for a in acts.keys():
-		if not InputMap.has_action(a):
-			InputMap.add_action(a)
-			var keys: Array = [acts[a]]
-			if arrows.has(a):
-				keys.append(arrows[a])
-			for k in keys:
-				var ev := InputEventKey.new()
-				ev.physical_keycode = k as Key
-				InputMap.action_add_event(a, ev)
+	Keys.apply(data_store.key_binds if data_store != null else {})
 
 # Returns the new is_locked_on state. `cycle_target` keeps the lock and steps to
 # the next live rival (the dedicated lock button's tap-vs-hold gesture).
@@ -2959,7 +2946,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("lock_on"):
 		toggle_lock_on()
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
+	if event.is_action_pressed("view"):
 		cycle_camera_mode()
 	if p5_camera_override:
 		return

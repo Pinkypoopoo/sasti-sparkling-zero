@@ -1962,38 +1962,34 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or event.echo:
 		return
-	var key := event as InputEventKey
-	match key.physical_keycode:
-		KEY_L, KEY_F:
-			set_pc_guard(key.pressed)
-		KEY_J:
-			if key.pressed and _pc_can_act():
-				# On a staggered rival the tap waits for the release, so holding J
-				# can become the Invitation without spending the finisher.
-				if can_aura_flex():
-					_j_deferred = true
-					begin_atk_hold()
-				else:
-					trigger_tap_attack()
-			elif not key.pressed and _j_deferred:
-				_j_deferred = false
-				if not end_atk_hold() and _pc_can_act():
-					trigger_tap_attack()
-		KEY_U:
-			if key.pressed:
-				trigger_aura_flex()
-		KEY_K:
-			if key.pressed:
-				trigger_heavy_attack()
-		KEY_X:
-			if key.pressed:
-				player.toggle_weapon()
-		KEY_V:
-			if key.pressed and _pc_can_act():
-				trigger_smart_art()
-		KEY_G:
-			if key.pressed and _pc_can_act():
-				player.confirm_shortcut_gate_travel()
+	var down: bool = event.is_pressed()
+	if event.is_action("guard"):
+		set_pc_guard(down)
+	elif event.is_action("attack"):
+		if down and _pc_can_act():
+			# On a staggered rival the tap waits for the release, so holding the key
+			# can become the Invitation without spending the finisher.
+			if can_aura_flex():
+				_j_deferred = true
+				begin_atk_hold()
+			else:
+				trigger_tap_attack()
+		elif not down and _j_deferred:
+			_j_deferred = false
+			if not end_atk_hold() and _pc_can_act():
+				trigger_tap_attack()
+	elif not down:
+		return
+	elif event.is_action("aura"):
+		trigger_aura_flex()
+	elif event.is_action("heavy"):
+		trigger_heavy_attack()
+	elif event.is_action("weapon"):
+		player.toggle_weapon()
+	elif event.is_action("art") and _pc_can_act():
+		trigger_smart_art()
+	elif event.is_action("gate") and _pc_can_act():
+		player.confirm_shortcut_gate_travel()
 
 func handle_pc_mouse_button(button: int) -> void:
 	if not _pc_can_act():
@@ -4276,7 +4272,7 @@ func is_spell_weaving() -> bool:
 	return spell_weave_state == SPELL_WEAVE_CHARGE
 
 func _is_cast_chord_pressed() -> bool:
-	return Input.is_physical_key_pressed(KEY_Q) and Input.is_physical_key_pressed(KEY_E)
+	return Input.is_action_pressed("weave_a") and Input.is_action_pressed("weave_b")
 
 func _are_both_thumbs_still() -> bool:
 	return right_touch_id != -1 and left_weave_touch_id != -1 and not _right_orb_moved and not _left_orb_moved
@@ -4317,7 +4313,7 @@ func _tick_dual_cast(delta: float) -> void:
 		cast_charge = minf(1.0, cast_charge + tune("dual_cast_charge_rate", 0.85) * delta)
 	var tilt: Vector2 = Vector2.ZERO
 	if cast_from_keys:
-		cast_thumb_spread = move_toward(cast_thumb_spread, 1.0 if Input.is_physical_key_pressed(KEY_R) else -0.5, 4.0 * delta)
+		cast_thumb_spread = move_toward(cast_thumb_spread, 1.0 if Input.is_action_pressed("weave_wide") else -0.5, 4.0 * delta)
 	else:
 		var span: float = maxf(80.0, get_viewport().get_visible_rect().size.x * 0.2)
 		cast_thumb_spread = clampf((right_touch_current.distance_to(left_weave_current) - _cast_start_separation) / span, -1.0, 1.0)

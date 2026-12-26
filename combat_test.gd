@@ -3229,6 +3229,7 @@ func _run_block_4() -> void:
 	# 44a. Trailer mode hides chrome and leaves input alone.
 	check(not bool(CombatData.TUNING_DEFAULTS["trailer_minimal_hud"]) and CombatData.TUNING_BOOLS.has("trailer_minimal_hud"), "44a. trailer_minimal_hud is a Tab 8 bool, default off")
 	player.data_store.tuning["seinen_hud_enabled"] = false
+	studio.fingers = true # the keys pressed above took the touch buttons away (keys_test.gd)
 	studio._process(0.11)
 	check(studio.hud_chrome_visible() and studio.telemetry.visible and is_equal_approx(studio.btn_menu.modulate.a, 1.0), "44a. normal HUD shows telemetry and [ MENU ]")
 	_t44_press_h()

@@ -6,6 +6,7 @@ extends Control
 # the rival hangs in the air until the player has answered. Nothing can go wrong: no damage, no clock, a wrong move changes nothing.
 # Nothing stays behind: the rules it needs are borrowed (CombatData.borrow), the KO counts for no record (combat.practice).
 
+const Keys := preload("res://keys.gd")
 const RosterInfo := preload("res://roster_info.gd")
 const HudBatch := preload("res://hud_batch.gd")
 const TouchLayout := preload("res://touch_layout.gd")
@@ -18,12 +19,12 @@ const HANG_S: float = 0.1            # his blow stops this long before it lands
 # id, line on a phone, line at a keyboard, control with the ring, what the fingertip does. The three blows have a second line for the moment
 # the rival hangs in the air. What takes timing is done twice ("times"), the second round with a line of its own ("again").
 const STEPS: Array[Dictionary] = [
-	{"id": "move", "say": "DRAG YOUR LEFT THUMB TO RUN", "keys": "W A S D: RUN", "on": "thumb", "show": "drag"},
+	{"id": "move", "say": "DRAG YOUR LEFT THUMB TO RUN", "keys": "{move_forward} {move_left} {move_back} {move_right}: RUN", "on": "thumb", "show": "drag"},
 	{"id": "string", "say": "TAP ATK THREE TIMES", "keys": "CLICK THREE TIMES", "on": "atk", "show": "tap3", "times": 2, "again": "GOOD. THE SAME AGAIN"},
-	{"id": "dodge", "say": "HERE COMES A BLOW...", "keys": "HERE COMES A BLOW...", "now": "NOW FLICK YOUR LEFT THUMB: DODGE", "now_keys": "NOW SHIFT: DODGE", "on": "thumb", "show": "flick", "times": 2, "again": "HERE COMES ANOTHER..."},
-	{"id": "guard", "say": "HOLD ATK TO BLOCK", "keys": "HOLD F TO BLOCK", "now": "HOLD ATK TO BLOCK", "now_keys": "HOLD F TO BLOCK", "on": "atk", "show": "hold"},
-	{"id": "parry", "say": "LET GO. WATCH THE FIST...", "keys": "LET GO. WATCH THE FIST...", "now": "NOW TAP ATK: PARRY", "now_keys": "NOW TAP F: PARRY", "on": "atk", "show": "tap", "times": 2, "again": "WATCH THE FIST..."},
-	{"id": "spell", "say": "FLICK UP ON WEAVE: FIRE", "keys": "HOLD Q AND E, LET GO: INK LANCE", "on": "weave", "show": "flick_up"},
+	{"id": "dodge", "say": "HERE COMES A BLOW...", "keys": "HERE COMES A BLOW...", "now": "NOW FLICK YOUR LEFT THUMB: DODGE", "now_keys": "NOW {dash}: DODGE", "on": "thumb", "show": "flick", "times": 2, "again": "HERE COMES ANOTHER..."},
+	{"id": "guard", "say": "HOLD ATK TO BLOCK", "keys": "HOLD {guard} TO BLOCK", "now": "HOLD ATK TO BLOCK", "now_keys": "HOLD {guard} TO BLOCK", "on": "atk", "show": "hold"},
+	{"id": "parry", "say": "LET GO. WATCH THE FIST...", "keys": "LET GO. WATCH THE FIST...", "now": "NOW TAP ATK: PARRY", "now_keys": "NOW TAP {guard}: PARRY", "on": "atk", "show": "tap", "times": 2, "again": "WATCH THE FIST..."},
+	{"id": "spell", "say": "FLICK UP ON WEAVE: FIRE", "keys": "HOLD {weave_a} AND {weave_b}, LET GO: INK LANCE", "on": "weave", "show": "flick_up"},
 	{"id": "ko", "say": "SWIPE ATK: FINISH THE FIGHT", "keys": "RIGHT CLICK: FINISH THE FIGHT", "on": "atk", "show": "swipe"},
 	{"id": "end", "say": "YOU ARE READY", "keys": "YOU ARE READY", "on": "", "show": ""},
 ]
@@ -292,8 +293,8 @@ func line() -> String:
 	if id() == "string" and _restarts > 0 and _done_ms == 0:
 		return "QUICKER: CLICK, CLICK, CLICK" if keys else "QUICKER: TAP, TAP, TAP"
 	if hanging and it.has("now"):
-		return it["now_keys" if keys else "now"]
-	return it["again"] if round_no > 0 else it["keys" if keys else "say"]
+		return str(it["now_keys" if keys else "now"]).format(Keys.names(player.data_store.key_binds))
+	return it["again"] if round_no > 0 else str(it["keys" if keys else "say"]).format(Keys.names(player.data_store.key_binds))
 
 func _draw() -> void:
 	if not on or studio.arena_loading() or bool(studio.fp_mod.p5_pause_active):

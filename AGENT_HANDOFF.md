@@ -912,3 +912,12 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - The picture with 0 damage, 0 parries and score 0 was test data, set by hand for the screenshot. Damage and parries are counted (24 bot runs: 980 to 5332 damage, 2 to 24 parries).
 - But the score was broken: the formula of the three-fight boss rush gave most finished runs 0 points and rank C, and a run lost in the first fight up to 741. `five_run.gd` has a grade of its own now (S 1250, A 1050, B 880; Normal x1.15, Hard x1.3). Gate [43] checks the sums, that every finished run beats every lost one, and that a clean one is an S.
 - With TARGET on every menu page showed the TARGET Varkhen already; new is his portrait in the fighter grid (`ui/roster/varkhen_target.png`, made in the game by `tools/roster/target_card.gd` + `cut_target_card.py`).
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 6: new base APK
+- apk-f4073d6 (149 MB) published; `tools/apk_update_rehearsal.sh` PASS against apk-bdaa38d with patch db35126: same key, the old patch is dropped, sliders, fighter, volume, vibration and a story flag stay. The first try wrote no APK: my private Godot settings had no Java path and another debug key; both now point at the usual ones.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 7: PC steps 1 and 2
+- `keys.gd`: 18 actions by name, read through the InputMap everywhere (no script asks for a key by itself, gate [44] looks); SETTINGS > KEYS (`main_menu.gd` Page.KEYS) changes them, a taken key is exchanged, Esc, F1, F11, H and T cannot be taken; saved as `key_binds` in the profile. The teaching fight names the player's own keys.
+- `dev_studio._note_hand`: a key of the game or a mouse click takes the touch buttons and MENU off the picture, a finger brings them back; phones see no KEYS and no FULL SCREEN row.
+- Full screen: `pc_fullscreen`, F11, SETTINGS > FULL SCREEN; an exported build starts with it, a run from the project folder stays a window. Checked in the exported file: 1920 x 1080 with it on, 1152 x 648 with it off.
+- `tools/export_linux.sh`, preset "Linux PC" (the Android fingerprint is unchanged, so patches still fit the APK). Nothing published. Only this laptop has run it, and nobody has played with changed keys yet.

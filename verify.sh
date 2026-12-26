@@ -293,6 +293,7 @@ POOL=(   # log|arguments, the longest first
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
     "run|--fixed-fps 60 --script res://run_test.gd"
+    "keys|--fixed-fps 60 --script res://keys_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -767,6 +768,15 @@ scan "five fights" "$TMP_DIR/run.log"
 grep -q "RUN_TEST_PASS" "$TMP_DIR/run.log" \
     || fail "the run test did not reach RUN_TEST_PASS (exit $RUN_RC): $(grep -m3 'FAIL' "$TMP_DIR/run.log" | tr '\n' ' ')"
 ok "five different rivals, health carries over, one bonus of three after a win, a result card, the best run per level is kept, nothing lent lands in the save"
+
+# --- GUARDRAIL 44: keyboard ------------------------------------------------
+echo "[44] keyboard"
+result keys
+KEYS_RC=$?
+scan "keyboard" "$TMP_DIR/keys.log"
+grep -q "KEYS_TEST_PASS" "$TMP_DIR/keys.log" \
+    || fail "the key test did not reach KEYS_TEST_PASS (exit $KEYS_RC): $(grep -m3 'FAIL' "$TMP_DIR/keys.log" | tr '\n' ' ')"
+ok "every key has a name and can be changed and kept, no key twice; a key or the mouse takes the touch buttons away, a finger brings them back; a phone sees none of it"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

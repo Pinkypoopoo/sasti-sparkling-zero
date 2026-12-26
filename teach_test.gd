@@ -6,6 +6,7 @@ extends "res://tools/teach_bot.gd"
 # second time works like the first. The line is short and fits, nothing of it lies on a button.
 #   godot --headless --path . -s res://teach_test.gd        (real time: gestures and pauses are on the clock)
 
+const Keys := preload("res://keys.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 const TeachFight := preload("res://teach_fight.gd")
 var failures: Array[String] = []
@@ -49,8 +50,9 @@ func _check_lines() -> void:
 	for it in TeachFight.STEPS:
 		ids.append(it["id"])
 		for key in ["say", "keys", "now", "now_keys", "again"]:
-			if it.has(key) and (str(it[key]).length() > 36 or str(it[key]).contains("\n")):
-				long.append(str(it[key]))
+			var text: String = str(it.get(key, "")).format(Keys.names({})) # {guard} is the name of a key
+			if text.length() > 36 or text.contains("\n") or text.contains("{"):
+				long.append(text)
 	check(ids == PackedStringArray(["move", "string", "dodge", "guard", "parry", "spell", "ko", "end"]), "it teaches move, 3-tap string, dodge, guard, parry, one spell and the KO (%s)" % ", ".join(ids))
 	check(long.is_empty(), "one short line at a time, 36 letters at most%s" % ("" if long.is_empty() else ": " + " | ".join(long)))
 
