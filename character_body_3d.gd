@@ -3516,6 +3516,10 @@ func _wear_weapon() -> void:
 	if weapon == null or not is_instance_valid(weapon):
 		weapon = WeaponMode.of(custom_model_root, true)
 
+# The five-fight run (five_run.gd): health does not come back by itself, and a bonus raises the whole bar.
+var run_rules: bool = false
+var run_hp_mult: float = 1.0
+
 func refresh_stats() -> void:
 	var had: bool = not stats.is_empty()
 	stats = FighterStats.of(stat_slot())
@@ -3526,7 +3530,7 @@ func refresh_stats() -> void:
 	var share: float = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 	var profile: Dictionary = data_store.profiles.get(active_race_name, {}) if data_store.profiles.get(active_race_name, {}) is Dictionary else {}
 	var base: float = float(profile.get("max_hp", 1000.0)) if not pvp_rules else 1000.0
-	max_hp = base * (float(stats["health"]) / 1000.0 if not stats.is_empty() else 1.0)
+	max_hp = base * (float(stats["health"]) / 1000.0 if not stats.is_empty() else 1.0) * run_hp_mult
 	hp = max_hp * share
 
 const FighterTraits := preload("res://fighter_traits.gd")
@@ -3774,7 +3778,7 @@ func _do_physics(delta: float) -> void:
 	clamp_arena_bounds()
 	_tick_shortcut_gates(delta)
 	if not is_defeated:
-		hp = minf(max_hp, hp + (hp_regen if not pvp_rules else 0.0) * delta)
+		hp = minf(max_hp, hp + (hp_regen if not pvp_rules and not run_rules else 0.0) * delta)
 		hp = minf(max_hp, FighterTraits.tick(stats, trait_state, hp, max_hp, delta))
 	mana = minf(max_mana, mana + mana_regen * delta)
 	if dash_cd_timer > 0.0: dash_cd_timer -= delta

@@ -161,6 +161,9 @@ func _ready() -> void:
 	menu.setup(self)
 	add_child(menu)
 	move_child(menu, 0) # above the HUD this node paints, below its panels and popups
+	run = FiveRun.new()
+	run.setup(self)
+	add_child(run)
 	teach = TeachFight.new()
 	teach.setup(self)
 	add_child(teach)
@@ -223,6 +226,7 @@ func run_sustained() -> void:
 	if dev_panel.visible:
 		_toggle_dev_panel()
 	teach.stop()
+	run.stop()
 	if not perf_hud.start_sustained():
 		_show_toast("Sustained test unavailable (already running, or in a PvP match)")
 
@@ -232,6 +236,7 @@ func run_calibration() -> void:
 	if dev_panel.visible:
 		_toggle_dev_panel()
 	teach.stop()
+	run.stop()
 	if not perf_hud.start_calibration():
 		_show_toast("Tuning unavailable (already running, or in a PvP match)")
 
@@ -242,6 +247,7 @@ func run_benchmark(ab: bool = false) -> void:
 	if dev_panel.visible:
 		_toggle_dev_panel()
 	teach.stop()
+	run.stop()
 	if not (perf_hud.start_ab() if ab else perf_hud.start_benchmark()):
 		_show_toast("Benchmark unavailable (already running, or in a PvP match)")
 
@@ -254,6 +260,8 @@ const TargetLook := preload("res://target_look.gd")
 const Feedback := preload("res://feedback.gd")
 var feedback: Feedback = Feedback.new() # what a tester can copy
 var target_tier: TargetLook = null # the tier above ULTRA
+const FiveRun := preload("res://five_run.gd")
+var run: FiveRun = null # the five-fight run
 var teach: Control = null
 
 func teaching() -> bool:
@@ -556,6 +564,8 @@ func _build_ui() -> void:
 	_apply_mobile_widgets(tab_container)
 	_set_sandbox_immortal(_sandbox_immortal())
 
+var result_row: HBoxContainer = null
+
 func _build_result_overlay() -> void:
 	result_overlay = PanelContainer.new()
 	result_overlay.visible = false
@@ -592,6 +602,7 @@ func _build_result_overlay() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	vb.add_child(row)
+	result_row = row
 
 	var b_retry := Button.new()
 	b_retry.text = "REMATCH"
@@ -701,6 +712,7 @@ func _sync_result_overlay() -> void:
 	if result_visible and result_title != null:
 		var title_on: bool = want != "VICTORY" or _victory_title_phase()
 		result_title.visible = title_on
+		result_row.visible = not run.on # in a run its own pages follow
 		result_sub.visible = title_on
 		_place_result_card(want == "VICTORY", title_on)
 	if want != "" and not result_visible:
@@ -1310,6 +1322,7 @@ func launch_current_story_node() -> bool:
 		return false
 	if boss_rush_active:
 		abort_boss_rush()
+	run.stop()
 	var reg_i: int = REGION_NAMES.find(str(nd.get("region", "")))
 	if reg_i != -1:
 		travel_to_region(reg_i)
@@ -1341,6 +1354,7 @@ func start_boss_rush() -> void:
 	# the time scale back so the 0.15 slow-mo from a paused menu can never leak in.
 	_abort_active_ink_cut_safe("mode_switch")
 	teach.stop()
+	run.stop()
 	boss_rush_active = true
 	boss_rush_stage = 0
 	boss_rush_clears = 0
@@ -1446,18 +1460,21 @@ func compute_boss_rush_rank() -> Dictionary:
 	var taken: float = maxf(0.0, boss_rush_damage_taken)
 	var parries: int = maxi(0, boss_rush_parries)
 	var finishers: int = maxi(0, boss_rush_finishers)
-	var score: int = 1000 + parries * 90 + finishers * 140 - int(round(elapsed * 12.0)) - int(round(taken * 1.2))
-	score = clampi(score, 0, 1700)
-	var rank: String = "C"
-	for band in GestureCombat.DUEL_RANK_BANDS:
-		if score >= int(band[1]):
-			rank = str(band[0])
-			break
+	var grade: Array = grade_gauntlet(elapsed, taken, parries, finishers)
 	return {
-		"rank": rank, "score": score, "elapsed": elapsed,
+		"rank": grade[0], "score": grade[1], "elapsed": elapsed,
 		"damage_taken": taken, "parries": parries, "finishers": finishers,
 		"clears": maxi(0, mini(boss_rush_clears, BOSS_RUSH_STAGES)),
 	}
+
+# [rank, score]; the five-fight run uses it too.
+static func grade_gauntlet(elapsed: float, taken: float, parries: int, finishers: int) -> Array:
+	var score: int = 1000 + parries * 90 + finishers * 140 - int(round(elapsed * 12.0)) - int(round(taken * 1.2))
+	score = clampi(score, 0, 1700)
+	for band in GestureCombat.DUEL_RANK_BANDS:
+		if score >= int(band[1]):
+			return [str(band[0]), score]
+	return ["C", score]
 
 # reset_duel() is the RETRY path and revives to full, so the partial heal is
 # stamped over it: 35% of max HP on top of what the stage was cleared with.
@@ -2639,6 +2656,7 @@ func _do_process(delta: float) -> void:
 
 func _refresh_telemetry() -> void:
 	_tick_boss_rush()
+	run.tick()
 	var fps := Engine.get_frames_per_second()
 	# Panel header readout: refreshed on the same 10 Hz throttle as the HUD text.
 	var tier_txt := "-"
@@ -2846,7 +2864,7 @@ func get_hud_snapshot() -> Dictionary:
 			mastery = raw_mastery
 	var cleared_title: String = str(titles[clampi(cleared_region, 0, titles.size() - 1)]) if not titles.is_empty() else ""
 	snap["victory"] = {
-		"active": combat.result_state == "VICTORY" and not summary.is_empty() and not teaching(),
+		"active": combat.result_state == "VICTORY" and not summary.is_empty() and not teaching() and not run.on,
 		"region_title": cleared_title,
 		"rank": str(summary.get("rank", "")),
 		"score": int(summary.get("score", 0)),

@@ -12,7 +12,7 @@ const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK, LEVEL, BONUS, RUN_END }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -25,7 +25,8 @@ var studio: Control = null
 var player: Node3D = null
 var combat: Node = null
 var page: int = Page.NONE
-var intent: String = "fight"          # "fight" | "training" | "pvp"
+var intent: String = "fight"          # "fight" | "training" | "pvp" | "run"
+var pick_level: String = "normal"     # of the five-fight run
 var pick_player: int = 1
 var pick_rival: int = 0               # 0 = random
 var pick_arena: int = 0
@@ -88,6 +89,8 @@ func open(to: int = Page.MAIN) -> void:
 			studio._set_paused(false)
 		if studio.boss_rush_active:
 			studio.abort_boss_rush()
+		if studio.run != null and studio.run.on and to != Page.BONUS: # left on the way: the run is over
+			studio.run.stop()
 		if not studio.fp_mod.is_p2p_connected:
 			combat.reset_duel()
 			player.global_position = Vector3(0.0, 0.9, 0.0)
@@ -371,8 +374,12 @@ func back() -> void:
 			_go(Page.MAIN)
 		Page.LAYOUT, Page.FEEDBACK:
 			_go(Page.SETTINGS)
-		Page.RIVAL, Page.COMPARE:
+		Page.RIVAL, Page.COMPARE, Page.LEVEL:
 			_go(Page.PLAYER)
+		Page.BONUS:
+			pass # a slip of the thumb must not end a run: he picks, or leaves over MAIN MENU
+		Page.RUN_END:
+			_go(Page.MAIN)
 		Page.ARENA:
 			_go(Page.RIVAL)
 		Page.ROOM:
@@ -403,6 +410,15 @@ func act(id: String) -> void:
 		_layout()
 		queue_redraw()
 		return
+	if id.begins_with("level:"):
+		pick_level = id.get_slice(":", 1)
+		_layout()
+		queue_redraw()
+		return
+	if id.begins_with("bonus:"):
+		close()
+		studio.run.take(id.get_slice(":", 1))
+		return
 	if page == Page.LAYOUT and edit.act(id):
 		_edited()
 		return
@@ -430,11 +446,19 @@ func act(id: String) -> void:
 			var link: String = studio.feedback.link()
 			if link != "":
 				OS.shell_open(link)
-		"fight", "training", "pvp":
+		"fight", "training", "pvp", "run":
 			intent = id
 			_go(Page.PLAYER)
 		"settings":
 			_go(Page.SETTINGS)
+		"run_again":
+			start_run()
+		"run_leave":
+			studio.run.stop()
+			_go(Page.MAIN)
+		"run_fighter":
+			intent = "run"
+			_go(Page.PLAYER)
 		"quit":
 			_go(Page.QUIT)
 		"quit_yes":
@@ -508,8 +532,12 @@ func _next() -> void:
 					studio.fp_mod.pick_room_region(pick_arena) # the host's first offer: the arena fought in last
 					_go(Page.ROOM)
 					studio.fp_mod.pvp_modal.visible = true
+			elif intent == "run":
+				_go(Page.LEVEL)
 			else:
 				_go(Page.RIVAL)
+		Page.LEVEL:
+			start_run()
 		Page.RIVAL:
 			if ARENAS.size() > 1:
 				_go(Page.ARENA)
@@ -529,6 +557,11 @@ func _store_choice(mine: int, rival: int) -> void:
 		ds.tuning["menu_arena"] = float(pick_arena)
 	_save()
 	_wear(mine)
+
+func start_run() -> void:
+	_store_choice(pick_player, -1)
+	close()
+	studio.run.begin(pick_level, pick_player, studio.region_idx)
 
 func start_fight() -> void:
 	var rival: int = pick_rival if pick_rival > 0 else RosterInfo.random_slot(pick_player, _bosses())
@@ -677,7 +710,7 @@ func _layout() -> void:
 	match page:
 		Page.MAIN:
 			# SETTINGS and QUIT share the last row. iOS lets no app close itself, so there is no QUIT.
-			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["training", "TRAINING"], ["teach", "HOW TO FIGHT"], ["settings", "SETTINGS"] if Device.ios() else ["settings", "SETTINGS", "quit", "QUIT"]]
+			var rows: Array = [["fight", "FIGHT"], ["pvp", "MULTIPLAYER"], ["run", "FIVE FIGHTS"], ["training", "TRAINING", "teach", "HOW TO FIGHT"], ["settings", "SETTINGS"] if Device.ios() else ["settings", "SETTINGS", "quit", "QUIT"]]
 			if studio.fp_mod.udp_beacon == null and not studio.fp_mod.can_play_online():
 				rows.remove_at(1) # no network socket: the room cannot work, so it is not offered
 			h = minf(h, (a.size.y - _title_px() * 2.6 - gap * float(rows.size() - 1)) / float(rows.size()))
@@ -687,6 +720,24 @@ func _layout() -> void:
 				var w: float = (col_w - gap * float(share - 1)) / float(share)
 				for k in range(share):
 					_add(rows[i][k * 2], Rect2(a.position.x + (w + gap) * float(k), y + (h + gap) * float(i), w, h), rows[i][k * 2 + 1], "button", i == 0)
+		Page.LEVEL:
+			var y5: float = a.position.y + _title_px() * 1.7
+			var row5: float = minf(h * 1.5, (a.end.y - h - gap * 2.0 - y5) / 3.0 - gap)
+			for i in range(3):
+				var lv: String = studio.run.LEVELS[i]
+				_add("level:" + lv, Rect2(a.position.x, y5 + (row5 + gap) * float(i), minf(a.size.x * 0.56, 640.0), row5), lv.to_upper(), "lines", lv == pick_level, studio.run.LEVEL_TEXT[lv])
+			_bottom_row(a, h, gap, "FIGHT")
+		Page.BONUS:
+			var y6: float = a.position.y + _title_px() * 2.6
+			var row6: float = minf(h * 1.5, (a.end.y - h - gap * 2.0 - y6) / 3.0 - gap)
+			for i in range(studio.run.offer.size()):
+				var b: String = studio.run.offer[i]
+				_add("bonus:" + b, Rect2(a.position.x, y6 + (row6 + gap) * float(i), minf(a.size.x * 0.56, 640.0), row6), studio.run.BONUSES[b][0], "lines", false, studio.run.BONUSES[b][1])
+			_add("run_leave", Rect2(a.position.x, a.end.y - h, 230.0, h), "END THE RUN")
+		Page.RUN_END:
+			var bw7: float = (minf(a.size.x * 0.62, 760.0) - gap * 2.0) / 3.0
+			for i in range(3):
+				_add(["run_again", "run_fighter", "run_leave"][i], Rect2(a.position.x + (bw7 + gap) * float(i), a.end.y - h, bw7, h), ["AGAIN", "FIGHTER", "MAIN MENU"][i], "button", i == 0)
 		Page.WELCOME:
 			_add("teach", Rect2(a.position.x, a.end.y - h * 2.0 - gap, col_w, h), "SHOW ME", "button", true)
 			_add("teach_skip", Rect2(a.position.x, a.end.y - h, col_w, h), "SKIP")
@@ -874,6 +925,11 @@ func _button_text(b: Dictionary) -> void:
 		_text(Vector2(x, r.position.y + r.size.y * 0.46), str(b["text"]), px, col, 0.0, r.size.x - r.size.y)
 		_text(Vector2(x, r.position.y + r.size.y * 0.78), str(ARENAS[int(str(b["id"]).get_slice(":", 1))][1]), px * 0.6, INK if down else BONE_DIM, 0.0, r.size.x - r.size.y)
 		return
+	if b["kind"] == "lines": # a name and what it means
+		px = clampf(r.size.y * 0.3, 14.0, 30.0) * _tune("menu_text_scale", 1.0)
+		_text(Vector2(x, r.position.y + r.size.y * 0.46), str(b["text"]), px, col, 0.0, r.size.x - r.size.y)
+		_text(Vector2(x, r.position.y + r.size.y * 0.78), str(b["value"]), px * 0.6, INK if down else BONE_DIM, 0.0, r.size.x - r.size.y * 0.6)
+		return
 	_text(Vector2(x, r.position.y + r.size.y * 0.5 + px * 0.36), str(b["text"]), px, col, 0.0, r.size.x * (0.6 if str(b["value"]) != "" else 0.9) - r.size.y * 0.42)
 	if str(b["value"]) != "":
 		_text(Vector2(r.position.x + r.size.x * 0.6, r.position.y + r.size.y * 0.5 + px * 0.36), str(b["value"]), px * 0.85, INK if down else accent(), 0.0, r.size.x * 0.36, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -963,13 +1019,68 @@ func _titles(a: Rect2, acc: Color) -> void:
 				var half: float = _tune("menu_compare_gap", 1.7) * 0.5 / (2.0 * _tune("menu_compare_dist", 5.0) * tan(deg_to_rad(16.0))) * _view().y
 				for side in [[-1.0, "CURRENT"], [1.0, "INK V2"]]:
 					_text(Vector2(_view().x * 0.5 + half * float(side[0]) - 200.0, a.position.y + t * 1.05), str(side[1]), t, BONE, 10.0, 400.0, HORIZONTAL_ALIGNMENT_CENTER)
+		Page.LEVEL:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "FIVE FIGHTS", t, BONE, 10.0)
+			var best: Dictionary = studio.story_mgr.run_best.get(pick_level, {}) if studio.story_mgr != null else {}
+			if not best.is_empty():
+				_text(Vector2(a.position.x + a.size.x * 0.3, a.position.y + t * 1.05), best_text(best), t * 0.5, acc, 6.0, a.size.x * 0.26, HORIZONTAL_ALIGNMENT_RIGHT)
+		Page.BONUS:
+			var run: Node = studio.run
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "%d OF %d WON" % [run.wins, run.STAGES], t, BONE, 10.0)
+			_text(Vector2(a.position.x, a.position.y + t * 1.95), "Pick one. Next: %s" % RosterInfo.full_name(run.rivals[run.stage + 1]), t * 0.55, acc, 7.0, a.size.x * 0.56)
+			_health(a, t, acc, run.hp_left / maxf(1.0, player.max_hp))
+		Page.RUN_END:
+			_run_card(a, t, acc)
 		Page.ROOM:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "CUSTOM ROOM", t, BONE, 10.0)
 		Page.PLAYER, Page.RIVAL:
-			var mode: String = {"fight": "FIGHT", "training": "TRAINING", "pvp": "MULTIPLAYER"}[intent]
+			var mode: String = {"fight": "FIGHT", "training": "TRAINING", "pvp": "MULTIPLAYER", "run": "FIVE FIGHTS"}[intent]
 			_text(Vector2(a.position.x, a.position.y + t * 0.95), "CHOOSE YOUR FIGHTER" if page == Page.PLAYER else "CHOOSE YOUR RIVAL", t, BONE, 10.0)
 			_text(Vector2(a.position.x + a.size.x * 0.4, a.position.y + t * 0.95), mode, t * 0.55, acc, 6.0, a.size.x * 0.18, HORIZONTAL_ALIGNMENT_RIGHT)
 			_info(a, t, acc)
+
+static func best_text(best: Dictionary) -> String:
+	var wins: int = int(best.get("wins", 0))
+	return "BEST: RANK %s, %s" % [best.get("rank", "-"), clock(float(best.get("time", 0.0)))] if wins >= 5 else "BEST: %d OF 5" % wins
+
+static func clock(seconds: float) -> String:
+	var whole: int = int(seconds)
+	return "%d:%02d" % [floori(float(whole) / 60.0), whole % 60]
+
+# The health he takes into the next fight, as a bar at the right edge.
+func _health(a: Rect2, t: float, acc: Color, share: float) -> void:
+	var w: float = a.size.x * 0.26
+	var r := Rect2(a.end.x - w, a.position.y + t * 0.9, w, t * 0.34)
+	_text(Vector2(r.position.x, r.position.y - t * 0.22), "YOUR HEALTH", t * 0.46, BONE, 7.0, w, HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_rect(r.grow(2.0), Color(0.0, 0.0, 0.0, 0.9))
+	draw_rect(Rect2(r.position, Vector2(w * clampf(share, 0.0, 1.0), r.size.y)), acc)
+
+# How a run ended: five fights in five marks, then the numbers, then what he had picked.
+func _run_card(a: Rect2, t: float, acc: Color) -> void:
+	var s: Dictionary = studio.run.summary
+	if s.is_empty():
+		return
+	var wins: int = int(s["wins"])
+	_text(Vector2(a.position.x, a.position.y + t * 1.3), "RUN COMPLETE" if bool(s["won"]) else "FALLEN IN FIGHT %d" % (wins + 1), t * 1.35, BONE, 12.0, a.size.x * 0.62)
+	_text(Vector2(a.position.x, a.position.y + t * 2.2), "%s   %s" % [str(s["level"]).to_upper(), "RANK %s" % s["rank"] if bool(s["won"]) else "%d OF 5 WON" % wins], t * 0.72, acc, 8.0, a.size.x * 0.5)
+	var y: float = a.position.y + t * 2.75
+	for i in range(5):
+		var x: float = a.position.x + (t * 3.0) * float(i)
+		draw_rect(Rect2(x, y, t * 2.8, t * 0.16), acc if i < wins else Color(BONE_DIM, 0.35))
+		var who: Dictionary = RosterInfo.of(int(s["rivals"][i]))
+		_text(Vector2(x, y + t * 0.62), str(who.get("name", "")).to_upper(), t * 0.36, BONE if i < wins else BONE_DIM, 5.0, t * 2.8)
+	var rows: Array = [["TIME", clock(float(s["elapsed"]))], ["DAMAGE TAKEN", str(roundi(float(s["damage_taken"])))], ["PARRIES", str(int(s["parries"]))], ["SCORE", str(int(s["score"]))]]
+	for i in range(rows.size()):
+		var x2: float = a.position.x + t * 3.75 * float(i)
+		_text(Vector2(x2, y + t * 1.65), rows[i][0], t * 0.4, BONE_DIM, 6.0, t * 3.6)
+		_text(Vector2(x2, y + t * 2.4), rows[i][1], t * 0.8, BONE, 8.0, t * 3.6)
+	var names := PackedStringArray()
+	for b in s["bonuses"]:
+		names.append(str(studio.run.BONUSES[b][0]))
+	_text(Vector2(a.position.x, y + t * 3.3), "  /  ".join(names) if not names.is_empty() else "No bonus picked", t * 0.44, BONE_DIM, 6.0, a.size.x * 0.62)
+	var best: Dictionary = s["best"]
+	if not best.is_empty():
+		_text(Vector2(a.position.x, y + t * 4.0), "NEW BEST" if bool(best.get("new", false)) else best_text(best), t * 0.5, acc, 7.0, a.size.x * 0.5)
 
 # Name, title, element, style beside the live fighter.
 func _info(a: Rect2, t: float, acc: Color) -> void:

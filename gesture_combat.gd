@@ -1444,13 +1444,17 @@ func _boss_cadence(s: Dictionary) -> float:
 		cadence *= ECLIPSE_CADENCE_MULT
 	return maxf(0.35, cadence)
 
+# The five-fight run's level: how long his warnings and his pauses are (never saved, unlike ai_telegraph_time).
+var run_warn: float = 1.0
+var run_pause: float = 1.0
+
 func _telegraph_duration(s: Dictionary) -> float:
 	var mult: float = maxf(0.5, float(s.get("archetype_telegraph", 1.0)))
-	return maxf(0.18, ai_telegraph_time * mult * lerpf(1.0, _rival_num(s, "wind_heavy_f", 10.0), 0.6) / _boss_cadence(s))
+	return maxf(0.18, ai_telegraph_time * run_warn * mult * lerpf(1.0, _rival_num(s, "wind_heavy_f", 10.0), 0.6) / _boss_cadence(s))
 
 func _attack_cooldown_for(s: Dictionary) -> float:
 	var st: Dictionary = s.get("stats", {})
-	return maxf(0.25, ai_attack_cooldown * (FighterStats.string_s(st) / 1.25 if not st.is_empty() else 1.0) / _boss_cadence(s))
+	return maxf(0.25, ai_attack_cooldown * run_pause * (FighterStats.string_s(st) / 1.25 if not st.is_empty() else 1.0) / _boss_cadence(s))
 
 func _begin_telegraph(s: Dictionary, td: Node3D) -> void:
 	s["telegraph_seq"] = int(s.get("telegraph_seq", 0)) + 1

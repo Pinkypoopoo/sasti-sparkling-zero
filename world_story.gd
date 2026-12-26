@@ -256,6 +256,26 @@ func record_boss_rush_result(rank: String, elapsed: float) -> Dictionary:
 	save_state()
 	return boss_rush_mastery.duplicate(true)
 
+# The five-fight run (five_run.gd): the best of each level. More wins beat fewer; between two whole runs the better rank, then the faster one.
+var run_best: Dictionary = {}
+
+func record_run_result(level: String, wins: int, rank: String, elapsed: float) -> Dictionary:
+	var prev: Dictionary = run_best.get(level, {}) if run_best.get(level, {}) is Dictionary else {}
+	var was: Array = [_as_int(prev.get("wins", 0)), _rank_value(_as_string(prev.get("rank", ""))), -_as_float(prev.get("time", 0.0))]
+	var now: Array = [wins, _rank_value(rank), -elapsed]
+	var better: bool = prev.is_empty()
+	for i in range(3):
+		if not better and now[i] != was[i]:
+			better = now[i] > was[i]
+			break
+	var entry: Dictionary = {"wins": wins, "rank": rank, "time": elapsed} if better else prev.duplicate()
+	entry["runs"] = maxi(0, _as_int(prev.get("runs", 0))) + 1
+	run_best[level] = entry
+	save_state()
+	var out: Dictionary = entry.duplicate()
+	out["new"] = better
+	return out
+
 func get_boss_rush_mastery() -> Dictionary:
 	return {
 		"best_rank": _as_string(boss_rush_mastery.get("best_rank", "")),
@@ -279,6 +299,7 @@ func reset_progression_flags() -> void:
 	region_mastery.clear()
 	story_rivals_defeated.clear()
 	boss_rush_mastery.clear()
+	run_best.clear()
 	visited_nodes.clear()
 	_note_visited(current_node_id)
 	save_state()
@@ -1274,6 +1295,7 @@ func save_state() -> void:
 		"region_mastery": region_mastery,
 		"story_rivals_defeated": story_rivals_defeated,
 		"boss_rush": boss_rush_mastery,
+		"run_best": run_best,
 		"completed_nodes": completed_nodes,
 		"visited_nodes": visited_nodes,
 		"unlocks": unlocks,
@@ -1331,6 +1353,9 @@ func load_state() -> void:
 	var raw_rush = s.get("boss_rush", null)
 	if typeof(raw_rush) == TYPE_DICTIONARY:
 		boss_rush_mastery = raw_rush
+	var raw_runs: Variant = s.get("run_best", null)
+	if typeof(raw_runs) == TYPE_DICTIONARY:
+		run_best = raw_runs
 	var raw_completed = s.get("completed_nodes", null)
 	if typeof(raw_completed) == TYPE_ARRAY:
 		completed_nodes.clear()

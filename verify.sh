@@ -292,6 +292,7 @@ POOL=(   # log|arguments, the longest first
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
+    "run|--fixed-fps 60 --script res://run_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -331,7 +332,7 @@ run_one() { # $1 = log|arguments
     if [ "${a#bash }" != "$a" ]; then
         XDG_DATA_HOME="$TMP_DIR/home/$n" $a "$TMP_DIR/$n" > "$TMP_DIR/$n.out" 2>&1
     else
-        XDG_DATA_HOME="$TMP_DIR/home/$n" "$GODOT_BIN" --headless --path . $a > "$TMP_DIR/$n.log" 2>&1
+        XDG_DATA_HOME="$TMP_DIR/home/$n" timeout 900 "$GODOT_BIN" --headless --path . $a > "$TMP_DIR/$n.log" 2>&1 # a test that never ends is a failed test
     fi
     rc=$?
     echo "$(( ($(date +%s%N) - t0) / 1000000 )) $n" >> "$TMP_DIR/times"
@@ -757,6 +758,15 @@ scan "weapon mode" "$TMP_DIR/weapon.log"
 grep -q "WEAPON_TEST_PASS" "$TMP_DIR/weapon.log" \
     || fail "the weapon test did not reach WEAPON_TEST_PASS (exit $WEAPON_RC): $(grep -m3 'FAIL' "$TMP_DIR/weapon.log" | tr '\n' ' ')"
 ok "one tap draws, one tap puts back, a hit stops it; armed blows are later, harder and reach farther, the edge within 10 cm of the skin; the other phone counts the same numbers; without a weapon there is no button"
+
+# --- GUARDRAIL 43: the five-fight run ------------------------------------------------
+echo "[43] five fights"
+result run
+RUN_RC=$?
+scan "five fights" "$TMP_DIR/run.log"
+grep -q "RUN_TEST_PASS" "$TMP_DIR/run.log" \
+    || fail "the run test did not reach RUN_TEST_PASS (exit $RUN_RC): $(grep -m3 'FAIL' "$TMP_DIR/run.log" | tr '\n' ' ')"
+ok "five different rivals, health carries over, one bonus of three after a win, a result card, the best run per level is kept, nothing lent lands in the save"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
