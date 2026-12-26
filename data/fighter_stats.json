@@ -2,7 +2,8 @@
 	"version": 1,
 	"note": "The only source of fighter numbers, solo and PvP. Wind-ups and gaps in 60 Hz frames, speeds in m/s, reach in m. Both phones compare a checksum of this file.",
 	"fighters": {
-		"1": {"name": "Varkhen", "health": 1010, "run": 16.0, "dash": 62.0, "taps": [59, 64, 89], "heavy": 134, "reach": 5.2, "wind_light_f": 5, "wind_heavy_f": 10, "gaps_f": [13, 16, 26], "trait": "ember_plate", "trait_name": "Ember Plate", "trait_text": "One hit cannot stop his heavy"},
+		"1": {"name": "Varkhen", "health": 1010, "run": 16.0, "dash": 62.0, "taps": [59, 64, 89], "heavy": 134, "reach": 5.2, "wind_light_f": 5, "wind_heavy_f": 10, "gaps_f": [13, 16, 26], "trait": "ember_plate", "trait_name": "Ember Plate", "trait_text": "One hit cannot stop his heavy",
+			"blast": {"ki": {"hold_s": 1.6, "strain_s": 1.0, "dmg": [45, 90, 150, 230], "mana": [10, 18, 30, 45]}, "cast": {"hold_s": 1.9, "strain_s": 1.0, "dmg": [70, 130, 210, 320], "mana": [14, 26, 40, 58]}}},
 		"3": {"name": "Zevrik", "health": 1010, "run": 18.5, "dash": 68.0, "taps": [59, 65, 97], "heavy": 129, "reach": 4.8, "wind_light_f": 4, "wind_heavy_f": 8, "gaps_f": [12, 14, 24], "trait": "second_wind", "trait_name": "Second Wind", "trait_text": "Two dashes in the air, not one"},
 		"4": {"name": "Dromak", "health": 1085, "run": 13.5, "dash": 54.0, "taps": [70, 75, 102], "heavy": 153, "reach": 4.8, "wind_light_f": 7, "wind_heavy_f": 14, "gaps_f": [16, 18, 31], "trait": "grave_grip", "trait_name": "Grave Grip", "trait_text": "Third tap goes through a guard up close"},
 		"8": {"name": "Kharzul", "health": 1005, "run": 14.5, "dash": 57.0, "taps": [60, 69, 94], "heavy": 140, "reach": 5.4, "wind_light_f": 6, "wind_heavy_f": 12, "gaps_f": [15, 17, 28], "trait": "fault_line", "trait_name": "Fault Line", "trait_text": "Heavy sends a crack 8 m ahead"},

@@ -36,6 +36,7 @@ class Chain:
 
 var chains: Array[Chain] = []
 var data_store: Node = null
+var updraft: float = 0.0           # metres per second squared the air pulls cloth and hair up (a held blast)
 var _left: float = 0.0
 var _hold: float = 0.0
 var _legs: Array = []
@@ -172,7 +173,7 @@ func _swing(skel: Skeleton3D, c: Chain, at: Transform3D, lens: Vector3, ground: 
 		var reach: float = maxf(drawn.length(), 0.0001)
 		var p: Vector3 = c.cur[k]
 		c.spot[k] = base.origin + drawn
-		var next: Vector3 = p + (p - c.old[k]) * keep + Vector3.DOWN * float(c.kind["fall"]) * STEP * STEP + (base.origin + drawn - p) * pull * 0.12
+		var next: Vector3 = p + (p - c.old[k]) * keep + Vector3.UP * (updraft * (0.75 + 0.25 * sin(float(Engine.get_process_frames()) * 0.31 + float(k) * 1.3 + base.origin.x * 9.0)) - float(c.kind["fall"])) * STEP * STEP + (base.origin + drawn - p) * pull * 0.12
 		if c.beside != null: # it shares the swing of its neighbour
 			next += ((c.beside.cur[k] - c.beside.spot[k]) - (next - base.origin - drawn)) * c.follow
 		var speed: Vector3 = next - p

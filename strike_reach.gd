@@ -12,6 +12,7 @@ var target: Node3D = null
 var want: float = 1.1             # metres between the two when it lands
 var left: float = 0.0             # of the step
 var landing: bool = false
+var still: bool = false
 
 static func value(p: Node, key: String) -> float:
 	return float(FIXED[key]) if p.pvp_rules else p.tune_f(key, float(FIXED[key]))
@@ -53,9 +54,10 @@ static func range_of(p: Node, kind: String, clip: String = "jab_l") -> float:
 
 func plan(p: Node, rivals: Array, clip: String, contact: float, kind: String) -> void:
 	want = maxf(BODIES_M, reach(p, clip, contact) + SKIN_M)
-	left = step_of(p, kind)
+	left = step_of(p, kind) if kind != "still" else 0.0
 	target = null
 	landing = false
+	still = kind == "still" # a blast is thrown from where he stands
 	var ahead: Vector3 = -p.visual_root.global_basis.z
 	var best: float = INF
 	for r in rivals:
@@ -71,7 +73,7 @@ func plan(p: Node, rivals: Array, clip: String, contact: float, kind: String) ->
 		if score < best:
 			best = score
 			target = r
-	if target != null:
+	if target != null and not still:
 		var gap: float = _gap(p)
 		landing = gap <= want + left + value(p, "hit_slack_m") * 0.5 and absf(target.global_position.y - p.global_position.y) <= HIGH_M + 0.8
 	if not landing: # out of reach: a short step into the air, seen to be short
@@ -93,19 +95,19 @@ func drive(p: Node, remaining: float, delta: float, flying: Vector3 = Vector3.ZE
 		need = _gap(p) - want
 		if need < 0.0:
 			need = maxf(need, -value(p, "hit_back_m"))
-	need = minf(need, left)
+	need = minf(need, left) if not still else 0.0
 	var speed: float = need / maxf(remaining, delta)
 	left -= maxf(0.0, speed * delta)
 	p.velocity.x = ahead.x * speed
 	p.velocity.z = ahead.z * speed
-	if target != null and is_instance_valid(target) and not p.is_on_floor():
+	if target != null and is_instance_valid(target) and not p.is_on_floor() and not still:
 		var up: float = target.global_position.y - p.global_position.y
 		if absf(up) < HIGH_M + 0.8:
 			p.velocity.y = clampf(up / maxf(remaining, delta), -9.0, 9.0) + flying.y # `flying`: how fast a thrown rival goes himself
 
 # Tests and scripted scenes let a blow land without the time for its step: the step at once.
 func finish(p: Node) -> void:
-	if target != null and is_instance_valid(target):
+	if target != null and is_instance_valid(target) and not still:
 		p.global_position += way(p) * clampf(_gap(p) - want, -value(p, "hit_back_m"), left)
 		left = 0.0
 

@@ -84,3 +84,23 @@ Measured with `tools/hit_table.gd`: centimetres between the front of the fist an
 - The rival's own blow counts at 1.4 m from body to body (it was 4.2 m); his lunge has to bring him there.
 - Linked: the phone that is hit allows 1.45 m plus 1.2 m for what one of them walks while the packets travel (it was 5.7 m).
 - Open: the other fighters step and miss by the same rule, but their fists stop 10 to 95 cm short of the skin (Kharzul measured); the arm that finds the body is for Varkhen only until the user says yes.
+
+## Held blasts (item D)
+
+Measured by `blast_test.gd` against a rival 5 m away. ki = one thumb on WEAVE, cast = both thumbs (magic and fist together).
+
+| | held | strength | mana | damage | lands after letting go |
+|---|---|---|---|---|---|
+| ki | tap | 0 | 10 | 45 | 0.08 s |
+| ki | 0.72 s | 1 | 24 | 90 | 0.10 s |
+| ki | 1.28 s | 2 | 37 | 150 | 0.08 s |
+| ki | 1.63 s and more | 3 | 45 | 230 | 0.08 s |
+| cast | 0.38 s | 0 | 24 | 70 | 0.20 s |
+| cast | 0.85 s | 1 | 35 | 130 | 0.18 s |
+| cast | 1.52 s | 2 | 52 | 210 | 0.17 s |
+| cast | 1.94 s and more | 3 | 58 | 320 | 0.17 s |
+
+- `ki_charge.gd` has the rules, the numbers stand in `data/fighter_stats.json` (`blast`), which both phones of a linked match compare. One second past the full strength it leaves by itself; so it does when the mana is gone. A hit or a dash takes it from him and what was paid is lost; a raised guard too.
+- `varkhen_blasts.gd`: 14 clips: start and gather, a hold for each strength, strain, throw or fist through the ball, recoil, recovery, broken off. The stance sinks up to 3 cm more and shakes, coat and hair lift, the floor cracks and stones rise with each strength, sound, vibration and face follow.
+- In a linked match the ki blasts hurt now; before, only the runic spells crossed the wire. The other phone sees him gather.
+- Third person looks past his shoulder while he gathers, first person shows the ball between his hands (it showed none).

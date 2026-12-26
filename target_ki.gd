@@ -135,7 +135,8 @@ func _process(delta: float) -> void:
 # ---- the hand -------------------------------------------------------------------------------------------------------------
 func _charge(delta: float, fresh: bool) -> void:
 	var magic: Node3D = combat.magic
-	if not magic._orb.visible or player.fpp_view_active:
+	if not magic._orb.visible:
+		_lift_cloth(0.0)
 		if _ball != null:
 			_drop(_ball)
 			_drop(_glow)
@@ -158,8 +159,19 @@ func _charge(delta: float, fresh: bool) -> void:
 			_place(ring, _ground(player.global_position))
 			player.fx_light_pulse(at, look["edge"], 1.6 + 0.5 * float(stage), 0.12)
 			_lift_stones(STONES[stage])
+			if player.is_on_floor():
+				player.fight_director.impacts.ground_crack(player.global_position)
+			player.vibrate("heavy" if stage >= 3 else "light")
+			if player.dash_vfx != null:
+				player.dash_vfx.play_sfx("dual_cast_hum")
 		_stage = stage
-	var swell: float = lerpf(_ball.wide, BALL_M[stage] + 0.10 * i, 1.0 - exp(-delta * 14.0))
+	_lift_cloth(i)
+	var full: float = BALL_M[stage] + 0.10 * i
+	if player.has_own_library(): # it lies between two hands that are forced apart
+		full = lerpf(0.26, 0.74, i)
+	if player.fpp_view_active:
+		full *= 0.62
+	var swell: float = lerpf(_ball.wide, full, 1.0 - exp(-delta * 14.0))
 	_ball.wide = swell
 	_place(_ball, at)
 	_place(_glow, _ground(player.global_position) + Vector3.UP * 0.01)
@@ -186,6 +198,11 @@ func _charge(delta: float, fresh: bool) -> void:
 		var n: MeshInstance3D = stone["node"]
 		n.global_position = (stone["home"] as Vector3) + Vector3.UP * (float(stone["rise"]) * up + 0.05 * sin(float(stone["t"]) * 3.0 + float(stone["rise"]) * 9.0))
 		n.quaternion = Quaternion(stone["turn"], delta * 0.8) * n.quaternion
+
+func _lift_cloth(i: float) -> void:
+	for cloth in get_tree().get_nodes_in_group("target_cloth"):
+		if player.active_skeleton != null and player.active_skeleton.is_ancestor_of(cloth):
+			cloth.updraft = i * player.data_store.tuning_get("target_updraft", 34.0)
 
 func _lift_stones(want: int) -> void:
 	if debris == null:

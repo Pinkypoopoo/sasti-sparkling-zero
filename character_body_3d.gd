@@ -3774,6 +3774,8 @@ func _do_physics(delta: float) -> void:
 			var cr: Vector3 = cf.cross(Vector3.UP)
 			var t_dir := (cr * mv_vec.x + cf * -mv_vec.y).normalized()
 			var spd := (sprint_speed if is_sprint_drag else run_speed) * minf(1.0, mv_vec.length())
+			if combat != null and combat.magic != null and combat.magic.charging():
+				spd *= 0.22 # rooted by what he holds
 			if data_store and not pvp_rules:
 				spd *= data_store.tuning_get("move_run_speed", 16.0) / 16.0
 			if not stats.is_empty():
@@ -3932,6 +3934,9 @@ func _aspect() -> float:
 func _tick_fight_cam(delta: float, shake: Vector3, shot_w: float, shot_fov: float, shot_roll: float) -> void:
 	var v: Dictionary = _fight_cam_numbers()
 	var him: Node3D = lock_target if is_locked_on and is_instance_valid(lock_target) and not posing_win() else null
+	if combat != null and combat.magic != null and combat.magic.charging(): # what he holds is before him: seen past his shoulder
+		v["across_near"] = maxf(float(v["across_near"]), _cam_tune("cam_fight_charge", 62.0))
+		v["across_far"] = maxf(float(v["across_far"]), _cam_tune("cam_fight_charge", 62.0) * 0.75)
 	var win: bool = posing_win()
 	if win:
 		v["shoulder"] = 0.0
@@ -4855,6 +4860,9 @@ func _setup_cast_ik(skel: Skeleton3D) -> void:
 # squeezes or opens them. Ending with charge_ratio > 0 is a cast (release snap);
 # ending with 0 is a clean cancel.
 func set_dual_cast_pose(active: bool, charge_ratio: float, thumb_spread: float, aim_tilt: Vector2) -> void:
+	if has_own_library():
+		_cast_active = active # his own drawings hold it (target_moves.gd), no hand is pulled anywhere
+		return
 	var was_active: bool = _cast_active
 	_cast_active = active
 	if active:
@@ -4883,7 +4891,7 @@ func get_cast_hand_separation() -> float:
 func _tick_cast_ik(delta: float) -> void:
 	if cast_ik == null or not is_instance_valid(cast_ik):
 		return
-	if not _cast_active and _cast_blend <= 0.0:
+	if not _cast_active and _cast_blend <= 0.0 or has_own_library():
 		return
 	_cast_clock += delta
 	_cast_blend = move_toward(_cast_blend, 1.0 if _cast_active else 0.0, delta * (7.0 if _cast_active else 6.0))
@@ -4900,8 +4908,7 @@ func _update_cast_targets() -> void:
 	var chest: Vector3 = active_skeleton.get_bone_global_pose(active_skeleton.find_bone("Chest")).origin
 	var separation: float = spread_m * clampf(0.3 + 0.4 * _cast_charge + 0.6 * _cast_spread, 0.12, 1.35)
 	var reach: float = 0.2 + 0.18 * _cast_charge
-	# A converted fighter looks along +Z of his own skeleton, the procedural one along -Z. Without this the ball sat behind his back.
-	var ahead: float = reach if has_own_library() else -reach
+	var ahead: float = -reach
 	var center: Vector3 = chest + Vector3(_cast_tilt.x * 0.15, 0.02 - _cast_tilt.y * 0.15, ahead)
 	if fpp_blend > 0.0 and camera != null:
 		# First person: the hands belong in front of the lens (a chest-relative target left them
@@ -4915,4 +4922,4 @@ func _update_cast_targets() -> void:
 		var shoulder: Vector3 = active_skeleton.get_bone_global_rest(active_skeleton.find_bone(arms[i])).origin
 		var side: float = 1.0 if shoulder.x >= 0.0 else -1.0
 		_cast_targets[i].position = center + Vector3(side * separation * 0.5, 0.0, 0.0) + shake * side
-		_cast_poles[i].position = chest + Vector3(side * 0.7, -0.35, -0.1 * signf(ahead))
+		_cast_poles[i].position = chest + Vector3(side * 0.7, -0.35, 0.1)

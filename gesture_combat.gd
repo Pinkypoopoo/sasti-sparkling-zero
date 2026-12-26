@@ -2006,6 +2006,9 @@ func trigger_heavy_attack() -> bool:
 
 # Hold to guard; the press itself opens the deflect window, like the ATK orb.
 func set_pc_guard(held: bool) -> void:
+	if held and is_spell_weaving() and magic != null and magic.charging(): # a raised guard ends the gathering, here too
+		_end_dual_cast(false)
+		magic.break_off()
 	if not held:
 		if pc_guard_held:
 			pc_guard_held = false
@@ -2274,6 +2277,11 @@ func _execute_swipe_step(dir_str: String) -> void:
 func _release_left_orb(pos: Vector2) -> void:
 	var delta := pos - left_anchor_pos
 	var now: int = Time.get_ticks_msec()
+	if magic != null and magic.charging() and not is_spell_weaving(): # held still long enough to gather: letting go throws it
+		is_left_dot_active = left_dot_pinned
+		magic.release()
+		current_swipe_chain.clear()
+		return
 	if not _left_touch_stepped and not _left_orb_moved and delta.length() < 24.0:
 		left_dot_pinned = not left_dot_pinned
 		is_left_dot_active = left_dot_pinned
@@ -2432,7 +2440,8 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 	var gap: Vector3 = player.global_position - from
 	var reach: float = 5.5 if move == FighterStats.Move.SLAM else NET_TOUCH_M
 	var flat := Vector2(gap.x, gap.z)
-	if gap.length() > reach + NET_REACH_SLACK_M or (flat.length() > 0.6 and move != FighterStats.Move.SLAM and Vector2(ahead.x, ahead.z).dot(flat.normalized()) < 0.2):
+	var thrown: bool = move >= FighterStats.Move.KI0 and move <= FighterStats.Move.CAST3 # it flew here: how far he stands and where he looks say nothing
+	if not thrown and gap.length() > reach + NET_REACH_SLACK_M or (not thrown and flat.length() > 0.6 and move != FighterStats.Move.SLAM and Vector2(ahead.x, ahead.z).dot(flat.normalized()) < 0.2):
 		return "miss"
 	if player.dash_evades():
 		last_combat_action = "DASH EVADE!"
@@ -2449,7 +2458,7 @@ func take_net_blow(td: Node3D, peer_stats: Dictionary, move: int, from: Vector3,
 		dmg *= NET_BLOCK_SHARE
 	else:
 		FighterTraits.landed(peer_stats, player.trait_state, heavy)
-	var big: bool = move in [FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
+	var big: bool = move in [FighterStats.Move.KI2, FighterStats.Move.KI3, FighterStats.Move.CAST1, FighterStats.Move.CAST2, FighterStats.Move.CAST3, FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CLEAVE, FighterStats.Move.SLAM]
 	var lethal: bool = player.take_damage(dmg, "heavy_hit" if big else "light_hit")
 	_pop_damage_number(player.global_position + Vector3(0, 1.9, 0), dmg, Color(1.0, 0.32, 0.28))
 	var knock: Vector3 = Vector3(gap.x, 0.0, gap.z).normalized() * (12.0 if big else 6.0) + Vector3(0, 3.0 if big else 1.0, 0)
@@ -2471,6 +2480,9 @@ func take_net_cage(move: int) -> void:
 # What is winding up here, for the peer's screen: "move.percent", "0.0" = nothing.
 func net_windup() -> String:
 	if _strike.is_empty():
+		if magic != null and magic.charging(): # 1xx = he holds something, by its strength
+			var weave: bool = is_spell_weaving()
+			return "%d.%d" % [(FighterStats.Move.CAST0 if weave else FighterStats.Move.KI0) + magic.stage_for(cast_charge if weave else magic.held_intensity()), 100]
 		return "0.0"
 	return "%d.%d" % [int(_strike.get("move", 1)), clampi(int(100.0 * float(_strike["t"]) / maxf(0.01, float(_strike["wind"]))), 0, 99)]
 
@@ -2478,7 +2490,14 @@ func show_net_windup(td: Node3D, txt: String) -> void:
 	var s: Dictionary = target_stats[td]
 	var two: PackedStringArray = txt.split(".")
 	var move: int = int(two[0]) if two.size() == 2 and two[0].is_valid_int() else 0
-	s["net_swing"] = move > 0 and move <= FighterStats.Move.SPELL
+	if move >= FighterStats.Move.KI0 and move <= FighterStats.Move.CAST3 and two[1].is_valid_int() and int(two[1]) >= 100: # he is gathering
+		s["net_swing"] = false
+		var held: String = "%s_hold_%d" % ["ki" if move <= FighterStats.Move.KI3 else "cast", maxi(1, (move - FighterStats.Move.KI0) % 4)]
+		var holder: Variant = s.get("anim", null)
+		if is_instance_valid(holder) and holder is AnimationPlayer:
+			_boss_anim(s, held if (holder as AnimationPlayer).has_animation(held) else "guard_sway")
+		return
+	s["net_swing"] = move > 0 and move <= FighterStats.Move.CAST3
 	if not bool(s["net_swing"]) or not is_instance_valid(s.get("anim", null)):
 		return
 	var clip: String = _net_clip(td, move)
@@ -2507,6 +2526,12 @@ func _net_clip(td: Node3D, move: int) -> String:
 			clip = "cleave_arc"
 		FighterStats.Move.SLAM:
 			clip = "air_slam"
+		FighterStats.Move.KI0:
+			clip = "ki_tap"
+		FighterStats.Move.KI1, FighterStats.Move.KI2, FighterStats.Move.KI3:
+			clip = "ki_fire"
+		FighterStats.Move.CAST0, FighterStats.Move.CAST1, FighterStats.Move.CAST2, FighterStats.Move.CAST3:
+			clip = "cast_fire"
 	if is_instance_valid(ap) and ap is AnimationPlayer and not (ap as AnimationPlayer).has_animation(clip):
 		clip = "slash_down" if move in [FighterStats.Move.TAP3, FighterStats.Move.HEAVY, FighterStats.Move.CRACK] else "slash_side"
 	return clip
@@ -3103,6 +3128,8 @@ func reset_duel() -> void:
 		var td := t as Node3D
 		var s: Dictionary = target_stats[td]
 		_stand_up(td, s)
+		s["burn_t"] = 0.0 # a new round burns nobody
+		s["slow_t"] = 0.0
 		s["hp"] = s["max_hp"]
 		s["trait_state"] = FighterTraits.fresh()
 		s["posture"] = 0.0
@@ -3701,6 +3728,8 @@ func _do_physics(delta: float) -> void:
 	if eclipse_awakening_timer > 0.0:
 		eclipse_awakening_timer = maxf(0.0, eclipse_awakening_timer - delta)
 	_tick_air_slam()
+	if magic != null:
+		magic.tick_charge(delta)
 
 	for p in projectiles:
 		if p["timer"] > 0.0:
@@ -4196,7 +4225,9 @@ func _are_both_thumbs_still() -> bool:
 	return right_touch_id != -1 and left_weave_touch_id != -1 and not _right_orb_moved and not _left_orb_moved
 
 func _can_power_cast() -> bool:
-	return player != null and not player.is_defeated and player.state != PlayerController.MoveState.HITSTUN and result_state.is_empty() and not build_mode_active
+	if player == null or player.is_defeated or player.state == PlayerController.MoveState.HITSTUN or not result_state.is_empty() or build_mode_active:
+		return false
+	return not is_spell_weaving() or player.state != PlayerController.MoveState.DASH # a dash takes it out of his hands
 
 func _tick_dual_cast(delta: float) -> void:
 	var chord: bool = _is_cast_chord_pressed()
@@ -4218,7 +4249,15 @@ func _tick_dual_cast(delta: float) -> void:
 	if not cast_from_keys and (right_touch_id == -1 or left_weave_touch_id == -1):
 		_end_dual_cast(false)
 		return
-	cast_charge = minf(1.0, cast_charge + tune("dual_cast_charge_rate", 0.85) * delta)
+	var cast_tab: Dictionary = magic.KiCharge.table(player.stats, "cast")
+	if not cast_tab.is_empty() and player.hitstop_timer <= 0.0:
+		var word: String = magic.charge.tick(cast_tab, delta, player)
+		cast_charge = magic.charge.intensity(cast_tab)
+		if word == "release":
+			_release_dual_cast()
+			return
+	elif cast_tab.is_empty():
+		cast_charge = minf(1.0, cast_charge + tune("dual_cast_charge_rate", 0.85) * delta)
 	var tilt: Vector2 = Vector2.ZERO
 	if cast_from_keys:
 		cast_thumb_spread = move_toward(cast_thumb_spread, 1.0 if Input.is_physical_key_pressed(KEY_R) else -0.5, 4.0 * delta)
@@ -4231,6 +4270,10 @@ func _tick_dual_cast(delta: float) -> void:
 func _begin_dual_cast(from_keys: bool) -> void:
 	cancel_aura_flex()
 	spell_weave_state = SPELL_WEAVE_CHARGE
+	if magic != null:
+		magic.element = ""
+		magic.charge.reset("cast")
+		magic.charge.t = magic.KiCharge.TAP_S
 	cast_from_keys = from_keys
 	cast_charge = 0.0
 	cast_thumb_spread = 0.0
@@ -4270,6 +4313,9 @@ func _release_dual_cast() -> void:
 	if cast_charge < CAST_MIN_CHARGE:
 		_end_dual_cast(false)
 		return
+	if not magic.KiCharge.table(player.stats, "cast").is_empty():
+		_strike_the_cast()
+		return
 	var power: float = (0.5 + cast_charge) * player.base_power
 	if cast_thumb_spread > INK_NOVA_SPREAD:
 		for t in target_stats.keys():
@@ -4289,6 +4335,25 @@ func _release_dual_cast() -> void:
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_DUAL_CAST_FIRE)
 	_end_dual_cast(true)
+
+# Magic and fist together: he drives his fist through what he has gathered. It leaves on the contact drawing; whoever stands right before it also takes the blow.
+func _strike_the_cast() -> void:
+	var tab: Dictionary = magic.KiCharge.table(player.stats, "cast")
+	var i: float = cast_charge
+	var stage: int = magic.KiCharge.stage(i)
+	var dmg: float = magic.KiCharge.damage(tab, stage) * player.base_power
+	magic.last_cast = {"element": "fire", "intensity": i, "stage": stage, "damage": dmg, "mana": magic.charge.paid, "spawned": true}
+	magic.charge.reset()
+	_end_dual_cast(true)
+	player.slash_anim_lock = 0.0
+	last_combat_action = "FIST THROUGH FIRE%s" % ["", " II", " III", " MAX"][stage]
+	var clip: String = _play_player_combat_clip("cast_fire", "dual_cast_release", 1.0)
+	_begin_strike(clip, 10.0 / 60.0, func() -> void:
+		player.trigger_hitstop(0.05 + 0.015 * stage, 0.4 + 0.2 * i)
+		magic._let_go("fire", i, stage, dmg, 1), "still")
+	_strike["move"] = FighterStats.Move.CAST0 + stage
+	_strike["heavy"] = true
+	player.slash_anim_lock = maxf(player.slash_anim_lock, 1.0)
 
 # Single exit for every cast, fired or cancelled: pose, orbs and timers all reset.
 func _end_dual_cast(fired: bool) -> void:

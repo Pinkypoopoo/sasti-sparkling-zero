@@ -229,8 +229,8 @@ func _happening() -> String:
 				_play_comic("whiff", 0.9)
 		if clip.begins_with("parry"):
 			return "parry"
-		if p.VrmFighter.is_charging(p) and c.magic != null:
-			return "charge_%d" % clampi(int(c.magic.stage_for(c.magic.held_intensity())), 1, 3)
+		if c.magic != null and c.magic.charging():
+			return "charge_%d" % clampi(int(c.magic.stage_for(c.cast_charge if c.is_spell_weaving() else c.magic.held_intensity())), 1, 3)
 		var swinging: bool = c.strike_pending()
 		if clip in ["hook_heavy", "slam", "cleave_arc", "air_slam", "light_3"]:
 			if swinging:

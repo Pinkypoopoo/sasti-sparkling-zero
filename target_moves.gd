@@ -76,11 +76,16 @@ func tick(p: Node, delta: float) -> void:
 		body.aim = null
 		if rival != null and is_instance_valid(rival):
 			body.aim = rival.global_position + Vector3(0.0, 0.55, 0.0)
+	if body != null and body.sink > 0.0:
+		body.sink = 0.0
+		body.tremble = 0.0
 	_fall(p, floor_now)
 	if _down > 0 or p.is_defeated:
 		_floored(p, floor_now)
 	elif p.posing_win():
 		_show(p, "win")
+	elif p.combat != null and p.combat.magic != null and p.combat.magic.charging() and p.state != p.MoveState.HITSTUN:
+		_gather(p, clip, body)
 	elif p.slash_anim_lock > 0.0 and not (clip in ["idle", "walk", "walk_b", "walk_l", "walk_r", "run"]):
 		_loose = clip # a blow, a parry, a cast: it is shown by whoever started it
 	elif p.state == p.MoveState.HITSTUN:
@@ -102,6 +107,21 @@ func tick(p: Node, delta: float) -> void:
 	_still_s = _still_s + delta if _now(p) in ["idle", "taunt"] and speed < 0.3 else 0.0
 	if body != null:
 		body.legs_turn = legs
+
+# What he holds decides how he stands: the start, a hold for each strength, the strain at the limit; the stance sinks and shakes with it.
+func _gather(p: Node, clip: String, body: SkeletonModifier3D) -> void:
+	var weave: bool = p.combat.is_spell_weaving()
+	var word: String = "cast" if weave else "ki"
+	var i: float = p.combat.cast_charge if weave else p.combat.magic.held_intensity()
+	var stage: int = p.combat.magic.stage_for(i)
+	if not clip.begins_with(word + "_") or clip.ends_with("_fire") or clip.ends_with("_tap"):
+		_show(p, word + "_gather", true)
+	elif not clip.ends_with("_gather") or _done(p):
+		_show(p, word + ("_strain" if stage >= 3 else "_hold_%d" % clampi(stage + 1, 1, 3)))
+	_loose = ""
+	if body != null:
+		body.sink = 0.03 * i
+		body.tremble = p.tune_f("target_blast_shake", 0.012) * i * i
 
 func _fall(p: Node, floor_now: bool) -> void:
 	if not floor_now:

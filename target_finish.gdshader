@@ -34,8 +34,9 @@ void fragment() {
 		float away = smoothstep(0.24, 0.62, length((rush_at - uv) * vec2(1.0, 0.8)));
 		vec3 sum = c;
 		if (away > 0.001) { // the middle stays sharp and costs nothing; what is blurred is read from the half-size picture
+			float scatter = hash(floor(uv / SCREEN_PIXEL_SIZE)); // grain instead of eight ghosts
 			for (int i = 1; i < 8; i++) {
-				sum += textureLod(screen_tex, uv + dir * (float(i) / 7.0) * away, min(1.0, away * 3.0)).rgb;
+				sum += textureLod(screen_tex, uv + dir * ((float(i) - scatter) / 7.0) * away, min(1.0, away * 3.0)).rgb;
 			}
 			c = sum / 8.0;
 		}

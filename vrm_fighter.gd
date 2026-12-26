@@ -566,7 +566,7 @@ static var _moves: Dictionary = {} # roster id -> the "moves" block
 # contact, limb and so on as metadata, which becomes the same table the json "clips" block gives the others.
 const LIBRARY_NAMES: Dictionary = {"fist_idle": "idle", "guard_sway": "guard", "walk_prowl": "walk", "run_stride": "run", "dash_lunge": "dash_f", "hit_recoil": "hurt", "ko_collapse": "lose",
 	"jab_l": "light_1", "cross_r": "light_2", "hook_heavy": "heavy", "uppercut_launch": "launch", "slash_side": "light_1", "slash_up": "light_2", "slash_down": "heavy",
-	"cleave_arc": "cleave", "awaken_roar": "awaken", "air_slam": "slam", "feint_snap": "feint", "win_pose": "win", "parry_deflect_left": "parry", "parry_deflect_right": "parry", "parry_riposte": "riposte"}
+	"cleave_arc": "cleave", "awaken_roar": "awaken", "air_slam": "slam", "feint_snap": "feint", "win_pose": "win", "parry_deflect_left": "parry", "parry_deflect_right": "parry", "parry_riposte": "riposte", "dual_cast_charge": "cast_hold_1", "dual_cast_release": "cast_fire"}
 static var _library_moves: Dictionary = {} # library path -> the "moves" table made of it
 
 static func library_path(meta: Dictionary) -> String:

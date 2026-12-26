@@ -289,6 +289,7 @@ POOL=(   # log|arguments, the longest first
     "moves|--fixed-fps 60 --script res://moves_test.gd -- half0"
     "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
     "feel|--fixed-fps 60 --script res://feel_test.gd"
+    "blast|--fixed-fps 60 --script res://blast_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -727,6 +728,15 @@ scan "feel" "$TMP_DIR/feel.log"
 grep -q "FEEL_TEST_PASS" "$TMP_DIR/feel.log" \
     || fail "the feel test did not reach FEEL_TEST_PASS (exit $FEEL_RC): $(grep -m3 'FAIL' "$TMP_DIR/feel.log" | tr '\n' ' ')"
 ok "three dashes go their metres in their seconds, begin at once, brake, stand, are seen all the time and end in front of a rival; no press is lost; every blow counts with the fist within 10 cm of the skin and misses from 5 m; the rival bends at once; the camera keeps both whole, before every wall, and never changes the view by itself"
+
+# --- GUARDRAIL 40: held blasts ------------------------------------------------
+echo "[40] blasts"
+result blast
+BLAST_RC=$?
+scan "blasts" "$TMP_DIR/blast.log"
+grep -q "BLAST_TEST_PASS" "$TMP_DIR/blast.log" \
+    || fail "the blast test did not reach BLAST_TEST_PASS (exit $BLAST_RC): $(grep -m3 'FAIL' "$TMP_DIR/blast.log" | tr '\n' ' ')"
+ok "a longer hold costs more time and mana and hurts more, up to a limit; a hit or a dash takes it from him; empty mana lets it go; the other phone reckons with the same number"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

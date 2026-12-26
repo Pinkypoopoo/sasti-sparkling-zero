@@ -7,6 +7,7 @@ extends RefCounted
 #   al ar     hand, from its shoulder, in arm lengths, in the directions of the turned chest; el er = where the elbow points
 #   pl pr     where the palm faces (zero = as the forearm brings it); fl fr = where the fingers point (zero = along the forearm)
 #   orb       (x, y, z) from the middle of the chest, in arm lengths, and the half gap in w: both hands round a ball there
+#   orb_t     how far the line between those hands is tipped (degrees, 90 = Arm_L above Arm_R)
 #   ll lr     ball of the foot (x, y, height over the floor); kl kr = where the knee points; tl tr = toes up (+) / heel up (-); yl yr = toes outward
 #   sl sr     arm stretch for a smear drawing (1 = none)
 # Feet: the ball of the foot is what stands on the floor, so a lifted heel never slides. Arms: never quite straight, the shoulder blade goes with them,
@@ -16,7 +17,7 @@ const Limits := preload("res://pose_limits.gd")
 const BASE: Dictionary = {
 	"hips": Vector3(0.0, 0.0, -0.03), "pelvis": Vector3.ZERO, "chest": Vector3(4.0, 0.0, 0.0), "look": Vector3.ZERO,
 	"al": Vector3(0.22, 0.10, -0.90), "el": Vector3(0.5, -1.0, 0.0), "ar": Vector3(-0.22, 0.10, -0.90), "er": Vector3(-0.5, -1.0, 0.0),
-	"pl": Vector3.ZERO, "pr": Vector3.ZERO, "fl": Vector3.ZERO, "fr": Vector3.ZERO, "orb": Vector4.ZERO,
+	"pl": Vector3.ZERO, "pr": Vector3.ZERO, "fl": Vector3.ZERO, "fr": Vector3.ZERO, "orb": Vector4.ZERO, "orb_t": 0.0,
 	"ll": Vector3(0.13, 0.10, 0.0), "lr": Vector3(-0.13, 0.04, 0.0), "kl": Vector3(0.2, 1.0, 0.0), "kr": Vector3(-0.2, 1.0, 0.0),
 	"tl": 0.0, "tr": 0.0, "yl": 8.0, "yr": 8.0, "sl": 1.0, "sr": 1.0,
 }
@@ -159,8 +160,9 @@ func _arm(s: String, pose: Dictionary, body: Basis, yaw: Basis, orb: Vector4, pu
 	if orb.w > 0.0: # both hands round a ball: palms to its middle
 		var mid: Vector3 = _at["Chest"] + body * ((_origin("Arm_L") + _origin("Arm_R")) * 0.5 - _origin("Chest"))
 		var centre: Vector3 = mid + yaw * _w(Vector3(orb.x, orb.y, orb.z)) * whole
-		goal = centre + yaw * _w(Vector3(sign_x * orb.w, -0.05, 0.0))
-		palm = Vector3(-sign_x, 0.12, 0.0) if palm == Vector3.ZERO else palm
+		var tip: float = deg_to_rad(float(get_or(pose, "orb_t")))
+		goal = centre + yaw * _w(Vector3(sign_x * orb.w * cos(tip), -0.05, sign_x * orb.w * sin(tip)))
+		palm = Vector3(-sign_x * cos(tip), 0.12, -sign_x * sin(tip)) if palm == Vector3.ZERO else palm
 		fingers = Vector3(-sign_x * 0.25, 1.0, 0.35) if fingers == Vector3.ZERO else fingers
 	goal += push
 	# The shoulder blade follows the arm: ahead when it reaches, up when it rises.

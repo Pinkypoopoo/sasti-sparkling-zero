@@ -838,3 +838,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — linked matches: the other fighter keeps his height
 - The stand-in of the other phone built up falling speed for ever, so a jumping opponent was drawn to the floor between two packets (0.60 m off in the test, now under 0.3 m and the check is that strict). His height comes from the packets alone.
 - `pvp_net_test.gd` needed a second try in four of five gates: under load the client stood on its next mark when the host looked. It waits now.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item D: blasts
+- `ki_charge.gd`, `varkhen_blasts.gd`, `blast` table for Varkhen in `data/fighter_stats.json`, moves KI0..CAST3 on the wire, gate [40] `blast_test.gd`. Table in `docs/MOVES.md`. Other fighters keep the old blasts.
+- `reset_duel` clears burning and slowing. The pull of a heavy hit scatters its samples (no ghost copies). `cam_fight_charge`.
+- Draft of the wall run (item F) lies outside the repo: `~/.cache/ssz-work/wall_run_draft.gd`, local branch `blasts_draft`.

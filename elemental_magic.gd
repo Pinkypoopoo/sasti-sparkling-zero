@@ -41,6 +41,9 @@ var _palm_skel: Skeleton3D = null
 var _orb_mat: ShaderMaterial = null
 var _stage_shown: int = 0
 var _light_clock: float = 0.0
+const KiCharge := preload("res://ki_charge.gd")
+var charge := KiCharge.new()   # a fighter with a "blast" table pays and is paid by it
+var broken_count: int = 0
 
 func setup(p_combat: Node, p_player: Node3D) -> void:
 	combat = p_combat
@@ -82,6 +85,8 @@ func intensity_for(hold_s: float) -> float:
 
 # How many of the three thresholds this intensity has passed.
 func stage_for(i: float) -> int:
+	if ruled():
+		return KiCharge.stage(i)
 	var stage: int = 0
 	for key in THRESHOLD_KEYS:
 		if i >= _tune(key, 0.3):
@@ -116,9 +121,58 @@ func pick(dir_str: String) -> void:
 	element = str(BY_FLICK.get(dir_str, element))
 	_stage_shown = stage_for(held_intensity())
 
+func ruled() -> bool:
+	return player != null and not KiCharge.table(player.stats, "ki").is_empty()
+
+# He really gathers something: one thumb with an element, or both.
+func charging() -> bool:
+	return ruled() and charge.on
+
+# Physics tick (gesture_combat.gd). One thumb on WEAVE: standing still picks the fire by itself after a moment; every tick is paid as it goes.
+func tick_charge(delta: float) -> void:
+	if not ruled() or combat.is_spell_weaving():
+		return
+	if combat.left_weave_touch_id == -1:
+		charge.reset()
+		return
+	if charge.on and _stopped():
+		break_off()
+		return
+	if player.hitstop_timer > 0.0:
+		return
+	if element == "" and not charge.on:
+		if combat._left_orb_moved or charge.t < 0.24:
+			charge.t = 0.0 if combat._left_orb_moved else charge.t + delta # a thumb that steers is no charge
+			return
+		element = "fire"
+	if charge.tick(KiCharge.table(player.stats, "ki"), delta, player) == "release":
+		var e: String = element
+		element = ""
+		combat.left_weave_touch_id = -1
+		combat.current_swipe_chain.clear()
+		cast(e, charge.intensity(KiCharge.table(player.stats, "ki")))
+		charge.reset()
+
+# A hit, a dash or a raised guard takes it out of his hands.
+func _stopped() -> bool:
+	return player.is_defeated or player.state in [player.MoveState.HITSTUN, player.MoveState.DASH, player.MoveState.GUARD]
+
+func break_off() -> void:
+	broken_count += 1
+	element = ""
+	_orb.visible = false
+	charge.reset()
+	combat.left_weave_touch_id = -1
+	combat.current_swipe_chain.clear()
+	combat.last_combat_action = "BLAST BROKEN OFF"
+	if player.has_own_library() and player.state != player.MoveState.HITSTUN and player.state != player.MoveState.DASH:
+		player.play_combat_clip("ki_broken", "", 0.2)
+
 func held_intensity() -> float:
 	if combat.left_weave_touch_id == -1:
 		return 0.0
+	if ruled():
+		return charge.intensity(KiCharge.table(player.stats, "ki")) if charge.on else 0.0
 	return intensity_for(Time.get_ticks_msec() / 1000.0 - float(combat.left_press_time))
 
 # The thumb came up: cast what was picked, as strong as the hold and the mana allow.
@@ -134,6 +188,8 @@ func release() -> bool:
 # left_weave_touch_id is cleared after the release handler runs, so the hold is
 # still readable here.
 func held_intensity_at_release() -> float:
+	if ruled():
+		return charge.intensity(KiCharge.table(player.stats, "ki")) if charge.on else 0.0
 	return intensity_for(Time.get_ticks_msec() / 1000.0 - float(combat.left_press_time))
 
 func cancel() -> void:
@@ -144,6 +200,8 @@ func cancel() -> void:
 func cast(e: String, wanted: float) -> bool:
 	if not LOOK.has(e) or player == null or player.is_defeated:
 		return false
+	if ruled():
+		return _cast_ruled(e, clampf(wanted, 0.0, 1.0))
 	var i: float = affordable(e, clampf(wanted, 0.0, 1.0))
 	if i < 0.0:
 		combat.mana_dry_timer = combat.MANA_DRY_TIME
@@ -175,6 +233,49 @@ func cast(e: String, wanted: float) -> bool:
 		player.moment(str(look["moment"]))
 	return not slot.is_empty()
 
+# By the table: what the hold has paid counts, a tap is paid now. The ball leaves on the drawing that throws it; a hit before that stops it like a blow.
+func _cast_ruled(e: String, i: float) -> bool:
+	var tab: Dictionary = KiCharge.table(player.stats, "ki")
+	var stage: int = KiCharge.stage(i)
+	while stage > 0 and KiCharge.mana(tab, stage) > charge.paid + player.mana + 0.01:
+		stage -= 1
+	var owed: float = maxf(0.0, KiCharge.mana(tab, stage) - charge.paid)
+	if owed > player.mana + 0.01:
+		combat.mana_dry_timer = combat.MANA_DRY_TIME
+		combat.last_combat_action = "MANA DRY!"
+		charge.reset()
+		return false
+	player.mana = maxf(0.0, player.mana - owed)
+	var paid: float = charge.paid + owed
+	charge.reset()
+	cast_count += 1
+	var dmg: float = KiCharge.damage(tab, stage) * _tune("magic_%s_dmg" % e, 120.0) / 120.0 * player.base_power
+	last_cast = {"element": e, "intensity": i, "stage": stage, "size": size_for(e, i), "speed": speed_for(e, i), "damage": dmg, "mana": paid, "spawned": true}
+	combat.last_combat_action = "%s %s" % [e.to_upper(), ["", " II", " III", " MAX"][stage]]
+	player.cam_big_spell_timer = 0.6
+	var clip: String = player.play_combat_clip("ki_tap" if stage == 0 else "ki_fire", "cleave_arc", 0.42 if stage == 0 else 0.9)
+	combat._begin_strike(clip, (2.0 if stage == 0 else 5.0) / 60.0, _let_go.bind(e, i, stage, dmg), "still")
+	combat._strike["move"] = combat.FighterStats.Move.KI0 + stage
+	player.slash_anim_lock = maxf(player.slash_anim_lock, 0.42 if stage == 0 else 0.9)
+	return true
+
+func _let_go(e: String, i: float, stage: int, dmg: float, kind: int = 0) -> void:
+	var look: Dictionary = LOOK[e]
+	var slot: Dictionary = _spawn(e, size_for(e, i), speed_for(e, i), dmg, 40.0 + 60.0 * i, i, stage)
+	var before: Vector3 = -player.camera.global_basis.z if player.camera != null else -player.global_basis.z
+	player.fx_light_pulse(palm_world() + before * 1.1, look["edge"], 0.8 + 0.8 * i, 0.08)
+	player.vibrate("light" if stage == 0 else "heavy")
+	if stage >= 2:
+		player.velocity -= before * (3.0 + 3.0 * float(stage - 2)) # the throw pushes him back
+	if slot.is_empty():
+		return
+	slot["move"] = (combat.FighterStats.Move.KI0 if kind == 0 else combat.FighterStats.Move.CAST0) + stage
+	combat.stroke_behind(slot["mesh"], look["edge"], size_for(e, i))
+	if player.dash_vfx != null:
+		player.dash_vfx.play_sfx("dual_cast_fire")
+	if stage >= 3 and not own_pictures:
+		player.moment(str(look["moment"]))
+
 # Takes a free slot of the combat script's projectile pool.
 func _spawn(e: String, scale_to: float, speed: float, dmg: float, posture: float, i: float, stage: int) -> Dictionary:
 	var look: Dictionary = LOOK[e]
@@ -197,6 +298,7 @@ func _spawn(e: String, scale_to: float, speed: float, dmg: float, posture: float
 		p["stage"] = stage
 		p["radius"] = 2.4 * maxf(0.6, scale_to * 0.7)
 		p["light_at"] = 0.0
+		p["move"] = 0
 		mat.set_shader_parameter("core_color", look["core"])
 		mat.set_shader_parameter("edge_color", look["edge"])
 		mi.scale = Vector3.ONE * scale_to
@@ -237,9 +339,18 @@ func palm_world() -> Vector3:
 	if not _ensure_palms():
 		return _fallback_hand()
 	var left: Vector3 = _palm_l.global_position
-	if combat.is_spell_weaving():
-		return left.lerp(_palm_r.global_position, 0.5)
+	if combat.is_spell_weaving() or (charging() and player.has_own_library()):
+		return left.lerp(_palm_r.global_position, 0.5) + _between()
 	return left
+
+# The bones are the wrists; what he holds lies between the palms, a little further out.
+func _between() -> Vector3:
+	if not player.has_own_library():
+		return Vector3.ZERO
+	var chest: Vector3 = player.active_skeleton.global_transform * player.active_skeleton.get_bone_global_pose(player.active_skeleton.find_bone("Chest")).origin
+	var way: Vector3 = _palm_l.global_position.lerp(_palm_r.global_position, 0.5) - chest
+	way.y = 0.0
+	return way.normalized() * 0.08 if way.length() > 0.05 else Vector3.ZERO
 
 # A cast never starts inside the body or in front of the lens: at least magic_release_fwd_m along the aim ray,
 # measured from the eye (first person) or the chest (third person).
@@ -265,6 +376,9 @@ func fly(p: Dictionary, delta: float) -> void:
 		(p["mesh"] as MeshInstance3D).rotate_object_local(Vector3.RIGHT, 6.0 * delta)
 
 func on_hit(p: Dictionary, t: Node3D) -> void:
+	if int(p.get("move", 0)) > 0: # over the wire in a linked match; the phone that is hit judges it
+		combat._note_move(int(p["move"]))
+		p["move"] = 0
 	combat.hush = own_pictures
 	_on_hit(p, t)
 	combat.hush = false
@@ -364,7 +478,7 @@ func _do_process(_delta: float) -> void:
 	if _orb == null or player == null or combat == null or not active():
 		return
 	var dual: bool = combat.is_spell_weaving()
-	if combat.left_weave_touch_id == -1 and not dual:
+	if (combat.left_weave_touch_id == -1 and not dual) or (ruled() and not dual and not charge.on):
 		_orb.visible = false
 		_stage_shown = 0
 		return

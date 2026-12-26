@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH: String = "res://data/fighter_stats.json"
 # What a blow is called on the wire and in the damage table.
-enum Move { NONE, TAP1, TAP2, TAP3, HEAVY, SWIPE, FEINT, RIPOSTE, CLEAVE, SLAM, CRACK, SPELL }
+enum Move { NONE, TAP1, TAP2, TAP3, HEAVY, SWIPE, FEINT, RIPOSTE, CLEAVE, SLAM, CRACK, SPELL, KI0, KI1, KI2, KI3, CAST0, CAST1, CAST2, CAST3 } # KI / CAST: a held blast by its strength
 const CAGE: int = 32 # CAGE + move = "your blow was parried, a quarter comes back" (Aureate Cage over the network)
 const STRING_REF: float = 215.0 # Varkhen's three taps: power 1.0
 const CRACK_SHARE: float = 0.4
@@ -61,6 +61,9 @@ static func damage(stats: Dictionary, move: int) -> float:
 			return 65.0
 		Move.CRACK:
 			return heavy * CRACK_SHARE
+	if move >= Move.KI0 and move <= Move.CAST3:
+		var kind: Dictionary = (stats.get("blast", {}) as Dictionary).get("ki" if move <= Move.KI3 else "cast", {})
+		return float((kind["dmg"] as Array)[(move - Move.KI0) % 4]) if not kind.is_empty() else 65.0
 	return 0.0
 
 # Seconds a full three-tap string takes, wind-ups and gaps.

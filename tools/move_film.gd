@@ -182,9 +182,8 @@ func _do_ki_hold() -> void:
 	while float(Engine.get_process_frames() - began) / 60.0 < 1.75:
 		combat.left_press_time = Time.get_ticks_msec() / 1000.0 - float(Engine.get_process_frames() - began) / 60.0
 		await _frames(1)
+	combat.magic.release()
 	combat.left_weave_touch_id = -1
-	combat.magic.element = ""
-	combat.magic.cast("fire", 1.0)
 	await _wait(1.0)
 
 func _do_cast() -> void:

@@ -6,6 +6,7 @@ extends SceneTree
 # contact, hold, in, feet, face, speed, limb, hands. Prints each drawing that breaks a limit; "check" writes nothing.
 # First person: every clip gets a <name>_fpp sister, the same drawings with a quiet trunk and the hands brought before the eyes.
 const Moves := preload("res://varkhen_moves.gd")
+const Blasts := preload("res://varkhen_blasts.gd")
 const Solver := preload("res://pose_solver.gd")
 const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
 const OUT: String = "res://models/moves/target_varkhen.res"
@@ -27,6 +28,7 @@ func _main() -> void:
 	solver.setup(skel)
 	var lib := AnimationLibrary.new()
 	var clips: Dictionary = Moves.clips()
+	clips.merge(Blasts.clips())
 	var wrong: int = 0
 	var drawings: int = 0
 	for name in clips:
@@ -50,7 +52,7 @@ func _main() -> void:
 			for i in range(last + 1):
 				var pose: Dictionary = Solver.pose_at(keys, float(i))
 				if eyes:
-					pose = _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS else _at_the_sides(pose, String(name))
+					pose = _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
 				if not eyes:
@@ -109,4 +111,7 @@ func _for_eyes(pose: Dictionary) -> Dictionary:
 		hand.y = maxf(hand.y + 0.06, 0.24)
 		out["a" + s] = hand.limit_length(1.0)
 		out["e" + s] = (out.get("e" + s, Solver.BASE["e" + s]) as Vector3).rotated(Vector3(0.0, 0.0, 1.0), less) + Vector3(0.0, 0.0, -0.4)
+	if out.has("orb"): # what he holds comes up to where he can see round it
+		var orb: Vector4 = out["orb"]
+		out["orb"] = Vector4(orb.x, maxf(orb.y, 0.80), orb.z + 0.34, orb.w)
 	return out
