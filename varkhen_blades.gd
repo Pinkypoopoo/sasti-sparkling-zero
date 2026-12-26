@@ -12,7 +12,7 @@ static func P(a: Dictionary, b: Dictionary) -> Dictionary:
 static func stance() -> Dictionary:
 	return P(Moves.stance(), {"hips": Vector3(-0.07, -0.10, -0.34), "pelvis": Vector3(16.0, -4.0, 38.0), "chest": Vector3(16.0, 5.0, 16.0), "look": Vector3(4.0, -4.0, 0.0),
 		"ll": Vector3(0.32, 0.46, 0.0), "lr": Vector3(-0.40, -0.40, 0.0), "tr": -16.0,
-		"al": Vector3(0.74, 0.44, -0.26), "el": Vector3(0.3, -0.7, -0.7), "pl": Vector3(-0.7, 0.3, -0.6), "ar": Vector3(-0.66, -0.12, 0.52), "er": Vector3(-0.9, -0.6, 0.1), "pr": Vector3(0.5, 0.7, -0.5)})
+		"al": Vector3(0.86, 0.26, -0.32), "el": Vector3(0.3, -0.8, -0.5), "pl": Vector3(0.2, -0.9, -0.3), "ar": Vector3(-0.68, -0.14, 0.54), "er": Vector3(-0.9, -0.6, 0.1), "pr": Vector3(0.5, 0.7, -0.5)})
 
 static func clips() -> Dictionary:
 	var V: Dictionary = Moves.stance()
@@ -33,18 +33,21 @@ static func clips() -> Dictionary:
 	out["w_sheath"] = {"keys": [[0, W, "io"], [3, flourish, "hold"], [4, flourish, "io"], [7, reach, "hold"], [9, grab, "io"], [11, reach, "io"], [16, V]], "grab": 8, "hold": 1, "in": 0.08, "feet": 0.6}
 
 	# ---- standing and going ----------------------------------------------------------------------------------------------------------
-	var breathe: Dictionary = P(W, {"hips": Vector3(-0.055, -0.10, -0.31), "chest": Vector3(11.0, 5.0, 16.0), "al": Vector3(0.75, 0.43, -0.20), "ar": Vector3(-0.67, -0.12, 0.58)})
-	var sink: Dictionary = P(W, {"hips": Vector3(-0.08, -0.095, -0.365), "chest": Vector3(19.0, 5.0, 17.0), "al": Vector3(0.72, 0.45, -0.31), "ar": Vector3(-0.65, -0.12, 0.47)})
-	out["w_idle"] = {"keys": [[0, W, "io"], [16, breathe, "io"], [20, breathe, "io"], [40, sink, "io"], [54, W]], "loop": true, "hold": 2, "in": 0.2, "feet": 1.0}
+	# He never stands still: the weight goes from the back leg to the front one and home again, the high blade circles, the low one dips and flicks.
+	var fore: Dictionary = P(W, {"hips": Vector3(0.05, 0.05, -0.31), "pelvis": Vector3(19.0, 3.0, 30.0), "chest": Vector3(12.0, -4.0, 10.0), "look": Vector3(3.0, 0.0, 0.0), "tr": -34.0, "al": Vector3(0.84, 0.34, -0.14), "pl": Vector3(0.3, -0.8, -0.5), "ar": Vector3(-0.74, 0.0, 0.62)})
+	var high: Dictionary = P(W, {"hips": Vector3(0.00, -0.02, -0.28), "chest": Vector3(6.0, 2.0, 18.0), "al": Vector3(0.88, 0.22, -0.20), "ar": Vector3(-0.70, -0.20, 0.66), "pr": Vector3(0.3, 0.8, -0.4)})
+	var deep: Dictionary = P(W, {"hips": Vector3(-0.12, -0.16, -0.40), "pelvis": Vector3(14.0, -7.0, 44.0), "chest": Vector3(22.0, 8.0, 20.0), "tl": 6.0, "al": Vector3(0.82, 0.30, -0.44), "ar": Vector3(-0.60, -0.22, 0.44)})
+	var flick: Dictionary = P(deep, {"al": Vector3(0.86, 0.32, -0.30), "pl": Vector3(-0.1, -1.0, 0.0), "chest": Vector3(20.0, 7.0, 18.0)})
+	out["w_idle"] = {"keys": [[0, W, "io"], [11, fore, "io"], [15, fore, "io"], [25, high, "io"], [36, deep, "io"], [39, flick, "io"], [42, deep, "io"], [52, W]], "loop": true, "hold": 2, "in": 0.2, "feet": 1.0}
 	var prowl: Dictionary = P(W, {"hips": Vector3(0.0, 0.03, -0.24), "pelvis": Vector3(18.0, 0.0, 24.0), "chest": Vector3(20.0, 0.0, 10.0)})
 	out["w_walk"] = Moves._cycle(prowl, Vector3(0.0, 1.0, 0.0), {"stride": 0.92, "ground": 0.42, "drawings": 12, "lift": 0.13, "bob": 0.022, "twist": 7.0, "swing": 0.04, "lean": Vector3(3.0, 0.0, 0.0), "wide": 0.15})
 	out["w_walk_b"] = Moves._cycle(P(prowl, {"pelvis": Vector3(4.0, 0.0, 26.0), "chest": Vector3(12.0, 0.0, 12.0), "hips": Vector3(0.0, -0.05, -0.22)}), Vector3(0.0, -1.0, 0.0), {"stride": 0.80, "ground": 0.44, "drawings": 12, "lift": 0.10, "bob": 0.018, "twist": 5.0, "swing": 0.03, "lean": Vector3.ZERO, "wide": 0.16})
 	out["w_walk_l"] = Moves._cycle(P(prowl, {"pelvis": Vector3(14.0, 5.0, 18.0)}), Vector3(1.0, 0.0, 0.0), {"stride": 0.66, "ground": 0.46, "drawings": 12, "lift": 0.09, "bob": 0.02, "twist": 2.0, "swing": 0.02, "lean": Vector3(0.0, 3.0, 0.0), "wide": 0.20})
 	out["w_walk_r"] = Moves._cycle(P(prowl, {"pelvis": Vector3(14.0, -5.0, 28.0)}), Vector3(-1.0, 0.0, 0.0), {"stride": 0.66, "ground": 0.46, "drawings": 12, "lift": 0.09, "bob": 0.02, "twist": 2.0, "swing": 0.02, "lean": Vector3(0.0, -3.0, 0.0), "wide": 0.20})
 	# Running he drags them behind him, low and wide, and the arms do not swing.
-	var race: Dictionary = P(W, {"hips": Vector3(0.0, 0.12, -0.17), "pelvis": Vector3(26.0, 0.0, 4.0), "chest": Vector3(26.0, 0.0, 0.0), "look": Vector3(4.0, 0.0, 0.0),
+	var race: Dictionary = P(W, {"hips": Vector3(0.0, 0.17, -0.2), "pelvis": Vector3(28.0, 0.0, 4.0), "chest": Vector3(32.0, 0.0, 0.0), "look": Vector3(10.0, 0.0, 0.0),
 		"al": Vector3(0.66, -0.46, -0.20), "el": Vector3(0.4, -0.6, 0.6), "pl": Vector3(-0.4, 0.8, -0.4), "ar": Vector3(-0.66, -0.46, -0.20), "er": Vector3(-0.4, -0.6, 0.6), "pr": Vector3(0.4, 0.8, -0.4)})
-	out["w_run"] = Moves._cycle(race, Vector3(0.0, 1.0, 0.0), {"stride": 1.30, "ground": 0.20, "drawings": 10, "lift": 0.33, "bob": 0.055, "twist": 9.0, "swing": 0.06, "lean": Vector3(4.0, 0.0, 0.0), "wide": 0.07})
+	out["w_run"] = Moves._cycle(race, Vector3(0.0, 1.0, 0.0), {"stride": 1.55, "ground": 0.20, "drawings": 10, "lift": 0.24, "bob": 0.070, "twist": 11.0, "swing": 0.06, "lean": Vector3(4.0, 0.0, 0.0), "wide": 0.07})
 
 	# ---- the string of three ---------------------------------------------------------------------------------------------------------
 	# One: the high blade comes round flat from behind him and goes all the way across.

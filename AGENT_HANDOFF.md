@@ -900,3 +900,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Why black merged into black: the rim of the TARGET light gives dark cloth only 6 % of its strength, and `target_part` darkened the floor round him too.
 - `target_scene.gdshader`: a thin line of light on every outline of a fighter, taken from the depth (`target_edge`, `target_edge_px` 2.8 at 1080 lines), in the colour of each arena; a lighter floor round each fighter, more behind him than before him (`target_pool`); the floor is no longer darkened.
 - The user's test is a tool: `tools/readable_still.gd` + `.py` (six moves, three arenas, 120 px, blurred, grey). Floor against dark cloth: -0.05 before, +0.17 now (0..1); readable outline 89 -> 91 %. No cost that can be told from noise.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 3: pose loop 2
+- `varkhen_moves.gd`: heavy hurt, run, jump, fall, landing; `varkhen_blades.gd`: stance, idle, run; first-person rest of the blades in `bake_moves.gd`. 0 joint limits broken. Scores in `docs/MOVES.md`.
+- The crouch of the jump is drawn while he already rises, so the button answers as fast as before.

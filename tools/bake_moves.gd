@@ -89,7 +89,7 @@ func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 		var way: float = 1.0 if s == "l" else -1.0
 		var rest := Vector3(way * 0.40, 0.66, -0.20) if guard else Vector3(way * 0.50, 0.64, -0.44)
 		if name.begins_with("w_"): # blades stand up at both edges of the picture
-			rest = Vector3(way * 0.62, 0.62, -0.26)
+			rest = Vector3(way * 0.76, 0.52, -0.42)
 		var own: Vector3 = (pose.get("a" + s, calm["a" + s]) as Vector3) - (calm["a" + s] as Vector3)
 		out["a" + s] = (rest + own * (0.12 if guard or name.begins_with("w_") or name in ["fly", "down", "getup"] else 0.30)).limit_length(1.0)
 		out["e" + s] = Vector3(way * 0.8, -0.3, -0.8)

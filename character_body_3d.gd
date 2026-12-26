@@ -2281,6 +2281,7 @@ const TARGET_METAL_FRAG: String = """
 				up_m += glint_m; // a flat face gets slanting glints, not one big lit area
 				vec3 steel_m = mix(vec3(dot(ALBEDO, vec3(0.299, 0.587, 0.114))), ALBEDO, 0.72);
 				steel_m *= min(1.0, 0.34 / max(dot(steel_m, vec3(0.299, 0.587, 0.114)), 0.001)); // the body of a plate is never as bright as its lights
+				steel_m = max(steel_m, tg_steel.rgb * tg_shade.rgb * 0.24); // nor ever quite black: a blade in his own shadow is still steel
 				vec3 plate_m = steel_m * mix(tg_steel.a, 0.80, smoothstep(-0.02, 0.02, up_m + 0.10)); // the ground in it: one hard dark band
 				float hot_m = step(0.90, up_m) + step(0.66, up_m) * step(up_m, 0.70) * 0.6 + step(0.93, side_m + glint_m) * 0.5;
 				plate_m = mix(plate_m, tg_steel.rgb * tg_key.rgb * 1.25 * mix(0.45, 1.0, ic_band), clamp(hot_m, 0.0, 1.0) * 0.86);

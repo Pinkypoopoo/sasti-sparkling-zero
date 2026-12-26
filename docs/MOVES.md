@@ -130,6 +130,20 @@ Five rounds. Every round: same moves, same camera, key drawings also as plain bl
 - Reach, damage and contact drawings are the same: the hit table shows the same hits and misses at every distance; the second light blow touches now (it stopped 8 cm short).
 - Slider `fpp_feel` (0 = the view never moves with a hit).
 
+### Pose loop 2 (2026-12-26, afternoon), three rounds
+
+Same way of scoring: Claude's own, by eye. Black shapes and stills from the game went to the user.
+
+| move | before | 1 | 2 | 3 | what changed |
+|---|---|---|---|---|---|
+| heavy hurt | 5.5 | 7 | 7.5 | 7.5 | thrown off his axis, one foot in the air, both arms left behind; then a wide catch on one leg. It no longer shares anything with "tired" |
+| run | 6 | 6.5 | 7 | 7 | trunk 59 degrees ahead (was 46), stride 1.55 m (was 1.30), toes push off to 66 degrees |
+| jump | 6 | 7 | 7 | 7.5 | deep crouch, one long stretch, tucked top, opens, lands at half his height and holds it for a fifth of a second. It leaves the floor as fast as before |
+| weapon stance | 6 | 7 | 7 | 7.5 | weight goes from the back leg to the front and home, the high blade circles, the low one dips and flicks; both show their broad side from behind |
+| first person, armed | 6.5 | 7 | 7.5 | 7.5 | blade 14 cm farther out and 16 cm lower at rest |
+
+Weakest three now: guard, parry and idle or tired (6.5 each).
+
 ## Wall run (item F, 2026-12-26, Varkhen)
 
 `wall_test.gd` runs and jumps at the walls and pillars of every arena from 0, 30, 60 and 78 degrees; `-- old` measures the first version, `-- film` with `--write-movie` shows it.
