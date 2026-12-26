@@ -851,3 +851,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Stance, guard, tired, hurts, blows, parry, jump, landing, knockdown and get-up redrawn in `varkhen_moves.gd`; 0 joint limits broken. Table of scores in `docs/MOVES.md`; nothing reached 8 of 10. Tool: `tools/shape_sheet.gd` (black shapes from the game camera).
 - `fight_camera.gd` frames head and feet of a lying fighter (`target_moves.gd` `lying`), `fpp_feel` moves the eyes with hits and falls, `target_flinch.gd` kinds 3 to 6 by the part that was struck, the hammer lays the rival down.
 - Gate [39] checks all of it.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item F: wall run
+- `wall_run.gd` (Varkhen; `wall_run_new`), gate [41] `wall_test.gd`; before/after table and the list of faults in `docs/MOVES.md`.
+- `fight_camera.gd`: `_hold` keeps the fighter in the picture, a lost rival is found within 0.34 s; the correction is kept apart from the camera's own movement (fed back into it, it lost the rival for over a second).

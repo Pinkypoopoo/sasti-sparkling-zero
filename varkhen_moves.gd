@@ -120,6 +120,13 @@ static func clips() -> Dictionary:
 		"al": Vector3(0.42, 0.46, -0.66), "el": Vector3(1.0, -0.2, 0.0), "pl": Vector3(0.0, 0.2, -1.0), "ar": Vector3(-0.88, -0.18, 0.26), "er": Vector3(-0.4, -0.9, -0.2)})
 	out["land"] = {"keys": [[0, crash, "hold"], [3, crash, "io"], [6, P(crash, {"hips": Vector3(0.0, -0.02, -0.38)}), "io"], [11, V]], "hold": 1, "in": 0.03, "feet": 1.0}
 
+	# On the wall: straight up it, hands and feet; off it, a kick from both legs, a turn, open again.
+	var climb: Dictionary = P(race, {"hips": Vector3(0.0, 0.06, -0.22), "pelvis": Vector3(20.0, 0.0, 0.0), "chest": Vector3(8.0, 0.0, 0.0), "look": Vector3(-20.0, 0.0, 0.0)})
+	out["wall_climb"] = _cycle(climb, Vector3(0.0, 1.0, 0.0), {"stride": 0.70, "ground": 0.40, "drawings": 10, "lift": 0.20, "bob": 0.03, "twist": 12.0, "swing": 0.55, "lean": Vector3.ZERO, "wide": 0.13})
+	var push: Dictionary = P(top, {"hips": Vector3(0.0, 0.20, 0.02), "pelvis": Vector3(26.0, 0.0, 6.0), "chest": Vector3(6.0, 0.0, 0.0), "look": Vector3(0.0, 0.0, 0.0), "ll": Vector3(0.10, -0.46, 0.10), "tl": -70.0, "kl": Vector3(0.2, 1.0, -0.4), "lr": Vector3(-0.10, -0.56, 0.18), "tr": -70.0, "kr": Vector3(-0.2, 1.0, -0.4), "al": Vector3(0.40, 0.62, 0.40), "ar": Vector3(-0.44, 0.54, 0.30)})
+	var tucked: Dictionary = P(top, {"hips": Vector3(0.0, 0.0, 0.02), "pelvis": Vector3(14.0, 12.0, 30.0), "chest": Vector3(40.0, 10.0, 16.0), "look": Vector3(20.0, 0.0, 10.0), "ll": Vector3(0.16, 0.34, 0.46), "kl": Vector3(0.2, 1.0, 0.8), "lr": Vector3(-0.16, 0.1, 0.42), "tr": -40.0, "kr": Vector3(-0.2, 1.0, 0.8), "al": Vector3(0.20, 0.44, -0.40), "ar": Vector3(-0.10, 0.42, -0.44)})
+	out["wall_jump"] = {"keys": [[0, push, "hold"], [2, push, "snap"], [5, tucked, "hold"], [7, tucked, "io"], [11, top]], "hold": 1, "in": 0.03, "feet": 0.0, "face": 0.4}
+
 	# ---- blows ----------------------------------------------------------------------------------------------------------------------
 	# Light 1: the lead fist, thrown from the hip up. Coil, one long drawing, and it stands in the rival's face.
 	var jab_load: Dictionary = P(V, {"hips": Vector3(-0.05, -0.14, -0.3), "pelvis": Vector3(8.0, 0.0, 6.0), "chest": Vector3(16.0, 0.0, -12.0), "look": Vector3(8.0, 0.0, 0.0), "al": Vector3(-0.08, 0.36, -0.04), "el": Vector3(0.9, -0.4, -0.5), "ar": Vector3(-0.4, 0.2, -0.2), "tr": -10.0, "ll": Vector3(0.28, 0.4, 0.0)})

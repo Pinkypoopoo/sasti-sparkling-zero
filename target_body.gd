@@ -22,6 +22,7 @@ var aim: Variant = null            # what he looks at, a place in the world
 var legs_turn: float = 0.0         # radians the pelvis and the legs run away from where the chest looks
 var sink: float = 0.0              # metres his stance gives way (a charge)
 var tremble: float = 0.0           # metres
+var wall: Variant = null           # a Plane: his soles belong on it, not on the floor
 var eyes: bool = false             # first person: only the arms are seen, the feet are nobody's business
 var shapes: Array = []             # overrides the clip's hands: [left, right] names
 
@@ -334,6 +335,9 @@ func _stand(skel: Skeleton3D, delta: float) -> void:
 		if not (host as CharacterBody3D).is_on_floor():
 			planted = 0.0
 	var lifted: float = _tune("target_step_lift", 0.09)
+	if wall is Plane:
+		_on_the_wall(skel, place)
+		return
 	for k in range(2):
 		var f: Dictionary = _feet[k]
 		var pose: Transform3D = skel.get_bone_global_pose(f["foot"])
@@ -371,6 +375,21 @@ func _stand(skel: Skeleton3D, delta: float) -> void:
 		f["last"] = where
 		if where.distance_squared_to(goal) > 1.0e-6 or _sunk > 0.001:
 			_leg(skel, f, place.affine_inverse() * where, pose.basis)
+
+# Running on a wall: what the drawing has as height over the floor is the distance from the stone.
+func _on_the_wall(skel: Skeleton3D, place: Transform3D) -> void:
+	var stone: Plane = wall
+	for f in _feet:
+		var pose: Transform3D = skel.get_bone_global_pose(f["foot"])
+		var goal: Vector3 = place * pose.origin
+		var want: float = 0.11 + maxf(0.0, pose.origin.y - 0.16) * 0.75
+		var where: Vector3 = goal + stone.normal * (want - stone.distance_to(goal))
+		f["held"] = false
+		f["last"] = where
+		# The sole turns to the stone, half of the way: the ankle has to be able to.
+		var up: Vector3 = place.basis.orthonormalized().inverse() * stone.normal
+		var sole: Basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(Vector3.UP, up), 0.55)) * pose.basis.orthonormalized()
+		_leg(skel, f, place.affine_inverse() * where, sole)
 
 # Two bones to a new ankle; the knee keeps the side the drawing gave it, the foot its angle to the floor.
 func _leg(skel: Skeleton3D, f: Dictionary, ankle: Vector3, foot: Basis) -> void:

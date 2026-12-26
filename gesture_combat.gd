@@ -676,6 +676,8 @@ func trigger_tap_attack() -> bool:
 	if player.state == PlayerController.MoveState.HITSTUN:
 		queue_buffered_action("TAP")
 		return false
+	if player.WallRun.mine(player) and player.wall.leap(player, trigger_tap_attack):
+		return true
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - tap_combo_last_ms > int(TAP_COMBO_IDLE * 1000.0):
 		tap_combo_step = 0
@@ -707,6 +709,8 @@ func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	if player.state == PlayerController.MoveState.HITSTUN:
 		queue_buffered_action("SWIPE", dir_vec, Vector2(swipe_speed_px_s, 0.0))
 		return false
+	if player.WallRun.mine(player) and player.wall.leap(player, trigger_fast_swipe.bind(dir_vec, swipe_speed_px_s)):
+		return true
 	var dir: Vector2 = dir_vec.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2(0.0, -1.0)

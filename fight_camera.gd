@@ -30,6 +30,8 @@ var _live: bool = false
 var _pushed: float = 0.0          # metres the ring of the arena keeps it from where it wants to be
 var _rest_s: float = 0.0
 var _blind_s: float = 0.0         # one of the two is hidden
+var _turned := Vector2.ZERO        # yaw and pitch added at the end so that he stays in the picture; its own way does not know of it
+var _lost_s: float = 0.0           # the rival is out of the picture
 var _found: bool = false          # the last search had a side that shows both
 var _cut: bool = false            # still hidden after a swing: the next picture is simply the new one
 var _whip_s: float = 0.0          # just changed sides: round quickly, and no second thoughts on the way
@@ -90,10 +92,14 @@ static func fit(view: Basis, bodies: Array, fov: float, aspect: float, v: Dictio
 # One picture. him = null: nobody is locked, free_yaw / free_pitch (radians) come from the finger.
 func step(p: CharacterBody3D, him: Node3D, dt: float, fov: float, aspect: float, free_yaw: float, free_pitch: float, v: Dictionary) -> void:
 	var me: Vector3 = p.global_position
+	free_yaw = wrapf(free_yaw - _turned.x, -PI, PI)
+	free_pitch -= _turned.y
+	pitch -= _turned.y
 	var goal_yaw: float = free_yaw
 	var goal_pitch: float = free_pitch
 	if _live: # the menu turns the picture without asking
-		yaw = p.camera_pivot.global_rotation.y
+		yaw = wrapf(p.camera_pivot.global_rotation.y - _turned.x, -PI, PI)
+	_turned = Vector2.ZERO
 	if _live and him != null and absf(wrapf(free_yaw - yaw, -PI, PI)) > 0.02: # somebody else turned the view (a jump behind the rival, the end of the menu)
 		yaw = free_yaw
 		_yaw_v = 0.0
@@ -104,7 +110,7 @@ func step(p: CharacterBody3D, him: Node3D, dt: float, fov: float, aspect: float,
 		for at_part in parts:
 			bodies.append([at_part, -0.42, 0.42])
 	_whip_s = maxf(0.0, _whip_s - dt)
-	var quick: float = float(v["quick"]) * (3.0 if _whip_s > 0.0 else 1.0)
+	var quick: float = float(v["quick"]) * (3.0 if _whip_s > 0.0 else 1.0 + 2.0 * smoothstep(0.05, 0.2, _lost_s))
 	if him != null:
 		var to: Vector3 = him.global_position - me
 		var flat: float = Vector2(to.x, to.z).length()
@@ -158,7 +164,35 @@ func step(p: CharacterBody3D, him: Node3D, dt: float, fov: float, aspect: float,
 	_pushed = lens.distance_to(kept)
 	lens = kept
 	_walls(p, him, me, dt, v)
+	if him != null:
+		view = _hold(me, view, fov, aspect, v)
+		var his: Vector3 = view.inverse() * (him.global_position - lens)
+		var wide: float = tan(deg_to_rad(fov) * 0.5) * aspect
+		_lost_s = _lost_s + dt if his.z > -0.2 or absf(his.x) > -his.z * wide else 0.0
+		if _lost_s > 0.34:
+			_cut = true
+			_lost_s = 0.0
+	else:
+		_lost_s = 0.0
 	reach = maxf(0.25, (me - lens).dot(-view.z))
+
+# He is never outside the picture, however fast he runs past: the lens turns after him by what is missing.
+func _hold(me: Vector3, view: Basis, fov: float, aspect: float, v: Dictionary) -> Basis:
+	var to: Vector3 = view.inverse() * (me - lens)
+	var half: float = tan(deg_to_rad(fov) * 0.5)
+	var far: float = maxf(to.length(), 0.6)
+	var side_most: float = maxf(0.05, atan(half * aspect * float(v["wide"])) - atan(WIDE_M / far))
+	var up_most: float = maxf(0.05, atan(half * float(v["top"])) - atan(HIGH_M / far))
+	var down_most: float = maxf(0.05, atan(half * float(v["low"])) - atan(-LOW_M / far))
+	var flat: float = Vector2(to.x, to.z).length()
+	if flat > 0.4:
+		var off: float = atan2(to.x, -to.z)
+		_turned.x = clampf(off, -side_most, side_most) - off
+	var lift: float = atan2(to.y, maxf(flat, 0.4))
+	_turned.y = clampf(pitch + lift - clampf(lift, -down_most, up_most), -1.35, 1.35) - pitch
+	yaw = wrapf(yaw + _turned.x, -PI, PI)
+	pitch += _turned.y
+	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 
 # The drawn wall of an arena stands up to a metre before the solid one (columns, candles): the lens stays before that.
 static func _ring(at: Vector3, v: Dictionary) -> Vector3:

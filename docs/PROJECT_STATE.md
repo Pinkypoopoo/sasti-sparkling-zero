@@ -6,6 +6,7 @@ As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loo
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- Wall run, second version (2026-12-26, Varkhen): `wall_run.gd`, soles on the stone, climb, clean jump-off, a blow that leaps at the rival; the fight camera never loses the fighter; gate [41].
 - POSE LOOP (2026-12-26, Varkhen on TARGET): stance, guard, tired, hurts, blows, jump, knockdown redrawn for clear black shapes (`tools/shape_sheet.gd`), rival answers with the struck part (`target_flinch.gd`), camera frames a lying body, `fpp_feel`; scores in `docs/MOVES.md`; gate [39].
 - Held blasts (2026-12-26, Varkhen): `ki_charge.gd`, `varkhen_blasts.gd`, four strengths each for ki and cast, linked too; gate [40]. Smaller cuffs (`cuff` in `target_variants.py`).
 - FEEL FIRST (2026-12-26): `dash_rules.gd` (presets A 6 m, B 8 m, C 10 m, stops 1.5 m before a rival), `strike_reach.gd` + `body_touch.gd` (a blow counts where the fist is, step in, arm finds the skin, rival bends at once), `fight_camera.gd` (both whole bodies in the picture, never behind the drawn wall), first person hands at the sides, victory shot, TARGET at 1440 lines (60 fps on the laptop), gate 669 s -> about 250 s, gate [39] `feel_test.gd`.
@@ -65,7 +66,7 @@ As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loo
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- NIGHT ORDER (`docs/BACKLOG.md`): next are wall run (F), weapon mode (E), armour (G), living Gothic Eclipse and world plan (H), PC plan, five-fight run.
+- NIGHT ORDER (`docs/BACKLOG.md`): next are weapon mode (E), armour (G), living Gothic Eclipse and world plan (H), PC plan, five-fight run.
 - TARGET LOOK 2 (`docs/BACKLOG.md`): all six items built on the laptop, film and contact sheet with the user. WAITS for the user's yes on the head and the pick smooth / stepped cloth. Nothing carried to other fighters or tiers. No phone has seen any of it. Behind it: Redmi baseline (its USB link broke off at 14:33 on 2026-12-25), look bench, stutter causes, five-fight run (parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.

@@ -129,3 +129,28 @@ Five rounds. Every round: same moves, same camera, key drawings also as plain bl
 - The rival answers with the part that was struck (`target_flinch.gd`): head for a jab, chin for the uppercut, side for a hook, the whole back for the hammer, which lays him on the floor.
 - Reach, damage and contact drawings are the same: the hit table shows the same hits and misses at every distance; the second light blow touches now (it stopped 8 cm short).
 - Slider `fpp_feel` (0 = the view never moves with a hit).
+
+## Wall run (item F, 2026-12-26, Varkhen)
+
+`wall_test.gd` runs and jumps at the walls and pillars of every arena from 0, 30, 60 and 78 degrees; `-- old` measures the first version, `-- film` with `--write-movie` shows it.
+
+| | before | now |
+|---|---|---|
+| gets on the wall | every run | every run |
+| stays on for 0.75 s, then jumps off | 117 of 175 | 127 of 135 (the rest: a pillar that ends) |
+| torn off and on again | 11 runs | none |
+| jump-off, half a second later | 0.9 m from the wall | 4.7 to 4.9 m |
+| ankles from the stone | 0.41 to 0.46 m, upright | 0.13 m, body leans 50 degrees |
+| a blow from the wall | struck the air | flies over (up to 12 m) and lands |
+
+What was wrong:
+- entry: any touch at speed took him, also thin pillars and while he meant to run past; it needed contact first.
+- sticking: `is_on_wall()` flickers on seams and curved stone; one missed tick threw him off for a quarter of a second.
+- speed: 26 m/s from the first tick, whatever he came with; full gravity worked on top of the wall's own.
+- pose: the running clip upright beside the stone, feet in the air, body turned to the rival.
+- camera: 26 m/s past a locked rival swung it round and lost one of them.
+- exit and jump-off: with the stick let go the usual air control took the kick back within a tenth of a second.
+
+Now: `wall_run.gd` looks for the stone instead of touching it, keeps its own speed and height, climbs when the stick points into the wall (0.9 s), and ends with a reason (`why`). `target_body.gd` puts the soles on the stone. Clips `wall_climb`, `wall_jump`. Sliders `wall_*`, switch `wall_run_new`. The other fighters keep the first version until the user says yes.
+Camera, for every fighter: `fight_camera.gd` turns after him when he would leave the picture and hurries when the rival has left it: racing past a rival 18 times, he is gone for 0.13 s at most.
+Linked: the leap and the run are only movement, which the packets carry already; the blow is sent when he arrives.

@@ -111,6 +111,7 @@ func tick(p: Node, delta: float) -> void:
 	var legs: float = 0.0
 	if body != null:
 		body.host = p
+		body.wall = p.wall.plane() if p.is_wall_running and p.WallRun.mine(p) else null
 		body.eyes = p.fpp_view_active
 		var rival: Node3D = p.combat.primary_rival() if p.combat != null else null
 		body.aim = null
@@ -135,6 +136,12 @@ func tick(p: Node, delta: float) -> void:
 	elif p.state == p.MoveState.DASH or p.superdash_pierce_timer > 0.0:
 		_dashed = ("brake_" if p.dash.braking() else "dash_") + p.dash.way
 		_show(p, _dashed)
+	elif p.is_wall_running:
+		if p.wall.climbing:
+			_show(p, "wall_climb", false, 1.0)
+		else:
+			_show(p, "run", false, clampf(speed / float(p.active_anim_player.get_animation("run").get_meta("speed", 14.0)), 0.75, 1.35))
+		_loose = ""
 	elif p.state == p.MoveState.GUARD and _guard_s > p.tune_f("target_guard_wait_s", 0.11):
 		_show(p, "guard" if clip != "guard_hit" or _done(p) else "guard_hit")
 	elif not floor_now:

@@ -1672,7 +1672,14 @@ func wall_run_gate(on_wall: bool, ny: float, sprint_held: bool, h_speed: float, 
 		return false
 	return sprint_held or h_speed > WALL_RUN_MIN_SPEED
 
+# The second version (wall_run.gd), Varkhen first: the user decides about the others.
+const WallRun := preload("res://wall_run.gd")
+var wall := WallRun.new()
+
 func _tick_wall_run(delta: float, mv_vec: Vector2, sprint_held: bool) -> void:
+	if WallRun.mine(self):
+		wall.tick(self, delta, mv_vec)
+		return
 	if wall_run_latch > 0.0:
 		wall_run_latch = maxf(0.0, wall_run_latch - delta)
 	var busy: bool = is_defeated or state == MoveState.HITSTUN or state == MoveState.DASH or state == MoveState.WINDUP
@@ -1712,6 +1719,9 @@ func _tick_wall_run(delta: float, mv_vec: Vector2, sprint_held: bool) -> void:
 		dash_vfx.spawn_cel_smoke(global_position + Vector3(0.0, 0.7, 0.0), 3, -wall_run_normal, 0.55)
 
 func _apply_wall_run_velocity(delta: float, mv_vec: Vector2) -> void:
+	if WallRun.mine(self):
+		wall.drive(self, delta, mv_vec)
+		return
 	wall_run_timer += delta
 	var wn := wall_run_normal
 	var cam_fwd := -camera.global_transform.basis.z
@@ -1751,6 +1761,9 @@ func _apply_wall_run_velocity(delta: float, mv_vec: Vector2) -> void:
 	wall_run_side = signf(cam_right.dot(-wn))
 
 func _after_wall_move(delta: float) -> void:
+	if WallRun.mine(self):
+		wall.pose(self, delta)
+		return
 	if not is_wall_running:
 		camera_roll_target = 0.0
 		if tilt_pivot and not is_on_floor() and state != MoveState.HITSTUN:
@@ -1772,6 +1785,10 @@ func _after_wall_move(delta: float) -> void:
 	camera_roll_target = deg_to_rad(-8.0 * wall_run_side)
 
 func _end_wall_run(latch: float = 0.25) -> void:
+	if WallRun.mine(self):
+		if is_wall_running:
+			wall.end(self, "stopped", latch)
+		return
 	if is_wall_running and tilt_pivot:
 		tilt_pivot.rotation.z = 0.0
 	is_wall_running = false
@@ -2984,6 +3001,9 @@ func _note_left_flick(now: float) -> void:
 
 func _trigger_jump() -> void:
 	if state == MoveState.HITSTUN: return
+	if is_wall_running and WallRun.mine(self):
+		wall.jump(self)
+		return
 	if is_wall_running:
 		# Wall kick-off: launch away from the wall and up, the anime backflip exit.
 		var kick: float = 18.0
@@ -3785,8 +3805,9 @@ func _do_physics(delta: float) -> void:
 				_air_dashes = 0
 			if state == MoveState.GUARD:
 				spd *= 0.35
-			velocity.x = lerpf(velocity.x, t_dir.x * spd, 14.0 * delta)
-			velocity.z = lerpf(velocity.z, t_dir.z * spd, 14.0 * delta)
+			var hold: float = 14.0 * delta * wall.grip() # thrown off a wall he flies on
+			velocity.x = lerpf(velocity.x, t_dir.x * spd, hold)
+			velocity.z = lerpf(velocity.z, t_dir.z * spd, hold)
 
 			if not is_on_floor():
 				var g_scale := air_combo_gravity_scale if air_hang_timer > 0.0 else 1.0
@@ -3803,7 +3824,7 @@ func _do_physics(delta: float) -> void:
 				velocity.y = 0.0
 
 			# In FPP the body follows the eyes (_process); movement must not fight it.
-			if fpp_blend > 0.0 or posing_win():
+			if fpp_blend > 0.0 or posing_win() or (is_wall_running and WallRun.mine(self)):
 				pass
 			elif is_locked_on and is_instance_valid(lock_target):
 				var to_t := lock_target.global_position - global_position

@@ -290,6 +290,7 @@ POOL=(   # log|arguments, the longest first
     "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
     "feel|--fixed-fps 60 --script res://feel_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
+    "wall|--fixed-fps 60 --script res://wall_test.gd"
     "pair|--fixed-fps 60 --script res://pair_test.gd"
     "contact|--fixed-fps 60 --script res://contact_test.gd"
     "f15|--script res://f15_test.gd"
@@ -737,6 +738,15 @@ scan "blasts" "$TMP_DIR/blast.log"
 grep -q "BLAST_TEST_PASS" "$TMP_DIR/blast.log" \
     || fail "the blast test did not reach BLAST_TEST_PASS (exit $BLAST_RC): $(grep -m3 'FAIL' "$TMP_DIR/blast.log" | tr '\n' ' ')"
 ok "a longer hold costs more time and mana and hurts more, up to a limit; a hit or a dash takes it from him; empty mana lets it go; the other phone reckons with the same number"
+
+# --- GUARDRAIL 41: running on walls ------------------------------------------------
+echo "[41] wall run"
+result wall
+WALL_RC=$?
+scan "wall run" "$TMP_DIR/wall.log"
+grep -q "WALL_TEST_PASS" "$TMP_DIR/wall.log" \
+    || fail "the wall test did not reach WALL_TEST_PASS (exit $WALL_RC): $(grep -m3 'FAIL' "$TMP_DIR/wall.log" | tr '\n' ' ')"
+ok "in every arena, from every angle: he gets on the wall, stays on it with his soles on the stone, jumps clear of it, strikes from it; the camera keeps him and finds the rival again"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
