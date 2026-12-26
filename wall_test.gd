@@ -119,7 +119,7 @@ func _one(spot: Dictionary, deg: float, how: String) -> Dictionary:
 	_soles = 0.0
 	_seen = 0
 	_stone = null
-	var d: Dictionary = {"near": -1, "in": -1, "times": 0, "on": 0, "metres": 0.0, "roll": 0.0, "lens": 0, "shake": 0.0, "end": "", "off": 0.0, "slow": 0, "lost": 0, "turned": 0.0, "clip": ""}
+	var d: Dictionary = {"near": -1, "in": -1, "times": 0, "on": 0, "metres": 0.0, "roll": 0.0, "lens": 0, "shake": 0.0, "end": "", "off": 0.0, "slow": 0, "lost": 0, "aside": 0, "turned": 0.0, "clip": ""}
 	var was: bool = false
 	var last_at: Vector3 = player.global_position
 	var last_yaw: float = 0.0
@@ -143,6 +143,8 @@ func _one(spot: Dictionary, deg: float, how: String) -> Dictionary:
 			if not under.is_empty() and int(d["on"]) > 12: # the first pictures are the way onto it
 				_stone = Plane(under["normal"], under["position"])
 			d["on"] = int(d["on"]) + 1
+			var share: float = player.camera.unproject_position(player.global_position).x / player.camera.get_viewport().get_visible_rect().size.x
+			d["aside"] = int(d["aside"]) + (1 if share < 0.2 or share > 0.8 else 0)
 			var gone: Vector3 = player.global_position - last_at
 			d["metres"] = float(d["metres"]) + gone.length()
 			d["slow"] = int(d["slow"]) + (1 if gone.length() * 60.0 < 4.0 else 0)
@@ -235,6 +237,10 @@ func _main() -> void:
 		check(jumped.size() >= got.size() * 0.85 and torn == 0, "arena %d: he stays on until the jump in %d of %d, never torn off and on (%d)" % [region, jumped.size(), got.size(), torn])
 		check(_mean(jumped, "off") > 2.5, "arena %d: the jump takes him %.1f m off the wall in half a second" % [region, _mean(jumped, "off")])
 		check(on_stone.size() >= got.size() * 0.9, "arena %d: his soles are on the stone in %d of %d (%.2f m on average)" % [region, on_stone.size(), got.size(), _mean(got, "soles")])
+		var aside: int = 0
+		for r in got:
+			aside += int(r["aside"])
+		check(aside == 0, "arena %d: on the wall he is in the middle 60 %% of the width (%d pictures outside)" % [region, aside])
 		var roll: float = 0.0
 		var whirl: float = 0.0
 		for r in got:
@@ -289,7 +295,8 @@ func _blow() -> void:
 			if not player.is_wall_running:
 				break
 			seen += 1
-			gone += 0 if Rect2(Vector2.ZERO, player.camera.get_viewport().get_visible_rect().size).has_point(player.camera.unproject_position(player.global_position)) else 1
+			var at: Vector2 = player.camera.unproject_position(player.global_position) / player.camera.get_viewport().get_visible_rect().size
+			gone += 0 if at.x >= 0.2 and at.x <= 0.8 and at.y > 0.0 and at.y < 1.0 else 1
 			if rival.global_position.distance_to(player.global_position) > 10.0: # a leap goes 12 m
 				break
 		if not player.is_wall_running or rival.global_position.distance_to(player.global_position) > 11.0:
@@ -300,7 +307,7 @@ func _blow() -> void:
 		await _ticks(50)
 		struck += 1
 		landed += 1 if float(combat.target_stats[rival]["hp"]) < hp else 0
-	check(gone <= 2, "racing past the rival on the wall he is out of the picture in %d of %d pictures" % [gone, seen])
+	check(gone <= 2, "racing past the rival on the wall he leaves the middle 60 %% of the width in %d of %d pictures" % [gone, seen])
 	check(struck >= 3 and landed == struck, "a blow from the wall flies at the rival and lands: %d of %d" % [landed, struck])
 
 # To look at: along the edge, up a wall and off it, a blow from it; in every arena.

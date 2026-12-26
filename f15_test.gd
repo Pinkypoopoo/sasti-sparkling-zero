@@ -136,7 +136,8 @@ func _check_framing() -> void:
 	combat.reset_duel()
 	await wait(2.0)
 	var frac: float = _screen_fraction()
-	check(frac > 0.42 and frac < 0.62, "the fighter fills %.0f%% of screen height in normal combat (C1 stage 1: 45-55%%)" % (frac * 100.0))
+	frac *= 1.8 / 1.9 # the measure is a pole of 1.9 m, a fighter stands 1.8 m tall
+	check(frac >= 0.55 and frac <= 0.66, "the fighter fills %.0f%% of screen height in normal combat (user, 2026-12-26: 55-65%%)" % (frac * 100.0))
 	var rival: Node3D = combat.primary_rival()
 	player.is_locked_on = true
 	player.lock_target = rival

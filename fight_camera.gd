@@ -185,6 +185,8 @@ func _hold(me: Vector3, view: Basis, fov: float, aspect: float, v: Dictionary) -
 	var side_most: float = maxf(0.05, atan(half * aspect * float(v["wide"])) - atan(WIDE_M / far))
 	var up_most: float = maxf(0.05, atan(half * float(v["top"])) - atan(HIGH_M / far))
 	var down_most: float = maxf(0.05, atan(half * float(v["low"])) - atan(-LOW_M / far))
+	if float(v.get("mid", 1.0)) < 1.0: # on a wall he stays near the middle, whatever is beside him
+		side_most = minf(side_most, atan(half * aspect * float(v["mid"]) * 0.94))
 	var flat: float = Vector2(to.x, to.z).length()
 	if flat > 0.4:
 		var off: float = atan2(to.x, -to.z)

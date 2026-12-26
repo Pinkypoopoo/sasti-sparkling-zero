@@ -4013,7 +4013,7 @@ func _leave_fight_cam() -> void:
 		_arm_mask = -1
 
 func _fight_cam_numbers() -> Dictionary:
-	return {"near": _cam_tune("cam_fight_dist", 3.6), "far": _cam_tune("cam_fight_far", 12.0), "across_near": _cam_tune("cam_fight_across_near", 32.0), "across_far": _cam_tune("cam_fight_across_far", 10.0),
+	return {"near": _cam_tune("cam_fight_dist", 2.7), "mid": _cam_tune("cam_wall_mid", 0.6) if is_wall_running else 1.0, "far": _cam_tune("cam_fight_far", 12.0), "across_near": _cam_tune("cam_fight_across_near", 32.0), "across_far": _cam_tune("cam_fight_across_far", 10.0),
 		"pitch": _cam_tune("cam_fight_pitch", -5.0), "quick": _cam_tune("cam_fight_quick", 9.0), "wide": _cam_tune("cam_fight_wide", 0.86), "top": _cam_tune("cam_fight_top", 0.8), "low": _cam_tune("cam_fight_low", 0.92),
 		"shoulder": _cam_tune("cam_fight_shoulder", 0.55), "open": _cam_tune("cam_fight_open", 14.0), "down": _cam_tune("cam_pitch_down", 16.0), "up": _cam_tune("cam_pitch_up", 12.0),
 		"ring": arena_radius() - 1.3, "court": arena_radius() if court_open() else 0.0, "floor": _pair_floor(), "fov": _cam_tune("cam_tpp_fov", 54.0), "aspect": _aspect()}

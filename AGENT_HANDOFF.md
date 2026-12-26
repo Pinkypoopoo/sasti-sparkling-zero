@@ -889,3 +889,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — PC plan, end of the night order
 - `docs/PC_PLAN.md`: what works on a PC today, what is missing (export presets and templates, controller, rebinding, window), order of work, three questions for the user. Plan only.
 - Rule from the user: clips sent to them are small (5 MB at most).
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 1: framing, dash A
+- He filled 43 to 45 % of the height at every distance: the least distance of the lens (3.5 m) held it back, not the rival. Now 2.7 m: 55 to 56 % head to sole at 1.4 to 3.2 m from the rival (about 64 % with the blades on his back), both whole in the picture (gate [39]; [C1] of fight_test asks for 55 to 65 %).
+- On a wall he stays in the middle 60 % of the width (`cam_wall_mid`, gate [41]: 0 pictures outside in three arenas).
+- The clip that ended on the ceiling was the court clip: the last second came from the film tool's own overview camera, 52 m up. Removed. Play cannot get there; gate [39] now also asks that he is in every picture through gate, passage and court.
+- Dash preset A (6 m, 0.22 s) is the default, also in linked matches; B and C stay in tab 8 and the TUNE rail. Profile schema 18 moves saved old defaults over.

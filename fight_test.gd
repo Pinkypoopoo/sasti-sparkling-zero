@@ -310,7 +310,7 @@ func _check_speed() -> void:
 # A rival thrown at the arena edge must stick, crack it and stay capped.
 # A5 gate (combat drama): super cut-in lens/dutch/held drawing, floor cracks on heavy hits only, sliders.
 # C1 gate (stage 1): after a jump + air step, attack spam, a dash, a super cut-in and a first-person toggle the camera is back
-# in range: apex 2.6 m, third-person arm 3.0 m and FOV 54, pitch inside -16..+12, fighter 45-55% of the screen height, FOV never
+# in range: apex 2.6 m, third-person arm 3.0 m and FOV 54, pitch inside -16..+12, fighter 55-65% of the screen height, FOV never
 # above 85, the body culled only inside 0.45 m (hysteresis to 0.55 m).
 func _check_c1_camera() -> void:
 	var A4 = preload("res://a4_anim.gd")
@@ -395,7 +395,7 @@ func _check_c1_camera() -> void:
 	check(player.spring_arm.spring_length >= 2.4 and player.spring_arm.spring_length <= 4.3, "C1: camera arm is back in range (%.2f m)" % player.spring_arm.spring_length)
 	check(player.cam_pull < 0.05 and director.shot_weight == 0.0 and absf(cam.rotation.z) < 0.02, "C1: no pull-out, shot or roll left over")
 	check(player.camera_pivot.rotation_degrees.x >= -16.5 and player.camera_pivot.rotation_degrees.x <= 12.5, "C1: pitch is inside -16..+12 (%.1f)" % player.camera_pivot.rotation_degrees.x)
-	check(frac >= 0.40 and frac <= 0.62, "C1: the fighter fills ~45-55%% of the screen height (%.0f%%)" % (frac * 100.0))
+	check(frac >= 0.55 and frac <= 0.66, "C1: the fighter fills 55-65%% of the screen height (%.0f%%)" % (frac * 100.0))
 
 # C1 stage 2 gate: no full-screen Phase II wash, dark flora, thinned round puffs, speed lines that flash 6-10 frames, flat ink blob
 # shadow, the [TUNE] pill out of the way during a duel.

@@ -3,9 +3,9 @@ extends RefCounted
 # One dash: a way, a length in metres and a time in seconds. Three presets, switched live (tab 8 and the TUNE rail, dash_preset 0 A, 1 B, 2 C).
 #   first half    full speed from the first tick
 #   then          an eased brake down to a tenth of it, and he stands
-# The way ends in front of any rival who stands on it. Linked matches always run preset B with the numbers below, whatever the sliders say.
+# The way ends in front of any rival who stands on it. Linked matches always run preset A with the numbers below, whatever the sliders say.
 const PRESETS: Array = [["dash_a_m", 6.0, "dash_a_s", 0.22], ["dash_b_m", 8.0, "dash_b_s", 0.30], ["dash_c_m", 10.0, "dash_c_s", 0.40]]
-const FIXED: Dictionary = {"dash_preset": 1.0, "dash_b_m": 8.0, "dash_b_s": 0.30, "dash_cd_s": 0.25, "dash_gap_m": 1.5, "dash_brake_from": 0.45, "dash_evade_s": 0.20,
+const FIXED: Dictionary = {"dash_preset": 0.0, "dash_a_m": 6.0, "dash_a_s": 0.22, "dash_cd_s": 0.25, "dash_gap_m": 1.5, "dash_brake_from": 0.45, "dash_evade_s": 0.20,
 	"superdash_m": 14.0, "superdash_s": 0.42, "move_near_share": 0.70, "move_near_m": 14.0}
 const END_SPEED: float = 0.12     # of the first speed, on the last tick
 const BODY_M: float = 0.85        # a rival this far beside the way is still in it
@@ -31,7 +31,7 @@ static func numbers(p: Node, big: bool = false) -> Array:
 	var row: Array = PRESETS[clampi(int(value(p, "dash_preset")), 0, 2)]
 	var own: float = float(p.stats["dash"]) / 62.0 if not p.stats.is_empty() else 1.0
 	var race: float = 1.0 if p.pvp_rules else p.step_mult / 1.15 # the profile's own step, 1.15 being the usual one
-	return [(8.0 if p.pvp_rules else p.tune_f(row[0], row[1])) * own * race, 0.30 if p.pvp_rules else p.tune_f(row[2], row[3])]
+	return [(float(FIXED["dash_a_m"]) if p.pvp_rules else p.tune_f(row[0], row[1])) * own * race, float(FIXED["dash_a_s"]) if p.pvp_rules else p.tune_f(row[2], row[3])]
 
 func begin(p: Node, to: Vector3, big: bool = false) -> void:
 	dir = to.normalized()

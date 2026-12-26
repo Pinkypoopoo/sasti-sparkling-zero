@@ -108,6 +108,7 @@ func _main() -> void:
 	await _blows()
 	await _his_blows()
 	await _taken()
+	await _size()
 	await _court()
 	_restore()
 	print("FEEL_TEST_PASS" if fails == 0 else "FEEL_TEST_FAIL %d" % fails)
@@ -157,7 +158,7 @@ func _dash() -> void:
 			if dir_name == "f":
 				line.append("%s %.1f m %.2f s top %.0f m/s" % ["ABC"[k], d["way"], float(d["ticks"]) / 60.0, d["top"]])
 	print("DASH ", " | ".join(line))
-	ds.tuning["dash_preset"] = 1.0
+	ds.tuning["dash_preset"] = 0.0
 	for gap in [2.0, 4.0, 7.0]:
 		await _marks(gap)
 		var d: Dictionary = await _one_dash(_toward())
@@ -203,9 +204,9 @@ func _dash() -> void:
 	player.pvp_rules = true
 	var linked: Array = DashRules.numbers(player)
 	player.pvp_rules = false
-	ds.tuning["dash_preset"] = 1.0
+	ds.tuning["dash_preset"] = 0.0
 	ds.tuning["dash_b_m"] = 8.0
-	check(is_equal_approx(float(linked[1]), 0.30) and absf(float(linked[0]) - 8.0) < 0.01, "linked: preset B for everybody (%.1f m, %.2f s)" % linked)
+	check(is_equal_approx(float(linked[1]), 0.22) and absf(float(linked[0]) - 6.0) < 0.01, "linked: preset A for everybody (%.1f m, %.2f s)" % linked)
 
 var _look_now: bool = false
 var _gap: float = INF
@@ -519,6 +520,26 @@ func _taken() -> void:
 		flat = maxf(flat, float(s.get("lie_down", 0.0)))
 	check(flat > 0.9 and float(s.get("lie_down", 0.0)) < 0.05 and not s.has("drop_s"), "the hammer lays the rival down (%.2f of 1) and he stands again" % flat)
 
+# Head to sole, as a share of the picture's height, and is all of the rival in it?
+func _tall() -> float:
+	var cam: Camera3D = player.camera
+	var skel: Skeleton3D = player.active_skeleton
+	var top: float = INF
+	var low: float = -INF
+	for bone: String in ["Head", "Foot_L", "Foot_R"]:
+		var at: Vector3 = skel.global_transform * skel.get_bone_global_pose(skel.find_bone(bone)).origin + Vector3.UP * (0.22 if bone == "Head" else -0.09)
+		top = minf(top, cam.unproject_position(at).y)
+		low = maxf(low, cam.unproject_position(at).y)
+	return (low - top) / cam.get_viewport().get_visible_rect().size.y
+
+func _size() -> void:
+	for gap in [1.4, 1.8, 2.4, 3.2]:
+		await _marks(gap)
+		await _ticks(90)
+		await _last.done
+		var share: float = _tall()
+		check(share >= 0.55 and share <= 0.65 and _in_picture(player, true) and _in_picture(rival, true), "%.1f m apart he fills %.0f %% of the height, both whole in the picture" % [gap, share * 100.0])
+
 # The court beyond the east gate of the Gothic Eclipse: bars from afar, open from near, the rival comes after him, the lens stays inside, and a linked
 # match or a lower tier shuts it with nobody behind it.
 func _court() -> void:
@@ -537,18 +558,23 @@ func _court() -> void:
 	check(player.court_open() and not studio.arena_bounds.gate_open(), "the east gate is shut while nobody is near")
 	player.cam_rot_y = rad_to_deg(atan2(-out_way.x, -out_way.z))
 	var worst: float = 0.0
+	var gone: int = 0
 	for i in range(420):
 		player.camera_pivot.global_rotation.y = deg_to_rad(player.cam_rot_y)
 		_stick(Vector2(0.0, -90.0))
 		await _last.done
 		var lens: Vector3 = player.camera.global_position
 		worst = maxf(worst, (Court.inside(lens, ring, 0.6) - lens).length())
+		gone += 0 if _in_picture(player, false) else 1
 		if player.global_position.dot(out_way) > ring + float(Court.PASSAGE) + 12.0:
 			break
 	_stick(Vector2.ZERO)
 	check(player.global_position.dot(out_way) > ring + float(Court.PASSAGE) + 11.0, "he runs through it into the court (%.0f m from the middle of the arena)" % player.global_position.dot(out_way))
 	check(worst < 0.1, "the lens never leaves arena, passage and court (%.2f m at most)" % worst)
-	await _ticks(90)
+	for i in range(90):
+		await _last.done
+		gone += 0 if _in_picture(player, false) else 1
+	check(gone == 0, "through gate, passage and court he is never out of the picture (%d pictures)" % gone)
 	check(Court.beyond(rival.global_position, ring) and rival.global_position.distance_to(player.global_position) < 22.0, "the rival comes after him (%.0f m away)" % rival.global_position.distance_to(player.global_position))
 	var edge: Vector3 = player.keep_inside_arena(player.global_position + out_way * 90.0, 1.0)
 	check(absf(edge.distance_to(Vector3(Court.middle(ring).x, edge.y, Court.middle(ring).z)) - float(Court.COURT) + 1.0) < 0.2, "and the court has an edge of its own")
