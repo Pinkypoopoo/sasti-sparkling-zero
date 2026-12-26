@@ -1,8 +1,8 @@
-As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loop · base 794f619
+As of 2026-12-26 · block NIGHT ORDER, all eight items · base a4017ba
 # Project state (rewritten at the end of every block)
-**HEAD:** the TARGET tier, on top of the look rounds (b3d0cf5, 2c3c933, a7f8d09, 1b66b90, feb12b0); before them fbb074a (ATK log); pushed on `Pinkypoopoo-patch-1`.
+**HEAD:** the night order on top of FEEL FIRST: blasts 2678a15, cuffs 794f619, pose loop 33740cd, wall run 18d28be, weapon mode b715897, armour a531b5f, living arena 43ec675, court d8e69bc, five fights a4017ba; pushed on `Pinkypoopoo-patch-1`.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-bdaa38d (123 MB, all fighters and the sound; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-25). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** see the newest `patch-*` release on base apk-bdaa38d (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases); a new base APK with the repaired patch safety net closes this order.
+**Latest OTA patch:** the newest `patch-*` release on base apk-bdaa38d (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases), about 26 MB. A new base APK would make patches small and bring the repaired safety net.
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
@@ -71,15 +71,13 @@ As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loo
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- NIGHT ORDER (`docs/BACKLOG.md`): all items done but for the PC plan's own decisions.
-- TARGET LOOK 2 (`docs/BACKLOG.md`): all six items built on the laptop, film and contact sheet with the user. WAITS for the user's yes on the head and the pick smooth / stepped cloth. Nothing carried to other fighters or tiers. No phone has seen any of it. Behind it: Redmi baseline (its USB link broke off at 14:33 on 2026-12-25), look bench, stutter causes, five-fight run (parked), new base APK.
-- iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
-- Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.
-- Relay: the match between two phones passed, the login steps are with the user (`relay/README.md`); no deploy without the user's yes.
-- Still open from before: review of the seven new fighters, deploying the relay (`relay/README.md`); queued l (VISION_GAP top-10 without user input), m (slice scene + stills compare), n (state + Drive note).
+- Nothing is half done. Waiting for the user: which dash preset (B is on); whether the other fighters get the arm that finds the body, own armour and weapons; whether the weapon button also comes to the other tiers; the three questions each in `docs/WORLD_PLAN.md` and `docs/PC_PLAN.md`; the address of the relay.
+- Weakest moves of Varkhen by the score table in `docs/MOVES.md`: heavy hurt 5.5, run 6, jump 6.
+- iPad: unsigned IPA from `ios_ipa.yml`; the user installs it with iLoader and an Apple ID of their own.
+- TARGET has never run on a phone.
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. Redmi over 40 %: `bash tools/bench_looks.sh looks <serial>` and the default look; `remote_bench.sh --passes 2` and `tools/stutter_report.py`: top 3 causes with proof, then the fixes (1% low 40+)  2. Relay deployed (the user logs in, no deploy without a yes), then ONLINE over the internet, one phone on mobile data  3. The user against the bot again: `bash tools/bot_match.sh <Redmi> <iQOO> --human`, the ATK report says where a blow got lost  4. User: feel of hits, sound, buttons, juggle camera; somebody new plays the teaching fight; the two questions in the backlog's F2 row  5. iPad: install, the iPad rows of the phone checklist
+1. The three weakest moves  2. New base APK (small patches again)  3. Redmi over 40 %: look bench, stutter causes  4. PC step 1 and 2 (named actions, Linux build) after the user's yes  5. A real way between two arenas, if the court is liked
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.

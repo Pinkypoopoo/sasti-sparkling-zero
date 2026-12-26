@@ -885,3 +885,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - FIVE FIGHTS in the main menu: fighter, level, five different rivals in a row through the three arenas; health carries over, one of three bonuses after every win (seven kinds), a result card with a rank, the best run per level is kept (`five_run.gd`, pages in `main_menu.gd`). What is lent for a run never reaches the save.
 - The parked test failed only because it read the menu's buttons before the page was laid out. Gate [43] `run_test.gd`.
 - Balance by bots that hardly parry, 20 runs a level (`tools/bot_runs.sh`): finished Easy 60 %, Normal 25 %, Hard 10 % (before: 65 / 0 / 0); fights won 3.8 / 2.3 / 1.1 of 5; 90 s on average for Normal. A person has not played it yet.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — PC plan, end of the night order
+- `docs/PC_PLAN.md`: what works on a PC today, what is missing (export presets and templates, controller, rebinding, window), order of work, three questions for the user. Plan only.
+- Rule from the user: clips sent to them are small (5 MB at most).
