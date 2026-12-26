@@ -98,6 +98,50 @@ func _dash() -> void:
 	check(t4._dash_way.dot(Vector3.RIGHT) > 0.8, "the strokes run the way he goes")
 	check(after <= 0.27 and not t4.strokes.visible, "they are gone %.2f s after it" % after)
 
+# A heavy hit is drawn: two pictures of a twentieth of a second each, lines, dust that stays until the round ends. A light one gets nothing of it, the
+# switch against flashing takes the pictures away and leaves the rest.
+func _drawn_hit() -> void:
+	var hit: Node = studio.target_tier.impact
+	var mat: ShaderMaterial = studio.target_tier._scene
+	await _frames(40)
+	player.current_anim_clip = "hook_heavy"
+	var before: int = hit.shown
+	player.heavy_contact.emit(player.global_position + Vector3(0.0, 0.4, -1.0))
+	var kinds: Array[int] = []
+	var seconds: float = 0.0
+	for _i in range(40):
+		hit.tick(1.0 / 60.0, mat, studio.target_tier._finish, 2)
+		if hit.drawing > 0:
+			seconds += 1.0 / 60.0
+			if not kinds.has(hit.drawing):
+				kinds.append(hit.drawing)
+	check(hit.shown == before + 1 and kinds == ([1, 2] as Array[int]) and seconds < 0.14, "a heavy hit stands as two drawings for %.2f s %s" % [seconds, str(kinds)])
+	var pair: int = hit.shown
+	hit.strike(player.global_position, 1.0)
+	hit.strike(player.global_position, 1.0)
+	check(hit.shown == pair + 1, "two blows at once are one drawing, never two within half a second")
+	for _i in range(60):
+		hit.tick(1.0 / 60.0, mat, studio.target_tier._finish, 2)
+	var count: int = hit.shown
+	player.current_anim_clip = "light_3"
+	player.heavy_contact.emit(player.global_position)
+	check(hit.shown == count and hit._lines_left > 0.05, "the third light blow gets lines and dust, no drawing")
+	player.punch_fx.contact(player.global_position, false)
+	check(hit.shown == count, "a jab gets nothing of it")
+	ds.tuning["reduce_flash"] = true
+	player.current_anim_clip = "hook_heavy"
+	for _i in range(60):
+		hit.tick(1.0 / 60.0, mat, studio.target_tier._finish, 2)
+	player.heavy_contact.emit(player.global_position)
+	hit.tick(1.0 / 60.0, mat, studio.target_tier._finish, 2)
+	check(hit.shown == count and hit.drawing == 0 and hit.lines > 0.1 and hit.lines <= 0.5, "REDUCE FLASHING: no drawing, softer lines (%.2f)" % hit.lines)
+	ds.tuning["reduce_flash"] = false
+	for _i in range(300):
+		hit.tick(1.0 / 60.0, mat, studio.target_tier._finish, 2)
+	var lying: int = hit.stains.filter(func(s: Dictionary) -> bool: return (s["mi"] as Node3D).visible).size()
+	check(lying >= 3 and hit.stains.size() <= hit.STAINS, "the dust of %d blows still lies there five seconds later" % lying)
+	player.current_anim_clip = ""
+
 # Cloth and hair: they hang on many joints, a blow throws them, they come to rest again, never inside a leg.
 func _cloth() -> void:
 	var cloth: SkeletonModifier3D = player.active_skeleton.get_node("TargetCloth")
@@ -183,6 +227,7 @@ func _main() -> void:
 	await _cloth()
 	await _dash()
 	await _ki()
+	await _drawn_hit()
 	# Debris: many pieces, no body, they lie still, and a new round sweeps them away.
 	var bodies: int = root.find_children("*", "CollisionObject3D", true, false).size()
 	combat.duel_elapsed = 9.0
@@ -211,7 +256,7 @@ func _main() -> void:
 	check(t4.debris.live.size() <= t4.debris.MAX_PIECES, "never more than %d of them" % t4.debris.MAX_PIECES)
 	combat.reset_duel()
 	await _frames(3)
-	check(t4.debris.live.is_empty(), "a new round starts on a whole floor")
+	check(t4.debris.live.is_empty() and t4.impact.stains.all(func(s: Dictionary) -> bool: return not (s["mi"] as Node3D).visible), "a new round starts on a whole, clean floor")
 	combat.combo_hits = 3
 	combat.combo_timer = 1.0
 	for _i in range(30):

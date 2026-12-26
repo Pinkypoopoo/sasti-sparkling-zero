@@ -17,8 +17,17 @@ uniform float part = 0.0;                         // how far the arena steps bac
 uniform vec4 edge_col : source_color = vec4(1.0, 0.62, 0.48, 1.0); // the thin light on a fighter's outline, a = how strong
 uniform float edge_px = 2.0;                       // its width at 1080 lines
 uniform vec4 pool_col : source_color = vec4(0.45, 0.10, 0.08, 1.0); // the light on the floor round him, a = how strong
+uniform vec4 body_at[2];                          // the same, but at his feet wherever he is, also high in the air
 uniform vec4 stand[2];                            // where each fighter stands, world; w 1 = there
 uniform vec4 who[2];                              // each fighter on the screen: middle (0..1), half his height, metres from the lens; w 0 = not there
+
+// the picture of a heavy hit (target_impact.gd): 0 none, 1 the arena's colour, 2 white paper; both with the fighters as black figures
+uniform int impact = 0;
+uniform vec2 impact_at = vec2(0.5);               // where on the screen it landed
+uniform vec3 impact_col : source_color = vec3(0.9, 0.08, 0.05);
+uniform float impact_seed = 0.0;
+uniform float impact_eyes = 0.0;                  // first person: his own arms are figures too
+uniform float ink_rush = 0.0;                     // 0..1 ink lines that run out of the blow over the usual picture
 
 varying mat4 v_to_world;
 
@@ -35,6 +44,18 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+float h1(float n) {
+	return fract(sin(n * 91.345 + impact_seed) * 47453.5453);
+}
+// Pen wedges that point at the blow: every one starts at a distance of its own and widens outward. x = ink, r = distance, count = how many.
+float wedges(float a, float r, float count, float from, float wide) {
+	float cell = a * count;
+	float id = mod(floor(cell), count);
+	float start = from + 0.42 * h1(id);
+	float half_w = wide * (0.25 + 0.75 * h1(id + 40.0)) * smoothstep(start, start + 0.75, r);
+	return step(start, r) * step(abs(fract(cell) - 0.5 + 0.5 * (h1(id + 80.0) - 0.5) * 0.5), half_w);
+}
+
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	float d = texture(depth_tex, uv).r;
@@ -45,6 +66,46 @@ void fragment() {
 	vec3 cam = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float dist = sky ? 9999.0 : length(vp);
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]); // metres before the lens = lin.y / (depth + lin.x)
+
+	// --- the drawing of a heavy hit: nothing of the usual picture is left but the two figures
+	vec2 out_of = (uv - impact_at) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
+	float ring = length(out_of);
+	float round_a = atan(out_of.y, out_of.x) / 6.283185 + 0.5;
+	bool figure = false;
+	if (impact > 0 || ink_rush > 0.0) {
+		figure = !sky && impact_eyes > 0.5 && dist < 1.5;
+		for (int i = 0; i < 2; i++) {
+			if (body_at[i].w > 0.0 && !sky) {
+				vec3 off = wp - body_at[i].xyz;
+				figure = figure || (length(off.xz) < 1.45 && off.y > 0.05 && off.y < 2.9);
+			}
+		}
+	}
+	if (impact > 0) {
+		vec3 black = vec3(0.004, 0.002, 0.003);
+		vec3 white = vec3(1.0, 0.97, 0.92);
+		vec3 ground_c = impact == 1 ? impact_col : white;
+		float ink = max(wedges(round_a, ring, 34.0, 0.14, 0.40), wedges(round_a + 0.013, ring, 71.0, 0.26, 0.30));
+		vec3 c = mix(ground_c, black, ink);
+		c = mix(c, impact == 1 ? white : impact_col, wedges(round_a + 0.31, ring, 19.0, 0.10, 0.17) * (1.0 - ink));
+		// the blow itself: a torn star
+		float cell = round_a * 17.0;
+		float spike = 0.075 + 0.17 * h1(mod(floor(cell), 17.0) + 7.0) * (1.0 - 2.0 * abs(fract(cell) - 0.5));
+		c = mix(c, impact == 1 ? white : black, step(ring, spike));
+		c = mix(c, impact == 1 ? impact_col : white, step(ring, spike * 0.52));
+		if (figure) {
+			vec2 px = vec2(3.4 / 1080.0) * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0);
+			float own = -vp.z;
+			float gap = 0.0;
+			for (int i = 0; i < 4; i++) {
+				vec2 q = uv + px * vec2(i < 2 ? (i == 0 ? -1.0 : 1.0) : 0.0, i < 2 ? 0.0 : (i == 2 ? -1.0 : 1.0));
+				gap = max(gap, lin.y / (max(textureLod(depth_tex, q, 0.0).r, 0.000001) + lin.x) - own);
+			}
+			float lit = step(0.52, dot(col, vec3(0.299, 0.587, 0.114))); // what caught the light stays as a few hard shapes
+			c = mix(black, impact == 1 ? white : impact_col, max(step(0.14, gap), lit * 0.92));
+		}
+		ALBEDO = c;
+	} else {
 
 	// --- the floor as a dark wet mirror
 	if (mirror > 0.0 && !sky && wp.y < 0.12 && cam.y > wp.y) {
@@ -172,5 +233,15 @@ void fragment() {
 			col = mix(col, max(col, edge_col.rgb), light * edge_col.a * (0.30 + 0.70 * dark));
 		}
 	}
+	// --- ink lines out of the blow, never over the two who fight
+	if (ink_rush > 0.0 && !figure) {
+		float open = mix(0.62, 0.20, ink_rush); // they run outward and are gone
+		float ink = max(wedges(round_a, ring, 46.0, open, 0.42 * ink_rush), wedges(round_a + 0.017, ring, 97.0, open + 0.10, 0.34 * ink_rush));
+		col = mix(col, vec3(0.006, 0.003, 0.004), ink);
+		// the arenas are dark: beside the ink run lines of the arena's light and a few of its strong colour
+		col = mix(col, impact_col, wedges(round_a + 0.4, ring, 53.0, open, 0.20 * ink_rush) * (1.0 - ink));
+		col = mix(col, vec3(1.0, 0.95, 0.88), wedges(round_a + 0.7, ring, 41.0, open + 0.04, 0.13 * ink_rush));
+	}
 	ALBEDO = col;
+	}
 }

@@ -270,7 +270,7 @@ func flash(root: Node3D, kind: String, flash_f: int = 2) -> bool:
 	else:
 		_collect_meshes(root, meshes)
 	var c: Color = flash_color(kind)
-	var amount: float = clampf(_tune("fx_hit_flash_strength", 0.85), 0.0, 1.0)
+	var amount: float = clampf(_tune("fx_hit_flash_strength", 0.85), 0.0, 1.0) * (0.45 if _tune_bool("reduce_flash", false) else 1.0)
 	var frames: int = flash_frames(flash_f)
 	if kind == ONEBIT_KIND:
 		amount = 2.0 # the character shader reads alpha > 1.5 as "flip to 1-bit black and white"

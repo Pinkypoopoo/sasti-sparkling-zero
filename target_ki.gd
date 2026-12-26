@@ -332,6 +332,22 @@ func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void
 func flung_open(rival: Node3D, way: Vector3) -> void:
 	_flinch(rival, way, Flinch.OPEN + 1)
 
+# A heavy blow: dust rolls away over the floor on all sides, low, and thins out.
+func roll_dust(ground: Vector3, much: float) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var to_lens: Vector3 = ((cam.global_position - ground) * Vector3(1.0, 0.0, 1.0)).normalized() if cam != null else Vector3.ZERO
+	var count: int = int(roundf(18.0 * minf(much, 1.8)))
+	for k in range(count):
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * (float(k) + _rng.randf() * 0.7) / float(maxi(count, 1)))
+		var before: float = maxf(0.0, way.dot(to_lens))
+		if before > 0.55:
+			continue # nothing rolls up between the lens and the two who fight
+		var s: Shape = _shape(5, {}, _rng.randf_range(0.10, 0.20) * lerpf(0.7, 1.0, minf(much, 1.0)), 3)
+		s.life = _rng.randf_range(0.35, 0.75)
+		s.grow = 1.1
+		s.vel = way * _rng.randf_range(3.4, 7.0) * lerpf(0.7, 1.0, minf(much, 1.0)) + Vector3.UP * _rng.randf_range(0.0, 0.35)
+		_place(s, ground + way * _rng.randf_range(0.5, 1.0) + Vector3.UP * 0.06)
+
 # Dust at the feet of somebody who is driven over the floor.
 func plough(who: Node3D, seconds: float) -> void:
 	_slides[who] = maxf(float(_slides.get(who, 0.0)), seconds)

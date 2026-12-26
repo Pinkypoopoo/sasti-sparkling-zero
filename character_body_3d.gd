@@ -1430,6 +1430,8 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 		fx_hit_flash(custom_model_root, event_id)
 		if applied >= 60.0:
 			a4_impact_frame()
+		if event_id == "heavy_hit":
+			heavy_taken.emit(get_impact_point())
 	return false
 
 func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
@@ -2314,6 +2316,7 @@ const TARGET_FRAG: String = """
 var target_on: bool = false
 var target_push: float = 0.0 # degrees the lens closes in on a heavy hit (target_look.gd)
 signal heavy_contact(at: Vector3)
+signal heavy_taken(at: Vector3) # the rival's heavy blow landed on him
 
 func note_heavy_contact(at: Vector3) -> void:
 	heavy_contact.emit(at)
@@ -4768,6 +4771,8 @@ func fx_hit_flash(root_node: Node3D, event_id: String) -> void:
 		onebit_f = int(data_store.tuning_get("fx_onebit_heavy_f", 2.0)) if data_store else 0
 	elif event_id == "parry" or event_id == "ko" or event_id == "finisher":
 		onebit_f = int(data_store.tuning_get("fx_onebit_parry_f", 4.0)) if data_store else 0
+	if data_store != null and data_store.tuning_bool("reduce_flash", false):
+		onebit_f = 0
 	if onebit_f > 0:
 		kind = FxRigScript.ONEBIT_KIND
 		frames = onebit_f

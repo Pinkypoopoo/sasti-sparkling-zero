@@ -508,6 +508,9 @@ func act(id: String) -> void:
 			ds.tuning["haptics_enabled"] = not ds.tuning_bool("haptics_enabled", true)
 			player.vibrate("heavy") # felt at once when it was switched on
 			_setting_changed()
+		"set_flash":
+			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
+			_setting_changed()
 		"set_sfx", "set_music":
 			var key: String = "sfx_volume" if id == "set_sfx" else "music_volume"
 			ds.tuning[key] = next_volume(ds.tuning_get(key, 0.75))
@@ -816,6 +819,7 @@ func _layout() -> void:
 				["set_sfx", "EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("sfx_volume", 0.75))],
 				["set_music", "MUSIC", "%d %%" % roundi(100.0 * ds.tuning_get("music_volume", 0.75))],
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
+				["set_flash", "FLASHES", "REDUCED" if ds.tuning_bool("reduce_flash", false) else "FULL"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if Device.ios(): # no motor, no switch for it
@@ -826,11 +830,12 @@ func _layout() -> void:
 					rows3.insert(2, ["set_screen", "FULL SCREEN", "ON" if studio.is_fullscreen() else "OFF"])
 			# Two columns: one of nine rows has no room for thumb-high ones. BACK keeps the corner it has everywhere.
 			var per: int = ceili(float(rows3.size()) * 0.5)
-			h = minf(h, (a.size.y - _title_px() * 1.5 - gap * float(per)) / float(per + 1))
+			var tight: float = gap * 0.6 # five rows and BACK stay thumb-high on a 16:9 phone
+			h = minf(h, (a.size.y - _title_px() * 1.2 - tight * float(per)) / float(per + 1))
 			var w3: float = (a.size.x * 0.68 - gap * 2.0) * 0.5
-			var y3: float = a.end.y - (h + gap) * float(per + 1) + gap
+			var y3: float = a.end.y - (h + tight) * float(per + 1) + tight
 			for i in range(rows3.size()):
-				var at3 := Vector2(a.position.x + (w3 + gap * 2.0) * float(floori(float(i) / float(per))), y3 + (h + gap) * float(i % per))
+				var at3 := Vector2(a.position.x + (w3 + gap * 2.0) * float(floori(float(i) / float(per))), y3 + (h + tight) * float(i % per))
 				_add(rows3[i][0], Rect2(at3, Vector2(w3, h)), rows3[i][1], "button", false, rows3[i][2])
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 			_add("feedback", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "SEND FEEDBACK")

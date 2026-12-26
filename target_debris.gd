@@ -161,11 +161,17 @@ func _prism(poly: PackedVector2Array, mid: Vector2, thick: float) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-func burst(at: Vector3, away: Vector3, power: float) -> void:
+# size < 1: a blow that is no heavy one breaks fewer and smaller pieces. What lies between the lens and the fighters stays low: stone never hides them.
+func burst(at: Vector3, away: Vector3, power: float, size: float = 1.0) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var to_lens: Vector3 = ((cam.global_position - at) * Vector3(1.0, 0.0, 1.0)).normalized() if cam != null else Vector3.ZERO
 	var cut: Array = _cuts[_next % PATTERNS]
 	_next += 1
 	var turn := Basis(Vector3.UP, _rng.randf() * TAU)
-	for c in cut:
+	for k in range(cut.size()):
+		if size < 0.95 and k % 2 == 1:
+			continue
+		var c: Dictionary = cut[k]
 		while live.size() >= MAX_PIECES:
 			(live.pop_front() as Piece).node.queue_free()
 		var p := Piece.new()
@@ -175,11 +181,13 @@ func burst(at: Vector3, away: Vector3, power: float) -> void:
 		p.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p.node)
 		var off: Vector3 = turn * (c["at"] as Vector3)
-		p.node.global_transform = Transform3D(turn, at + off + Vector3.UP * 0.02)
+		var before: float = maxf(0.0, off.normalized().dot(to_lens)) # 1 = right before the lens
+		var small: float = lerpf(0.55, 1.0, clampf(size, 0.0, 1.0)) * (1.0 - 0.35 * before)
+		p.node.global_transform = Transform3D(turn.scaled(Vector3.ONE * small), at + off + Vector3.UP * 0.02)
 		p.floor_y = at.y
-		p.rest_h = float(c["h"]) * 0.45 # half sunk into the floor they came from, so nobody seems to wade
+		p.rest_h = float(c["h"]) * 0.45 * small # half sunk into the floor they came from, so nobody seems to wade
 		var near: float = 1.0 - clampf(off.length() / 1.6, 0.0, 1.0)
-		p.vel = (off.normalized() * _rng.randf_range(0.8, 2.6) + away * _rng.randf_range(0.6, 3.2) * near) * power + Vector3.UP * (_rng.randf_range(1.6, 3.4) + near * _rng.randf_range(2.0, 5.5)) * power
+		p.vel = (off.normalized() * _rng.randf_range(0.8, 2.6) + away * _rng.randf_range(0.6, 3.2) * near) * power + Vector3.UP * (_rng.randf_range(1.6, 3.4) + near * _rng.randf_range(2.0, 5.5)) * power * (1.0 - 0.72 * before) * lerpf(0.7, 1.0, size)
 		p.spin = Vector3(_rng.randf_range(-7.0, 7.0), _rng.randf_range(-3.0, 3.0), _rng.randf_range(-7.0, 7.0)) * (0.35 + near)
 		live.append(p)
 

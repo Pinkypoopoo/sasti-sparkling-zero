@@ -18,6 +18,7 @@ uniform float rush = 0.0;        // 0..1 blur toward `rush_at`
 uniform vec2 rush_at = vec2(0.5);
 uniform float beat = 0.0;        // 0..1 low-health heartbeat
 uniform float flash = 0.0;       // seconds left of the one white-and-black picture of a strong blast
+uniform int impact = 0;           // > 0: the drawing of a heavy hit stands: its three colours are left alone
 uniform float clock = 0.0;       // steps 12 times a second
 
 float hash(vec2 p) {
@@ -29,7 +30,7 @@ float hash(vec2 p) {
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 c = textureLod(screen_tex, uv, 0.0).rgb;
-	if (rush > 0.001) {
+	if (rush > 0.001 && impact == 0) {
 		vec2 dir = (rush_at - uv) * 0.085 * rush;
 		float away = smoothstep(0.24, 0.62, length((rush_at - uv) * vec2(1.0, 0.8)));
 		vec3 sum = c;
@@ -41,11 +42,11 @@ void fragment() {
 			c = sum / 8.0;
 		}
 	}
-	if (halo > 0.0) {
+	if (halo > 0.0 && impact == 0) {
 		vec3 soft = textureLod(screen_tex, uv, 4.0).rgb * 0.5 + textureLod(screen_tex, uv, 5.5).rgb * 0.5;
 		c = 1.0 - (1.0 - c) * (1.0 - soft * soft * halo);
 	}
-	if (grade > 0.0) {
+	if (grade > 0.0 && impact == 0) {
 		float l = dot(c, vec3(0.299, 0.587, 0.114));
 		float t = clamp((l - mid_at) * (1.0 + contrast) + mid_at, 0.0, 1.0);
 		vec3 ramp = t < mid_at ? mix(lo, mid, smoothstep(0.0, mid_at, t)) : mix(mid, hi, (t - mid_at) / (1.0 - mid_at));
@@ -53,11 +54,11 @@ void fragment() {
 		ramp = mix(ramp, c, keep * smoothstep(0.42, 0.72, sat));
 		c = mix(c, ramp, grade);
 	}
-	if (flash > 0.0) { // white where it was dark, ink where it was light
+	if (flash > 0.0 && impact == 0) { // white where it was dark, ink where it was light
 		c = mix(vec3(1.0, 0.97, 0.92), vec3(0.01, 0.005, 0.008), step(0.27, dot(c, vec3(0.299, 0.587, 0.114))));
 	}
 	float corner = length((uv - 0.5) * vec2(1.12, 1.0));
-	c *= 1.0 - vignette * smoothstep(0.35, 0.78, corner);
+	c *= 1.0 - (impact > 0 ? 0.0 : vignette) * smoothstep(0.35, 0.78, corner);
 	c = mix(c, vec3(0.42, 0.0, 0.02) * (0.4 + c), beat * smoothstep(0.30, 0.72, corner));
 	if (grain > 0.0) {
 		vec2 g = floor(uv / SCREEN_PIXEL_SIZE / 1.6);

@@ -13,6 +13,7 @@ const VrmFighter := preload("res://vrm_fighter.gd")
 const Ki := preload("res://target_ki.gd")
 const Life := preload("res://target_life.gd")
 const Gate := preload("res://target_gate.gd")
+const Impact := preload("res://target_impact.gd")
 
 var studio: Control = null
 var player: Node3D = null
@@ -35,6 +36,7 @@ var debris: Debris = null
 var ki: Ki = null
 var life: Life = null
 var gate: Gate = null
+var impact: Impact = null
 # The three finishes: dark, middle and light of the one main colour, where the middle sits, how much strong colours keep, contrast, air, shafts.
 const FINISH: Array[Dictionary] = [
 	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
@@ -50,18 +52,31 @@ func setup(p_studio: Control) -> void:
 	player = studio.player
 	name = "TargetLook"
 	player.heavy_contact.connect(_on_heavy)
+	player.heavy_taken.connect(_on_taken)
+
+# The rival's heavy on him: the same drawing, less stone.
+func _on_taken(at: Vector3) -> void:
+	if not on:
+		return
+	rush_to(at, 0.7)
+	impact.strike(at, 1.0)
+
+# How big the blow is that just landed: the third light one and the riposte are more than a jab and less than a heavy.
+const LESS: Dictionary = {"light_3": 0.55, "parry_riposte": 0.5, "launch": 0.4, "feint_snap": 0.5, "jab_l": 0.35, "cross_r": 0.35}
 
 func _on_heavy(at: Vector3) -> void:
 	if not on:
 		return
-	rush_to(at, 1.0)
-	_push = 1.0
+	var power: float = float(LESS.get(str(player.current_anim_clip).trim_suffix("_fpp").trim_prefix("w_"), 1.0))
+	rush_to(at, power)
+	_push = maxf(_push, power)
+	impact.strike(at, power)
 	if life != null:
-		life.shock(at, 1.0)
+		life.shock(at, power)
 	for cloth in get_tree().get_nodes_in_group("target_cloth"):
 		var thrown: Vector3 = (cloth as Node3D).global_position - at
 		thrown.y = 0.0
-		cloth.whip(thrown.normalized() * 7.0)
+		cloth.whip(thrown.normalized() * 7.0 * power)
 	var rival: Node3D = studio.combat.primary_rival()
 	var hard: float = _tune("target_debris", 1.0)
 	if debris != null and rival != null and hard > 0.0:
@@ -70,7 +85,7 @@ func _on_heavy(at: Vector3) -> void:
 		var ground: Vector3 = Vector3(rival.global_position.x, rival.global_position.y - 1.0, rival.global_position.z)
 		if ground.y < 0.6: # standing or just off the floor: high in the air nothing breaks
 			ground.y = 0.0
-			debris.burst(ground, away.normalized(), hard)
+			debris.burst(ground, away.normalized(), hard, power)
 
 static func wanted(ds: Node) -> bool:
 	return ds != null and ds.quality_tier_index() >= TIER
@@ -129,6 +144,9 @@ func _switch(to: bool) -> void:
 		life = Life.new()
 		life.name = "TargetLife"
 		add_child(life)
+		impact = Impact.new()
+		add_child(impact)
+		impact.setup(player, ki, debris)
 		gate = Gate.new()
 		gate.name = "EastGate"
 		add_child(gate)
@@ -139,6 +157,8 @@ func _switch(to: bool) -> void:
 		debris = null
 		life.queue_free()
 		life = null
+		impact.queue_free()
+		impact = null
 		gate.tick(0.0, player, studio.combat, studio.arena_bounds, {}) # this tier is over: shut, and nobody behind it
 		gate.queue_free()
 		gate = null
@@ -178,6 +198,13 @@ func _stand_free() -> void:
 			var high: float = maxf(0.0, one.global_position.y - 1.0)
 			stand[i] = Vector4(one.global_position.x, 0.0, one.global_position.z, 1.0 if high < 2.5 else 0.0)
 	_scene.set_shader_parameter("stand", stand)
+	var feet: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	for i in range(2):
+		var one: Node3D = [player, studio.combat.primary_rival()][i] as Node3D
+		if one != null and is_instance_valid(one):
+			var low: Vector3 = one.get_global_transform_interpolated().origin
+			feet[i] = Vector4(low.x, maxf(0.0, low.y - 1.0), low.z, 1.0)
+	_scene.set_shader_parameter("body_at", feet)
 	var tone: Array = LIGHTS[clampi(studio.region_idx, 0, 2)]
 	_scene.set_shader_parameter("edge_col", Color(tone[0], _tune("target_edge", 0.9)))
 	_scene.set_shader_parameter("edge_px", _tune("target_edge_px", 2.2))
@@ -234,7 +261,8 @@ func _process(delta: float) -> void:
 	_finish.set_shader_parameter("halo", _tune("target_halo", 0.35))
 	_finish.set_shader_parameter("grain", _tune("target_grain", 0.05))
 	_finish.set_shader_parameter("vignette", _tune("target_vignette", 0.45))
-	_finish.set_shader_parameter("flash", ki.flash if ki != null else 0.0)
+	impact.tick(delta, _scene, _finish, studio.region_idx)
+	_finish.set_shader_parameter("flash", ki.flash if ki != null and not Impact.calm(player.data_store) else 0.0)
 	_finish.set_shader_parameter("beat", _heartbeat(delta))
 
 # Every arena has a finish of its own: ash and ember in the Ink Cathedral, brass in the Megastructure, blood moon in the Gothic Eclipse. 1 to 3 force one.
@@ -318,6 +346,7 @@ func _feel(delta: float) -> void:
 	studio.self_modulate.a = move_toward(studio.self_modulate.a, _tune("target_hud", 0.25) if busy else 1.0, delta * 5.0)
 	if combat.duel_elapsed < _duel_s and debris != null:
 		debris.clear()
+		impact.clear()
 	_duel_s = combat.duel_elapsed
 
 # Two beats and a pause, faster the less is left; nothing above a quarter of the health.

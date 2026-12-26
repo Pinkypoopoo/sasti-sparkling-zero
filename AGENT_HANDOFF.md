@@ -938,3 +938,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - What was there: 20 expressions tied to 26 events, eyes and head that follow the rival. New: event "low" (little health, still fighting) = rage, exhausted only while he stands; "light_b" = a short shout for the second and third light blow and the riposte; the shout of the heavy is wider; the rival striking a nearly beaten Varkhen no longer shows fear but rage.
 - Hair: a crown of 13 big spikes with gaps, five broad locks over the brow (were nine strings), bold ink wedges instead of fine lines (`tools/roster/head_varkhen.py`, `build_target.sh b`; same bones, 72 067 triangles). New portrait for the fighter grid.
 - `tools/face_fight.gd` rides a lens before his head during real moves (front, 3/4, side); nothing posed.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — EVENING ORDER, item 4: a heavy hit as a drawing
+- What was there: a 12-picture freeze, camera push, blur, slabs that stay, both fighters flipped to black and white. New: `target_impact.gd` + "impact" in `target_scene.gdshader` (figures cut out by depth): one picture on the arena's colour, one on white paper, 0.05 s each, never twice within 0.45 s; then ink lines, dust over the floor, a stain that stays until the round ends. Also for a heavy blow he takes.
+- Third light blow, launcher, riposte: lines and dust by their size, fewer and smaller stones. Jabs: hit star x0.6. Stones between the lens and the fighters stay low; before they hid both.
+- `reduce_flash` (SETTINGS > FLASHES, FULL / REDUCED; also tab 8): no full-screen picture, no black-and-white flip, white flashes at 45 %, half the lines. Off by default; with it off the other tiers look as before.
+- Freeze, damage, reach, input: unchanged.
