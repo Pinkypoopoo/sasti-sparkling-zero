@@ -16,7 +16,7 @@ func _main() -> void:
 	for pair in str(opt["set"]).split("+", false):
 		ds.tuning[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
 	player.apply_quality_tier()
-	ds.tuning["render_scale"] = ds.tier_profile(tier)["scale"]
+	ds.tuning["render_scale"] = float(opt["scale"]) if opt.has("scale") else float(ds.tier_profile(tier)["scale"])
 	player.apply_quality_tier()
 	studio.look_director.apply()
 	player.swap_custom_model("res://models/hero.glb")

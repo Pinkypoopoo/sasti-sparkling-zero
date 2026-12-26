@@ -69,12 +69,20 @@ var _rng := RandomNumberGenerator.new()
 func _init() -> void:
 	name = "TargetDebris"
 	top_level = true
+	add_to_group("made_late")
 	_mat = ShaderMaterial.new()
 	_mat.shader = Shader.new()
 	_mat.shader.code = SHADER
 	_rng.seed = 60606
 	for _p in range(PATTERNS):
 		_cuts.append(_cut_slab())
+
+# For the warm-up behind the curtain: one stone.
+func warm_meshes() -> Array[MeshInstance3D]:
+	var n := MeshInstance3D.new()
+	n.mesh = ((_cuts[0] as Array)[0] as Dictionary)["mesh"]
+	n.material_override = _mat
+	return [n]
 
 # A round slab of 1.5 m cut by the bisectors between scattered points: uneven pieces, small near the blow, large outside.
 func _cut_slab() -> Array:

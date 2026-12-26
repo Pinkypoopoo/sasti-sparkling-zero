@@ -1047,10 +1047,21 @@ func base_render_scale() -> float:
 	var wanted: float = clampf(data_store.tuning_get("render_scale", float(data_store.tier_profile(tier)["scale"])), 0.5, 1.0)
 	if tier == 0 and current_region_index() == GOTHIC_ECLIPSE and data_store.tuning_bool("low_scale_055", true):
 		wanted = minf(wanted, GOTHIC_LOW_SCALE)
+	# TARGET on a big screen (4590 x 2580 on the laptop): the 3D picture has this many lines at most, the HUD keeps them all.
+	var lines: float = data_store.tuning_get("target_lines", 1440.0)
+	var tall: float = float(get_window().size.y) if is_inside_tree() else 0.0
+	if tier == 4 and lines > 0.0 and tall > lines:
+		wanted = clampf(minf(wanted, lines / tall), 0.25, 1.0)
 	return wanted
+
+func _watch_window() -> void:
+	if not get_window().size_changed.is_connected(apply_render_scale):
+		get_window().size_changed.connect(apply_render_scale)
 
 # Also called on every arena change. While the governor runs it owns the scale and starts from base_render_scale().
 func apply_render_scale() -> void:
+	if is_inside_tree():
+		_watch_window()
 	var vp := get_viewport()
 	if vp != null and data_store != null:
 		vp.scaling_3d_scale = scale_override if scale_override > 0.0 else base_render_scale()

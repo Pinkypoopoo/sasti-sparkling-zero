@@ -38,6 +38,7 @@ void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(vp, 1.0)).xyz;
 	vec3 cam = (INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float dist = sky ? 9999.0 : length(vp);
+	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]); // metres before the lens = lin.y / (depth + lin.x)
 
 	// --- the floor as a dark wet mirror
 	if (mirror > 0.0 && !sky && wp.y < 0.12 && cam.y > wp.y) {
@@ -52,25 +53,25 @@ void fragment() {
 			vec3 hit = vec3(0.0);
 			float found = 0.0;
 			float reach = 0.25;
-			vec3 at = wp;
+			vec3 at = vp; // in the lens' own space: one small product a step instead of three matrices
+			vec3 go = (VIEW_MATRIX * vec4(dir, 0.0)).xyz;
 			vec2 last_uv = uv;
 			for (int i = 0; i < 40; i++) {
-				at += dir * reach;
+				at += go * reach;
 				reach *= 1.17;
-				vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0));
-				if (clip.w <= 0.0) { break; }
-				vec2 su = clip.xy / clip.w * 0.5 + 0.5;
+				float want = -at.z;
+				if (want <= 0.0) { break; }
+				vec2 su = (vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]) * at.xy + vec2(PROJECTION_MATRIX[2][0], PROJECTION_MATRIX[2][1]) * at.z) / want * 0.5 + 0.5;
 				if (su.x < 0.0 || su.x > 1.0 || su.y > 1.0 || su.y < 0.0) { break; }
 				last_uv = su;
-				float sd = texture(depth_tex, su).r;
-				float have = sd <= 0.000001 ? 99999.0 : -view_at(su, sd, INV_PROJECTION_MATRIX).z;
-				float want = clip.w;
+				float sd = textureLod(depth_tex, su, 0.0).r;
+				float have = sd <= 0.000001 ? 99999.0 : lin.y / (sd + lin.x);
 				if (have < want && want - have < reach * 1.6) {
 					found = 1.0;
 					break;
 				}
 			}
-			float far_k = length(at - wp);
+			float far_k = length(at - vp);
 			float lod = clamp(log2(1.0 + far_k * 0.35) * 1.15, 0.0, 5.0);
 			hit = textureLod(screen_tex, last_uv, lod).rgb;
 			vec2 rim = smoothstep(vec2(0.0), vec2(0.08), last_uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - last_uv);
@@ -92,21 +93,23 @@ void fragment() {
 	// --- shafts from the light behind the towers, cut by everything that stands before it
 	if (shafts > 0.0) {
 		vec4 lc = PROJECTION_MATRIX * vec4((VIEW_MATRIX * vec4(light_dir, 0.0)).xyz * 100.0, 1.0);
-		if (lc.w > 0.0) {
-			vec2 lu = lc.xy / lc.w * 0.5 + 0.5;
+		vec2 lu = lc.xy / max(lc.w, 0.0001) * 0.5 + 0.5;
+		float away = length((lu - uv) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
+		if (lc.w > 0.0 && away < 1.7) {
+			float far_depth = lin.y / 60.0 - lin.x; // what is farther than 60 m lets the light through
 			vec2 stride = (lu - uv) / 32.0;
 			vec2 su = uv + stride * hash(FRAGCOORD.xy);
 			float sum = 0.0;
 			float fade = 1.0;
 			for (int i = 0; i < 32; i++) {
 				vec2 q = clamp(su, vec2(0.0), vec2(1.0));
-				float open = step(0.0, -view_at(q, max(texture(depth_tex, q).r, 0.000001), INV_PROJECTION_MATRIX).z - 60.0);
-				vec3 s = textureLod(screen_tex, q, 1.0).rgb;
-				sum += open * smoothstep(0.22, 0.85, max(s.r, max(s.g, s.b))) * fade;
+				if (textureLod(depth_tex, q, 0.0).r <= far_depth) {
+					vec3 s = textureLod(screen_tex, q, 1.0).rgb;
+					sum += smoothstep(0.22, 0.85, max(s.r, max(s.g, s.b))) * fade;
+				}
 				fade *= 0.955;
 				su += stride;
 			}
-			float away = length((lu - uv) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
 			col += shaft_col * (sum / 32.0) * shafts * smoothstep(1.7, 0.0, away);
 		}
 	}

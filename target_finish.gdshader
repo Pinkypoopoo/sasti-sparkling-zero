@@ -33,10 +33,12 @@ void fragment() {
 		vec2 dir = (rush_at - uv) * 0.085 * rush;
 		float away = smoothstep(0.24, 0.62, length((rush_at - uv) * vec2(1.0, 0.8)));
 		vec3 sum = c;
-		for (int i = 1; i < 10; i++) {
-			sum += textureLod(screen_tex, uv + dir * (float(i) / 9.0) * away, 0.0).rgb;
+		if (away > 0.001) { // the middle stays sharp and costs nothing; what is blurred is read from the half-size picture
+			for (int i = 1; i < 8; i++) {
+				sum += textureLod(screen_tex, uv + dir * (float(i) / 7.0) * away, min(1.0, away * 3.0)).rgb;
+			}
+			c = sum / 8.0;
 		}
-		c = sum / 10.0;
 	}
 	if (halo > 0.0) {
 		vec3 soft = textureLod(screen_tex, uv, 4.0).rgb * 0.5 + textureLod(screen_tex, uv, 5.5).rgb * 0.5;

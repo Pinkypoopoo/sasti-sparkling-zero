@@ -43,6 +43,23 @@ func _init() -> void:
 	material_override = _mat
 	visible = false
 
+static func sample() -> MeshInstance3D:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var out := MeshInstance3D.new()
+	var tri := ImmediateMesh.new()
+	tri.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for k in range(4):
+		tri.surface_set_uv(Vector2(k & 1, k >> 1))
+		tri.surface_add_vertex(Vector3(k & 1, k >> 1, 0.0))
+	tri.surface_end()
+	out.mesh = tri
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader
+	out.material_override = mat
+	return out
+
 # a, b, c: where the fist was two drawings ago, one ago and now; back = the shoulder, away from it the stroke bulges.
 func draw_stroke(a: Vector3, b: Vector3, c: Vector3, back: Vector3, width: float, colour: Color) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()

@@ -58,6 +58,7 @@ func setup(skel: Skeleton3D, player_ds: Node, p_ap: AnimationPlayer, rig: Array)
 	data_store = player_ds
 	ap = p_ap
 	add_to_group("target_body")
+	add_to_group("made_late")
 	for n in ["Hips", "Spine", "ChestLow", "Chest", "Neck", "Head", "Arm_L", "Elbow_L", "Hand_L", "Arm_R", "Elbow_R", "Hand_R", "Hip_L", "Knee_L", "Foot_L", "Hip_R", "Knee_R", "Foot_R"]:
 		_id[n] = skel.find_bone(n)
 	for s in ["L", "R"]:
@@ -97,6 +98,10 @@ func _under(skel: Skeleton3D, bone: int, top: int) -> bool:
 
 func _tune(key: String, fallback: float) -> float:
 	return data_store.tuning_get(key, fallback) if data_store != null else fallback
+
+# For the warm-up behind the curtain: the stroke of a fist.
+func warm_meshes() -> Array[MeshInstance3D]:
+	return [(load("res://target_smear.gd") as GDScript).sample()]
 
 # A teleport or a new round: whatever stood there before is forgotten.
 func rest() -> void:

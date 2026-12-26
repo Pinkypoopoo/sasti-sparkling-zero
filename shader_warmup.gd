@@ -66,6 +66,12 @@ func _start() -> void:
 		extra.position = at
 		_proxy(extra, at)
 		extra.free()
+	# Pieces, strokes and arcs that only exist once somebody strikes: the first blow of the first fight used to build theirs (180 ms).
+	for maker in get_tree().get_nodes_in_group("made_late"):
+		for extra in maker.warm_meshes():
+			extra.position = at
+			_proxy(extra, at)
+			extra.free()
 	if _proxies.is_empty():
 		return
 	warmed_total += _proxies.size()

@@ -817,3 +817,16 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - First person: hands low at the sides except for his own blows; `look_director.gd` put off its own safety net in first person, so after a change of model or tier his shoulders stayed before the lens for good: fixed.
 - Shake x 0.45, roll x 0.3, zooms x 0.5 (sliders `cam_*_share`). Victory: winner in the middle, card centred under his feet, the beaten rival falls and stays down (he stood there before).
 - Gate [39] holds all of this; `feel_test.gd -- watch both` is the long comparison.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "FEEL FIRST", item 4: performance of TARGET on the laptop (Quadro T2000)
+| cause | cost | gain of the fix | risk | done |
+|---|---|---|---|---|
+| 3D picture drawn at 4590 x 2580 | 12.5 of 22 ms | 22.2 -> 9.5 ms (1440 lines) | a little softer; 1080 lines show steps at edges | yes, `target_lines` 1440, HUD full size |
+| first blow that breaks the floor builds its shaders | 179-196 ms once per install | worst picture of a cold start 196 -> 24 ms | none | yes, `made_late` group behind the curtain |
+| mirror + light shafts (`target_scene`) | 5.1-5.8 ms | 1.2 ms | none, same picture (error 0.003 %) | yes, view-space march |
+| soft light of the film finish (mip chain of the full-size picture) | 1.8-2.2 ms | about 2 ms | another look | no |
+| arena batch | 3-4.5 ms | open | another look | no |
+| 4x MSAA | 0.8-0.9 ms against 2x | 0.8 ms | edges | no |
+| pull of a heavy hit (ten full-size reads a pixel) | 1 % low 42.7 in Ink Cathedral | 45.1 | none seen | yes, eight half-size reads, none in the middle |
+- Bench `tools/tier_bench.gd` tier=4, 4590 x 2580, 30 s an arena, before -> after: Ink Cathedral 37.7 / 21.5 -> 59.9 / 45.1 fps (average / 1 % low), graphics chip 22.2 -> 9.1 ms; Megastructure 39.4 / 27.4 -> 60.0 / 49.2, 21.2 -> 8.0 ms; Gothic Eclipse 39.7 / 26.1 -> 60.0 / 52.4, 20.9 -> 8.8 ms. Measured on an invisible screen.
+- The 407 / 118 / 108 ms freezes of the user's bench (01:55) do not come back, not even on a cold start. In that minute this agent's own test gate ran on the same laptop (01:53 to 02:08); the pictures show waiting and even slowness in every part, not one cause. The bench has to be repeated on the user's screen.
