@@ -904,3 +904,6 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 ### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 3: pose loop 2
 - `varkhen_moves.gd`: heavy hurt, run, jump, fall, landing; `varkhen_blades.gd`: stance, idle, run; first-person rest of the blades in `bake_moves.gd`. 0 joint limits broken. Scores in `docs/MOVES.md`.
 - The crouch of the jump is drawn while he already rises, so the button answers as fast as before.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER, item 4: the moons (plan only)
+- The sky holds four discs in every arena and tier: Shukla (white) and Krishna (black) from `ensure_twin_moons`, the arena's light drawn as a disc with a ring, and a small painted moon opposite it (`a5_paint`). `docs/WORLD_PLAN.md` now has exactly two moons, normal until halfway, then one red and one in eclipse, by the player's kind mistake; the climb to the moon is the second half. Regions joined by paths. Nothing in the game changed.

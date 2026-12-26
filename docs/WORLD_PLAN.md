@@ -4,19 +4,32 @@ But for the small court at the end nothing here is built. Numbers marked *measur
 
 **Where we stand.** Three round arenas of 92 m radius, one loaded at a time. Changing one costs 11 to 38 ms (*measured*: call of `travel_to_region`; the picture after it 17 to 22 ms, once 90 ms on TARGET), video memory stays at 117 to 121 MB on LOW and 168 MB on TARGET whichever arena is up (*measured*). So an arena is cheap: the world does not need big loading, it needs ways between places.
 
-**The idea: an island chain round a dead city.** Each arena is a place, and between two places lies a *way*: a bridge, a stair, a canyon of 60 to 120 m that is run, dashed and wall-run in 5 to 10 seconds. No fights on a way, only small sights and one secret each.
+**The idea: big regions joined by paths, not one open field** (decided by the user, 2026-12-26). Each region grows round one arena, and between two regions lies a *path*: a bridge, a stair, a canyon of 60 to 120 m that is run, dashed and wall-run in 5 to 10 seconds. No fights on a way, only small sights and one secret each.
 
 ```
-                 Planet of Light (east sky)
    [Ink Cathedral] ==bridge of candles== [Gothic Eclipse] ==black stair== [Ash Court*]
           \\                                   ||
         drowned nave*                    root canyon*
              \\                                ||
-              [Drowned Quay*] ==lift shaft== [Megastructure] ==endless hall*== (story end)
-                 Planet of Dark (west sky)            * = new, later
+              [Drowned Quay*] ==lift shaft== [Megastructure] ==endless hall*== 
+                 * = new, later; after the turn the paths lead up, to the moon
 ```
 
-**Two moons.** A **Planet of Light** in the east and a **Planet of Dark** in the west stand in every sky, both drawn as ordinary moons: pale, round, quiet, one with a thin ring. Nobody speaks of them. In every place they stand where that place's own light comes from, so the player has always seen them. At **one** big story moment (proposal: the end of the third act, when Eclipse Sovereign loses) the light one opens like an eye and the dark one goes out, and from then on every arena has a second light: the shadows turn, the enemy's colours change sides, and the two are the last two places of the world. Cost: two discs in the sky shader that already draws a moon and an eclipse; the change is one number from 0 to 1.
+**Exactly two moons** (decided by the user, 2026-12-26). They exist already, as two cards that turn round the sky once in a quarter of an hour (`world_story.gd`, `ensure_twin_moons`): **Shukla**, white, and **Krishna**, black with a burning edge.
+- **First half of the story:** both are ordinary moons, pale and round and quiet. So Krishna has to look normal at first; the black disc of today is what he becomes.
+- **Halfway:** one turns **red**, the other goes into **eclipse**, in front of the player's eyes. The cause is the player's own **kind mistake**: something done to help. Nobody blames him for it; that is worse.
+- **Second half: the climb to the moon.** The paths lead upward from here, each region higher than the last, the two moons larger in every sky, and the story ends up there.
+- Every region keeps its light and colour in the first half; after the turn a second, red light comes from the other side, so the shadows change.
+- Cost: two materials that exist; the turn is one number from 0 to 1.
+
+What the sky of the Gothic Eclipse shows today (found by looking into it, nothing changed yet):
+| disc | what it is | in the plan |
+|---|---|---|
+| white, large | Shukla | stays, a moon |
+| black with a burning edge | Krishna | stays, but pale and whole until the turn |
+| pale with a thin ring and a wide halo | the arena's own light (the sun of `look_sky.gdshader`), it stands where the shadows come from | must stop looking like a moon: only a glow, no disc, no ring |
+| small, pale, with a ring, opposite the light, mostly behind the player | a moon painted into the same sky (`a5_paint`) | goes |
+So the sky holds four discs, in all three arenas and on every tier. Taking the last two out is a small step of its own; it waits for the user's word, because it changes the approved look of the arenas a little.
 
 **How it loads.** Three rings, only along the way the player walks:
 1. *Here*: the place he stands in, complete (colliders, fighters, life).
@@ -38,4 +51,5 @@ The Redmi's Gothic Eclipse already runs at 0.55 of its size. A way must therefor
 
 **Smallest first test: built the same day, for you to judge** (TARGET, Gothic Eclipse, east wall, switch `world_court`): a gate, a passage of 16 m, a round court of 24 m radius, the rival follows. On the laptop it costs nothing measurable. Next to it would come a real way of 60 to 120 m. The test answers the three open questions: does running there feel good, does the camera cope with a narrow place, does the Redmi stay over 40 pictures a second while the court is built.
 
-**To decide by you:** 1. islands with ways (this plan) or one open field (much dearer, needs new controls); 2. the story moment of the two planets; 3. whether ways may hold small enemies.
+**Decided:** big regions with paths; exactly two moons, the turn halfway, the player's kind mistake, the climb to the moon as second half.
+**To decide by you:** 1. what the kind mistake is, and for whom it was meant; 2. which of the two moons turns red; 3. may the two false discs leave the sky now; 4. whether paths may hold small enemies.
