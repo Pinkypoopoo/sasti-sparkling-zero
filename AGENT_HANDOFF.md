@@ -921,3 +921,6 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `dev_studio._note_hand`: a key of the game or a mouse click takes the touch buttons and MENU off the picture, a finger brings them back; phones see no KEYS and no FULL SCREEN row.
 - Full screen: `pc_fullscreen`, F11, SETTINGS > FULL SCREEN; an exported build starts with it, a run from the project folder stays a window. Checked in the exported file: 1920 x 1080 with it on, 1152 x 648 with it off.
 - `tools/export_linux.sh`, preset "Linux PC" (the Android fingerprint is unchanged, so patches still fit the APK). Nothing published. Only this laptop has run it, and nobody has played with changed keys yet.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — DAY ORDER closed: phone check of the new APK
+- Redmi: apk-f4073d6 installed over the old one (`install -r`), the save byte for byte the same, old patches dropped, main menu up, no script error; then patch-cde0912 (0.7 MB instead of 26) fetched and running. Not measured: frame rate, TARGET, a fight. The iQOO was not connected.

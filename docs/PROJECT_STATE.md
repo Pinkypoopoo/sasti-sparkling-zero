@@ -1,8 +1,9 @@
-As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base f4073d6
+As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base cde0912
 # Project state (rewritten at the end of every block)
 **HEAD:** the day order on top of the night order: framing 8edd17c, readability 3a8d457, pose loop 2 fce4d99, world plan fd1f4c7, run grade f4073d6, then the keyboard and the Linux build; pushed on `Pinkypoopoo-patch-1`.
-**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: rehearsed on the PC, PENDING PHONE). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** the newest `patch-*` release on base apk-f4073d6 (https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases). Phones still on apk-bdaa38d need the new APK first.
+**Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-cde0912 (0.7 MB, base apk-f4073d6; the Redmi fetched it and runs it). Phones still on apk-bdaa38d need the new APK first.
+**Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (not published).
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
@@ -79,11 +80,11 @@ As of 2026-12-26 · block DAY ORDER done (docs/BACKLOG.md, top) · base f4073d6
 - TARGET has never run on a phone.
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. The three weakest moves  2. New base APK (small patches again)  3. Redmi over 40 %: look bench, stutter causes  4. PC step 1 and 2 (named actions, Linux build) after the user's yes  5. A real way between two arenas, if the court is liked
+1. The user judges Varkhen (then other fighters, weapon button on other tiers)  2. Guard, parry, idle and tired  3. TARGET on a phone for the first time; Redmi look bench  4. Controller, once the user names one  5. A real way between two arenas, if the court is liked
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
-- Every APK up to bdaa38d: a patch that makes the game fail at the start is not dropped after two tries (the count was always read as 0). Repaired in `ota.gd`, reaches phones with the next APK; until then only the rehearsal before each patch protects them.
+- APKs up to bdaa38d: a patch that makes the game fail at the start is not dropped after two tries. Repaired in apk-f4073d6; the iQOO needs that APK too.
 - iQOO: its cracked screen touches itself in one corner, so the bot plays there.
 - A tap the full queue drops still gives ink.
 - When a pillar comes between lens and fighters in a high juggle the camera has to jump inwards (seen once in 24 bot fights).
