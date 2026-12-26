@@ -8,13 +8,16 @@ func _main() -> void:
 	player.data_store.tuning["target_grain"] = 0.0
 	player.data_store.tuning["target_vignette"] = 0.0
 	player.data_store.tuning["target_part_0"] = 0.0
+	player.data_store.tuning["target_life"] = 0.0
+	player.data_store.tuning["vrm_blink_s"] = 60.0
+	player.data_store.tuning["a5_motes"] = 0.0
 	await _marks(6.0)
 	rival.visible = false
 	await _wait(0.8)
 	var skel: Skeleton3D = player.active_skeleton
 	var head: Vector3 = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Head")).origin + Vector3.UP * 0.02
 	var ahead: Vector3 = -player.visual_root.global_basis.z.normalized()
-	_look_from(head + ahead.rotated(Vector3.UP, deg_to_rad(-24.0)) * 1.55 + Vector3.UP * 0.04, head + Vector3.DOWN * 0.10, 34.0, 0.0)
+	_look_from(head + ahead.rotated(Vector3.UP, deg_to_rad(-24.0)) * 1.55 + Vector3.UP * 0.04, head + Vector3.DOWN * 0.07, 36.0, 0.0)
 	await _wait(0.4)
 	paused = true
 	for with_him in [true, false]:

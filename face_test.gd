@@ -111,6 +111,17 @@ func _fight() -> void:
 	await _frames(26)
 	check(not _face().name_now.begins_with("comic"), "switched off there are none (%s)" % _face().name_now)
 	ds.tuning["target_comic"] = true
+	# A parry: he smirks; the second blow of the string is a shout.
+	await _marks(2.4)
+	combat._perform_deflect_parry(rival, combat.target_stats[rival], false)
+	await _frames(12)
+	check(_face().name_now == "smirk" and absf(_value("corner_up", 1) - _value("corner_up", 0)) > 0.4, "after a parry: a smirk with one corner (%s)" % _face().name_now)
+	await _marks(2.2)
+	for _i in range(2):
+		combat.tap_combo_last_ms = Time.get_ticks_msec()
+		combat.trigger_tap_attack()
+		await _frames(26)
+	check(_face().name_now == "short shout" and _value("open") > 0.8, "the second light blow is a shout (%s, %.1f cm)" % [_face().name_now, _value("open")])
 	# A blink, and eyes that stay with the rival.
 	await _marks(9.0)
 	ds.tuning["vrm_blink_s"] = 1.0
@@ -128,8 +139,16 @@ func _fight() -> void:
 	await _frames(20)
 	check(absf(right - _value("look_x")) > 0.2, "his eyes go with the rival (%.2f, %.2f)" % [right, _value("look_x")])
 	player.hp = player.max_hp * 0.1
+	player.is_left_dragging = true # still walking: he has not given up
+	player.left_touch_id = 5
+	player.left_touch_start = Vector2(200.0, 400.0)
+	player.left_touch_current = Vector2(226.0, 400.0)
 	await _frames(20)
-	check(_face().name_now in ["exhausted", "fear"], "almost beaten he shows it (%s)" % _face().name_now)
+	check(_face().name_now == "rage", "almost beaten and still fighting: rage (%s)" % _face().name_now)
+	player.is_left_dragging = false
+	player.left_touch_id = -1
+	await _frames(60)
+	check(_face().name_now == "exhausted", "almost beaten and standing: exhausted (%s)" % _face().name_now)
 	player.hp = player.max_hp
 
 # A copy of the whole fighter (the playtest makes some) carries a face that nobody has set up: it only has to stay calm and quiet.

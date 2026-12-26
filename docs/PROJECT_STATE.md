@@ -7,6 +7,7 @@ As of 2026-12-26 · block EVENING ORDER running (docs/BACKLOG.md, top) · base a
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- Face in the fight (2026-12-26, Varkhen on TARGET): shouts, pain, smirk after a parry, rage at low health while he fights, exhausted when he stands; hair of big pointed clumps (`head_varkhen.py`); close-ups during real moves with `tools/face_fight.gd`; gate [38].
 - Pose loop 3 (2026-12-26, Varkhen on TARGET): guard as a gate with blocked blows that slide him (`guard_push`), parry that stands, rival's arm flung open, three idles, tired with a hand on the ribs; scores in `docs/MOVES.md`; gates [37] [38].
 - Sky (2026-12-26): exactly two moons; the arena's light is only a glow (`look_sky.gdshader`, `tools/sky_shots.gd`).
 - Keyboard and Linux (2026-12-26): `keys.gd` (18 named actions, SETTINGS > KEYS, saved), touch buttons hide for key and mouse, full screen (F11), `tools/export_linux.sh`; gate [44].

@@ -18,8 +18,8 @@ const PARAMS: Array = [
 ]
 const FILE: String = "res://data/expressions.json"
 const OWN_FILE: String = "user://expressions.json"
-const EVENTS: Array = [["stand", "standing"], ["near", "rival close"], ["move", "running, dash"], ["guard", "guard"], ["light", "light blow"], ["heavy_wind", "heavy, wind-up"], ["heavy", "heavy, the blow"], ["parry", "parry"],
-	["blocked", "his blow was blocked"], ["hurt", "hit"], ["hurt_heavy", "hit hard"], ["down", "knocked down"], ["getup", "getting up"], ["tired", "little health"], ["fear", "little health, rival strikes"],
+const EVENTS: Array = [["stand", "standing"], ["near", "rival close"], ["move", "running, dash"], ["guard", "guard"], ["light", "light blow"], ["light_b", "light blow, the second and third"], ["heavy_wind", "heavy, wind-up"], ["heavy", "heavy, the blow"], ["parry", "parry"],
+	["blocked", "his blow was blocked"], ["hurt", "hit"], ["hurt_heavy", "hit hard"], ["down", "knocked down"], ["getup", "getting up"], ["low", "little health, still fighting"], ["tired", "little health, standing"], ["fear", "little health, rival strikes"],
 	["charge_1", "charging, first stage"], ["charge_2", "charging, second stage"], ["charge_3", "charging, full"], ["release", "letting go"], ["awaken", "awakening"], ["taunt", "taunt"], ["string", "his third hit lands"],
 	["win", "won"], ["lose", "beaten"], ["whiff", "his heavy hits air (comic)"], ["taunt_late", "end of a taunt (comic)"]]
 const STEP: float = 1.0 / 12.0
@@ -171,7 +171,7 @@ func _choose(skel: Skeleton3D) -> void:
 		var event: String = _happening()
 		if event != _event and (_held <= 0.0 or event in ["hurt", "hurt_heavy", "down", "lose", "win", "heavy", "release"]):
 			_event = event
-			_held = {"light": 0.22, "heavy": 0.4, "parry": 0.7, "string": 0.6, "release": 0.45, "blocked": 0.4, "hurt": 0.25}.get(event, 0.0)
+			_held = {"light": 0.22, "light_b": 0.3, "heavy": 0.4, "parry": 0.7, "string": 0.6, "release": 0.45, "blocked": 0.4, "hurt": 0.25}.get(event, 0.0)
 		name_now = _comic if _comic_s > 0.0 else event_face(_event)
 		values = face(name_now)
 	_goal = pack(values, _tune("target_face_asym", 1.0))
@@ -238,7 +238,7 @@ func _happening() -> String:
 			if p.active_anim_player.current_animation_position < 0.5:
 				return "heavy"
 		if clip in ["jab_l", "cross_r", "launch", "feint_snap", "parry_riposte"] and p.active_anim_player.current_animation_position < 0.33:
-			return "light"
+			return "light" if clip in ["jab_l", "feint_snap"] else "light_b"
 		if clip.begins_with("ki_") or clip.begins_with("cast_"):
 			return "release"
 		if action.contains("BLOCK") and _time - float(_seen[3]) < 0.5:
@@ -253,9 +253,12 @@ func _happening() -> String:
 		return "taunt"
 	if p.state == p.MoveState.GUARD:
 		return "guard"
+	var low: bool = p.hp < p.max_hp * _tune("target_tired_share", 0.25)
+	if low and clip != "idle_tired":
+		return "low"
 	if p.state == p.MoveState.DASH or clip in ["run", "stop", "jump", "fall", "land"]:
 		return "move"
-	if p.hp < p.max_hp * _tune("target_tired_share", 0.25):
+	if low:
 		var rival: Node3D = c.primary_rival() if c != null else null
 		if rival != null and int((c.target_stats[rival] as Dictionary).get("ai_state", 0)) in [2, 3]:
 			return "fear"

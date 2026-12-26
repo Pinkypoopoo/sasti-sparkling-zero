@@ -1,4 +1,4 @@
-"""Cuts the TARGET portrait out of its two pictures (tools/roster/target_card.gd): python3 -I tools/roster/cut_target_card.py <dir> <out.png>"""
+"""Cuts the TARGET portrait out of its two pictures (tools/roster/target_card.gd): python3 -I tools/roster/cut_target_card.py <dir> <out.png> [x0 y0 x1 y1 = a patch of wall to leave out]"""
 import sys
 
 import numpy as np
@@ -7,6 +7,10 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 where, out = sys.argv[1:3]
 full, bare = (Image.open("%s/card_%s.png" % (where, n)).convert("RGB") for n in ("with", "bare"))
 diff = np.asarray(ImageChops.difference(full, bare)).max(2)
+if len(sys.argv) > 6:
+	x0, y0, x1, y1 = map(int, sys.argv[3:7])
+	diff = diff.copy()
+	diff[y0:y1, x0:x1] = 0
 mask = Image.fromarray((diff > 26).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MedianFilter(5))
 # Where he is as dark as the wall behind him there are holes: what the outside cannot reach is his.
 pad = Image.new("L", (mask.width + 2, mask.height + 2), 0)
