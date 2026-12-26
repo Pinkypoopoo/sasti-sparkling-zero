@@ -843,3 +843,6 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `ki_charge.gd`, `varkhen_blasts.gd`, `blast` table for Varkhen in `data/fighter_stats.json`, moves KI0..CAST3 on the wire, gate [40] `blast_test.gd`. Table in `docs/MOVES.md`. Other fighters keep the old blasts.
 - `reset_duel` clears burning and slowing. The pull of a heavy hit scatters its samples (no ghost copies). `cam_fight_charge`.
 - Draft of the wall run (item F) lies outside the repo: `~/.cache/ssz-work/wall_run_draft.gd`, local branch `blasts_draft`.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — night order: smaller cuffs (from item G)
+- Three sizes built and compared (`SSZ_CUFF=from,to,near,far` for `build_target.sh`): slim, short, long bracer. Kept: short (`cuff` in `target_variants.py`), hand plate a third as wide. Arms take 2.6 % of the picture at rest in first person, 6.6 % in a guard (was 2.9 and 10.0). Other fighters and tiers unchanged.

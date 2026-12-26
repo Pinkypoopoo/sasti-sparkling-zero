@@ -8,6 +8,7 @@
 import bpy
 import bmesh
 import json
+import os
 import math
 import random
 import sys
@@ -474,12 +475,22 @@ for side in ("Left", "Right"):
 		wrap_v += vf[0]
 	rigid("Bandage_%s" % side, BANDAGE, (wrap_v, wrap_f), side + "LowerArm")
 	# Step 1c: heavy flared gauntlets (sheet: blocky cuffs twice the forearm), a thick rim, a bigger hand plate.
-	rigid("Gauntlet_%s" % side, PLATE, shell(la + along * 0.56, hd + along * 0.02, r + 0.03, r + 0.05, 0, 360, 12, 0.01, 1.0,
-		rings=3, flare_fn=lambda t: 1.0 + 0.1 * t * t), side + "LowerArm")
-	rigid("GauntletRim_%s" % side, EDGE, shell(hd - along * 0.03, hd + along * 0.035, r + 0.056, r + 0.06, 0, 360, 12, 0.01, 1.0), side + "LowerArm")
+	# json "cuff": where it begins and ends on the forearm (1 = the wrist), how far it stands off there and there. Without it the big ones of the sheet,
+	# whose rim lies over the back of the hand.
+	c = DATA.get("cuff")
+	if os.environ.get("SSZ_CUFF"): # trying sizes: from,to,near,far
+		c = [float(x) for x in os.environ["SSZ_CUFF"].split(",")]
+	if c:
+		rigid("Gauntlet_%s" % side, PLATE, shell(la + along * c[0], la + along * c[1], r + c[2], r + c[3], 0, 360, 12, 0.008, 1.0,
+			rings=3, flare_fn=lambda t: 1.0 + 0.06 * t * t), side + "LowerArm")
+		rigid("GauntletRim_%s" % side, EDGE, shell(la + along * (c[1] - 0.035), la + along * (c[1] + 0.012), r + c[3] + 0.005, r + c[3] + 0.007, 0, 360, 12, 0.007, 1.0), side + "LowerArm")
+	else:
+		rigid("Gauntlet_%s" % side, PLATE, shell(la + along * 0.56, hd + along * 0.02, r + 0.03, r + 0.05, 0, 360, 12, 0.01, 1.0,
+			rings=3, flare_fn=lambda t: 1.0 + 0.1 * t * t), side + "LowerArm")
+		rigid("GauntletRim_%s" % side, EDGE, shell(hd - along * 0.03, hd + along * 0.035, r + 0.056, r + 0.06, 0, 360, 12, 0.01, 1.0), side + "LowerArm")
 	hand_dir = (B[side + "MiddleProximal"] - hd)
 	hs = hand_dir.length / max((BB[side + "MiddleProximal"] - BB[side + "Hand"]).length, 1e-6)  # his hands are bigger
-	rigid("HandPlate_%s" % side, PLATE, shell(hd + hand_dir * 0.05, hd + hand_dir * 1.05, 0.036 * hs, 0.031 * hs, -78, 78, 7, 0.008, 1.35), side + "Hand")
+	rigid("HandPlate_%s" % side, PLATE, shell(hd + hand_dir * (0.18 if c else 0.05), hd + hand_dir * (0.86 if c else 1.05), 0.036 * hs, 0.031 * hs, *((-44, 44, 5, 0.006, 1.2) if c else (-78, 78, 7, 0.008, 1.35))), side + "Hand")
 
 # ---- legs: greaves, knee cops, boot shafts, sabatons ---------------------------------------------------------------
 for side in ("Left", "Right"):

@@ -26,6 +26,7 @@ for key in ("b",):  # "a", his old face reshaped, was rejected by the user; head
 	d.pop("trim", None)
 	d["palette"].update({"skin": "#CBA38F", "skin_shade": "#9A6E63", "skin_ink": "#22110F", "hair": "#1A161E", "tie": "#7A2A20"})
 	d["skin"] = d["palette"]["skin"]
+	d["cuff"] = [0.70, 0.92, 0.016, 0.026]  # the shortest of three sizes tried: hands free (2026-12-26)
 	d["springs"] = []  # cloth and hair hang on target_cloth.gd, not on the add-on's springs
 	d["moves"] = {"note": "His own movement, solved on his own skeleton: varkhen_moves.gd (key drawings), pose_solver.gd, tools/bake_moves.gd.",
 		"licence": "Original, hand-keyed for this game (no motion capture, nothing traced or copied).", "library": "res://models/moves/target_varkhen.res"}
