@@ -33,6 +33,7 @@ var _r: float = 90.0
 var _rng := RandomNumberGenerator.new()
 var _open: Color = Color.BLACK     # what is seen through an arch: ink, or on the TARGET tier the light behind it
 var _open_top: Color = Color.BLACK
+const Court := preload("res://arena_court.gd")
 var arches: Array[Vector4] = []    # TARGET, arcade: middle along the ring, tip of the arch, width, 1 = a ruin (target_life.gd hangs things there)
 var bay_r: float = 90.0
 var _flat: bool = false            # TARGET tier only until the user has seen it: the other tiers keep the picture they have
@@ -86,7 +87,11 @@ func build(idx: int, radius: float, look: Dictionary) -> void:
 		_:
 			_towers(radius + 62.0, 21, far, far.darkened(0.16), far.lightened(0.10), 74.0, 122.0, 9.0)
 			_towers(radius + 28.0, 17, mid, mid.darkened(0.25), glow, 52.0, 88.0, 11.0)
+			_door = Court.bay(Court.OUT, 44) if _flat else -1
 			_arcade(radius - 0.35, 44, lit, shade, ink, glow)
+			_door = -1
+			if _flat:
+				_passage(radius, lit, shade, ink, glow)
 	_finish_mesh()
 
 func _finish_mesh() -> void:
@@ -181,12 +186,12 @@ func _shape(points: PackedVector2Array, col: Color, nearer: float) -> void:
 		var out: Vector3 = Vector3(sin(turn), 0.0, -cos(turn)) * (_r - nearer)
 		var along := Vector3(cos(turn), 0.0, sin(turn))
 		for i in tris:
-			_verts.append(out + along * (points[i].x - _plane) + Vector3.UP * points[i].y)
+			_verts.append(_shift + out + along * (points[i].x - _plane) + Vector3.UP * points[i].y)
 			_cols.append(linear)
 		return
 	for i in tris:
 		var a: float = points[i].x / _r
-		_verts.append(Vector3(sin(a) * (_r - nearer), points[i].y, -cos(a) * (_r - nearer)))
+		_verts.append(_shift + Vector3(sin(a) * (_r - nearer), points[i].y, -cos(a) * (_r - nearer)))
 		_cols.append(linear)
 
 func _box(u0: float, u1: float, y0: float, y1: float, col: Color, nearer: float) -> void:
@@ -216,6 +221,8 @@ func _towers(r: float, count: int, col: Color, dark: Color, windows: Color, low:
 	_r = r
 	var step: float = TAU * r / float(count)
 	for i in range(count):
+		if _flat and region == Court.REGION and absf(wrapf(step * float(i) / r - atan2(Court.OUT.x, -Court.OUT.z), -PI, PI)) < 0.40:
+			continue # there lies the court behind the east gate
 		var u: float = step * (float(i) + _rng.randf_range(-0.28, 0.28))
 		_plane = u
 		var half: float = wide * _rng.randf_range(0.6, 1.15)
@@ -331,6 +338,9 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 		_plane = u
 		var h: float = 17.0 + 5.0 * sin(float(i) * 1.9) + _rng.randf_range(-2.0, 3.5)
 		var broken: bool = i % 7 == 3
+		if i == _door:
+			_portal(u, w, lit, shade, ink, glow)
+			continue
 		if broken:
 			h *= 0.62
 		# The wall of the bay, its gable, and the black opening.
@@ -342,13 +352,14 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 			_stroke(Vector2(u - w * 0.42, h - 0.4), Vector2(u, h + 7.9), 0.28, ink, 0.12)
 			_stroke(Vector2(u, h + 7.9), Vector2(u + w * 0.42, h - 0.4), 0.42, ink, 0.12)
 		var tip: float = h * _rng.randf_range(0.80, 0.90)
-		if _flat:
+		if _flat and _shift == Vector3.ZERO:
 			arches.append(Vector4(u, tip, w, 1.0 if broken else 0.0))
 			bay_r = r
 		_arch(u, w * 0.30, 0.0, tip * 0.58, tip, lit, 0.05)
 		_arch(u + 0.12, w * 0.255, 0.0, tip * 0.57, tip * 0.945, _open_top, 0.10)
 		if not _open.is_equal_approx(_open_top):
-			_beams.append(Vector4(u + 0.12, w * 0.255, tip, r))
+			if _shift == Vector3.ZERO:
+				_beams.append(Vector4(u + 0.12, w * 0.255, tip, r))
 			# Light behind the arch, brightest at the ground, and two thin columns standing before it.
 			_shape(PackedVector2Array([Vector2(u + 0.12 - w * 0.255, 0.0), Vector2(u + 0.12 + w * 0.255, 0.0), Vector2(u + 0.12 + w * 0.255, tip * 0.24), Vector2(u + 0.12, tip * 0.42), Vector2(u + 0.12 - w * 0.255, tip * 0.30)]), _open, 0.12)
 			for k in [-0.085, 0.085]:
@@ -374,6 +385,63 @@ func _arcade(r: float, bays: int, lit: Color, shade: Color, ink: Color, glow: Co
 			_stroke(at, at + Vector2(1.3, 2.6) * _rng.randf_range(0.8, 1.7), 0.13, ink, 0.08)
 	_plane = INF
 	_foot(r, ink)
+
+var _door: int = -1                # the bay with the gate in it
+var _door_u: float = 0.0
+var _shift := Vector3.ZERO         # the ring being drawn stands round this place
+
+# A bay that is a way through: a wall with a tall opening, a gable, two lit posts. The gate itself is a part of its own (it can be drawn up).
+func _portal(u: float, w: float, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
+	_door_u = u
+	var h: float = 21.0
+	var half: float = Court.HALF
+	var top: float = Court.HIGH
+	_box(u - w * 0.5, u - half, 0.0, h, shade, 0.0)
+	_box(u + half, u + w * 0.5, 0.0, h, shade, 0.0)
+	_box(u - half, u + half, top, h, shade, 0.0)
+	_shape(PackedVector2Array([Vector2(u - w * 0.44, h - 0.1), Vector2(u + w * 0.44, h - 0.1), Vector2(u, h + 10.0)]), shade, 0.0)
+	_stroke(Vector2(u - w * 0.46, h - 0.4), Vector2(u, h + 10.4), 0.30, ink, 0.12)
+	_stroke(Vector2(u, h + 10.4), Vector2(u + w * 0.46, h - 0.4), 0.45, ink, 0.12)
+	_shape(PackedVector2Array([Vector2(u - half - 0.7, top - 0.1), Vector2(u - half, top - 0.1), Vector2(u, top + 3.4), Vector2(u + half, top - 0.1), Vector2(u + half + 0.7, top - 0.1), Vector2(u, top + 4.6)]), lit, 0.12)
+	_wheel(Vector2(u, h - 3.6), 2.3, ink, glow)
+	for s in [-1.0, 1.0]:
+		var x: float = u + float(s) * (half + 0.62)
+		_box(x - 0.62, x + 0.62, 0.0, top + 0.4, lit, 0.30)
+		_box(x - 0.85, x + 0.85, 0.0, 1.5, ink, 0.34)
+		_box(x - 0.85, x + 0.85, top - 0.2, top + 0.6, ink, 0.34)
+		_spire(x, 0.8, top + 0.5, top + 5.5, lit, ink, 0.32)
+
+# Behind the gate: two walls with small lights, and the court, an arcade of its own.
+func _passage(radius: float, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
+	var across := Vector3(Court.OUT.z, 0.0, -Court.OUT.x)
+	for s in [-1.0, 1.0]:
+		var foot: Vector3 = Court.OUT * radius + across * float(s) * (Court.HALF - 0.05)
+		_flat_wall(foot, Court.OUT, Court.PASSAGE + 0.6, 12.0, -across * float(s), lit, shade, ink, glow)
+	_shift = Court.middle(radius)
+	_door = Court.bay(-Court.OUT, Court.BAYS)
+	_arcade(Court.COURT - 0.35, Court.BAYS, lit, shade, ink, glow)
+	_door = -1
+	_shift = Vector3.ZERO
+
+func _flat_wall(from: Vector3, along: Vector3, long: float, high: float, face: Vector3, lit: Color, shade: Color, ink: Color, glow: Color) -> void:
+	var quad: Callable = func(a: float, b: float, y0: float, y1: float, col: Color, nearer: float) -> void:
+		var linear: Color = col.srgb_to_linear()
+		if col.is_equal_approx(glow):
+			linear.a = 0.05 + 0.85 * fposmod(a * 0.31, 1.0)
+		var p: Vector3 = from + face * nearer
+		for v in [[a, y0], [b, y0], [b, y1], [a, y0], [b, y1], [a, y1]]:
+			_verts.append(p + along * float(v[0]) + Vector3.UP * float(v[1]))
+			_cols.append(linear)
+	quad.call(0.0, long, 0.0, high, shade, 0.0)
+	quad.call(0.0, long, high - 0.5, high, lit, 0.04)
+	quad.call(0.0, long, 0.0, 1.1, ink, 0.04)
+	var x: float = 2.2
+	while x < long - 1.0:
+		quad.call(x - 0.62, x + 0.62, 1.7, 5.2, ink, 0.05)
+		quad.call(x - 0.44, x + 0.44, 1.9, 5.0, glow, 0.08)
+		quad.call(x + 1.5, x + 2.1, 0.0, high + 1.4, lit, 0.10)
+		quad.call(x + 2.1, x + 2.4, 0.0, high + 1.2, ink, 0.09)
+		x += 4.4
 
 # TARGET, Ink Cathedral: bays as wide as a house between clustered columns, a rose window of nine metres over a row of lancets in every third one, three
 # tall lancets in the others, ribs that meet over them, and candles at the foot.
@@ -543,4 +611,6 @@ func _foot(r: float, ink: Color) -> void:
 	for i in range(90):
 		edge.append(Vector2(length * float(i) / 89.0, 1.0 + 0.7 * sin(float(i) * 1.7) + 0.5 * sin(float(i) * 4.1)))
 	for i in range(89):
+		if _door >= 0 and absf(wrapf((edge[i].x + edge[i + 1].x) * 0.5 - _door_u, -length * 0.5, length * 0.5)) < Court.HALF + length / 178.0:
+			continue # the way through the gate
 		_shape(PackedVector2Array([Vector2(edge[i].x, 0.0), Vector2(edge[i + 1].x, 0.0), edge[i + 1], edge[i]]), ink, 0.40)

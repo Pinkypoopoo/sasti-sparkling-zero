@@ -6,6 +6,7 @@ As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loo
 **iPad (iPhone too):** an UNSIGNED IPA from the hand-started GitHub job `ios_ipa.yml` (`gh workflow run ios_ipa.yml --ref Pinkypoopoo-patch-1`, free, kept there for 30 days); building and installing: `docs/IPAD.md`.
 
 ## Built
+- Court beyond the wall (2026-12-26, Gothic Eclipse on TARGET): `arena_court.gd`, `target_gate.gd`; shut in linked matches; gate [39].
 - Living Gothic Eclipse (2026-12-26, TARGET): `target_life.gd` (clouds, crows, lanterns, banners, figures, flicker, dust, all stirred by a heavy blow), fighters stand free of the arena (`target_part_*`); plan of the world in `docs/WORLD_PLAN.md`.
 - Armour (2026-12-26, Varkhen on TARGET): drawn metal with scratches, dents, worn edges (`mark_metal.gd`, `metal_wear.py`, `tg_metal`), steel band on the coat; 0.1 to 0.2 ms.
 - Weapon mode (2026-12-26, Varkhen on TARGET): `weapon_mode.gd` (for every fighter with a `weapon` block), `varkhen_blades.gd`, DRAW button, linked; one proposal for each other fighter in `docs/MOVES.md`; gate [42].
@@ -69,7 +70,7 @@ As of 2026-12-26 · block NIGHT ORDER: FEEL FIRST, blasts, small cuffs, pose loo
 - Tester build (2026-12-25): SEND FEEDBACK in the settings (`feedback.gd`, link in `data/feedback.json`, empty), page draft `docs/tester_page/index.html` (not published); gate [25].
 
 ## In progress
-- NIGHT ORDER (`docs/BACKLOG.md`): next are the area beyond the wall (H), PC plan, five-fight run.
+- NIGHT ORDER (`docs/BACKLOG.md`): next are the PC plan and the five-fight run.
 - TARGET LOOK 2 (`docs/BACKLOG.md`): all six items built on the laptop, film and contact sheet with the user. WAITS for the user's yes on the head and the pick smooth / stepped cloth. Nothing carried to other fighters or tiers. No phone has seen any of it. Behind it: Redmi baseline (its USB link broke off at 14:33 on 2026-12-25), look bench, stutter causes, five-fight run (parked), new base APK.
 - iPad: the user installs the IPA with iLoader and an Apple ID of their own; look, sound, feel and speed on a real iPad are open (last rows of the phone checklist).
 - Redmi: the game is up to date; the benches `looks` (decides whether Ink v2 becomes the default), `pace` and `scale` wait for more than 40 % battery. Feel of vibration, sound, buttons, juggle camera and teaching fight: the user.

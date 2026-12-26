@@ -3910,7 +3910,8 @@ func clamp_rival_bounds(td: Node3D, s: Dictionary) -> bool:
 	var corrected: bool = false
 	var inside: Vector3 = player.keep_inside_arena(td.global_position, RIVAL_WALL_MARGIN)
 	if not inside.is_equal_approx(td.global_position):
-		var dir := Vector2(inside.x, inside.z).normalized()
+		var over: Vector3 = td.global_position - inside
+		var dir := Vector2(over.x, over.z).normalized()
 		td.global_position = inside
 		var hvel := Vector2(s["vel"].x, s["vel"].z)
 		hvel -= dir * maxf(0.0, hvel.dot(dir))
@@ -3927,7 +3928,7 @@ func clamp_rival_bounds(td: Node3D, s: Dictionary) -> bool:
 # A rival that strays too far walks back toward the duel ring before it engages
 # again. Returns true while it is on the way back.
 func _rival_leash(td: Node3D, s: Dictionary, delta: float) -> bool:
-	var home := Vector3(-td.global_position.x, 0.0, -td.global_position.z)
+	var home: Vector3 = (player.duel_middle() - td.global_position) * Vector3(1.0, 0.0, 1.0)
 	var leash: float = tune("ai_leash_radius", 40.0)
 	if home.length() > leash:
 		s["leashing"] = true

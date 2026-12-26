@@ -1211,7 +1211,16 @@ func arena_radius() -> float:
 
 # Destination of a move the player asked for (vanish, gap close): never past the wall.
 func keep_inside_arena(p: Vector3, margin: float = 1.0) -> Vector3:
-	return ArenaBounds.keep_inside(p, arena_radius(), margin)
+	return Court.inside(p, arena_radius(), margin) if court_open() else ArenaBounds.keep_inside(p, arena_radius(), margin)
+
+# The court beyond the east gate of the Gothic Eclipse (arena_court.gd): on the TARGET tier, never in a linked match.
+const Court := preload("res://arena_court.gd")
+
+func court_open() -> bool:
+	return dash_vfx != null and dash_vfx.curated_region_idx == Court.REGION and not pvp_rules and data_store != null and data_store.quality_tier_index() >= 4 and tune_bool("ink_v2", false) and tune_bool("world_court", true)
+
+func duel_middle() -> Vector3:
+	return Court.home(global_position, arena_radius(), court_open())
 
 # Rescues a fall through the floor. Returns true when it fired.
 func clamp_arena_bounds() -> bool:
@@ -4003,7 +4012,7 @@ func _fight_cam_numbers() -> Dictionary:
 	return {"near": _cam_tune("cam_fight_dist", 3.6), "far": _cam_tune("cam_fight_far", 12.0), "across_near": _cam_tune("cam_fight_across_near", 32.0), "across_far": _cam_tune("cam_fight_across_far", 10.0),
 		"pitch": _cam_tune("cam_fight_pitch", -5.0), "quick": _cam_tune("cam_fight_quick", 9.0), "wide": _cam_tune("cam_fight_wide", 0.86), "top": _cam_tune("cam_fight_top", 0.8), "low": _cam_tune("cam_fight_low", 0.92),
 		"shoulder": _cam_tune("cam_fight_shoulder", 0.55), "open": _cam_tune("cam_fight_open", 14.0), "down": _cam_tune("cam_pitch_down", 16.0), "up": _cam_tune("cam_pitch_up", 12.0),
-		"ring": arena_radius() - 1.3, "floor": _pair_floor(), "fov": _cam_tune("cam_tpp_fov", 54.0), "aspect": _aspect()}
+		"ring": arena_radius() - 1.3, "court": arena_radius() if court_open() else 0.0, "floor": _pair_floor(), "fov": _cam_tune("cam_tpp_fov", 54.0), "aspect": _aspect()}
 
 func _aspect() -> float:
 	var size_px: Vector2 = get_viewport().get_visible_rect().size

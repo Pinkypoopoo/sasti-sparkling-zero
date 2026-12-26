@@ -6,6 +6,7 @@ extends Node3D
 # arena_batch.gd; this node only owns the pieces and the colliders.
 
 const ArenaCel := preload("res://arena_cel.gd")
+const Court := preload("res://arena_court.gd")
 const SEGMENTS: int = 56
 # The wall cannot be run above CLIMB_CEILING, so kick-offs and air jumps from
 # there still fall short of the top.
@@ -24,6 +25,8 @@ var revision: int = 0
 var pieces: Array[MeshInstance3D] = []
 var body: StaticBody3D = null
 var _unit: BoxMesh = null
+var with_gate: bool = false # the block of the wall in the east gate is left out, one can see through (target_gate.gd)
+var _gate: CollisionShape3D = null # the east gate of the Gothic Eclipse (arena_court.gd), shut until somebody opens it
 
 # Pushes an authored landmark position outward to fill a bigger arena.
 static func spread(p: Vector3, arena_radius: float) -> Vector3:
@@ -68,10 +71,34 @@ func build(region_idx: int, arena_radius: float) -> void:
 		col.position = out * (radius + WALL_THICK * 0.5) + Vector3(0.0, WALL_HEIGHT * 0.5, 0.0)
 		col.rotation.y = ang
 		body.add_child(col)
+		if region == Court.REGION and out.dot(Court.OUT) > 0.9999: # this one is the gate
+			_gate = col
 		match region:
 			0: _ruined_wall(i, ang, out, width)
 			1: _megastructure_wall(i, ang, out, width)
-			_: _cliff(i, ang, out, width)
+			_:
+				if not (with_gate and out.dot(Court.OUT) > 0.9999):
+					_cliff(i, ang, out, width)
+	if region == Court.REGION:
+		var court := StaticBody3D.new()
+		court.name = "CourtBoundary"
+		court.add_to_group(GROUP)
+		add_child(court)
+		for b in Court.boxes(radius, width, WALL_HEIGHT, WALL_THICK):
+			var box := BoxShape3D.new()
+			box.size = b["size"]
+			var solid := CollisionShape3D.new()
+			solid.shape = box
+			solid.position = b["at"]
+			solid.rotation.y = b["turn"]
+			court.add_child(solid)
+
+func open_gate(on: bool) -> void:
+	if _gate != null and is_instance_valid(_gate) and _gate.disabled != on:
+		_gate.set_deferred("disabled", on)
+
+func gate_open() -> bool:
+	return _gate != null and is_instance_valid(_gate) and _gate.disabled
 
 func clear() -> void:
 	for child in get_children():
@@ -79,6 +106,7 @@ func clear() -> void:
 		child.free()
 	pieces.clear()
 	body = null
+	_gate = null
 
 # `depth_off` is measured outward from the inner face, so nothing sticks into the
 # playable circle except thin trim.

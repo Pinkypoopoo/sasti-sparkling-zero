@@ -5,6 +5,7 @@ extends RefCounted
 # which both bodies fit, and there it goes. Springs only ease the way there.
 #   close to the rival it looks across the two of them, so the rival is beside him and not behind his back; far away it looks over his shoulder
 #   a wall behind the lens: another side, then a view from above; only what no side can help makes the lens come nearer and open
+const Court := preload("res://arena_court.gd")
 const WIDE_M: float = 0.42        # half the width of a body with its arms
 const LOW_M: float = -0.98        # its soles, from the middle of the body
 const HIGH_M: float = 1.12        # its crown, horns and blades
@@ -196,6 +197,8 @@ func _hold(me: Vector3, view: Basis, fov: float, aspect: float, v: Dictionary) -
 
 # The drawn wall of an arena stands up to a metre before the solid one (columns, candles): the lens stays before that.
 static func _ring(at: Vector3, v: Dictionary) -> Vector3:
+	if float(v.get("court", 0.0)) > 0.0:
+		return Court.inside(at, float(v["court"]), 1.3)
 	var flat := Vector2(at.x, at.z).limit_length(float(v["ring"]))
 	return Vector3(flat.x, at.y, flat.y)
 

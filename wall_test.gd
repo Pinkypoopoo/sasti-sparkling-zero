@@ -186,7 +186,7 @@ func _main() -> void:
 	combat = studio.combat
 	ds = player.data_store
 	combat.ai_mode = combat.AIMode.STATIC_BAG
-	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["auto_quality", false], ["quality_tier", 4.0], ["render_scale", 1.0], ["cam_view_lock", 1.0], ["immortal_mode", true], ["target_taunt_s", 0.0], ["wall_run_new", not old]]:
+	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["auto_quality", false], ["quality_tier", 4.0], ["render_scale", 1.0], ["cam_view_lock", 1.0], ["immortal_mode", true], ["target_taunt_s", 0.0], ["wall_run_new", not old], ["world_court", false]]:
 		ds.tuning[kv[0]] = kv[1]
 	player.apply_quality_tier()
 	player.swap_custom_model("res://models/hero.glb")

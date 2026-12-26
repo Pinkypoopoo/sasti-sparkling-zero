@@ -108,6 +108,7 @@ func _main() -> void:
 	await _blows()
 	await _his_blows()
 	await _taken()
+	await _court()
 	_restore()
 	print("FEEL_TEST_PASS" if fails == 0 else "FEEL_TEST_FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -285,6 +286,7 @@ func _his_blows() -> void:
 
 # Standing at the wall, all the way round: the rival along it, before it, and him with his back in it. Seconds the rival is gone at the end of each stand.
 func _along_the_wall(region: int) -> Dictionary:
+	ds.tuning["world_court"] = false # a closed ring; the way through the east gate is tested below
 	studio.travel_to_region(region)
 	await _ticks(30)
 	rival = combat.primary_rival()
@@ -307,6 +309,7 @@ func _along_the_wall(region: int) -> Dictionary:
 			if not _in_picture(rival, false) or not _in_picture(player, false):
 				out["gone"] = int(out["gone"]) + 1
 				out["where"] = "%d deg, way %d" % [deg, how]
+	ds.tuning["world_court"] = true
 	return out
 
 # Is he in the picture: soles, middle and crown inside it, nothing solid before his chest.
@@ -515,6 +518,45 @@ func _taken() -> void:
 		await physics_frame
 		flat = maxf(flat, float(s.get("lie_down", 0.0)))
 	check(flat > 0.9 and float(s.get("lie_down", 0.0)) < 0.05 and not s.has("drop_s"), "the hammer lays the rival down (%.2f of 1) and he stands again" % flat)
+
+# The court beyond the east gate of the Gothic Eclipse: bars from afar, open from near, the rival comes after him, the lens stays inside, and a linked
+# match or a lower tier shuts it with nobody behind it.
+func _court() -> void:
+	studio.travel_to_region(2)
+	await _ticks(60)
+	rival = combat.primary_rival()
+	var Court: GDScript = player.Court
+	var ring: float = player.arena_radius()
+	var out_way: Vector3 = Court.OUT
+	combat.reset_duel()
+	player.is_locked_on = false
+	player.lock_target = null
+	player.revive(out_way * 50.0 + Vector3.UP)
+	rival.global_position = out_way * 40.0 + Vector3.UP
+	await _ticks(60)
+	check(player.court_open() and not studio.arena_bounds.gate_open(), "the east gate is shut while nobody is near")
+	player.cam_rot_y = rad_to_deg(atan2(-out_way.x, -out_way.z))
+	var worst: float = 0.0
+	for i in range(420):
+		player.camera_pivot.global_rotation.y = deg_to_rad(player.cam_rot_y)
+		_stick(Vector2(0.0, -90.0))
+		await _last.done
+		var lens: Vector3 = player.camera.global_position
+		worst = maxf(worst, (Court.inside(lens, ring, 0.6) - lens).length())
+		if player.global_position.dot(out_way) > ring + float(Court.PASSAGE) + 12.0:
+			break
+	_stick(Vector2.ZERO)
+	check(player.global_position.dot(out_way) > ring + float(Court.PASSAGE) + 11.0, "he runs through it into the court (%.0f m from the middle of the arena)" % player.global_position.dot(out_way))
+	check(worst < 0.1, "the lens never leaves arena, passage and court (%.2f m at most)" % worst)
+	await _ticks(90)
+	check(Court.beyond(rival.global_position, ring) and rival.global_position.distance_to(player.global_position) < 22.0, "the rival comes after him (%.0f m away)" % rival.global_position.distance_to(player.global_position))
+	var edge: Vector3 = player.keep_inside_arena(player.global_position + out_way * 90.0, 1.0)
+	check(absf(edge.distance_to(Vector3(Court.middle(ring).x, edge.y, Court.middle(ring).z)) - float(Court.COURT) + 1.0) < 0.2, "and the court has an edge of its own")
+	player.pvp_rules = true
+	await _ticks(20)
+	check(not player.court_open() and not studio.arena_bounds.gate_open() and not Court.beyond(player.global_position, ring) and not Court.beyond(rival.global_position, ring), "linked: the gate is shut and both stand in the arena")
+	player.pvp_rules = false
+	await _ticks(20)
 
 func _restore() -> void:
 	for path in ["user://dev_profile.json", "user://dev_profile.json.bak"]:

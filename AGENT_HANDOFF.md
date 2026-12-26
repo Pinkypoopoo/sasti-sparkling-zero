@@ -874,3 +874,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Plans, nothing built: `docs/WORLD_PLAN.md` (ways between arenas, loading in rings, two moons), `docs/PC_PLAN.md` (Windows, Linux, controller).
 - NOT built from item H: the reachable area beyond the wall. It is the "smallest first test" of the world plan.
 - Key X answered on release too; repaired.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — item H, last part: a court beyond the wall
+- Gothic Eclipse on TARGET: an east gate of iron bars goes up when the fighter is within 20 m; behind it a passage of 16 m and a round court of 24 m radius with an arcade of its own. The rival comes after him through smoke; the duel's middle, the rival's leash, the clamp and the ring of the camera know both places (`arena_court.gd`, `target_gate.gd`, `keep_inside_arena`, `duel_middle`). Switch `world_court`.
+- Shut in linked matches and on every other tier; whoever is behind it then stands in the arena again. Gate [39] walks through it.
+- East, not south: in the south stands a travel gate. The towers of the horizon leave the sector free, the one block of the old wall in the opening is not built while the gate exists.
+- No measurable cost (Gothic Eclipse 9.6 ms, 60 fps).

@@ -12,6 +12,7 @@ const Debris := preload("res://target_debris.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
 const Ki := preload("res://target_ki.gd")
 const Life := preload("res://target_life.gd")
+const Gate := preload("res://target_gate.gd")
 
 var studio: Control = null
 var player: Node3D = null
@@ -33,6 +34,7 @@ var _beat: float = 0.0
 var debris: Debris = null
 var ki: Ki = null
 var life: Life = null
+var gate: Gate = null
 # The three finishes: dark, middle and light of the one main colour, where the middle sits, how much strong colours keep, contrast, air, shafts.
 const FINISH: Array[Dictionary] = [
 	{"lo": Color("#0a0306"), "mid": Color("#b8241c"), "hi": Color("#ffe2c0"), "mid_at": 0.36, "keep": 0.6, "contrast": 0.18, "haze": Color("#73100f"), "shaft": Color("#ff5933")},
@@ -127,6 +129,9 @@ func _switch(to: bool) -> void:
 		life = Life.new()
 		life.name = "TargetLife"
 		add_child(life)
+		gate = Gate.new()
+		gate.name = "EastGate"
+		add_child(gate)
 	elif not on and sheet != null:
 		ki.leave()
 		ki = null
@@ -134,6 +139,9 @@ func _switch(to: bool) -> void:
 		debris = null
 		life.queue_free()
 		life = null
+		gate.tick(0.0, player, studio.combat, studio.arena_bounds, {}) # this tier is over: shut, and nobody behind it
+		gate.queue_free()
+		gate = null
 		if studio.look_director.skyline != null:
 			studio.look_director.skyline.set_stir(0.0)
 		player.target_push = 0.0
@@ -196,6 +204,7 @@ func _process(delta: float) -> void:
 		studio.look_director.skyline.set_beams(_tune("target_beams", 0.4))
 		studio.look_director.skyline.set_stir(life.stir if life.visible else 0.0)
 	life.follow(delta, studio.region_idx, studio.look_director.skyline, studio.look_director.look(), _tune("target_life", 1.0), _tune("target_wind", 1.0))
+	gate.tick(delta, player, studio.combat, studio.arena_bounds, studio.look_director.look())
 	var sky: Vector3 = studio.look_director.sun_direction()
 	_scene.set_shader_parameter("light_dir", sky)
 	_rush = maxf(0.0, _rush - delta * 4.5)
