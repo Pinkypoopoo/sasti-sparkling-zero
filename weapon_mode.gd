@@ -160,12 +160,15 @@ func _take_apart(skel: Skeleton3D) -> bool:
 	var rest := ArrayMesh.new()
 	var kept: Array = arrays.duplicate()
 	kept[Mesh.ARRAY_INDEX] = PackedInt32Array(groups[0])
-	rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, kept)
+	rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, kept, [], {}, _flags(kept))
 	rest.surface_set_material(0, _whole.surface_get_material(0))
 	_worn.mesh = rest
 	skel.skeleton_updated.connect(_place)
 	_place()
 	return true
+
+static func _flags(arrays: Array) -> int:
+	return Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if arrays[Mesh.ARRAY_CUSTOM0] != null else 0
 
 static func _top(up: PackedInt32Array, i: int) -> int:
 	while up[i] != i:
@@ -197,12 +200,12 @@ func _blade(arrays: Array, tris: Array, side: String, bone: int) -> Dictionary:
 			order[i] = pick.size()
 			pick.append(i)
 		now.append(order[i])
-	for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_TANGENT]:
+	for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_TANGENT, Mesh.ARRAY_CUSTOM0]:
 		if arrays[k] == null:
 			continue
 		var from: Variant = arrays[k]
 		var to: Variant = from.duplicate()
-		var wide: int = 4 if k == Mesh.ARRAY_TANGENT else 1
+		var wide: int = 4 if k == Mesh.ARRAY_TANGENT or k == Mesh.ARRAY_CUSTOM0 else 1
 		to.resize(pick.size() * wide)
 		for i in range(pick.size()):
 			if k == Mesh.ARRAY_TANGENT:
@@ -210,6 +213,9 @@ func _blade(arrays: Array, tris: Array, side: String, bone: int) -> Dictionary:
 				for c in range(3):
 					to[i * 4 + c] = tangent[c]
 				to[i * 4 + 3] = from[pick[i] * 4 + 3]
+			elif k == Mesh.ARRAY_CUSTOM0: # his marks (tools/roster/mark_metal.gd)
+				for c in range(4):
+					to[i * 4 + c] = from[pick[i] * 4 + c]
 			elif k == Mesh.ARRAY_VERTEX:
 				to[i] = back * (from[pick[i]] as Vector3)
 			elif k == Mesh.ARRAY_NORMAL:
@@ -232,7 +238,7 @@ func _blade(arrays: Array, tris: Array, side: String, bone: int) -> Dictionary:
 				n += 1
 		spine.append(sum / float(n) if n > 0 else Vector3(0.0, h, 0.0))
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, _flags(out))
 	mesh.surface_set_material(0, _whole.surface_get_material(0))
 	var mi := MeshInstance3D.new()
 	mi.name = "Prop_Blade_" + side

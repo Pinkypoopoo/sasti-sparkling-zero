@@ -13,3 +13,4 @@ blender -b --factory-startup --python-exit-code 1 --python tools/roster/build_va
 godot --headless --path . --import > /dev/null 2>&1 || true
 godot --headless --path . -s res://tools/vrm_convert.gd -- "$base" --roster "$id" --high 90000 --low 20000 --atlas 4096 2>&1 | grep -E "VRM_CONVERT_(OK|FAIL|ERROR)"
 godot --headless --path . --import > /dev/null 2>&1 || true
+godot --headless --path . -s res://tools/roster/mark_metal.gd -- "res://models/vrm/target/Varkhen_$(echo "$1" | tr a-z A-Z).fighter.scn" 2>&1 | grep METAL_MARKS

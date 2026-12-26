@@ -675,6 +675,47 @@ for side, deg, span, inset in PANELS:
 		faces = list(fs) + [tuple(reversed([i + n for i in f])) for f in fs]
 		part("%sTail_%s" % (label, side), material, vs + inner, faces, ws + ws, smooth=True)
 
+# TARGET only: the coat is still cloth, but its hem and its two front edges carry a worn steel band, sewn on, so it bends with them. One piece each:
+# a line of ink runs round every loose part, and separate plates looked like a string of beads.
+if DETAIL > 1:
+	for side, deg, span, inset in PANELS:
+		tv, tf, tw = [], [], []
+
+		def band(grid):
+			"""grid[row][column] = (angle, height): a strip a little off the cloth, with a back."""
+			base, wide, tall = len(tv), len(grid[0]), len(grid)
+			for lift in (0.007, 0.002):
+				for row in grid:
+					for a, y in row:
+						p = coat_point(a, y, inset)
+						d = Vector((p.x, 0.0, p.z - HIP_CZ)).normalized()
+						tv.append(p + d * lift)
+						tw.append(across_weight(side, (a - deg) / span, y))
+			at = lambda k, r, c: base + k * wide * tall + r * wide + c
+			for r in range(tall - 1):
+				for c in range(wide - 1):
+					tf.append((at(0, r, c), at(0, r, c + 1), at(0, r + 1, c + 1), at(0, r + 1, c)))
+					tf.append((at(1, r + 1, c), at(1, r + 1, c + 1), at(1, r, c + 1), at(1, r, c)))
+			rim = [(0, c) for c in range(wide)] + [(r, wide - 1) for r in range(1, tall)] + [(tall - 1, c) for c in range(wide - 2, -1, -1)] + [(r, 0) for r in range(tall - 2, 0, -1)]
+			for k, (r, c) in enumerate(rim):
+				r2, c2 = rim[(k + 1) % len(rim)]
+				tf.append((at(0, r2, c2), at(0, r, c), at(1, r, c), at(1, r2, c2)))
+
+		top, hem = Y(0.86), TAIL_END + EMBER_BAND
+		left = deg - span * 0.5
+		band([[(left + span * c / 16, y) for c in range(17)] for y in (hem + 0.062, hem + 0.022, hem - 0.014)])
+		if side != "B":  # up both edges of the front, narrower towards the belt
+			for edge in (-1.0, 1.0):
+				rows = 12
+				grid = []
+				for r in range(rows + 1):
+					t = r / rows
+					wide = span * (0.050 + 0.032 * t)
+					ends = sorted((deg + edge * span * 0.5, deg + edge * (span * 0.5 - wide)))
+					grid.append([(ends[0], top + (hem + 0.062 - top) * t), (ends[1], top + (hem + 0.062 - top) * t)])
+				band(grid)
+		part("CoatTrim_%s" % side, PLATE, tv, tf, tw)
+
 # ---- hair: a cap over the skull with short spikes, swept back -----------------------------------------------------
 hb = RIG["head"]
 skull_c = Vector((0.0, hb[1] + hb[4] * 0.5 + 0.004, hb[2] + hb[5] * 0.5))

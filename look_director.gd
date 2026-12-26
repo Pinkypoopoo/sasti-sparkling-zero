@@ -231,6 +231,8 @@ func ink_values(data: Dictionary = {}) -> Dictionary:
 		"ic2_key": Vector4(ds.tuning_get("ic2_rim_px", 1.8), ds.tuning_get("ic2_rim_break", 0.25), ds.tuning_get("ic2_rim_side", 1.0), 0.0), "ic2_key_col": _ic_color(data, "ic_rim"),
 		"tg_key": LookLibrary.color(data, "tg_key", Color("#ffeed2")), "tg_shade": LookLibrary.color(data, "tg_shade", Color("#9e6675")), "tg_rim": LookLibrary.color(data, "tg_rim", Color("#ff5729")),
 		"tg_light": Vector4(ds.tuning_get("target_key", 1.25), ds.tuning_get("target_rim", 2.0), ds.tuning_get("target_rim_w", 0.34), ds.tuning_get("target_face_cut", 0.0)),
+		"tg_steel": Color(0.80, 0.76, 0.74, ds.tuning_get("target_metal_dark", 0.42)),
+		"tg_metal": Vector4(ds.tuning_get("target_metal", 1.0), ds.tuning_get("target_scratch", 0.8), ds.tuning_get("target_dent", 1.0), ds.tuning_get("target_worn", 1.0)),
 		"ic2_line": Vector4(ds.tuning_get("ic2_line_px", 4.2), ds.tuning_get("ic2_uneven", 0.45), ds.tuning_get("ic2_line_dark", 0.8), 11.0)}
 
 # Any change to a sky value redraws its radiance map, so only real changes go in.

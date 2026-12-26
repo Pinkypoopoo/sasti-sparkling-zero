@@ -151,6 +151,13 @@ func _main() -> void:
 	await _tier(4)
 	var t4: Node = studio.target_tier
 	check(t4.on and t4.sheet != null and t4.layer != null and t4.layer.layer < 0 and _env().glow_enabled, "TARGET: both passes stand, the finish under the HUD, glow on")
+	var marked: int = 0
+	var plates: int = 0
+	for mi: MeshInstance3D in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("vrm_slot") or String(mi.name).begins_with("Prop_"):
+			plates += 1
+			marked += 1 if (mi.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_CUSTOM0) != 0 else 0
+	check(plates > 0 and marked == plates and player.anime_mat.shader.code.contains("tg_wear"), "TARGET: every part of him carries the marks his metal needs (%d of %d; tools/roster/mark_metal.gd)" % [marked, plates])
 	check(player.anime_mat.shader.code.contains("tg_rim") and player.anime_mat.shader.code.contains("ic2_shape") and ds.tuning_bool("ink_v2"), "TARGET: fighters have a key and a rim of their own, on Ink v2")
 	check(str(player.active_model_path).contains("/target/Varkhen_B"), "TARGET: Varkhen wears his own model (%s)" % player.active_model_path)
 	check(studio.look_director.skyline != null and studio.look_director.skyline.get_child_count() == 1, "TARGET: light falls through the arches")

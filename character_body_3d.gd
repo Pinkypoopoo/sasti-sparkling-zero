@@ -642,6 +642,7 @@ void vertex() {
 	v_col = COLOR;
 	v_uv = UV;
 	v_obj = VERTEX;
+//TARGET_VERT
 	v_ink = UV2.x;
 	v_hand = UV2.y;
 	if (smear_point.w > 0.0) {
@@ -1937,7 +1938,7 @@ func _update_ragdoll_bones(_dt: float) -> void:
 
 const INK_WIDTH_REFERENCE: float = 0.018
 const CEL_SHARED_PARAMS: Array[String] = ["cel_cut", "hatch_width", "rim_str", "vertex_bias", "face_softness", "face_lit_bias", "face_sdf_enabled", "sdf_face_tex", "tone_ramp", "ramp_dims", "matcap_tex", "matcap_strength",
-	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light"]
+	"ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir", "ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light", "tg_steel", "tg_metal"]
 
 func update_cel_shader(cel: float, out_w: float, rim_s: float, rim_col: Color = Color(0.95, 0.12, 0.18)) -> void:
 	cel_cut_threshold = cel
@@ -2250,6 +2251,37 @@ uniform vec4 tg_rim : source_color = vec4(1.0, 0.34, 0.16, 1.0);
 uniform vec4 tg_hair = vec4(0.115, 0.075, 0.082, 0.955); // the sheen's colour, a how narrow
 uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much sooner the face falls into shadow
 """
+const TARGET_METAL: String = """
+uniform sampler2D tg_wear : filter_linear_mipmap, repeat_enable; // models/vrm/target/metal_wear.png: rg dents, b scratches, a gashes
+uniform float tg_marked = 0.0; // per material: 1 = this fighter has marks, the others keep their old armour
+uniform vec4 tg_metal = vec4(1.0, 0.8, 1.0, 1.0); // x how much metal, y scratches, z dents, w worn edges
+uniform vec4 tg_steel : source_color = vec4(0.80, 0.76, 0.74, 1.0); // bare steel, a = how dark the plate is between two lights
+varying vec4 v_rest; // place in the rest pose, w = edge (tools/roster/mark_metal.gd)
+"""
+# Plates only (COLOR.b): the marks lie on the plate from its nearest side; the lights are fixed to the view, two hard streaks and a dark ground under
+# them, as metal is drawn, and a dent bends them.
+const TARGET_METAL_FRAG: String = """
+			if (tg_marked * tg_metal.x > 0.0 && v_col.b > 0.3 && kind != 7 && kind != 8 && !ic_face) {
+				vec3 flat_m = abs(cross(dFdx(v_rest.xyz), dFdy(v_rest.xyz)));
+				vec2 lay_m = flat_m.x > flat_m.y && flat_m.x > flat_m.z ? v_rest.zy : (flat_m.y > flat_m.z ? v_rest.xz : v_rest.xy);
+				vec4 wear_m = texture(tg_wear, lay_m * 2.1 + vec2(0.37 * floor(v_rest.y * 5.0), 0.0));
+				vec3 n_m = normalize(n + vec3(wear_m.r - 0.5, 0.5 - wear_m.g, 0.0) * 1.5 * tg_metal.z);
+				float up_m = dot(reflect(-v, n_m), normalize(vec3(-0.30, 0.86, 0.42)));
+				float side_m = dot(reflect(-v, n_m), normalize(vec3(0.86, 0.18, 0.30)));
+				float glint_m = 0.13 * sin((lay_m.x + lay_m.y * 1.6) * 21.0) - 0.06;
+				up_m += glint_m; // a flat face gets slanting glints, not one big lit area
+				vec3 steel_m = mix(vec3(dot(ALBEDO, vec3(0.299, 0.587, 0.114))), ALBEDO, 0.72);
+				steel_m *= min(1.0, 0.34 / max(dot(steel_m, vec3(0.299, 0.587, 0.114)), 0.001)); // the body of a plate is never as bright as its lights
+				vec3 plate_m = steel_m * mix(tg_steel.a, 0.80, smoothstep(-0.02, 0.02, up_m + 0.10)); // the ground in it: one hard dark band
+				float hot_m = step(0.90, up_m) + step(0.66, up_m) * step(up_m, 0.70) * 0.6 + step(0.93, side_m + glint_m) * 0.5;
+				plate_m = mix(plate_m, tg_steel.rgb * tg_key.rgb * 1.25 * mix(0.45, 1.0, ic_band), clamp(hot_m, 0.0, 1.0) * 0.86);
+				float edge_m = step(1.0 - 0.36 * tg_metal.w * (0.55 + 0.9 * wear_m.r), v_rest.w); // polished by years of use, never in a clean line
+				float line_m = max(step(0.55, wear_m.b) * tg_metal.y, edge_m);
+				plate_m = mix(plate_m, tg_steel.rgb * tg_key.rgb * mix(0.34, 0.80, ic_band), clamp(line_m, 0.0, 1.0) * 0.8);
+				plate_m *= 1.0 - 0.82 * step(0.45, wear_m.a) * min(1.0, tg_metal.y);
+				ALBEDO = mix(ALBEDO, plate_m, tg_metal.x);
+			}
+"""
 const TARGET_FRAG: String = """
 			{
 				vec3 lit_t = ALBEDO * tg_key.rgb * (ic_skin ? 0.92 : tg_light.x);
@@ -2291,7 +2323,7 @@ const IC2_KEY_FRAG: String = "\tALBEDO = GRADE_VIEW(ic2_key_col.rgb);\n"
 var key_mat: ShaderMaterial = null     # behind outline_mat
 var vrm_key_mat: ShaderMaterial = null # behind vrm_outline_mat
 const IC2_INK_PX: String = "\t\tpx = ic2_line.x * COLOR.g * (char_outline.a > 0.0 ? char_outline.a : 1.0) * (1.0 + 0.6 * grade_strength) * taper * (1.0 + step(0.5, v_hand) * step(v_hand, 1.5) * (fpp_near != 0.0 ? hand_boost - 1.0 : 0.0)) * (1.0 + ic2_line.y * sin(VERTEX.y * ic2_line.w + sin(VERTEX.x * ic2_line.w * 1.3 + VERTEX.z * 7.0) * 2.0)) * (1.0 + ic2_line.z * clamp(-dot(view_n, normalize((VIEW_MATRIX * vec4(anime_key_dir, 0.0)).xyz)), 0.0, 1.0));\n"
-const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light"]
+const IC2_PARAMS: Array[String] = ["ic2_front", "ic2_shape", "ic2_tone", "ic2_cloth", "ic2_earth", "tg_key", "tg_shade", "tg_rim", "tg_light", "tg_steel", "tg_metal"]
 const IC_CEL_PARAMS: Array[String] = ["ic_skin_lit", "ic_skin_shade", "ic_cloth_lit", "ic_cloth_shade", "ic_accent", "ic_rim", "ic_ink_fill", "ic_params", "ic_hatch", "ic_hatch_dir"]
 
 # LOW tier, Tab 8 perf_low_simple_cel: the parts between //LOW_CUT{ and //LOW_CUT} are not compiled at all (a second
@@ -2317,9 +2349,9 @@ func _ic_cel(code: String, mode: int) -> String:
 	var marks: Array[String] = ["//IC2_UNIFORMS", "//IC_DECL", "//IC_BAND_FACE", "//IC_BAND_BODY", "//IC_FRAG"]
 	for i in range(marks.size()):
 		code = code.replace(marks[i], parts[i])
-	code = code.replace("//TARGET_FIGHTER", TARGET_FRAG if target_on and mode == 2 else "")
+	code = code.replace("//TARGET_FIGHTER", TARGET_FRAG.replace("				float away_t =", TARGET_METAL_FRAG + "				float away_t =") if target_on and mode == 2 else "").replace("//TARGET_VERT", "	v_rest = CUSTOM0;" if target_on and mode == 2 else "")
 	if target_on and mode == 2:
-		code = code.replace("uniform vec4 ic2_earth", TARGET_UNIFORMS + "uniform vec4 ic2_earth").replace("ic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);", "ic_band = v_col.a > 0.5 ? smoothstep(-0.012, 0.012, ic2_nl - cut - tg_light.w) : step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);")
+		code = code.replace("uniform vec4 ic2_earth", TARGET_UNIFORMS + TARGET_METAL + "uniform vec4 ic2_earth").replace("ic_band = step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);", "ic_band = v_col.a > 0.5 ? smoothstep(-0.012, 0.012, ic2_nl - cut - tg_light.w) : step(cut, ic2_nl + ic2_w * ic2_shape.y * 0.4);")
 	# The floor under dark colours makes steel, coat and hair one tone; Ink v2 sets its own darks further down.
 	return code.replace("//IC2_FLOOR", "\t\tfloor_k = 0.03;" if mode == 2 else "")
 

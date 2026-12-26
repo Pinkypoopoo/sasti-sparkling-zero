@@ -860,3 +860,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - `weapon_mode.gd`, `varkhen_blades.gd` (13 clips), `weapon` block in `data/fighter_stats.json`, moves DRAW / SHEATH on the wire, touch button `weapon`, key X, gate [42] `weapon_test.gd`. Table and the proposals for the other fighters in `docs/MOVES.md`.
 - `target_body.gd`: the arm brings the edge of a blade to the body like it brings a fist.
 - Stats file changed, so both phones need this patch before a linked match.
+
+### 2026-12-26 · Claude Code (Opus 5.6) — Block "MOVE LIKE ANIME", item G: armour
+- TARGET shader: plates (COLOR.b) are drawn metal: a dark ground, two hard streaks and slanting glints fixed to the view, dents that bend them, scratches, gashes, worn edges. Sliders `target_metal`, `target_metal_dark`, `target_scratch`, `target_dent`, `target_worn`.
+- `tools/roster/mark_metal.gd` (last step of `build_target.sh`) bakes the place in the rest pose and the edges into CUSTOM0, so marks stay on the plate; `tools/roster/metal_wear.py` draws `metal_wear.png` (original, fixed seed). The breastplate counts as metal on TARGET only. The model file is compressed now: 4.8 -> 2.8 MB.
+- The coat stays cloth; its hem and front edges carry one continuous worn steel band that bends with it (`build_varkhen.py`, TARGET only). Separate plates looked like beads because every loose part gets an ink line.
+- Cost at 4590 x 2580 on the laptop: 0.1 to 0.2 ms, 60 fps in all three arenas. Other fighters and tiers unchanged.

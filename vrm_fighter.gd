@@ -350,7 +350,7 @@ static func _thickened(player: Node, mi: MeshInstance3D, meta: Dictionary, src: 
 		verts[i] = p
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if arrays[Mesh.ARRAY_CUSTOM0] != null else 0)
 	out.surface_set_material(0, src.surface_get_material(0))
 	out.surface_set_name(0, src.surface_get_name(0))
 	_thick_cache[key] = out
@@ -423,6 +423,9 @@ static func _cel_material(player: Node, meta: Dictionary, outline: bool, owner: 
 	mat.set_shader_parameter("face_vrm", 0.0 if proxy_face else 1.0)
 	mat.set_shader_parameter("face_proxy", 1.0 if proxy_face else 0.0)
 	mat.set_shader_parameter("ic_own_accent", 1.0 if bool(meta.get("ink_comic_own_accent", false)) else 0.0)
+	if str(meta.get("roster", "")).begins_with("target/"): # his plates carry marks of their own (tools/roster/mark_metal.gd)
+		mat.set_shader_parameter("tg_marked", 1.0)
+		mat.set_shader_parameter("tg_wear", load("res://models/vrm/target/metal_wear.png"))
 	# Block H 1c: a painted roster face (skin read from the atlas, own skin in Ink Comic); the sample keeps palette skin.
 	var painted: bool = bool(meta.get("skin_painted", false))
 	mat.set_shader_parameter("skin_tex", 1.0 if painted else 0.0)
