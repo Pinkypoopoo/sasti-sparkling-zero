@@ -127,14 +127,14 @@ func begin_fight() -> void:
 	keeper._write_health()
 	keeper.stop_move()
 	keeper.place(Vector3(0.0, 0.0, -1.5), PI)
-	keeper.pause_s = 2.4
+	keeper.pause_s = 1.2
 	_have_blades(true)
 	combat.reset_duel() # puts you in the middle, so your place comes after it
 	player.revive(Vector3(0.0, 1.0, 8.0))
 	_lock()
 	_scene(false)
 	keeper.on = true
-	hud.say("THE TOLLKEEPER", "Kill him. There is no other way out.", 4.0)
+	hud.say("THE TOLLKEEPER", "Kill him. There is no other way out.", 2.6)
 
 func _lock() -> void:
 	player.is_locked_on = true
@@ -388,8 +388,16 @@ func on_keeper_dead() -> void:
 	keeper.begin("fall")
 	_go("end")
 	_scene(true)
-	_cut_from = player.camera.global_transform
-	_cut_fov = player.camera.fov
+	# You stand before him, not in him, on the side the lens is not on.
+	var chest: Vector3 = keeper.pos + Vector3.UP * 1.5
+	_side = 1.0 if _free(chest, keeper.ahead().rotated(Vector3.UP, 0.85), 7.0) >= _free(chest, keeper.ahead().rotated(Vector3.UP, -0.85), 7.0) else -1.0
+	var spot: Vector3 = keeper.pos + keeper.ahead().rotated(Vector3.UP, -0.55 * _side) * 3.1
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(spot.x, 0.9, spot.z)
+	player.reset_physics_interpolation()
+	player.visual_root.global_rotation.y = Keeper.yaw_to(keeper.pos - spot)
+	player.slash_anim_lock = 0.0
+	player.play_combat_clip("w_idle_tired" if player.weapon_armed() else "idle_tired", "idle", 0.0)
 	_tolled = 0
 	keeper.log.append("loop broken after %d" % deaths)
 	toll(1.3, 0.8)
@@ -529,11 +537,11 @@ func _waking(delta: float) -> void:
 	var up: float = smoothstep(0.42, 0.95, n)
 	var turn: float = smoothstep(0.10, 0.52, n)
 	var from: Vector3 = Vector3(_wake.x, lerpf(0.30, 1.52, up), _wake.z) + Basis(Vector3.UP, _wake_yaw) * Vector3(lerpf(0.10, 0.0, up), 0.0, sin(up * PI) * -0.18)
-	var him: Vector3 = keeper.pos + Vector3.UP * lerpf(1.75, 1.9, up)
+	var him: Vector3 = keeper.pos + Vector3.UP * lerpf(1.9, 2.25, up)
 	var side: Vector3 = Basis(Vector3.UP, _wake_yaw) * Vector3(-3.4, 0.0, 0.0)
 	var view: Transform3D = Transform3D(Basis.IDENTITY, from).looking_at(him + side * (1.0 - turn) - Vector3.UP * 1.0 * (1.0 - turn), Vector3.UP)
 	view.basis = view.basis * Basis(Vector3(0, 0, 1), deg_to_rad(lerpf(64.0, 0.0, smoothstep(0.14, 0.80, n)) + sin(n * 9.0) * 2.0 * (1.0 - up)))
-	_look(view, lerpf(58.0, 50.0, up), delta)
+	_look(view, lerpf(58.0, 55.0, up), delta)
 	# opens a little, closes once more, opens
 	var lid: float = smoothstep(0.02, 0.13, n) * 0.45
 	lid = lerpf(lid, 0.06, smoothstep(0.17, 0.23, n))
@@ -606,7 +614,7 @@ func _ending(delta: float) -> void:
 		_tolled = 2
 		_wide_shot()
 		pile.falling_s = 0.0
-	if part_s > 6.4 and _tolled == 2:
+	if part_s > 7.2 and _tolled == 2:
 		_tolled = 3
 		hud.told = "THE LOOP IS BROKEN"
 		hud.told_small = "It took %d of your lives.   R  again" % deaths if deaths > 0 else "He never took one life.   R  again"
@@ -623,7 +631,7 @@ func _wide_shot() -> void:
 	var best: float = -1.0
 	for k in range(16):
 		var way := Vector3(sin(TAU * k / 16.0), 0.0, cos(TAU * k / 16.0))
-		var far: float = minf(wide, 7.0) + 4.0
+		var far: float = minf(wide, 7.0) + 2.6
 		var worth: float = 0.0
 		for off in [-0.22, 0.0, 0.22]:
 			worth += _free(_wide_to + Vector3.UP * 0.6, way.rotated(Vector3.UP, off), far + 1.0)
