@@ -1007,3 +1007,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - patch-9c893ae (19.3 MB, base apk-f4073d6, rehearsed) and the Linux build from the same commit; both start.
 - No phone answered over USB or Wi-Fi: the fight on LOW and the TARGET measurement on the Redmi are open (PENDING PHONE).
 - Gate: full `verify.sh` before the commit.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 6b: the Redmi
+- Corrects the entry before: the Redmi answered over USB a little later and took patch-9c893ae by the game's own update.
+- LOW, 40 s an arena against the live rival: 50.6 / 49.4 / 60.2 fps, 1 % low 25.2 / 26.1 / 30.7, worst frame 46 ms. TARGET, measurement only: 5.1 / 5.5 / 6.7 fps, worst frame 231 ms.
+- It was the benchmark, where nobody dies, not a round to the knock-out. The iQOO was not connected.
+- Gate: full `verify.sh` before the commit.

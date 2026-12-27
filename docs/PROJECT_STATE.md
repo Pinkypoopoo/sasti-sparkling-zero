@@ -1,8 +1,8 @@
-As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 9c893ae
+As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 683092e
 # Project state (rewritten at the end of every block)
 **HEAD:** the finishing order for Varkhen: hair 0196f07, shoulder plates 2c30f9a, pose loop 4 9e81551, columns that dissolve 2fea457, balance with the throw c6cd9a2, torn edge 9c893ae; pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-9c893ae (19.3 MB, base apk-f4073d6; rehearsed on the PC, no phone was connected). Phones still on apk-bdaa38d need the new APK first.
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-9c893ae (19.3 MB, base apk-f4073d6; on the Redmi since 2026-12-27, taken by the game's own update, the save stays; the iQOO was not connected). Phones still on apk-bdaa38d need the new APK first.
 **Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (built from 9c893ae, starts; not published).
 **iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
@@ -85,10 +85,10 @@ As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 9c
 - Nothing is half done. Waiting for the user: approval of Varkhen (then other fighters and the weapon button on the other tiers); which controller; whether the two false discs in the sky go; the questions in `docs/WORLD_PLAN.md`.
 - Weakest moves of Varkhen by the score table in `docs/MOVES.md`: idle, tired, heavy hurt, jump, weapon stance, armed first person (7.5 each, Claude's own scores).
 - iPad: unsigned IPA from `ios_ipa.yml`; the user installs it with iLoader and an Apple ID of their own.
-- TARGET has never run on a phone.
+- TARGET ran on a phone for the first time (Redmi, measurement only, 2026-12-27): 5 to 7 fps. It is a look for the PC until it is made cheaper; the iQOO is not measured.
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. The user judges Varkhen (then other fighters, weapon button on other tiers)  2. New base APK once he is approved  3. TARGET on a phone for the first time; Redmi look bench  4. Controller, once the user names one  5. A real way between two arenas, if the court is liked
+1. The user judges Varkhen (then other fighters, weapon button on other tiers)  2. New base APK once he is approved  3. TARGET on the iQOO; Redmi look bench  4. Controller, once the user names one  5. A real way between two arenas, if the court is liked
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
@@ -110,6 +110,9 @@ As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 9c
 - Redmi: `restricted_networking_mode` was 1 (OTA failed); set to 0 on 2026-12-21. If it returns, no in-game network works.
 
 ## Phone numbers
+- 2026-12-27, Redmi, patch 9c893ae, over USB, 99 to 100 %, 28 to 31 C, benchmark fighting the live rival (Ink Cathedral / Megastructure / Gothic Eclipse):
+  LOW, 40 s an arena: 50.6 / 49.4 / 60.2 avg, 25.2 / 26.1 / 30.7 1% low, GPU 16.5 / 17.2 / 13.3 ms, worst frame 46 ms, no script error.
+  TARGET, 5 s an arena, measurement only: 5.1 / 5.5 / 6.7 avg, 4.3 / 4.5 / 4.8 1% low, GPU 194 / 178 / 147 ms, worst frame 231 ms.
 - 2026-12-25, started by the user by hand (apk-bdaa38d + patch 6ba9087, Ink v2 ON, 20 s per arena; Ink Cathedral / Megastructure / Gothic Eclipse):
   Redmi LOW, THIRD person, 23 % battery, 32 C: 55.7 / 59.6 / 68.6 avg, 28.3 / 26.8 / 30.5 1% low, GPU 14.9 / 13.4 / 11.2 ms (Gothic at 0.55), worst frame 46 ms: every arena over 50.
   iQOO ULTRA at scale 1.0, first person, other apps busy meanwhile: 76.2 / 88.4 / 88.0 avg, 32.6 / 37.8 / 36.7 1% low, GPU 7.8 / 6.7 / 7.0 ms, worst frame 37 ms.
