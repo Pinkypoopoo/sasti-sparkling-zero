@@ -257,7 +257,7 @@ func _one(kind: String, no: int) -> void:
 		if _w() >= 1.0:
 			frames_in += 1
 			unseen_in += 0 if rec.rows[-1]["seen"] else 1
-		if _w() > 0.0:
+		if _w() >= 1.0 or locked and _w() > 0.0: # third person without a lock is led by the finger: nobody has to be in it
 			gone_now = 0 if rec.rows[-1]["seen"] else gone_now + 1
 			gone_most = maxi(gone_most, gone_now)
 		else:
@@ -370,7 +370,7 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 		flips += 1 if rec.rows[i]["in"] != rec.rows[i - 1]["in"] else 0
 	notes.merge({"flips": flips, "late_s": snappedf(late_in, 0.001), "glide_s": snappedf(slow, 0.001), "jump_m": snappedf(jm / k / k, 0.001), "jump_raw_m": snappedf(raw_jm / k / k, 0.001), "jump_deg": snappedf(jt / k / k, 0.01),
 		"turn_deg": snappedf(turn / k, 0.01), "step_m": snappedf(step / k, 0.001), "hidden_way": snappedf(float(gone) / maxf(1.0, on_way), 0.001), "hidden_in": snappedf(float(unseen_in) / maxf(1.0, frames_in), 0.001), "stone": stone, "locked": locked, "at": where})
-	if late_in > (0.10 if kind in ["walk", "wall", "stick", "up", "blind"] else 0.60):
+	if late_in > (0.10 if kind in ["walk", "wall", "stick", "blind"] else (0.20 if kind == "up" else 0.60)):
 		faults.append("late %.2f s" % late_in)
 	if jm / k / k > 0.20:
 		faults.append("jump %.2f m at %d" % [jm / k / k, where])

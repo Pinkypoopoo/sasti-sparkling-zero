@@ -12,11 +12,12 @@ func _initialize() -> void:
 	_main.call_deferred()
 
 func _main() -> void:
-	RenderingServer.render_loop_enabled = false
+	var began: int = Time.get_ticks_msec()
 	var play: Node = (load("res://camera_lab/play.tscn") as PackedScene).instantiate()
 	root.add_child(play)
 	while not play.ready_now:
 		await process_frame
+	print("FILM ready %d ms" % (Time.get_ticks_msec() - began))
 	play.help = opt["help"] == "1"
 	if opt["old"] == "1":
 		play.switch_way(true)
@@ -24,6 +25,7 @@ func _main() -> void:
 	play.hud._say_s = 0.0
 	DirAccess.make_dir_recursive_absolute(opt["to"])
 	var player: CharacterBody3D = play.player
+	RenderingServer.render_loop_enabled = false # only now: the game's start waits for drawn pictures. Needs --fixed-fps.
 	var was: bool = false
 	var left: int = int(opt["turn"])
 	var t: int = 0

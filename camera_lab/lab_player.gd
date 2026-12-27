@@ -6,8 +6,8 @@ extends "res://character_body_3d.gd"
 const Brain := preload("res://camera_lab/view_brain.gd")
 const Lens := preload("res://camera_lab/view_lens.gd")
 const Crowd := preload("res://camera_lab/crowd_lens.gd")
-const LENS_IN: float = 0.62       # from here on the lens counts as in the head: hands of first person, own body cut away
-const LENS_OUT: float = 0.52
+const HEAD_IN_M: float = 0.70     # nearer than this to his eyes the lens counts as in the head: hands of first person, own body cut away
+const HEAD_OUT_M: float = 0.45    # on the way out the body is back before anybody can see hands without one
 const HEAD_CLEAR_M: float = 0.22  # out of the walls
 
 var new_view: bool = true         # false = the game's own old switch, to compare
@@ -308,12 +308,12 @@ func _show(dt: float) -> void:
 	quick *= maxf(slowest, lerpf(1.0, far_turn, smoothstep(deg_to_rad(50.0), deg_to_rad(170.0), absf(path._turn))) * lerpf(1.0, far_way, smoothstep(3.0, 9.5, (third["pos"] as Vector3).length())))
 	path.step(dt, brain.fpp, quick, _calm_third(dt), first)
 	var w: float = path.w
-	in_head = w > (LENS_OUT if in_head else LENS_IN)
 	fpp_blend = w
-	fpp_view_active = in_head
 	var at: Vector3 = _out_of_walls(path.pos, dt, w > 0.0 or calm.melting()) if w > 0.0 or _pull < 0.995 else path.pos
 	if w <= 0.0 and _pull >= 0.995:
 		_pull = 1.0
+	in_head = w > 0.35 and at.distance_to(first["pos"]) < (HEAD_IN_M if brain.fpp else HEAD_OUT_M)
+	fpp_view_active = in_head
 	if _arm_mask < 0:
 		_arm_mask = spring_arm.collision_mask
 	spring_arm.collision_mask = 0
@@ -326,7 +326,7 @@ func _show(dt: float) -> void:
 	camera.fov = path.fov
 	if w > 0.0 and visual_root != null: # the body looks where the eyes do
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
-	var hide: bool = w > 0.86
+	var hide: bool = in_head # all at once while the picture moves fastest: his shoulder fills it for a moment and is gone
 	camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not hide)
 	camera.set_cull_mask_value(TORSO_RENDER_LAYER, not hide)
 	if w > 0.5 or not (is_locked_on and is_instance_valid(lock_target)):
