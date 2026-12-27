@@ -55,6 +55,18 @@ func undress() -> void:
 	_was.clear()
 	_mats.clear()
 
+# His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
+# Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
+func light(eye: Camera3D, model: Node3D) -> void:
+	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
+	var key: Vector3 = Vector3(-0.62, 0.62, 0.48).normalized().rotated(Vector3.UP, yaw)
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var chest: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest"))).origin
+	for m in _mats:
+		m.set_shader_parameter("chest_at", Vector4(chest.x, chest.y, chest.z, 0.55))
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
+
 func tune(key: String, value: Variant) -> void:
 	for m in _mats:
 		m.set_shader_parameter(key, value)

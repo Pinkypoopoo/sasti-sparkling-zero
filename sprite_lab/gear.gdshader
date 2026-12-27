@@ -20,6 +20,7 @@ uniform float sheen = 0.62;
 uniform float shine = 0.92;         // how small the hard light on metal is
 uniform vec3 bounce_col : source_color = vec3(0.75, 0.12, 0.08);
 uniform float soft = 1.0;           // pixels of softness of a border
+uniform vec4 chest_at = vec4(0.0); // his chest in the world, w = strength: a limb that is further from the lens than it falls into shadow, from any side
 varying vec4 v_col;
 varying float v_slot;
 varying vec3 v_obj;
@@ -83,6 +84,10 @@ void fragment() {
 	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
 	l = normalize(l * vec3(1.0, 0.7, 0.5) + vec3(-0.15, 0.55, front));
 	float nl = skin ? dot(n, face_l) - 0.30 : dot(n, l) - cut - (0.5 - v_col.r) * bias;
+	if (chest_at.w > 0.0 && !hair) {
+		float behind = (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).z - VERTEX.z; // metres behind the chest
+		nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
+	}
 	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING ? 1.0 : 0.0);
 	float black = 1.0 - hard(nl + deep);
 	float b = lum(base);
