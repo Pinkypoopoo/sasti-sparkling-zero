@@ -968,3 +968,10 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - The tips hang on four chains (HairTopL/C/R/B): 3.6 cm in a dash and under a blow, still again within the 80 pictures (gate [36], `_hair`).
 - Portrait: `target_card.gd` takes him in one held drawing and cuts him out with a mask of him alone (the old way compared brightness and ate dark hair). The old portrait's back blade is left out: cut off by the frame it read as a horn.
 - `tools/bust_shots.gd`: head and shoulders from five angles, plain and as a black shape, in any drawing.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 2: shoulder plates low and tilted out, the face is free from both sides
+- Existing: plates from Block M / evening order G (`tools/roster/build_varkhen.py`), four big rings per shoulder standing at the height of his mouth. Measured (`tools/face_free.gd`): from the side the mouth was covered in 150 of 150 pictures standing, eye and mouth in 70 of 70 in the guard.
+- Now (TARGET only): the plates start under the collar bone line, lie along the upper arm, are turned 24 degrees outward and carry spikes that point back and out. The lower tiers keep the old ones.
+- The guard is drawn with the forearms wide of the face; the third light blow is an axe kick out of the air instead of two fists over a sunken head (contact drawing, length, damage and reach unchanged; first person keeps its two fists); jab and uppercut stretched.
+- Measured now, both sides: standing 0, guard 0, light combo eye 0 and mouth 8 of 90 pictures (the striking arm passes it). New test in `moves_test.gd` ([37]). New portrait.
+- Gate: full `verify.sh` before the commit.

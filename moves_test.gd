@@ -1,5 +1,7 @@
 extends SceneTree
 
+const FaceFree := preload("res://tools/face_free.gd")
+
 # Gate [37]: the movement of the fighter who has a library of his own (Varkhen on the TARGET tier).
 #   every drawing keeps to the limits of a body (pose_limits.gd): no joint past them, no hand or elbow inside him
 #   every change from one move into the next, played by the game itself, keeps to them too, and nothing snaps
@@ -95,6 +97,31 @@ func _do(what: String) -> void:
 		"hurt": player.apply_hitstun(0.2, -way * 5.0)
 		"hurt_heavy": player.apply_hitstun(0.36, -way * 11.0 + Vector3.UP * 3.0)
 		"down": player.trigger_ragdoll_ko(0.9, -way * 9.0 + Vector3.UP * 6.0)
+
+# His plates never hide his face: standing and in the guard eyes and mouth are free from both sides, through the light string the eyes are, and an arm
+# that strikes passes his mouth for a few pictures only.
+func _face_free() -> void:
+	var look: RefCounted = FaceFree.Free.new()
+	look.setup(player.custom_model_root, JSON.parse_string(FileAccess.get_file_as_string(FaceFree.HEAD)))
+	for move in ["idle", "guard", "light"]:
+		await _marks(2.2)
+		if move == "guard":
+			combat.set_pc_guard(true)
+			await _frames(14)
+		var hid: Dictionary = {"eye": 0, "mouth": 0}
+		for i in range(48 if move != "light" else 90):
+			if move == "light" and i % 9 == 0 and i < 60:
+				_do("light")
+			await _frames(1)
+			await player.active_skeleton.skeleton_updated
+			var seen: Dictionary = {}
+			for c in look.covered():
+				seen[c[0]] = true
+			for what in seen:
+				if move != "light" or not (player.current_anim_clip in ["jump", "fall"]):
+					hid[what] += 1
+		combat.set_pc_guard(false)
+		check(hid["eye"] == 0 and hid["mouth"] <= (14 if move == "light" else 0), "%s: his plates leave the face free from both sides (pictures with something covered: %s)" % [move, str(hid)])
 
 # A blow that stops against his guard drives him back; a parry freezes on its finished pose and flings the rival's arm open; left alone he does three
 # different things.
@@ -296,6 +323,7 @@ func _main() -> void:
 		check(str(entry.get("clip", "")) == pair[1] and absf(float(entry.get("at", -1.0)) * 24.0 - float(pair[2])) < 0.1 and absi(int(entry.get("frame", 0)) - from - int(pair[3])) <= 2, "%s lands on drawing %d, %d ticks after the press %s" % [pair[0], pair[2], pair[3], str(entry)])
 
 	await _answers()
+	await _face_free()
 
 	# First person: his own drawings, and no plate of his shoulders before the lens.
 	ds.tuning["cam_view_lock"] = 2.0

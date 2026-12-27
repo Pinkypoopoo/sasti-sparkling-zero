@@ -27,6 +27,10 @@ static func reach(p: Node, clip: String, contact: float) -> float:
 	var known: Dictionary = model.get_meta("fist_reach", {})
 	if known.has(clip):
 		return known[clip]
+	if ap.get_animation(clip).has_meta("reach"): # a blow that was drawn anew keeps the reach it had
+		known[clip] = float(ap.get_animation(clip).get_meta("reach"))
+		model.set_meta("fist_reach", known)
+		return known[clip]
 	var was: String = ap.current_animation
 	var at: float = ap.current_animation_position if was != "" else 0.0
 	ap.play(clip)

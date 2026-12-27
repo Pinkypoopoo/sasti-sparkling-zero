@@ -337,7 +337,7 @@ def cones(name, material, specs, bone, sides=5):
 # meets the cowl and full over the arm; each lame tucks under the one above and stands off the arm by its radius; the
 # arcs narrow down the arm so a bent forearm clears the front, and the last lame ends above the elbow.
 PAUL = 1.6
-for side, sgn in (("Left", 1.0), ("Right", -1.0)):
+for side, sgn in (("Left", 1.0), ("Right", -1.0)) if DETAIL == 1 else ():
 	ua, la = B[side + "UpperArm"], B[side + "LowerArm"]
 	along = (la - ua).normalized()
 	r = R[side + "UpperArm"]
@@ -356,6 +356,28 @@ for side, sgn in (("Left", 1.0), ("Right", -1.0)):
 		base = ua + along * t + lift + Vector((0, (r + 0.088 * PAUL) * (0.72 + 0.12 * j), 0))
 		# Up the arm toward the shoulder and outward: on a lowered arm the spikes stand up, as on the sheet.
 		crest.append((base, Vector((0, 0.7, 0)) - along * 0.6 + Vector((0, 0, -0.15 * (j - 1))), ln, 0.022))
+	cones("PauldronSpikes_%s" % side, EDGE, crest, side + "UpperArm")
+
+# The TARGET tier's own plates (order of 2026-12-27): low where they meet the neck, so eyes and mouth stay free from both sides in stance, guard and light
+# combo (tools/face_free.gd measures it), and wider from plate to plate down the arm, so the outline stays heavy. They sit turned to the back, the cap follows
+# the arm only in part, and the spikes point back and outward, never at his face.
+# (start along the arm, length, height off the arm axis there and at its lower edge, arc half-angle, rings, share of the upper arm)
+LOW_PLATES = ((-0.030, 0.100, 0.030, 0.066, 104, 4, 0.55), (0.050, 0.090, 0.052, 0.096, 106, 3, 0.80), (0.120, 0.080, 0.054, 0.096, 102, 3, 1.0), (0.180, 0.065, 0.044, 0.080, 96, 3, 1.0))
+LOW_TURN = 24.0  # degrees to the back
+for side, sgn in (("Left", 1.0), ("Right", -1.0)) if DETAIL > 1 else ():
+	ua, la = B[side + "UpperArm"], B[side + "LowerArm"]
+	along = (la - ua).normalized()
+	r = R[side + "UpperArm"]
+	u, v = frame(along)
+	for k, (start, length, near, far, half, rings, share) in enumerate(LOW_PLATES):
+		p0 = ua + along * start
+		plate_vf = shell(p0, p0 + along * length, r + near, r + far, -half - LOW_TURN * sgn, half - LOW_TURN * sgn, 12 if k == 0 else 10, 0.012, 0.96, rings=rings)
+		part("Pauldron_%s_%d" % (side, k), PLATE if k % 2 == 0 else EDGE, plate_vf[0], plate_vf[1], {side + "UpperArm": share, side + "Shoulder": 1.0 - share} if share < 1.0 else {side + "UpperArm": 1.0})
+	crest = []
+	for t, off, turn, ln in ((0.045, 0.058, 30.0, 0.115), (0.085, 0.066, 46.0, 0.13), (0.135, 0.066, 36.0, 0.10)):
+		a = math.radians(-turn * sgn)
+		out = u * math.cos(a) + v * math.sin(a)
+		crest.append((ua + along * t + out * (r + off), out * 0.75 + along * 0.45 + Vector((0, 0, -0.45)), ln, 0.024))
 	cones("PauldronSpikes_%s" % side, EDGE, crest, side + "UpperArm")
 
 # ---- chest: breastplate (upper chest), two abdominal bands (chest), back plate, high coat collar ----------------

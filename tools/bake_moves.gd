@@ -67,8 +67,8 @@ func _main() -> void:
 				for b in shift:
 					anim.position_track_insert_key(shift[b], t, skel.get_bone_pose_position(b))
 			for key in clip:
-				if key != "keys" and key != "eyes":
-					anim.set_meta(key, clip[key])
+				if key != "keys" and key != "eyes" and key != "eyes_limb":
+					anim.set_meta(key, clip["eyes_limb"] if key == "limb" and eyes and clip.has("eyes_limb") else clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
 	if not OS.get_cmdline_user_args().has("check"):

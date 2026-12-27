@@ -199,7 +199,7 @@ func _touch(skel: Skeleton3D) -> void:
 	if _mark_clip == "" or _clip.trim_suffix("_fpp") != _mark_clip or (_mark != null and not is_instance_valid(_mark)):
 		return
 	var limb: String = str(_meta("limb", ""))
-	if limb == "" or not (limb.begins_with("Hand") or limb.begins_with("Elbow")):
+	if limb == "":
 		return
 	var from_contact: float = _at * 24.0 - float(_meta("contact", 2))
 	var w: float = smoothstep(-2.4, 0.0, from_contact) if from_contact <= 0.0 else 1.0 - smoothstep(3.0, 7.0, from_contact)
@@ -207,6 +207,7 @@ func _touch(skel: Skeleton3D) -> void:
 		return
 	var elbow: bool = limb.begins_with("Elbow")
 	var side: String = limb[6] if elbow else limb[5]
+	var kick: bool = limb.begins_with("Foot")
 	if not _mark_done and _mark != null:
 		var fist: Vector3 = Touch.tip(skel, limb)
 		var near: Dictionary = Touch.nearest(_mark, fist)
@@ -229,6 +230,16 @@ func _touch(skel: Skeleton3D) -> void:
 	if elbow: # the whole body goes in behind it
 		if not eyes:
 			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + by)
+		return
+	if kick: # the leg finds him like an arm does; what it cannot reach the hips give
+		var foot: Dictionary = _feet[0 if side == "L" else 1]
+		var hip: Vector3 = skel.get_bone_global_pose(foot["hip"]).origin
+		var sole: Transform3D = skel.get_bone_global_pose(foot["foot"])
+		var leg: float = hip.distance_to(skel.get_bone_global_pose(foot["knee"]).origin) + skel.get_bone_global_pose(foot["knee"]).origin.distance_to(sole.origin)
+		var far: float = (sole.origin + by).distance_to(hip) - leg * 0.985
+		if far > 0.0:
+			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + (sole.origin + by - hip).normalized() * minf(far, 0.36))
+		_leg(skel, foot, sole.origin + by, sole.basis.orthonormalized())
 		return
 	var hands: Array = [side]
 	var other: String = "L" if side == "R" else "R"
