@@ -1,0 +1,351 @@
+extends "res://character_body_3d.gd"
+
+# The player of the camera test: the game's fighter with another view switch. Third person is the game's own camera, worked out every picture,
+# also while first person is shown; first person is worked out the same way. view_brain.gd decides, view_lens.gd leads the lens from one to
+# the other. The combat code may set `grab_holds` while a grab runs: no switch then.
+const Brain := preload("res://camera_lab/view_brain.gd")
+const Lens := preload("res://camera_lab/view_lens.gd")
+const Crowd := preload("res://camera_lab/crowd_lens.gd")
+const LENS_IN: float = 0.62       # from here on the lens counts as in the head: hands of first person, own body cut away
+const LENS_OUT: float = 0.52
+const HEAD_CLEAR_M: float = 0.22  # out of the walls
+
+var new_view: bool = true         # false = the game's own old switch, to compare
+var brain := Brain.new()
+var path := Lens.new()
+var crowd := Crowd.new()
+var grab_holds: bool = false
+var quick_in: float = 25.0        # tempo of the glide, 1/s: 7.5 / tempo = seconds
+var quick_out: float = 25.0
+var quick_danger: float = 38.0
+var quick_far_turn: float = 16.0  # when it has to turn half round on the way
+var third: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 54.0}
+var first: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 82.0}
+var in_head: bool = false
+var foes_seen: Array = []         # what the brain was told (tests, marks)
+
+var _own_pivot := Transform3D.IDENTITY # the game's camera as it left it: it goes on from there, not from where the picture was
+var _own_cam := Transform3D.IDENTITY
+var _own_fov: float = 54.0
+var _own_look := Vector2.ZERO
+var _own_live: bool = false
+var _wrote := Vector2.ZERO        # cam_rot as this script left it: what differs next time came from the finger or the mouse
+var _finger_s: float = 9.0        # since then
+var _yaw_v: float = 0.0
+var _pitch_v: float = 0.0
+var _eye := Vector2.ZERO          # height and speed of the eyes
+var _kick: float = 0.0
+var _mix := Lens.Soft.new()       # 0 = the game's camera, 1 = the one for several rivals
+var _mix_turn: float = 0.0
+var _was_at: Dictionary = {}      # id: place and speed of a rival
+var _pull: float = 1.0            # share of the way a wall leaves free
+var _last_quick: float = 25.0
+var _shake_t: float = 0.0
+var _stick_ref: float = 0.0       # where "up" on the stick went last
+var _stick_add: float = 0.0       # kept while the thumb stays as it is, so a switch never bends his way
+var _stick_was := Vector2.ZERO
+var _stick_live: bool = false
+
+func _process(delta: float) -> void:
+	super(delta)
+
+func _do_process(delta: float) -> void:
+	if not new_view:
+		super(delta)
+		return
+	if p5_camera_override:
+		_let_go()
+		super(delta)
+		return
+	var dt: float = delta / maxf(0.05, Engine.time_scale)
+	_read_finger(dt)
+	_look_round(dt)
+	_decide(dt)
+	_tick_third(delta, dt)
+	_tick_first(dt)
+	_show(dt)
+
+# The menu takes the camera: everything back as the game expects it.
+func _let_go() -> void:
+	if path.w > 0.0:
+		camera_pivot.transform = _own_pivot
+		path.glide.set_to(0.0)
+		path.w = 0.0
+	fpp_blend = 0.0
+	fpp_view_active = false
+	in_head = false
+	brain.reset()
+	_own_live = false
+
+func _read_finger(dt: float) -> void:
+	_finger_s += dt
+	var by := Vector2(wrapf(cam_rot_y - _wrote.x, -180.0, 180.0), cam_rot_x - _wrote.y)
+	if _own_live and by.length() > 0.02:
+		_finger_s = 0.0
+		if path.w > 0.0 and not _held(brain.focus):
+			first["yaw"] = wrapf(float(first["yaw"]) + deg_to_rad(by.x), -PI, PI)
+			first["pitch"] = clampf(float(first["pitch"]) + deg_to_rad(by.y), deg_to_rad(-CAMERA_PITCH_DOWN_MAX), deg_to_rad(CAMERA_PITCH_UP_MAX))
+
+func _held(id: int) -> bool:
+	return is_locked_on and is_instance_valid(lock_target) and lock_target.get_instance_id() == id
+
+static func _soft_at(who: Node3D) -> Vector3:
+	return who.get_global_transform_interpolated().origin
+
+func _look_round(dt: float) -> void:
+	foes_seen.clear()
+	if combat == null:
+		return
+	var lens: Transform3D = camera.global_transform.affine_inverse()
+	var tall: float = tan(deg_to_rad(camera.fov) * 0.5)
+	var wide: float = tall * _aspect()
+	var gone: Array = _was_at.keys()
+	for who: Node3D in combat.target_stats.keys():
+		if not is_instance_valid(who):
+			continue
+		var s: Dictionary = combat.target_stats[who]
+		var st: int = int(s.get("ai_state", 0))
+		var id: int = who.get_instance_id()
+		var at: Vector3 = _soft_at(who)
+		var vel := Vector3.ZERO
+		if _was_at.has(id):
+			var step: Vector3 = at - (_was_at[id][0] as Vector3)
+			vel = (_was_at[id][1] as Vector3).lerp(step / maxf(dt, 0.001), 1.0 - exp(-30.0 * dt)) if step.length() < 1.5 else Vector3.ZERO
+		_was_at[id] = [at, vel]
+		gone.erase(id)
+		var p: Vector3 = lens * (at + Vector3.UP * 0.4)
+		foes_seen.append({"id": id, "at": at, "vel": vel, "blow": st == combat.AIState.TELEGRAPH or st == combat.AIState.STRIKE_ACTIVE,
+			"down": st == combat.AIState.DEAD or st == combat.AIState.RAGDOLL_KO, "hidden": p.z > -0.1 or absf(p.x) > -p.z * wide or absf(p.y) > -p.z * tall, "who": who})
+	for id in gone:
+		_was_at.erase(id)
+
+func _hold_now() -> Brain.Hold:
+	if grab_holds or hitstop_timer > 0.0 or combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
+		return Brain.Hold.GRAB
+	if view_busy() or state == MoveState.HITSTUN or combat != null and (combat.strike_pending() or combat.parry_window_timer > 0.0):
+		return Brain.Hold.SWING
+	return Brain.Hold.NONE
+
+func _decide(dt: float) -> void:
+	var look: Vector3 = Lens.forward(first["yaw"] if path.w > 0.5 else third["yaw"])
+	var lock: int = view_lock()
+	var me: Vector3 = _soft_at(self)
+	var held: int = lock_target.get_instance_id() if is_locked_on and is_instance_valid(lock_target) else 0
+	if lock == ViewLock.FPP and not posing_win(): # chosen by hand: nothing but the marks
+		brain.fpp = true
+		brain.step(dt, me, look, foes_seen, held, Brain.Hold.GRAB)
+		brain.fpp = true
+	elif brain.step(dt, me, look, foes_seen, held, _hold_now(), lock == ViewLock.AUTO and not posing_win()):
+		if brain.fpp and is_locked_on and held != brain.focus: # the one who came near is the one he fights
+			var him: Node3D = _foe(brain.focus)
+			if him != null:
+				lock_target = him
+
+func _foe(id: int) -> Node3D:
+	for f: Dictionary in foes_seen:
+		if f["id"] == id:
+			return f["who"]
+	return null
+
+# --- third person: the game's own camera, as if first person did not exist
+func tick_camera_mode(real_delta: float) -> void:
+	if not new_view:
+		super(real_delta)
+		return
+	_measure_rival()
+	view_source = "lock" if view_lock() != ViewLock.AUTO else "sphere"
+	whip_timer = 0.0
+
+func _tick_third(delta: float, dt: float) -> void:
+	var held: bool = is_locked_on and is_instance_valid(lock_target)
+	_kick = move_toward(maxf(_kick, punch_kick), 0.0, dt * 18.0)
+	if _own_live:
+		camera_pivot.transform = _own_pivot
+		camera.transform = _own_cam
+		camera.fov = _own_fov
+		if held or path.w > 0.0 and path.w < 1.0:
+			cam_rot_y = _own_look.x
+			cam_rot_x = _own_look.y
+		elif path.w >= 1.0: # nobody locked: it waits behind his eyes
+			cam_rot_y = rad_to_deg(first["yaw"])
+			cam_rot_x = clampf(rad_to_deg(first["pitch"]), camera_pitch_min, camera_pitch_max)
+	fpp_blend = 0.0
+	super._do_process(delta)
+	_own_pivot = camera_pivot.transform
+	_own_cam = camera.transform
+	_own_fov = camera.fov
+	_own_look = Vector2(cam_rot_y, cam_rot_x)
+	_own_live = true
+	var turn: Vector3 = camera_pivot.global_rotation
+	var lens: Vector3 = _own_pivot.origin + Basis.from_euler(turn) * _own_cam.origin
+	third = {"pos": lens, "yaw": turn.y, "pitch": turn.x, "fov": _own_fov}
+	_tick_crowd(dt)
+
+# More than one rival and one of them dangerous: a picture with all of them.
+func _tick_crowd(dt: float) -> void:
+	var others: Array[Vector3] = []
+	var me: Vector3 = _soft_at(self)
+	for f: Dictionary in foes_seen:
+		if not f["down"] and (f["id"] == brain.danger or f["id"] == brain.focus or (f["at"] as Vector3).distance_to(me) < 6.0):
+			others.append(f["at"])
+	var asked: bool = not brain.fpp and brain.danger != 0 and others.size() > 1
+	if asked and _mix.out <= 0.0:
+		crowd.start(first["yaw"] if path.w > 0.5 else third["yaw"])
+		if path.w > 0.9:
+			_mix.set_to(1.0) # nobody sees third person yet
+	if not asked and path.w >= 1.0:
+		_mix.set_to(0.0)
+	var was: float = _mix.out
+	var g: float = _mix.to(1.0 if asked else 0.0, 13.0, dt)
+	if g <= 0.0:
+		return
+	if others.size() > 1:
+		crowd.step(dt, me, others, {"fov": third["fov"], "aspect": _aspect()}, get_world_3d().direct_space_state, [get_rid()])
+	var raw: float = wrapf(crowd.yaw - float(third["yaw"]), -PI, PI)
+	_mix_turn = raw if was <= 0.0 or g >= 1.0 else _mix_turn + wrapf(raw - _mix_turn, -PI, PI)
+	# Round him, not through him: what is mixed is the place in the view's own axes.
+	var own: Vector3 = (Basis(Vector3.UP, third["yaw"]) * Basis(Vector3.RIGHT, third["pitch"])).inverse() * (third["pos"] as Vector3)
+	var tilt: float = lerpf(third["pitch"], crowd.pitch, g)
+	var round_yaw: float = float(third["yaw"]) + _mix_turn * g
+	third["pos"] = Basis(Vector3.UP, round_yaw) * Basis(Vector3.RIGHT, tilt) * own.lerp(crowd.off, g)
+	third["yaw"] = wrapf(round_yaw, -PI, PI)
+	third["pitch"] = tilt
+
+# --- first person
+func _tick_first(dt: float) -> void:
+	var anchor: Vector3 = _fpp_eye_anchor()
+	if _eye == Vector2.ZERO:
+		_eye = Vector2(anchor.y, 0.0)
+	_eye = Crowd._spring(_eye.x, _eye.y, anchor.y, 16.0, dt) # the drawings change twelve times a second, the eyes must not
+	var me: Vector3 = _soft_at(self)
+	var him: Node3D = _foe(brain.focus)
+	var fresh: bool = path.w <= 0.0
+	var goal_yaw: float = first["yaw"]
+	var goal_pitch: float = first["pitch"]
+	var led: bool = him != null and (_held(brain.focus) or _finger_s > 0.5 or fresh)
+	if led:
+		var to: Vector3 = _soft_at(him) - me
+		var flat: float = Vector2(to.x, to.z).length()
+		if flat > 0.45:
+			goal_yaw = atan2(-to.x, -to.z)
+		var high: float = rad_to_deg(atan2(to.y + 1.0 - _eye.x, maxf(0.9, flat)))
+		var room: float = rad_to_deg(atan(tan(deg_to_rad(float(first["fov"]) * 0.5)) * _cam_tune("cam_lock_center", 0.6) * 0.9))
+		goal_pitch = deg_to_rad(clampf(high + clampf(FPP_PITCH_BIAS, -room, room), -CAMERA_PITCH_DOWN_MAX, FPP_LOCK_PITCH_UP_MAX))
+	elif fresh:
+		goal_yaw = third["yaw"]
+		goal_pitch = 0.0
+	if fresh:
+		first["yaw"] = goal_yaw
+		first["pitch"] = goal_pitch
+		_yaw_v = 0.0
+		_pitch_v = 0.0
+	elif led:
+		var a: Vector2 = Crowd._spring(0.0, _yaw_v, wrapf(goal_yaw - float(first["yaw"]), -PI, PI), 17.0, dt)
+		first["yaw"] = wrapf(float(first["yaw"]) + a.x, -PI, PI)
+		_yaw_v = a.y
+		var b: Vector2 = Crowd._spring(first["pitch"], _pitch_v, goal_pitch, 14.0, dt)
+		first["pitch"] = b.x
+		_pitch_v = b.y
+	else:
+		_yaw_v = 0.0
+		_pitch_v = 0.0
+	_shake_t += dt
+	var shake: float = cam_shake_trauma * cam_shake_trauma * 0.10
+	var away: Vector3 = Lens.forward(first["yaw"])
+	first["pos"] = Vector3(sin(_shake_t * 71.0) * shake, _eye.x + sin(_shake_t * 93.0 + 1.0) * shake, 0.0) + away * FPP_EYE_FORWARD
+	first["fov"] = _cam_tune("cam_fpp_fov", 82.0) - target_push
+
+# --- what is shown
+func _show(dt: float) -> void:
+	var quick: float = quick_danger if not brain.fpp and brain.urgent else (quick_in if brain.fpp else quick_out)
+	if brain.fpp:
+		quick = lerpf(quick, quick_far_turn, smoothstep(deg_to_rad(70.0), deg_to_rad(170.0), absf(path._turn)))
+	path.step(dt, brain.fpp, quick, third, first)
+	var w: float = path.w
+	in_head = w > (LENS_OUT if in_head else LENS_IN)
+	fpp_blend = w
+	fpp_view_active = in_head
+	if w <= 0.0:
+		_pull = 1.0
+	var at: Vector3 = _out_of_walls(path.pos, dt) if w > 0.0 else path.pos
+	if _arm_mask < 0:
+		_arm_mask = spring_arm.collision_mask
+	spring_arm.collision_mask = 0
+	spring_arm.position = Vector3.ZERO
+	spring_arm.spring_length = 0.0
+	camera.position = Vector3.ZERO
+	camera_pivot.position = at
+	camera_pivot.global_rotation = Vector3(path.pitch, path.yaw, 0.0)
+	camera.rotation = Vector3((deg_to_rad(_kick) + own_moves.eyes.z) * w, 0.0, lerpf(_own_cam.basis.get_euler().z, camera_roll_target + own_moves.eyes.y, w))
+	camera.fov = path.fov
+	if w > 0.0 and visual_root != null: # the body looks where the eyes do
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
+	var hide: bool = w > 0.86
+	camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not hide)
+	camera.set_cull_mask_value(TORSO_RENDER_LAYER, not hide)
+	if w > 0.5 or not (is_locked_on and is_instance_valid(lock_target)):
+		cam_rot_y = rad_to_deg(path.yaw if w > 0.0 else _own_look.x * PI / 180.0)
+		cam_rot_x = rad_to_deg(path.pitch) if w > 0.0 else _own_look.y
+	if w > 0.0:
+		camera_pitch_min = -lerpf(-camera_pitch_min, CAMERA_PITCH_DOWN_MAX, w)
+		camera_pitch_max = lerpf(camera_pitch_max, CAMERA_PITCH_UP_MAX, w)
+	_wrote = Vector2(cam_rot_y, cam_rot_x)
+
+# A wall between his head and the lens: nearer to him, at once; back out softly.
+func _out_of_walls(at: Vector3, dt: float) -> Vector3:
+	var core := Vector3(0.0, _eye.x, 0.0)
+	var way: Vector3 = at - core
+	var free: float = 1.0
+	if way.length() > 0.05:
+		var from: Vector3 = global_position + core
+		var q := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * HEAD_CLEAR_M)
+		q.exclude = [get_rid()]
+		var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+		if not h.is_empty() and h["collider"] is StaticBody3D:
+			free = clampf((from.distance_to(h["position"]) - HEAD_CLEAR_M) / way.length(), 0.0, 1.0)
+	_pull = minf(free, _pull + (1.0 - _pull) * (1.0 - exp(-8.0 * dt)))
+	return core + way * _pull
+
+func fpp_lens_active() -> bool:
+	return in_head if new_view else super()
+
+# --- the stick: a switch never bends the way he runs
+func stick_ahead() -> Vector3:
+	if not new_view:
+		return super()
+	return Lens.forward(_stick_ref + _stick_add)
+
+func _stick_now() -> Vector2:
+	if left_touch_id != -1 and is_left_dragging:
+		return stick_vector(left_touch_current - left_touch_start)
+	var drag: Vector2 = combat.get_move_drag() if combat != null else Vector2.ZERO
+	return stick_vector(drag) if drag != Vector2.ZERO else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+
+func _ahead_now() -> float:
+	if is_locked_on and is_instance_valid(lock_target):
+		var to: Vector3 = lock_target.global_position - global_position
+		return atan2(-to.x, -to.z) if Vector2(to.x, to.z).length() > 0.4 else _stick_ref
+	return deg_to_rad(cam_rot_y)
+
+func _do_physics(delta: float) -> void:
+	if new_view and not p5_camera_override:
+		var stick: Vector2 = _stick_now()
+		var ref: float = _ahead_now()
+		var turned: float = wrapf(ref - _stick_ref, -PI, PI)
+		var kept: bool = _stick_live and stick.length() > 0.05 and _stick_was.length() > 0.05 and absf(stick.angle_to(_stick_was)) < deg_to_rad(35.0)
+		if not kept:
+			_stick_add = 0.0
+			_stick_was = stick
+		elif path.w > 0.0 and path.w < 1.0 and _finger_s > 0.1 and not _steady(): # the picture turned, not he
+			_stick_add = wrapf(_stick_add - turned, -PI, PI)
+		_stick_ref = ref
+		_stick_live = true
+	super(delta)
+
+# Locked on the same rival all the way: "up" is towards him in both views, nothing to keep.
+var _lock_was: int = 0
+func _steady() -> bool:
+	var id: int = lock_target.get_instance_id() if is_locked_on and is_instance_valid(lock_target) else 0
+	var same: bool = id != 0 and id == _lock_was
+	_lock_was = id
+	return same
