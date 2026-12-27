@@ -11,7 +11,7 @@ for line in sys.stdin:
     rows[kind].append((json.loads("{" + data), rest[0].startswith("ok")))
     if not rest[0].startswith("ok"):
         faults.append(f"{no} {kind}: {rest[0]}")
-cols = ["late_s", "glide_s", "jump_m", "jump_deg", "turn_deg", "hidden_way", "hidden_in", "flips"]
+cols = ["late_s", "glide_s", "jump_m", "jump_raw_m", "jump_deg", "turn_deg", "hidden_way", "gone_s", "flips"]
 print(f"{'kind':9}{'runs':>5}{'ok':>5}" + "".join(f"{c:>11}" for c in cols) + "   (worst of all runs)")
 total = good = 0
 for kind, runs in rows.items():
