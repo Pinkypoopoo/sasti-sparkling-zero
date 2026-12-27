@@ -23,6 +23,12 @@ var blind_deg: float = 48.0       # farther than this from the middle of the vie
 var danger_m: float = 7.5         # a blow begun this near counts
 var rush_s: float = 0.45          # or he will be here so soon
 var rush_speed: float = 7.0
+var steep_in_deg: float = 32.0    # a rival higher or lower than this is seen better from outside: first person only begins below it ...
+var steep_out_deg: float = 48.0   # ... and ends above it (looking down it is a little less), before he is over his head and out of the picture
+var steep_far_m: float = 2.4      # nearer than this he is seen at any angle
+var level_wait_s: float = 0.35    # so long after that before first person comes back
+var level_most_s: float = 1.4     # doubles with every time, up to this
+var steep_s: float = 0.12         # looks so far ahead
 var lost_wait_s: float = 0.30     # the eyes get this long to find a rival who vanished from the picture, then third person shows him
 var calm_s: float = 1.0           # quiet this long after a danger before first person comes back; doubles with every further one, up to calm_most_s
 var calm_most_s: float = 4.0
@@ -34,6 +40,7 @@ var fpp: bool = false
 var focus: int = 0                # whom first person looks at
 var danger: int = 0               # who forced third person, 0 = nobody
 var why: String = "start"
+var steep: bool = false           # the one who matters is far above or below: third person shows both, one over the other
 var marks: Array[Dictionary] = [] # {id, angle (radians, + = right), near 0..1, hot}
 var slack: float = 0.0
 var changes: int = 0
@@ -49,6 +56,8 @@ var _threats: Dictionary = {}
 var _was_in: bool = false
 var _still_s: float = 0.0         # since somebody last crossed the sphere
 var _lost_s: float = 0.0
+var _level_s: float = 9.0
+var _level_now: float = 0.0
 var _behind_s: float = 0.0        # the one he looks at is suddenly behind him
 
 func reset() -> void:
@@ -56,6 +65,7 @@ func reset() -> void:
 	focus = 0
 	danger = 0
 	marks.clear()
+	steep = false
 	slack = 0.0
 	changes = 0
 	urgent = false
@@ -69,6 +79,8 @@ func reset() -> void:
 	_was_in = false
 	_still_s = 0.0
 	_lost_s = 0.0
+	_level_s = 9.0
+	_level_now = 0.0
 	_behind_s = 0.0
 
 static func bearing(look: Vector3, to: Vector3) -> float:
@@ -102,7 +114,7 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		var far: float = there[id]
 		_inside[id] = float(_inside.get(id, 0.0)) + dt if far <= enter_m else 0.0
 		var towards: float = -(f["vel"] as Vector3).dot(to / maxf(far, 0.01))
-		if far - towards * gone_soon_s > way_out(): # he is only flying through
+		if far - towards * gone_soon_s > way_out() or far > steep_far_m and _height(f, me) > steep_in_deg: # he is only flying through, or over his head
 			_inside[id] = 0.0
 		var hot: bool = (f["blow"] and far <= danger_m) or (towards > rush_speed and (far - 1.2) / towards < rush_s)
 		var unseen: bool = absf(bearing(eyes, to)) > deg_to_rad(blind_deg)
@@ -140,6 +152,14 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 	if _since > again_s and _still_s > again_s: # as long as he keeps dancing over the edge, the way out stays long
 		slack = maxf(0.0, slack - dt * 0.8)
 
+	for f: Dictionary in foes:
+		if f["id"] == (focus if fpp and there.has(focus) else eye):
+			steep = there.has(f["id"]) and there[f["id"]] > (steep_far_m if not steep else steep_far_m * 0.8) and _height(f, me) > (steep_in_deg if steep else steep_out_deg)
+	if close == 0:
+		steep = false
+	if steep and _level_s > 0.0: # thrown up again and again: longer outside
+		_level_now = level_wait_s if _level_s > 5.0 else minf(level_most_s, _level_now * 2.0)
+	_level_s = 0.0 if steep else _level_s + dt
 	var want: bool = fpp
 	if not allowed or close == 0:
 		want = false
@@ -147,9 +167,14 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 	elif danger != 0:
 		want = false
 		why = "blind spot"
+	elif fpp and steep:
+		want = false
+		why = "over his head"
 	elif fpp:
 		want = close_m <= way_out()
 		why = "inside" if want else "he left"
+	elif _level_s < _level_now:
+		why = "just over his head"
 	else:
 		for id: int in _inside:
 			var quick: bool = _speed(foes, id) > brush_speed
@@ -163,7 +188,7 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		urgent = danger != 0
 		if hold == Hold.GRAB and _grab_s < grab_wait_s:
 			now = false
-		elif not urgent and allowed and close != 0 and _since < (hold_in_s if fpp else hold_out_s):
+		elif not urgent and not (fpp and steep) and allowed and close != 0 and _since < (hold_in_s if fpp else hold_out_s):
 			now = false
 		elif not urgent and hold == Hold.SWING and _asked_s < swing_wait_s:
 			now = false
@@ -194,6 +219,12 @@ func way_out() -> float:
 
 func waiting() -> bool:
 	return _asked_s > 0.0
+
+# How far above or below the player somebody will be in a moment, degrees; downwards counts more, the eyes cannot look so far down.
+func _height(f: Dictionary, me: Vector3) -> float:
+	var to: Vector3 = (f["at"] as Vector3) - me + ((f["vel"] as Vector3) - (f.get("mine", Vector3.ZERO) as Vector3)) * steep_s
+	var deg: float = rad_to_deg(atan2(absf(to.y), Vector2(to.x, to.z).length()))
+	return deg if to.y > 0.0 else deg * 1.25
 
 func _place(foes: Array, id: int) -> Vector3:
 	for f: Dictionary in foes:
