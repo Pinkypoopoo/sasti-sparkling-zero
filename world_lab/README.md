@@ -17,7 +17,7 @@ It is a second copy with its own save. The first start prepares pictures and sou
   outline, as wide as a pen, in pixels. So a line is as sharp from 20 cm as from 200 m, and no filter runs over the picture.
 - **Edges of light and shade** are cut one pixel wide at any distance; between them lie pen strokes that thin out in pairs when one walks away.
 - **Far city**: built from the same kit, 20 million triangles, photographed once into three round tone pictures. At run time it costs three cylinders.
-- **Meadow**: tufts in 8 m cells, three rings of detail, drawn at 24 pictures a second. One wind, one list of blows. Grass, plants, water rings, animals and
+- **Meadow**: tufts in 8 m cells, three rings of detail, moving smoothly (slider wind_fps holds the drawings instead). One wind, one list of blows. Grass, plants, water rings, animals and
   sound all read that same list, so everything answers to one hit, and nothing has to be sent online.
 
 ## What the fight tells it

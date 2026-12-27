@@ -9,7 +9,7 @@ varying float v_id;
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
-	float t = floor(clock * 24.0) / 24.0;
+	float t = clock;
 	vec3 home = MODEL_MATRIX[3].xyz;
 	float r = 1.2 + 2.6 * c.x;
 	float dir = c.y > 0.5 ? 1.0 : -1.0;
