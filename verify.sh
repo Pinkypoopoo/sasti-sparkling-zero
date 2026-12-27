@@ -289,6 +289,7 @@ POOL=(   # log|arguments, the longest first
     "moves|--fixed-fps 60 --script res://moves_test.gd -- half0"
     "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
     "feel|--fixed-fps 60 --script res://feel_test.gd"
+    "hits|--fixed-fps 60 --script res://hits_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
@@ -777,6 +778,15 @@ scan "keyboard" "$TMP_DIR/keys.log"
 grep -q "KEYS_TEST_PASS" "$TMP_DIR/keys.log" \
     || fail "the key test did not reach KEYS_TEST_PASS (exit $KEYS_RC): $(grep -m3 'FAIL' "$TMP_DIR/keys.log" | tr '\n' ' ')"
 ok "every key has a name and can be changed and kept, no key twice; a key or the mouse takes the touch buttons away, a finger brings them back; a phone sees none of it"
+
+# --- GUARDRAIL 45: new hits (sprite-lab) ----------------------------------------------
+echo "[45] new hits"
+result hits
+HITS_RC=$?
+scan "new hits" "$TMP_DIR/hits.log"
+grep -q "HITS_TEST_PASS" "$TMP_DIR/hits.log" \
+    || fail "the test of the new hits did not reach HITS_TEST_PASS (exit $HITS_RC): $(grep -m3 'FAIL' "$TMP_DIR/hits.log" | tr '\n' ' ')"
+ok "fists meet the face and bend it, a strong one the jaw too; half a swipe is a fake, turned back it is a spinning elbow; switched off or linked the old fight"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

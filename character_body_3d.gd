@@ -1382,12 +1382,12 @@ func vibrate(kind: String) -> void:
 # C1 stage 3: one entry for the feel of a landed hit. what: "light" | "heavy" | "parry" | "ko" (a KO freezes and shakes like a
 # parry, only its pulse is its own). Hitstop in 60 Hz frames (6 / 12 / 15), a stepped directional screen shake (12 / 24 / 34 px
 # over 5-8 frames) along `dir_world` (the blow's direction), and the phone's vibration.
-func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO) -> void:
+func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO, own_f: float = -1.0) -> void: # own_f = a stop of its own, in frames
 	if data_store == null:
 		return
 	vibrate(what)
 	var kind: String = "parry" if what == "ko" else what
-	var frames: float = data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
+	var frames: float = own_f if own_f >= 0.0 else data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -3549,10 +3549,10 @@ func air_dash_left() -> bool:
 
 # The contact drawing just went up: the held-drawing effects (smear ribbon) see it like any other new drawing.
 # His fist finds the body it is meant for (target_body.gd); without a body of drawings of his own the step alone has to do.
-func aim_fist(at: Node3D, clip: String) -> void:
+func aim_fist(at: Node3D, clip: String, spot: Callable = Callable()) -> void:
 	var body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
 	if body != null:
-		body.aim_fist(at, clip)
+		body.aim_fist(at, clip, spot)
 
 func contact_drawn(ap: AnimationPlayer) -> void:
 	var own_body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
