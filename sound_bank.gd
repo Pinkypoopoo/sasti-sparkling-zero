@@ -12,7 +12,7 @@ const BUS_MUSIC: StringName = &"Music"
 const SILENCE_DB: float = -80.0
 const SAME_CUE_S: float = 0.04 # two calls for one event (posture break + guard shattered) sound once
 
-const SETS: Dictionary = {"swing": 3, "swing_heavy": 3, "crack": 3, "thud": 3, "slam": 3, "guard": 3, "parry": 3, "dash": 3, "cast": 3, "flare": 1, "ko": 3, "break": 3, "tap": 3}
+const SETS: Dictionary = {"swing": 3, "swing_heavy": 3, "crack": 3, "thud": 3, "slam": 3, "guard": 3, "parry": 3, "dash": 3, "cast": 3, "flare": 1, "ko": 3, "break": 3, "tap": 3, "flesh": 3, "drop": 3}
 
 # cue: [rank, pitch wobble, [[set, dB, pitch], ...]]. When all players are busy a sound takes the oldest one of its own rank or lower,
 # never a higher one: a menu tap cannot cut a parry, a parry cuts nothing while a player is free.
@@ -28,6 +28,10 @@ const CUES: Dictionary = {
 	"guard": [3, 0.05, [["guard", -1.0, 1.0], ["thud", -8.0, 0.9]]],
 	"punch_light": [3, 0.06, [["crack", -4.0, 1.1], ["thud", -2.0, 1.1]]],
 	"punch_heavy": [4, 0.05, [["crack", 0.0, 0.9], ["thud", 1.0, 0.82], ["slam", 0.0, 1.0]]],
+	# New hits: a cheek gives (flesh), a heavy one has weight behind it (drop) and is over sooner; what lands on the body has less crack.
+	"punch_face_light": [3, 0.06, [["crack", -3.0, 1.1], ["flesh", -5.0, 1.1], ["thud", -6.0, 1.1]]],
+	"punch_face_heavy": [4, 0.05, [["crack", -1.0, 0.9], ["flesh", -6.0, 0.85], ["drop", -8.0, 1.0], ["thud", -9.0, 0.82]]],
+	"punch_body_heavy": [4, 0.05, [["thud", 0.0, 0.8], ["flesh", -7.0, 0.7], ["drop", -5.0, 0.92], ["crack", -11.0, 0.8]]],
 	"parry": [4, 0.04, [["parry", 1.0, 1.0]]],
 	"deflect_clang": [4, 0.03, [["parry", -1.0, 0.75], ["guard", -6.0, 1.3]]],
 	"ko": [5, 0.03, [["ko", 0.0, 1.0], ["crack", 1.0, 0.75], ["slam", 1.0, 0.8]]],
@@ -41,6 +45,7 @@ var no_device: bool = DisplayServer.get_name() == "headless" # nobody listens: n
 var played: Array[Dictionary] = []  # what the last cue started: set, variant, pitch, voice (for the gate)
 var track: String = ""              # the music that plays or fades in
 var _streams: Dictionary = {}       # set -> [streams]; cue -> [tone]
+var _swings: Array[AudioStream] = []
 var _last: Dictionary = {}          # set -> variant used last
 var _last_at: Dictionary = {}       # cue -> when it last sounded
 var _voices: Array[AudioStreamPlayer] = []
@@ -77,6 +82,8 @@ func _ready() -> void:
 		for i in range(int(SETS[key])):
 			takes.append(load("res://audio/sfx/%s_%d.wav" % [key, i + 1]) as AudioStream)
 		_streams[key] = takes
+		if key.begins_with("swing"):
+			_swings.append_array(takes)
 	for i in range(VOICES):
 		_voices.append(_player(BUS_FX))
 	_rank.resize(VOICES)
@@ -147,6 +154,12 @@ func _start(key: String, db: float, pitch: float, rank: int) -> void:
 	_rank[v] = rank
 	_since[v] = Time.get_ticks_usec()
 	played.append({"set": key, "take": take, "pitch": pitch, "voice": v})
+
+# The whoosh makes room for the blow: what still sounds of it goes down just before the contact.
+func hush_swing() -> void:
+	for v in range(VOICES):
+		if _voices[v].playing and _swings.has(_voices[v].stream):
+			_voices[v].volume_db = minf(_voices[v].volume_db, -20.0)
 
 func _free_voice(rank: int) -> int:
 	var pick: int = -1

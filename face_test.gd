@@ -42,6 +42,16 @@ func _marks(gap: float) -> void:
 func _value(param: String, half: int = 0) -> float:
 	return _face().shown[TargetFace.at(param) + half]
 
+# The eyes jump to him and come back to the middle as the head follows: the furthest look on the way, whatever drawing the count starts on.
+func _far_look() -> float:
+	var far: float = 0.0
+	for _i in range(20):
+		await _frames(1)
+		var now: float = _value("look_x")
+		if _i >= 6 and absf(now) > absf(far):
+			far = now
+	return far
+
 func _list() -> void:
 	var names: PackedStringArray = TargetFace.names()
 	var missing: Array = ORDERED.filter(func(n: String) -> bool: return not names.has(n))
@@ -133,11 +143,10 @@ func _fight() -> void:
 	ds.tuning["vrm_blink_s"] = 30.0
 	player.is_locked_on = false
 	rival.global_position = player.global_position + Vector3(6.0, 0.0, -6.0)
-	await _frames(20)
-	var right: float = _value("look_x")
+	var right: float = await _far_look()
 	rival.global_position = player.global_position + Vector3(-6.0, 0.0, -6.0)
-	await _frames(20)
-	check(absf(right - _value("look_x")) > 0.2, "his eyes go with the rival (%.2f, %.2f)" % [right, _value("look_x")])
+	var left: float = await _far_look()
+	check(right * left < 0.0 and minf(absf(right), absf(left)) > 0.3, "his eyes go with the rival, first right, then left (%.2f, %.2f)" % [right, left])
 	player.hp = player.max_hp * 0.1
 	player.is_left_dragging = true # still walking: he has not given up
 	player.left_touch_id = 5

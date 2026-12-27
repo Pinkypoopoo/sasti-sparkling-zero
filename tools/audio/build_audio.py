@@ -45,6 +45,9 @@ SETS = {
     "tap": (-22.0, "menu tap", [(406273, 0.0, 0.10, 0.06, 0.0), (406275, 0.0, 0.10, 0.06, 0.0), (406277, 0.0, 0.10, 0.06, 0.0)]),
 }
 
+# Layers made by tools/audio/make_blows.py out of sines and noise: ours, given away like the rest.
+MADE = {"flesh": ("contact on a face: the cheek that gives", 3), "drop": ("heavy contact: the weight behind it", 3)}
+
 # track: (source, where it plays, title, author, page, file, first bar, bars, seconds per bar, crossfade s, how long pads ring on over the seam s)
 MUSIC = {
     "ink_cathedral": ("ancient_rite", "Ink Cathedral", "Ancient Rite", "Kevin MacLeod", "https://web.archive.org/web/20231208221111/https://freepd.com/epic.php",
@@ -216,6 +219,9 @@ def doc():
         for i, t in enumerate(takes):
             d = found[str(t[0])]
             rows.append("| %s_%d.wav | %s | %s | %s | %s | %s | %s |" % (name, i + 1, where, d["title"].replace("|", "/"), d["author"], d["page"], d["licence"], d["read"]))
+    for name, (where, count) in MADE.items():
+        for i in range(count):
+            rows.append("| %s_%d.wav | %s | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |" % (name, i + 1, where))
     rows += ["", "## Music", "",
              "From FreePD.com, a site that gave away music under CC0 until it closed in 2025; the pages and files are the Internet Archive's copies. The site's",
              "licence line: \"FreePD.com - 100% Free Music - Free for Commercial Use, Free Of Royalties, Free Of Attribution, Creative Commons 0\"",

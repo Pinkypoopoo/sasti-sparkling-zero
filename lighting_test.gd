@@ -16,7 +16,7 @@ const FxRig := preload("res://fx_rig.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
 const FX_SLIDERS: Array[String] = [
 	"fx_max_screen", "fx_step_fps", "fx_speed_strength", "fx_speed_line_ms", "fx_speed_flash_s", "fx_speed_width", "fx_speed_margin", "fx_puff_scale", "fx_hit_shards", "fx_onebit_heavy_f", "fx_onebit_parry_f", "fx_hud_shards", "hud_atk_ring_px", "c1_occlude", "c1_occlude_radius", "c1_occlude_max",
-	"fx_blood_level", "fx_blood_pool_s", "fx_dome_max_scale", "fx_flame_aura_width", "fx_word_floor_px", "fx_lens_clear_m", "fpp_sleeve_cap_m", "fpp_outline_taper_m", "fpp_outline_taper_min",
+	"fx_blood_level", "fx_blood_pool_s", "fx_dome_max_scale", "fx_flame_aura_width", "fx_word_floor_px", "fx_sparkle", "fx_lens_clear_m", "fpp_sleeve_cap_m", "fpp_outline_taper_m", "fpp_outline_taper_min",
 	"fx_slam_speed", "fx_slam_hold", "fx_slam_crack_s", "fx_slam_crack_size", "fx_slam_chunks",
 	"fx_light_strength", "fx_light_radius", "fx_light_attack_ms", "fx_light_decay_ms",
 	"fx_hit_flash_strength", "fx_blob_shadow_alpha", "fx_blob_shadow_size",
@@ -375,6 +375,7 @@ func _check_damage_flash_paths() -> void:
 	var data: Node = player.data_store
 	var tuning_backup: Dictionary = data.tuning.duplicate(true)
 	data.tuning["fx_hit_flash_enabled"] = true
+	data.tuning["trick_director"] = false # every path for itself; whose turn it is belongs to hits_test.gd
 	data.tuning["immortal_mode"] = false
 	player.revive(player.global_position)
 	for event_id in ["light_hit", "heavy_hit"]:
