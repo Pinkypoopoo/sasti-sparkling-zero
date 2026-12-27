@@ -103,6 +103,8 @@ func _main() -> void:
 	await _on_him()
 	await _feint()
 	await _parry()
+	await _stops()
+	_tricks()
 	_restore()
 	print("HITS_TEST_PASS" if fails == 0 else "HITS_TEST_FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -354,6 +356,73 @@ func _parry() -> void:
 	check(player.current_anim_clip.begins_with("parry_deflect"), "no arm to push: the old parry (%s)" % player.current_anim_clip)
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	await _ticks(60)
+
+# Light, heavy, and a second heavy right after: how long the picture stands. And what a blow sets off with all effects, few and none.
+func _stops() -> void:
+	ds.tuning["trick_quiet_s"] = 90.0 # no drawing in between
+	ds.tuning["trick_gap_s"] = 40.0
+	player.tricks._last_f = Engine.get_physics_frames()
+	var stood: Dictionary = {}
+	for blow in ["light 1", "heavy", "heavy again"]:
+		await _marks(1.4)
+		player._big_stop_at = Engine.get_physics_frames() if blow == "heavy again" else -1000
+		combat.contact_log.clear()
+		_do(blow.trim_suffix(" again"))
+		await _to_contact()
+		var n: int = 0
+		while player.hitstop_timer > 0.0 and n < 60:
+			n += 1
+			await physics_frame
+		stood[blow] = n
+		await _ticks(50)
+	check(stood["light 1"] >= 3 and stood["light 1"] <= 5 and stood["heavy"] >= 9 and stood["heavy"] <= 11 and stood["heavy again"] >= 4 and stood["heavy again"] <= 6, "the picture stands 4 frames for a light one, 10 for a heavy one, half of it when one follows at once (%s)" % str(stood))
+	var rings: Dictionary = {}
+	for much in [0.0, 0.35, 1.0]:
+		ds.tuning["fx_sparkle"] = much
+		await _marks(1.4)
+		_do("heavy")
+		await _to_contact()
+		await _ticks(2)
+		var face: SkeletonModifier3D = _skel(rival).get_node("TargetFace")
+		var star: float = 0.0
+		for slot in player.punch_fx.bursts:
+			if (slot["mi"] as MeshInstance3D).visible:
+				star = maxf(star, (slot["mi"] as MeshInstance3D).scale.x)
+		rings[much] = [star, face.bent > 0.9, player.hitstop_timer > 0.0]
+		await _ticks(50)
+	ds.tuning["fx_sparkle"] = 0.35
+	check(rings[0.0][0] == 0.0 and rings[0.35][0] > 0.0 and rings[0.35][0] < rings[1.0][0] * 0.7 and rings.values().all(func(r: Array) -> bool: return r[1] and r[2]), "HIT EFFECTS 0, 35, 100 %%: no star, a small one, the whole one; face and stop stay (%s)" % str(rings))
+	ds.tuning["trick_quiet_s"] = 20.0
+	ds.tuning["trick_gap_s"] = 8.0
+
+# An hour of heavies every 3 s, a parry every 11 s, a broken guard every 47 s and a KO every 90 s, without waiting for it.
+func _tricks() -> void:
+	var t: RefCounted = player.tricks
+	var got: Array[Array] = []
+	t.shown.clear()
+	for second in range(1, 3601):
+		t.ahead += 60
+		var what: String = "ko" if second % 90 == 0 else ("guard_break" if second % 47 == 0 else ("parry" if second % 11 == 0 else ("heavy_hit" if second % 3 == 0 else "")))
+		if what != "":
+			got.append([second, what, t.begin(what)])
+	var shown: Array = got.filter(func(g: Array) -> bool: return g[2] != "")
+	var twice: int = 0
+	var kinds: Dictionary = {}
+	for i in range(shown.size()):
+		kinds[shown[i][2]] = int(kinds.get(shown[i][2], 0)) + 1
+		twice += 1 if i > 0 and shown[i][2] == shown[i - 1][2] else 0
+	var plain: int = got.filter(func(g: Array) -> bool: return g[1] == "heavy_hit" and g[2] != "").size()
+	var kos: Array = got.filter(func(g: Array) -> bool: return g[1] == "ko")
+	check(twice == 0 and kinds.size() == t.TRICKS.size(), "an hour of blows: never the same trick twice in a row, all six come (%s)" % str(kinds))
+	check(kos.all(func(g: Array) -> bool: return g[2] != "") and plain * 8 < got.filter(func(g: Array) -> bool: return g[1] == "heavy_hit").size(), "every KO has one, plain heavies hardly ever (%d)" % plain)
+	check(shown.size() > 180 and shown.size() < 520, "%.1f a minute" % (float(shown.size()) / 60.0))
+	ds.tuning["trick_director"] = false
+	check(t.is_on("ink") and t.is_on("slash"), "switched off: everything shows as it did")
+	ds.tuning["trick_director"] = true
+	t.ahead = 0
+	t._last_f = -100000
+	t._own.clear()
+	t.reset()
 
 # The rival's fist on him.
 func _on_him() -> void:

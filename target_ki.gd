@@ -385,11 +385,12 @@ func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 		f.name = "TargetFlinch"
 		skel.add_child(f)
 	var kind: int = clampi(stage - 1, 0, Flinch.SWEPT)
+	f.stand = func() -> float: return player.data_store.tuning_get("stop_tremble_cm", 2.0) * 0.005 if player.hitstop_timer > 0.0 and combat.FaceHits.on(player) else 0.0
 	f.start(kind, way)
 	return kind
 
 func _sparks(at: Vector3, way: Vector3, look: Dictionary, count: int, speed: float) -> void:
-	for _k in range(count):
+	for _k in range(roundi(float(count) * clampf(player.sparkle(), 0.0, 1.5))):
 		var s: Shape = _shape(6, look, _rng.randf_range(0.02, 0.05), 29)
 		s.life = _rng.randf_range(0.18, 0.5)
 		s.vel = (way * 0.8 + _any()).normalized() * speed * _rng.randf_range(0.4, 1.3)

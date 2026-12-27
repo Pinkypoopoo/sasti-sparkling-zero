@@ -17,6 +17,7 @@ var heights: PackedFloat32Array = [0.0, 20.0, 45.0]
 var size_px: int = 768
 var turn_deg: float = 2.0           # DRAWN: a new picture also when the lens has moved this far, even inside one drawing
 var look: Dictionary = {}           # overrides for draw_look.gdshader
+var solid: PackedStringArray = []   # parts (start of the mesh name) that stay real 3D on a flat body: blades, arms with their plates
 var photos: int = 0                 # how many pictures were taken
 var swaps: int = 0                  # SPRITE: how often the direction jumped
 var bakes: Dictionary = {}          # clip -> {"tex": Texture2DArray, "frames", "fps"}; a clip that is not here is photographed on the spot
@@ -137,6 +138,14 @@ func middle() -> Vector3:
 func _hide_body(eye: Camera3D) -> void:
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
+		var stays: bool = false
+		for part in solid:
+			stays = stays or str(mi.name).begins_with(part)
+		if stays:
+			if _was.has(mi):
+				mi.layers = _was[mi]
+				_was.erase(mi)
+			continue
 		if mi.layers & (0xFFFFF ^ bit) != 0: # new, or the game has just set it again
 			_was[mi] = mi.layers
 		var own: int = _was.get(mi, 1)

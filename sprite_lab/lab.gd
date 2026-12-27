@@ -52,6 +52,14 @@ func _main() -> void:
 	print("LAB_END")
 	quit()
 
+func _frames(n: int) -> void:
+	for _i in range(n):
+		if now >= 3 and dressed and is_instance_valid(player.custom_model_root):
+			gear.light(_lens(), player.custom_model_root)
+			if not foe_gear._was.is_empty():
+				foe_gear.light(_lens(), _rival_model())
+		await super(1)
+
 func _lens() -> Camera3D:
 	return own_cam if own_cam != null else player.camera
 
@@ -271,6 +279,90 @@ func _fist(skel: Skeleton3D) -> Vector3:
 func _bring(rs: Skeleton3D, skel: Skeleton3D, way: Vector3, off: float = 0.0) -> void:
 	rival.global_position += _fist(skel) + way * (float(opt.get("gap", "0.17")) + off) + Vector3.UP * float(opt.get("up", "0.07")) - _head_of(rs)
 
+# Is he drawn 12, 24 or 60 times a second? Counts how many different poses the right hand takes in one second, stepped and smooth.
+func _do_steps() -> void:
+	for smooth in [false, true]:
+		_smooth(smooth)
+		for move in ["idle", "heavy"]:
+			await _marks(2.4 if move == "heavy" else 6.0)
+			if move == "heavy":
+				combat.trigger_heavy_attack()
+			var seen: Dictionary = {}
+			for i in range(60):
+				await _frames(1)
+				var sk: Skeleton3D = player.active_skeleton
+				seen[str(sk.get_bone_global_pose(sk.find_bone("Hand_R")).origin.snappedf(0.00001))] = 1
+			print("STEPS %s %s: %d poses in 60 frames" % [move, "smooth" if smooth else "stepped", seen.size()])
+
+func _smooth(on: bool) -> void:
+	player.data_store.tuning["anim_stepped_12fps"] = not on
+	player.data_store.tuning["target_cloth_step"] = 0.0 if on else 1.0
+
+# A few seconds of fight with the game's own camera, picture by picture (60 a second): film=<name>, smooth=0/1.
+func _do_film() -> void:
+	_smooth(opt.get("smooth", "0") == "1")
+	player.data_store.tuning["reduce_flash"] = opt.get("calm", "1") == "1"
+	await _marks(9.0)
+	if now >= 3 and opt.get("foe", "0") == "1":
+		foe_gear.dress(_rival_model())
+	var shot: int = 0
+	for i in range(int(opt.get("len", "230"))):
+		match i:
+			20:
+				player.trigger_dash(_toward())
+				if now >= 3:
+					_rub(him).play("dash", _middle_of.bind(player), _toward())
+			62, 82, 102:
+				combat.tap_combo_last_ms = Time.get_ticks_msec()
+				combat.trigger_tap_attack()
+			150:
+				combat.trigger_heavy_attack()
+				if now >= 3:
+					_rub(him).play("heavy", _middle_of.bind(player), _toward())
+		await _tock()
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_jpg("%s/f_%04d.jpg" % [out, shot], 0.92)
+		shot += 1
+	print("FILM %d" % shot)
+
+# A flat body with real 3D blades on it, seen from exactly one of the fixed directions and from the middle between two.
+func _do_attach() -> void:
+	await _marks(9.0)
+	_still()
+	him.solid = PackedStringArray(["Prop_Blade", "VRM_Arms"]) if opt.get("solid", "1") == "1" else PackedStringArray()
+	await _frames(20)
+	var mid: Vector3 = player.global_position
+	var step: float = 360.0 / float(him.dirs)
+	for a in [-3.0 * step, -2.5 * step + 0.5]:
+		_look_from(mid + _ahead().rotated(Vector3.UP, deg_to_rad(180.0 + a)) * 2.9 + Vector3(0.0, 0.5, 0.0), mid + Vector3(0.0, 0.3, 0.0), 36.0, 0.0)
+		await _frames(8)
+		await _shoot("attach_%.0f" % absf(a))
+	him.solid = PackedStringArray()
+
+# The pictures themselves: every direction and height of some drawings, to weigh them.
+func _do_bake() -> void:
+	print("BAKE")
+	await _marks(9.0)
+	_still()
+	him.mode = SpriteBody.SPRITE
+	him.resize(int(opt.get("px", "512")))
+	var c: Vector3 = him.middle()
+	for shot in str(opt.get("poses", "idle:0,heavy:2,heavy:5,light_2:3,run:2,guard:4")).split(",", false):
+		player.active_anim_player.play(shot.get_slice(":", 0))
+		player.current_anim_clip = shot.get_slice(":", 0)
+		player.active_anim_player.seek(float(shot.get_slice(":", 1)) / 24.0, true)
+		player.active_anim_player.pause()
+		await _frames(12)
+		him.set_process(false)
+		for h in range(him.heights.size()):
+			for d in range(him.dirs):
+				him.aim_fixed(d, h, c)
+				him.snap()
+				await _frames(1)
+				await RenderingServer.frame_post_draw
+				him.photo().get_texture().get_image().save_png("%s/s_%s_%d_%02d.png" % [out, shot.replace(":", "_"), h, d])
+		him.set_process(true)
+
 func _do_fpp() -> void:
 	player.data_store.tuning["cam_view_lock"] = 2.0
 	await _marks(2.4)
@@ -290,3 +382,114 @@ func _do_cost() -> void:
 	var before: int = him.photos
 	await _wait(2.0)
 	print("%s | pictures in 2 s %d" % [row, him.photos - before])
+
+# His head as a pile of flat drawings on the head bone (layers=1), against the real one (layers=0). The drawings are photographed from the front, each part
+# alone, so what a nearer sheet covers is there too. Every sheet stands at the depth its part has on the model. The lens walks round.
+func _do_layers() -> void:
+	await _marks(9.0)
+	_still()
+	player.p5_camera_override = true
+	await _frames(20)
+	var head: MeshInstance3D = him.model.find_children("Slot_HeadMask*", "MeshInstance3D", true, false)[0]
+	var whole: Mesh = head.mesh
+	var skel: Skeleton3D = player.active_skeleton
+	var h: Vector3 = _head()
+	var ahead: Vector3 = _face_way(skel)
+	var angles: PackedStringArray = str(opt.get("angles", "0,10,20,30,45,60")).split(",", false)
+	for a in angles:
+		_face_from(h, ahead, float(a))
+		await _frames(6)
+		await _shoot("layers_real_%s" % a)
+	var photo_cam: Camera3D = him._cam
+	him.resize(1536)
+	photo_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	photo_cam.size = 0.62
+	photo_cam.near = 0.05
+	photo_cam.far = 4.0
+	var hold := Node3D.new()
+	root.add_child(hold)
+	var own: int = head.layers
+	for from in str(opt.get("sets", "0")).split(",", false): # one pile per direction it was drawn from
+		var way: Vector3 = ahead.rotated(Vector3.UP, deg_to_rad(float(from)))
+		var pile := Node3D.new()
+		pile.set_meta("from", float(from))
+		hold.add_child(pile)
+		for part in ["back", "skin", "face", "front"]:
+			var cut: Array = _only(whole, part)
+			head.mesh = cut[0]
+			head.layers = him.bit
+			photo_cam.global_position = h + way * 2.0
+			photo_cam.look_at(h)
+			await _frames(2)
+			him.snap()
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var pic := ImageTexture.create_from_image(him.photo().get_texture().get_image())
+			var q := MeshInstance3D.new()
+			q.mesh = QuadMesh.new()
+			(q.mesh as QuadMesh).size = Vector2.ONE * 0.62
+			var m := ShaderMaterial.new()
+			m.shader = load("res://sprite_lab/picture.gdshader")
+			m.set_shader_parameter("tex", pic)
+			m.set_shader_parameter("gain", SpriteBody.GAIN)
+			q.material_override = m
+			pile.add_child(q)
+			q.global_transform = Transform3D(Basis.looking_at(-way, Vector3.UP), h + way * float(cut[1]))
+			print("LAYER %s %s depth %.3f m" % [from, part, cut[1]])
+			pic.get_image().save_png("%s/layer_%s_%s.png" % [out, from, part])
+	head.mesh = whole
+	head.layers = 0
+	for a in angles:
+		_face_from(h, ahead, float(a))
+		var best: Node3D = hold.get_child(0)
+		for pile in hold.get_children():
+			if absf(float(pile.get_meta("from")) - float(a)) < absf(float(best.get_meta("from")) - float(a)):
+				best = pile
+		for pile in hold.get_children():
+			pile.visible = pile == best
+		await _frames(6)
+		await _shoot("layers_flat_%s" % a)
+	hold.queue_free()
+	head.layers = own
+
+func _face_way(skel: Skeleton3D) -> Vector3:
+	var i: int = skel.find_bone("Head")
+	var b: Basis = skel.global_transform.basis * skel.get_bone_global_pose(i).basis.orthonormalized() * skel.get_bone_global_rest(i).basis.orthonormalized().inverse()
+	return (b * Vector3.BACK * Vector3(1.0, 0.0, 1.0)).normalized()
+
+func _face_from(h: Vector3, ahead: Vector3, a: float) -> void:
+	_look_from(h + ahead.rotated(Vector3.UP, deg_to_rad(a)) * 1.0, h, 34.0, 0.0)
+
+# The head mesh with one part of it left, and how far in front of the bone that part's visible side stands (rest pose).
+func _only(whole: Mesh, part: String) -> Array:
+	var made := ArrayMesh.new()
+	var deep: PackedFloat32Array = []
+	var bone: Vector3 = player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("Head")).origin
+	for s in range(whole.get_surface_count()):
+		var a: Array = whole.surface_get_arrays(s)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var kind: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var keep: PackedInt32Array = []
+		for t in range(0, idx.size(), 3):
+			var i: int = idx[t]
+			var hair: bool = s == 0 and int(round(kind[i].x)) == 2
+			var mine: bool = false
+			match part:
+				"back": mine = hair and at[i].z - bone.z < 0.02
+				"front": mine = hair and at[i].z - bone.z >= 0.02
+				"skin": mine = s == 0 and not hair
+				"face": mine = s == 1
+			if mine:
+				keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+				if nrm[i].z > 0.3:
+					deep.append(at[i].z - bone.z)
+		if keep.is_empty():
+			keep = [0, 0, 0]
+		a[Mesh.ARRAY_INDEX] = keep
+		var custom: int = whole.surface_get_format(s) & ((7 << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT))
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, custom)
+		made.surface_set_material(s, whole.surface_get_material(s))
+	deep.sort()
+	return [made, deep[deep.size() / 2] if not deep.is_empty() else 0.0]

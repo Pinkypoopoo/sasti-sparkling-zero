@@ -106,6 +106,7 @@ func _drawn_hit() -> void:
 	var mat: ShaderMaterial = studio.target_tier._scene
 	await _frames(40)
 	player.current_anim_clip = "hook_heavy"
+	ds.tuning["trick_director"] = false # the drawing itself; whose turn it is belongs to hits_test.gd
 	var before: int = hit.shown
 	player.heavy_contact.emit(player.global_position + Vector3(0.0, 0.4, -1.0))
 	var kinds: Array[int] = []

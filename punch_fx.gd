@@ -250,7 +250,8 @@ func _burst(at: Vector3, heavy: bool) -> void:
 	mi.scale = Vector3.ONE * _tune("punch_burst_size", 1.1) * float(ev.get("burst", 1.0))
 	if player.data_store.quality_tier_index() >= 4: # TARGET: a jab leaves a spark, a heavy blow a star
 		mi.scale *= _tune("target_burst_heavy", 1.3) if heavy else _tune("target_burst_light", 0.6)
-	mi.visible = true
+	mi.scale *= player.sparkle_size()
+	mi.visible = player.sparkle() > 0.0
 	mat.set_shader_parameter("lines", float(ev.get("lines", 8)) * _tune("punch_line_mult", 1.0))
 	mat.set_shader_parameter("seed", randf() * TAU)
 	mat.set_shader_parameter("grow", 0.0)

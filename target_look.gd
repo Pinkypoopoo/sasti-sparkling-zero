@@ -61,7 +61,7 @@ func _on_taken(at: Vector3) -> void:
 	if not on:
 		return
 	rush_to(at, 0.7)
-	impact.strike(at, 1.0)
+	impact.strike(at, 1.0 if player.tricks.on("ink") else 0.9)
 
 # How big the blow is that just landed: the third light one and the riposte are more than a jab and less than a heavy.
 const LESS: Dictionary = {"light_3": 0.55, "parry_riposte": 0.5, "launch": 0.4, "feint_snap": 0.5, "jab_l": 0.35, "cross_r": 0.35}
@@ -72,7 +72,7 @@ func _on_heavy(at: Vector3) -> void:
 	var power: float = float(LESS.get(str(player.current_anim_clip).trim_suffix("_fpp").trim_prefix("w_"), 1.0))
 	rush_to(at, power)
 	_push = maxf(_push, power)
-	impact.strike(at, power)
+	impact.strike(at, (1.0 if player.tricks.enabled() else power) if player.tricks.on("ink") else minf(power, 0.9))
 	if life != null:
 		life.shock(at, power)
 	for cloth in get_tree().get_nodes_in_group("target_cloth"):
