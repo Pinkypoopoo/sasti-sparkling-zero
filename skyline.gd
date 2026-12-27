@@ -27,26 +27,26 @@ void fragment() {
 """
 
 # TARGET: what is drawn on the wall stands up to a metre before the solid one, so a column can come between the lens and a fighter. There it dissolves
-# in a dither round him: `cover` = where a fighter is on the picture (uv), how far away (m) and how far round him it dissolves (picture heights, 0 = nowhere).
+# behind a torn edge round him: `cover` = where a fighter is on the picture (uv), how far away (m) and how far round him it dissolves (picture heights, 0 = nowhere).
 const FADE_UNIFORM: String = "uniform vec4 cover_a = vec4(0.0);\nuniform vec4 cover_b = vec4(0.0);\nuniform float cover_max = 0.9;"
 const FADE_FRAG: String = """
-	float gone = 0.0;
 	for (int i = 0; i < 2; i++) {
 		vec4 c = i == 0 ? cover_a : cover_b;
 		vec2 d = (SCREEN_UV - c.xy) * vec2(1.5 * VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0); // a man is taller than wide
-		gone = max(gone, c.w <= 0.0 ? 0.0 : (1.0 - smoothstep(c.w * 0.72, c.w, length(d))) * step(-VERTEX.z, c.z - 0.05));
-	}
-	if (gone * cover_max > fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
-		discard;
+		float turn = atan(d.y, d.x) * 1.75; // eleven teeth, no two alike: torn paper, one clean line for the finish to find (a dither gave it a thousand)
+		float tooth = abs(fract(turn) - 0.5) * (0.12 + 0.10 * sin(floor(turn) * 2.4));
+		if (c.w > 0.0 && -VERTEX.z < c.z - 0.05 && length(d) < c.w * cover_max * (0.80 + tooth)) {
+			discard;
+		}
 	}
 """
 const BODY_M: float = 1.15 # the circle round a fighter's middle that holds head and feet
 
-# The same sum as in the shader, for one point of the picture: 0 = drawn, 1 = dissolved as far as it goes.
+# The same sum as in the shader without the teeth, for one point of the picture: 0 = drawn, 1 = gone.
 static func gone_at(c: Vector4, uv: Vector2, far: float, aspect: float) -> float:
 	if c.w <= 0.0 or far > c.z - 0.05:
 		return 0.0
-	return 1.0 - smoothstep(c.w * 0.72, c.w, ((uv - Vector2(c.x, c.y)) * Vector2(1.5 * aspect, 1.0)).length())
+	return 1.0 if ((uv - Vector2(c.x, c.y)) * Vector2(1.5 * aspect, 1.0)).length() < c.w * 0.80 else 0.0
 
 # Where this fighter is on the picture; w = 0 when he is not on it.
 static func cover_of(cam: Camera3D, middle: Vector3) -> Vector4:

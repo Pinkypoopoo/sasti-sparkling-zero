@@ -256,4 +256,4 @@ The five moments that looked least like anime, and what became of them:
 | clutter | round red dots in the air, the mana bar across his feet | torn slivers of ash; the bar comes when mana is used |
 
 Also: near a wall the lens prefers half a side view to a full one when the rival is far, so the wall no longer fills the picture. A column that hid him for a tenth of a
-second on the way to a wall dissolves in front of both fighters now (`target_uncover`).
+second on the way to a wall is torn open in front of both fighters now (`target_uncover`).

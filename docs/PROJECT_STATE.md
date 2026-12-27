@@ -1,12 +1,15 @@
-As of 2026-12-27 · block EVENING ORDER done (docs/BACKLOG.md, top) · base 5bc6267
+As of 2026-12-27 · block FINISHING ORDER (docs/BACKLOG.md, top) · base c6cd9a2
 # Project state (rewritten at the end of every block)
-**HEAD:** the evening order: sky fa538d8, pose loop 3 0e8ea15, face and hair bc1e0b5, drawn heavy hits af0fc01, the filmed fight 5bc6267; pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
+**HEAD:** the finishing order for Varkhen: hair 0196f07, shoulder plates 2c30f9a, pose loop 4 9e81551, columns that dissolve 2fea457, balance with the throw (next commit); pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
 **Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-5bc6267 (19.5 MB because of his new head and portrait, base apk-f4073d6; rehearsed on the PC, no phone was connected). Phones still on apk-bdaa38d need the new APK first.
 **Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (built from 5bc6267, starts; not published).
 **iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
 ## Built
+- Finishing round (2026-12-27, Varkhen on TARGET): hair of ten flat wedges without scalp (`head_varkhen.py`); low tilted shoulder plates, eyes and mouth free from both sides (`tools/face_free.gd`); pose loop 4: axe kick, hurts from the left, right and in the body, run with start and skid, knock-down with bounce and slide, first-person fists of their own (`varkhen_moves.gd`, `target_moves.gd`); reach pinned per clip (`strike_reach.gd`); gates [37] [38].
+- Columns (2026-12-27, TARGET): the drawn wall is torn open in front of both fighters (`skyline.gd`, `target_uncover`); gate [33].
+- A thrown rival (2026-12-27, TARGET, solo): reads nobody, does not step aside, lies 0.4 s longer (`target_throw_rest`); gate [33].
 - The filmed fight (2026-12-27, TARGET): `tools/anime_fight.gd` plays 13 s with the game's own inputs and camera; from it: a heavy throws the rival 4 m (solo), he rises over a crouch, the blast is seen from the side, ash instead of dots, the mana bar only while used, the knock-out 1.5 s without a card (`target_throw`, `target_ko_s`, `target_cam_charge`).
 - Drawn heavy hits (2026-12-27, TARGET): `target_impact.gd` (two pictures in black, white and the arena's colour, ink lines, rolling dust, a stain that stays), less for finishers, a spark for light blows, stones stay low before the lens; sliders `target_impact_*`, `target_dust`, `target_burst_*`; SETTINGS > FLASHES (`reduce_flash`, every tier).
 - Face in the fight (2026-12-26, Varkhen on TARGET): shouts, pain, smirk after a parry, rage at low health while he fights, exhausted when he stands; hair of big pointed clumps (`head_varkhen.py`); close-ups during real moves with `tools/face_fight.gd`; gate [38].
@@ -14,7 +17,7 @@ As of 2026-12-27 · block EVENING ORDER done (docs/BACKLOG.md, top) · base 5bc6
 - Sky (2026-12-26): exactly two moons; the arena's light is only a glow (`look_sky.gdshader`, `tools/sky_shots.gd`).
 - Keyboard and Linux (2026-12-26): `keys.gd` (18 named actions, SETTINGS > KEYS, saved), touch buttons hide for key and mouse, full screen (F11), `tools/export_linux.sh`; gate [44].
 - Framing and readability (2026-12-26): fighter 55 to 65 % of the height, wall run in the middle 60 %, thin outline light and a lighter floor pool on TARGET (`target_edge*`, `target_pool`), `tools/readable_still.gd/.py`.
-- Five-fight run (2026-12-26): `five_run.gd`, menu pages, seven bonuses, best run per level, a grade of its own, bot balance 60 / 25 / 10 % (`tools/bot_runs.sh`); gate [43].
+- Five-fight run (2026-12-26): `five_run.gd`, menu pages, seven bonuses, best run per level, a grade of its own, bots at real speed finish 98 / 75 / 15 % on LOW and 88 / 60 / 15 % on TARGET (`tools/bot_runs.sh`, 2026-12-27); gate [43].
 - Court beyond the wall (2026-12-26, Gothic Eclipse on TARGET): `arena_court.gd`, `target_gate.gd`; shut in linked matches; gate [39].
 - Living Gothic Eclipse (2026-12-26, TARGET): `target_life.gd` (clouds, crows, lanterns, banners, figures, flicker, dust, all stirred by a heavy blow), fighters stand free of the arena (`target_part_*`); plan of the world in `docs/WORLD_PLAN.md`.
 - Armour (2026-12-26, Varkhen on TARGET): drawn metal with scratches, dents, worn edges (`mark_metal.gd`, `metal_wear.py`, `tg_metal`), steel band on the coat; 0.1 to 0.2 ms.
@@ -80,12 +83,12 @@ As of 2026-12-27 · block EVENING ORDER done (docs/BACKLOG.md, top) · base 5bc6
 
 ## In progress
 - Nothing is half done. Waiting for the user: approval of Varkhen (then other fighters and the weapon button on the other tiers); which controller; whether the two false discs in the sky go; the questions in `docs/WORLD_PLAN.md`.
-- Weakest moves of Varkhen by the score table in `docs/MOVES.md`: guard, parry, idle and tired 6.5.
+- Weakest moves of Varkhen by the score table in `docs/MOVES.md`: idle, tired, heavy hurt, jump, weapon stance, armed first person (7.5 each, Claude's own scores).
 - iPad: unsigned IPA from `ios_ipa.yml`; the user installs it with iLoader and an Apple ID of their own.
 - TARGET has never run on a phone.
 
 ## Next 5 (see `docs/BACKLOG.md`)
-1. The user judges Varkhen (then other fighters, weapon button on other tiers)  2. Guard, parry, idle and tired  3. TARGET on a phone for the first time; Redmi look bench  4. Controller, once the user names one  5. A real way between two arenas, if the court is liked
+1. The user judges Varkhen (then other fighters, weapon button on other tiers)  2. New base APK once he is approved  3. TARGET on a phone for the first time; Redmi look bench  4. Controller, once the user names one  5. A real way between two arenas, if the court is liked
 
 ## Known bugs / flaws
 - iPad: no rooms by name on the same Wi-Fi (Apple gives broadcasts to paid accounts only; the automatic code goes straight to the address), GPU ms always 0 (Metal), and a free signature ends after 7 days.
