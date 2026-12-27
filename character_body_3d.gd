@@ -234,6 +234,8 @@ var _applied_tier: int = -99
 var scale_override: float = 0.0
 # fight_director.gd, set by the studio; moment() is safe without it.
 var fight_director: Control = null
+const FaceHits := preload("res://face_hits.gd")
+var tricks := preload("res://trick_director.gd").new(self) # which big trick a moment gets
 var lod_override: bool = false
 # What the floor and sky were last told (the shader global cannot be read back).
 var perf_cheap_on: bool = false
@@ -1382,12 +1384,22 @@ func vibrate(kind: String) -> void:
 # C1 stage 3: one entry for the feel of a landed hit. what: "light" | "heavy" | "parry" | "ko" (a KO freezes and shakes like a
 # parry, only its pulse is its own). Hitstop in 60 Hz frames (6 / 12 / 15), a stepped directional screen shake (12 / 24 / 34 px
 # over 5-8 frames) along `dir_world` (the blow's direction), and the phone's vibration.
+var _big_stop_at: int = -1000
+
 func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO, own_f: float = -1.0) -> void: # own_f = a stop of its own, in frames
 	if data_store == null:
 		return
 	vibrate(what)
 	var kind: String = "parry" if what == "ko" else what
 	var frames: float = own_f if own_f >= 0.0 else data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
+	if FaceHits.on(self) and own_f < 0.0 and what != "ko": # short stops; the second big one right after another only half, a full drawing needs its own time
+		frames = data_store.tuning_get("stop_" + kind + "_f", 4.0 if kind == "light" else 10.0)
+		if kind != "light":
+			if tricks.enabled() and tricks.is_on("ink"):
+				frames += data_store.tuning_get("target_impact_frames", 2.0) * data_store.tuning_get("target_impact_s", 0.05) * 60.0
+			if Engine.get_physics_frames() - _big_stop_at < 30:
+				frames *= 0.5
+			_big_stop_at = Engine.get_physics_frames()
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -1424,9 +1436,16 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
 	if hp <= 0.0:
 		is_defeated = true
+		var given: String = tricks.begin("ko")
 		fx_hit_flash(custom_model_root, "ko")
+		if given == "ink":
+			heavy_taken.emit(get_impact_point())
+		elif given == "slash" and dash_vfx != null and tricks.on("slash"):
+			dash_vfx.trigger_screen_slash(get_impact_point(), -28.0, 1.35)
 		return true
 	if applied > 0.0:
+		if event_id == "heavy_hit":
+			tricks.begin("taken")
 		fx_hit_flash(custom_model_root, event_id)
 		if applied >= 60.0:
 			a4_impact_frame()
@@ -4757,8 +4776,18 @@ func fx_light_pulse(world_pos: Vector3, color: Color, intensity: float = 1.0, ho
 	# A hit light between two fighters would wash the puncher white.
 	if punch_fx != null and punch_fx.punching():
 		intensity *= data_store.tuning_get("punch_light_mult", 0.15)
-	if fx_rig != null and is_instance_valid(fx_rig):
+	intensity *= sparkle()
+	if intensity > 0.0 and fx_rig != null and is_instance_valid(fx_rig):
 		fx_rig.pulse(world_pos, color, intensity, hold)
+
+# Slider EFFECTS: rings, hit star, arcs, sparks, light pulses, cuts and words. 1 = all of them as big as they were drawn, 0 = none.
+func sparkle() -> float:
+	return data_store.tuning_get("fx_sparkle", 0.35) if data_store != null else 1.0
+
+# How big such a thing is drawn: with few effects smaller ones, and fewer.
+func sparkle_size() -> float:
+	var s: float = sparkle()
+	return lerpf(0.3, 1.0, s) if s < 1.0 else s
 
 # A fight moment for the director: colour grade, camera shot, effects.
 func moment(id: String) -> void:
@@ -4782,6 +4811,12 @@ func fx_hit_flash(root_node: Node3D, event_id: String) -> void:
 		onebit_f = int(data_store.tuning_get("fx_onebit_parry_f", 4.0)) if data_store else 0
 	if data_store != null and data_store.tuning_bool("reduce_flash", false):
 		onebit_f = 0
+	if onebit_f > 0 and not tricks.on("one_bit"): # its turn has not come: one white frame, and with few effects not even that
+		if sparkle() < 0.5:
+			return
+		onebit_f = 0
+		kind = "white"
+		frames = 1
 	if onebit_f > 0:
 		kind = FxRigScript.ONEBIT_KIND
 		frames = onebit_f

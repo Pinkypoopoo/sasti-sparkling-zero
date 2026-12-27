@@ -11,7 +11,7 @@ var slack_step_m: float = 1.6     # a return within `again_s` pushes the way out
 var slack_most_m: float = 3.2     # ... up to this
 var again_s: float = 3.0
 var hold_in_s: float = 0.45       # first person stays at least so long (the blind spot does not wait for it)
-var hold_out_s: float = 0.30
+var hold_out_s: float = 0.45
 var brush_s: float = 0.08         # somebody faster than brush_speed has to be inside for so long: a dash past him is no visit
 var brush_speed: float = 12.0
 var gone_soon_s: float = 0.20      # and who will be out again so soon is none either
@@ -23,6 +23,7 @@ var blind_deg: float = 48.0       # farther than this from the middle of the vie
 var danger_m: float = 7.5         # a blow begun this near counts
 var rush_s: float = 0.45          # or he will be here so soon
 var rush_speed: float = 7.0
+var lost_wait_s: float = 0.30     # the eyes get this long to find a rival who vanished from the picture, then third person shows him
 var calm_s: float = 1.0           # quiet this long after a danger before first person comes back; doubles with every further one, up to calm_most_s
 var calm_most_s: float = 4.0
 var mark_m: float = 11.0          # an unseen rival this near gets a mark at the edge of the picture
@@ -47,6 +48,7 @@ var _last_danger: float = 99.0
 var _threats: Dictionary = {}
 var _was_in: bool = false
 var _still_s: float = 0.0         # since somebody last crossed the sphere
+var _lost_s: float = 0.0
 var _behind_s: float = 0.0        # the one he looks at is suddenly behind him
 
 func reset() -> void:
@@ -66,6 +68,8 @@ func reset() -> void:
 	_last_danger = 99.0
 	_was_in = false
 	_still_s = 0.0
+	_lost_s = 0.0
+	_behind_s = 0.0
 
 static func bearing(look: Vector3, to: Vector3) -> float:
 	var a := Vector2(look.x, look.z)
@@ -113,9 +117,12 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 	# Somebody unseen strikes. In first person that is everybody but the one he looks at; the marks need the same rule in third person.
 	var worst: int = 0
 	_behind_s = _behind_s + dt if fpp and _threats.has(focus) and absf(bearing(look, _place(foes, focus) - me)) > deg_to_rad(80.0) else 0.0
+	_lost_s = _lost_s + dt if fpp and _since > 0.4 and _hidden(foes, focus) else 0.0
 	for id: int in _threats:
 		if (not fpp or id != focus or _behind_s > 0.15) and (worst == 0 or _threats[id] < _threats[worst]):
 			worst = id
+	if worst == 0 and _lost_s > lost_wait_s: # over his head or round him so fast that the eyes cannot follow
+		worst = focus
 	if worst != 0:
 		if danger == 0:
 			_calm_now = calm_s if _last_danger > calm_most_s * 2.0 else minf(calm_most_s, maxf(calm_s, _calm_now * 2.0))
@@ -189,6 +196,12 @@ func _place(foes: Array, id: int) -> Vector3:
 		if f["id"] == id:
 			return f["at"]
 	return Vector3.ZERO
+
+func _hidden(foes: Array, id: int) -> bool:
+	for f: Dictionary in foes:
+		if f["id"] == id:
+			return f.get("hidden", false)
+	return false
 
 func _speed(foes: Array, id: int) -> float:
 	for f: Dictionary in foes:
