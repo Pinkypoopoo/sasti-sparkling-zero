@@ -23,6 +23,8 @@ func _main() -> void:
 		play.switch_way(true)
 	play.begin(int(opt["mode"]) - 1)
 	play.hud._say_s = 0.0
+	if opt.get("clean", "0") == "1" and play.lab.studio.has_method("toggle_trailer_hud"):
+		play.lab.studio.toggle_trailer_hud()
 	DirAccess.make_dir_recursive_absolute(opt["to"])
 	var player: CharacterBody3D = play.player
 	RenderingServer.render_loop_enabled = false # only now: the game's start waits for drawn pictures. Needs --fixed-fps.
