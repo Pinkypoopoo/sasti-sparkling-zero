@@ -330,9 +330,22 @@ func struck(rival: Node3D, clip: String, way: Vector3, from_right: bool) -> void
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.turn = 1.0 if from_right else -1.0
 
+# On the face (face_hits.gd): `way` is where the head is driven; side +1 = his own left cheek, he looks away from the fist.
+func face_struck(rival: Node3D, way: Vector3, side: int, strong: bool) -> void:
+	_flinch(rival, way, (Flinch.FACE if strong else Flinch.FACE_LIGHT) + 1)
+	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+		sk.turn = -float(side)
+		sk.whip = player.data_store.tuning_get("face_whip", 1.0)
+
 # Parried: the arm that struck flies wide open and stays there a moment.
 func flung_open(rival: Node3D, way: Vector3) -> void:
 	_flinch(rival, way, Flinch.OPEN + 1)
+
+# Parried in one movement: his arm is pushed across him and he turns after it. from_right: it was his right arm.
+func swept(rival: Node3D, way: Vector3, from_right: bool) -> void:
+	_flinch(rival, way, Flinch.SWEPT + 1)
+	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+		sk.turn = 1.0 if from_right else -1.0
 
 # A heavy blow: dust rolls away over the floor on all sides, low, and thins out.
 func roll_dust(ground: Vector3, much: float) -> void:
@@ -371,7 +384,7 @@ func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
 		f = Flinch.new()
 		f.name = "TargetFlinch"
 		skel.add_child(f)
-	var kind: int = clampi(stage - 1, 0, Flinch.RISE)
+	var kind: int = clampi(stage - 1, 0, Flinch.SWEPT)
 	f.start(kind, way)
 	return kind
 
