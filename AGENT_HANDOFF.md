@@ -989,3 +989,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Now the drawn wall dissolves in a dither where it stands between the lens and one of the two fighters, in the shape of a body (`target_uncover`, 0 = never). TARGET only: the other tiers keep their shader word for word.
 - Measured by `target_test.gd` ([33]): 432 looks per arena, on the way to the wall and at it; the drawn wall covers a fighter in 9, 0 and 3 of them, dissolved in all of these. Looked at by eye with and without.
 - Gate: full `verify.sh` before the commit.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 5: the balance with the throw
+- Existing: `tools/bot_runs.sh` (60 / 25 / 10 % on 2026-12-26). It played on LOW, where the throw does not exist, and about twice as fast as life, while the game reads mashing on the real clock: the bots looked like mashers.
+- Now: a tier (4 = TARGET) and sliders for the bots, real speed (FAST=1 = as before), throws counted. 40 runs a level, finished Easy / Normal / Hard: LOW 98 / 75 / 15 · TARGET without the throw 98 / 65 / 20 · with it 80 / 50 / 5 · with it and the new recovery 88 / 60 / 15. The old numbers and these cannot be compared.
+- Why the throw cost the player: his next taps met air, the rival "read" the mashing while he still flew, and stepped behind him or struck (122 of 151 blows that followed a throw).
+- Recovery (`target_look.gd` `_rest`, `gesture_combat.gd` clock `thrown_s`): thrown, he reads nobody, does not step aside, lies 0.4 s longer (`target_throw_rest`, 0 = as before). TARGET and alone against the machine only. Damage, reach, input and the 4 m are the same.
+- `target_test.gd` ([33]): thrown he strikes nobody, reads no mashing; a training dummy never stays thrown.
+- Gate: full `verify.sh` before the commit.

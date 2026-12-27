@@ -222,7 +222,7 @@ const RIVAL_GUARD_SWEEP: float = 0.55
 const RIVAL_GUARD_DAMAGE_MULT: float = 0.25
 const RIVAL_GUARD_POSTURE_MULT: float = 0.4
 const RIVAL_GUARD_FRONTAL_DOT: float = 0.15
-const RIVAL_CLOCK_KEYS: Array[String] = ["guard_timer", "gap_cd", "evade_cd", "feint_cd", "guard_shattered_timer"]
+const RIVAL_CLOCK_KEYS: Array[String] = ["guard_timer", "gap_cd", "evade_cd", "feint_cd", "guard_shattered_timer", "thrown_s"]
 const RIVAL_POSTURE_REGEN_IDLE: float = 24.0
 const RIVAL_POSTURE_REGEN_UNPRESSURED: float = 60.0
 const RIVAL_UNPRESSURED_DIST: float = 6.0
@@ -576,6 +576,9 @@ func _note_mashed_strike(now_ms: int) -> void:
 	if td == null or not target_stats.has(td): return
 	var st: int = int((target_stats[td] as Dictionary).get("ai_state", AIState.IDLE))
 	if st == AIState.STAGGERED or st == AIState.DEAD or st == AIState.RAGDOLL_KO:
+		return
+	if float((target_stats[td] as Dictionary).get("thrown_s", 0.0)) > 0.0: # TARGET: a heavy threw him metres away (target_look.gd), he reads nobody until he stands
+		ai_spam_read = 0.0
 		return
 	var gap_ms: int = now_ms - ai_last_mash_ms
 	ai_last_mash_ms = now_ms

@@ -143,6 +143,40 @@ func _drawn_hit() -> void:
 	check(lying >= 3 and hit.stains.size() <= hit.STAINS, "the dust of %d blows still lies there five seconds later" % lying)
 	player.current_anim_clip = ""
 
+# The throw must not cost the player: thrown, the rival neither answers mashing from the air nor steps aside into his next blow when the player misses.
+func _thrown(rival: Node3D) -> void:
+	combat.reset_duel()
+	player.revive(Vector3(0.0, 1.0, 1.1))
+	rival.global_position = Vector3(0.0, 1.0, -1.1)
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+	await _frames(2)
+	var s: Dictionary = combat.target_stats[rival]
+	s["ai_state"] = combat.AIState.LAUNCHED
+	s["state_timer"] = 0.75
+	s["evade_cd"] = 0.0
+	combat.ai_pending_punish = "HYPER_ARMOR_SWING"
+	combat.ai_counter_glint_timer = 0.28
+	player.current_anim_clip = "hook_heavy"
+	var health: float = player.hp
+	player.heavy_contact.emit(rival.global_position)
+	player.hitstop_timer = 0.0
+	await _frames(12)
+	combat._on_player_whiff()
+	await _frames(12)
+	for k in range(4):
+		combat._note_mashed_strike(Time.get_ticks_msec() + 100 * k)
+	check(not combat.is_ai_counter_glinting(), "thrown, he reads no mashing")
+	var state: int = int(s["ai_state"])
+	check(is_equal_approx(player.hp, health) and state == combat.AIState.LAUNCHED and float(s["state_timer"]) > 0.45, "thrown, he strikes nobody and lies %.2f s longer (state %d)" % [float(s["state_timer"]), state])
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	combat.reset_duel()
+	await _frames(2)
+	player.heavy_contact.emit(rival.global_position)
+	await _frames(2)
+	check(int(combat.target_stats[rival]["ai_state"]) != combat.AIState.LAUNCHED, "a training dummy is pushed, not thrown for ever: its clock stands still")
+	combat.reset_duel()
+	await _frames(2)
+
 # What the filmed fight showed (tools/anime_fight.gd): the heavy throws him, he rises over a crouch, no dots, no bar across the feet, and the knock-out has the
 # picture to itself before any card comes.
 func _five() -> void:
@@ -169,6 +203,8 @@ func _five() -> void:
 		far.append(rival.global_position.distance_to(from))
 	player.pvp_rules = false
 	check(far[0] > 2.5 and far[1] < 0.3, "a heavy throws the rival %.1f m, in a linked match the picture moves nobody (%.1f m)" % far)
+	await _thrown(rival)
+	s = combat.target_stats[rival]
 	var model: Node3D = combat._rival_model_root(rival)
 	var stood: Transform3D = model.transform
 	s["drop_s"] = 0.0

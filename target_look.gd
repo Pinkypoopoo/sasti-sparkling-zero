@@ -87,9 +87,10 @@ func _on_heavy(at: Vector3) -> void:
 		var ground: Vector3 = Vector3(rival.global_position.x, rival.global_position.y - 1.0, rival.global_position.z)
 		if ground.y < 0.6: # standing or just off the floor: high in the air nothing breaks
 			ground.y = 0.0
-			if power > 0.95 and not player.pvp_rules and studio.combat.target_stats.has(rival): # alone against the machine he is thrown; a match keeps its numbers
+			if power > 0.95 and _tune("target_throw", 24.0) > 0.0 and not player.pvp_rules and studio.combat.target_stats.has(rival): # alone against the machine he is thrown; a match keeps its numbers
 				(studio.combat.target_stats[rival] as Dictionary)["vel"] = away.normalized() * _tune("target_throw", 24.0)
 				ki.plough(rival, 0.6)
+				_rest(studio.combat, studio.combat.target_stats[rival])
 			if hard > 0.0:
 				debris.burst(ground, away.normalized(), hard, power)
 
@@ -391,3 +392,21 @@ func _uncover(wall: Node) -> void:
 		if him != null and is_instance_valid(him):
 			b = wall.cover_of(cam, him.global_position + Vector3.UP * 0.1)
 	wall.set_cover(a, b, most)
+
+# The throw ends the player's string, so the thrown one must not profit from it: no side-step out of the air into the next blow (a miss of the player
+# used to call it), no answer to mashing while he flies, and he is up a little later. His blows and his health are the same.
+var throws: int = 0
+
+func _rest(combat: Node, s: Dictionary) -> void:
+	throws += 1
+	var more: float = _tune("target_throw_rest", 0.4)
+	if more <= 0.0 or combat.ai_mode == combat.AIMode.STATIC_BAG or not (int(s["ai_state"]) in [combat.AIState.LAUNCHED, combat.AIState.IDLE, combat.AIState.PURSUIT]) or float(s["hp"]) <= 0.0:
+		return
+	s["ai_state"] = combat.AIState.LAUNCHED
+	s["state_timer"] = maxf(float(s["state_timer"]), 0.75) + more
+	combat.ai_counter_glint_timer = 0.0
+	combat.ai_pending_punish = ""
+	combat.ai_spam_read = 0.0
+	s["thrown_s"] = float(s["state_timer"]) + 0.1
+	s["evade_cd"] = maxf(float(s.get("evade_cd", 0.0)), float(s["state_timer"]) + 0.1)
+	s["gap_cd"] = maxf(float(s.get("gap_cd", 0.0)), 0.75 + more * 1.5)
