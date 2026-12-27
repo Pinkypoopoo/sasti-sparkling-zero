@@ -499,7 +499,8 @@ func _taken() -> void:
 	ds.tuning["cam_view_lock"] = 1.0
 	await _ticks(60)
 	# The rival: a jab moves his head, the uppercut his chin, the hammer folds him.
-	for row in [[0, 3, "the jab: his head"], [1, 4, "the uppercut: his chin"], [2, 6, "the hammer: his whole back"]]:
+	for row in [[0, 10, "the jab on his cheek: his head"], [0, 3, "the jab of the old fight: his head"], [1, 4, "the uppercut: his chin"], [2, 6, "the hammer: his whole back"]]:
+		ds.tuning["new_hits"] = int(row[1]) != 3
 		await _marks(1.3)
 		combat.tap_combo_step = int(row[0])
 		combat.tap_combo_last_ms = Time.get_ticks_msec()
@@ -508,6 +509,7 @@ func _taken() -> void:
 		var answers: Array[Node] = rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false)
 		check(answers.size() == 1 and int(answers[0].kind) == int(row[1]), "%s answers (%s)" % [row[2], str(answers[0].kind) if not answers.is_empty() else "nothing"])
 		await _ticks(120)
+		ds.tuning["new_hits"] = true
 	# The rival: the hammer from above lays him on the floor, and he comes up again.
 	await _marks(1.4)
 	combat.tap_combo_step = 2

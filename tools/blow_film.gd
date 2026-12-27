@@ -1,0 +1,92 @@
+extends "res://tools/move_film.gd"
+
+# One blow on the rival, picture by picture round the drawing that lands: does the fist meet the face, how does the face bend. A lens stands beside the two.
+#   XDG_DATA_HOME=$(mktemp -d) godot --path . --resolution 640x480 --fixed-fps 60 --audio-driver Dummy -s res://tools/blow_film.gd -- <dir> [blow=heavy] [views=side,quarter,face0,face40] [at=-3,0,4,8,14] [close=1] [rival=1] [set=new_hits:0]
+# blow: answer, answer_b (his blow parried and answered, 0 = the touch), light1, light2, light3, swipe, heavy, feint, parry, taken (the rival's blow on him), taken_heavy. at: frames of 60 round the contact (parry: from the parry).
+# Writes <blow>_<view>_<nn>.png.
+var _landed: int = -1
+
+func _go(blow: String) -> void:
+	var s: Dictionary = combat.target_stats[rival]
+	match blow:
+		"light1", "light2", "light3":
+			combat.tap_combo_step = int(blow.right(1)) - 1
+			combat.tap_combo_last_ms = Time.get_ticks_msec()
+			combat.trigger_tap_attack()
+		"swipe": combat.trigger_fast_swipe(Vector2.RIGHT, 500.0)
+		"heavy": combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
+		"feint": combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
+		"spin": combat.half.key(combat, -1)
+		"spin_b": combat.half.key(combat, 1)
+		"parry": combat._perform_deflect_parry(rival, s, false)
+		"taken", "taken_heavy", "answer", "answer_b":
+			combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+			s["feint_cd"] = 99.0
+			if blow.begins_with("answer"):
+				combat.parry_window_timer = 0.6
+			s["telegraph_seq"] = 2 if blow in ["taken_heavy", "answer_b"] else 0
+			s["combo_left"] = 1
+			combat._begin_telegraph(s, rival)
+			s["state_timer"] = 0.3
+			combat._rival_windup(s, str(s["swing_clip"]), 0.3)
+
+func _lens(view_now: String) -> void:
+	var head: Vector3 = _head_of(rival if not str(opt["blow"]).begins_with("taken") else player)
+	var way: Vector3 = (player.global_position - rival.global_position) * Vector3(1.0, 0.0, 1.0)
+	way = way.normalized() if not str(opt["blow"]).begins_with("taken") else -way.normalized()
+	if view_now.begins_with("face"): # before the face, wherever it looks
+		var seen: Transform3D = combat.FaceHits.axes(combat.FaceHits.skeleton_of(combat._rival_model_root(rival) if not str(opt["blow"]).begins_with("taken") else player))
+		var mid: Vector3 = seen * Vector3(0.0, 0.04, 0.04)
+		_look_from(mid + seen.basis * (Vector3.BACK.rotated(Vector3.UP, deg_to_rad(float(view_now.trim_prefix("face"))))) * 0.95, mid, 26.0, 0.0)
+		return
+	var near: bool = opt.get("close", "0") == "1"
+	var turn: float = {"side": 88.0, "side_b": -88.0, "quarter": 48.0, "quarter_b": -48.0, "front": 14.0}.get(view_now, 48.0)
+	var from: Vector3 = way.rotated(Vector3.UP, deg_to_rad(turn)) * (0.95 if near else 3.1)
+	var to: Vector3 = head + (way * 0.05 if near else way * 0.45 + Vector3.DOWN * 0.45)
+	_look_from(to + from + Vector3.UP * (0.02 if near else 0.25), to, 32.0 if near else 40.0, 0.0)
+
+func _head_of(who: Node3D) -> Vector3:
+	var sk: Skeleton3D = combat.FaceHits.skeleton_of(who if who == player else combat._rival_model_root(who))
+	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin + Vector3.UP * 0.05
+
+func _main() -> void:
+
+	opt["set"] = "vrm_rival_model:%s+%s" % ["1" if not OS.get_cmdline_user_args().has("rival=15") else "15", str(opt["set"])] # two of him: the only face with a jaw of its own
+	await _ready_scene()
+	player.data_store.tuning["rival_hp_mult"] = 40.0
+	player.data_store.tuning["vrm_blink_s"] = 60.0
+	for pair in str(opt["set"]).split("+", false):
+		if CombatData.TUNING_BOOLS.has(pair.get_slice(":", 0)):
+			player.data_store.tuning[pair.get_slice(":", 0)] = pair.get_slice(":", 1) == "1"
+	print("RIVAL ", combat._rival_model_root(rival).get_meta("v10_model_path", "?"), " slot ", player.data_store.tuning["vrm_rival_model"])
+	var moments: PackedStringArray = str(opt.get("at", "-3,0,4,8,14")).split(",")
+	for blow in str(opt.get("blow", "heavy")).split(","):
+		opt["blow"] = blow
+		for v in str(opt.get("views", "side,quarter")).split(","):
+			combat.ai_mode = combat.AIMode.STATIC_BAG
+			await _marks(2.2 if blow != "parry" else 1.6)
+			var log_was: int = 0
+			combat.contact_log.clear()
+			_go(blow)
+			var early: int = 0
+			for m in moments:
+				early = mini(early, int(m))
+			var lands: int = 0 if blow == "parry" else (18 if blow.begins_with("taken") or blow.begins_with("answer") else (22 if blow.begins_with("spin") else int(round(combat.windup_s(blow in ["heavy", "light3"]) * 60.0))))
+			var began: int = Engine.get_process_frames()
+			_landed = 0 if blow == "parry" else -1
+			var i: int = 0
+			while i < moments.size():
+				await process_frame
+				if _landed < 0 and combat.contact_log.size() > log_was:
+					_landed = Engine.get_process_frames() - began
+				var now: int = Engine.get_process_frames() - began - (_landed if _landed >= 0 else lands)
+				_lens(v)
+
+				if now >= int(moments[i]):
+					await _save("%s_%s_%02d" % [blow, v, i])
+					print("  frame %d after contact, clip %s, rival %s, stop %.2f" % [now, player.current_anim_clip, combat.pose_of(rival) if combat.has_method("pose_of") else "", player.hitstop_timer])
+					i += 1
+				if Engine.get_process_frames() - began > 200:
+					break
+
+	quit()

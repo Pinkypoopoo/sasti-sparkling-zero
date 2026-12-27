@@ -1,15 +1,18 @@
 extends SceneTree
 
 # How far the fist (or foot) is from the rival's body on the drawing that lands, for every blow at four distances, and whether it counted.
-#   XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tools/hit_table.gd -- [fighter=1] [rival=15] [tier=4]
+# "face": the same distance to the spot of the face this blow is meant for (face_hits.gd), or, without one, to the middle of the head.
+#   XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tools/hit_table.gd -- [fighter=1] [rival=15] [tier=4] [new=1]
+const FaceHits := preload("res://face_hits.gd")
 const Touch := preload("res://body_touch.gd")
 const GAPS: Array = [["near", 1.2], ["middle", 2.2], ["far", 3.0], ["out", 5.0]]
-var opt: Dictionary = {"fighter": "1", "rival": "15", "tier": "4"}
+var opt: Dictionary = {"fighter": "1", "rival": "15", "tier": "4", "new": "1"}
 var player: PlayerController = null
 var combat: Node = null
 var rival: Node3D = null
 var studio: Control = null
 var _want: bool = false
+var _trace: int = 0
 var _seen: Dictionary = {}
 
 func _initialize() -> void:
@@ -29,8 +32,22 @@ func skeleton_of(node: Node3D) -> Skeleton3D:
 	return null
 
 func _on_pose() -> void:
+	if OS.get_cmdline_user_args().has("why=2") and _trace > 0 and rival != null:
+		_trace -= 1
+		var with: String = combat._limb_of(player.active_anim_player, str(player.current_anim_clip))
+		var aimed: Dictionary = FaceHits.spot(skeleton_of(rival), str(player.current_anim_clip), with, player.global_position) if with != "" else {}
+		if not aimed.is_empty():
+			var body: Node = player.active_skeleton.get_node("TargetBody")
+			print("  | %s at %.3f fist to face %.1f cm, by %s, on %s, stop %.2f, rival %s" % [player.current_anim_clip, player.active_anim_player.current_animation_position, Touch.tip(player.active_skeleton, with).distance_to(aimed["at"]) * 100.0, body._mark_by, body._mark_on, player.hitstop_timer, combat.pose_of(rival)["pose"]])
 	if _want:
 		_seen = Touch.blow(player.active_skeleton, skeleton_of(rival))
+		var limb: String = combat._limb_of(player.active_anim_player, str(player.current_anim_clip))
+		if limb != "":
+			var him: Skeleton3D = skeleton_of(rival)
+			var tip: Vector3 = Touch.tip(player.active_skeleton, limb)
+			var spot: Dictionary = FaceHits.spot(him, str(player.current_anim_clip), limb, player.global_position)
+			_seen["face"] = tip.distance_to(spot["at"] if not spot.is_empty() else him.global_transform * him.get_bone_global_pose(him.find_bone("Head")).origin)
+			_seen["on"] = "face" if not spot.is_empty() else "head"
 		if OS.get_cmdline_user_args().has("why=1"):
 			var b: Node = player.active_skeleton.get_node_or_null("TargetBody")
 			print("  | y %.3f rival %.3f at %.3f clip %s mark %s by %s stop %.3f" % [player.global_position.y, rival.global_position.y, player.active_anim_player.current_animation_position, player.current_anim_clip, b._mark, b._mark_by, player.hitstop_timer])
@@ -57,6 +74,8 @@ func _do(what: String) -> void:
 		"swipe": combat.trigger_fast_swipe(Vector2.RIGHT, 500.0)
 		"swipe up": combat.trigger_fast_swipe(Vector2.UP, 500.0)
 		"feint": combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
+		"spin": combat.trigger_feint_spin(-1)
+		"spin b": combat.trigger_feint_spin(1)
 		"riposte": combat._perform_deflect_parry(rival, combat.target_stats[rival], false)
 
 func _main() -> void:
@@ -65,7 +84,7 @@ func _main() -> void:
 	player = studio.player
 	combat = studio.combat
 	combat.ai_mode = combat.AIMode.STATIC_BAG
-	for kv in [["fighter_model", 1.0], ["vrm_model", float(opt["fighter"])], ["vrm_rival_model", float(opt["rival"])], ["auto_quality", false], ["quality_tier", float(opt["tier"])], ["cam_view_lock", 1.0], ["immortal_mode", true], ["rival_hp_mult", 40.0], ["target_taunt_s", 0.0], ["hitstop_scale", 1.0]]:
+	for kv in [["fighter_model", 1.0], ["vrm_model", float(opt["fighter"])], ["vrm_rival_model", float(opt["rival"])], ["auto_quality", false], ["quality_tier", float(opt["tier"])], ["cam_view_lock", 1.0], ["immortal_mode", true], ["rival_hp_mult", 40.0], ["new_hits", opt["new"] == "1"], ["target_taunt_s", 0.0], ["hitstop_scale", 1.0]]:
 		player.data_store.tuning[kv[0]] = kv[1]
 	player.apply_quality_tier()
 	player.swap_custom_model("res://models/hero.glb")
@@ -96,7 +115,7 @@ func _main() -> void:
 			await _ticks(60)
 		quit(0)
 		return
-	for what in ["light 1", "light 2", "light 3", "swipe", "swipe up", "heavy", "feint", "riposte"]:
+	for what in ["light 1", "light 2", "light 3", "swipe", "swipe up", "heavy", "feint", "spin", "spin b", "riposte"]:
 		var line: String = "%-9s" % what
 		for g in GAPS:
 			if what == "riposte" and g[0] in ["far", "out"]:
@@ -105,6 +124,7 @@ func _main() -> void:
 			var from: Vector3 = player.global_position
 			var hp: float = combat.target_stats[rival]["hp"]
 			_seen = {}
+			_trace = 16 if g[0] == "near" else 0
 			_do(what)
 			for i in range(40):
 				await physics_frame
@@ -117,7 +137,7 @@ func _main() -> void:
 			var moved: float = Vector2(player.global_position.x - from.x, player.global_position.z - from.z).length()
 			if OS.get_cmdline_user_args().has("why=1"):
 				print("   ", what, " ", g[0], " want %.2f reach %s clip %s now %.2f" % [combat._aim.want, str(player.custom_model_root.get_meta("fist_reach", {})), player.current_anim_clip, Vector2(rival.global_position.x - player.global_position.x, rival.global_position.z - player.global_position.z).length()])
-			line += " | %-6s %s %6.1f cm (step %.2f m, %s)" % [g[0], "HIT " if hit else " -  ", float(_seen.get("gap", 9.99)) * 100.0, moved, str(_seen.get("limb", "?"))]
+			line += " | %-6s %s %6.1f cm, %s %5.1f (step %.2f m, %s)" % [g[0], "HIT " if hit else " -  ", float(_seen.get("gap", 9.99)) * 100.0, str(_seen.get("on", "?")), float(_seen.get("face", 9.99)) * 100.0, moved, str(_seen.get("limb", "?"))]
 			await _ticks(50)
 		print(line)
 	quit(0)
