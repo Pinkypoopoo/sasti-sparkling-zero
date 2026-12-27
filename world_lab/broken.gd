@@ -152,6 +152,7 @@ func _open(soil: Vector3, way: Vector3, strength: float, amount: float, wet: boo
 		world.field.crater(soil, r, lerpf(0.55, 1.65, big))
 		world.field.hurt(soil, r * 1.9, 1.3, 1.25)
 		craters.append({"at": soil, "r": r})
+		world.seep(soil, r)
 	if wet:
 		for i in range(int(10.0 + 12.0 * strength)):
 			var a: float = TAU * float(i) / (10.0 + 12.0 * strength)

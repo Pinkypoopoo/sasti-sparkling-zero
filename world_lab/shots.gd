@@ -96,8 +96,9 @@ func _do_giant() -> void: # a giant spell: a hole, a pillar down
 	await _save("giant_1", 1)
 	_pass(0.6)
 	await _save("giant_2", 1)
-	_pass(4.0)
+	_pass(2.0)
 	await _save("giant_3", 1)
+	_pass(9.0)
 	_eye(Vector3(2.4, 2.4, -3.2), Vector3(8.0, -0.6, -7.2), 60.0)
 	await _save("giant_4", 1)
 
@@ -120,7 +121,7 @@ func _do_animals() -> void:
 	_eye(h + Vector3(2.0, 0.9, 1.9), h + Vector3(0, 0.35, 0), 44.0)
 	await _save("hare_run", 1)
 	var s: Vector3 = world.life.stag["home"]
-	_eye(s + Vector3(6.5, 1.5, 7.0), s + Vector3(0, 1.5, 0), 40.0)
+	_eye(s + Vector3(5.2, 1.2, 3.6), s + Vector3(0, 1.75, 0.2), 38.0)
 	await _save("stag", 1)
 	world.hit(Vector3(-6, 1, -8), Vector3(0, 0, -1), 1.0)
 	_pass(1.1)

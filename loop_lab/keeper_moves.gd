@@ -10,32 +10,40 @@ extends RefCounted
 const REST: Dictionary = {}
 
 const MOVES: Dictionary = {
-	"reap": {"end": 1.72, "hit": [0.80, 0.98], "lock": 0.70, "go": [0.62, 0.92, 1.5], "warn": 0.46, "rest": 1.0, "damage": 250.0, "kind": "light", "keys": [
+	"reap": {"end": 1.72, "hit": [0.80, 0.98], "lock": 0.70, "go": [0.62, 0.92, 1.5], "warn": 0.46, "rest": 1.0, "damage": 300.0, "kind": "light", "keys": [
 		[0.36, "out", {"hips": Vector3(0.10, -0.26, -0.10), "lean": Vector3(4, 4, -22), "chest": Vector3(8, 6, -40), "head": Vector3(6, 0, 52), "hr": Vector3(1.02, 1.66, -0.62), "sword": Vector3(0.62, 0.20, -0.76), "hl": Vector3(-0.18, 1.72, 0.92), "edge": 90.0, "fr": Vector3(0.46, 0, -0.50), "fl": Vector3(-0.30, 0, 0.42)}],
 		[0.76, "line", {"hr": Vector3(1.06, 1.72, -0.72), "sword": Vector3(0.50, 0.26, -0.83), "chest": Vector3(8, 8, -47)}],
 		[0.86, "in", {"hips": Vector3(0.0, -0.34, 0.16), "lean": Vector3(10, 0, 6), "chest": Vector3(14, 0, 10), "head": Vector3(4, 0, -4), "hr": Vector3(0.74, 1.26, 1.02), "sword": Vector3(0.62, -0.10, 0.78), "hl": Vector3(-0.92, 1.52, 0.10), "fr": Vector3(0.34, 0, -0.30), "fl": Vector3(-0.34, 0, 0.62)}],
 		[0.96, "line", {"chest": Vector3(14, -4, 40), "lean": Vector3(10, 0, 16), "hr": Vector3(-0.44, 1.22, 1.00), "sword": Vector3(-0.86, -0.06, 0.50), "hl": Vector3(-1.02, 1.52, -0.40)}],
 		[1.14, "out", {"chest": Vector3(10, -8, 58), "head": Vector3(6, 0, -36), "hr": Vector3(-0.78, 1.44, 0.52), "sword": Vector3(-0.80, 0.10, -0.58), "hl": Vector3(-0.92, 1.40, -0.62)}],
 		[1.72, "io", REST]]},
-	"slam": {"end": 2.30, "hit": [0.98, 1.10], "lock": 0.88, "go": [0.80, 1.02, 1.1], "warn": 0.55, "rest": 1.1, "damage": 360.0, "kind": "heavy", "quake": 1.06, "keys": [
+	"slam": {"end": 2.30, "hit": [0.98, 1.10], "lock": 0.88, "go": [0.80, 1.02, 1.1], "warn": 0.55, "rest": 1.1, "damage": 430.0, "kind": "heavy", "quake": 1.06, "keys": [
 		[0.44, "out", {"hips": Vector3(0, -0.02, -0.12), "lean": Vector3(-8, 0, 0), "chest": Vector3(-14, 0, -10), "head": Vector3(26, 0, 0), "hr": Vector3(0.22, 2.96, -0.08), "sword": Vector3(0.10, 0.72, -0.68), "two": 1.0, "edge": 0.0, "fr": Vector3(0.34, 0, -0.30), "fl": Vector3(-0.32, 0, 0.30)}],
 		[0.90, "io", {"hips": Vector3(0, 0.02, -0.18), "chest": Vector3(-20, 0, -10), "hr": Vector3(0.20, 3.02, -0.22), "sword": Vector3(0.10, 0.52, -0.85)}],
 		[1.00, "in", {"hips": Vector3(0, -0.28, 0.16), "lean": Vector3(14, 0, 0), "chest": Vector3(20, 0, 0), "head": Vector3(-6, 0, 0), "hr": Vector3(0.08, 2.05, 1.16), "sword": Vector3(0.0, 0.10, 0.99), "fr": Vector3(0.36, 0, -0.42), "fl": Vector3(-0.36, 0, 0.60)}],
 		[1.06, "line", {"hips": Vector3(0, -0.52, 0.26), "lean": Vector3(24, 0, 0), "chest": Vector3(34, 0, 0), "head": Vector3(-20, 0, 0), "hr": Vector3(0.04, 0.98, 1.22), "sword": Vector3(0.0, -0.30, 0.95)}],
 		[1.70, "line", {"hr": Vector3(0.04, 1.02, 1.20)}],
 		[2.30, "io", REST]]},
-	"thrust": {"end": 1.70, "hit": [0.74, 0.90], "lock": 0.68, "go": [0.70, 0.86, 3.4], "warn": 0.44, "rest": 0.98, "damage": 330.0, "kind": "light", "keys": [
+	"thrust": {"end": 1.70, "hit": [0.74, 0.90], "lock": 0.68, "go": [0.70, 0.86, 3.4], "warn": 0.44, "rest": 0.98, "damage": 390.0, "kind": "light", "keys": [
 		[0.34, "out", {"hips": Vector3(0, -0.34, -0.26), "lean": Vector3(4, 0, -30), "chest": Vector3(6, 0, -44), "head": Vector3(4, 0, 66), "hr": Vector3(0.70, 1.78, -0.74), "sword": Vector3(-0.10, -0.03, 0.99), "hl": Vector3(-0.30, 1.72, 1.12), "edge": 90.0, "fr": Vector3(0.30, 0, -0.74), "fl": Vector3(-0.24, 0, 0.46)}],
 		[0.70, "line", {"hips": Vector3(0, -0.40, -0.34), "hr": Vector3(0.70, 1.76, -0.88)}],
 		[0.79, "in", {"hips": Vector3(0, -0.46, 0.42), "lean": Vector3(24, 0, 10), "chest": Vector3(16, 0, 30), "head": Vector3(-12, 0, -26), "hr": Vector3(0.16, 1.44, 1.40), "sword": Vector3(-0.02, -0.06, 1.0), "hl": Vector3(-0.98, 1.60, -0.56), "fr": Vector3(0.26, 0, -0.86), "fl": Vector3(-0.28, 0, 0.92)}],
 		[1.02, "line", {"hr": Vector3(0.16, 1.42, 1.42)}],
 		[1.70, "io", REST]]},
-	"swat": {"end": 0.98, "hit": [0.36, 0.50], "hand": true, "lock": 0.30, "go": [0.26, 0.42, 0.5], "warn": 0.14, "rest": 0.6, "damage": 110.0, "kind": "light", "push": 17.0, "keys": [
+	"swat": {"end": 0.98, "hit": [0.36, 0.50], "hand": true, "lock": 0.30, "go": [0.26, 0.42, 0.5], "warn": 0.14, "rest": 0.6, "damage": 140.0, "kind": "light", "push": 17.0, "keys": [
 		[0.24, "out", {"hips": Vector3(0, -0.24, 0), "chest": Vector3(20, 4, -34), "lean": Vector3(8, 0, -10), "head": Vector3(8, 0, 30), "hl": Vector3(0.48, 1.62, 0.66), "el": Vector3(-0.4, 0.6, 0.6)}],
 		[0.35, "line", {"hl": Vector3(0.52, 1.58, 0.62)}],
 		[0.44, "in", {"chest": Vector3(20, -4, 10), "hl": Vector3(-0.62, 1.22, 1.08), "el": Vector3(-0.8, 0.3, 0.2)}],
 		[0.54, "out", {"chest": Vector3(14, -8, 34), "head": Vector3(8, 0, -20), "hl": Vector3(-1.24, 1.40, 0.26)}],
 		[0.98, "io", REST]]},
+	# You cling to him or stand behind him: a whole turn with the sword held out, rising.
+	"whirl": {"end": 1.95, "hit": [0.66, 1.16], "lock": 0.50, "spin": [0.60, 1.16, 6.9], "warn": 0.36, "rest": 1.25, "damage": 260.0, "kind": "light", "push": 15.0, "keys": [
+		[0.40, "out", {"hips": Vector3(0.0, -0.46, -0.04), "lean": Vector3(8, 0, -26), "chest": Vector3(16, 6, -40), "head": Vector3(8, 0, 40), "hr": Vector3(1.08, 1.30, -0.44), "sword": Vector3(0.74, -0.22, -0.62), "edge": 90.0, "hl": Vector3(-0.34, 1.66, 0.74), "fr": Vector3(0.48, 0, -0.30), "fl": Vector3(-0.44, 0, 0.34)}],
+		[0.60, "line", {"hr": Vector3(1.10, 1.28, -0.50)}],
+		[0.72, "in", {"hips": Vector3(0, -0.40, 0), "lean": Vector3(6, 0, 0), "chest": Vector3(12, 4, -14), "head": Vector3(6, 0, 20), "hr": Vector3(1.16, 1.36, 0.16), "sword": Vector3(0.98, 0.02, 0.16), "hl": Vector3(-1.06, 1.60, -0.10)}],
+		[1.16, "line", {"hips": Vector3(0, -0.20, 0), "hr": Vector3(1.10, 1.84, 0.34), "sword": Vector3(0.92, 0.26, 0.28), "chest": Vector3(6, -4, 4)}],
+		[1.38, "out", {"hr": Vector3(0.10, 2.06, 0.86), "sword": Vector3(-0.60, 0.36, 0.70), "chest": Vector3(6, -8, 34), "head": Vector3(8, 0, -24)}],
+		[1.95, "io", REST]]},
 	# He picks one of your bodies up and throws it at you.
 	"hurl": {"end": 1.85, "lock": 1.12, "warn": 0.80, "rest": 1.3, "damage": 140.0, "kind": "light", "grab": 0.46, "release": 1.18, "keys": [
 		[0.44, "io", {"hips": Vector3(-0.10, -0.66, 0.10), "lean": Vector3(30, -8, 10), "chest": Vector3(32, -8, 16), "head": Vector3(-14, 0, 0), "hl": Vector3(-0.56, 0.36, 0.88), "el": Vector3(-1, 0.2, -0.4), "fr": Vector3(0.40, 0, -0.30), "fl": Vector3(-0.42, 0, 0.34)}],

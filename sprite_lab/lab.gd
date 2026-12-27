@@ -382,3 +382,114 @@ func _do_cost() -> void:
 	var before: int = him.photos
 	await _wait(2.0)
 	print("%s | pictures in 2 s %d" % [row, him.photos - before])
+
+# His head as a pile of flat drawings on the head bone (layers=1), against the real one (layers=0). The drawings are photographed from the front, each part
+# alone, so what a nearer sheet covers is there too. Every sheet stands at the depth its part has on the model. The lens walks round.
+func _do_layers() -> void:
+	await _marks(9.0)
+	_still()
+	player.p5_camera_override = true
+	await _frames(20)
+	var head: MeshInstance3D = him.model.find_children("Slot_HeadMask*", "MeshInstance3D", true, false)[0]
+	var whole: Mesh = head.mesh
+	var skel: Skeleton3D = player.active_skeleton
+	var h: Vector3 = _head()
+	var ahead: Vector3 = _face_way(skel)
+	var angles: PackedStringArray = str(opt.get("angles", "0,10,20,30,45,60")).split(",", false)
+	for a in angles:
+		_face_from(h, ahead, float(a))
+		await _frames(6)
+		await _shoot("layers_real_%s" % a)
+	var photo_cam: Camera3D = him._cam
+	him.resize(1536)
+	photo_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	photo_cam.size = 0.62
+	photo_cam.near = 0.05
+	photo_cam.far = 4.0
+	var hold := Node3D.new()
+	root.add_child(hold)
+	var own: int = head.layers
+	for from in str(opt.get("sets", "0")).split(",", false): # one pile per direction it was drawn from
+		var way: Vector3 = ahead.rotated(Vector3.UP, deg_to_rad(float(from)))
+		var pile := Node3D.new()
+		pile.set_meta("from", float(from))
+		hold.add_child(pile)
+		for part in ["back", "skin", "face", "front"]:
+			var cut: Array = _only(whole, part)
+			head.mesh = cut[0]
+			head.layers = him.bit
+			photo_cam.global_position = h + way * 2.0
+			photo_cam.look_at(h)
+			await _frames(2)
+			him.snap()
+			await _frames(2)
+			await RenderingServer.frame_post_draw
+			var pic := ImageTexture.create_from_image(him.photo().get_texture().get_image())
+			var q := MeshInstance3D.new()
+			q.mesh = QuadMesh.new()
+			(q.mesh as QuadMesh).size = Vector2.ONE * 0.62
+			var m := ShaderMaterial.new()
+			m.shader = load("res://sprite_lab/picture.gdshader")
+			m.set_shader_parameter("tex", pic)
+			m.set_shader_parameter("gain", SpriteBody.GAIN)
+			q.material_override = m
+			pile.add_child(q)
+			q.global_transform = Transform3D(Basis.looking_at(-way, Vector3.UP), h + way * float(cut[1]))
+			print("LAYER %s %s depth %.3f m" % [from, part, cut[1]])
+			pic.get_image().save_png("%s/layer_%s_%s.png" % [out, from, part])
+	head.mesh = whole
+	head.layers = 0
+	for a in angles:
+		_face_from(h, ahead, float(a))
+		var best: Node3D = hold.get_child(0)
+		for pile in hold.get_children():
+			if absf(float(pile.get_meta("from")) - float(a)) < absf(float(best.get_meta("from")) - float(a)):
+				best = pile
+		for pile in hold.get_children():
+			pile.visible = pile == best
+		await _frames(6)
+		await _shoot("layers_flat_%s" % a)
+	hold.queue_free()
+	head.layers = own
+
+func _face_way(skel: Skeleton3D) -> Vector3:
+	var i: int = skel.find_bone("Head")
+	var b: Basis = skel.global_transform.basis * skel.get_bone_global_pose(i).basis.orthonormalized() * skel.get_bone_global_rest(i).basis.orthonormalized().inverse()
+	return (b * Vector3.BACK * Vector3(1.0, 0.0, 1.0)).normalized()
+
+func _face_from(h: Vector3, ahead: Vector3, a: float) -> void:
+	_look_from(h + ahead.rotated(Vector3.UP, deg_to_rad(a)) * 1.0, h, 34.0, 0.0)
+
+# The head mesh with one part of it left, and how far in front of the bone that part's visible side stands (rest pose).
+func _only(whole: Mesh, part: String) -> Array:
+	var made := ArrayMesh.new()
+	var deep: PackedFloat32Array = []
+	var bone: Vector3 = player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("Head")).origin
+	for s in range(whole.get_surface_count()):
+		var a: Array = whole.surface_get_arrays(s)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var kind: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var keep: PackedInt32Array = []
+		for t in range(0, idx.size(), 3):
+			var i: int = idx[t]
+			var hair: bool = s == 0 and int(round(kind[i].x)) == 2
+			var mine: bool = false
+			match part:
+				"back": mine = hair and at[i].z - bone.z < 0.02
+				"front": mine = hair and at[i].z - bone.z >= 0.02
+				"skin": mine = s == 0 and not hair
+				"face": mine = s == 1
+			if mine:
+				keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+				if nrm[i].z > 0.3:
+					deep.append(at[i].z - bone.z)
+		if keep.is_empty():
+			keep = [0, 0, 0]
+		a[Mesh.ARRAY_INDEX] = keep
+		var custom: int = whole.surface_get_format(s) & ((7 << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT))
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, custom)
+		made.surface_set_material(s, whole.surface_get_material(s))
+	deep.sort()
+	return [made, deep[deep.size() / 2] if not deep.is_empty() else 0.0]
