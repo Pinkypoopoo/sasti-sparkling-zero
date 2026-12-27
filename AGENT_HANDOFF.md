@@ -960,3 +960,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - TARGET at 2400x1080, 15 s an arena: 60 / 60 / 60 fps, 1 % low 52 / 51 / 51, GPU 4.4 to 4.9 ms: yesterday 51 / 50 / 54 and 4.4 to 4.9. The very first run after the update had 1 % lows of 38 to 45: most likely the new driver's empty shader cache, a second and third run were back to normal.
 - /tmp is a RAM disk: the tools' stills now go to `~/.cache/ssz-work/stills`, and the tools that make a throwaway user folder remove it again (bot fights and runs, tier bench, rehearsal, Linux export, pair view). `TMPDIR` decides where those folders lie.
 - The main folder's `project.godot` is still the editor's copy: it dropped `physics_ticks_per_second=60` (the engine's default, same behaviour), so `verify.sh` fails there in [34]. Left alone, it is the user's; the gate clone has the committed file.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER, item 1: hair in ten flat wedges
+- Existed: `head_varkhen.py` with 13 lens-shaped prongs, a comb of flat under-layers, five fringe locks and a tail; painted strands; tips on bones (`target_cloth.gd`).
+- Now ten flat wedges and no more: seven on the crown, two over the brow, one tail (`CROWN`). Each keeps its whole width until it leaves the skull and then runs straight to one point; all swept up, back and over to his left; the three in front are turned about their own line, so they are broad from the side too. The picture on them: one dark plane, one light plane, one hard highlight, no strands.
+- Under them a closed cap made from the head's own scalp. The build asks from 600 sides, above included, whether the scalp can be seen and stops if it can (0 of 600).
+- The tips hang on four chains (HairTopL/C/R/B): 3.6 cm in a dash and under a blow, still again within the 80 pictures (gate [36], `_hair`).
+- Portrait: `target_card.gd` takes him in one held drawing and cuts him out with a mask of him alone (the old way compared brightness and ate dark hair). The old portrait's back blade is left out: cut off by the frame it read as a horn.
+- `tools/bust_shots.gd`: head and shoulders from five angles, plain and as a black shape, in any drawing.

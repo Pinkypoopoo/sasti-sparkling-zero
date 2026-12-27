@@ -235,6 +235,27 @@ func _cloth() -> void:
 	check(most > 0.15 and left < 0.12, "a blow throws the cloth %.2f m and it settles (%.2f m off)" % [most, left])
 	check(deepest > -0.04, "no joint lies inside a leg (deepest %.3f m)" % deepest)
 
+# The clumps of his hair: their tips give a little in a dash and under a blow, never like cloth, and stand again at once.
+func _hair() -> void:
+	var cloth: SkeletonModifier3D = player.active_skeleton.get_node("TargetCloth")
+	var tops: Array = cloth.chains.filter(func(c: Object) -> bool: return player.active_skeleton.get_bone_name(c.bones[0]).begins_with("HairTop"))
+	check(tops.size() == 4, "the crown of his hair hangs on %d chains" % tops.size())
+	for what in ["dash", "blow"]:
+		await _frames(60)
+		if what == "dash":
+			player.trigger_dash(Vector3.RIGHT)
+		else:
+			cloth.whip(Vector3(0.0, 0.0, 9.0))
+		var most: float = 0.0
+		var left: float = 0.0
+		for i in range(80):
+			await process_frame
+			left = 0.0
+			for c in tops:
+				left = maxf(left, c.cur[c.cur.size() - 1].distance_to(c.spot[c.spot.size() - 1]))
+			most = maxf(most, left)
+		check(most > 0.01 and most < 0.10 and left < 0.01, "%s: the tips of his hair give %.1f cm and stand again (%.1f cm off)" % [what, most * 100.0, left * 100.0])
+
 func _points(cloth: SkeletonModifier3D) -> Array:
 	var out: Array = []
 	for c in cloth.chains:
@@ -294,6 +315,7 @@ func _main() -> void:
 	check(strike != null and strike.has_meta("contact") and eyes.has("own_head") and is_equal_approx(player.active_skeleton.get_bone_global_rest(player.active_skeleton.find_bone("HairTail_0")).origin.x, -0.0), "his head is a modelled one, his hair hangs on bones, he strikes with his own movement")
 	await _frames(4)
 	await _cloth()
+	await _hair()
 	await _dash()
 	await _ki()
 	await _drawn_hit()

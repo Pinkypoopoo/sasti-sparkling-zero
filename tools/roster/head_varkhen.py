@@ -341,7 +341,7 @@ def hair_edge(x, y, z):
 	behind = np.where((z < 5.6) & (y > -2.4), 1.0, -9.0)
 	inside = np.maximum(np.maximum(h, np.minimum(side, y + 2.2)), np.maximum(np.minimum(nape, 2.4 - z), np.minimum(behind, 5.6 - z)))
 	inside = np.where((ax > 6.0) & (y > -5.6) & (y < 1.4) & (z > 0.9) & (z < 5.6), -9.0, inside)  # the ear
-	teeth = 1.0 * np.abs(((ax * 0.9 + y * 0.35 + z * 0.55) * 1.05 + 0.23 * np.sin(ax * 3.1 + z)) % 1.0 - 0.5) * 2.0
+	teeth = 1.3 * np.abs(((x * 0.9 + y * 0.2 + z * 0.5) * 0.36 + 0.10 * np.sin(x * 1.3 + z)) % 1.0 - 0.5) * 2.0  # few and large
 	return inside - teeth
 
 
@@ -598,18 +598,19 @@ def sheet(head, tools, material):
 
 
 # ---- hair -------------------------------------------------------------------------------------------------------------
-# Few big clumps in layers, each growing out of the scalp: a flat under layer combed to a tie at the back of the head, over it a crown of big pointed spikes that
-# stand apart (seen from the front they are a jagged star, never a cap), a tail behind the tie, five broad locks fallen over the brow.
+# Ten big flat wedges, no more: seven on the crown, two over the brow, one tail. Wide where they grow, one sharp tip each, no two alike, laid over one
+# another and all swept the same way: up, back and over to his left. Under them a closed cap of the same hair, so the scalp shows from nowhere.
 MID = np.array([0.0, 3.0, 4.5])
 TIE = np.array([0.0, 4.6, -5.6])
 # bone chains of the hair: name -> joints (head frame, cm); the last point only gives the last bone its length
 CHAINS = {
 	"HairTail": [(0, 4.6, -5.4), (0, 4.4, -9.5), (0, 1.0, -13.0), (0, -4.0, -15.0), (0, -9.0, -16.0)],
-	"HairTopL": [(4.0, 11.6, 4.0), (6.6, 14.8, 2.0), (9.6, 18.0, -0.5)],
-	"HairTopC": [(0.0, 12.8, 5.0), (0.8, 17.2, 2.5), (1.6, 21.4, -1.0)],
-	"HairTopR": [(-4.0, 11.6, 4.0), (-6.4, 15.2, 2.0), (-9.0, 18.8, -0.5)],
-	"HairLockL": [(1.6, 7.3, 14.4), (2.7, 5.2, 15.7), (3.3, 2.0, 15.6)],
-	"HairLockR": [(-0.5, 7.4, 14.0), (-1.1, 5.2, 16.0), (-1.0, 2.6, 15.8)],
+	"HairTopL": [(5.0, 11.0, 2.0), (9.6, 14.6, -1.8), (14.0, 17.6, -6.0)],
+	"HairTopC": [(1.0, 13.0, 5.0), (4.0, 18.4, 0.0), (7.4, 23.0, -6.0)],
+	"HairTopR": [(-4.5, 11.4, 2.0), (-5.0, 16.4, -3.4), (-5.0, 21.0, -9.0)],
+	"HairTopB": [(1.0, 11.0, -3.0), (2.8, 14.6, -9.6), (4.6, 17.6, -16.0)],
+	"HairLockL": [(1.0, 8.6, 14.4), (3.4, 6.2, 16.0), (5.6, 2.0, 14.8)],
+	"HairLockR": [(-4.0, 8.0, 12.6), (-5.8, 5.0, 13.4), (-7.2, -0.6, 10.8)],
 	"FaceJaw": [(0, -3.4, 4.8), (0, -10.3, 13.6)],
 	**{name: [at, (at[0], at[1], at[2] + 1.5)] for name, (at, _reach) in SPOTS.items()},
 }
@@ -620,38 +621,34 @@ def direction(az, el):
 	return np.array([math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e)])
 
 
-def slerp(a, b, t):
-	w = math.acos(max(-1.0, min(1.0, float(a @ b))))
-	return a if w < 1e-5 else (math.sin((1 - t) * w) * a + math.sin(t * w) * b) / math.sin(w)
-
-
 def on_scalp(tree, way):
 	hit = tree.ray_cast(Vector(MID + way * 40.0), Vector(-way))[0]
 	return np.array(hit) if hit is not None else MID + way * 8.0
 
 
+COLS = 5  # the hair's picture: four wedges side by side, root at the bottom, and a plain field for the cap
+
+
 def paint_hair(pal):
-	"""Four strands side by side, root at the bottom: flat hair, ink lines that run along it, thin at both ends and broken here and there, a few lighter ones."""
-	size_x, size_y = 1024, 1024
-	base, ink = hexc(pal["hair"]), np.array([0.012, 0.010, 0.014])
+	"""Two flat tones, parted along the ridge, and one hard highlight on the lighter one. No strands."""
+	size_x, size_y = 1280, 1024
+	base = hexc(pal["hair"])
+	dark, light, shine = base * 0.55, base * 2.3 + np.array([0.030, 0.008, 0.010]), hexc(pal.get("hair_shine", "#A08488"))
 	img = np.empty((size_y, size_x, 3))
-	img[:] = base
-	rng = np.random.default_rng(7)
-	ys = (np.arange(size_y) + 0.5) / size_y
-	xs = (np.arange(size_x) + 0.5) / size_x * 4.0
+	img[:] = dark
+	ys = ((np.arange(size_y) + 0.5) / size_y)[:, None]
+	xs = ((np.arange(size_x) + 0.5) / size_x * COLS)[None, :]
 	for col in range(4):
-		def line(at, drift, start, end, wide, colour, broken=False):
-			t = np.clip((ys - start) / max(end - start, 1e-6), 0, 1)
-			middle = at + drift * (t - 0.3) + (0.5 - at) * np.clip(ys, 0, 1) ** 2 * 0.25
-			half = wide * np.sin(np.pi * t) ** 0.7 * (1.0 - broken * (np.abs(t - rng.uniform(0.3, 0.8)) < 0.022))
-			m = np.clip((half[:, None] - np.abs(xs[None, :] - col - middle[:, None])) / 0.006 + 0.5, 0, 1) * (half[:, None] > 0.002)
-			img[:] = img * (1 - m[..., None]) + colour * m[..., None]
-		# one broad light plane, two bold wedges of ink, two thin lines: drawn, not combed
-		line((0.36, 0.60, 0.34, 0.62)[col], 0.06, 0.12, (0.80, 0.66, 0.72, 0.84)[col], 0.085, base * 2.1 + 0.014)
-		line((0.70, 0.27, 0.72, 0.30)[col], (-0.10, 0.10, -0.08, 0.08)[col], 0.0, 0.92, 0.060, ink)
-		line((0.20, 0.82, 0.16, 0.84)[col], 0.02, 0.18, 0.80, 0.034, ink)
-		for at in (0.50, 0.92):
-			line(at + rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), rng.uniform(0.1, 0.3), rng.uniform(0.6, 0.9), 0.012, ink, True)
+		x = (xs - col - 0.04) / 0.92  # 0 .. 1 across the wedge, RIDGE = where its two planes meet
+		here = (xs >= col) & (xs < col + 1)
+		edge = RIDGE + 0.035 * np.sign(np.sin(ys * (5.0 + col) * math.pi)) * (np.abs(np.sin(ys * (5.0 + col) * math.pi)) > 0.86)
+		img[np.broadcast_to(here, img.shape[:2]) & (x < edge)] = light
+		# the highlight: a slanting blade of light, pointed at both ends, cut off straight at its lower side
+		lo, hi = (0.20, 0.26, 0.16, 0.23)[col], (0.56, 0.66, 0.50, 0.60)[col]
+		t = np.clip((ys - lo) / (hi - lo), 0.0, 1.0)
+		wide = 0.145 * np.where(t < 0.22, t / 0.22, (1.0 - t) / 0.78)
+		mid = 0.15 + 0.13 * t
+		img[np.broadcast_to(here, img.shape[:2]) & (np.abs(x - mid) < wide) & (t > 0) & (t < 1)] = shine
 	im = bpy.data.images.new("VarkhenHair", size_x, size_y, alpha=False)
 	flat = np.ones((size_y, size_x, 4), np.float32)
 	flat[..., :3] = np.clip(img, 0, 1)
@@ -663,46 +660,58 @@ def paint_hair(pal):
 	return im
 
 
+RIDGE = 0.56  # where across a wedge its ridge runs
+
+
 class Hair:
 	def __init__(self):
 		self.v, self.f, self.w, self.uv = [], [], [], []
 		self.n = 0
 
-	def clump(self, pts, width, thick, chain=None, samples=12, roll=0.0, up_from=None, root=0.62, blunt=0.8):
-		"""A bent blade along pts: lens section with a ridge off its middle, so it always shows a lit and a dark plane; one clean tip."""
+	def wedge(self, pts, width, thick, chain=None, samples=14, roll=0.0, hug=9.0, turn=1.0, full=0.10):
+		"""A flat blade of hair along pts: two planes that meet in a ridge and a flat underside, widest at the root, tapering to one point. Near the root it
+		lies round the skull (hug = its radius, cm). turn = -1 puts the lighter plane on the other side; full = how far along it keeps its whole width."""
 		c = [np.array(p, float) for p in smooth_curve(pts, samples)]
-		b0 = len(self.v)
-		ring = ((-1.0, 0.0), (-0.45, 0.62), (0.18, 1.0), (0.62, 0.55), (1.0, 0.0), (0.45, -0.42), (-0.45, -0.42))
-		m = len(ring)
-		middle = MID if up_from is None else np.array(up_from, float)
-		for i in range(samples):
+		col = self.n % 4
+		self.n += 1
+		ridge = (RIDGE * 2.0 - 1.0) * turn
+		strips = (((-1.0, 0.0), (ridge, 1.0)), ((ridge, 1.0), (1.0, 0.0)), ((1.0, 0.0), (0.0, -0.22)), ((0.0, -0.22), (-1.0, 0.0)))
+		rows = []
+		for i in range(samples + 1):
 			t = i / samples
 			along = c[min(i + 1, samples)] - c[max(i - 1, 0)]
 			along /= max(np.linalg.norm(along), 1e-9)
-			out = c[i] - middle
-			side = np.cross(along, out)
+			side = np.cross(along, c[i] - MID)
 			side /= max(np.linalg.norm(side), 1e-9)
 			up = np.cross(side, along)
-			r = math.radians(roll * t)
+			r = math.radians(roll * smoothstep(0.08, 0.60, t))
 			side, up = side * math.cos(r) + up * math.sin(r), up * math.cos(r) - side * math.sin(r)
-			w = width * (root + (1.0 - root) * min(1.0, t / 0.3)) * (1.0 - max(0.0, t - 0.32) / 0.68) ** blunt
-			h = thick * (1.0 - t) ** 0.6 * (0.7 + 0.3 * min(1.0, t / 0.25))
-			for a, b in ring:
-				self.v.append(c[i] + side * (w * a) + up * (h * b))
-				self.uv.append(((self.n % 4 + 0.06 + 0.88 * (a * 0.5 + 0.5)) / 4.0, t))
-				self.w.append(self._bones(chain, t))
-		self.v.append(c[-1])
-		self.uv.append(((self.n % 4 + 0.5) / 4.0, 1.0))
-		self.n += 1
-		self.w.append(self._bones(chain, 1.0))
-		tip = len(self.v) - 1
-		for i in range(samples - 1):
-			for j in range(m):
-				a, b = b0 + i * m + j, b0 + i * m + (j + 1) % m
-				self.f.append((a, a + m, b + m, b))
-		for j in range(m):
-			a, b = b0 + (samples - 1) * m + j, b0 + (samples - 1) * m + (j + 1) % m
-			self.f.append((a, tip, b))
+			w = width * (1.0 - max(0.0, t - full) / (1.0 - full)) ** 0.96 * (0.90 + 0.10 * min(1.0, t / 0.12))
+			h = thick * (1.0 - t) ** 0.7
+			rows.append((c[i], side, up, w, h, (1.0 - smoothstep(0.15, 0.75, t)) / (2.0 * hug), t))
+		for k, (a, b) in enumerate(strips):
+			at = len(self.v)
+			for mid, side, up, w, h, bend, t in rows:
+				for x, y in (a, b):
+					self.v.append(mid + side * (w * x) + up * (h * y - (w * x) ** 2 * bend))
+					across = (x * turn + 1.0) * 0.5 if k < 2 else 0.98  # the underside is dark
+					self.uv.append(((col + 0.04 + 0.92 * across) / COLS, t))
+					self.w.append(self._bones(chain, t))
+			for i in range(samples):
+				self.f.append((at + i * 2, at + i * 2 + 1, at + i * 2 + 3, at + i * 2 + 2))
+
+	def cap(self, v, f):
+		"""The head's own scalp, lifted: nothing at the hairline, a good centimetre above it."""
+		n = vertex_normals(v, f)
+		inside = hair_edge(v[:, 0], v[:, 1], v[:, 2])
+		lift = np.clip(inside * 0.42, -0.12, 1.1)
+		used, faces = drop_unused(v + n * lift[:, None], [q for q in f if inside[q].max() > 0.0])
+		at = len(self.v)
+		for p in used:
+			self.v.append(p)
+			self.uv.append(((4.5) / COLS, 0.5))
+			self.w.append({"Head": 1.0})
+		self.f += [tuple(i + at for i in q) for q in faces]
 
 	@staticmethod
 	def _bones(chain, t):
@@ -715,20 +724,41 @@ class Hair:
 			return {"Head": 1.0}
 		i = min(int(x), count - 1)
 		f = min(x - i, 1.0)
-		here = {"%s_%d" % (name, i): 1.0}
 		if f < 0.5:  # share with the one before
 			before = "Head" if i == 0 else "%s_%d" % (name, i - 1)
 			return {before: 0.5 - f, "%s_%d" % (name, i): 0.5 + f}
-		return here
+		return {"%s_%d" % (name, i): 1.0}
 
-	def sweep(self, tree, a, b, offs, width, thick, chain=None, reach=1.0, **kw):
-		"""From one place on the scalp to another (azimuth 0 = front, 90 = his left; elevation), lifted off it by offs."""
-		d0, d1 = direction(*a), direction(*b)
-		pts = []
-		for i, off in enumerate(offs):
-			way = slerp(d0, d1, reach * i / (len(offs) - 1))
-			pts.append(on_scalp(tree, way) + way * off)
-		self.clump(pts, width, thick, chain, **kw)
+
+# The crown: where it grows (azimuth 0 = front, 90 = his left; elevation), what it passes over on the skull and how far above it, the tip (cm), half width,
+# thickness, how far it bows out, chain, which side is the lighter one, how far it is turned about its own line (so it is broad from the side as well).
+CROWN = (
+	((-84, -2), (-104, 24), 1.2, (-13.6, 13.0, -10.5), 4.4, 1.5, 1.2, "HairTopR", 1, 0),
+	((80, -4), (100, 20), 1.2, (16.4, 8.6, -11.0), 4.6, 1.5, 1.2, "HairTopL", 1, 0),
+	((180, 34), (178, 6), 1.4, (5.0, 6.6, -18.5), 5.2, 1.6, 1.6, "HairTopB", -1, 0),
+	((-30, 66), (165, 68), 1.8, (5.6, 17.6, -17.0), 5.4, 1.9, 2.0, "HairTopB", 1, 38),
+	((-56, 14), (-52, 46), 1.5, (-5.4, 21.8, -7.6), 4.8, 1.8, 1.6, "HairTopR", 1, -46),
+	((46, 14), (56, 42), 1.5, (15.2, 17.8, -6.4), 5.0, 1.8, 1.6, "HairTopL", 1, 34),
+	((-8, 24), (4, 50), 1.8, (7.6, 24.6, -5.6), 5.6, 2.2, 2.0, "HairTopC", 1, 44),
+)
+
+
+def scalp_seen(h, tree):
+	"""From how many of 600 sides (all round, and from above) the eye meets the scalp before the hair, well inside the hairline."""
+	cover = tree_of(h.v, h.f)
+	seen = 0
+	for i in range(600):
+		y = 1.0 - 1.35 * (i + 0.5) / 600
+		a = i * 2.399963
+		way = np.array([math.cos(a) * math.sqrt(1 - y * y), y, math.sin(a) * math.sqrt(1 - y * y)])
+		p = on_scalp(tree, way)
+		if hair_edge(*(np.array([c]) for c in p))[0] < 1.5:
+			continue
+		hit = cover.ray_cast(Vector(p + way * 40.0), Vector(-way))[0]
+		if hit is None or (np.array(hit) - p) @ way < 0.0:
+			print("HAIR scalp at", np.round(p, 1), "inside the hairline by", np.round(hair_edge(*(np.array([c]) for c in p))[0], 2), hit is None)
+			seen += 1
+	return seen
 
 
 def hair(head, pal, tools, _cfg):
@@ -736,63 +766,24 @@ def hair(head, pal, tools, _cfg):
 	v, f = load("b")
 	tree = tree_of(v, f)
 	h = Hair()
-	# under layer: broad and flat, closes the scalp from the hairline to the tie
-	for az, el, w in ((0, 19, 2.6), (22, 20, 2.6), (-22, 20, 2.6), (42, 17, 2.4), (-42, 17, 2.4)):
-		h.sweep(tree, (az, el), (az + (180 - abs(az) * 0.55) * 0.0, 86 - abs(az) * 0.25), (-0.2, 0.9, 1.1, 1.0), w, 0.9, root=0.75, blunt=0.55)
-	for az in (0, 40, -40, 80, -80, 120, -120, 160, -160):
-		h.sweep(tree, (az, 62), (180, 12), (0.0, 0.8, 0.9, 0.9), 2.5, 0.8, reach=0.95, root=0.8, blunt=0.5)
-	for k in (1, -1):  # the sides, combed back over the ear to the tie
-		for az, el, el1, w, off in ((50, 6, 22, 1.7, 0.5), (60, -6, 12, 1.6, 0.45), (72, -18, 2, 1.4, 0.4), (96, 2, 6, 1.7, 0.5), (112, -14, 0, 1.6, 0.4), (128, -34, -6, 1.5, 0.35)):
-			h.sweep(tree, (k * az, el), (k * 178, el1), (-0.1, off, off + 0.15, 0.7), w, 0.55, reach=0.86, root=0.7, blunt=0.6)
-		h.sweep(tree, (k * 63, -10), (k * 70, -38), (-0.1, 0.25, 0.25, 0.2), 1.0, 0.3, root=0.9, samples=8)  # the sideburn
-		h.sweep(tree, (k * 150, -30), (k * 160, -58), (0.0, 0.3, 0.4, 0.7), 1.5, 0.4, root=0.9, samples=8)  # the nape
-	h.sweep(tree, (180, -30), (180, -60), (0.0, 0.3, 0.4, 0.8), 1.6, 0.4, root=0.9, samples=8)
-	# the crown: (root azimuth, elevation; tip in cm; half width, thickness; how far it bows out; chain). Front row, second row, back.
-	for az, el, tip, w, th, bow, name in (
-		(3, 27, (2.6, 22.6, 0.0), 2.5, 1.7, 0.9, "HairTopC"),
-		(-19, 27, (-6.6, 21.0, 0.6), 2.4, 1.6, 0.9, "HairTopR"),
-		(25, 27, (9.8, 19.0, 0.8), 2.4, 1.6, 0.9, "HairTopL"),
-		(-41, 23, (-12.4, 16.2, -0.8), 2.2, 1.5, 0.8, "HairTopR"),
-		(45, 21, (13.4, 13.6, -0.6), 2.2, 1.4, 0.8, "HairTopL"),
-		(-60, 8, (-12.8, 8.8, -4.6), 1.8, 1.1, 0.6, "HairTopR"),
-		(62, 7, (12.6, 6.4, -4.4), 1.8, 1.1, 0.6, "HairTopL"),
-		(-12, 58, (-2.4, 19.0, -10.5), 2.6, 1.7, 1.6, "HairTopC"),
-		(38, 56, (7.6, 16.4, -10.8), 2.4, 1.6, 1.4, "HairTopL"),
-		(-55, 54, (-8.6, 15.0, -11.4), 2.4, 1.6, 1.4, "HairTopR"),
-		(172, 72, (1.6, 13.8, -15.0), 2.4, 1.5, 1.4, "HairTopC"),
-		(108, 44, (9.4, 9.6, -12.8), 2.1, 1.3, 1.0, "HairTopL"),
-		(-112, 42, (-9.8, 8.6, -13.2), 2.1, 1.3, 1.0, "HairTopR")):
-		way = direction(az, el)
-		root, tip = on_scalp(tree, way), np.array(tip)
-		start = root + way * (0.9 + bow) + (tip - root) * 0.16
-		middle = root * 0.42 + tip * 0.58 + (way + np.array([0.0, 0.35, 0.0])) * bow
-		h.clump([root - way * 0.5, start, middle, tip], w, th, (name, 2, 0.35), samples=14, up_from=(0.0, 5.0, 1.0), roll=10 if tip[0] > 0 else -10, root=0.72, blunt=0.82)
-	# a few short points in the gaps, close to the head
-	for az, el, tip, name in ((14, 44, (5.0, 17.0, -4.6), "HairTopC"), (-30, 44, (-8.0, 15.6, -5.6), "HairTopR"), (58, 38, (10.6, 11.4, -7.0), "HairTopL"), (-76, 32, (-10.4, 10.6, -8.6), "HairTopR")):
-		way = direction(az, el)
-		root, tip = on_scalp(tree, way), np.array(tip)
-		h.clump([root, root + way * 1.6 + (tip - root) * 0.2, root * 0.4 + tip * 0.6 + way * 0.7, tip], 1.3, 0.9, (name, 2, 0.35), samples=9, root=0.8, blunt=0.85)
-	# the tail behind the tie: a sheaf that opens
-	for x, y, z, w, ln in ((0.0, 0.6, 0.0, 2.0, 1.0), (1.3, 0.2, 0.3, 1.7, 0.86), (-1.4, 0.1, 0.2, 1.7, 0.92), (0.6, -0.9, 0.6, 1.6, 0.74), (-0.7, 1.2, -0.3, 1.5, 0.66), (2.1, 0.9, 0.2, 1.2, 0.58), (-2.2, 0.8, 0.0, 1.2, 0.62)):
-		pts = [TIE + np.array([x * 0.25, y * 0.4, 0.9])]
-		for t, (_cx, cy, cz) in ((0.3, CHAINS["HairTail"][1]), (0.55, CHAINS["HairTail"][2]), (0.8, CHAINS["HairTail"][3]), (1.0, CHAINS["HairTail"][4])):
-			p = TIE + (np.array([0.0, cy, cz]) - TIE) * ln
-			pts.append(p + np.array([x * (0.5 + 1.3 * t), y * (0.8 + 0.9 * t), z]))
-		h.clump(pts, w, w * 0.62, ("HairTail", 4, 0.05), samples=14, up_from=(0.0, -6.0, -5.0), root=0.55, roll=x * 12)
-	# the fringe that has fallen out of the sweep: five broad pointed locks, none alike, the brow and both eyes stay clear
-	for a, b, c, d, w, th, lock in (
-			((0.8, 7.0, 13.2), (1.9, 7.8, 15.2), (3.0, 5.0, 16.2), (3.9, 1.3, 15.5), 1.55, 0.75, "HairLockL"),
-			((-0.7, 7.1, 13.3), (-1.5, 8.0, 15.3), (-2.0, 5.5, 16.4), (-1.9, 2.3, 16.1), 1.20, 0.62, "HairLockR"),
-			((2.9, 6.6, 12.3), (4.8, 6.9, 13.5), (6.2, 3.9, 12.9), (6.9, -1.6, 10.9), 1.30, 0.62, "HairLockL"),
-			((-2.7, 6.7, 12.4), (-4.4, 7.2, 13.8), (-5.6, 4.7, 13.7), (-6.4, 0.6, 11.7), 1.35, 0.65, "HairLockR"),
-			((0.2, 7.2, 13.4), (0.3, 8.0, 15.5), (0.2, 6.4, 16.4), (0.0, 4.3, 16.3), 0.75, 0.42, "HairLockR")):
-		# They grow out of the scalp well behind the hairline, under the swept hair, and come over it: no strand begins at the edge.
-		az = math.degrees(math.atan2(a[0], a[2] - 5.0))
-		roots = []
-		for el, off in ((58, 0.5), (42, 1.5)):
-			way = direction(az, el)
-			roots.append(on_scalp(tree, way) + way * off)
-		h.clump([*roots, (np.array(a) + np.array(b)) * 0.5 + np.array([0.0, 0.9, -0.2]), np.array(b) * 0.55 + np.array(c) * 0.45, c, d], w * 1.25, th * 1.05, (lock, 2, 0.45), samples=18, up_from=(a[0] * 0.8, 2.0, 6.0), root=0.55, blunt=0.62, roll=10 if a[0] > 0 else -10)
+	for root, over, off, tip, w, th, bow, name, turn, roll in CROWN:
+		grow, way, tip = direction(*root), direction(*over), np.array(tip)
+		start, high = on_scalp(tree, grow) - grow * 0.2, on_scalp(tree, way) + way * off
+		h.wedge([start, high, high * 0.5 + tip * 0.5 + (way + np.array([0.0, 0.4, 0.0])) * bow * 0.25, tip], w * 1.08, th * 1.25, (name, 2, 0.40), turn=turn, roll=roll, full=0.40)
+	# over the brow: one broad lock thrown across to his left, one shorter beside his right temple. They lie on the forehead; the eyes stay clear.
+	for grow, pts, w, th, name, turn in (
+		((-6, 50), ((-0.2, 7.4, 0.7), (2.6, 4.9, 0.7), (5.2, 1.7, 0.4)), 2.9, 1.5, "HairLockL", 1),
+		((-38, 46), ((-3.6, 7.0, 0.7), (-5.4, 4.2, 0.6), (-6.9, -0.6, 0.4)), 2.3, 1.2, "HairLockR", -1)):
+		way = direction(*grow)
+		h.wedge([on_scalp(tree, way) + way * 0.9] + [head.surf(x, y, lift) for x, y, lift in pts], w, th, (name, 2, 0.45), turn=turn, hug=6.0)
+	# the tail behind the tie
+	h.wedge([TIE + np.array([0.0, 0.0, 0.6])] + [np.array(p) for p in CHAINS["HairTail"][1:]], 3.4, 1.6, ("HairTail", 4, 0.05), hug=30.0)
+	v, f = subdivide(v, f, 1)
+	h.cap(v, f)
+	bare = scalp_seen(h, tree)
+	print("HAIR wedges %d, triangles %d, scalp seen from %d of 600 sides" % (h.n, 2 * len(h.f), bare))
+	if bare:
+		raise SystemExit("the scalp shows through the hair")
 	hair_mat = mat("Varkhen_Clumps_HAIR", "#FFFFFF")
 	node = hair_mat.node_tree.nodes.new("ShaderNodeTexImage")
 	node.image = paint_hair(pal)
