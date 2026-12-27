@@ -19,7 +19,7 @@ func _wait(seconds: float) -> void:
 
 func _main() -> void:
 	var args := OS.get_cmdline_user_args()
-	var out: String = args[0] if args.size() > 0 else "/tmp/ssz_stills/looks"
+	var out: String = args[0] if args.size() > 0 else OS.get_cache_dir() + "/ssz-work/stills/looks"
 	DirAccess.make_dir_recursive_absolute(out)
 	change_scene_to_file("res://boot.tscn")
 	while current_scene == null or not current_scene.has_node("DevStudio") or not current_scene.get_node("DevStudio").is_node_ready():

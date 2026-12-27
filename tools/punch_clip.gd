@@ -3,7 +3,7 @@ extends SceneTree
 # A3 clip: a 3 s run of punches from the side, one PNG per rendered frame (800x360), at the pose rate you pass.
 # Needs a real display. Run:
 #   godot --path . --resolution 1600x720 -s res://tools/punch_clip.gd -- <label> <quality_tier> [key=value ...]
-# Frames and frames.txt (wall-clock ms per frame) land in /tmp/ssz_stills/<label>/clip/; stitch them with PIL.
+# Frames and frames.txt (wall-clock ms per frame) land in ~/.cache/ssz-work/stills/<label>/clip/; stitch them with PIL.
 
 const WATCHDOG_MS: int = 180000
 var scene_node: Node = null
@@ -19,7 +19,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	user_args = OS.get_cmdline_user_args()
-	out_dir = "/tmp/ssz_stills/%s/clip" % (user_args[0] if not user_args.is_empty() else "punch")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s/clip" % (user_args[0] if not user_args.is_empty() else "punch")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:

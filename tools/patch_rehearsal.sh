@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.." || exit 1
 GODOT_BIN="${GODOT_BIN:-godot}"
 BASE="$(realpath "$1")"; PATCH="$(realpath "$2")"; BASE_ID="$3"; PATCH_ID="$4"
 APP="$(sed -n 's/^config\/name="\(.*\)"$/\1/p' project.godot)"
-HOME_DIR="$(mktemp -d)"
+HOME_DIR="$(mktemp -d)"; trap 'rm -r -- "$HOME_DIR"' EXIT
 LOG="$HOME_DIR/boot.log"
 USER_DIR="$HOME_DIR/godot/app_userdata/$APP"
 mkdir -p "$USER_DIR/ota" "$HOME_DIR/run"
@@ -28,5 +28,4 @@ elif grep -E 'SCRIPT ERROR|Parse Error|^ERROR: (Failed|Cannot|Resource file not 
 else
 	echo "  ok   rehearsal: base $BASE_ID boots with patch $PATCH_ID mounted, no errors"
 fi
-case "$HOME_DIR" in /tmp/*) rm -r -- "$HOME_DIR" ;; esac
 exit $RESULT

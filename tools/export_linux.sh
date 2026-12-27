@@ -9,7 +9,7 @@ GODOT_BIN="${GODOT_BIN:-godot}"
 OUT="build/linux/sasti-sparkling-zero.x86_64"
 LOG="$(mktemp)"
 HOME_DIR="$(mktemp -d)" # an empty user folder: the first start of a new player
-trap 'rm -f "$LOG"' EXIT
+trap 'rm -f "$LOG"; rm -r -- "$HOME_DIR"' EXIT
 fail() { grep -E 'ERROR|error' "$LOG" | head -20; echo "LINUX_EXPORT_FAILED: $*"; exit 1; }
 mkdir -p build/linux
 HASH="$(git rev-parse --short HEAD)"

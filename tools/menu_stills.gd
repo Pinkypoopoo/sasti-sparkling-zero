@@ -2,7 +2,7 @@ extends SceneTree
 
 # Block U: a still of every menu screen, through the real boot scene. Needs a display. Run:
 #   godot --path . --resolution 1200x540 -s res://tools/menu_stills.gd -- <label> <tier 0..3>
-# Writes /tmp/ssz_stills/<label>/{1_main,2_player,3_rival,4_random,5_arena,6_settings,7_room,8_quit,9_fight,10_pause,11_result,12_rank}.png and prints
+# Writes ~/.cache/ssz-work/stills/<label>/{1_main,2_player,3_rival,4_random,5_arena,6_settings,7_room,8_quit,9_fight,10_pause,11_result,12_rank}.png and prints
 # draws, tris and GPU ms of the main menu, the select and the fight. The user's profile is restored.
 
 var saved_profile := PackedByteArray()
@@ -13,7 +13,7 @@ var out_dir: String = ""
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	out_dir = "/tmp/ssz_stills/%s" % (args[0] if args.size() > 0 else "menu")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s" % (args[0] if args.size() > 0 else "menu")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	# The menu saves for real, and each save leaves the one before as .bak, which the next "new player" start would load.

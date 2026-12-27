@@ -5,7 +5,7 @@ extends SceneTree
 # Run: godot --path . --resolution 960x540 -s res://tools/auto_playtest.gd
 # Exit 0 = every assertion passed and the engine logged no error or warning.
 
-const OUT_DIR: String = "/tmp/ssz_playtest"
+var OUT_DIR: String = OS.get_cache_dir() + "/ssz-work/stills/playtest"
 const SHOT_SIZE := Vector2i(960, 540)
 const WATCHDOG_MS: int = 150000
 const NEW_CUES: Array[String] = ["dual_cast_hum", "ink_cut_crack"] # tones; the blows are recordings (sound_test.gd)

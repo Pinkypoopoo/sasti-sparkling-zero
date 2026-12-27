@@ -3,7 +3,7 @@ extends SceneTree
 # Item k: prices the LOW tier GPU savers and compares frame pacing on this PC. Needs a real display. Run:
 #   godot --path . --resolution 2400x1080 -s res://tools/perf_savers.gd -- savers|pacing|compiles
 # savers:   LOW tier, third person at fight distance; every saver is measured against "all as shipped" in alternating
-#           windows (median GPU ms), stills go to /tmp/ssz_stills/perf_savers/<name>.png.
+#           windows (median GPU ms), stills go to ~/.cache/ssz-work/stills/perf_savers/<name>.png.
 # pacing:   HIGH tier; the engine limiter at the screen rate against vsync alone, then the 60 cap (late %, 1% low, spread).
 # compiles: after a region has loaded and warmed up, runs every bench action once and lists shader compiles per action.
 # arena:    LOW tier, the same frozen frame with the full and the cheap arena shader in every region (and under a beat grade):
@@ -11,7 +11,7 @@ extends SceneTree
 # The user's profile is restored afterwards.
 
 const PerfHud := preload("res://perf_hud.gd")
-const OUT: String = "/tmp/ssz_stills/perf_savers"
+var OUT: String = OS.get_cache_dir() + "/ssz-work/stills/perf_savers"
 const ROUNDS: int = 5
 const WINDOW_FRAMES: int = 90
 const SETTLE_FRAMES: int = 30

@@ -4,9 +4,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 N=${1:-20}; SEED=${2:-1}; JOBS=${3:-10}
-OUT=$(mktemp -d)
+OUT=$(mktemp -d); trap 'rm -r -- "$OUT"' EXIT
 for level in easy normal hard; do for k in $(seq 0 $((N - 1))); do echo "$level $((SEED + k))"; done; done |
-	xargs -P "$JOBS" -L 1 bash -c 'XDG_DATA_HOME=$(mktemp -d) timeout 1500 godot --headless --fixed-fps 60 --path . -s res://tools/bot_run.gd -- "$0" 1 "$1" 2>&1 | grep -E "^RUN|SCRIPT ERROR"' > "$OUT/raw.txt"
+	xargs -P "$JOBS" -L 1 bash -c 'H=$(mktemp -d); XDG_DATA_HOME=$H timeout 1500 godot --headless --fixed-fps 60 --path . -s res://tools/bot_run.gd -- "$0" 1 "$1" 2>&1 | grep -E "^RUN|SCRIPT ERROR"; rm -r -- "$H"' > "$OUT/raw.txt"
 sort "$OUT/raw.txt" -k2,2 -k4,4n | tee "${RUNS_OUT:-$OUT/runs.txt}" > /dev/null
 python3 -I - "$OUT/raw.txt" "$N" <<'PY'
 import re

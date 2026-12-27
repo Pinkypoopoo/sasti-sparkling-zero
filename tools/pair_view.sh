@@ -11,5 +11,6 @@ bash tools/clip_copy.sh "$WORK/project"
 for seed in "$@"; do
 	echo "seed $seed"
 	PROFILE="$(mktemp -d)"
-	XDG_DATA_HOME="$PROFILE" timeout 300 godot --headless --path "$WORK/project" --fixed-fps 60 -s res://tools/fight_clip.gd -- "$A" "$B" "$REGION" "$SECONDS_LONG" "$seed" v2 0 2>&1 | grep -E "FIGHT_CLIP (both|view)|SCRIPT ERROR|Parse Error" | sed 's/^FIGHT_CLIP /  /'
+	XDG_DATA_HOME="$PROFILE" timeout 300 godot --headless --path "$WORK/project" --fixed-fps 60 -s res://tools/fight_clip.gd -- "$A" "$B" "$REGION" "$SECONDS_LONG" "$seed" v2 0 2>&1 | grep -E "FIGHT_CLIP (both|view)|SCRIPT ERROR|Parse Error" | sed 's/^FIGHT_CLIP /  /' || true
+	rm -r -- "$PROFILE"
 done

@@ -17,7 +17,7 @@ const CAMERAS: Array = [
 ]
 
 var scene_node: Node = null
-var out_dir: String = "/tmp/ssz_style"
+var out_dir: String = OS.get_cache_dir() + "/ssz-work/stills/style"
 var saved_profile := PackedByteArray()
 var had_profile: bool = false
 

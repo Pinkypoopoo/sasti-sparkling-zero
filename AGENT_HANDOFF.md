@@ -954,3 +954,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - patch-5bc6267 (19.5 MB, base apk-f4073d6) published, rehearsal passed; Linux build from the same commit starts (first page seen). No phone was connected.
 - Laptop, 2400x1080, 15 s an arena: TARGET 60 / 60 / 60 fps, 1 % low 51 / 50 / 54, GPU 4.4 to 4.9 ms; ULTRA 60, 1 % low 52 to 54.
 - `project.godot` in the main folder is the editor's re-saved copy (same values); left as it is.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER, item 0: the laptop after its system update
+- Godot is the same official 4.7.1 build (a13da4feb), NVIDIA driver 620.85.02 works (Vulkan, Quadro T2000), the game starts, the playtest passes, the full gate passes on 149d2c8 under kernel 7.4.0.
+- TARGET at 2400x1080, 15 s an arena: 60 / 60 / 60 fps, 1 % low 52 / 51 / 51, GPU 4.4 to 4.9 ms: yesterday 51 / 50 / 54 and 4.4 to 4.9. The very first run after the update had 1 % lows of 38 to 45: most likely the new driver's empty shader cache, a second and third run were back to normal.
+- /tmp is a RAM disk: the tools' stills now go to `~/.cache/ssz-work/stills`, and the tools that make a throwaway user folder remove it again (bot fights and runs, tier bench, rehearsal, Linux export, pair view). `TMPDIR` decides where those folders lie.
+- The main folder's `project.godot` is still the editor's copy: it dropped `physics_ticks_per_second=60` (the engine's default, same behaviour), so `verify.sh` fails there in [34]. Left alone, it is the user's; the gate clone has the committed file.

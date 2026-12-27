@@ -18,7 +18,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	user_args = OS.get_cmdline_user_args()
-	out_dir = "/tmp/ssz_stills/%s/a4" % (user_args[0] if not user_args.is_empty() else "punch")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s/a4" % (user_args[0] if not user_args.is_empty() else "punch")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:

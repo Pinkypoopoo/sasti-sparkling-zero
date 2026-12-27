@@ -7,7 +7,7 @@ extends SceneTree
 
 const HOLE := Vector2(52.0, 540.0)
 const PHONE: Dictionary = {"dpi": 440, "screen": Vector2i(2400, 1080), "safe": Rect2i(100, 0, 2300, 1080)}
-var out: String = "/tmp"
+var out: String = OS.get_cache_dir() + "/ssz-work/stills"
 var player: Node3D = null
 var combat: Node = null
 var studio: Control = null

@@ -6,7 +6,7 @@ extends SceneTree
 # keys: fighter=1 rival=15 arena=2 tier=0 look=2 (0 Current, 2 Ink v2) only=face,idle,heavy,dash,spell,wide set=slider:value+slider:value
 
 var opt: Dictionary = {"fighter": "1", "rival": "15", "arena": "2", "tier": "0", "look": "2", "only": "face,idle,heavy,dash,spell,wide", "set": ""}
-var out: String = "/tmp/look_shots"
+var out: String = OS.get_cache_dir() + "/ssz-work/stills/look_shots"
 var player: Node3D = null
 var combat: Node = null
 var studio: Control = null

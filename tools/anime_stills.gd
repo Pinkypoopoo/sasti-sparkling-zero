@@ -3,7 +3,7 @@ extends SceneTree
 # A1 anime stills at 2400x1080: procedural hero vs VRM fighter (and extra heroes), same views, same light, TPP only.
 # Needs a real display. Run:
 #   godot --path . --resolution 1200x540 -s res://tools/anime_stills.gd -- <label> <quality_tier 0..3>  [key=value ...]  (_expr=0..7 freezes an expression key)
-# PNGs and counts.txt land in /tmp/ssz_stills/<label>/ (<model>_<view>.png).
+# PNGs and counts.txt land in ~/.cache/ssz-work/stills/<label>/ (<model>_<view>.png).
 
 const SHOT_SIZE := Vector2i(2400, 1080)
 const WATCHDOG_MS: int = 120000
@@ -29,7 +29,7 @@ func _initialize() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	user_args = args
-	out_dir = "/tmp/ssz_stills/%s" % (args[0] if not args.is_empty() else "vrm")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s" % (args[0] if not args.is_empty() else "vrm")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:

@@ -3,7 +3,7 @@ extends SceneTree
 # Block M2: a contact sheet of one fighter's key poses beside the shared clips, and a fight clip. Needs a display. Run:
 #   godot --path . --resolution 900x900 -s res://tools/roster/moves_sheet.gd -- <id> <label> [side|front]        contact sheet cells
 #   godot --path . --resolution 1280x576 -s res://tools/roster/moves_sheet.gd -- <id> <label> fight [seconds]   frames of a fight
-# Sheet: /tmp/ssz_stills/<label>/<own|shared>_<clip>_<n>.png + cells.txt (tools/roster/moves_sheet.sh joins them); it also
+# Sheet: ~/.cache/ssz-work/stills/<label>/<own|shared>_<clip>_<n>.png + cells.txt (tools/roster/moves_sheet.sh joins them); it also
 # prints how far the striking limb reaches on the contact drawing. Fight: f0000.png ... at 24 pictures a second of game time.
 
 const RosterInfo := preload("res://roster_info.gd")
@@ -38,7 +38,7 @@ var cam: Camera3D = null
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	out_dir = "/tmp/ssz_stills/%s" % args[1]
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s" % args[1]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:

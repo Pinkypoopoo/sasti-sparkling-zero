@@ -4,8 +4,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 N=${1:-100}; SEED=${2:-1}; JOBS=${3:-12}
-OUT=$(mktemp -d)
+OUT=$(mktemp -d); trap 'rm -r -- "$OUT"' EXIT
 SLOTS=$(python3 -I -c 'import json;print(" ".join(json.load(open("data/fighter_stats.json"))["fighters"]))')
 for a in $SLOTS; do for b in $SLOTS; do echo "$a $b"; done; done |
-	xargs -P "$JOBS" -L 1 bash -c 'XDG_DATA_HOME=$(mktemp -d) timeout 3000 godot --headless --fixed-fps 60 --path . -s res://tools/bot_fights.gd -- "$2" "$3" "$0" "$1" 2>/dev/null | grep "^BOT"' "$N" "$SEED" > "$OUT/raw.txt"
+	xargs -P "$JOBS" -L 1 bash -c 'H=$(mktemp -d); XDG_DATA_HOME=$H timeout 3000 godot --headless --fixed-fps 60 --path . -s res://tools/bot_fights.gd -- "$2" "$3" "$0" "$1" 2>/dev/null | grep "^BOT"; rm -r -- "$H"' "$N" "$SEED" > "$OUT/raw.txt"
 python3 -I tools/bot_table.py "$OUT/raw.txt" data/fighter_stats.json

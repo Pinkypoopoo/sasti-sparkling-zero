@@ -3,7 +3,7 @@ extends SceneTree
 # Turntable stills of the procedural hero and the converted VRM fighter, same views, same light.
 # Needs a real display. Run:
 #   godot --path . --resolution 960x540 -s res://tools/vrm_stills.gd -- <label>
-# PNGs and counts.txt land in /tmp/ssz_stills/<label>/ (<model>_<view>.png).
+# PNGs and counts.txt land in ~/.cache/ssz-work/stills/<label>/ (<model>_<view>.png).
 
 const SHOT_SIZE := Vector2i(960, 540)
 const WATCHDOG_MS: int = 120000
@@ -29,7 +29,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var args := OS.get_cmdline_user_args()
-	out_dir = "/tmp/ssz_stills/%s" % (args[0] if not args.is_empty() else "vrm")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s" % (args[0] if not args.is_empty() else "vrm")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	had_profile = FileAccess.file_exists(CombatData.SAVE_PATH)
 	if had_profile:

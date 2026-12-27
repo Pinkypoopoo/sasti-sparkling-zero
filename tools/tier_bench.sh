@@ -8,7 +8,7 @@ heat() { echo "$(($(sort -n /sys/class/thermal/thermal_zone*/temp 2>/dev/null | 
 for tier in 0 1 2 3; do
 	for _i in $(seq 1 40); do read -r c _ <<< "$(heat)"; [ "$c" -le 55 ] && break; sleep 5; done
 	echo "HEAT $tier start $(heat)" | tee -a "$OUT/raw.txt"
-	XDG_DATA_HOME=$(mktemp -d) timeout 400 godot --path . --resolution 2400x1080 --audio-driver Dummy -s res://tools/tier_bench.gd -- "$OUT" "tier=$tier" "seconds=$SEC" 2>&1 | grep -E "^TIER|SCRIPT ERROR|SHOT" >> "$OUT/raw.txt"
+	H=$(mktemp -d); XDG_DATA_HOME=$H timeout 400 godot --path . --resolution 2400x1080 --audio-driver Dummy -s res://tools/tier_bench.gd -- "$OUT" "tier=$tier" "seconds=$SEC" 2>&1 | grep -E "^TIER|SCRIPT ERROR|SHOT" >> "$OUT/raw.txt"; rm -r -- "$H"
 	echo "HEAT $tier end $(heat)" | tee -a "$OUT/raw.txt"
 done
 echo TIER_BENCH_DONE

@@ -3,7 +3,7 @@ extends SceneTree
 # Block H: stills of one roster fighter for the side-by-side with its design sheet (docs/roster/NN_<id>.png).
 # Needs a real display. Run:
 #   godot --path . --resolution 1200x540 -s res://tools/roster/roster_stills.gd -- <id> <label> <tier 0..3> [look: 0 current, 1 Ink Comic, 2 Ink v2] [mask]
-# Writes /tmp/ssz_stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
+# Writes ~/.cache/ssz-work/stills/<label>/<id>_{front,side,mid_hit,tpp_idle}.png and counts.txt (draw calls, tris, GPU ms).
 # "mask" writes only <id>_mask.png (front) and <id>_mask_side.png: the fighter alone, flat black on white, orthographic,
 # MASK_SIZE_M tall, Prop_* objects hidden (tools/roster/silhouette.sh measures them against the sheet).
 # "face" writes close-ups only (use --resolution 900x900): <id>_{closeup,closeup_34}.png with the neutral face, one
@@ -45,7 +45,7 @@ func _initialize() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	fighter_id = args[0] if args.size() > 0 else "varkhen"
-	out_dir = "/tmp/ssz_stills/%s" % (args[1] if args.size() > 1 else "roster")
+	out_dir = OS.get_cache_dir() + "/ssz-work/stills/%s" % (args[1] if args.size() > 1 else "roster")
 	tier = float(args[2]) if args.size() > 2 else 2.0
 	ink_comic = args.size() > 3 and args[3] == "1"
 	ink_v2 = args.size() > 3 and args[3] == "2"
