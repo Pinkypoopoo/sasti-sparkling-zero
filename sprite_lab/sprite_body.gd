@@ -37,7 +37,7 @@ var _key: String = ""
 var _last_from := Vector3.ZERO
 var _last_at := Vector3.ZERO
 var _seed: int = 0
-var _hit := Vector4(0.5, 0.5, 0.0, 0.1)
+var rubber: RefCounted = null        # rubber.gd, when he has one
 var _hit_at := Vector3.ZERO
 var _hit_push := Vector3.ZERO
 var _hit_power: float = 0.0
@@ -149,6 +149,9 @@ func _show_body() -> void:
 	_was.clear()
 
 func _drawing() -> String:
+	return _pose() + ("" if rubber == null or not rubber.busy() else ":%d" % rubber._step)
+
+func _pose() -> String:
 	if ap == null or ap.assigned_animation == "" or not ap.has_animation(ap.assigned_animation):
 		return str(Engine.get_process_frames() / 5)
 	var anim: Animation = ap.get_animation(ap.assigned_animation)
@@ -248,6 +251,7 @@ func _drawn(eye: Camera3D) -> void:
 	var near: float = 0.05
 	var box := Rect2()
 	var none: bool = true
+	var room: float = 0.45 if rubber == null or not rubber.busy() else 0.45 + maxf(rubber.now.x, 0.0) * 0.8 + rubber.now.y * 1.1
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	for i in range(skel.get_bone_count()): # round every bone a hand's breadth or two; whatever is behind the lens counts as the whole picture
 		var at: Vector3 = view * (skel.global_transform * skel.get_bone_global_pose(i)).origin
@@ -256,7 +260,7 @@ func _drawn(eye: Camera3D) -> void:
 			none = false
 			break
 		var spot := Vector2(at.x, at.y) / -at.z
-		var r: Vector2 = Vector2.ONE * 0.62 / maxf(-at.z, 0.35)
+		var r: Vector2 = Vector2.ONE * room / maxf(-at.z, 0.35)
 		var one := Rect2(spot - r, r * 2.0)
 		box = one if none else box.merge(one)
 		none = false

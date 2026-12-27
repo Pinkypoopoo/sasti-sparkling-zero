@@ -3,10 +3,14 @@ extends "res://tools/target_clips.gd"
 # The sprite test: Varkhen in the real arena on TARGET, shown three ways (3D, fixed pictures, drawn). Stills, or numbers.
 #   XDG_DATA_HOME=$(mktemp -d) godot --path . --resolution 960x540 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/lab.gd -- <dir> do=<fight,close,orbit,turn,punch,fpp,cost> [modes=0,1,2] [dirs=16] [size=768] [film=1]
 const SpriteBody := preload("res://sprite_lab/sprite_body.gd")
-const NAMES: Array[String] = ["3d", "sprite", "drawn"]
+const Rubber := preload("res://sprite_lab/rubber.gd")
+const Gear := preload("res://sprite_lab/gear.gd")
+const NAMES: Array[String] = ["3d", "sprite", "drawn", "gear", "gearpen"] # gear = the 3D body with drawn-looking shadows, gearpen = the pen over that
 var him: Node3D = null
 var foe: Node3D = null
 var now: int = 0
+var gear: RefCounted = Gear.new()
+var dressed: bool = false
 
 func _main() -> void:
 	await _ready_scene()
@@ -21,9 +25,19 @@ func _main() -> void:
 	for part in str(opt.get("do", "fight")).split(",", false):
 		for m in str(opt.get("modes", "0,1,2")).split(",", false):
 			now = int(m)
+			if now >= 3 and not dressed:
+				var t: int = Time.get_ticks_msec()
+				gear.dress(player.custom_model_root)
+				for kv in str(opt.get("gear", "")).split("+", false):
+					gear.tune(kv.get_slice(":", 0), float(kv.get_slice(":", 1)))
+				dressed = true
+				print("DRESSED %d ms" % (Time.get_ticks_msec() - t))
+			elif now < 3 and dressed:
+				gear.undress()
+				dressed = false
 			for one in [him, foe]:
 				one.dirs = int(opt.get("dirs", "16"))
-				one.mode = now
+				one.mode = [0, 1, 2, 0, 2][now]
 			await call("_do_" + part)
 			_own_cam_off()
 	print("LAB_END")
@@ -74,6 +88,17 @@ func _do_close() -> void:
 	await _frames(12)
 	await _shoot("close")
 
+# The whole man from the front and from the side of the shoulder, standing still.
+func _do_body() -> void:
+	await _marks(9.0)
+	_still()
+	await _frames(20)
+	var mid: Vector3 = player.global_position
+	for a in [28.0, -70.0, 160.0]:
+		_look_from(mid + _ahead().rotated(Vector3.UP, deg_to_rad(a)) * 3.4 + Vector3(0.0, 0.35, 0.0), mid + Vector3(0.0, 0.12, 0.0), 42.0, 0.0)
+		await _frames(12)
+		await _shoot("body_%d" % int(a))
+
 # The lens walks round him in small steps; only the lens moves.
 func _do_orbit() -> void:
 	await _marks(9.0)
@@ -91,40 +116,87 @@ func _do_orbit() -> void:
 		a += step
 	rival.visible = true
 
-func _do_punch() -> void: # seen from the side, a heavy blow and a light one: every second picture
+# A blow, from its first drawing to the end of the recoil: `cam` side or game; rubber=0 leaves the mesh as it is.
+func _do_punch() -> void:
 	for kind in str(opt.get("blow", "heavy")).split("+", false):
-		await _marks(3.2)
-		player.p5_camera_override = true
+		await _marks(2.4)
 		var landed: Array = [false]
 		var note := func(_m: int) -> void: landed[0] = true
 		combat.blow_landed.connect(note)
-		combat.trigger_fast_swipe(Vector2.DOWN if kind == "heavy" else Vector2.LEFT, 900.0 if kind == "heavy" else 300.0)
+		if kind == "heavy":
+			combat.trigger_heavy_attack()
+		else:
+			combat.tap_combo_last_ms = Time.get_ticks_msec()
+			combat.trigger_tap_attack()
+		if opt.get("rubber", "1") == "1":
+			_rub(him).play("heavy", _middle_of.bind(player), _toward())
 		var after: int = 0
-		for i in range(70):
+		for i in range(80):
 			if opt.get("cam", "side") == "side":
 				var mid: Vector3 = (player.global_position + rival.global_position) * 0.5
-				var way: Vector3 = _toward().rotated(Vector3.UP, deg_to_rad(82.0))
-				_look_from(mid + way * 3.0 + Vector3(0.0, 0.35, 0.0), mid + Vector3(0.0, 0.25, 0.0), 44.0, 0.0)
+				var way: Vector3 = _toward().rotated(Vector3.UP, deg_to_rad(float(opt.get("angle", "82"))))
+				_look_from(mid + way * float(opt.get("far", "3.2")) + Vector3(0.0, 0.45, 0.0), mid + Vector3(0.0, 0.35, 0.0), 44.0, 0.0)
 			if landed[0]:
 				after += 1
-				if now == SpriteBody.DRAWN and after == 1:
-					var skel: Skeleton3D = player.active_skeleton
-					var fist: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Hand_R" if kind == "heavy" else "Hand_L"))).origin
-					var rs: Skeleton3D = rival.find_children("*", "Skeleton3D", true, false)[0]
-					var head: Vector3 = (rs.global_transform * rs.get_bone_global_pose(rs.find_bone("Head"))).origin
-					print("REACH %s fist to head bone %.3f m" % [kind, fist.distance_to(head)])
-					foe.strike(head + (fist - head) * 0.4, _toward(), 1.0 if kind == "heavy" else 0.45, 0.20)
-				if after == 9 and now == SpriteBody.DRAWN:
-					foe.strike(Vector3.ZERO, Vector3.ZERO, 0.0)
-			await _frames(1)
-			if landed[0] and after in [2, 5, 9, 14]:
-				await _shoot("punch_%s_%02d" % [kind, after])
-			if after > 14:
+				if after == 1:
+					_smash(kind)
+			await _tock()
+			if (not landed[0] and i % 4 == 0 and opt.get("before", "0") == "1") or (landed[0] and after in [1, 4, 7, 10, 14, 20]):
+				await _shoot("punch_%s_%s%02d" % [kind, "b" if not landed[0] else "c", i if not landed[0] else after])
+			if after > 20:
 				break
-		foe.strike(Vector3.ZERO, Vector3.ZERO, 0.0)
 		combat.blow_landed.disconnect(note)
 		_own_cam_off()
-		player.p5_camera_override = false
+		await _wait(0.4)
+
+func _fist_and_head(kind: String) -> Array[Vector3]:
+	var skel: Skeleton3D = player.active_skeleton
+	var rs: Skeleton3D = rival.find_children("*", "Skeleton3D", true, false)[0]
+	return [(skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Hand_R" if kind == "heavy" else "Hand_L"))).origin, _head_of(rs)]
+
+func _head_of(rs: Skeleton3D) -> Vector3:
+	return (rs.global_transform * rs.get_bone_global_pose(rs.find_bone("Head"))).origin
+
+func _middle_of(who: Node3D) -> Vector3:
+	return who.get_global_transform_interpolated().origin
+
+# The struck head: the jaw goes with the fist, the rest of the skull stays behind for a moment.
+func _smash(kind: String) -> void:
+	var p: Array[Vector3] = _fist_and_head(kind)
+	print("REACH %s fist to head bone %.3f m" % [kind, p[0].distance_to(p[1])])
+	if opt.get("rubber", "1") != "1":
+		return
+	var rs: Skeleton3D = rival.find_children("*", "Skeleton3D", true, false)[0]
+	var side: Vector3 = _toward().cross(Vector3.UP)
+	_rub(foe).play("jaw_heavy" if kind == "heavy" else "jaw_light", func() -> Vector3: return _head_of(rs) + Vector3(0.0, -0.005, 0.0) - _toward() * 0.03, (_toward() + side * 0.9 + Vector3.DOWN * 0.25).normalized(), 0.11)
+
+func _rub(one: Node3D) -> RefCounted:
+	if one.rubber == null:
+		one.rubber = Rubber.new()
+		one.rubber.setup(one.model)
+	return one.rubber
+
+func _tock() -> void:
+	for one in [him, foe]:
+		if one.rubber != null:
+			one.rubber.tick(1.0 / 60.0)
+	await _frames(1)
+
+func _do_dash() -> void:
+	await _marks(16.0)
+	var start: Vector3 = player.global_position
+	var way: Vector3 = _toward()
+	var side: Vector3 = way.rotated(Vector3.UP, deg_to_rad(80.0))
+	player.trigger_dash(way)
+	if opt.get("rubber", "1") == "1":
+		_rub(him).play("dash", _middle_of.bind(player), way)
+	for i in range(30):
+		var at: Vector3 = _middle_of(player)
+		_look_from(at + side * 4.6 + Vector3(0.0, 0.3, 0.0), at + way * -0.3, 44.0, 0.0)
+		await _tock()
+		if i % 3 == 2:
+			await _shoot("dash_%02d" % i)
+	print("DASHED %.2f m" % start.distance_to(player.global_position))
 
 func _do_fpp() -> void:
 	player.data_store.tuning["cam_view_lock"] = 2.0

@@ -1,0 +1,214 @@
+extends RefCounted
+
+# Dresses a fighter's 3D body for the fourth candidate: normals smoothed into big simple forms (so the shadow falls as an artist would lay it, without crumbs)
+# and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
+const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
+var hero: float = 1.0               # 0 = the build he has today, 1 = the drawn hero
+var shoulders: float = 0.050        # metres each shoulder joint stands further out
+var _joints: Array = []
+var _was: Array = []
+var _mats: Array[ShaderMaterial] = []
+
+func dress(model: Node3D) -> void:
+	var meta: Dictionary = model.get_meta("vrm_fighter")
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://sprite_lab/gear.gdshader")
+	mat.set_shader_parameter("albedo_tex", load(str(meta["albedo_atlas"])))
+	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
+	kinds.resize(48)
+	mat.set_shader_parameter("kinds", kinds)
+	_mats.append(mat)
+	widen(skel, shoulders * hero)
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if not (mi.mesh is ArrayMesh) or mi.mesh.surface_get_name(0) == "" or not str(mi.mesh.surface_get_name(0)).begins_with("Vrm"):
+			continue
+		_was.append([mi, mi.mesh, _worn(mi)])
+		var made: ArrayMesh = _smooth(mi.mesh, head, _part(mi.name), hero)
+		var old: Array = _worn(mi)
+		mi.mesh = made
+		for s in range(made.get_surface_count()):
+			if made.surface_get_name(s) == "VrmFace" and old[s] != null:
+				mi.set_surface_override_material(s, old[s])
+			else:
+				var own: ShaderMaterial = mat.duplicate()
+				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
+				own.set_shader_parameter("torso", 1.0 if _part(mi.name) == "torso" else 0.0)
+				_mats.append(own)
+				mi.set_surface_override_material(s, own)
+
+func undress() -> void:
+	for j in _joints:
+		(j[0] as Skeleton3D).set_bone_pose_position(j[1], j[2])
+	_joints.clear()
+	for w in _was:
+		var mi: MeshInstance3D = w[0]
+		if is_instance_valid(mi):
+			mi.mesh = w[1]
+			for s in range((w[2] as Array).size()):
+				mi.set_surface_override_material(s, w[2][s])
+	_was.clear()
+	_mats.clear()
+
+func tune(key: String, value: Variant) -> void:
+	for m in _mats:
+		m.set_shader_parameter(key, value)
+
+func _worn(mi: MeshInstance3D) -> Array:
+	var out: Array = []
+	for s in range(mi.mesh.get_surface_count()):
+		out.append(mi.get_surface_override_material(s))
+	return out
+
+# --- the build ------------------------------------------------------------------------------------------------------------
+# A drawn hero's proportions, given to the mesh in its rest pose: wide shoulders, deep chest, narrow waist, full arms and thighs. Rest pose: arms out along x,
+# front +z; shoulder joint 0.136 m from the middle, waist at 1.12, chest at 1.39.
+static func _line(at: float, keys: Array) -> float: # [[place, value], ...] with soft steps between
+	if at <= keys[0][0]:
+		return keys[0][1]
+	for i in range(1, keys.size()):
+		if at <= keys[i][0]:
+			return lerpf(keys[i - 1][1], keys[i][1], smoothstep(keys[i - 1][0], keys[i][0], at))
+	return keys[-1][1]
+
+static func _hill(x: float, y: float, cx: float, cy: float, rx: float, ry: float) -> float:
+	var d: float = Vector2((x - cx) / rx, (y - cy) / ry).length_squared()
+	return exp(-d * 1.4)
+
+# How far the surface swells here (metres): chest, belly, back.
+static func _swell(p: Vector3) -> float:
+	var x: float = absf(p.x)
+	if p.z > 0.0:
+		var chest: float = _hill(x, p.y, 0.078, 1.385, 0.075, 0.062) * smoothstep(0.004, 0.030, x) * smoothstep(1.300, 1.345, p.y)
+		var belly: float = 0.0
+		for row in [1.262, 1.205, 1.150]:
+			belly = maxf(belly, _hill(x, p.y, 0.038, row, 0.034, 0.026))
+		var flank: float = _hill(x, p.y, 0.125, 1.235, 0.030, 0.070)
+		return (chest * 0.034 + belly * 0.011 + flank * 0.008) * smoothstep(0.0, 0.05, p.z)
+	var blade: float = _hill(x, p.y, 0.085, 1.390, 0.060, 0.075)
+	var spine: float = -0.010 * exp(-x * x / 0.0003) * smoothstep(1.05, 1.15, p.y) * (1.0 - smoothstep(1.42, 1.50, p.y))
+	return (blade * 0.020 + spine) * smoothstep(0.0, 0.05, -p.z)
+
+static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
+	var q: Vector3 = p
+	if part == "arms":
+		var x: float = absf(p.x)
+		var t: float = (x - 0.136) / 0.45 # 0 shoulder, 0.5 elbow, 1 wrist
+		if slot == 16 or slot == 11 or slot <= 2 or slot == 8:
+			var fat: float = _line(t, [[-0.10, 1.25], [0.08, 1.62], [0.20, 1.42], [0.30, 1.62], [0.48, 1.18], [0.62, 1.40], [0.92, 1.05], [1.02, 1.0]])
+			fat = lerpf(1.0, fat, much)
+			var front: float = 0.010 * _hill(t, 0.0, 0.28, 0.0, 0.16, 1.0) * much # the biceps lies in front
+			q.y = 1.457 + (p.y - 1.457) * fat
+			q.z = -0.003 + (p.z + 0.003) * fat + front
+		else: # plates sit on the bigger arm
+			var up: float = lerpf(1.0, _line(t, [[0.0, 1.20], [0.5, 1.12], [1.0, 1.04]]), much)
+			q.y = 1.457 + (p.y - 1.457) * up
+			q.z = p.z * up
+		return q
+	if part == "blades":
+		return p
+	if part == "head":
+		var neck: float = 1.0 + 0.22 * much * (1.0 - smoothstep(1.52, 1.575, p.y))
+		return Vector3(p.x * neck, p.y, -0.02 + (p.z + 0.02) * neck)
+	if p.y > 0.98 and part == "torso":
+		var wide: float = _line(p.y, [[0.98, 1.0], [1.12, 0.90], [1.22, 1.02], [1.36, 1.24], [1.44, 1.30], [1.50, 1.15]])
+		var deep: float = _line(p.y, [[0.98, 1.0], [1.12, 0.94], [1.24, 1.02], [1.38, 1.18], [1.46, 1.12], [1.52, 1.05]])
+		return Vector3(p.x * lerpf(1.0, wide, much), p.y, 0.01 + (p.z - 0.01) * lerpf(1.0, deep, much))
+	if part == "legs" and p.y < 1.0 and slot in [12, 14, 15]: # trousers and greaves, each round its own leg
+		var side: float = 0.073 if p.x > 0.0 else -0.073
+		var thick: float = lerpf(1.0, _line(p.y, [[0.05, 1.0], [0.30, 1.16], [0.42, 1.24], [0.60, 1.08], [0.80, 1.26], [0.98, 1.10]]), much)
+		return Vector3(side + (p.x - side) * thick, p.y, p.z * thick)
+	return q
+
+static func _part(n: String) -> String:
+	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs", "Prop_BackBlades": "blades"}.get(n, "legs")
+
+# Broad shoulders need the joints further out, not only the mesh. Same place left and right, a few centimetres; the clips turn joints and never move them.
+func widen(skel: Skeleton3D, metres: float) -> void:
+	for s in ["L", "R"]:
+		var arm: int = skel.find_bone("Arm_" + s)
+		var up: int = skel.get_bone_parent(arm)
+		var rest: Transform3D = skel.get_bone_rest(arm)
+		var out: Vector3 = skel.get_bone_global_rest(arm).origin
+		out = Vector3(signf(out.x), 0.0, 0.0) * metres
+		_joints.append([skel, arm, rest.origin])
+		skel.set_bone_pose_position(arm, rest.origin + skel.get_bone_global_rest(up).basis.inverse() * out)
+
+static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
+	var is_head: bool = part == "head"
+	var sums: Dictionary = {}
+	var parts: Array = []
+	for s in range(src.get_surface_count()):
+		var a: Array = src.surface_get_arrays(s)
+		parts.append(a)
+		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var slots: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		for i in range(p.size()):
+			var from: Vector3 = p[i]
+			p[i] = _build(from, part, int(slots[i].x + 0.5), much)
+			if part == "torso" and from.y > 0.98 and from.y < 1.52:
+				var hill: float = _swell(from) * much
+				p[i] += Vector3(from.x * 1.1, 0.0, from.z).normalized() * hill # by place, not by normal: seams stay shut
+		a[Mesh.ARRAY_VERTEX] = p
+		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3): # big faces count more
+			var area: float = (p[ix[i + 1]] - p[ix[i]]).cross(p[ix[i + 2]] - p[ix[i]]).length() + 1e-9
+			for k in range(3):
+				var j: int = ix[i + k]
+				var key := Vector4i(floori(p[j].x / CELL), floori(p[j].y / CELL), floori(p[j].z / CELL), int(u[j].x + 0.5))
+				var got: Array = sums.get(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
+				got[0] += nn[j] * area
+				got[1] += p[j] * area
+				got[2] += area
+				sums[key] = got
+	var out := ArrayMesh.new()
+	for s in range(src.get_surface_count()):
+		var a: Array = parts[s]
+		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var face: bool = src.surface_get_name(s) == "VrmFace"
+		var known: Dictionary = {}
+		for i in range(p.size()):
+			if known.has(p[i]) and known[p[i]][1] == int(u[i].x + 0.5) and (known[p[i]][0] as Vector3).dot(nn[i]) > 0.3:
+				nn[i] = known[p[i]][0]
+				continue
+			var slot: int = int(u[i].x + 0.5)
+			var at := Vector3i(floori(p[i].x / CELL), floori(p[i].y / CELL), floori(p[i].z / CELL))
+			var sum: Vector3 = Vector3.ZERO
+			for x in range(-1, 2):
+				for y in range(-1, 2):
+					for z in range(-1, 2):
+						var got: Variant = sums.get(Vector4i(at.x + x, at.y + y, at.z + z, slot))
+						if got == null:
+							continue
+						var mid: Vector3 = got[1] / got[2]
+						var w: float = exp(-mid.distance_squared_to(p[i]) / (CELL * CELL * 1.6))
+						if (got[0] as Vector3).dot(nn[i]) > 0.0: # the far side of a thin plate does not count
+							sum += got[0] * w
+			var soft: Vector3 = sum.normalized() if sum.length() > 1e-12 else nn[i]
+			if is_head and (face or slot <= 2): # the skin of the head: half of it is a plain egg
+				var egg: Vector3 = ((p[i] - head) / Vector3(0.075, 0.115, 0.095)) / Vector3(0.075, 0.115, 0.095)
+				soft = soft.lerp(egg.normalized(), 0.45).normalized()
+			if is_head and slot in [4, 6, 7]: # hair: mostly the ball of the head, so it is lit as one mass
+				soft = soft.lerp((p[i] - head).normalized(), 0.55).normalized()
+			if part == "torso": # the forms of chest and belly go into the light as well, sharper than the mesh could carry them
+				var o: Vector3 = Vector3(p[i].x / 1.15, p[i].y, p[i].z)
+				var gx: float = (_swell(o + Vector3(0.002, 0.0, 0.0)) - _swell(o - Vector3(0.002, 0.0, 0.0))) / 0.004
+				var gy: float = (_swell(o + Vector3(0.0, 0.002, 0.0)) - _swell(o - Vector3(0.0, 0.002, 0.0))) / 0.004
+				soft = (soft - Vector3(gx, gy, 0.0) * 0.8 * much).normalized()
+			known[p[i]] = [soft, slot]
+			nn[i] = soft
+		a[Mesh.ARRAY_NORMAL] = nn
+		a[Mesh.ARRAY_TANGENT] = null
+		var flags: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0
+		if a[Mesh.ARRAY_BONES] != null and (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() == p.size() * 8:
+			flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+		out.surface_set_name(s, src.surface_get_name(s))
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
