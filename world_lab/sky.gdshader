@@ -94,7 +94,7 @@ void fragment() {
 		col = mix(col, c, in_b);
 	}
 	// clouds: long torn banks. Three flat tones each: lit rim toward the great moon, body, inked belly
-	float t = twelfth(clock) * 0.0016;
+	float t = clock * 0.0016;
 	for (int i = 0; i < 3; i++) {
 		float fi = float(i);
 		vec2 uv = vec2(az * 0.31831 * (2.0 + fi) + t * (1.0 + fi * 0.6) + fi * 0.31, (h - 0.06 - 0.10 * fi) * (1.5 + 0.5 * fi));

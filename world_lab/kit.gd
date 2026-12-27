@@ -36,8 +36,10 @@ func pier(high: float, r: float, broken: bool) -> Ink:
 		for i in range(last.size()):
 			var a: float = TAU * float(i) / float(last.size())
 			last[i] += Vector3.UP * (sin(a + lean) * r * 1.3 + rng.randf_range(-0.55, 0.55))
-	m.loft(rings, false, true)
-	if not broken: # a capital of leaves and the slab the ribs stand on
+	m.loft(rings, false, not broken)
+	if broken:
+		m.torn(rings[-1])
+	else: # a capital of leaves and the slab the ribs stand on
 		m.lathe(_at(Vector3(0, top - 0.10, 0)), [Vector2(r * 1.0, 0.0), Vector2(r * 1.12, 0.08), Vector2(r * 1.0, 0.18)], 24)
 		for i in range(12):
 			var a: float = TAU * float(i) / 12.0

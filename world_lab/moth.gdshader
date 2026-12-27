@@ -8,7 +8,7 @@ varying vec3 v_w;
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
-	float t = floor(clock * 24.0 + c.x * 7.0) / 24.0;
+	float t = clock;
 	vec3 home = MODEL_MATRIX[3].xyz;
 	vec3 hit = pushed(home.xz);
 	vec3 at = home;

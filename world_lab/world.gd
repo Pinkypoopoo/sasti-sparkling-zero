@@ -23,7 +23,7 @@ var look: Dictionary = {
 	"grass_high": 1.0,   # 0.3..1.6
 	"plants": 1.0,       # 0..1 share of reeds, ferns, flowers, thistles, brambles
 	"wind": 1.0,         # 0..2
-	"wind_fps": 24.0,    # drawings a second for grass and leaves; 0 = every picture
+	"wind_fps": 0.0,     # 0 = smooth, a new drawing in every picture; 24 = held drawings, like film
 	"water_mirror": 1.0, # 0 = flat tone, 1 = full
 	"ripples": 1.0,
 	"clouds": 1.0,
