@@ -364,10 +364,24 @@ func _do_bake() -> void:
 		him.set_process(true)
 
 func _do_fpp() -> void:
+	player.p5_camera_override = false
+	if now >= 3:
+		gear.undress()
+		dressed = false
 	player.data_store.tuning["cam_view_lock"] = 2.0
 	await _marks(2.4)
+	if now >= 3: # the hero build is made to be seen from outside, so his own eyes see the plain build; dressed now, over the game's first-person ink
+		gear.hero = 0.0
+		gear.dress(player.custom_model_root)
+		dressed = true
+		await _frames(6)
 	await _shoot("fpp")
 	player.data_store.tuning["cam_view_lock"] = 1.0
+	if now >= 3:
+		gear.undress()
+		gear.hero = 1.0
+		await _frames(30)
+		gear.dress(player.custom_model_root)
 	await _frames(30)
 
 # What the picture costs in orders and triangles. These counts are exact without a graphics chip; milliseconds are not measured here.
@@ -493,3 +507,34 @@ func _only(whole: Mesh, part: String) -> Array:
 		made.surface_set_material(s, whole.surface_get_material(s))
 	deep.sort()
 	return [made, deep[deep.size() / 2] if not deep.is_empty() else 0.0]
+
+# Milliseconds of the graphics chip, only worth something on a real one: bench=<seconds>. Standing 5 m apart, then the lens walks round him (new pictures).
+func _do_bench() -> void:
+	await _marks(5.0)
+	var vps: Array = [root.get_viewport_rid(), him.photo().get_viewport_rid(), him._draw.get_viewport_rid(), foe.photo().get_viewport_rid(), foe._draw.get_viewport_rid()]
+	for v in vps:
+		RenderingServer.viewport_set_measure_render_time(v, true)
+	for walk in [false, true]:
+		await _wait(1.0)
+		var gpu: PackedFloat32Array = []
+		var whole: PackedFloat32Array = []
+		var mid: Vector3 = player.global_position
+		var start: int = Time.get_ticks_msec()
+		var last: int = Time.get_ticks_usec()
+		var i: int = 0
+		while Time.get_ticks_msec() - start < int(float(opt.get("bench", "10")) * 1000.0):
+			if walk:
+				_look_from(mid + _ahead().rotated(Vector3.UP, float(i) * 0.02) * 3.2 + Vector3(0.0, 0.5, 0.0), mid, 42.0, 0.0)
+			await _frames(1)
+			var ms: float = 0.0
+			for v in vps:
+				ms += RenderingServer.viewport_get_measured_render_time_gpu(v)
+			gpu.append(ms)
+			whole.append(float(Time.get_ticks_usec() - last) / 1000.0)
+			last = Time.get_ticks_usec()
+			i += 1
+		gpu.sort()
+		whole.sort()
+		var n: int = gpu.size()
+		print("BENCH %s %s | gpu ms middle %.2f, worst 1 in 100 %.2f | frame ms middle %.2f, worst 1 in 100 %.2f | %d frames | %s" % [NAMES[now], "walk" if walk else "stand", gpu[n / 2], gpu[n * 99 / 100], whole[n / 2], whole[n * 99 / 100], n, RenderingServer.get_video_adapter_name()])
+	_own_cam_off()
