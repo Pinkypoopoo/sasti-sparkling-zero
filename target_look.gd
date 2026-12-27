@@ -252,6 +252,7 @@ func _process(delta: float) -> void:
 	if studio.look_director.skyline != null:
 		studio.look_director.skyline.set_beams(_tune("target_beams", 0.4))
 		studio.look_director.skyline.set_stir(life.stir if life.visible else 0.0)
+		_uncover(studio.look_director.skyline)
 	life.follow(delta, studio.region_idx, studio.look_director.skyline, studio.look_director.look(), _tune("target_life", 1.0), _tune("target_wind", 1.0))
 	gate.tick(delta, player, studio.combat, studio.arena_bounds, studio.look_director.look())
 	var sky: Vector3 = studio.look_director.sun_direction()
@@ -376,3 +377,17 @@ func _heartbeat(delta: float) -> float:
 	_beat = fmod(_beat + delta * lerpf(1.7, 1.05, left * 4.0), 1.0)
 	var pulse: float = exp(-pow((_beat - 0.10) * 16.0, 2.0)) + 0.7 * exp(-pow((_beat - 0.32) * 14.0, 2.0))
 	return clampf(pulse, 0.0, 1.0) * lerpf(1.0, 0.45, left * 4.0) * _tune("target_heartbeat", 1.0)
+
+# A drawn column never hides one of the two fighters: it dissolves round both of them.
+func _uncover(wall: Node) -> void:
+	var a := Vector4.ZERO
+	var b := Vector4.ZERO
+	var most: float = _tune("target_uncover", 0.95)
+	var cam: Camera3D = player.get_viewport().get_camera_3d()
+	if most > 0.0 and cam != null:
+		if player.fpp_blend < 0.3:
+			a = wall.cover_of(cam, player.global_position + Vector3.UP * 0.1)
+		var him: Node3D = player.combat.primary_rival() if player.combat != null else null
+		if him != null and is_instance_valid(him):
+			b = wall.cover_of(cam, him.global_position + Vector3.UP * 0.1)
+	wall.set_cover(a, b, most)

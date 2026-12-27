@@ -11,7 +11,9 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://grade.gdshaderinc"
 uniform float stir = 0.0;
+//FADE_UNIFORM
 void fragment() {
+//FADE_FRAG
 	vec3 col = COLOR.rgb;
 	if (COLOR.a < 0.95) { // TARGET: light behind glass. Fire: it breathes, and now and then it ducks
 		float t = floor(TIME * 12.0) / 12.0;
@@ -23,6 +25,43 @@ void fragment() {
 	ALBEDO = GRADE_VIEW(col);
 }
 """
+
+# TARGET: what is drawn on the wall stands up to a metre before the solid one, so a column can come between the lens and a fighter. There it dissolves
+# in a dither round him: `cover` = where a fighter is on the picture (uv), how far away (m) and how far round him it dissolves (picture heights, 0 = nowhere).
+const FADE_UNIFORM: String = "uniform vec4 cover_a = vec4(0.0);\nuniform vec4 cover_b = vec4(0.0);\nuniform float cover_max = 0.9;"
+const FADE_FRAG: String = """
+	float gone = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec4 c = i == 0 ? cover_a : cover_b;
+		vec2 d = (SCREEN_UV - c.xy) * vec2(1.5 * VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0); // a man is taller than wide
+		gone = max(gone, c.w <= 0.0 ? 0.0 : (1.0 - smoothstep(c.w * 0.72, c.w, length(d))) * step(-VERTEX.z, c.z - 0.05));
+	}
+	if (gone * cover_max > fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
+"""
+const BODY_M: float = 1.15 # the circle round a fighter's middle that holds head and feet
+
+# The same sum as in the shader, for one point of the picture: 0 = drawn, 1 = dissolved as far as it goes.
+static func gone_at(c: Vector4, uv: Vector2, far: float, aspect: float) -> float:
+	if c.w <= 0.0 or far > c.z - 0.05:
+		return 0.0
+	return 1.0 - smoothstep(c.w * 0.72, c.w, ((uv - Vector2(c.x, c.y)) * Vector2(1.5 * aspect, 1.0)).length())
+
+# Where this fighter is on the picture; w = 0 when he is not on it.
+static func cover_of(cam: Camera3D, middle: Vector3) -> Vector4:
+	var at: Vector3 = cam.global_transform.affine_inverse() * middle
+	if at.z > -0.3:
+		return Vector4.ZERO
+	var view: Vector2 = cam.get_viewport().get_visible_rect().size
+	var uv: Vector2 = cam.unproject_position(middle) / view
+	return Vector4(uv.x, uv.y, -at.z, BODY_M / (2.0 * -at.z * tan(deg_to_rad(cam.fov) * 0.5)))
+
+func set_cover(a: Vector4, b: Vector4, most: float) -> void:
+	var mat := material_override as ShaderMaterial
+	mat.set_shader_parameter("cover_a", a)
+	mat.set_shader_parameter("cover_b", b)
+	mat.set_shader_parameter("cover_max", most)
 
 var region: int = -1
 var ring: float = 0.0
@@ -105,7 +144,7 @@ func _finish_mesh() -> void:
 	if material_override == null:
 		var mat := ShaderMaterial.new()
 		mat.shader = Shader.new()
-		mat.shader.code = SHADER_CODE
+		mat.shader.code = SHADER_CODE.replace("//FADE_UNIFORM", FADE_UNIFORM).replace("//FADE_FRAG", FADE_FRAG) if _flat else SHADER_CODE
 		material_override = mat
 	_hang_beams(_open)
 

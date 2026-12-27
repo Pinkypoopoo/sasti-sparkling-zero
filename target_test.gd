@@ -9,6 +9,7 @@ var player: Node3D = null
 var combat: Node = null
 var ds: Node = null
 var _files: Dictionary = {}
+var _look4: Node = null
 
 func check(ok: bool, what: String) -> void:
 	print(("  ok   " if ok else "  FAIL ") + what)
@@ -256,6 +257,55 @@ func _hair() -> void:
 			most = maxf(most, left)
 		check(most > 0.01 and most < 0.10 and left < 0.01, "%s: the tips of his hair give %.1f cm and stand again (%.1f cm off)" % [what, most * 100.0, left * 100.0])
 
+# On the way to a wall and at it: whatever is drawn on that wall between the lens and one of the two fighters is dissolved there.
+func _uncovered(region: int) -> void:
+	var wall: Node3D = studio.look_director.skyline
+	var faces: PackedVector3Array = wall.mesh.get_faces()
+	var ring: float = player.arena_radius()
+	var rival: Node3D = combat.primary_rival()
+	var hidden: int = 0
+	var left: int = 0
+	var worst: String = ""
+	for k in range(24):
+		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * float(k) / 24.0 + 0.04)
+		var along: Vector3 = out.cross(Vector3.UP)
+		var near: Array[int] = []
+		for f in range(0, faces.size(), 3):
+			var mid: Vector3 = (faces[f] + faces[f + 1] + faces[f + 2]) / 3.0
+			var flat := Vector3(mid.x, 0.0, mid.z)
+			if minf(faces[f].y, minf(faces[f + 1].y, faces[f + 2].y)) < 6.0 and flat.length() < ring + 3.0 and (flat - out * ring).length() < 26.0:
+				near.append(f)
+		for row in [[0.8, 3.0], [0.8, -3.0], [3.0, 0.0]]:
+			player.global_position = out * (ring - float(row[0])) + Vector3.UP
+			rival.global_position = out * (ring - 0.9) + along * float(row[1]) + Vector3.UP if float(row[1]) != 0.0 else out * (ring - 9.0) + Vector3.UP
+			player.velocity = Vector3.ZERO
+			await _frames(9)
+			var cam: Camera3D = player.get_viewport().get_camera_3d()
+			_look4._uncover(wall)
+			var mat := wall.material_override as ShaderMaterial
+			var view: Vector2 = cam.get_viewport().get_visible_rect().size
+			for who: Node3D in [player, rival]:
+				for up in [-0.6, 0.1, 0.7]:
+					var to: Vector3 = who.global_position + Vector3.UP * float(up)
+					if not cam.is_position_in_frustum(to):
+						continue
+					var first: float = INF
+					for f in near:
+						var hit: Variant = Geometry3D.segment_intersects_triangle(cam.global_position, to, faces[f], faces[f + 1], faces[f + 2])
+						if hit != null:
+							first = maxf(first if first < INF else 0.0, -(cam.global_transform.affine_inverse() * (hit as Vector3)).z)
+					if first > -(cam.global_transform.affine_inverse() * to).z - 0.12: # nothing, or the wall he touches
+						continue
+					hidden += 1
+					var uv: Vector2 = cam.unproject_position(to) / view
+					var gone: float = 0.0
+					for key in ["cover_a", "cover_b"]:
+						gone = maxf(gone, wall.gone_at(mat.get_shader_parameter(key), uv, first, view.x / view.y))
+					if gone < 0.8:
+						left += 1
+						worst = "%s at %d, %.1f m before him" % ["player" if who == player else "rival", k * 15, -(cam.global_transform.affine_inverse() * to).z - first]
+	check(left == 0, "arena %d: the drawn wall stands before a fighter in %d of 432 looks, dissolved in all but %d %s" % [region, hidden, left, worst])
+
 func _points(cloth: SkeletonModifier3D) -> Array:
 	var out: Array = []
 	for c in cloth.chains:
@@ -286,6 +336,7 @@ func _main() -> void:
 	check(ds.detect_quality_tier() < 4 and TargetLook.wanted(ds) == false, "no device chooses it by itself")
 	await _tier(4)
 	var t4: Node = studio.target_tier
+	_look4 = t4
 	check(t4.on and t4.sheet != null and t4.layer != null and t4.layer.layer < 0 and _env().glow_enabled, "TARGET: both passes stand, the finish under the HUD, glow on")
 	studio.travel_to_region(2)
 	for i in range(40):
@@ -367,6 +418,7 @@ func _main() -> void:
 	for arena in [[0, 1], [1, 2], [2, 0]]:
 		studio.travel_to_region(arena[0])
 		await _frames(12)
+		await _uncovered(arena[0])
 		check(t4._finish_now == arena[1] and studio.look_director.skyline.region == arena[0] and studio.look_director.skyline.get_child_count() == 1, "arena %d has a finish and light of its own (%d)" % [arena[0], t4._finish_now])
 	await _tier(2)
 	check(not _bare().has(false) and is_equal_approx(studio.self_modulate.a, 1.0) and not ds.tuning_bool("ink_v2"), "back on HIGH everything is as it was %s" % str(_bare()))

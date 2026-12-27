@@ -983,3 +983,9 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Reach, damage, contact drawing and push unchanged (reach pinned per clip, `feel_test` and `contact_test` green). Own scores 7 to 8 for all five; table in `docs/MOVES.md`.
 - 154 clips, 2960 drawings, no limit broken; new checks in `moves_test.gd` ([37]) for the three hurts.
 - Gate: full `verify.sh` before the commit.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 4: a drawn column never hides a fighter
+- Existing: the lens stays inside the solid wall and leaves a side that is blocked by something solid (`fight_camera.gd`); walls and pillars of the arena dissolve round the player (`c1_occlude`, `arena_cel.gd`). Neither knew the drawn wall of the TARGET tier (`skyline.gd`), whose columns stand up to a metre before the solid one and have no body.
+- Now the drawn wall dissolves in a dither where it stands between the lens and one of the two fighters, in the shape of a body (`target_uncover`, 0 = never). TARGET only: the other tiers keep their shader word for word.
+- Measured by `target_test.gd` ([33]): 432 looks per arena, on the way to the wall and at it; the drawn wall covers a fighter in 9, 0 and 3 of them, dissolved in all of these. Looked at by eye with and without.
+- Gate: full `verify.sh` before the commit.
