@@ -104,6 +104,7 @@ func _main() -> void:
 	await _feint()
 	await _parry()
 	await _stops()
+	await _flows()
 	_tricks()
 	_restore()
 	print("HITS_TEST_PASS" if fails == 0 else "HITS_TEST_FAIL %d" % fails)
@@ -358,6 +359,38 @@ func _parry() -> void:
 	await _ticks(60)
 
 # Light, heavy, and a second heavy right after: how long the picture stands. And what a blow sets off with all effects, few and none.
+# Flowing motion: a new pose in every picture, the old drawings with the slider at 24, and only after a heavy blow the picture stands in held drawings.
+func _flows() -> void:
+	var got: Dictionary = {}
+	for fps in [24.0, 60.0]:
+		ds.tuning["motion_fps"] = fps
+		await _marks(1.4)
+		got["idle %d" % int(fps)] = await _poses(30)
+		_do("light 1")
+		got["blow %d" % int(fps)] = await _poses(5)
+		await _ticks(50)
+	await _marks(1.4)
+	_do("heavy")
+	await _to_contact()
+	while player.hitstop_timer > 0.0:
+		await physics_frame
+	got["after a heavy"] = await _poses(5)
+	await _ticks(20)
+	got["later"] = await _poses(6)
+	# (the arm follows the rival's body on its own, so the hold is read off the clip)
+	check(got["idle 24"] <= 8 and got["blow 24"] <= 3 and got["idle 60"] >= 29 and got["blow 60"] >= 5 and got["after a heavy"] <= 2 and got["later"] >= 6, "poses flow, only a heavy blow is held (new poses in 30, 5, 5 and 6 pictures: %s)" % str(got))
+
+func _poses(pictures: int) -> int:
+	var ap: AnimationPlayer = player.active_anim_player
+	var was: float = -1.0
+	var n: int = 0
+	for _i in range(pictures):
+		await player.active_skeleton.skeleton_updated
+		n += 1 if absf(ap.current_animation_position - was) > 0.001 else 0
+		was = ap.current_animation_position
+		await physics_frame
+	return n
+
 func _stops() -> void:
 	ds.tuning["trick_quiet_s"] = 90.0 # no drawing in between
 	ds.tuning["trick_gap_s"] = 40.0

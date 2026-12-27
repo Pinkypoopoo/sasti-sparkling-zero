@@ -44,7 +44,8 @@ func _ready() -> void:
 		rings.append(kit.bundle(1.02 if absf(y) < 0.72 else 0.92, y + 0.0))
 	for i in range((rings[-1] as Array).size()):
 		rings[-1][i] += Vector3.UP * _rng.randf_range(-0.05, 0.16)
-	drum.loft(rings, true, true)
+	drum.loft(rings, true, false)
+	drum.torn(rings[-1])
 	var makes: Dictionary = {
 		"stone_a": kit.rock(Vector3(0.62, 0.46, 0.5)), "stone_b": kit.rock(Vector3(0.40, 0.34, 0.52), 6),
 		"slab": kit.rock(Vector3(1.15, 0.22, 0.85), 5), "drum": drum, "block": kit.rock(Vector3(1.5, 0.95, 1.0), 4)}

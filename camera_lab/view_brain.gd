@@ -185,6 +185,10 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		focus = eye
 	return now
 
+func set_size(metres: float) -> void:
+	enter_m = clampf(metres, 1.5, 8.0)
+	leave_m = enter_m + 1.5
+
 func way_out() -> float:
 	return leave_m + slack
 

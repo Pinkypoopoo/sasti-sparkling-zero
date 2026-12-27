@@ -18,6 +18,7 @@ const STEP: float = 1.0 / 120.0
 const JUMP: float = 1.6      # metres in one picture: that was a teleport, the cloth comes along
 const LENS: float = 0.8      # metres kept free round the camera
 const DRAWN: float = 1.0 / 12.0
+const Motion := preload("res://motion.gd")
 
 class Chain:
 	var kind: Dictionary
@@ -136,7 +137,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			chains[n].was = now[n]
 	# Drawn like the poses: a new picture of the cloth twelve times a second, or every frame.
 	_hold += delta
-	var fresh: bool = _tune("target_cloth_step", 1.0) < 0.5
+	var fresh: bool = _tune("target_cloth_step", 1.0) < 0.5 or Motion.per_s > Motion.DRAWN
 	if _hold >= DRAWN:
 		_hold = fmod(_hold, DRAWN)
 		fresh = true

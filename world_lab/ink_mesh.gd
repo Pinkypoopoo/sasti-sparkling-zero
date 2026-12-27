@@ -51,6 +51,17 @@ func _fan(ring: Array, down: bool) -> void:
 		else:
 			tri(mid, a, b)
 
+# A torn top: long splinters from side to side. A fan around the middle would look like a pinwheel on an uneven ring.
+func torn(ring: Array) -> void:
+	var lo: int = 0
+	var hi: int = ring.size() - 1
+	while lo + 1 < hi:
+		tri(ring[lo], ring[lo + 1], ring[hi])
+		lo += 1
+		if lo + 1 < hi:
+			tri(ring[lo], ring[hi - 1], ring[hi])
+			hi -= 1
+
 static func circle(r: float, n: int, y: float = 0.0, turn: float = 0.0) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for i in range(n):

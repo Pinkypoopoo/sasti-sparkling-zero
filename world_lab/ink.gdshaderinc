@@ -21,7 +21,6 @@ vec3 tone(float t) {
 	return mix(pal[i], pal[min(i + 1, 5)], t - float(i));
 }
 // Drawn at 12 pictures a second.
-float twelfth(float t) { return floor(t * 12.0) / 12.0; }
 
 // Pen strokes along uv.x. `ink` 0..1 = how much of the paper they cover, `step_m` = metres between two at arm's length. Seen from farther away every
 // second one thins out and is gone, so the page keeps the same grey instead of flickering.
