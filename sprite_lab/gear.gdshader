@@ -23,6 +23,7 @@ uniform float soft = 1.0;           // pixels of softness of a border
 uniform vec4 chest_at = vec4(0.0); // his chest in the world, w = strength: a limb that is further from the lens than it falls into shadow, from any side
 varying vec4 v_col;
 varying float v_slot;
+varying float v_hand;               // 0 body, 1 bare hand, 2 cuff, 3 torso: what the game hides in first person
 varying vec3 v_obj;
 varying vec3 v_rest;                // place in the rest pose before the build: drawn shapes are laid out here, in metres
 uniform float torso = 0.0;          // 1 = this mesh carries the drawn chest and belly
@@ -31,6 +32,7 @@ uniform float drawn = 1.0;          // weight of those lines
 void vertex() {
 	v_col = COLOR;
 	v_slot = UV2.x;
+	v_hand = UV2.y;
 	v_obj = VERTEX;
 	v_rest = CUSTOM0.xyz;
 }
@@ -69,6 +71,7 @@ vec2 anatomy(vec3 p) {
 }
 
 void fragment() {
+	if (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near)))) { discard; }
 	int slot = clamp(int(v_slot + 0.5), 0, 47);
 	int kind = int(kinds[slot] + 0.5);
 	bool skin = kind == 8;
