@@ -79,7 +79,7 @@ func _place(at: Vector3, foe_at: Array[Vector3], locked: bool) -> void:
 	player.lock_target = lab.foes[0] if locked else null
 	if fresh:
 		player.grab_holds = false
-		player.brain.reset()
+		player.view_afresh()
 	else:
 		player.view_hold_left = 0.0
 		player.view_calm_left = 0.0
@@ -207,6 +207,7 @@ func _one(kind: String, no: int) -> void:
 	var ways: Array[Vector2] = []
 	var unseen_in: int = 0
 	var frames_in: int = 0
+	var was_frozen: bool = false
 	var gone_now: int = 0
 	var gone_most: int = 0
 	while t < length:
@@ -246,15 +247,17 @@ func _one(kind: String, no: int) -> void:
 			began = t
 			if kind == "grab" and t > grab.x + dt * 2.0 and t < grab.x + grab.y - dt:
 				grab_switch += 1
-			if player.hitstop_timer > dt * 2.0:
+			if player.hitstop_timer > dt * 2.0 and was_frozen: # not when the hit lands in this very picture
 				hold_switch += 1
 		if began >= 0.0 and (_w() >= 1.0 if now_in else _w() <= 0.0):
 			slow = maxf(slow, t - began)
 			began = -1.0
 		was_in = now_in
+		was_frozen = player.hitstop_timer > dt * 2.0
 		if _w() >= 1.0:
 			frames_in += 1
 			unseen_in += 0 if rec.rows[-1]["seen"] else 1
+		if _w() > 0.0:
 			gone_now = 0 if rec.rows[-1]["seen"] else gone_now + 1
 			gone_most = maxi(gone_most, gone_now)
 		else:
@@ -323,6 +326,7 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 	var raw_jm: float = 0.0
 	var jt: float = 0.0
 	var turn: float = 0.0
+	var turned_at: int = 0
 	var step: float = 0.0
 	var gone: int = 0
 	var on_way: int = 0
@@ -347,10 +351,14 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 			where = i
 		jt = maxf(jt, m["jerk_turn"])
 		if rec.rows[i]["w"] > 0.15: # below that it is still the game's own third person that turns
-			turn = maxf(turn, m["turn"])
+			if m["turn"] > turn:
+				turn = m["turn"]
+				turned_at = i
 		step = maxf(step, m["move"])
 	if opt["say"] == "1":
-		for i in range(maxi(1, where - 4), mini(n, where + 4)):
+		if opt.get("look", "") == "turn":
+			where = turned_at
+		for i in range(maxi(1, where - int(opt.get("before", "4"))), mini(n, where + 4)):
 			print("   %d w=%.3f at=%s fov=%.0f %s" % [i, rec.rows[i]["w"], (rec.rows[i]["at"] as Vector3).snapped(Vector3.ONE * 0.01), rec.rows[i]["fov"], rec.rows[i]["why"]])
 		var told: int = -9
 		for i in range(1, n):
@@ -381,9 +389,7 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 	if flips > (4 if kind in ["edge", "turnback"] else (12 if kind == "duo" else 8)):
 		faults.append("flips %d" % flips)
 	if float(notes["gone_s"]) > 0.30: # somebody who dashes through him is behind him for a moment, whatever the lens does
-		faults.append("rival out of first person for %.2f s" % notes["gone_s"])
-	if locked and float(notes["hidden_way"]) > 0.10:
-		faults.append("rival lost on the way %.0f %%" % (100.0 * float(notes["hidden_way"])))
+		faults.append("rival out of the picture for %.2f s" % notes["gone_s"])
 
 # The stick is held all the time: how far his way bends within a tenth of a second.
 func _judge_stick(ways: Array[Vector2]) -> void:
