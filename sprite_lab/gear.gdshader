@@ -15,6 +15,7 @@ uniform float cut = 0.12;           // where the shadow begins
 uniform float bias = 0.25;          // how much the painted threshold of a vertex (COLOR.r) moves it
 uniform float deep = 0.62;          // how far below the border the black shapes begin
 uniform float front = 0.75;         // how much of the light comes from the lens' side
+uniform float rim_from = 0.70;       // the smaller, the wider the ribbon of light on plates
 uniform float sheen = 0.62;
 uniform float shine = 0.92;         // how small the hard light on metal is
 uniform vec3 bounce_col : source_color = vec3(0.75, 0.12, 0.08);
@@ -79,16 +80,19 @@ void fragment() {
 	vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
 	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
 	vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
+	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
 	l = normalize(l * vec3(1.0, 0.7, 0.5) + vec3(-0.15, 0.55, front));
-	float nl = dot(n, l) - cut - (0.5 - v_col.r) * bias * (skin ? 0.4 : 1.0);
+	float nl = skin ? dot(n, face_l) - 0.30 : dot(n, l) - cut - (0.5 - v_col.r) * bias;
 	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING ? 1.0 : 0.0);
 	float black = 1.0 - hard(nl + deep);
 	float b = lum(base);
 	vec3 light_c;
 	vec3 shade_c;
-	if (skin) {
-		light_c = base * key_col * 1.02;
-		shade_c = base * vec3(0.62, 0.30, 0.31);
+	if (skin) { // the same two tones as the drawn face (target_face.gdshader), or the ear and the cheek would be two people
+		vec3 s = base * vec3(1.0, 0.935, 0.76);
+		s = mix(s, vec3(0.82, 0.72, 0.58) / 0.734 * lum(s), 0.25);
+		light_c = s * vec3(0.92, 0.856, 0.754) * 1.04;
+		shade_c = s * vec3(0.575, 0.371, 0.427);
 	} else if (hair) {
 		light_c = min(base, vec3(0.030, 0.022, 0.034)) + vec3(0.030, 0.020, 0.036);
 		shade_c = vec3(0.007, 0.005, 0.010);
@@ -117,7 +121,7 @@ void fragment() {
 	// the rim: from behind on the shadow side, one clean ribbon
 	float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
-	float rim = hard(away - (metal || hair ? 0.70 : 0.66)) * hard(side - 0.45) * (metal || hair || skin ? 1.0 : 0.0);
+	float rim = hard(away - (metal || hair ? rim_from : 0.66)) * hard(side - 0.45) * (metal || hair || skin ? 1.0 : 0.0);
 	c = mix(c, vec3(0.016, 0.006, 0.012), body.x);
 	c = mix(c, rim_col * (skin ? 0.9 : 1.25), rim * (hair ? 0.35 : 0.9));
 	if (hit_flash.a > 1.5) {

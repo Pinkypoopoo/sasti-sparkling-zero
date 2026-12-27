@@ -2,6 +2,7 @@ extends RefCounted
 
 # Dresses a fighter's 3D body for the fourth candidate: normals smoothed into big simple forms (so the shadow falls as an artist would lay it, without crumbs)
 # and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
+const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
 const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
 var hero: float = 1.0               # 0 = the build he has today, 1 = the drawn hero
 var shoulders: float = 0.050        # metres each shoulder joint stands further out
@@ -23,7 +24,7 @@ func dress(model: Node3D) -> void:
 	widen(skel, shoulders * hero)
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if not (mi.mesh is ArrayMesh) or mi.mesh.surface_get_name(0) == "" or not str(mi.mesh.surface_get_name(0)).begins_with("Vrm"):
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_Blade")):
 			continue
 		_was.append([mi, mi.mesh, _worn(mi)])
 		var made: ArrayMesh = _smooth(mi.mesh, head, _part(mi.name), hero)
@@ -36,6 +37,8 @@ func dress(model: Node3D) -> void:
 				var own: ShaderMaterial = mat.duplicate()
 				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
 				own.set_shader_parameter("torso", 1.0 if _part(mi.name) == "torso" else 0.0)
+				if _part(mi.name) == "blades":
+					own.set_shader_parameter("rim_from", 0.88)
 				_mats.append(own)
 				mi.set_surface_override_material(s, own)
 
@@ -123,7 +126,7 @@ static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
 	return q
 
 static func _part(n: String) -> String:
-	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs", "Prop_BackBlades": "blades"}.get(n, "legs")
+	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs", "Prop_BackBlades": "blades", "Prop_Blade_L": "blades", "Prop_Blade_R": "blades"}.get(n, "legs")
 
 # Broad shoulders need the joints further out, not only the mesh. Same place left and right, a few centimetres; the clips turn joints and never move them.
 func widen(skel: Skeleton3D, metres: float) -> void:
@@ -159,7 +162,8 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 			var area: float = (p[ix[i + 1]] - p[ix[i]]).cross(p[ix[i + 2]] - p[ix[i]]).length() + 1e-9
 			for k in range(3):
 				var j: int = ix[i + k]
-				var key := Vector4i(floori(p[j].x / CELL), floori(p[j].y / CELL), floori(p[j].z / CELL), int(u[j].x + 0.5))
+				var c: float = COAT if part == "legs" and int(u[j].x + 0.5) == 16 else CELL
+				var key := Vector4i(floori(p[j].x / c), floori(p[j].y / c), floori(p[j].z / c), int(u[j].x + 0.5))
 				var got: Array = sums.get(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
 				got[0] += nn[j] * area
 				got[1] += p[j] * area
@@ -178,7 +182,8 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 				nn[i] = known[p[i]][0]
 				continue
 			var slot: int = int(u[i].x + 0.5)
-			var at := Vector3i(floori(p[i].x / CELL), floori(p[i].y / CELL), floori(p[i].z / CELL))
+			var c: float = COAT if part == "legs" and slot == 16 else CELL
+			var at := Vector3i(floori(p[i].x / c), floori(p[i].y / c), floori(p[i].z / c))
 			var sum: Vector3 = Vector3.ZERO
 			for x in range(-1, 2):
 				for y in range(-1, 2):
@@ -187,7 +192,7 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 						if got == null:
 							continue
 						var mid: Vector3 = got[1] / got[2]
-						var w: float = exp(-mid.distance_squared_to(p[i]) / (CELL * CELL * 1.6))
+						var w: float = exp(-mid.distance_squared_to(p[i]) / (c * c * 1.6))
 						if (got[0] as Vector3).dot(nn[i]) > 0.0: # the far side of a thin plate does not count
 							sum += got[0] * w
 			var soft: Vector3 = sum.normalized() if sum.length() > 1e-12 else nn[i]

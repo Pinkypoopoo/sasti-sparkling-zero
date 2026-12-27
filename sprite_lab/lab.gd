@@ -5,12 +5,19 @@ extends "res://tools/target_clips.gd"
 const SpriteBody := preload("res://sprite_lab/sprite_body.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
 const Gear := preload("res://sprite_lab/gear.gd")
+# Two drawings of a face that is being struck, in the numbers of the drawn face (target_face.gd PARAMS): the mouth torn to one side, one eye shut, one wide.
+const SMASHED: Array[Dictionary] = [
+	{"brow_in": [-0.5, 1.0], "brow_out": [-0.3, 0.9], "lid": [0.12, 1.35], "low_lid": [0.9, 0.0], "iris": 0.45, "pupil": 0.35, "open": 3.4, "upper": 0.42, "teeth_up": 1.3, "teeth_low": 1.2, "mouth_x": 0.8, "mouth_w": 1.2, "corner_out": [1.4, -0.2],
+		"corner_up": [0.7, -1.1], "cheek": [1.2, 0.0], "cheek_line": [1.5, 1.0], "eye_line": 1.5, "jaw": 1.1, "nose_line": 1.2, "frown": 1.5, "head_line": 1.0, "sweat": 1.2},
+	{"brow_in": [0.4, 1.2], "brow_out": [0.4, 0.9], "lid": [1.3, 1.35], "iris": 0.4, "pupil": 0.2, "open": 4.2, "upper": 0.36, "teeth_up": 1.2, "teeth_low": 1.2, "tongue": 0.7, "mouth_x": 0.6, "mouth_w": 1.05, "corner_out": [0.9, 0.1],
+		"corner_up": [0.2, -0.9], "cheek_line": 1.3, "eye_line": 1.2, "jaw": 1.5, "head_line": 1.2, "sweat": 1.2}]
 const NAMES: Array[String] = ["3d", "sprite", "drawn", "gear", "gearpen"] # gear = the 3D body with drawn-looking shadows, gearpen = the pen over that
 var him: Node3D = null
 var foe: Node3D = null
 var now: int = 0
 var gear: RefCounted = Gear.new()
 var dressed: bool = false
+var foe_gear: RefCounted = Gear.new()
 
 func _main() -> void:
 	await _ready_scene()
@@ -35,6 +42,8 @@ func _main() -> void:
 			elif now < 3 and dressed:
 				gear.undress()
 				dressed = false
+			player.data_store.tuning["target_grade"] = float(opt.get("grade", "0.28")) if now >= 3 else 0.6
+			him.look = {"brush": 0.0, "tones": 0.0, "inner": 0.25} if now == 4 else {"brush": 3.0, "tones": 0.75, "inner": 1.0}
 			for one in [him, foe]:
 				one.dirs = int(opt.get("dirs", "16"))
 				one.mode = [0, 1, 2, 0, 2][now]
@@ -197,6 +206,70 @@ func _do_dash() -> void:
 		if i % 3 == 2:
 			await _shoot("dash_%02d" % i)
 	print("DASHED %.2f m" % start.distance_to(player.global_position))
+
+# The blow as it should be: his fist on her jaw, set by hand, no sparks before it. Three drawings: just before, the jaw carried away, thrown back.
+func _do_smash() -> void:
+	await _marks(1.6)
+	var clip: String = str(opt.get("clip", "light_2"))
+	var skel: Skeleton3D = player.active_skeleton
+	var rs: Skeleton3D = rival.find_children("*", "Skeleton3D", true, false)[0]
+	if now >= 3 and rs.owner != null and str((_rival_model().get_meta("vrm_fighter", {}) as Dictionary).get("roster", "")).begins_with("target/"):
+		foe_gear.dress(_rival_model())
+	player.active_anim_player.play(clip)
+	player.current_anim_clip = clip
+	player.slash_anim_lock = 999.0
+	player.active_anim_player.seek(float(opt.get("frame", "2.5")) / 24.0, true)
+	player.active_anim_player.pause()
+	await _frames(3)
+	var way: Vector3 = _toward()
+	for one in [rival, player, combat]:
+		one.set_physics_process(false)
+		one.set_process(false)
+	var front: Vector3 = rs.global_transform.basis.z
+	rival.rotate_y(atan2(-way.x, -way.z) - atan2(front.x, front.z))
+	for i in range(24):
+		_bring(rs, skel, way)
+		await _frames(1)
+	print("HEIGHT fist %.2f head %.2f" % [_fist(skel).y, _head_of(rs).y])
+	var side: Vector3 = way.rotated(Vector3.UP, deg_to_rad(float(opt.get("angle", "78"))))
+	var mid: Vector3 = _head_of(rs) - way * float(opt.get("back", "0.22")) + Vector3(0.0, -0.06, 0.0)
+	var face: Node = rs.get_node_or_null("TargetFace")
+	var body: AnimationPlayer = foe.ap
+	for part in str(opt.get("parts", "0,1,2")).split(",", false):
+		if part != "0" and face != null:
+			face.forced = "smashed"
+			face.forced_values = SMASHED[int(part) - 1]
+			for _k in range(6): # these stills are single drawings: the face is there at once
+				face._choose(rs)
+				for j in range(face.shown.size()):
+					face.shown[j] = face._goal[j]
+		if part != "0" and body != null and body.has_animation(str(opt.get("hurt", "hurt"))):
+			body.play(str(opt.get("hurt", "hurt")))
+			body.seek(float(str(opt.get("hurt_at", "0.5,2")).get_slice(",", int(part) - 1)) / 24.0, true)
+			body.pause()
+		for i in range(8):
+			_look_from(mid + side * float(opt.get("far", "1.7")) + Vector3(0.0, 0.05, 0.0), mid, 44.0, 0.0)
+			if i == 0 and part == "1":
+				_rub(foe).play("jaw_heavy", func() -> Vector3: return _head_of(rs) + Vector3.DOWN * 0.005 - way * 0.06, (way * 0.9 + Vector3.DOWN * 0.35).normalized(), 0.105)
+			elif i == 0 and part == "2":
+				_rub(foe).tick(3.5 / 24.0)
+			_bring(rs, skel, way, 0.10 if part == "2" else 0.0)
+			await _frames(1)
+		await _shoot("smash_" + part)
+	for one in [rival, player, combat]:
+		one.set_physics_process(true)
+		one.set_process(true)
+	_rub(foe).tick(1.0)
+	if face != null:
+		face.forced = ""
+		face.forced_values = {}
+	foe_gear.undress()
+
+func _fist(skel: Skeleton3D) -> Vector3:
+	return skel.global_transform * skel.get_bone_global_pose(skel.find_bone(str(opt.get("hand", "Hand_R")))).origin
+
+func _bring(rs: Skeleton3D, skel: Skeleton3D, way: Vector3, off: float = 0.0) -> void:
+	rival.global_position += _fist(skel) + way * (float(opt.get("gap", "0.17")) + off) + Vector3.UP * float(opt.get("up", "0.07")) - _head_of(rs)
 
 func _do_fpp() -> void:
 	player.data_store.tuning["cam_view_lock"] = 2.0
