@@ -1002,3 +1002,8 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - Seen in the filmed fight: the finish drew a light line round every dot of the dither, a bright crescent beside him. The hole has one hard, torn edge now, like cut paper (`skyline.gd`).
 - Speed, 2400x1080 on the PC, same hour: TARGET 60 fps, 1 % low 37 to 42, GPU 4.2 to 4.9 ms; this morning's commit d835fae measured again: 60, 38 to 43, 4.4 to 4.9 ms. No cost found; the laptop itself was slower than in the morning (1 % low 51 to 52).
 - Gate: full `verify.sh` before the commit.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 6: builds
+- patch-9c893ae (19.3 MB, base apk-f4073d6, rehearsed) and the Linux build from the same commit; both start.
+- No phone answered over USB or Wi-Fi: the fight on LOW and the TARGET measurement on the Redmi are open (PENDING PHONE).
+- Gate: full `verify.sh` before the commit.

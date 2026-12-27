@@ -1,9 +1,9 @@
-As of 2026-12-27 · block FINISHING ORDER (docs/BACKLOG.md, top) · base c6cd9a2
+As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 9c893ae
 # Project state (rewritten at the end of every block)
-**HEAD:** the finishing order for Varkhen: hair 0196f07, shoulder plates 2c30f9a, pose loop 4 9e81551, columns that dissolve 2fea457, balance with the throw (next commit); pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
+**HEAD:** the finishing order for Varkhen: hair 0196f07, shoulder plates 2c30f9a, pose loop 4 9e81551, columns that dissolve 2fea457, balance with the throw c6cd9a2, torn edge 9c893ae; pushed on `Pinkypoopoo-patch-1`. Varkhen waits for the user's verdict.
 **Latest APK:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/apk-f4073d6 (149 MB; same key, goes over the old one, the save stays: done on the Redmi on 2026-12-26, save byte for byte the same). apk-63583b6 carries ssz-compat.apk.
-**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-5bc6267 (19.5 MB because of his new head and portrait, base apk-f4073d6; rehearsed on the PC, no phone was connected). Phones still on apk-bdaa38d need the new APK first.
-**Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (built from 5bc6267, starts; not published).
+**Latest OTA patch:** https://github.com/Pinkypoopoo/sasti-sparkling-zero/releases/tag/patch-9c893ae (19.3 MB, base apk-f4073d6; rehearsed on the PC, no phone was connected). Phones still on apk-bdaa38d need the new APK first.
+**Linux:** `bash tools/export_linux.sh` writes `build/linux/sasti-sparkling-zero.x86_64` (built from 9c893ae, starts; not published).
 **iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
 ## Built
