@@ -27,14 +27,22 @@ vec3 moon(vec2 p, float px, float seed, float paper, out float inside) {
 	float t = paper;
 	t -= 0.55 * smoothstep(0.60 - px * 0.8, 0.60 + px * 0.8, sea);
 	t -= 0.55 * smoothstep(0.80 - px * 0.8, 0.80 + px * 0.8, sea);
-	// craters: a drawn half ring, open toward the light
-	for (int i = 0; i < 9; i++) {
-		vec2 c = (vec2(h11(float(i) + seed * 9.0), h11(float(i) * 3.7 + seed * 5.0)) - 0.5) * 1.55;
-		float cr = 0.045 + 0.11 * h11(float(i) * 7.9 + seed);
+	// craters: a short stroke on the side away from the light, a pale one facing it; flattened toward the limb like everything on a ball
+	for (int i = 0; i < 12; i++) {
+		float k = h11(float(i) * 7.9 + seed);
+		float an = 6.2832 * h11(float(i) + seed * 9.0);
+		vec2 c = vec2(cos(an), sin(an)) * sqrt(h11(float(i) * 3.7 + seed * 5.0)) * 0.86;
+		float cr = 0.022 + 0.085 * k * k;
 		vec2 o = p - c;
-		float ring = abs(length(o * vec2(1.0, 1.0 + 0.4 * abs(c.y))) - cr);
-		float w = 0.012 * (0.2 + 0.8 * smoothstep(-0.4, 0.9, dot(normalize(o + 0.0001), normalize(vec2(0.7, -0.6)))));
-		t = mix(t, 1.9, (1.0 - smoothstep(w - px * 0.5, w + px * 0.5, ring)) * step(length(c) + cr, 0.95));
+		vec2 rad = normalize(c + 0.0001);
+		float squeeze = sqrt(max(0.10, 1.0 - dot(c, c)));
+		o += rad * dot(o, rad) * (1.0 / squeeze - 1.0);
+		float side = dot(normalize(o + 0.0001), normalize(vec2(0.7, -0.6)));
+		float ring = abs(length(o) - cr);
+		float w = cr * 0.20 * smoothstep(0.05, 0.95, side);
+		float w2 = cr * 0.13 * smoothstep(0.25, 0.95, -side);
+		t = mix(t, 2.1, (1.0 - smoothstep(w - px * 0.5, w + px * 0.5, ring)) * step(0.001, w));
+		t = mix(t, 5.0, (1.0 - smoothstep(w2 - px * 0.5, w2 + px * 0.5, ring)) * step(0.001, w2));
 	}
 	// strokes along the shaded limb
 	float limb = smoothstep(0.35, 1.0, dot(p, normalize(vec2(0.65, -0.75))));
@@ -54,7 +62,7 @@ void fragment() {
 	float near_a = dot(d, ma);
 	// steps of air, torn along their edges, paler toward the horizon and round the great moon
 	vec2 sheet = vec2(az * 1.2732, h * 1.6);          // a whole number of repeats round the circle
-	float n = texture(noise_tex, sheet * vec2(0.5, 1.1)).b;
+	float n = texture(noise_tex, sheet * vec2(0.25, 1.9)).r;
 	float glow = 0.80 * exp((near_a - 1.0) * 7.0);
 	float v = 3.55 - 2.75 * pow(clamp(h, 0.0, 1.0), 0.52) + glow * 1.5 + (n - 0.5) * 0.30;
 	float steps = v * 3.0;
@@ -94,7 +102,7 @@ void fragment() {
 		float b = textureLod(noise_tex, uv * vec2(1.0, 2.6), 2.4).g;
 		float shape = a * 0.80 + b * 0.20;
 		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
-		float cover = shape * band * clouds;
+		float cover = shape * band * clouds * (1.0 - 0.13 * smoothstep(0.955, 0.99, near_a)); // the great moon stays free
 		float in_cloud = cut(0.56 + 0.03 * fi, cover);
 		if (in_cloud > 0.0) {
 			vec2 to = vec2(dot(ma, normalize(vec3(-d.z, 0.0, d.x))), ma.y - h);
@@ -105,7 +113,7 @@ void fragment() {
 			float belly = cut(0.10, shape2 - shape + 0.03);
 			float tc = 2.55 - 0.35 * fi;
 			tc = mix(tc, 1.35 - 0.2 * fi, belly);
-			tc = mix(tc, mix(3.4, 4.5, smoothstep(0.55, 0.95, near_a)) - 0.2 * fi, lit);
+			tc = mix(tc, mix(3.3, 4.0, smoothstep(0.55, 0.95, near_a)) - 0.2 * fi, lit);
 			float line = 1.0 - cut(0.006, abs(cover - (0.566 + 0.03 * fi)));
 			tc = mix(tc, 0.7, line * 0.8 * (1.0 - lit));
 			tc = mix(tc, 3.5, 1.0 - smoothstep(0.03, 0.16, h));

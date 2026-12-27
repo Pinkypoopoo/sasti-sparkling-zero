@@ -8,6 +8,7 @@ uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linea
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float mirror = 1.0;     // slider: 0 = only a flat tone, 1 = all steps
 uniform float ripples = 1.0;
+uniform vec4 holes[6];           // craters that the ground water has not filled yet: centre, reach, how high it stands by now (m)
 uniform vec3 moon_way = vec3(-0.3, 0.45, -0.85);
 varying vec3 v_w;
 
@@ -23,6 +24,9 @@ float metres(vec2 uv, vec2 lin) {
 void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
+	for (int i = 0; i < 6; i++) { // the pool grows from the deepest place outward
+		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && textureLod(field_tex, field_uv(p), 0.0).r > holes[i].w) { discard; }
+	}
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
 	float t12 = twelfth(clock);
 	vec3 cam = CAMERA_POSITION_WORLD;
@@ -60,7 +64,7 @@ void fragment() {
 		vec2 rim = smoothstep(vec2(0.0), vec2(0.06), last) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - last);
 		vec3 seen = textureLod(screen_tex, last, 0.0).rgb;
 		float k = ok * rim.x * mix(0.35, 0.86, flat_k * flat_k);
-		col = mix(col, mix(seen * 0.86, pal[1], 0.16), k);
+		col = mix(col, mix(seen * vec3(0.70, 0.88, 0.86), pal[1], 0.16), k);
 	}
 	// what lies under it shows only right before one's feet
 	float depth_here = metres(SCREEN_UV, lin) + VERTEX.z; // metres of water along the ray
@@ -76,7 +80,7 @@ void fragment() {
 	col = mix(col, tone(4.9), glint);
 	// foam: two drawn lines that walk in and out along everything that stands in the water
 	float gap = depth_here * max(-ray.y, 0.10);
-	float walk = 0.05 + 0.03 * sin(t12 * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.07;
+	float walk = 0.028 + 0.016 * sin(t12 * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.04;
 	float foam = (1.0 - cut(walk, gap)) + (1.0 - cut(0.018, abs(gap - walk * 2.6))) * step(0.45, n2.g);
 	col = mix(col, tone(4.7), clamp(foam, 0.0, 1.0) * step(gap, 0.6));
 	// rings: from every foot in the water, and one big one from every blow

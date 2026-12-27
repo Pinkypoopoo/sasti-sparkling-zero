@@ -80,7 +80,8 @@ void fragment() {
 	float foot = mix(0.16, 0.34, fract(v_id * 5.3));
 	t = mix(t - mix(0.7, 1.55, near), t, cut(foot, s));
 	t += 0.6 * cut(0.72, s) * step(0.45, fract(v_id * 9.1)) * smoothstep(0.14, 0.34, v_h) * mix(0.25, 1.0, near);
-	t += 0.85 * cut(0.62, v_gust + (v_id - 0.5) * 0.22) * cut(0.35, s);                  // the front of a gust turns their pale side up
+	t += 0.60 * cut(0.62, v_gust + (v_id - 0.5) * 0.22) * cut(0.35, s);                  // the front of a gust turns their pale side up
+	t = min(t, 4.35);                                                                    // never paper white: that belongs to the fighters
 	float edge = (1.0 - UV.x) * v_px;                              // pixels to the right-hand edge
 	float pen = clamp(v_px * 0.34, 0.0, 2.4) * edge_ink;
 	t = mix(t, 0.35, (1.0 - smoothstep(pen - 0.6, pen + 0.6, edge)) * step(2.2, v_px) * near);

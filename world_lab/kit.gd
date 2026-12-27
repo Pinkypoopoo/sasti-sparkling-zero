@@ -193,6 +193,31 @@ func bell(r: float) -> Ink:
 		m.sweep([Vector2(-0.05, -0.05) * r, Vector2(-0.05, 0.05) * r, Vector2(0.05, 0.05) * r, Vector2(0.05, -0.05) * r], way, Vector3(-sin(a), 0, cos(a)))
 	return m
 
+# The lip of the bell and the tongue in it. down = where the ground is, seen from the bell.
+func bell_mouth(r: float, down: Vector3) -> Ink:
+	var m := Ink.new()
+	m.smooth_deg = 50.0
+	var rings: Array = []
+	for p in [Vector2(0.86, 0.075), Vector2(0.925, -0.012), Vector2(1.0, 0.004), Vector2(1.036, 0.05), Vector2(1.03, 0.085)]:
+		rings.append(Ink.circle(p.x * r, 56, p.y * r))
+	for ring in rings: # the piece that broke out
+		for i in range(56):
+			var d: float = absf(float(i) - 9.0)
+			if d < 4.0:
+				ring[i] = Vector3(ring[i].x, ring[i].y + maxf(0.0, 0.30 - d * 0.085) * r, ring[i].z)
+	m.loft(rings, false, true)
+	var go: Vector3 = (Vector3.DOWN * 0.9 + down * 0.42).normalized()
+	var top := Vector3(0, r * 1.05, 0)
+	var way: Array = []
+	for t in [0.0, 0.35, 0.66, 0.80, 0.86, 0.94, 1.02, 1.06, 1.16]:
+		way.append(top + go * r * 1.02 * float(t))
+	var sec: Array = []
+	for i in range(12):
+		sec.append(Vector2.from_angle(-TAU * float(i) / 12.0))
+	var wide: Array = [0.035, 0.040, 0.050, 0.075, 0.135, 0.165, 0.135, 0.07, 0.045]
+	m.sweep(sec, way, Vector3(1, 0, 0), func(t: float) -> float: return float(wide[clampi(int(roundf(t * 8.0)), 0, 8)]) * r)
+	return m
+
 # Grave stones of this place: 0 slab with a pointed head, 1 a ring on a stake (a fallen halo), 2 a cross in a ring, 3 a small bell gable
 func grave(kind: int) -> Ink:
 	var m := Ink.new()
