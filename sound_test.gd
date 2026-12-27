@@ -82,9 +82,9 @@ func _check_files() -> void:
 				bad.append(str(key))
 			else:
 				bytes += wav.data.size()
-	check(bad.is_empty() and files == 37, "37 recordings load: mono, 44.1 kHz, 0.05-2.5 s, none loops (%.0f KB in memory) %s" % [bytes / 1024.0, ", ".join(bad)])
+	check(bad.is_empty() and files == 43, "43 recordings load: mono, 44.1 kHz, 0.05-2.5 s, none loops (%.0f KB in memory) %s" % [bytes / 1024.0, ", ".join(bad)])
 	var small := PackedStringArray()
-	for need in ["swing", "swing_heavy", "crack", "thud", "guard", "parry", "dash", "cast", "ko", "tap"]:
+	for need in ["swing", "swing_heavy", "crack", "thud", "guard", "parry", "dash", "cast", "ko", "tap", "flesh", "drop"]:
 		if (bank._streams[need] as Array).size() < 3:
 			small.append(need)
 	check(small.is_empty(), "three variants each: swing, crack, thud, guard, parry, dash, cast, KO, menu tap %s" % ", ".join(small))
@@ -101,7 +101,7 @@ func _check_files() -> void:
 			rows += 1
 			if not line.contains("CC0 1.0") or not line.contains("https://"):
 				missing.append(line.left(30))
-	check(missing.is_empty() and rows == 41, "docs/AUDIO_LICENCES.md names author, page and CC0 for all 41 files (%d rows) %s" % [rows, ", ".join(missing)])
+	check(missing.is_empty() and rows == 47, "docs/AUDIO_LICENCES.md names author, page and CC0 for all 47 files (%d rows) %s" % [rows, ", ".join(missing)])
 
 # Every name that any script plays has a sound behind it.
 func _check_doors() -> void:
@@ -268,7 +268,7 @@ func _check_blow() -> void:
 			if float(s["hp"]) < hp - 0.01:
 				break
 		var landed: Array = fx.sfx_history.duplicate()
-		right = right and first == [blow[2]] and landed.has(blow[3]) and (blow[3] != "guard" or not landed.has("punch_light"))
+		right = right and first == [blow[2]] and ["punch_", "punch_face_", "punch_body_"].any(func(where: String) -> bool: return landed.has(str(blow[3]).replace("punch_", where))) and (blow[3] != "guard" or not landed.any(func(cue: String) -> bool: return cue.begins_with("punch_")))
 		said.append("%s: %s then %s" % [blow[0], str(first), str(landed.slice(1))])
 		combat.ai_mode = combat.AIMode.STATIC_BAG
 	check(right, "whoosh when the arm sets off, crack and thud on contact (%s)" % "; ".join(said))

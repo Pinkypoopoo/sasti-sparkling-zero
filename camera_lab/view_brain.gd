@@ -7,19 +7,23 @@ extends RefCounted
 #   whoever dances on the edge does not make it flicker: every quick return makes the way out longer
 var enter_m: float = 3.5          # the sphere
 var leave_m: float = 5.0          # and the larger one for leaving
-var slack_step_m: float = 0.8     # a return within `again_s` pushes the way out this much farther ...
-var slack_most_m: float = 2.4     # ... up to this
+var slack_step_m: float = 1.6     # a return within `again_s` pushes the way out this much farther ...
+var slack_most_m: float = 3.2     # ... up to this
 var again_s: float = 3.0
 var hold_in_s: float = 0.45       # first person stays at least so long (the blind spot does not wait for it)
-var hold_out_s: float = 0.30
+var hold_out_s: float = 0.45
 var brush_s: float = 0.08         # somebody faster than brush_speed has to be inside for so long: a dash past him is no visit
 var brush_speed: float = 12.0
+var gone_soon_s: float = 0.20      # and who will be out again so soon is none either
+var whirl_speed: float = 6.0      # radians a second round the player: while he is whirled round so fast the way in waits ...
+var whirl_wait_s: float = 0.30    # ... but not longer than this
 var swing_wait_s: float = 0.35    # his own swing holds the view for this long at most
 var grab_wait_s: float = 4.0      # a grab that never ends does not hold it for ever
 var blind_deg: float = 48.0       # farther than this from the middle of the view = not seen in first person
 var danger_m: float = 7.5         # a blow begun this near counts
 var rush_s: float = 0.45          # or he will be here so soon
 var rush_speed: float = 7.0
+var lost_wait_s: float = 0.30     # the eyes get this long to find a rival who vanished from the picture, then third person shows him
 var calm_s: float = 1.0           # quiet this long after a danger before first person comes back; doubles with every further one, up to calm_most_s
 var calm_most_s: float = 4.0
 var mark_m: float = 11.0          # an unseen rival this near gets a mark at the edge of the picture
@@ -42,6 +46,10 @@ var _calm_left: float = 0.0
 var _calm_now: float = 0.0
 var _last_danger: float = 99.0
 var _threats: Dictionary = {}
+var _was_in: bool = false
+var _still_s: float = 0.0         # since somebody last crossed the sphere
+var _lost_s: float = 0.0
+var _behind_s: float = 0.0        # the one he looks at is suddenly behind him
 
 func reset() -> void:
 	fpp = false
@@ -58,6 +66,10 @@ func reset() -> void:
 	_calm_left = 0.0
 	_calm_now = 0.0
 	_last_danger = 99.0
+	_was_in = false
+	_still_s = 0.0
+	_lost_s = 0.0
+	_behind_s = 0.0
 
 static func bearing(look: Vector3, to: Vector3) -> float:
 	var a := Vector2(look.x, look.z)
@@ -90,6 +102,8 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		var far: float = there[id]
 		_inside[id] = float(_inside.get(id, 0.0)) + dt if far <= enter_m else 0.0
 		var towards: float = -(f["vel"] as Vector3).dot(to / maxf(far, 0.01))
+		if far - towards * gone_soon_s > way_out(): # he is only flying through
+			_inside[id] = 0.0
 		var hot: bool = (f["blow"] and far <= danger_m) or (towards > rush_speed and (far - 1.2) / towards < rush_s)
 		var unseen: bool = absf(bearing(eyes, to)) > deg_to_rad(blind_deg)
 		if hot and unseen:
@@ -102,9 +116,13 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 
 	# Somebody unseen strikes. In first person that is everybody but the one he looks at; the marks need the same rule in third person.
 	var worst: int = 0
+	_behind_s = _behind_s + dt if fpp and _threats.has(focus) and absf(bearing(look, _place(foes, focus) - me)) > deg_to_rad(80.0) else 0.0
+	_lost_s = _lost_s + dt if fpp and _since > 0.4 and _hidden(foes, focus) else 0.0
 	for id: int in _threats:
-		if (not fpp or id != focus or absf(bearing(look, _place(foes, id) - me)) > deg_to_rad(80.0)) and (worst == 0 or _threats[id] < _threats[worst]):
+		if (not fpp or id != focus or _behind_s > 0.15) and (worst == 0 or _threats[id] < _threats[worst]):
 			worst = id
+	if worst == 0 and _lost_s > lost_wait_s: # over his head or round him so fast that the eyes cannot follow
+		worst = focus
 	if worst != 0:
 		if danger == 0:
 			_calm_now = calm_s if _last_danger > calm_most_s * 2.0 else minf(calm_most_s, maxf(calm_s, _calm_now * 2.0))
@@ -116,7 +134,10 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		if _calm_left <= 0.0:
 			danger = 0
 
-	if _since > again_s:
+	var near_now: bool = close_m <= enter_m
+	_still_s = 0.0 if near_now != _was_in else _still_s + dt
+	_was_in = near_now
+	if _since > again_s and _still_s > again_s: # as long as he keeps dancing over the edge, the way out stays long
 		slack = maxf(0.0, slack - dt * 0.8)
 
 	var want: bool = fpp
@@ -146,6 +167,8 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 			now = false
 		elif not urgent and hold == Hold.SWING and _asked_s < swing_wait_s:
 			now = false
+		elif want and _asked_s < whirl_wait_s and _round(foes, eye, me) > whirl_speed:
+			now = false
 	else:
 		_asked_s = 0.0
 		_grab_s = 0.0
@@ -174,8 +197,23 @@ func _place(foes: Array, id: int) -> Vector3:
 			return f["at"]
 	return Vector3.ZERO
 
+func _hidden(foes: Array, id: int) -> bool:
+	for f: Dictionary in foes:
+		if f["id"] == id:
+			return f.get("hidden", false)
+	return false
+
 func _speed(foes: Array, id: int) -> float:
 	for f: Dictionary in foes:
 		if f["id"] == id:
 			return (f["vel"] as Vector3).length()
+	return 0.0
+
+# How fast somebody goes round the player, radians a second.
+func _round(foes: Array, id: int, me: Vector3) -> float:
+	for f: Dictionary in foes:
+		if f["id"] == id:
+			var to := Vector2((f["at"] as Vector3).x - me.x, (f["at"] as Vector3).z - me.z)
+			var v := Vector2((f["vel"] as Vector3).x - (f.get("mine", Vector3.ZERO) as Vector3).x, (f["vel"] as Vector3).z - (f.get("mine", Vector3.ZERO) as Vector3).z)
+			return absf(to.cross(v)) / maxf(0.2, to.length_squared())
 	return 0.0

@@ -158,9 +158,13 @@ func moment(id: String) -> bool:
 		cool_s = _tune("beat_cooldown_s", 1.3) # the close-up beats share one slider
 	_cooldowns[id] = now + int(cool_s * 1000.0)
 	last_moment = id
+	if player.tricks.enabled() and player.tricks.MOMENTS.has(id) and not CINEMATIC_MOMENTS.has(id): # an ordinary moment: one trick or none
+		player.tricks.begin(id)
+		return true
 	var camera_shot: String = str(spec.get("camera", ""))
 	if camera_shot != "":
 		if start_shot(camera_shot, int(spec.get("priority", 0))):
+			player.tricks.on("shot")
 			shot_cinematic = CINEMATIC_MOMENTS.has(id)
 			_pose_shot()
 	var wanted: String = str(spec.get("grade", ""))
@@ -168,6 +172,7 @@ func moment(id: String) -> bool:
 	if wanted != "" and enabled() and preview_name == "" and (grade_name == "" or rank >= _priority):
 		if show_grade(wanted, float(spec.get("seconds", 1.0)), float(spec.get("blend", 0.0))):
 			_priority = rank
+			player.tricks.on("grade")
 			_blend_out = float(spec.get("blend", 0.0))
 	return true
 

@@ -508,6 +508,11 @@ func act(id: String) -> void:
 			ds.tuning["haptics_enabled"] = not ds.tuning_bool("haptics_enabled", true)
 			player.vibrate("heavy") # felt at once when it was switched on
 			_setting_changed()
+		"set_sparkle": # none, few, more, all
+			var have: float = ds.tuning_get("fx_sparkle", 0.35)
+			var steps: Array = [0.35, 0.7, 1.0].filter(func(v: float) -> bool: return v > have + 0.01)
+			ds.tuning["fx_sparkle"] = steps[0] if not steps.is_empty() else 0.0
+			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
 			_setting_changed()
@@ -820,6 +825,7 @@ func _layout() -> void:
 				["set_music", "MUSIC", "%d %%" % roundi(100.0 * ds.tuning_get("music_volume", 0.75))],
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
 				["set_flash", "FLASHES", "REDUCED" if ds.tuning_bool("reduce_flash", false) else "FULL"],
+				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if Device.ios(): # no motor, no switch for it

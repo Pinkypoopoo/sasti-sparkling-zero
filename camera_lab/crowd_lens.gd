@@ -48,7 +48,7 @@ func _choose(me: Vector3, others: Array[Vector3], bodies: Array, n: Dictionary, 
 		var o: Vector3 = _fit(a, me, bodies, n)
 		var view: Basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, deg_to_rad(pitch_deg))
 		var lens: Vector3 = me + view * o
-		var cost: float = absf(float(i)) * 0.055 + o.z * 0.09
+		var cost: float = absf(float(i)) * 0.085 + o.z * 0.09
 		var wide: float = tan(deg_to_rad(float(n["fov"])) * 0.5) * float(n["aspect"])
 		var ok: bool = true
 		var seen: Array[Vector2] = []

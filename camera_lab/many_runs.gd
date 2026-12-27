@@ -38,7 +38,9 @@ func _main() -> void:
 		var kind: String = opt["kind"] if opt["kind"] != "" else KINDS[i % KINDS.size()]
 		faults.clear()
 		notes.clear()
+		var clock: int = Time.get_ticks_msec()
 		await _one(kind, i)
+		notes["clock_ms"] = Time.get_ticks_msec() - clock
 		print("RUN %d %s %s %s" % [i, kind, "ok" if faults.is_empty() else "FAULT " + "; ".join(faults), JSON.stringify(notes)])
 		bad += 0 if faults.is_empty() else 1
 	print("RUNS_END %d faults %d" % [int(opt["runs"]), bad])
@@ -77,7 +79,7 @@ func _place(at: Vector3, foe_at: Array[Vector3], locked: bool) -> void:
 	player.lock_target = lab.foes[0] if locked else null
 	if fresh:
 		player.grab_holds = false
-		player.brain.reset()
+		player.view_afresh()
 	else:
 		player.view_hold_left = 0.0
 		player.view_calm_left = 0.0
@@ -205,6 +207,9 @@ func _one(kind: String, no: int) -> void:
 	var ways: Array[Vector2] = []
 	var unseen_in: int = 0
 	var frames_in: int = 0
+	var was_frozen: bool = false
+	var gone_now: int = 0
+	var gone_most: int = 0
 	while t < length:
 		await process_frame
 		t += dt
@@ -236,21 +241,27 @@ func _one(kind: String, no: int) -> void:
 		var who: Node3D = lab.foes[0]
 		if fresh and player._foe(player.brain.focus) != null:
 			who = player._foe(player.brain.focus)
-		rec.snap(who, {"w": _w(), "in": _in(), "hold": int(player._hold_now()) if fresh else 0})
+		rec.snap(who, {"own": player.third["pos"] if fresh else Vector3.ZERO, "w": _w(), "in": _in(), "why": _why(who)})
 		var now_in: bool = _in()
 		if now_in != was_in:
 			began = t
 			if kind == "grab" and t > grab.x + dt * 2.0 and t < grab.x + grab.y - dt:
 				grab_switch += 1
-			if player.hitstop_timer > dt * 2.0:
+			if player.hitstop_timer > dt * 2.0 and was_frozen: # not when the hit lands in this very picture
 				hold_switch += 1
 		if began >= 0.0 and (_w() >= 1.0 if now_in else _w() <= 0.0):
 			slow = maxf(slow, t - began)
 			began = -1.0
 		was_in = now_in
+		was_frozen = player.hitstop_timer > dt * 2.0
 		if _w() >= 1.0:
 			frames_in += 1
 			unseen_in += 0 if rec.rows[-1]["seen"] else 1
+		if _w() > 0.0:
+			gone_now = 0 if rec.rows[-1]["seen"] else gone_now + 1
+			gone_most = maxi(gone_most, gone_now)
+		else:
+			gone_now = 0
 		var close: float = INF
 		for f in lab.foes:
 			close = minf(close, f.global_position.distance_to(player.global_position))
@@ -267,6 +278,7 @@ func _one(kind: String, no: int) -> void:
 	for a in ["move_forward", "move_left", "move_right"]:
 		Input.action_release(a)
 	combat.ai_mode = combat.AIMode.STATIC_BAG
+	notes["gone_s"] = snappedf(gone_most * dt, 0.001)
 	_judge(kind, late_in, slow, stone, grab_switch, hold_switch, unseen_in, frames_in, locked)
 	if kind == "blind":
 		notes["warned_s"] = snappedf(landed - saved, 0.001) if saved >= 0.0 else -1.0
@@ -299,12 +311,22 @@ func _act(what: int) -> void:
 			Input.action_release("move_left")
 			Input.action_release("move_right")
 
+func _why(who: Node3D) -> String:
+	if opt["say"] != "1" or not fresh:
+		return ""
+	var third: Dictionary = player.third
+	var first: Dictionary = player.first
+	return "%s d=%.1f third %s y%.0f p%.0f first %s y%.0f p%.0f mix %.2f pull %.2f danger %s wait %s state %d vel %.0f me_y %.1f" % [player.brain.why, who.global_position.distance_to(player.global_position), (third["pos"] as Vector3).snapped(Vector3.ONE * 0.01), rad_to_deg(third["yaw"]), rad_to_deg(third["pitch"]),
+		(first["pos"] as Vector3).snapped(Vector3.ONE * 0.01), rad_to_deg(first["yaw"]), rad_to_deg(first["pitch"]), player._mix.out, player._pull, player.brain.danger != 0, player.brain.waiting(), player.state, player.velocity.length(), player.global_position.y]
+
 func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: int, hold_switch: int, unseen_in: int, frames_in: int, locked: bool) -> void:
 	# The pictures in which the lens is on its way, and one more on either side. What the game's own third person does alone is not judged here.
 	var k: float = 60.0 / float(opt["rate"])
 	var jm: float = 0.0
+	var raw_jm: float = 0.0
 	var jt: float = 0.0
 	var turn: float = 0.0
+	var turned_at: int = 0
 	var step: float = 0.0
 	var gone: int = 0
 	var on_way: int = 0
@@ -320,16 +342,33 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 		on_way += 1
 		gone += 0 if rec.rows[i]["seen"] else 1
 		var m: Dictionary = rec.worst(i - 1, i + 1)
-		if m["jerk_move"] > jm:
-			jm = m["jerk_move"]
+		raw_jm = maxf(raw_jm, m["jerk_move"])
+		var own: float = 0.0 # the game's third-person camera is thrown about by itself when somebody is dashed through: only what the switch adds counts
+		if i > 2 and rec.rows[i]["w"] < 0.15:
+			own = ((rec.rows[i]["own"] as Vector3) - 2.0 * (rec.rows[i - 1]["own"] as Vector3) + (rec.rows[i - 2]["own"] as Vector3)).length()
+		if m["jerk_move"] - own > jm:
+			jm = m["jerk_move"] - own
 			where = i
 		jt = maxf(jt, m["jerk_turn"])
-		turn = maxf(turn, m["turn"])
+		if rec.rows[i]["w"] > 0.15: # below that it is still the game's own third person that turns
+			if m["turn"] > turn:
+				turn = m["turn"]
+				turned_at = i
 		step = maxf(step, m["move"])
+	if opt["say"] == "1":
+		if opt.get("look", "") == "turn":
+			where = turned_at
+		for i in range(maxi(1, where - int(opt.get("before", "4"))), mini(n, where + 4)):
+			print("   %d w=%.3f at=%s fov=%.0f %s" % [i, rec.rows[i]["w"], (rec.rows[i]["at"] as Vector3).snapped(Vector3.ONE * 0.01), rec.rows[i]["fov"], rec.rows[i]["why"]])
+		var told: int = -9
+		for i in range(1, n):
+			if rec.rows[i]["w"] >= 1.0 and not rec.rows[i]["seen"] and i > told + 4:
+				told = i
+				print("   hidden %d off %.0f fov=%.0f %s" % [i, rec.rows[i]["off"], rec.rows[i]["fov"], rec.rows[i]["why"]])
 	var flips: int = 0
 	for i in range(1, n):
 		flips += 1 if rec.rows[i]["in"] != rec.rows[i - 1]["in"] else 0
-	notes.merge({"flips": flips, "late_s": snappedf(late_in, 0.001), "glide_s": snappedf(slow, 0.001), "jump_m": snappedf(jm / k / k, 0.001), "jump_deg": snappedf(jt / k / k, 0.01),
+	notes.merge({"flips": flips, "late_s": snappedf(late_in, 0.001), "glide_s": snappedf(slow, 0.001), "jump_m": snappedf(jm / k / k, 0.001), "jump_raw_m": snappedf(raw_jm / k / k, 0.001), "jump_deg": snappedf(jt / k / k, 0.01),
 		"turn_deg": snappedf(turn / k, 0.01), "step_m": snappedf(step / k, 0.001), "hidden_way": snappedf(float(gone) / maxf(1.0, on_way), 0.001), "hidden_in": snappedf(float(unseen_in) / maxf(1.0, frames_in), 0.001), "stone": stone, "locked": locked, "at": where})
 	if late_in > (0.10 if kind in ["walk", "wall", "stick", "up", "blind"] else 0.60):
 		faults.append("late %.2f s" % late_in)
@@ -349,10 +388,8 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 		faults.append("glide %.2f s" % slow)
 	if flips > (4 if kind in ["edge", "turnback"] else (12 if kind == "duo" else 8)):
 		faults.append("flips %d" % flips)
-	if float(notes["hidden_in"]) > 0.02:
-		faults.append("rival out of first person %.0f %%" % (100.0 * float(notes["hidden_in"])))
-	if locked and float(notes["hidden_way"]) > 0.10:
-		faults.append("rival lost on the way %.0f %%" % (100.0 * float(notes["hidden_way"])))
+	if float(notes["gone_s"]) > 0.30: # somebody who dashes through him is behind him for a moment, whatever the lens does
+		faults.append("rival out of the picture for %.2f s" % notes["gone_s"])
 
 # The stick is held all the time: how far his way bends within a tenth of a second.
 func _judge_stick(ways: Array[Vector2]) -> void:

@@ -270,6 +270,8 @@ func _run() -> void:
 
 	# --- 15. V5 Task 3: impact slash + 2-tone cel smoke -----------------------
 	combat.impact_slash_timer = 0.0
+	player.data_store.tuning["trick_director"] = false
+	player.data_store.tuning["fx_sparkle"] = 1.0
 	combat.trigger_impact_slash(Vector3(0, 2, -4), -30.0, 1.2)
 	check(combat.impact_slash_timer > 0.15, "crit / parry / KO records the 0.16s impact slash")
 	check(is_equal_approx(combat.impact_flash_scale, 1.2), "impact flash scale is recorded")
@@ -3620,3 +3622,6 @@ func _finish() -> void:
 func _reset_tuning_procedural() -> void:
 	player.data_store.reset_tuning()
 	player.data_store.tuning["fighter_model"] = 0.0
+	# Each drawing is tried for itself: all effects at full size, nobody deciding whose turn it is (hits_test.gd tries that).
+	player.data_store.tuning["trick_director"] = false
+	player.data_store.tuning["fx_sparkle"] = 1.0

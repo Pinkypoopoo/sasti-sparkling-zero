@@ -835,7 +835,7 @@ func _land_resonance_cleave(td: Node3D) -> void:
 	apply_damage(td, RESONANCE_CLEAVE_DAMAGE * FighterStats.power(player.stats), RESONANCE_CLEAVE_POSTURE, shove, true)
 	if result_state.is_empty():
 		last_combat_action = "RESONANCE CLEAVE!!"
-	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4)
+	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 3.0 + Vector3(0.0, 1.3, 0.0), -48.0, 1.4, true)
 	if player.dash_vfx and player.dash_vfx.has_method("trigger_parry_shockwave"):
 		player.dash_vfx.call("trigger_parry_shockwave", player.global_position + Vector3(0.0, 1.0, 0.0), 1.8)
 
@@ -849,7 +849,7 @@ func trigger_eclipse_awakening() -> bool:
 		player.light_rig.key_shot("player", 55.0, 12.0, 0.7) # the key swings round the hero for the finisher
 	if result_state.is_empty():
 		last_combat_action = "ECLIPSE AWAKENING!!"
-	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.4 + Vector3(0.0, 1.4, 0.0), -52.0, 1.6)
+	trigger_impact_slash(player.global_position + (-player.camera.global_transform.basis.z) * 2.4 + Vector3(0.0, 1.4, 0.0), -52.0, 1.6, true)
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_BOSS_AWAKEN)
 		player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.15, 0.25), 2.4)
@@ -1584,7 +1584,7 @@ func _awaken_phase_two(t: Node3D, s: Dictionary) -> void:
 	last_combat_action = "PHASE 2 — %s AWAKENS!" % str(s.get("boss_name", "RIVAL"))
 	# Reuses the V5 impact slash + pooled cel smoke, so the cue respects the
 	# active GPU tier budget and allocates nothing new.
-	trigger_impact_slash(t.global_position + Vector3(0.0, 1.4, 0.0), 22.0, 1.25)
+	trigger_impact_slash(t.global_position + Vector3(0.0, 1.4, 0.0), 22.0, 1.25, true)
 	if player:
 		# Cinematic kick with zero hitstop: the awakening must not freeze the boss
 		# mid-transition, only sell the weight of it.
@@ -2070,7 +2070,7 @@ func trigger_key_feint() -> bool:
 	if not _pc_can_act():
 		return false
 	var way: int = int(signf(Input.get_axis("move_left", "move_right")))
-	if half.on(player):
+	if HalfSwipe.on(player):
 		return half.key(self, way)
 	return trigger_feint_break(Vector2.LEFT if way <= 0 else Vector2.RIGHT, Vector2.RIGHT if way <= 0 else Vector2.LEFT)
 
@@ -2106,7 +2106,8 @@ func get_move_drag() -> Vector2:
 # --- The ATK pad: one finger (right_touch_id), one press, one answer (atk_gesture.gd). Pressed it guards and opens the parry window;
 # a tap goes on with the string, a swipe is one strike, a sharply bent swipe the feint break, a still hold was only the guard. ---
 const AtkGesture := preload("res://atk_gesture.gd")
-var half := preload("res://half_swipe.gd").new() # the fake that a half swipe starts
+const HalfSwipe = preload("res://half_swipe.gd")
+var half := HalfSwipe.new() # the fake that a half swipe starts
 var _atk_line := PackedVector2Array() # where the finger has been since it went down
 var _atk_down_ms: int = 0
 var _atk_no: int = 0      # the touch that is down (atk_trace.gd)
@@ -2271,7 +2272,8 @@ func _check_active_parry_against_enemies() -> bool:
 					player.dash_vfx.spawn_step_sigil(player.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.95, 0.3), 1.9)
 				var was_heavy: bool = str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE)) == BOSS_TELEGRAPH_UNBLOCKABLE
 				if player.dash_vfx:
-					player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
+					if player.tricks.on("word"):
+						player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
 				_register_parry(was_heavy)
 				s["ai_state"] = AIState.STAGGERED
 				s["state_timer"] = 1.15
@@ -2734,6 +2736,8 @@ func _tick_strike(delta: float) -> void:
 	if player.hitstop_timer > 0.0:
 		return
 	_strike["t"] = float(_strike["t"]) + delta
+	if float(_strike["wind"]) - float(_strike["t"]) <= 0.034 and player.dash_vfx and player.dash_vfx.sounds != null and FaceHits.on(player):
+		player.dash_vfx.sounds.hush_swing()
 	if float(_strike["t"]) >= float(_strike["wind"]) - 0.001:
 		_contact_now()
 	elif is_instance_valid(_strike["ap"]):
@@ -3057,6 +3061,8 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	s["vel"] = launch_vec
 	var heavy_blow: bool = crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM"
 	_face_now = _face_contact(t, blocked) if player != null else {}
+	if player != null and not blocked:
+		_ask_trick(t, s, attack_kind, crit, heavy_blow)
 	_dent_rival(t, heavy_blow)
 	_react(t, s, launch_vec, heavy_blow, blocked)
 	var on_face: bool = not _face_now.is_empty()
@@ -3087,7 +3093,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		if not on_face: # struck in the face he keeps the pose the blow found him in until the stop is over
 			_boss_anim(s, "guard_sway")
 	if player and player.dash_vfx:
-		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else (DashVFX.SFX_PUNCH_HEAVY if heavy_blow else DashVFX.SFX_PUNCH_LIGHT))
+		player.dash_vfx.play_sfx(DashVFX.SFX_GUARD if blocked else _blow_cue(heavy_blow, on_face))
 		if not hush:
 			player.dash_vfx.spawn_step_sigil(t.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.2), 1.3)
 		player.dash_vfx.check_destruction(t.global_position, 4.5, launch_vec, launch_vec.y < -6.0)
@@ -3202,6 +3208,8 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 func reset_duel() -> void:
 	clear_input_buffer()
 	half.drop()
+	if player != null:
+		player.tricks.reset()
 	_answer = {}
 	_cancel_strike()
 	_fault_lines.clear()
@@ -3267,8 +3275,8 @@ func reset_duel() -> void:
 
 # angle_deg is the screen-space tilt of the bisect line; flash scales the white
 # frame. Both are cosmetic, so a crit and a KO can read differently.
-func trigger_impact_slash(world_pos: Vector3, angle_deg: float = -35.0, flash: float = 1.0) -> void:
-	if hush:
+func trigger_impact_slash(world_pos: Vector3, angle_deg: float = -35.0, flash: float = 1.0, always: bool = false) -> void: # always = his own big arts
+	if hush or (player != null and (player.sparkle() <= 0.0 or (not always and not player.tricks.on("slash")))):
 		return
 	impact_slash_pos_3d = world_pos
 	impact_slash_angle = deg_to_rad(angle_deg + randf_range(-7.0, 7.0))
@@ -3756,7 +3764,7 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		if kind != BOSS_TELEGRAPH_UNBLOCKABLE and player.has_own_library():
 			player.own_moves.light_at(player, _spot_hit_by(td))
 		player.apply_hitstun(0.36, knock)
-		if player.dash_vfx: player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if kind == BOSS_TELEGRAPH_UNBLOCKABLE else DashVFX.SFX_PUNCH_LIGHT)
+		if player.dash_vfx: player.dash_vfx.play_sfx(_blow_cue(kind == BOSS_TELEGRAPH_UNBLOCKABLE, not _face_open.is_empty()))
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 			last_combat_action = "GUARD BROKEN — UNBLOCKABLE SLAM!"
 		else:
@@ -4135,6 +4143,13 @@ func _face_contact(t: Node3D, blocked: bool) -> Dictionary:
 	var side: int = FaceHits.side_of(worn, limb)
 	return {"at": spot["at"], "side": side, "strong": FaceHits.strong(worn), "push": FaceHits.push(worn, side, ((t.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized())}
 
+func _blow_cue(heavy: bool, on_face: bool) -> String:
+	if on_face:
+		return DashVFX.SFX_FACE_HEAVY if heavy else DashVFX.SFX_FACE_LIGHT
+	if heavy and FaceHits.on(player):
+		return DashVFX.SFX_BODY_HEAVY
+	return DashVFX.SFX_PUNCH_HEAVY if heavy else DashVFX.SFX_PUNCH_LIGHT
+
 func _bend_face(who: Node3D, model: Node, blow: Dictionary) -> void:
 	var much: float = 1.0 if bool(blow["strong"]) else 0.5
 	for face in model.find_children("TargetFace", "SkeletonModifier3D", true, false):
@@ -4326,6 +4341,33 @@ func _tick_reaction(t: Node3D, s: Dictionary, delta: float) -> void:
 			_boss_anim(s, "fist_idle" if (ap as AnimationPlayer).has_animation("fist_idle") else "idle")
 		s["react_clip"] = false
 
+# What kind of moment this blow is, for the big tricks (trick_director.gd).
+func _ask_trick(t: Node3D, s: Dictionary, attack_kind: String, crit: bool, heavy_blow: bool) -> void:
+	if hush: # a ki blast draws its own pictures
+		player.tricks.begin("ko" if float(s["hp"]) <= 0.0 else "blast")
+		return
+	var what: String = "heavy_hit" if heavy_blow else ""
+	if float(s["hp"]) <= 0.0:
+		what = "ko"
+	elif float(s["posture"]) >= float(s["max_posture"]) or (heavy_blow and is_equal_approx(float(s.get("guard_shattered_timer", 0.0)), RIVAL_GUARD_SHATTER_TIME)):
+		what = "guard_break"
+	elif heavy_blow and player.hp < player.max_hp * tune("trick_comeback", 0.3) and player.hp / player.max_hp < float(s["hp"]) / maxf(1.0, float(s["max_hp"])):
+		what = "comeback"
+	elif attack_kind == "FEINT":
+		what = "feint"
+	elif str(player.current_anim_clip).begins_with("parry_"):
+		what = "counter"
+	elif crit and heavy_blow:
+		what = "finisher"
+	if what == "":
+		return
+	match player.tricks.begin(what): # the drawing of a light last blow, too
+		"ink":
+			if not heavy_blow:
+				player.note_heavy_contact(_touch_point(t, (t.global_position - player.global_position).normalized()))
+		"one_bit": player.fx_hit_flash(_rival_model_root(t), "finisher")
+		"slash": trigger_impact_slash(t.global_position + Vector3(0.0, 1.2, 0.0), -35.0, 1.2)
+
 func _dent_rival(t: Node3D, is_heavy: bool) -> void:
 	if player == null or not is_instance_valid(t) or not t.is_inside_tree():
 		return
@@ -4339,7 +4381,8 @@ func _dent_rival(t: Node3D, is_heavy: bool) -> void:
 		player.fx_hit_flash(t, "heavy_hit" if is_heavy else "light_hit")
 		return
 	var root_node: Node3D = _rival_model_root(t)
-	player.fx_hit_flash(root_node, "heavy_hit" if is_heavy else "light_hit")
+	if _face_now.is_empty() or player.tricks.is_on("one_bit"): # a white body would hide the face the blow bends
+		player.fx_hit_flash(root_node, "heavy_hit" if is_heavy else "light_hit")
 	player.apply_impact_dent(player.get_impact_point(root_node) - dir * 0.18, dir, is_heavy, root_node)
 
 # Where the fist meets him: the skin of his body on the striker's side, at the height of a fist.
@@ -4414,6 +4457,7 @@ func _orb_parry_check() -> bool:
 	return _check_active_parry_against_enemies()
 
 func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
+	player.tricks.begin("super_parry" if is_heavy else "parry")
 	parry_window_timer = 0.0
 	sonic_sway_holding = false
 	deflect_recovery_timer = DEFLECT_RECOVERY_TIME
@@ -4455,7 +4499,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 	simulate_clash(is_heavy)
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_DEFLECT_CLANG)
-		player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
+		if player.tricks.on("word"):
+			player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
 	_register_parry(is_heavy)
 	riposte_target = td
 	riposte_timer = RIPOSTE_DELAY
@@ -4490,13 +4535,20 @@ func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
 	if body != null:
 		var his: Skeleton3D = FaceHits.skeleton_of(_rival_model_root(td))
 		var wrist: int = his.find_bone(limb) if his != null else -1
-		body.catch_wrist(clip, "L" if from_right else "R", func() -> Variant: return his.global_transform * his.get_bone_global_pose(wrist).origin if is_instance_valid(his) and wrist >= 0 else null)
+		body.catch_wrist(clip, "L" if from_right else "R", func() -> Variant:
+			if is_instance_valid(his) and wrist >= 0:
+				return his.global_transform * his.get_bone_global_pose(wrist).origin
+			return null)
 	_answer = {"td": td, "right": from_right}
 	player.hit_feel("parry", gap, tune("parry_touch_f", 6.0))
 	player.fx_hit_flash(_rival_model_root(td), "parry")
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
 		player.dash_vfx.play_sfx(DashVFX.SFX_DEFLECT_CLANG)
+		if player.tricks.on("word"):
+			player.dash_vfx.flash_impact_word("CLANNG!", td.global_position + Vector3(0.0, 1.4, 0.0))
+	if player.tricks.is_on("slash"):
+		trigger_impact_slash(player.global_position.lerp(td.global_position, 0.5) + Vector3(0.0, 1.2, 0.0), -42.0, 0.9)
 	simulate_clash(is_heavy)
 	_register_parry(is_heavy)
 	last_combat_action = "HEAVY DEFLECT!!" if is_heavy else "DEFLECT!!"

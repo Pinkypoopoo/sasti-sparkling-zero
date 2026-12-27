@@ -61,6 +61,8 @@ func strength() -> float:
 	var back: float = 1.0 - smoothstep(hold, 1.0, x)
 	return hit * back * (1.0 + 0.08 * sin(t * 38.0) * (1.0 - x))
 
+var stand: Callable = Callable() # metres the struck body trembles by right now (target_ki.gd), 0 when the picture runs
+
 func _process_modification_with_delta(delta: float) -> void:
 	if t >= LIFE[kind]:
 		return
@@ -77,6 +79,11 @@ func _process_modification_with_delta(delta: float) -> void:
 		else:
 			_tail = {}
 	_give(skel, kind, way, turn, k)
+	var by: float = stand.call() if stand.is_valid() and kind >= 3 else 0.0
+	if by > 0.0:
+		var hips: int = skel.find_bone("Hips")
+		var side: Vector3 = (skel.global_basis.inverse() * way.cross(Vector3.UP)).normalized() * by / maxf(0.001, skel.global_basis.get_scale().y)
+		skel.set_bone_pose_position(hips, skel.get_bone_pose_position(hips) + side * (1.0 if Engine.get_physics_frames() % 4 < 2 else -1.0))
 	if kind == OPEN:
 		_fling(skel, minf(k, 1.0), FLUNG)
 	elif kind == SWEPT:
