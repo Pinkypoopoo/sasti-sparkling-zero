@@ -975,3 +975,11 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - The guard is drawn with the forearms wide of the face; the third light blow is an axe kick out of the air instead of two fists over a sunken head (contact drawing, length, damage and reach unchanged; first person keeps its two fists); jab and uppercut stretched.
 - Measured now, both sides: standing 0, guard 0, light combo eye 0 and mouth 8 of 90 pictures (the striking arm passes it). New test in `moves_test.gd` ([37]). New portrait.
 - Gate: full `verify.sh` before the commit.
+
+### 2026-12-27 · Claude Code (Opus 5.6) — FINISHING ORDER 3: pose loop 4
+- Existing: pose loops 1 to 3 (`varkhen_moves.gd`, baked by `tools/bake_moves.gd`), two light hurts that alternated, `down` with a bounce of 10 cm, no start of a run, first person derived from the third-person drawings.
+- Light combo: jab, uppercut and axe kick are three shapes. Light hurt: left, right, body, chosen by where the rival's fist is (`own_moves.light_at`); his normal blows show it now, before every blow showed the heavy one because the push is always 14 m/s (push unchanged).
+- Run: `run_in`, longer stride, a skid with dust. Knock-down: whip, bounce, second thud, slide, stillness. First person: own drawings for jab, cross, uppercut, third blow and heavy.
+- Reach, damage, contact drawing and push unchanged (reach pinned per clip, `feel_test` and `contact_test` green). Own scores 7 to 8 for all five; table in `docs/MOVES.md`.
+- 154 clips, 2960 drawings, no limit broken; new checks in `moves_test.gd` ([37]) for the three hurts.
+- Gate: full `verify.sh` before the commit.

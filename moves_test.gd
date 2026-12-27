@@ -98,6 +98,38 @@ func _do(what: String) -> void:
 		"hurt_heavy": player.apply_hitstun(0.36, -way * 11.0 + Vector3.UP * 3.0)
 		"down": player.trigger_ragdoll_ko(0.9, -way * 9.0 + Vector3.UP * 6.0)
 
+# A light blow of the rival: the head goes away from the side it landed on, a blow under the chest folds him; a heavy one still throws him. How far he is
+# pushed stays the same.
+func _where_hit() -> void:
+	var s: Dictionary = combat.target_stats[rival]
+	var skel: Skeleton3D = player.active_skeleton
+	var tilt: Dictionary = {}
+	for row in [[Vector3(0.14, 0.20, 0.0), "hurt"], [Vector3(-0.14, 0.20, 0.0), "hurt_b"], [Vector3(0.0, -0.25, 0.0), "hurt_c"]]:
+		await _marks(2.0)
+		var chest: Vector3 = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest")).origin
+		var right: Vector3 = player.visual_root.global_basis.x.normalized()
+		player.own_moves.light_at(player, chest + right * row[0].x + Vector3.UP * row[0].y)
+		player.apply_hitstun(0.36, -_way() * 14.0)
+		await _frames(4)
+		var up: Vector3 = (skel.global_basis * skel.get_bone_global_pose(skel.find_bone("Head")).basis.y).normalized()
+		tilt[row[1]] = up.dot(right)
+		check(str(player.current_anim_clip) == row[1], "hit at %s he shows %s (%s)" % [str(row[0]), row[1], player.current_anim_clip])
+		await _frames(50)
+	check(tilt["hurt"] < -0.35 and tilt["hurt_b"] > 0.35 and absf(tilt["hurt_c"]) < 0.35, "the head leaves the blow %s" % str(tilt))
+	for kind in ["PARRIABLE", "UNBLOCKABLE"]:
+		await _marks(1.6)
+		player.hp = player.max_hp
+		s["telegraph_kind"] = kind
+		combat.parry_window_timer = 0.0
+		var hp: float = player.hp
+		combat._resolve_enemy_strike_on_player(rival, s)
+		check(player.hp < hp and (str(player.current_anim_clip) == "hurt_heavy") == (kind == "UNBLOCKABLE") and player.velocity.length() > 13.0, "the rival's %s blow: %s, pushed at %.1f m/s" % [kind, player.current_anim_clip, player.velocity.length()])
+		await _frames(60)
+	player.hp = player.max_hp
+
+func _way() -> Vector3:
+	return ((rival.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+
 # His plates never hide his face: standing and in the guard eyes and mouth are free from both sides, through the light string the eyes are, and an arm
 # that strikes passes his mouth for a few pictures only.
 func _face_free() -> void:
@@ -324,6 +356,7 @@ func _main() -> void:
 
 	await _answers()
 	await _face_free()
+	await _where_hit()
 
 	# First person: his own drawings, and no plate of his shoulders before the lens.
 	ds.tuning["cam_view_lock"] = 2.0

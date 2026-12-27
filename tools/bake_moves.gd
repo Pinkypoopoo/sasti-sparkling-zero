@@ -53,7 +53,9 @@ func _main() -> void:
 				anim.track_set_path(shift[b], NodePath("%s:%s" % [skel_path, skel.get_bone_name(b)]))
 			for i in range(last + 1):
 				var pose: Dictionary = Solver.pose_at(keys, float(i))
-				if eyes:
+				if eyes and clip.has("eyes_own"):
+					pose = _still_trunk(pose)
+				elif eyes:
 					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
@@ -67,7 +69,7 @@ func _main() -> void:
 				for b in shift:
 					anim.position_track_insert_key(shift[b], t, skel.get_bone_pose_position(b))
 			for key in clip:
-				if key != "keys" and key != "eyes" and key != "eyes_limb":
+				if key != "keys" and key != "eyes" and key != "eyes_limb" and key != "eyes_own":
 					anim.set_meta(key, clip["eyes_limb"] if key == "limb" and eyes and clip.has("eyes_limb") else clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
@@ -97,6 +99,15 @@ func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 		if name.begins_with("w_"):
 			out["e" + s] = Vector3(way * 0.15, -0.6, -0.8)
 			out["p" + s] = Vector3(-way * 0.75, 0.0, 0.65)
+	return out
+
+# Drawings made for the lens ("eyes" with "eyes_own"): the hands are where they are drawn, the trunk hardly moves.
+func _still_trunk(pose: Dictionary) -> Dictionary:
+	var out: Dictionary = pose.duplicate()
+	out["hips"] = Vector3(0.0, 0.02, -0.14)
+	out["pelvis"] = Vector3(6.0, 0.0, 0.0)
+	out["chest"] = Vector3(4.0, 0.0, 0.0)
+	out["look"] = Vector3.ZERO
 	return out
 
 # Out of the middle: the arm that knocks a blow away must not hide who struck.

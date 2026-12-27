@@ -3662,6 +3662,8 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		_start_slowmo()
 		last_combat_action = "K.O. — YOU WERE DEFEATED"
 	else:
+		if kind != BOSS_TELEGRAPH_UNBLOCKABLE and player.has_own_library():
+			player.own_moves.light_at(player, _spot_hit_by(td))
 		player.apply_hitstun(0.36, knock)
 		if player.dash_vfx: player.dash_vfx.play_sfx(DashVFX.SFX_PUNCH_HEAVY if kind == BOSS_TELEGRAPH_UNBLOCKABLE else DashVFX.SFX_PUNCH_LIGHT)
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
@@ -4033,6 +4035,14 @@ func _react(t: Node3D, s: Dictionary, away: Vector3, heavy: bool, blocked: bool)
 		(ap as AnimationPlayer).seek(0.05, true)
 		s["react_clip"] = true
 	_lean_rival(t, s)
+
+# The spot of the player's skin the rival's fist, elbow or foot is nearest to; straight ahead when there is no skeleton to ask.
+func _spot_hit_by(t: Node3D) -> Vector3:
+	var model: Node3D = _rival_model_root(t)
+	var skels: Array = model.find_children("*", "Skeleton3D", true, false) if model != null else []
+	if skels.is_empty() or player.active_skeleton == null:
+		return player.get_impact_point()
+	return StrikeReach.Touch.blow(skels[0], player.active_skeleton).get("at", player.get_impact_point())
 
 func strike_fresh(clip: String) -> bool:
 	return not contact_log.is_empty() and str((contact_log[-1] as Dictionary)["clip"]).trim_suffix("_fpp") == clip and Engine.get_physics_frames() - int((contact_log[-1] as Dictionary)["frame"]) <= 1

@@ -162,6 +162,23 @@ arms; the drawing for a blocked blow existed, but no code ever played it; and th
 - The heavy goes from 7 to 8 with the drawn pictures and the thrown rival (2026-12-27, below).
 - Weakest now: light hurt, light combo, run, knock-down (7 each). The wipe of the mouth is hard to see from behind.
 
+### Pose loop 4 (2026-12-27), three rounds
+
+Same way of scoring (Claude's own, by eye; the user has not scored it). Found first: in a fight the light hurt was never seen, because every blow of the rival pushes him at 14 m/s and the
+picture was chosen by the push; and a run began without any start.
+
+| move | before | 1 | 2 | 3 | what changed |
+|---|---|---|---|---|---|
+| light combo | 7 | 7.5 | 8 | 8 | three shapes: a low lunge in one line with the other arm flung back · from under everything to an upright line, knee up · an axe kick out of the air, the leg straight up past his face. Wind-up of one drawing, contact on the same drawing as before |
+| light hurt | 7 | 8 | - | 8 | three: hit from the left, from the right, in the body. The spot decides (`target_moves.gd`, `light_at`). Gone from the blow in one drawing, back in the stance after eleven (was thirteen). The rival's normal blows show it now, only his unblockable one throws |
+| run | 7 | 7.5 | 8 | 8 | a start (`run_in`: one line from the back toes to the head, dust), stride 1.72 m, coat flat behind him, a skid of 0.6 s that leans back against the front leg and ploughs dust |
+| knock-down | 7 | 8 | - | 8 | arms and legs whip up as the back is stopped, one bounce of 18 cm with a second small thud, a slide with dust, the legs fall one after the other, then nothing moves |
+| first person, unarmed | 7 | 7 | 8 | 8 | drawings of its own for five blows: the fist comes out of a lower corner, stands beside the rival for three or four drawings and is gone again |
+
+- Reach is locked: a blow that was drawn anew carries the reach it had (`reach` in `varkhen_moves.gd`, read by `strike_reach.gd`). Damage, contact times and pushes are the same.
+- A foot finds the rival's body like a fist does (`target_body.gd`).
+- Weakest now: idle, tired, heavy hurt, jump, weapon stance and armed first person (7.5 each).
+
 ## Wall run (item F, 2026-12-26, Varkhen)
 
 `wall_test.gd` runs and jumps at the walls and pillars of every arena from 0, 30, 60 and 78 degrees; `-- old` measures the first version, `-- film` with `--write-movie` shows it.
@@ -238,5 +255,5 @@ The five moments that looked least like anime, and what became of them:
 | end of the string | the rival went from lying to standing in a sixth of a second | over a crouch, 0.8 s; quicker when he already strikes |
 | clutter | round red dots in the air, the mana bar across his feet | torn slivers of ash; the bar comes when mana is used |
 
-Also: near a wall the lens prefers half a side view to a full one when the rival is far, so the wall no longer fills the picture. Still weak: on the way to a wall a column can hide him for a tenth of a
-second; the lens does not know the drawn columns.
+Also: near a wall the lens prefers half a side view to a full one when the rival is far, so the wall no longer fills the picture. A column that hid him for a tenth of a
+second on the way to a wall dissolves in front of both fighters now (`target_uncover`).
