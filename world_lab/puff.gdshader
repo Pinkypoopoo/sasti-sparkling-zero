@@ -19,6 +19,17 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz + COLOR.rgb * slow + vec3(0.0, v_tone > 4.6 ? -5.5 * t * t : 0.25 * t, 0.0);
 	float size = INSTANCE_CUSTOM.z * (0.45 + 1.5 * (1.0 - exp(-t * 4.5)));
 	if (v_t < 0.0 || v_t > 1.0) { size = 0.0; }
+	// dust never stands in the way: it is small close to the lens, and it parts between the lens and whoever fights
+	vec3 lens = CAMERA_POSITION_WORLD;
+	size *= smoothstep(1.5, 7.0, distance(at, lens));
+	for (int i = 0; i < 2; i++) {
+		vec2 way = feet[i].xz - lens.xz;
+		float len = max(length(way), 0.01);
+		float along = dot(at.xz - lens.xz, way) / (len * len);
+		float beside = length(at.xz - lens.xz - way * along);
+		float open_k = feet[i].w * step(0.0, along) * (1.0 - smoothstep(1.0, 1.12, along));
+		size *= mix(1.0, smoothstep(0.2, 2.6, beside) * 0.8 + 0.2, open_k);
+	}
 	v_w = at;
 	vec3 p = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	p.xy += VERTEX.xy * size;

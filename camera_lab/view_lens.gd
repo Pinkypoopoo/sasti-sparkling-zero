@@ -67,7 +67,8 @@ class Calm extends RefCounted:
 				last_v[i] = pace_there if absf(pace_there - last_v[i]) * dt < 0.2 else last_v[i]
 			held = true
 		else:
-			for i in range(6):
+			_swing_round(now[0], dt)
+			for i in range(1, 6):
 				var pace_now: float = _gap(i, now[i], last[i]) / dt
 				var cut: bool = absf(pace_now - last_v[i]) * dt > JUMP[i]
 				if cut:
@@ -87,6 +88,19 @@ class Calm extends RefCounted:
 			held = false
 		last.assign(now)
 		return v
+	# Round the player the lens hangs on a long arm: a turn that starts too hard throws it metres in one picture. So its speed only grows and
+	# shrinks as fast as `HARD_M` allows, and it brakes in time.
+	const HARD_M: float = 0.14 # metres one step at 60 pictures a second may differ from the step before
+	const ROUND_MOST: float = 8.0 # radians a second
+	func _swing_round(goal: float, dt: float) -> void:
+		var pace_now: float = _gap(0, goal, last[0]) / dt
+		var left: float = _gap(0, goal, v[0])
+		var hard: float = HARD_M * 3600.0 / clampf(Vector3(v[2], v[3], v[4]).length(), 2.5, 12.0)
+		var want: float = clampf(pace_now, -ROUND_MOST, ROUND_MOST) + signf(left) * minf(10.0 * absf(left), 0.8 * sqrt(2.0 * hard * absf(left)))
+		speed[0] = move_toward(speed[0], clampf(want, -ROUND_MOST, ROUND_MOST), hard * dt)
+		v[0] = wrapf(v[0] + speed[0] * dt, -PI, PI)
+		off[0] = _gap(0, v[0], goal)
+		last_v[0] = pace_now
 	func melting() -> bool:
 		if off.is_empty() or not held and absf(off[0]) < 0.002 and absf(off[1]) < 0.002 and Vector3(off[2], off[3], off[4]).length() < 0.004 and absf(off[5]) < 0.05:
 			return false

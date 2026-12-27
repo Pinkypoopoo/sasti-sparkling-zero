@@ -513,6 +513,9 @@ func act(id: String) -> void:
 			var steps: Array = [0.35, 0.7, 1.0].filter(func(v: float) -> bool: return v > have + 0.01)
 			ds.tuning["fx_sparkle"] = steps[0] if not steps.is_empty() else 0.0
 			_setting_changed()
+		"set_motion": # flowing, drawn
+			ds.tuning["motion_fps"] = 24.0 if ds.tuning_get("motion_fps", 60.0) > 24.0 else 60.0
+			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
 			_setting_changed()
@@ -826,6 +829,7 @@ func _layout() -> void:
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
 				["set_flash", "FLASHES", "REDUCED" if ds.tuning_bool("reduce_flash", false) else "FULL"],
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
+				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "DRAWN"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if Device.ios(): # no motor, no switch for it
@@ -834,11 +838,12 @@ func _layout() -> void:
 				rows3.insert(rows3.size() - 1, ["keys", "KEYS", "CHANGE" if ds.key_binds.is_empty() else "YOURS"])
 				if player.is_desktop_pc():
 					rows3.insert(2, ["set_screen", "FULL SCREEN", "ON" if studio.is_fullscreen() else "OFF"])
-			# Two columns: one of nine rows has no room for thumb-high ones. BACK keeps the corner it has everywhere.
-			var per: int = ceili(float(rows3.size()) * 0.5)
+			# Two columns, three from the eleventh row on: more than five in one have no room for thumb-high ones. BACK keeps the corner it has everywhere.
+			var cols: int = 2 if rows3.size() <= 10 else 3
+			var per: int = ceili(float(rows3.size()) / float(cols))
 			var tight: float = gap * 0.6 # five rows and BACK stay thumb-high on a 16:9 phone
 			h = minf(h, (a.size.y - _title_px() * 1.2 - tight * float(per)) / float(per + 1))
-			var w3: float = (a.size.x * 0.68 - gap * 2.0) * 0.5
+			var w3: float = (a.size.x * (0.68 if cols == 2 else 1.0) - gap * 2.0 * float(cols - 1)) / float(cols)
 			var y3: float = a.end.y - (h + tight) * float(per + 1) + tight
 			for i in range(rows3.size()):
 				var at3 := Vector2(a.position.x + (w3 + gap * 2.0) * float(floori(float(i) / float(per))), y3 + (h + tight) * float(i % per))

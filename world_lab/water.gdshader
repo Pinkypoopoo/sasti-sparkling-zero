@@ -8,6 +8,7 @@ uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linea
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float mirror = 1.0;     // slider: 0 = only a flat tone, 1 = all steps
 uniform float ripples = 1.0;
+uniform vec4 holes[6];           // craters that the ground water has not filled yet: centre, reach, how high it stands by now (m)
 uniform vec3 moon_way = vec3(-0.3, 0.45, -0.85);
 varying vec3 v_w;
 
@@ -23,14 +24,17 @@ float metres(vec2 uv, vec2 lin) {
 void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
+	for (int i = 0; i < 6; i++) { // the pool grows from the deepest place outward
+		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && textureLod(field_tex, field_uv(p), 0.0).r > holes[i].w) { discard; }
+	}
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
-	float t12 = twelfth(clock);
+	float t = clock;
 	vec3 cam = CAMERA_POSITION_WORLD;
 	vec3 ray = normalize(v_w - cam);
 	float flat_k = clamp(1.0 - abs(ray.y), 0.0, 1.0);
 	// the surface in bands across the line of sight: a reflection drawn with a flat brush
-	vec4 n1 = texture(noise_tex, p * vec2(0.030, 0.085) + vec2(t12 * 0.010, t12 * 0.016));
-	vec4 n2 = texture(noise_tex, p * vec2(0.11, 0.30) - vec2(t12 * 0.021, t12 * 0.010));
+	vec4 n1 = texture(noise_tex, p * vec2(0.030, 0.085) + vec2(t * 0.010, t * 0.016));
+	vec4 n2 = texture(noise_tex, p * vec2(0.11, 0.30) - vec2(t * 0.021, t * 0.010));
 	vec3 hit = pushed(p);
 	float stir = clamp(length(hit.xy) + hit.z, 0.0, 1.0);
 	vec3 nrm = normalize(vec3((n1.r - 0.5) * 0.10 + (n2.r - 0.5) * 0.05 + hit.x * 0.25, 1.0, (n1.g - 0.5) * 0.05 + hit.y * 0.25));
@@ -60,14 +64,14 @@ void fragment() {
 		vec2 rim = smoothstep(vec2(0.0), vec2(0.06), last) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - last);
 		vec3 seen = textureLod(screen_tex, last, 0.0).rgb;
 		float k = ok * rim.x * mix(0.35, 0.86, flat_k * flat_k);
-		col = mix(col, mix(seen * 0.86, pal[1], 0.16), k);
+		col = mix(col, mix(seen * vec3(0.70, 0.88, 0.86), pal[1], 0.16), k);
 	}
 	// what lies under it shows only right before one's feet
 	float depth_here = metres(SCREEN_UV, lin) + VERTEX.z; // metres of water along the ray
 	float under = 1.0 - smoothstep(0.0, 0.9, depth_here * max(-ray.y, 0.08));
 	col = mix(col, pal[1], 0.35 * under);
 	// pale strokes lying on the water, longer and closer with distance; they fade in pairs like the hatching
-	float lines = hatch(vec2(p.x * 0.6 + n1.r * 1.5, p.y + sin(p.x * 0.35 + t12 * 1.3) * 0.10 + n1.g * 0.8), 0.10 * ripples * cut(0.66, n1.b * 0.55 + n2.r * 0.45), 0.30, d * 0.6);
+	float lines = hatch(vec2(p.x * 0.6 + n1.r * 1.5, p.y + sin(p.x * 0.35 + t * 1.3) * 0.10 + n1.g * 0.8), 0.10 * ripples * cut(0.66, n1.b * 0.55 + n2.r * 0.45), 0.30, d * 0.6);
 	col = mix(col, tone(4.2), lines * 0.9);
 	// the road of light under the great moon
 	vec3 half_way = normalize(normalize(moon_way) - ray);
@@ -76,7 +80,7 @@ void fragment() {
 	col = mix(col, tone(4.9), glint);
 	// foam: two drawn lines that walk in and out along everything that stands in the water
 	float gap = depth_here * max(-ray.y, 0.10);
-	float walk = 0.05 + 0.03 * sin(t12 * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.07;
+	float walk = 0.028 + 0.016 * sin(t * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.04;
 	float foam = (1.0 - cut(walk, gap)) + (1.0 - cut(0.018, abs(gap - walk * 2.6))) * step(0.45, n2.g);
 	col = mix(col, tone(4.7), clamp(foam, 0.0, 1.0) * step(gap, 0.6));
 	// rings: from every foot in the water, and one big one from every blow
@@ -84,7 +88,7 @@ void fragment() {
 		if (feet[i].w > 0.0 && feet[i].y < 0.6) {
 			float r = length((p - feet[i].xz) * vec2(1.0, 1.0)) + (n2.r - 0.5) * 0.12;
 			for (int k = 0; k < 3; k++) {
-				float age = fract(t12 * 0.55 + float(k) / 3.0);
+				float age = fract(t * 0.55 + float(k) / 3.0);
 				float ring = 0.35 + age * 1.9;
 				float wide = 0.035 * (1.0 - age) + 0.004;
 				col = mix(col, tone(4.6), (1.0 - cut(wide, abs(r - ring))) * step(age * 0.8, n2.g + 0.25));

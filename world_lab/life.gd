@@ -66,8 +66,8 @@ func _find_perches() -> void:
 		var way: Array = h["way"]
 		perches.append({"at": way[-1] + Vector3.UP * 0.1, "taken": false, "low": false})
 		perches.append({"at": way[int(way.size() * 0.5)] + Vector3.UP * 0.25, "taken": false, "low": false})
-	for i in range(5): # on the back of the bell
-		perches.append({"at": Vector3(-12.0 + 2.6 * float(i), 7.4 - 0.5 * absf(float(i) - 2.0), -58.5), "taken": false, "low": false})
+	for p in world.bell_top:
+		perches.append({"at": p, "taken": false, "low": false})
 
 func _make_crows() -> void:
 	var b := Ink.new()
@@ -146,11 +146,17 @@ func lost(p: Vector3, r: float) -> void: # that stone does not stand any more
 func scare(at: Vector3, strength: float, r: float) -> void:
 	if strength > 0.55:
 		calm = 0.0
+	var up: int = 0
+	var mid := Vector3.ZERO
 	for c in crows:
 		var d: float = c.at.distance_to(at)
 		if c.state == SIT and d < 6.0 + 34.0 * strength * strength:
 			c.wait = minf(c.wait, d * 0.018 + _rng.randf() * 0.35) # the alarm runs outward
 			c.hop = 1.0
+			up += 1
+			mid += c.at
+	if up > 1 and calm < 1.2:
+		world.sound.crows_up(mid / float(up), up)
 	for h in hares:
 		var d: float = h.at.distance_to(at)
 		if d < r * 1.6 + 5.0 and strength > 0.2:
@@ -161,6 +167,7 @@ func scare(at: Vector3, strength: float, r: float) -> void:
 	if not stag.is_empty() and strength > 0.9 and stag["state"] == 0:
 		stag["state"] = 1
 		stag["t"] = 0.0
+		world.sound.stag_leaves(stag["home"] + Vector3.UP * 2.0)
 
 func _leave(c: Crow, from: Vector3) -> void:
 	c.state = RISE
@@ -222,7 +229,7 @@ func _draw_crows() -> void:
 		var c: Crow = crows[i]
 		var pitch: float = clampf(-c.vel.y * 0.07, -0.8, 0.5) if c.state != SIT else 0.12
 		var b := Basis(Vector3.UP, c.yaw) * Basis(Vector3(0, 0, 1), -c.bank) * Basis(Vector3(1, 0, 0), pitch)
-		var s: float = 1.35
+		var s: float = 1.7
 		var lift: Vector3 = Vector3.UP * (0.11 * s + maxf(0.0, sin(c.hop * PI)) * 0.10 if c.state == SIT else 0.0)
 		var t := Transform3D(b.scaled_local(Vector3.ONE * s), c.at + lift)
 		_parts[0].set_instance_transform(i, t)
@@ -253,6 +260,7 @@ func _make_hares() -> void:
 	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), -0.12), Vector3(0, 0.20, 0.02)), Vector3(0.095, 0.115, 0.20))
 	_egg(body, Transform3D(Basis.IDENTITY, Vector3(0, 0.19, -0.13)), Vector3(0.115, 0.135, 0.135))
 	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), 0.25), Vector3(0, 0.33, 0.235)), Vector3(0.058, 0.066, 0.092))
+	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), -0.75), Vector3(0, 0.265, 0.155)), Vector3(0.062, 0.070, 0.115))
 	_egg(body, Transform3D(Basis.IDENTITY, Vector3(0, 0.24, -0.27)), Vector3(0.04, 0.045, 0.04), 7, 4)
 	var ears := Ink.new()
 	for s in [-1.0, 1.0]:
@@ -266,7 +274,7 @@ func _make_hares() -> void:
 		hind.box(Transform3D(Basis.IDENTITY, Vector3(s * 0.095, -0.125, 0.045)), Vector3(0.036, 0.026, 0.19))
 	var parts: Array = [body.commit(), ears.commit(), fore.commit(), hind.commit()]
 	var fur: ShaderMaterial = world.mat("stone")
-	for kv in [["lit_tone", 4.4], ["dark_tone", 1.2], ["moss", 0.0], ["hatch_m", 0.018], ["grain", 0.25]]:
+	for kv in [["lit_tone", 4.7], ["dark_tone", 1.9], ["moss", 0.0], ["hatch_m", 0.018], ["grain", 0.25]]:
 		fur.set_shader_parameter(kv[0], kv[1])
 	for i in range(HARES):
 		var h := Hare.new()

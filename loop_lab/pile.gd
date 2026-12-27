@@ -6,7 +6,9 @@ const OldBody := preload("res://loop_lab/old_body.gd")
 const BAKED: String = "res://loop_lab/bodies_varkhen.res"
 const LAYER: int = 1 << 11         # bodies touch the ground and each other, never you or him
 const LIVE_MAX: int = 48           # weights; older bodies than that stay where they lie
-const NEAR_MAX: int = 8            # drawn with the finer mesh
+const NEAR_MAX: Array[int] = [0, 3, 5, 8, 8] # drawn with the finer mesh, LOW .. TARGET
+const DRAWN_MAX: Array[int] = [40, 60, 100, 250, 250] # the farthest ones are left out first
+const KEEPS_FRESH: int = 3         # below this tier the full body becomes a light one as soon as it lies still
 const ROOM: int = 256
 const BLADE_ROOM: int = 32
 
@@ -19,8 +21,7 @@ var hanging: bool = false
 var bodies: Array[Dictionary] = [] # {rb, kind, held, flying, ash, at}
 var shield: int = -1
 var falling_s: float = -1.0        # the end: all of them turn to ash
-var near_max: int = NEAR_MAX
-var far_only: bool = false
+var _still_s: float = 0.0
 var _lifts: PackedFloat32Array = []
 var _near: Array[MultiMesh] = []
 var _far: Array[MultiMesh] = []
@@ -293,13 +294,13 @@ func _physics_process(delta: float) -> void:
 		falling_s += delta
 		for i in range(bodies.size()):
 			var b: Dictionary = bodies[i]
-			var from: float = 0.10 * float(bodies.size() - 1 - i) * minf(1.0, 24.0 / float(bodies.size()))
+			var from: float = 0.30 * float(bodies.size() - 1 - i) * minf(1.0, 8.0 / float(bodies.size()))
 			if falling_s > from and float(b["ash"]) < 0.0:
 				b["ash"] = 0.0
 				(b["rb"] as RigidBody3D).freeze = true
 				lab.ash_at(at(i))
 			if float(b["ash"]) >= 0.0:
-				b["ash"] = minf(1.0, float(b["ash"]) + delta / 0.7)
+				b["ash"] = minf(1.0, float(b["ash"]) + delta / 0.9)
 		_dirty = 1.0
 
 func _process(delta: float) -> void:
@@ -314,6 +315,11 @@ func _process(delta: float) -> void:
 		var b: Dictionary = bodies[fresh_of]
 		fresh.global_transform = _squash(b, _place(b)) * OldBody.laid(b["kind"], _lifts[b["kind"]])
 		fresh.visible = float(b["ash"]) < 1.0
+		_still_s = _still_s + delta if (b["rb"] as RigidBody3D).sleeping else 0.0
+		if _still_s > 0.5 and player.data_store.quality_tier_index() < KEEPS_FRESH:
+			fresh_of = -1
+			fresh.visible = false
+			_dirty = 1.0
 	elif not hanging:
 		fresh.visible = false
 	if awake or Engine.get_process_frames() % 20 == 0:
@@ -336,13 +342,14 @@ func _draw() -> void:
 	for i in range(bodies.size()):
 		if i != fresh_of and float(bodies[i]["ash"]) < 1.0:
 			order.append([at(i).distance_squared_to(eye), i])
-	if order.size() > near_max:
-		order.sort()
+	order.sort()
+	var tier: int = clampi(player.data_store.quality_tier_index(), 0, 4)
+	var near_max: int = NEAR_MAX[tier]
 	var n: PackedInt32Array = [0, 0, 0, 0, 0, 0, 0, 0]
-	for k in range(order.size()):
+	for k in range(mini(order.size(), DRAWN_MAX[tier])):
 		var b: Dictionary = bodies[order[k][1]]
 		var kind: int = b["kind"]
-		var fine: bool = k < near_max and not far_only
+		var fine: bool = k < near_max
 		var mm: MultiMesh = _near[kind] if fine else _far[kind]
 		var slot: int = kind if fine else kind + 4
 		if n[slot] < ROOM:

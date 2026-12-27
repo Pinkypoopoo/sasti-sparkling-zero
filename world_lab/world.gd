@@ -23,7 +23,7 @@ var look: Dictionary = {
 	"grass_high": 1.0,   # 0.3..1.6
 	"plants": 1.0,       # 0..1 share of reeds, ferns, flowers, thistles, brambles
 	"wind": 1.0,         # 0..2
-	"wind_fps": 24.0,    # drawings a second for grass and leaves; 0 = every picture
+	"wind_fps": 0.0,     # 0 = smooth, a new drawing in every picture; 24 = held drawings, like film
 	"water_mirror": 1.0, # 0 = flat tone, 1 = full
 	"ripples": 1.0,
 	"clouds": 1.0,
@@ -43,7 +43,7 @@ var broken: Broken = null
 var sound: Sound = null
 var sun: DirectionalLight3D = null
 var clock: float = 0.0
-var moon_way := Vector3(-0.242, 0.358, -0.902).normalized()
+var moon_way := Vector3(-0.250, 0.292, -0.923).normalized()
 var light_way := Vector3(-0.50, 0.62, -0.60).normalized()
 var stone: ShaderMaterial
 var line: ShaderMaterial
@@ -62,6 +62,10 @@ var _lines := PackedVector4Array()
 var _hows := PackedVector4Array()
 var _next: int = 0
 var _feet := PackedVector4Array()
+var _holes := PackedVector4Array()
+var _pools: Array[Dictionary] = []       # craters whose water still rises: {"slot", "from", "to", "t"}
+var sheet_mat: ShaderMaterial
+var sky_mat: ShaderMaterial
 var _worn: Dictionary = {}
 var _dash_from: Dictionary = {}
 
@@ -84,6 +88,7 @@ func _ready() -> void:
 	_lines.resize(10)
 	_hows.resize(10)
 	_feet.resize(4)
+	_holes.resize(6)
 	field.build()
 	stone = mat("stone")
 	stone.set_shader_parameter("wet_y", 0.10)
@@ -134,6 +139,9 @@ func _apply() -> void:
 	for m in _meadow:
 		m.set_shader_parameter("wind", look["wind"])
 		m.set_shader_parameter("step_fps", look["wind_fps"] if look["wind_fps"] > 0.5 else 1000.0)
+	sheet_mat.set_shader_parameter("mirror", look["water_mirror"])
+	sheet_mat.set_shader_parameter("ripples", look["ripples"])
+	sky_mat.set_shader_parameter("clouds", look["clouds"])
 	line.set_shader_parameter("line_gain", look["lines"])
 	for i in range(3):
 		_fields[i].visible_instance_count = clampi(int(float(_full[i]) * look["grass"]), 0, _full[i])
@@ -175,6 +183,20 @@ func heal() -> void: # a new round
 	broken.clear()
 	for i in range(10):
 		_hows[i] = Vector4.ZERO
+	_pools.clear()
+	_holes.fill(Vector4.ZERO)
+	sheet_mat.set_shader_parameter("holes", _holes)
+	sound.clear()
+
+# broken.gd: a crater was torn open. The ground is full of water here: it seeps in from the deepest place.
+func seep(at: Vector3, r: float) -> void:
+	var deep: float = field.at(at.x, at.z)
+	if deep > WATER_Y:
+		return
+	var slot: int = _pools.size() % 6
+	_pools.append({"slot": slot, "from": deep, "t": 0.0})
+	_holes[slot] = Vector4(at.x, at.z, r * 1.3, deep)
+	sheet_mat.set_shader_parameter("holes", _holes)
 
 func _blow(a: Vector2, b: Vector2, r: float, strength: float, kind: float) -> void:
 	_lines[_next] = Vector4(a.x, a.y, b.x, b.y)
@@ -191,6 +213,7 @@ func step(delta: float) -> void:
 		m.set_shader_parameter("blow_line", _lines)
 		m.set_shader_parameter("blow_how", _hows)
 		m.set_shader_parameter("feet", _feet)
+	_seep(delta)
 	for m in _meadow_clock:
 		m.set_shader_parameter("clock", clock)
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -199,6 +222,19 @@ func step(delta: float) -> void:
 	broken.step(delta)
 	life.step(delta)
 	sound.step(delta)
+
+func _seep(delta: float) -> void:
+	var moved: bool = false
+	for p in _pools:
+		if p["t"] < 9.0:
+			p["t"] += delta
+			moved = true
+			var k: float = clampf((float(p["t"]) - 0.8) / 8.0, 0.0, 1.0)
+			_holes[p["slot"]].w = lerpf(p["from"], WATER_Y, 1.0 - (1.0 - k) * (1.0 - k))
+			if p["t"] >= 9.0:
+				_holes[p["slot"]] = Vector4.ZERO
+	if moved:
+		sheet_mat.set_shader_parameter("holes", _holes)
 
 func _process(delta: float) -> void:
 	step(delta)
@@ -250,6 +286,7 @@ func many(d: Dictionary, places: Array, with: ShaderMaterial = null) -> Array[Mu
 func _sky() -> void:
 	var m: ShaderMaterial = mat("sky")
 	m.set_shader_parameter("moon_a", moon_way)
+	sky_mat = m
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -259,7 +296,7 @@ func _sky() -> void:
 	dome.extra_cull_margin = 16384.0
 	dome.name = "Night"
 	_meadow_clock.append(m)
-	for r in [["far", 900.0, 0.62, 2.75, 0.13], ["mid", 460.0, 0.36, 2.45, 0.11], ["near", 210.0, 0.16, 2.2, 0.055]]:
+	for r in [["far", 900.0, 0.68, 2.85, 0.13], ["mid", 460.0, 0.50, 2.55, 0.11], ["near", 210.0, 0.28, 2.15, 0.055]]:
 		var c: ShaderMaterial = mat("city")
 		c.set_shader_parameter("city", load("res://world_lab/art/city_%s.png" % r[0]))
 		c.set_shader_parameter("haze", r[2])
@@ -327,6 +364,7 @@ func _land() -> void:
 	sheet.size = Vector2(2400, 2400)
 	var w: ShaderMaterial = mat("water", true)
 	w.set_shader_parameter("moon_way", moon_way)
+	sheet_mat = w
 	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
 
@@ -374,7 +412,7 @@ func _ruin() -> void:
 	var stumps: Array[Dictionary] = []
 	for h in [3.2, 6.5, 10.5]:
 		stumps.append(kit.pier(h, 1.05, true).commit())
-	var plan: Array = [[-1, 30, 9], [1, 30, 1], [-1, 20, 9], [1, 20, 9], [-1, 10, 9], [1, 10, 2], [-1, 0, 9], [1, 0, 9], [-1, -10, 9], [1, -10, 9], [-1, -20, 0], [1, -20, 9], [-1, -30, 9], [1, -30, 9], [-1, -40, 9], [1, -40, 1], [-1, -50, 2], [1, -50, 9]]
+	var plan: Array = [[-1, 30, 9], [1, 30, 1], [-1, 20, 9], [1, 20, 9], [-1, 10, 9], [1, 10, 2], [-1, 0, 9], [1, 0, 9], [-1, -10, 9], [1, -10, 9], [-1, -20, 0], [1, -20, 9], [-1, -30, 1], [1, -30, 9], [-1, -40, 1], [1, -40, 1], [-1, -50, 2], [1, -50, 9]]
 	for p in plan:
 		var at := Vector3(float(p[0]) * X, 0.0, float(p[1]))
 		at.y = minf(0.0, field.at(at.x, at.z)) - 0.1
@@ -386,12 +424,12 @@ func _ruin() -> void:
 	var across: Dictionary = kit.rib(X * 2.0, 17.0, 1.0, 1.25).commit()
 	var torn: Array[Dictionary] = [kit.rib(X * 2.0, 17.0, 0.55, 1.25).commit(), kit.rib(X * 2.0, 17.0, 0.30, 1.25).commit(), kit.rib(X * 2.0, 17.0, 0.78, 1.25).commit()]
 	var arcade: Dictionary = kit.rib(10.0, 6.5, 1.0, 1.0).commit()
-	for a in [[-10, -1, 9], [-10, 1, 9], [-30, -1, 9], [-30, 1, 9], [0, -1, 1], [0, 1, 2], [20, -1, 0], [20, 1, 1], [-20, 1, 0], [-40, -1, 2], [-50, 1, 1], [30, -1, 1]]:
+	for a in [[-10, -1, 9], [-10, 1, 9], [-30, 1, 1], [0, -1, 1], [0, 1, 2], [20, -1, 0], [20, 1, 1], [-20, 1, 0], [-50, 1, 1], [30, -1, 1]]:
 		var s: float = float(a[1])
 		var b := Basis.IDENTITY if s < 0.0 else Basis(Vector3.UP, PI)
 		var rb: Node3D = dressed(across if a[2] == 9 else torn[a[2]], Transform3D(b, Vector3(s * X, high - 0.1, float(a[0]))))
 		_hang(rb, kit.rib_way(X * 2.0, 17.0, 1.0 if a[2] == 9 else [0.55, 0.30, 0.78][a[2]], 9), [Vector3(s * X, 0, float(a[0])), Vector3((-s if a[2] == 9 else s) * X, 0, float(a[0]))])
-	for a in [[-1, 20], [-1, 10], [1, 0], [-1, 0], [1, -10], [1, -20], [-1, -30]]: # from this pillar to the next one back
+	for a in [[-1, 20], [-1, 10], [1, 0], [-1, 0], [1, -10], [1, -20]]: # from this pillar to the next one back
 		var z0: float = float(a[1])
 		for s in [1.0, -1.0]:
 			var from: float = z0 if s > 0.0 else z0 - 10.0
@@ -404,6 +442,7 @@ func _ruin() -> void:
 		var at := Vector3(float(a[0]) * 25.5, 0.0, float(a[1]))
 		at.y = minf(field.at(at.x, at.z), 0.0) - 0.4
 		dressed(window if a[2] == 0 else low, Transform3D(Basis(Vector3.UP, PI * 0.5), at))
+		bays.append({"at": at, "high": 19.0 if a[2] == 0 else 13.0})
 	var pins: Dictionary = kit.pinnacle(9.0, 1.7).commit()
 	var butt: Dictionary = _buttress().commit()
 	for a in [[-1, 30], [-1, 20], [-1, 10], [-1, 0], [-1, -10], [-1, -20], [-1, -30], [-1, -40], [1, 20], [1, 10], [1, 0], [1, -10], [1, -20], [1, -30], [1, -40], [1, -50]]:
@@ -414,11 +453,20 @@ func _ruin() -> void:
 		if tall > 0.86:
 			dressed(pins, Transform3D(Basis.IDENTITY, at + Vector3(0, 18.6 * tall, 0)))
 	# the bell
-	var bell_at := Transform3D(Basis(Vector3(0.35, 0.0, -1.0).normalized(), 0.42) * Basis(Vector3.UP, 2.2), Vector3(-4.5, -2.6, -62.0))
+	var bell_at := Transform3D(Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Basis(Vector3.UP, 1.1), Vector3(-1.5, 2.2, -56.0)) # its mouth toward the fight
+	for i in range(5):
+		var a: float = PI * (0.34 + 0.08 * float(i))
+		var lip: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * -9.15)
+		var other: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * 9.15)
+		bell_top.append(bell_at.origin + (lip if lip.y > other.y else other) + Vector3.UP * 0.1)
 	inked(kit.bell(9.0), bell_at, iron).name = "Bell"
+	var worn: ShaderMaterial = mat("stone") # its lip and its tongue, rubbed pale: that is what makes the black mouth a bell from afar
+	for kv in [["lit_tone", 4.6], ["dark_tone", 2.5], ["moss", 0.0], ["wet_y", 0.25]]:
+		worn.set_shader_parameter(kv[0], kv[1])
+	inked(kit.bell_mouth(9.0, bell_at.basis.inverse() * Vector3.DOWN), bell_at, worn).name = "BellMouth"
 	var loop: Dictionary = kit.link(3.4, 1.9, 0.52).commit()
 	var links: Array = []
-	for c in [[bell_at * Vector3(0, 13.2, 0), Vector3(-60, 120, -150), 24.0], [bell_at * Vector3(0, 13.0, 0), Vector3(16, 0.4, -34), -1.0]]:
+	for c in [[bell_at * Vector3(0, 13.2, 0), Vector3(-60, 120, -150), 24.0], [bell_top[0] + Vector3(0.6, -0.6, -0.8), Vector3(16, 0.4, -34), 1.2]]:
 		_chain(links, c[0], c[1], c[2])
 	many(loop, links, iron)
 	# the guard on the hill behind the fighters, and two smaller ones at the shore
@@ -466,7 +514,9 @@ func _ruin() -> void:
 		inked(kit.tree(tr[1]), Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU), at), void_mat)
 		trees.append(at + Vector3.UP * float(tr[1]) * 0.55)
 
+var bell_top: Array[Vector3] = []        # its upper lip, where crows sit
 var trees: Array[Vector3] = []
+var bays: Array[Dictionary] = []         # the pieces of the side walls
 var hangs: Array[Dictionary] = []
 
 func _hang(rb: Node3D, way: Array, on: Array) -> void:

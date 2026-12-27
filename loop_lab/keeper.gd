@@ -5,8 +5,8 @@ extends Node
 const Body := preload("res://loop_lab/keeper_body.gd")
 const Moves := preload("res://loop_lab/keeper_moves.gd")
 const NAME: String = "THE TOLLKEEPER"
-const ARM_M: float = 4.3           # how far the sweep reaches from his middle
 const STEP_S: float = 0.36
+const BULK_M: float = 1.15
 
 var lab: Node = null
 var player: Node3D = null
@@ -43,6 +43,8 @@ var _rng := RandomNumberGenerator.new()
 var _quaked: bool = false
 var _warned: bool = false
 var fooled: int = -1               # the body he takes for you while you play dead
+var chain: bool = false            # another blow follows this one at once
+var chained: bool = false
 var held: int = -1                 # the body in his left hand (loop_lab/pile.gd)
 
 func setup(p_lab: Node, p_td: Node3D) -> void:
@@ -71,7 +73,7 @@ func setup(p_lab: Node, p_td: Node3D) -> void:
 	s["weapon"] = body
 	s["anim"] = null
 	s["boss_name"] = NAME
-	s["max_posture"] = 420.0
+	s["max_posture"] = 620.0
 	s["stats"] = _numbers()
 	hp_max = lab.rule("boss_health")
 	hp = hp_max
@@ -155,6 +157,7 @@ func _physics_process(delta: float) -> void:
 		_read_blows()
 	if not frozen:
 		if on:
+			_solid()
 			_think(delta)
 		_advance(delta)
 		_steps(delta)
@@ -231,14 +234,19 @@ func _think(delta: float) -> void:
 	var m: Dictionary = spec()
 	if move != "":
 		if t < float(m.get("lock", 0.0)):
-			_face(to, delta, 4.4)
+			_face(to, delta, 6.0)
 		walk = Vector3.ZERO
+		if chain and t >= float(m.get("rest", 99.0)): # no pause between two blows
+			chain = false
+			if far < 5.5 and absf(ahead().signed_angle_to(to.normalized(), Vector3.UP)) < 1.1:
+				_choose(far)
+				return
 		if t >= float(m["end"]):
 			if move in ["parried", "kneel"]:
 				stats()["ai_state"] = combat.AIState.IDLE
 				stats()["posture"] = 0.0
 			move = ""
-			pause_s = _rng.randf_range(0.35, 0.8) * (0.6 if angry() else 1.0) * lab.rule("boss_pause")
+			pause_s = _rng.randf_range(0.25, 0.6) * (0.6 if angry() else 1.0) * lab.rule("boss_pause")
 		return
 	if fooled >= 0:
 		_look_for_you(delta)
@@ -252,7 +260,10 @@ func _think(delta: float) -> void:
 	if far > 2.9:
 		want = to.normalized() * pace
 	walk = walk.lerp(want, 1.0 - exp(-5.0 * delta))
-	if pause_s <= 0.0 and absf(ahead().signed_angle_to(to.normalized(), Vector3.UP)) < 0.6:
+	if pause_s <= 0.0 and far < 2.6 and absf(ahead().signed_angle_to(to.normalized(), Vector3.UP)) > 1.3 and last != "whirl":
+		last = "whirl"
+		begin("whirl", (1.12 if angry() else 1.0) * lab.rule("boss_speed"))
+	elif pause_s <= 0.0 and absf(ahead().signed_angle_to(to.normalized(), Vector3.UP)) < 0.6:
 		_choose(far)
 
 func _look_for_you(delta: float) -> void:
@@ -271,8 +282,8 @@ func _choose(far: float) -> void:
 	var throw_at: int = lab.pile.near(pos, 3.0) if lab.allowed("he_throws") else -1
 	if throw_at >= 0 and far > 5.0 and last != "hurl" and _rng.randf() < 0.75:
 		pick = "hurl"
-	elif far < 2.1 and last != "swat":
-		pick = "swat"
+	elif far < 1.9 and last != "swat" or player.global_position.y > 2.2 and far < 2.6:
+		pick = "swat" if player.global_position.y < 2.0 and (last == "whirl" or _rng.randf() < 0.6) else "whirl"
 	elif far < 3.9:
 		pick = ["reap", "slam", "reap", "thrust"][_rng.randi_range(0, 3)]
 	elif far < 6.4:
@@ -295,6 +306,8 @@ func _choose(far: float) -> void:
 		var way: Vector3 = (lab.pile.at(throw_at) - pos) * Vector3(1, 0, 1)
 		yaw = lerp_angle(yaw, yaw_to(way if way.length() > 0.3 else _to_player()), 0.5)
 	begin(pick, quick)
+	chain = pick != "hurl" and not chained and _rng.randf() < (0.75 if angry() else 0.35)
+	chained = chain # at most two in a row
 
 func _face(way: Vector3, delta: float, rate: float) -> void:
 	if way.length() < 0.2:
@@ -307,11 +320,13 @@ func _advance(delta: float) -> void:
 	if move != "":
 		var before: float = t
 		t += delta * speed
+		if m.has("spin"):
+			var w: Array = m["spin"]
+			yaw += _part(w, before) * float(w[2])
 		if m.has("go"):
 			var g: Array = m["go"]
-			var part: float = clampf((t - float(g[0])) / (float(g[1]) - float(g[0])), 0.0, 1.0) - clampf((before - float(g[0])) / (float(g[1]) - float(g[0])), 0.0, 1.0)
 			var room: float = maxf(0.0, _to_player().length() - 1.5) if on else 99.0
-			pos += ahead() * minf(part * float(g[2]), room)
+			pos += ahead() * minf(_part(g, before) * float(g[2]), room)
 		_pose = Moves.at(_table, Body.BASE, t)
 		var warn: float = float(m.get("warn", -1.0))
 		if warn >= 0.0 and t >= warn and not _warned:
@@ -333,6 +348,17 @@ func _advance(delta: float) -> void:
 	pos = player.keep_inside_arena(pos + Vector3.UP, 1.6) * Vector3(1, 0, 1)
 	_nudge_v += (-_nudge * 90.0 - _nudge_v * 11.0) * delta
 	_nudge += _nudge_v * delta
+
+func _part(span: Array, before: float) -> float: # which share of [from, to] this tick covers
+	var wide: float = float(span[1]) - float(span[0])
+	return clampf((t - float(span[0])) / wide, 0.0, 1.0) - clampf((before - float(span[0])) / wide, 0.0, 1.0)
+
+# Nobody stands inside him.
+func _solid() -> void:
+	var off: Vector3 = _to_player()
+	if off.length() < BULK_M and player.global_position.y < 3.6 and player.state != player.MoveState.DASH:
+		var way: Vector3 = off.normalized() if off.length() > 0.05 else ahead()
+		player.global_position += way * minf(BULK_M - off.length(), 0.12)
 
 # While the blade is dangerous it is the blade itself that hits: where it was a tick ago and where it is now, not a circle round him.
 func _strike(m: Dictionary, before: float) -> void:
@@ -372,7 +398,10 @@ func _strike(m: Dictionary, before: float) -> void:
 		lab.pile.swept(a, b, (now[1] - _blade_was[1]) * 60.0)
 		if not struck and _touches(a, b):
 			struck = true
-			_land(m, a, b)
+			var was: String = move
+			_land(m)
+			if move != was: # parried, or that was your death
+				return
 	_blade_was = now
 
 func _touches(a: Vector3, b: Vector3) -> bool:
@@ -386,9 +415,9 @@ func _heavy_wave(at: Vector3) -> void:
 	lab.pile.blast(at, 3.2, 5.5)
 	if not struck and off.length() < 1.7 and player.global_position.y < 1.5:
 		struck = true
-		_land(spec(), at, at)
+		_land(spec())
 
-func _land(m: Dictionary, a: Vector3, _b: Vector3) -> void:
+func _land(m: Dictionary) -> void:
 	var heavy: bool = str(m["kind"]) == "heavy"
 	if lab.pile.shield >= 0 and lab.pile.stops(pos):
 		lab.pile.break_shield(ahead() * 9.0 + Vector3.UP * 4.0)
