@@ -9,6 +9,7 @@ enum { SOLID, SPRITE, DRAWN }
 const REACH: float = 1.45           # metres round his middle that a fixed picture covers (blades included)
 const FAR_CAM: float = 4.6          # the fixed pictures are taken from here
 const GAIN: float = 2.0
+const NEARER: float = 0.7
 
 var mode: int = SOLID: set = set_mode
 var dirs: int = 16
@@ -205,9 +206,10 @@ func _sprite(eye: Camera3D) -> void:
 	var turned: String = "%d/%d" % [p.x, p.y]
 	if _key.get_slice("|", 1) != turned and _key != "":
 		swaps += 1
+	var near_k: float = maxf(from.length() - NEARER, 0.4) / from.length()
 	# The picture always looks at the lens.
 	var b: Basis = Basis.looking_at(-from.normalized(), Vector3.UP)
-	_quad.global_transform = Transform3D(b.scaled_local(Vector3.ONE * REACH * 2.0), c)
+	_quad.global_transform = Transform3D(b.scaled_local(Vector3.ONE * REACH * 2.0 * near_k), eye.global_position - from * near_k)
 	var clip: String = ap.assigned_animation if ap != null else ""
 	if bakes.has(clip):
 		var bake: Dictionary = bakes[clip]
@@ -278,12 +280,13 @@ func _drawn(eye: Camera3D) -> void:
 	_cam.frustum_offset = mid * near
 	_cam.global_transform = eye.global_transform
 	# The flat picture stands where he stands, never nearer than arm's length to the lens.
-	var depth: float = maxf(-(view * c).z, 0.45)
+	# A little nearer than he is, and as much smaller: the same picture, but his feet do not sink into the floor where a flat sheet would cut it.
+	var depth: float = maxf(-(view * c).z - NEARER, 0.45)
 	var b: Basis = eye.global_transform.basis.orthonormalized()
 	_quad.global_transform = Transform3D(b.scaled_local(Vector3(side * depth, side * depth, 1.0)), eye.global_transform * Vector3(mid.x * depth, mid.y * depth, -depth))
 	_ink.set_shader_parameter("px", Vector2.ONE / float(size_px))
 	# Ink as thick as on a page where he is 900 lines tall; thinner when he is small, never fat in a close-up.
-	var tall: float = 1.8 / maxf(depth, 0.4) / side * float(size_px)
+	var tall: float = 1.8 / maxf(depth + NEARER, 0.4) / side * float(size_px)
 	_ink.set_shader_parameter("scale", clampf(tall / 620.0, 0.45, 2.2))
 	_ink.set_shader_parameter("seed", float(_seed) * 0.37)
 	for k in look:
