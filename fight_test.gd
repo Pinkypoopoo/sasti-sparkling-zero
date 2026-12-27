@@ -52,6 +52,7 @@ func _main() -> void:
 	studio = scene_node.get_node("DevStudio")
 	combat = scene_node.get_node("CombatManager")
 	director = studio.director
+	player.data_store.tuning["trick_director"] = false # every grade and shot for itself; whose turn it is belongs to hits_test.gd
 	check(not director.Grade._moments.is_empty() and director.Grade._cache.size() >= director.Grade.names().size(), "every grade is read before the first beat")
 	combat.ai_mode = GestureCombat.AIMode.STATIC_BAG
 	_check_shaders()
@@ -460,10 +461,17 @@ func _check_c1_stage3() -> void:
 	check(is_equal_approx(player.anime_step_rate(), 12.0) and is_equal_approx(player.anime_impact_rate(), 12.0), "C1-3: attacks and impacts both step at 12 fps")
 	# Hitstop frames.
 	ds.tuning["hitstop_scale"] = 1.0
+	for pair in [["light", 4.0], ["heavy", 10.0], ["parry", 8.0]]: # the short stops of the new hits
+		player.hitstop_timer = 0.0
+		player._big_stop_at = -1000
+		player.hit_feel(pair[0], Vector3.RIGHT)
+		check(absf(player.hitstop_timer * 60.0 - float(pair[1])) < 0.01, "short stop: %s is %d frames (%.2f)" % [pair[0], int(pair[1]), player.hitstop_timer * 60.0])
+	ds.tuning["new_hits"] = false
 	for pair in [["light", 6.0], ["heavy", 12.0], ["parry", 15.0], ["ko", 15.0]]:
 		player.hitstop_timer = 0.0
 		player.hit_feel(pair[0], Vector3.RIGHT)
 		check(absf(player.hitstop_timer * 60.0 - float(pair[1])) < 0.01, "C1-3: %s hitstop is %d frames (%.2f)" % [pair[0], int(pair[1]), player.hitstop_timer * 60.0])
+	ds.tuning["new_hits"] = true
 	# Directional shake: px, length, along the blow.
 	player.hit_feel("heavy", player.camera.global_transform.basis.x)
 	check(is_equal_approx(player._dshake_px, 24.0) and absf(player._dshake_total * 60.0 - 6.0) < 0.01 and absf(player._dshake_dir.x) > 0.95, "C1-3: heavy shake is 24 px over 6 frames along the blow")

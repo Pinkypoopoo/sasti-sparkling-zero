@@ -48,6 +48,12 @@ licence list says CC0 for each of these clips too.
 | tap_1.wav | menu tap | hit - wooden 01.wav | Anthousai | https://freesound.org/s/406273/ | CC0 1.0 | 2026-12-25 |
 | tap_2.wav | menu tap | hit - wooden 07.wav | Anthousai | https://freesound.org/s/406275/ | CC0 1.0 | 2026-12-25 |
 | tap_3.wav | menu tap | hit - wooden 05.wav | Anthousai | https://freesound.org/s/406277/ | CC0 1.0 | 2026-12-25 |
+| flesh_1.wav | contact on a face: the cheek that gives | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
+| flesh_2.wav | contact on a face: the cheek that gives | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
+| flesh_3.wav | contact on a face: the cheek that gives | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
+| drop_1.wav | heavy contact: the weight behind it | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
+| drop_2.wav | heavy contact: the weight behind it | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
+| drop_3.wav | heavy contact: the weight behind it | made for this game from sines and noise | tools/audio/make_blows.py | nobody else's sound in it | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | |
 
 ## Music
 

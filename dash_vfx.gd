@@ -550,6 +550,9 @@ const SFX_WALL_KICK: String = "wall_kick"
 const SFX_PARRY: String = "parry"
 const SFX_PUNCH_LIGHT: String = "punch_light"
 const SFX_PUNCH_HEAVY: String = "punch_heavy"
+const SFX_FACE_LIGHT: String = "punch_face_light" # new hits: on the face, and a heavy one on the body
+const SFX_FACE_HEAVY: String = "punch_face_heavy"
+const SFX_BODY_HEAVY: String = "punch_body_heavy"
 const SFX_DEFLECT_CLANG: String = "deflect_clang"
 const SFX_DUAL_CAST_HUM: String = "dual_cast_hum"
 const SFX_DUAL_CAST_FIRE: String = "dual_cast_fire"
@@ -831,7 +834,7 @@ func play_sfx(kind: String) -> void:
 		sfx_history.remove_at(0)
 	sfx_history.append(kind)
 	sounds.play(kind)
-	if kind == SFX_PUNCH_HEAVY:
+	if kind == SFX_PUNCH_HEAVY or kind == SFX_FACE_HEAVY or kind == SFX_BODY_HEAVY:
 		sounds.duck(duck_heavy_db, 0.12, 0.5)
 	elif kind == SFX_KO:
 		sounds.duck(duck_ko_db, 0.9, 1.8)
@@ -1096,7 +1099,8 @@ func _setup_slash_arc_pool() -> void:
 
 # Silent: the swing is heard when the arm sets off (gesture_combat), the arc is drawn on contact.
 func spawn_slash_arc(origin: Vector3, forward_dir: Vector3, roll_deg: float, core_col: Color = Color(0.98, 0.96, 0.92)) -> void:
-	if slash_arcs.is_empty():
+	var much: float = _sparkle()
+	if slash_arcs.is_empty() or much <= 0.0:
 		return
 	if active_burst_count() >= MAX_ACTIVE_BURSTS:
 		_evict_oldest_burst()
@@ -1108,7 +1112,7 @@ func spawn_slash_arc(origin: Vector3, forward_dir: Vector3, roll_deg: float, cor
 	var up_v := Vector3.UP if absf(f.dot(Vector3.UP)) < 0.92 else Vector3.RIGHT
 	arc.look_at(origin + f, up_v)
 	arc.rotate_object_local(Vector3.FORWARD, deg_to_rad(roll_deg))
-	arc.scale = Vector3(0.75, 0.75, 0.75)
+	arc.scale = Vector3.ONE * 0.75 * (lerpf(0.3, 1.0, much) if much < 1.0 else much)
 	# Dark Seinen impact: the core lands bone-white and settles into the caller's
 	# tone, so a heavy hit pops as hard on the pale nave as on a black monolith.
 	slash_core_cols[slash_idx] = core_col
@@ -1471,6 +1475,10 @@ func _screen_point(world_pos: Vector3) -> Vector2:
 #  A parry now answers with a bone sigil on the floor, a hard 2D shockwave ring
 #  and a short comic burst. Purely additive: nothing else changes behaviour.
 # =============================================================================
+func _trick(which: String) -> bool:
+	var host: Node = get_parent()
+	return _sparkle() > 0.0 and (host.tricks.on(which) if host != null and host.get("tricks") != null else true)
+
 func trigger_parry_shockwave(world_pos: Vector3, power: float = 1.0) -> void:
 	parry_count += 1
 	var p: float = clampf(power, 0.5, 1.6)
@@ -1480,7 +1488,7 @@ func trigger_parry_shockwave(world_pos: Vector3, power: float = 1.0) -> void:
 	var host: Node = get_parent()
 	if host != null and host.has_method("fx_light_pulse"):
 		host.call("fx_light_pulse", world_pos + Vector3(0.0, 0.3, 0.0), Color(1.0, 0.9, 0.55), 0.9 * p, 0.06)
-	if result_suppressed or not _vfx_enabled("vfx_comic_impact") or comic_layer == null:
+	if result_suppressed or not _vfx_enabled("vfx_comic_impact") or comic_layer == null or not _trick("slash"):
 		return
 	var at: Vector2 = _screen_point(world_pos)
 	comic_layer.fire_parry(at, p)
@@ -2076,11 +2084,19 @@ func _ring_at(pos: Vector3) -> Vector3:
 		break
 	return Vector3(pos.x, maxf(floor_y + SIGIL_FLOOR_CLEARANCE, SIGIL_FLOOR_CLEARANCE), pos.z)
 
+func _sparkle() -> float:
+	var host: Node = get_parent()
+	return host.sparkle() if host != null and host.has_method("sparkle") else 1.0
+
 func spawn_step_sigil(pos: Vector3, col: Color, scale_mult: float = 1.0) -> void:
 	if not _vfx_enabled("vfx_sigil_rings"):
 		return
 	if sigil_rings.is_empty():
 		return
+	var much: float = _sparkle()
+	if much <= 0.0 or (much < 0.5 and scale_mult < 1.5): # few effects: only the rings of strong blows, and those smaller
+		return
+	scale_mult *= lerpf(0.3, 1.0, much) if much < 1.0 else much
 	var idx: int = _next_sigil_slot()
 	var sm := sigil_rings[idx]
 	var rmat := sigil_mats[idx]

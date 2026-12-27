@@ -157,6 +157,7 @@ func _fire_at_rival(e: String, i: float) -> Dictionary:
 	return {"rival": rival, "hp0": hp0, "s": combat.target_stats[rival], "grade": grade_on_cast}
 
 func _check_effects() -> void:
+	player.data_store.tuning["trick_director"] = false # the grade for itself; whose turn it is belongs to hits_test.gd
 	var fire: Dictionary = await _fire_at_rival("fire", 1.0)
 	check(fire["s"]["hp"] < fire["hp0"] and float(fire["s"].get("burn_t", 0.0)) > 0.0, "fire hits and sets the rival burning")
 	var hp_hit: float = fire["s"]["hp"]
