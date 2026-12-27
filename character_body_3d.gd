@@ -1400,6 +1400,8 @@ func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO, own_f: float = -1
 			if Engine.get_physics_frames() - _big_stop_at < 30:
 				frames *= 0.5
 			_big_stop_at = Engine.get_physics_frames()
+	if what != "light":
+		Motion.big_hit(frames, tune_f("big_hold_s", 0.1))
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -3581,6 +3583,8 @@ func contact_drawn(ap: AnimationPlayer) -> void:
 	if key != "" and tune_bool("anim_stepped_12fps", true):
 		A4Anim.on_step(ap, self, key)
 
+const Motion := preload("res://motion.gd")
+
 func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> void:
 	if ap == null:
 		return
@@ -3611,6 +3615,8 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		var hold: float = A4Anim.hold_rate(data_store.tuning_get("a4_hold_" + a4_key, 0.0))
 		if hold > 0.0:
 			rate = hold
+	if own.has("authored") and Motion.smooth():
+		rate = Motion.per_s
 	if A4Anim.frozen():
 		ap.set_meta("a4_held", true)
 		return
@@ -3623,6 +3629,9 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		return
 	var step: float = 1.0 / rate
 	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
+	if own.has("authored") and Motion.per_s == Motion.HELD and hitstop_timer <= 0.0 and int(ap.get_meta("hit_id", 0)) != Motion.hit_id:
+		ap.set_meta("hit_id", Motion.hit_id)
+		accum = step
 	var stepped_now: bool = false
 	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and not own.has("authored") and ap.current_animation_length > 0.05
 	while accum >= step - 1e-5:
@@ -3958,6 +3967,7 @@ func _do_physics(delta: float) -> void:
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
 	_check_cloak_snap()
 	_update_stepped_animation(delta)
+	Motion.tick(self)
 	_step_anime_pose(active_anim_player, delta, player_in_impact())
 	_sync_live_look()
 	_tick_aura_pose(delta)

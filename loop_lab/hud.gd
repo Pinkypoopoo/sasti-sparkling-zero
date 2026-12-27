@@ -18,7 +18,7 @@ var _font: Font = null
 func setup(p_lab: Node) -> void:
 	lab = p_lab
 	name = "LoopHud"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	z_index = 100
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = lab.studio.get_theme_default_font()
 
@@ -38,9 +38,11 @@ func _process(delta: float) -> void:
 	_say_s = maxf(0.0, _say_s - delta)
 	_hint_s = maxf(0.0, _hint_s - delta)
 	_toll_s = maxf(0.0, _toll_s - delta)
+	size = get_viewport_rect().size
 	queue_redraw()
 
 func _line(text: String, y: float, high: int, colour: Color, x: float = -1.0) -> void:
+	high = maxi(high, 8)
 	var wide: float = size.x
 	var at := Vector2(0.0 if x < 0.0 else x, y)
 	var way: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER if x < 0.0 else HORIZONTAL_ALIGNMENT_LEFT
@@ -55,21 +57,24 @@ func _draw() -> void:
 	if lid < 0.995:
 		_lids()
 	if _toll_s > 0.0 and lab.part in ["wake", "back", "fight"]:
-		_tally(lab.deaths, h * 0.86, unit, clampf(_toll_s, 0.0, 1.0))
+		_tally(lab.deaths, h * (0.86 if lab.part == "wake" else 0.67), unit, clampf(_toll_s, 0.0, 1.0))
 	if _say_s > 0.0 and lab.part == "fight":
 		_line(_big, h * 0.30, int(44 * unit), Color(0.96, 0.90, 0.80, minf(1.0, _say_s)))
 		_line(_small, h * 0.35, int(20 * unit), Color(0.96, 0.90, 0.80, minf(1.0, _say_s)))
 	if lab.part == "fight":
 		var o: Array = lab.offer()
 		if not o.is_empty():
-			_line(str(o[1]), h * 0.80, int(22 * unit), Color(1.0, 0.80, 0.45))
+			_line(str(o[1]), h * 0.74, int(22 * unit), Color(1.0, 0.80, 0.45))
 		elif _hint_s > 0.0:
-			_line(_hint, h * 0.80, int(20 * unit), Color(0.96, 0.90, 0.80, minf(1.0, _hint_s)))
+			_line(_hint, h * 0.74, int(20 * unit), Color(0.96, 0.90, 0.80, minf(1.0, _hint_s)))
 	if told != "":
-		_line(told, h * 0.26, int(58 * unit), Color(0.98, 0.93, 0.84))
-		_line(told_small, h * 0.32, int(21 * unit), Color(0.98, 0.93, 0.84))
+		_line(told, h * 0.84, int(58 * unit), Color(0.98, 0.93, 0.84))
+		_line(told_small, h * 0.90, int(21 * unit), Color(0.98, 0.93, 0.84))
 	if menu:
 		_menu(unit)
+
+func on_prompt(at: Vector2) -> bool: # a finger on the line of help does what it says
+	return not lab.offer().is_empty() and absf(at.x - size.x * 0.5) < size.x * 0.18 and absf(at.y - size.y * 0.73) < size.y * 0.05
 
 # Two dark lids, curved like an eye.
 func _lids() -> void:
@@ -139,7 +144,7 @@ func menu_key(key: int) -> void:
 				if float(r[idea[0]]) >= 0.0:
 					r[idea[0]] = 0.0 if all_now else lab.USUAL[idea[0]]
 		KEY_6:
-			r["boss_health"] = _next([2600.0, 3900.0, 5200.0, 7800.0], r["boss_health"])
+			r["boss_health"] = _next([5000.0, 7000.0, 10000.0, 14000.0], r["boss_health"])
 		KEY_7:
 			r["boss_damage"] = _next([0.5, 0.75, 1.0, 1.5], r["boss_damage"])
 		KEY_8:

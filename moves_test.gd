@@ -131,18 +131,20 @@ func _way() -> Vector3:
 	return ((rival.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
 
 # His plates never hide his face: standing and in the guard eyes and mouth are free from both sides, through the light string the eyes are, and an arm
-# that strikes passes his mouth for a few pictures only.
+# that strikes passes his mouth for a few pictures only. Between two drawings (motion.gd) the shoulder may cross an eye for a thirtieth of a second.
 func _face_free() -> void:
 	var look: RefCounted = FaceFree.Free.new()
 	look.setup(player.custom_model_root, JSON.parse_string(FileAccess.get_file_as_string(FaceFree.HEAD)))
-	for move in ["idle", "guard", "light"]:
+	for move in ["idle", "guard", "light", "light, flowing"]:
+		var flowing: bool = move.ends_with("flowing")
+		player.data_store.tuning["motion_fps"] = 24.0 if move == "light" else 60.0
 		await _marks(2.2)
 		if move == "guard":
 			combat.set_pc_guard(true)
 			await _frames(14)
 		var hid: Dictionary = {"eye": 0, "mouth": 0}
-		for i in range(48 if move != "light" else 90):
-			if move == "light" and i % 9 == 0 and i < 60:
+		for i in range(48 if not move.begins_with("light") else 90):
+			if move.begins_with("light") and i % 9 == 0 and i < 60:
 				_do("light")
 			await _frames(1)
 			await player.active_skeleton.skeleton_updated
@@ -150,10 +152,10 @@ func _face_free() -> void:
 			for c in look.covered():
 				seen[c[0]] = true
 			for what in seen:
-				if move != "light" or not (player.current_anim_clip in ["jump", "fall"]):
+				if not move.begins_with("light") or not (player.current_anim_clip in ["jump", "fall"]):
 					hid[what] += 1
 		combat.set_pc_guard(false)
-		check(hid["eye"] == 0 and hid["mouth"] <= (14 if move == "light" else 0), "%s: his plates leave the face free from both sides (pictures with something covered: %s)" % [move, str(hid)])
+		check(hid["eye"] <= (2 if flowing else 0) and hid["mouth"] <= (14 if move.begins_with("light") else 0), "%s: his plates leave the face free from both sides (pictures with something covered: %s)" % [move, str(hid)])
 
 # A blow that stops against his guard drives him back; a parry freezes on its finished pose and flings the rival's arm open; left alone he does three
 # different things.

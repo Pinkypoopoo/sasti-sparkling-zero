@@ -50,6 +50,26 @@ var _stick_add: float = 0.0       # kept while the thumb stays as it is, so a sw
 var _stick_was := Vector2.ZERO
 var _stick_live: bool = false
 
+var glide_s: float = 0.40         # what the tempo above comes to, for the test's sliders
+
+func set_glide(seconds: float) -> void:
+	glide_s = clampf(seconds, 0.15, 1.2)
+	quick_in = 29.0 * 0.40 / glide_s
+	quick_out = quick_in
+
+# The new switch or the game's own, also in the middle of a fight.
+func set_new_view(on: bool) -> void:
+	if on == new_view:
+		return
+	if new_view:
+		_let_go()
+	else:
+		fpp_blend = 0.0
+		fpp_view_active = false
+		_own_live = false
+	new_view = on
+	view_afresh()
+
 func _process(delta: float) -> void:
 	super(delta)
 
@@ -79,6 +99,7 @@ func _let_go() -> void:
 	fpp_view_active = false
 	in_head = false
 	brain.reset()
+	calm = Lens.Calm.new()
 	_own_live = false
 
 func _read_finger(dt: float) -> void:

@@ -11,7 +11,7 @@ const Moves := preload("res://loop_lab/keeper_moves.gd")
 
 # Every number and every idea in one place; F2 shows them in the game.
 var rules: Dictionary = {
-	"boss_health": 5200.0, "boss_damage": 1.0, "boss_speed": 1.0, "boss_pause": 1.0,
+	"boss_health": 10000.0, "boss_damage": 1.0, "boss_speed": 1.0, "boss_pause": 1.0,
 	"heals_per_life": 0.30,        # share of his lost health that one of your lives pays back
 	"first_scene_s": 5.2, "next_scene_s": 3.1,
 	# ideas, each opens after that many deaths (0 = from the start, -1 = off)
@@ -42,6 +42,8 @@ var tier: float = -1.0             # -1 = as the game is set
 var _wake := Vector3.ZERO
 var _wake_yaw: float = 0.0
 var _side: float = 1.0
+var _wide_from := Vector3.ZERO
+var _wide_to := Vector3.ZERO
 var _hang_x: float = 0.0           # how far along the blade you are
 var _swing := Vector2.ZERO
 var _swing_v := Vector2.ZERO
@@ -200,8 +202,8 @@ func _have_blades(yes: bool) -> void:
 		if not yes:
 			player.put_weapon_away()
 	for n in player.active_skeleton.get_children():
-		if n is MeshInstance3D and String(n.name).contains("Blade"):
-			(n as MeshInstance3D).transparency = 0.0 if yes else 1.0
+		if n is MeshInstance3D and String(n.name).ends_with("Prop_BackBlades"):
+			(n as MeshInstance3D).visible = yes # the two blades cut out of it (weapon_mode.gd) go with it
 
 # What G would do now: [word, text].
 func offer() -> Array:
@@ -228,7 +230,10 @@ func act() -> void:
 			pile.bodies[pile.near(feet, TOUCH_M, true)]["blade"] = false
 			pile._dirty = 1.0
 			_have_blades(true)
-			player.toggle_weapon()
+			player._wear_weapon()
+			player.play_combat_clip("w_draw", "", 0.45)
+			if player.weapon != null:
+				player.weapon.arm(player, true) # out of the body straight into his fists
 			sfx("deflect_clang")
 			keeper.log.append("you pulled your blades")
 		"lift":
@@ -279,7 +284,9 @@ func _play_dead(on: bool) -> void:
 	keeper.fooled = -1
 	if on:
 		player.velocity = Vector3.ZERO
-		player.play_character_anim("down")
+		if player.weapon != null and is_instance_valid(player.weapon) and player.weapon.armed:
+			player.put_weapon_away()
+		player.play_combat_clip("down", "ko_collapse", 999.0)
 		var wrong: int = -1
 		var near: float = 99.0
 		for i in range(pile.bodies.size()):
@@ -290,7 +297,9 @@ func _play_dead(on: bool) -> void:
 		keeper.fooled = wrong
 		keeper.log.append("you play dead")
 	else:
-		player.play_character_anim("getup")
+		player.slash_anim_lock = 0.0
+		if player.state != player.MoveState.DASH and not combat.strike_pending():
+			player.play_combat_clip("getup", "", 0.45)
 
 # --- dying --------------------------------------------------------------------------------------------------------------------------------
 
@@ -405,12 +414,13 @@ func _physics_process(delta: float) -> void:
 	if part == "fight":
 		_fight(delta)
 
-func _fight(delta: float) -> void:
-	if player.hp < 1.5 and player.state != player.MoveState.HITSTUN and player.hp_regen > 0.0:
-		pass
+func _fight(_delta: float) -> void:
+	if not armed_hands and player.weapon != null and is_instance_valid(player.weapon) and (player.weapon.armed or player.weapon.busy()):
+		player.put_weapon_away() # there is nothing on his back
+		hud.hint("Your blades are still in your old body.")
 	if lying:
 		player.velocity = Vector3.ZERO
-		if Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.3 or player.state == player.MoveState.DASH:
+		if combat.strike_pending() or Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.3 or player.state == player.MoveState.DASH:
 			_play_dead(false)
 	if deaths > 0:
 		for idea in IDEAS:
@@ -574,6 +584,8 @@ func _ending(delta: float) -> void:
 	var a: float = lerpf(0.55, 1.15, smoothstep(0.0, 5.0, part_s))
 	var from: Vector3 = keeper.pos + ahead.rotated(Vector3.UP, a * _side) * lerpf(4.4, 6.4, smoothstep(2.0, 5.0, part_s)) + Vector3.UP * lerpf(1.1, 1.9, smoothstep(1.5, 5.0, part_s))
 	var view: Transform3D = Transform3D(Basis.IDENTITY, from).looking_at(keeper.pos + Vector3.UP * lerpf(2.0, 0.9, smoothstep(0.6, 3.4, part_s)), Vector3.UP)
+	if _tolled >= 2: # from far off: you, him, and everything you left here
+		view = Transform3D(Basis.IDENTITY, _wide_from.lerp(_wide_to, 0.05 * smoothstep(4.0, 9.0, part_s))).looking_at(_wide_to, Vector3.UP)
 	_look(view, 48.0, delta)
 	player.visible = true
 	if t < 2.4:
@@ -590,11 +602,34 @@ func _ending(delta: float) -> void:
 		if studio.target_tier != null and studio.target_tier.debris != null:
 			studio.target_tier.debris.burst(head * Vector3(1, 0, 1) + Vector3.UP * 0.1, ahead, 1.0, 1.0)
 		quiet_glow = true
-		pile.falling_s = 0.0
-	if part_s > 4.2 and _tolled == 1:
+	if part_s > 4.0 and _tolled == 1: # and now all of them at once
 		_tolled = 2
+		_wide_shot()
+		pile.falling_s = 0.0
+	if part_s > 6.4 and _tolled == 2:
+		_tolled = 3
 		hud.told = "THE LOOP IS BROKEN"
-		hud.told_small = "%d %s stayed behind.   R  again" % [deaths, "body" if deaths == 1 else "bodies"]
+		hud.told_small = "It took %d of your lives.   R  again" % deaths if deaths > 0 else "He never took one life.   R  again"
+
+func _wide_shot() -> void:
+	var sum: Vector3 = keeper.pos + player.global_position
+	for i in range(pile.bodies.size()):
+		sum += pile.at(i)
+	sum = sum / float(pile.bodies.size() + 2) * Vector3(1, 0, 1)
+	var wide: float = 3.0
+	for i in range(pile.bodies.size()):
+		wide = maxf(wide, (pile.at(i) - sum).length())
+	_wide_to = sum + Vector3.UP * 0.7
+	var best: float = -1.0
+	for k in range(16):
+		var way := Vector3(sin(TAU * k / 16.0), 0.0, cos(TAU * k / 16.0))
+		var far: float = minf(wide, 7.0) + 4.0
+		var worth: float = 0.0
+		for off in [-0.22, 0.0, 0.22]:
+			worth += _free(_wide_to + Vector3.UP * 0.6, way.rotated(Vector3.UP, off), far + 1.0)
+		if worth > best:
+			best = worth
+			_wide_from = _wide_to + way * minf(far, _free(_wide_to + Vector3.UP * 0.6, way, far + 1.0) - 0.4) + Vector3.UP * 2.9
 
 func _look(view: Transform3D, fov: float, _delta: float) -> void:
 	var s: float = _shake * _shake * 0.10
@@ -609,6 +644,9 @@ func _input_key(event: InputEvent) -> void:
 		return
 	if part in ["kill", "wake"] and (event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
 		skip()
+		return
+	if event is InputEventScreenTouch and event.pressed and part == "fight" and hud.on_prompt((event as InputEventScreenTouch).position):
+		act()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
