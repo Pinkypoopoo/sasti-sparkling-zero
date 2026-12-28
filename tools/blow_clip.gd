@@ -47,6 +47,6 @@ func _watch(frames: int) -> void:
 		var mid: Vector3 = (player.global_position + rival.global_position) * 0.5 + Vector3.UP * 0.15
 		var apart: float = 2.0 + 0.62 * player.global_position.distance_to(rival.global_position)
 		_back = lerpf(_back, apart, 0.10) if _mid.is_finite() else apart
-		_mid = _mid.lerp(mid, 0.16) if _mid.is_finite() else mid
+		_mid = Vector3(lerpf(_mid.x, mid.x, 0.16), lerpf(_mid.y, mid.y, 0.4), lerpf(_mid.z, mid.z, 0.16)) if _mid.is_finite() else mid # they rise faster than they walk
 		_look_from(_mid + _beside * _back + Vector3.UP * 0.35, _mid, 44.0, 0.0)
 		await process_frame
