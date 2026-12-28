@@ -24,21 +24,25 @@ Lore reason (a proposal, not decided): he collects tolls. Who dies to him is run
 ## Files
 - `loop_lab.gd` the flow: fight, death, waking, end; every number is in `rules`
 - `keeper.gd` his mind and weight, `keeper_moves.gd` his moves as drawings, `keeper_body.gd` his mesh and skeleton
-- `pile.gd` the bodies, `old_body.gd` the newest one in full detail, `bodies_varkhen.res` the light ones (made by `bake_bodies.gd`)
+- `pile.gd` the bodies, `old_body.gd` the newest one in full detail, `bodies_varkhen*.res` the light ones (made by `bake_bodies.gd`)
 - `hud.gd` lids, tally, F2 list; `bell.gd` the bell, made from tones, no recording
 - `loop_test.gd` plays it without a screen (`mode=stand|fight|ideas|reach|cost`), `loop_film.gd` pictures, film, cost of drawing
 
 He sits on the game's own rival (`combat.primary_rival()`), so your blows, posture, parry and dash are the real ones. No file outside this folder is changed.
 
-## What the pile costs (cloud, 1280x720, everything in view; counts are exact, milliseconds are from the cloud's processor)
-| Bodies | TARGET draw calls / triangles | LOW draw calls / triangles |
-|---|---|---|
-| 0 | 41 / 220 k | 29 / 80 k |
-| 10 | 48 / 335 k | 33 / 107 k |
-| 40 | 46 / 457 k | 30 / 186 k |
-| 160 | 47 / 833 k | like 40: LOW draws only the nearest 40 |
+## What the pile costs (cloud, 1280x720; counts are exact, milliseconds are from the cloud's processor)
+Triangles the bodies add to the picture, before and after the third mesh and leaving out what the lens cannot see:
 
-The newest body in full detail costs 179 k triangles on TARGET and 51 k on LOW. ULTRA and TARGET keep it, the lower tiers swap it for a light one once it lies still. Physics: 40 bodies falling add about 0.2 ms, lying ones sleep. Not measured: frames per second on a real phone.
+| Bodies | LOW, whole heap seen from 11 m | LOW, standing at it (5 m) | TARGET, 11 m | TARGET, 5 m |
+|---|---|---|---|---|
+| 10 | 27 k, now 4 k | 26 k, now 42 k (the two nearest are finer now) | 115 k, now 5 k | 115 k, now 54 k |
+| 40 | 106 k, now 21 k | 106 k, now 61 k | 237 k, now 25 k | 234 k, now 175 k |
+| 160 (LOW draws the nearest 40) | not measured before, now 67 k | 89 k, now 52 k | 613 k, now 174 k | 606 k, now 211 k |
+
+Up to 10 more draw calls, placing 40 bodies takes about 0.2 ms. Without any body the picture has 80 k (LOW) and 220 k (TARGET) triangles from 11 m.
+Three meshes: about 2600 triangles within 5 m, 800 within 9 m, 400 without an ink line beyond (blades in the ground: 324, then about 70). The newest body is the full fighter (179 k on TARGET, 51 k on LOW)
+while he hangs and falls; lying, it becomes a light one, on ULTRA and TARGET only when seen from more than 8 m. Two sets, because TARGET has a Varkhen of its own:
+`bodies_varkhen.res` and `bodies_varkhen_light.res`. Physics: 40 bodies falling add about 0.2 ms, lying ones sleep. Not measured: frames per second on a real phone.
 
 ## Known limits
 - Only Varkhen has baked bodies. Another fighter needs a run of `bake_bodies.gd`.

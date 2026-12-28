@@ -24,13 +24,15 @@ func _go(blow: String) -> void:
 			combat.close.reach(combat)
 		"grabbed": combat.close.his_hands(combat, rival, s)
 		"parry": combat._perform_deflect_parry(rival, s, false)
-		"taken", "taken_heavy", "answer", "answer_b":
+		"taken", "taken_heavy", "taken_kick", "answer", "answer_b", "answer_leg":
 			combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
 			s["feint_cd"] = 99.0
 			if blow.begins_with("answer"):
 				combat.parry_window_timer = 0.6
 			s["telegraph_seq"] = 2 if blow in ["taken_heavy", "answer_b"] else 0
 			s["combo_left"] = 1
+			if blow in ["taken_kick", "answer_leg"]:
+				s["blows"] = int(player.data_store.tuning_get("rival_kick_every", 4.0)) - 1
 			combat._begin_telegraph(s, rival)
 			s["state_timer"] = 0.3
 			combat._rival_windup(s, str(s["swing_clip"]), 0.3)

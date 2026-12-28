@@ -15,6 +15,8 @@ Nothing here is decided: it is a test for the user to play. Solo fights only (li
 | Hand to hand: grab, knee, four throws, the wrist after a parry, the rival's grabs | `close_fight.gd` | `close_fight`, `grab_*`, `rival_grab*` |
 | Gore: CLEAN, INK (as before), BLOOD (red, stays on face and armour), FULL (a slam or the last heavy blow breaks a bone) | `gore.gd`, `impact_fx.gd` | `gore`, `gore_bone_s`, SETTINGS > GORE |
 
+Start it on the laptop: `play_all/README.md`, entry "New combat" (F3 = the fight as it was, F4 = gore).
+
 ## How to grab
 
 - Finger: rest on the ATK pad 0.2 s, push up. He has him. Pull left, right, down (floor) or up = throw; a tap = knee (three at most).
