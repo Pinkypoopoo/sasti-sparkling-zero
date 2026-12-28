@@ -13,7 +13,7 @@ One command for the laptop (fish or bash). The first time it downloads the branc
 | First / third person | `camera_lab/play.tscn` | `camera_lab/` |
 | Living arena | `world_lab/play.gd` through `nave.gd` | `world_lab/` |
 | Loop boss | `loop_lab/loop.tscn` | `loop_lab/` |
-| Drawn look | `fight.gd` with `look=1`, `dress.gd` keeps `sprite_lab/gear.gd` on both fighters, F3 = the look of today | `sprite_lab/` |
+| Drawn look | `fight.gd` with `look=1`: the game's own switch `look4` (SETTINGS, FIGHTERS), F3 = the look of today | `sprite_lab/` |
 | The whole game | `boot.tscn` | the game |
 
 `tests.gd` is the list: a new test is one more entry there and a 960x540 picture in `pictures/`. No file of another folder is changed.
