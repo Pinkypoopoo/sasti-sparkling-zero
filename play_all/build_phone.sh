@@ -16,7 +16,7 @@ LOG="$WORK.log"
 fail() { grep -E 'ERROR|error' "$LOG" 2>/dev/null | head -20; echo "PHONE_BUILD_FAILED: $*"; exit 1; }
 [ -f "${KEY:-}" ] || fail "KEY=<keystore> is missing"
 mkdir -p build "$WORK"
-tar --exclude=./.git --exclude=./build --exclude=./art/reference -cf - . | tar -xf - -C "$WORK" || fail "copy"
+tar --exclude=./.git --exclude=./build --exclude=./download --exclude=./art/reference -cf - . | tar -xf - -C "$WORK" || fail "copy"
 cd "$WORK" || exit 1
 
 HASH="${VERSION:-$(git -C "$ROOT" rev-parse --short HEAD)}"
