@@ -12,8 +12,7 @@ const WEIGHT: Dictionary = {"Spine": 0.5, "ChestLow": 0.6, "Chest": 0.7, "Neck":
 var _was: Array = []                 # [animation, track, key, value]
 var changed: Dictionary = {}         # clip -> drawings that no longer stand
 
-func apply(lib: AnimationLibrary, much: float = 1.0) -> void:
-	undo()
+func apply(lib: AnimationLibrary, much: float = 1.0) -> void: # several fighters may share one library: call undo() first, then this once for each
 	if much <= 0.0:
 		return
 	for clip in lib.get_animation_list():

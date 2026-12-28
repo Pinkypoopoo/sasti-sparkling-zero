@@ -80,6 +80,11 @@ func play(move: String, at: Callable, way: Vector3, radius: float = 0.0) -> void
 func busy() -> bool:
 	return not _keys.is_empty()
 
+func stop() -> void:
+	_keys = []
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).set_instance_shader_parameter("rubber_at", Vector4.ZERO)
+
 func tick(delta: float) -> void:
 	if _keys.is_empty():
 		return

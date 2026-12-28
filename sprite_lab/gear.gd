@@ -11,6 +11,9 @@ var _was: Array = []
 var _mats: Array[ShaderMaterial] = []
 var _face: ShaderMaterial = null
 var _matched: bool = false
+var _inks: Array = []                # [the head's ink, the shared one it was copied from]
+var _lit: Array = []                 # his meshes
+var _skel: Skeleton3D = null
 var head_mats: Array[ShaderMaterial] = [] # everything the head is drawn with: skin and hair, the face, their ink (angles.gd bends them together)
 
 func dress(model: Node3D) -> void:
@@ -30,7 +33,7 @@ func dress(model: Node3D) -> void:
 		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_Blade")):
 			continue
 		_was.append([mi, mi.mesh, _worn(mi)])
-		var made: ArrayMesh = _smooth(mi.mesh, head, _part(mi.name), hero)
+		var made: ArrayMesh = _made(mi.mesh, head, _part(mi.name), hero)
 		var old: Array = _worn(mi)
 		mi.mesh = made
 		for s in range(made.get_surface_count()):
@@ -53,9 +56,20 @@ func dress(model: Node3D) -> void:
 					_own_ink(own)
 				mi.set_surface_override_material(s, own)
 
+# Is what he wears still from here? A new model, or a tier that dressed him again, says no.
+func worn_by(model: Node3D) -> bool:
+	if _was.is_empty() or not is_instance_valid(_was[0][0]) or not model.is_ancestor_of(_was[0][0]):
+		return false
+	return (_was[0][0] as MeshInstance3D).mesh != _was[0][1] and (_was[0][0] as MeshInstance3D).get_surface_override_material(0) in _mats
+
+func forget() -> void: # he is already dressed anew by somebody else: nothing to give back
+	_was.clear()
+	undress()
+
 func undress() -> void:
 	for j in _joints:
-		(j[0] as Skeleton3D).set_bone_pose_position(j[1], j[2])
+		if is_instance_valid(j[0]):
+			(j[0] as Skeleton3D).set_bone_pose_position(j[1], j[2])
 	_joints.clear()
 	for w in _was:
 		var mi: MeshInstance3D = w[0]
@@ -66,31 +80,49 @@ func undress() -> void:
 	_was.clear()
 	_mats.clear()
 	head_mats.clear()
+	_inks.clear()
+	_lit.clear()
 	_face = null
 	_matched = false
 
 # His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
 # Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
 func light(eye: Camera3D, model: Node3D) -> void:
+	if _lit.is_empty():
+		_lit = model.find_children("*", "MeshInstance3D", true, false)
+		_skel = model.find_children("*", "Skeleton3D", true, false)[0]
 	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
 	var key: Vector3 = Vector3(-0.62, 0.62, 0.48).normalized().rotated(Vector3.UP, yaw)
-	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
-	var chest: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest"))).origin
+	var chest: Vector3 = (_skel.global_transform * _skel.get_bone_global_pose(_skel.find_bone("Chest"))).origin
 	if Engine.get_process_frames() % 15 == 0 or not _matched:
 		_match_skin()
+		_follow_ink()
 		_matched = true
 	for m in _mats:
 		m.set_shader_parameter("chest_at", Vector4(chest.x, chest.y, chest.z, 0.55))
-	for n in model.find_children("*", "MeshInstance3D", true, false):
-		(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
+	for n in _lit:
+		if is_instance_valid(n):
+			(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
 
 # The ink shells are shared by everybody on the stage; the head needs its own, because it is bent for this lens and this turn of his neck.
 func _own_ink(mat: ShaderMaterial) -> void:
 	head_mats.append(mat)
 	while mat.next_pass is ShaderMaterial:
-		mat.next_pass = mat.next_pass.duplicate()
+		var from: ShaderMaterial = mat.next_pass
+		mat.next_pass = from.duplicate()
 		mat = mat.next_pass
 		head_mats.append(mat)
+		_inks.append([mat, from])
+
+# An arena or a slider changes the shared ink: the head's own copy follows.
+func _follow_ink() -> void:
+	for pair in _inks:
+		for u in (pair[1] as ShaderMaterial).shader.get_shader_uniform_list():
+			var key: String = u["name"]
+			if not key.begins_with("fa_"):
+				var value: Variant = (pair[1] as ShaderMaterial).get_shader_parameter(key)
+				if value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
+					(pair[0] as ShaderMaterial).set_shader_parameter(key, value)
 
 # Light and shadow on skin exactly as target_face.gdshader tones() makes them, as factors on the skin's own colour.
 func _match_skin() -> void:
@@ -197,13 +229,75 @@ func widen(skel: Skeleton3D, metres: float) -> void:
 static func _kin(part: String, slot: int) -> int:
 	return 2 if part == "head" and slot >= 9 and slot <= 13 else slot
 
-static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
-	var is_head: bool = part == "head"
-	var sums: Dictionary = {}
+# --- the smoothing --------------------------------------------------------------------------------------------------------
+# About 0.9 s of arithmetic for one fighter and one build. It is done once per game and kept; prepare() does it beside the game so that nothing stops.
+static var _kept: Dictionary = {}    # [mesh, part, build] -> [new mesh, old mesh]
+static var _busy: Dictionary = {}    # the same key -> [task, the numbers, old mesh]
+
+static func _key(src: Mesh, part: String, much: float) -> String:
+	return "%d %s %.2f" % [src.get_instance_id(), part, much]
+
+static func _made(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
+	var key: String = _key(src, part, much)
+	if _busy.has(key):
+		_finish(key)
+	if not _kept.has(key):
+		var parts: Array = _take(src)
+		_smooth(parts, head, part, much)
+		_kept[key] = [_give(src, parts), src]
+	return _kept[key][0]
+
+# Call every frame until it says true: then dress() with this build takes no time.
+static func prepare(model: Node3D, much: float) -> bool:
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
+	var done: bool = true
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_Blade")):
+			continue
+		var part: String = _part(mi.name)
+		var key: String = _key(mi.mesh, part, much)
+		if _kept.has(key):
+			continue
+		if not _busy.has(key):
+			var parts: Array = _take(mi.mesh)
+			_busy[key] = [WorkerThreadPool.add_task(_smooth.bind(parts, head, part, much)), parts, mi.mesh]
+			done = false
+		elif WorkerThreadPool.is_task_completed(_busy[key][0]):
+			_finish(key)
+		else:
+			done = false
+	return done
+
+static func _finish(key: String) -> void:
+	WorkerThreadPool.wait_for_task_completion(_busy[key][0])
+	_kept[key] = [_give(_busy[key][2], _busy[key][1]), _busy[key][2]]
+	_busy.erase(key)
+
+static func _take(src: ArrayMesh) -> Array: # [[arrays, is the drawn face], ...]
 	var parts: Array = []
 	for s in range(src.get_surface_count()):
-		var a: Array = src.surface_get_arrays(s)
-		parts.append(a)
+		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace"])
+	return parts
+
+static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
+		var flags: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0
+		if a[Mesh.ARRAY_BONES] != null and (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() == (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 8:
+			flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+		out.surface_set_name(s, src.surface_get_name(s))
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
+
+static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> void:
+	var is_head: bool = part == "head"
+	var sums: Dictionary = {}
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
 		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var slots: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 		for i in range(p.size()):
@@ -227,13 +321,12 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 				got[1] += p[j] * area
 				got[2] += area
 				sums[key] = got
-	var out := ArrayMesh.new()
-	for s in range(src.get_surface_count()):
-		var a: Array = parts[s]
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
 		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
-		var face: bool = src.surface_get_name(s) == "VrmFace"
+		var face: bool = parts[s][1]
 		var known: Dictionary = {}
 		for i in range(p.size()):
 			if known.has(p[i]) and known[p[i]][1] == int(u[i].x + 0.5) and (known[p[i]][0] as Vector3).dot(nn[i]) > 0.3:
@@ -271,10 +364,3 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 			nn[i] = soft
 		a[Mesh.ARRAY_NORMAL] = nn
 		a[Mesh.ARRAY_TANGENT] = null
-		var flags: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0
-		if a[Mesh.ARRAY_BONES] != null and (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() == p.size() * 8:
-			flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
-		out.surface_set_name(s, src.surface_get_name(s))
-		out.surface_set_material(s, src.surface_get_material(s))
-	return out

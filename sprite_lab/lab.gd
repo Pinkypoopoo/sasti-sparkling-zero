@@ -560,3 +560,35 @@ func _do_heads() -> void:
 		_look_from(h + from * 0.75, h, 30.0, 0.0)
 		await _frames(10)
 		await _shoot("head_%s" % one.replace(":", "_"))
+
+# The switch as the player will use it (look4.gd): off, on, through his own eyes, back, off again. The first and the last picture must be the same.
+const Look4 := preload("res://sprite_lab/look4.gd")
+
+func _pose_hash() -> int:
+	var h: int = 0
+	for clip in ["heavy", "hurt_heavy", "parry"]:
+		var a: Animation = player.active_anim_player.get_animation(clip)
+		for t in range(a.get_track_count()):
+			for k in range(a.track_get_key_count(t)):
+				h = hash([h, a.track_get_key_value(t, k)])
+	return h
+
+func _do_switch() -> void:
+	var node: Node = player.get_node_or_null("Look4")
+	if node == null:
+		node = Look4.new()
+		node.name = "Look4"
+		player.add_child(node)
+	var t: Dictionary = player.data_store.tuning
+	for step in ["off", "on", "eyes", "back", "off_again"]:
+		t["look4"] = step != "off" and step != "off_again"
+		t["cam_view_lock"] = 2.0 if step == "eyes" else 1.0
+		await _marks(4.0)
+		_still()
+		var worst: int = 0
+		for i in range(70):
+			var began: int = Time.get_ticks_msec()
+			await _frames(1)
+			worst = maxi(worst, Time.get_ticks_msec() - began)
+		print("SWITCH %s | dressed %d | clips %d | longest frame %d ms" % [step, node.worn.size(), _pose_hash(), worst])
+		await _save("switch_" + step)
