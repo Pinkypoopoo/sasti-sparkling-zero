@@ -138,6 +138,7 @@ func _one(kind: String, no: int) -> void:
 		home = player.global_position
 	rec = Recorder.new()
 	rec.player = player
+	rec.dt = dt
 	t = 0.0
 	var v: float = rng.randf_range(2.0, 9.0)
 	var near: float = rng.randf_range(1.3, 2.6)
@@ -218,6 +219,8 @@ func _one(kind: String, no: int) -> void:
 	var unseen_in: int = 0
 	var frames_in: int = 0
 	var was_frozen: bool = false
+	var was_grab: bool = false
+	var grabs: int = 0
 	var gone_now: int = 0
 	var gone_most: int = 0
 	while t < length:
@@ -227,7 +230,7 @@ func _one(kind: String, no: int) -> void:
 			player.grab_holds = t > grab.x and t < grab.x + grab.y
 		if kind in ["fight", "duo"] and t > act:
 			act = t + rng.randf_range(0.12, 0.7)
-			_act(rng.randi() % 9)
+			_act(rng.randi() % 10)
 		if kind == "blind" and t > strike_at and not struck:
 			struck = true
 			strike_t = t
@@ -259,11 +262,15 @@ func _one(kind: String, no: int) -> void:
 				grab_switch += 1
 			if player.hitstop_timer > dt * 2.0 and was_frozen: # not when the hit lands in this very picture
 				hold_switch += 1
+			if fresh and was_grab and player.in_grab():
+				grab_switch += 1
 		if began >= 0.0 and (_w() >= 1.0 if now_in else _w() <= 0.0):
 			slow = maxf(slow, t - began)
 			began = -1.0
 		was_in = now_in
 		was_frozen = player.hitstop_timer > dt * 2.0
+		grabs += 1 if fresh and player.in_grab() and not was_grab else 0
+		was_grab = fresh and player.in_grab()
 		if _w() >= 1.0:
 			frames_in += 1
 			unseen_in += 0 if rec.rows[-1]["seen"] else 1
@@ -275,7 +282,7 @@ func _one(kind: String, no: int) -> void:
 		var close: float = INF
 		for f in lab.foes:
 			close = minf(close, f.global_position.distance_to(player.global_position))
-		if close <= (3.5 if fresh else player.fpp_enter_radius()) - 0.05 and not now_in and not _hot() and player.hitstop_timer <= 0.0 and not (fresh and player.grab_holds):
+		if close <= (3.5 if fresh else player.fpp_enter_radius()) - 0.05 and not now_in and not _hot() and player.hitstop_timer <= 0.0 and not (fresh and (player.grab_holds or player.in_grab())):
 			asked_in = t if asked_in < 0.0 else asked_in
 			late_in = maxf(late_in, t - asked_in)
 			if opt["say"] in ["late", "bad"] and t - asked_in > 0.6 and int(rec.rows.size()) % 8 == 0:
@@ -290,6 +297,7 @@ func _one(kind: String, no: int) -> void:
 	for a in ["move_forward", "move_left", "move_right"]:
 		Input.action_release(a)
 	combat.ai_mode = combat.AIMode.STATIC_BAG
+	notes["grabs"] = grabs
 	notes["gone_s"] = snappedf(gone_most * dt, 0.001)
 	_judge(kind, late_in, slow, stone, grab_switch, hold_switch, unseen_in, frames_in, locked)
 	if kind == "blind":
@@ -319,6 +327,8 @@ func _act(what: int) -> void:
 		7:
 			Input.action_press("move_right")
 			Input.action_release("move_left")
+		9:
+			combat.trigger_key_grab() # and once he has him: a throw
 		8:
 			Input.action_release("move_left")
 			Input.action_release("move_right")
@@ -334,7 +344,16 @@ func _why(who: Node3D) -> String:
 
 func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: int, hold_switch: int, unseen_in: int, frames_in: int, locked: bool) -> void:
 	# The pictures in which the lens is on its way, and one more on either side. What the game's own third person does alone is not judged here.
-	var k: float = 60.0 / float(opt["rate"])
+	# More than 90 pictures a second: every second or third one, so that a step always means about 1/60 s and the kick of a blow, which belongs in
+	# one picture, is not blown up by the rate.
+	var all: Array[Dictionary] = rec.rows
+	var every: int = maxi(1, roundi(float(opt["rate"]) / 72.0))
+	if every > 1:
+		rec.rows = []
+		for i in range(0, all.size(), every):
+			rec.rows.append(all[i])
+	rec.dt = dt * every
+	var k: float = 60.0 / float(opt["rate"]) * every
 	var jm: float = 0.0
 	var raw_jm: float = 0.0
 	var jt: float = 0.0
@@ -389,7 +408,7 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 				told = i
 				print("   hidden %d off %.0f fov=%.0f %s" % [i, rec.rows[i]["off"], rec.rows[i]["fov"], rec.rows[i]["why"]])
 	if opt["say"] == "bad" and (jm / k / k > 0.20 or jt / k / k > 6.0 or turn / k > 16.0):
-		var at_bad: int = where if jm / k / k > 0.20 else (deg_at if jt / k / k > 6.0 else turned_at)
+		var at_bad: int = where if jm / k / k / 0.20 > maxf(jt / k / k / 6.0, turn / k / 16.0) else (deg_at if jt / k / k / 6.0 > turn / k / 16.0 else turned_at)
 		for i in range(maxi(1, at_bad - 4), mini(n, at_bad + 3)):
 			print("   %d w=%.3f at=%s fov=%.0f %s" % [i, rec.rows[i]["w"], (rec.rows[i]["at"] as Vector3).snapped(Vector3.ONE * 0.01), rec.rows[i]["fov"], rec.rows[i]["why"]])
 	if opt["say"] in ["gone", "bad"]:
@@ -419,6 +438,8 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 		faults.append("flips %d" % flips)
 	if float(notes["gone_s"]) > 0.30: # somebody who dashes through him is behind him for a moment, whatever the lens does
 		faults.append("rival out of the picture for %.2f s" % notes["gone_s"])
+
+	rec.rows = all
 
 # The stick is held all the time: how far his way bends within a tenth of a second.
 func _judge_stick(ways: Array[Vector2]) -> void:

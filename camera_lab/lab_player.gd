@@ -47,6 +47,7 @@ var _pull: float = 1.0            # share of the way a wall leaves free
 var calm := Lens.Calm.new()
 var _aid := Vector2.ZERO          # yaw and pitch that keep the rival in the picture on the way
 var _aid_v: float = 0.0
+var _roll := Vector2.ZERO
 var _turn_v: float = 0.0            # how fast the picture turns
 var _yaw_own_was: float = 0.0
 var _behind := Vector3.ZERO       # how far the lens still is from where it belongs after a leap of his
@@ -56,6 +57,7 @@ var _leapt_now: bool = false
 var _leap := Vector3.ZERO
 var _me_was := Vector3.ZERO
 var _at_was := Vector3.ZERO
+var _at_step := Vector3.ZERO
 var _way_top: float = 1.0         # how far the last way in had come
 var _pull_third: float = 1.0
 var _shake_t: float = 0.0
@@ -189,8 +191,12 @@ func _look_round(dt: float) -> void:
 	for id in gone:
 		_was_at.erase(id)
 
+# close_fight.gd: one has the other, or throws him.
+func in_grab() -> bool:
+	return combat != null and is_instance_valid(lock_target) and combat.close.owns(lock_target)
+
 func _hold_now() -> Brain.Hold:
-	if grab_holds or hitstop_timer > 0.0:
+	if grab_holds or in_grab() or hitstop_timer > 0.0:
 		return Brain.Hold.GRAB
 	if combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
 		return Brain.Hold.PARRY
@@ -370,7 +376,8 @@ func _show(dt: float) -> void:
 	camera_pivot.position = at
 	_keep_in_picture(at, own_way, dt)
 	camera_pivot.global_rotation = Vector3(clampf(path.pitch + _aid.y, -1.45, 1.45), wrapf(path.yaw + _aid.x, -PI, PI), 0.0)
-	camera.rotation = Vector3((deg_to_rad(_kick) + own_moves.eyes.z) * w, 0.0, lerpf(_own_cam.basis.get_euler().z, camera_roll_target + own_moves.eyes.y, w))
+	_roll = Crowd._spring(_roll.x, _roll.y, lerpf(_own_cam.basis.get_euler().z, camera_roll_target + own_moves.eyes.y, w), 20.0, dt) # the lean of a wall run ends in one picture, the picture does not
+	camera.rotation = Vector3((deg_to_rad(_kick) + own_moves.eyes.z) * w, 0.0, _roll.x)
 	camera.fov = path.fov
 	if w > 0.0 and visual_root != null: # the body looks where the eyes do
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
@@ -442,10 +449,10 @@ func _calm_third(dt: float) -> Dictionary:
 	return {"yaw": wrapf(v[0], -PI, PI), "pitch": v[1], "pos": at, "fov": v[5]}
 
 # The share of a way from his head that no wall blocks.
-func _free(core: Vector3, way: Vector3) -> float:
+func _free(core: Vector3, way: Vector3, me: Vector3 = _soft_at(self)) -> float:
 	if way.length() < 0.05:
 		return 1.0
-	var from: Vector3 = _soft_at(self) + core
+	var from: Vector3 = me + core
 	var q := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * HEAD_CLEAR_M)
 	q.exclude = [get_rid()]
 	var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
@@ -455,23 +462,26 @@ func _free(core: Vector3, way: Vector3) -> float:
 
 # The game set him down metres away (a jump to the rival) and the lens would now stand in the floor or behind a wall: it stays where it is in
 # the world for a moment and flies after him.
+const LEAP_SPEED: float = 90.0 # metres a second: no dash is so fast
 func _feel_leap(dt: float) -> void:
 	var me: Vector3 = _soft_at(self)
 	_leap = me - _me_was
 	_me_was = me
 	_leapt_s += dt
 	_leapt_now = false
-	if path.w >= 0.8 or _leap.length() < 1.5 or path.w <= 0.0 and _mix.out <= 0.0 and not calm.melting():
+	if path.w >= 0.8 or _leap.length() < LEAP_SPEED * dt or path.w <= 0.0 and _mix.out <= 0.0 and not calm.melting():
 		return
 	var core := Vector3(0.0, _eye.x, 0.0)
-	_leapt_now = _leapt_s < 0.06 or _free(core, _at_was - core) < 0.98 # the engine may spread one leap over two pictures
+	_leapt_now = _leapt_s < 0.06 or _free(core, _at_was - core, global_position) < 0.98 # the engine may spread one leap over a few pictures: what counts is where it ends
 	if _leapt_now:
 		_leapt_s = 0.0
 
 func _stay_behind(at: Vector3, dt: float) -> Vector3:
 	if _leapt_now:
-		_behind += _at_was - _leap - at
+		_behind += _at_was + _at_step - _leap - at # and it goes on as fast as it went
 		_behind_v = Vector3.ZERO
+	else:
+		_at_step = (at - _at_was).limit_length(0.5)
 	_at_was = at
 	if _behind == Vector3.ZERO:
 		return at

@@ -63,7 +63,7 @@ func worst(a: int = 1, b: int = -1) -> Dictionary:
 		out["fov"] = maxf(out["fov"], absf(f))
 		# The game sets him down somewhere else in one picture: then the lens may go with him or stay where it was in the world, both are clean.
 		var leap: Vector3 = (rows[i]["me"] as Vector3) - (rows[i - 1]["me"] as Vector3)
-		var u: Vector3 = v + leap if leap.length() > 1.5 else v
+		var u: Vector3 = v + leap if leap.length() > 90.0 * dt else v
 		if i > maxi(1, a):
 			var jerk: float = minf((v - was_v).length(), (u - was_u).length())
 			if jerk > float(out["jerk_move"]):
