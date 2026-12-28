@@ -21,6 +21,9 @@ varying vec3 v_w;
 varying float v_h;
 varying vec3 c_dark;
 varying vec3 c_lit;
+varying float v_lamp;
+varying vec3 v_core;
+varying vec3 v_edge;
 
 void vertex() {
 	vec3 foot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -66,6 +69,10 @@ void vertex() {
 	v_mass = meadow(foot.xz);
 	v_px = w * taper / per_px;
 	v_h = h;
+	int near_lamp;
+	v_lamp = lamp_near(at, vec3(0.0, 1.0, 0.0), near_lamp) + (id - 0.5) * 0.10;
+	v_core = lamp_core[near_lamp];
+	v_edge = lamp_edge[near_lamp];
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 }
@@ -88,6 +95,10 @@ void fragment() {
 	float a = air(v_w, d);
 	c_lit = tone(mix(t, 3.9, a));
 	c_dark = tone(mix(max(0.15, t - 2.25), 3.1, a));
+	if (lamps > 0) {
+		c_lit = lamplit(c_lit, t, v_lamp, v_core, v_edge);
+		c_dark = lamplit(c_dark, t - 0.6, v_lamp, v_core, v_edge);
+	}
 	ALBEDO = vec3(1.0);
 	EMISSION = c_dark;
 }

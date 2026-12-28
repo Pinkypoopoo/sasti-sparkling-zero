@@ -1,7 +1,7 @@
 shader_type spatial;
 // The night, painted on a dome that travels with the lens: flat steps of air, clouds cut with a knife and lit from the moon's side, inked underneath,
 // pen-prick stars, and exactly two moons. They are whole and quiet here; `turn` (0..1) is kept for the hour that changes them.
-render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled, depth_draw_never;
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
 #include "res://world_lab/ink.gdshaderinc"
 uniform vec3 moon_a = vec3(-0.242, 0.358, -0.902);  // the great one, warm paper
 uniform vec3 moon_b = vec3(0.33, 0.50, -0.80);   // the small one, colder

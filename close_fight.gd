@@ -7,8 +7,10 @@ extends RefCounted
 #   held gets out with any swipe or tap in time.
 # While one has the other nobody's own legs count: this file puts both where they stand, on the way of the throw too.
 const FaceHits := preload("res://face_hits.gd")
+const ContactSync := preload("res://contact_sync.gd")
 enum Phase { NONE, REACH, HOLD, THROW, CAUGHT, TOSSED, LOOSE }
 const GRAB: String = "GRAB"       # telegraph_kind of the rival's reach
+const KNEE_PULL_M: float = 0.13
 const HOLD_M: float = 0.84        # between the two while one has the other
 # How a throw goes, by its share of time: [share, degrees round the thrower, metres from him, height, degrees tipped over backwards, metres his body is drawn back over the thrower]
 const WAYS: Dictionary = {
@@ -391,7 +393,7 @@ func _tick_hold(c: Node, delta: float) -> void:
 	var s: Dictionary = c.target_stats[him]
 	p.slash_anim_lock = maxf(p.slash_anim_lock, 0.12)
 	_still(s, c)
-	var goal: Vector3 = p.global_position + _ahead * HOLD_M
+	var goal: Vector3 = p.global_position + _ahead * (HOLD_M - (KNEE_PULL_M if _knee_t >= 0.0 and _knee_t < 0.25 else 0.0)) # he is pulled onto the knee
 	him.global_position = him.global_position.lerp(Vector3(goal.x, p.global_position.y, goal.z), 1.0 - exp(-18.0 * delta))
 	him.rotation = Vector3(0.0, atan2(_ahead.x, _ahead.z), 0.0)
 	if _knee_t >= 0.0:
@@ -418,6 +420,7 @@ func _tick_hold(c: Node, delta: float) -> void:
 
 func _knee_lands(c: Node, s: Dictionary) -> void:
 	var p: Node = c.player
+	ContactSync.strike(p.active_anim_player, p.current_anim_clip, 4.0 / 24.0) # the drawing with the knee in him, before the picture stands
 	c.apply_damage(him, 45.0 * c.tune("grab_damage", 1.0) * c.tune("player_damage_mult", 1.0) * p.physical_strength * p.FighterStats.power(p.stats), 10.0, Vector3.ZERO, false, "KNEE")
 	if int(s["ai_state"]) == c.AIState.DEAD or him == null:
 		return
@@ -426,6 +429,8 @@ func _knee_lands(c: Node, s: Dictionary) -> void:
 	s["react_t"] = 0.0
 	_he_plays(s, "caught")
 	_feels_held(c, him, _ahead, true)
+	for part in c.get_tree().get_nodes_in_group("target_ki"):
+		part.kneed(him)
 
 # Held or thrown he does nothing of his own.
 func _still(s: Dictionary, c: Node) -> void:
