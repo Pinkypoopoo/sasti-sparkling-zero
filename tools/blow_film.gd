@@ -18,6 +18,11 @@ func _go(blow: String) -> void:
 		"feint": combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
 		"spin": combat.half.key(combat, -1)
 		"spin_b": combat.half.key(combat, 1)
+		"grab", "grab_side", "grab_side_b", "grab_down", "grab_up", "grab_knee": # 0 = he has him (grab), the throw begins (grab_..), the knee
+			combat.close.luck = 0.99
+			combat.close._wait = 0.0
+			combat.close.reach(combat)
+		"grabbed": combat.close.his_hands(combat, rival, s)
 		"parry": combat._perform_deflect_parry(rival, s, false)
 		"taken", "taken_heavy", "answer", "answer_b":
 			combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
@@ -64,16 +69,16 @@ func _main() -> void:
 		opt["blow"] = blow
 		for v in str(opt.get("views", "side,quarter")).split(","):
 			combat.ai_mode = combat.AIMode.STATIC_BAG
-			await _marks(2.2 if blow != "parry" else 1.6)
+			await _marks(2.2 if not blow in ["parry", "grabbed"] else (1.6 if blow == "parry" else 1.0))
 			var log_was: int = 0
 			combat.contact_log.clear()
 			_go(blow)
 			var early: int = 0
 			for m in moments:
 				early = mini(early, int(m))
-			var lands: int = 0 if blow == "parry" else (18 if blow.begins_with("taken") or blow.begins_with("answer") else (22 if blow.begins_with("spin") else int(round(combat.windup_s(blow in ["heavy", "light3"]) * 60.0))))
+			var lands: int = 0 if blow == "parry" else (60 if blow.begins_with("grab_") else 18 if blow.begins_with("taken") or blow.begins_with("answer") else (22 if blow.begins_with("spin") else int(round(combat.windup_s(blow in ["heavy", "light3"]) * 60.0))))
 			var began: int = Engine.get_process_frames()
-			_landed = 0 if blow == "parry" else -1
+			_landed = 0 if blow in ["parry", "grabbed"] else -1
 			var i: int = 0
 			while i < moments.size():
 				await process_frame
@@ -81,6 +86,11 @@ func _main() -> void:
 					_landed = Engine.get_process_frames() - began
 				var now: int = Engine.get_process_frames() - began - (_landed if _landed >= 0 else lands)
 				_lens(v)
+				if blow.begins_with("grab") and blow != "grabbed" and _landed < 0 and combat.close.holds():
+					if blow == "grab" or combat.close.t > 0.25:
+						_landed = Engine.get_process_frames() - began
+						if blow != "grab":
+							combat.close.gesture(combat, {"grab_side": Vector2.RIGHT, "grab_side_b": Vector2.LEFT, "grab_down": Vector2.DOWN, "grab_up": Vector2.UP, "grab_knee": Vector2.ZERO}[blow])
 
 				if now >= int(moments[i]):
 					await _save("%s_%s_%02d" % [blow, v, i])

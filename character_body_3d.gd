@@ -1401,7 +1401,7 @@ func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO, own_f: float = -1
 				frames *= 0.5
 			_big_stop_at = Engine.get_physics_frames()
 	if what != "light":
-		Motion.big_hit(frames, tune_f("big_hold_s", 0.1))
+		Motion.big_hit(tune_f("big_hold_s", 0.1))
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -1436,6 +1436,8 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 		vibrate("ko" if hp <= 0.0 else ("heavy" if event_id == "heavy_hit" else "light"))
 	if applied > 0.0 and fight_director != null:
 		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
+		var ahead: Vector3 = -visual_root.global_basis.z if visual_root != null else Vector3.ZERO
+		fight_director.gore.struck(custom_model_root, global_position + Vector3(randf_range(-0.2, 0.2), randf_range(0.0, 0.5), 0.0) + ahead * 0.15, applied >= 60.0, [1, -1, 0, 9, 9].pick_random())
 	if hp <= 0.0:
 		is_defeated = true
 		var given: String = tricks.begin("ko")
@@ -2285,6 +2287,8 @@ uniform vec4 tg_shade : source_color = vec4(0.62, 0.40, 0.46, 1.0);
 uniform vec4 tg_rim : source_color = vec4(1.0, 0.34, 0.16, 1.0);
 uniform vec4 tg_hair = vec4(0.115, 0.075, 0.082, 0.955); // the sheen's colour, a how narrow
 uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much sooner the face falls into shadow
+uniform vec4 tg_wound[6]; // gore.gd: where a blow drew blood, in the rest pose, w = how wide (m)
+uniform vec4 tg_blood = vec4(0.0); // its colour, a = 1 when there is any
 """
 const TARGET_METAL: String = """
 uniform sampler2D tg_wear : filter_linear_mipmap, repeat_enable; // models/vrm/target/metal_wear.png: rg dents, b scratches, a gashes
@@ -2326,6 +2330,22 @@ const TARGET_FRAG: String = """
 				if (kind == 7) { // hair: one hard dull sheen along the top of each clump, broken where the clumps part
 					float sheen_t = dot(n, normalize(vec3(-0.35, 0.86, 0.38)));
 					ALBEDO = mix(ALBEDO, tg_key.rgb * tg_hair.rgb, step(tg_hair.a, sheen_t + 0.02 * sin(v_obj.x * 420.0 + v_obj.z * 160.0)) * step(0.5, ic_band));
+				}
+				if (tg_blood.a > 0.0) {
+					float wet_t = 0.0;
+					vec3 grid_t = floor(v_rest.xyz * 46.0);
+					float dot_t = fract(sin(dot(grid_t, vec3(12.99, 78.23, 37.72))) * 43758.55);
+					vec3 spot_t = fract(v_rest.xyz * 46.0) - 0.5 - (fract(vec3(dot_t * 91.7, dot_t * 57.3, dot_t * 23.9)) - 0.5) * 0.5;
+					float round_t = 0.62 * (dot_t - 0.55) - length(spot_t * vec3(1.0, 0.6, 1.0)); // spray: every second place empty, no two alike
+					float torn_t = sin(v_rest.x * 61.0 + sin(v_rest.y * 43.0) * 2.0) * sin(v_rest.y * 37.0 + v_rest.z * 71.0) * 0.30 + sin(v_rest.x * 139.0 + v_rest.z * 97.0) * 0.12;
+					for (int i = 0; i < 6; i++) {
+						vec3 off_t = v_rest.xyz - tg_wound[i].xyz;
+						off_t.y *= off_t.y < 0.0 ? 0.42 + 0.5 * abs(sin(v_rest.x * 83.0 + v_rest.z * 59.0)) : 1.15; // it runs down in threads
+						float far_t = length(off_t) / max(tg_wound[i].w, 0.0001);
+						wet_t = max(wet_t, max(step(far_t, 0.80 + torn_t), step(far_t, 1.6) * step(0.0, round_t)));
+					}
+					vec3 red_t = tg_blood.rgb * mix(0.42, 1.0, ic_band) + tg_key.rgb * 0.30 * step(0.955, dot(n, normalize(vec3(-0.25, 0.75, 0.6)))); // wet: one small hard light
+					ALBEDO = mix(ALBEDO, red_t, wet_t);
 				}
 				float away_t = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 				float left_t = dot(n, normalize(vec3(-0.62, 0.55, -0.35)));
@@ -3151,6 +3171,9 @@ func request_jump() -> bool:
 	return false
 
 func trigger_dash(dir: Vector3) -> void:
+	if combat != null and combat.close.busy(): # held he gets out with it, holding he opens his hands
+		if not combat.close.dash_asked(combat):
+			return
 	if state == MoveState.HITSTUN:
 		if combat: combat.queue_buffered_action("DASH", Vector2(dir.x, dir.z))
 		return

@@ -32,6 +32,8 @@ const CUES: Dictionary = {
 	"punch_face_light": [3, 0.06, [["crack", -3.0, 1.1], ["flesh", -5.0, 1.1], ["thud", -6.0, 1.1]]],
 	"punch_face_heavy": [4, 0.05, [["crack", -1.0, 0.9], ["flesh", -6.0, 0.85], ["drop", -8.0, 1.0], ["thud", -9.0, 0.82]]],
 	"punch_body_heavy": [4, 0.05, [["thud", 0.0, 0.8], ["flesh", -7.0, 0.7], ["drop", -5.0, 0.92], ["crack", -11.0, 0.8]]],
+	"bone_break": [4, 0.05, [["crack", 1.0, 0.62], ["flesh", -4.0, 0.7], ["crack", -3.0, 1.35]]], # gore FULL: dry wood and something soft
+	"bone_set": [3, 0.05, [["crack", -5.0, 1.25], ["flesh", -10.0, 1.2]]],
 	"parry": [4, 0.04, [["parry", 1.0, 1.0]]],
 	"deflect_clang": [4, 0.03, [["parry", -1.0, 0.75], ["guard", -6.0, 1.3]]],
 	"ko": [5, 0.03, [["ko", 0.0, 1.0], ["crack", 1.0, 0.75], ["slam", 1.0, 0.8]]],

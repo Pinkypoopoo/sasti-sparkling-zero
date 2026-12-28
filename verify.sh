@@ -290,6 +290,7 @@ POOL=(   # log|arguments, the longest first
     "moves2|--fixed-fps 60 --script res://moves_test.gd -- half1"
     "feel|--fixed-fps 60 --script res://feel_test.gd"
     "hits|--fixed-fps 60 --script res://hits_test.gd"
+    "close|--fixed-fps 60 --script res://close_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
@@ -787,6 +788,15 @@ scan "new hits" "$TMP_DIR/hits.log"
 grep -q "HITS_TEST_PASS" "$TMP_DIR/hits.log" \
     || fail "the test of the new hits did not reach HITS_TEST_PASS (exit $HITS_RC): $(grep -m3 'FAIL' "$TMP_DIR/hits.log" | tr '\n' ' ')"
 ok "fists meet the face and bend it, a strong one the jaw too; half a swipe is a fake, turned back it is a spinning elbow; switched off or linked the old fight"
+
+# --- GUARDRAIL 46: hands on each other (sprite-lab) ----------------------------------
+echo "[46] close fighting"
+result close
+CLOSE_RC=$?
+scan "close fighting" "$TMP_DIR/close.log"
+grep -q "CLOSE_TEST_PASS" "$TMP_DIR/close.log" \
+    || fail "the test of the grabs did not reach CLOSE_TEST_PASS (exit $CLOSE_RC): $(grep -m3 'FAIL' "$TMP_DIR/close.log" | tr '\n' ' ')"
+ok "hands really hold him; the pull says which throw, a tap is the knee; the rival grabs too, with a warning, and a dash, a parry or a swipe gets out"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
