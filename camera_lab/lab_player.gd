@@ -52,6 +52,8 @@ var _yaw_own_was: float = 0.0
 var _behind := Vector3.ZERO       # how far the lens still is from where it belongs after a leap of his
 var _behind_v := Vector3.ZERO
 var _leapt_s: float = 9.0
+var _leapt_now: bool = false
+var _leap := Vector3.ZERO
 var _me_was := Vector3.ZERO
 var _at_was := Vector3.ZERO
 var _way_top: float = 1.0         # how far the last way in had come
@@ -343,6 +345,7 @@ func _tick_first(dt: float) -> void:
 
 # --- what is shown
 func _show(dt: float) -> void:
+	_feel_leap(dt)
 	var seen: Dictionary = _calm_third(dt)
 	if brain.fpp:
 		_way_top = path.w
@@ -355,7 +358,7 @@ func _show(dt: float) -> void:
 	var at: Vector3 = _out_of_walls(path.pos, dt, own_way) if own_way or _pull < 0.995 else path.pos
 	if not own_way and _pull >= 0.995:
 		_pull = 1.0
-	at = _stay_behind(at, own_way, dt)
+	at = _stay_behind(at, dt)
 	in_head = w > 0.35 and at.distance_to(first["pos"]) < (HEAD_IN_M if brain.fpp else HEAD_OUT_M)
 	fpp_view_active = in_head
 	if _arm_mask < 0:
@@ -427,7 +430,7 @@ func _calm_third(dt: float) -> Dictionary:
 	if _mix.out > 0.0 or calm.melting() or _pull_third < 0.995: # a wall in front of the place it is going to: it never sets out for there
 		var core := Vector3(0.0, _eye.x, 0.0)
 		var free: float = _free(core, at - core)
-		if path.w >= 0.999:
+		if path.w >= 0.999 or _leapt_now:
 			_pull_third = free
 		elif free < _pull_third:
 			_pull_third += (free - _pull_third) * (1.0 - exp(-16.0 * dt))
@@ -452,25 +455,28 @@ func _free(core: Vector3, way: Vector3) -> float:
 
 # The game set him down metres away (a jump to the rival) and the lens would now stand in the floor or behind a wall: it stays where it is in
 # the world for a moment and flies after him.
-func _stay_behind(at: Vector3, own_way: bool, dt: float) -> Vector3:
+func _feel_leap(dt: float) -> void:
 	var me: Vector3 = _soft_at(self)
-	var leap: Vector3 = me - _me_was
+	_leap = me - _me_was
 	_me_was = me
 	_leapt_s += dt
-	if own_way and leap.length() > 1.5 and path.w < 0.8:
-		var core := Vector3(0.0, _eye.x, 0.0)
-		if _leapt_s < 0.06: # the engine spreads one leap over two pictures
-			_behind -= leap
-		elif _free(core, _at_was - core) < 0.98:
-			_behind += _at_was - leap - at
-			_behind_v = Vector3.ZERO
-			_pull = 1.0
-			_leapt_s = 0.0
+	_leapt_now = false
+	if path.w >= 0.8 or _leap.length() < 1.5 or path.w <= 0.0 and _mix.out <= 0.0 and not calm.melting():
+		return
+	var core := Vector3(0.0, _eye.x, 0.0)
+	_leapt_now = _leapt_s < 0.06 or _free(core, _at_was - core) < 0.98 # the engine may spread one leap over two pictures
+	if _leapt_now:
+		_leapt_s = 0.0
+
+func _stay_behind(at: Vector3, dt: float) -> Vector3:
+	if _leapt_now:
+		_behind += _at_was - _leap - at
+		_behind_v = Vector3.ZERO
 	_at_was = at
 	if _behind == Vector3.ZERO:
 		return at
 	for i in range(3):
-		var o: Vector2 = Crowd._spring(_behind[i], _behind_v[i], 0.0, 10.0, dt)
+		var o: Vector2 = Crowd._spring(_behind[i], _behind_v[i], 0.0, 8.0, dt)
 		_behind[i] = o.x
 		_behind_v[i] = o.y
 	if _behind.length() < 0.003:
@@ -482,7 +488,9 @@ func _out_of_walls(at: Vector3, dt: float, look: bool) -> Vector3:
 	var core := Vector3(0.0, _eye.x, 0.0)
 	var way: Vector3 = at - core
 	var free: float = _free(core, way) if look else 1.0
-	if free < _pull: # quickly, but not in one picture
+	if _leapt_now:
+		_pull = free
+	elif free < _pull: # quickly, but not in one picture
 		_pull += (free - _pull) * (1.0 - exp(-wall_quick * dt))
 	else:
 		_pull = minf(free, _pull + (1.0 - _pull) * (1.0 - exp(-8.0 * dt)))
