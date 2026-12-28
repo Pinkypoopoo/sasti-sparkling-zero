@@ -598,7 +598,7 @@ func _shot_no(i: int) -> void:
 	root.get_texture().get_image().save_jpg("%s/f_%04d.jpg" % [out, i], 0.92)
 
 # Slowly from the front to his left, back and to his right, a little from above and from below, while he breathes: look4=0/1, bend=0/1 (does the face
-# follow the lens), len = pictures for the whole way.
+# follow the lens), len = pictures for the whole way, last = stop after so many.
 func _do_circle() -> void:
 	await _marks(9.0)
 	rival.visible = false
@@ -610,14 +610,15 @@ func _do_circle() -> void:
 	var h: Vector3 = _head() + Vector3(0.0, -0.005, 0.0)
 	var ahead: Vector3 = _face_way(player.active_skeleton)
 	var n: int = int(opt.get("len", "240"))
-	for i in range(n):
+	var last: int = int(opt.get("last", str(n)))
+	for i in range(last):
 		var u: float = float(i) / float(n)
 		var side: float = sin(u * TAU) * deg_to_rad(90.0)
 		var up: float = sin(u * TAU * 2.0) * deg_to_rad(24.0)
 		_look_from(h + (ahead.rotated(Vector3.UP, side) * cos(up) + Vector3.UP * sin(up)) * 0.80, h, 32.0, 0.0)
 		await _frames(int(opt.get("every", "2")))
 		await _shot_no(i)
-	print("FILM %d" % n)
+	print("FILM %d" % last)
 
 # His moves one after the other from the side, 60 pictures a second: timing=0 as they were drawn, timing=1 without frozen holds.
 func _do_moves() -> void:

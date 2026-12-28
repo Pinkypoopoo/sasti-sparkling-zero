@@ -129,14 +129,13 @@ void fragment() {
 		light_c = base * skin_lit;
 		shade_c = base * skin_dark;
 	} else if (hair) {
-		light_c = min(base, vec3(0.030, 0.022, 0.034)) + vec3(0.030, 0.020, 0.036);
-		shade_c = vec3(0.007, 0.005, 0.010);
+		light_c = vec3(0.036, 0.024, 0.042);
+		shade_c = vec3(0.006, 0.004, 0.008);
 		light_c = mix(light_c, base * key_col * 1.15, own_hair);
 		shade_c = mix(shade_c, base * vec3(0.34, 0.25, 0.34), own_hair);
-		// one ring of light round the skull, cut into points
-		float ring = dot(n, normalize(vec3(-0.25, 0.80, 0.52)));
-		float tooth = abs(fract(v_obj.x * 34.0 + v_obj.z * 11.0) - 0.5) * 0.10;
-		light_c = mix(light_c, mix(vec3(0.20, 0.14, 0.22), min(base * 1.9 + 0.12, vec3(1.0)), own_hair), hard(ring - 0.84 - tooth) * (1.0 - hard(ring - 0.93)));
+		// one hard sheen along the top of each clump, its end torn as a brush leaves it
+		float sheen_h = dot(n, normalize(vec3(-0.35, 0.86, 0.38))) + 0.02 * sin(v_obj.x * 420.0 + v_obj.z * 160.0);
+		light_c = mix(light_c, mix(vec3(0.40, 0.27, 0.31), min(base * 1.9 + 0.12, vec3(1.0)), own_hair), hard(sheen_h - 0.93));
 	} else if (metal) {
 		vec3 steel = mix(vec3(b), base, 0.8) * 0.62 + vec3(0.055, 0.045, 0.050);
 		light_c = steel * key_col * 1.35;
@@ -158,7 +157,7 @@ void fragment() {
 	// the rim: from behind on the shadow side, one clean ribbon
 	float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
-	float rim = hard(away - (metal || hair ? rim_from : 0.66)) * hard(side - 0.45) * (metal || hair || (skin && !by_ear) ? 1.0 : 0.0);
+	float rim = hard(away - (hair ? 0.80 : (metal ? rim_from : 0.66))) * hard(side - (hair ? 0.62 : 0.45)) * (metal || hair || (skin && !by_ear) ? 1.0 : 0.0);
 	c = mix(c, vec3(0.016, 0.006, 0.012), body.x);
 	if (tg_blood.a > 0.0) { // the same stains as in the look of today: torn edge, threads that run down, spray around it
 		float wet = 0.0;

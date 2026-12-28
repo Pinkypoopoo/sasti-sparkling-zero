@@ -254,7 +254,7 @@ static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
 	if part == "blades":
 		return p
 	if part == "head":
-		var neck: float = 1.0 + 0.10 * much * (1.0 - smoothstep(1.52, 1.575, p.y))
+		var neck: float = 1.0 + 0.12 * much * (1.0 - smoothstep(1.495, 1.530, p.y)) # below the chin only: the drawn face lies a hair's breadth over the skin and would dip into it
 		return Vector3(p.x * neck, p.y, -0.02 + (p.z + 0.02) * neck)
 	if p.y > 0.98 and part == "torso":
 		var wide: float = _line(p.y, [[0.98, 1.0], [1.12, 0.90], [1.22, 1.02], [1.36, 1.24], [1.44, 1.30], [1.50, 1.15]])
@@ -411,11 +411,13 @@ static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> v
 				soft = soft.lerp(egg.normalized(), lerpf(0.55, 0.96, 1.0 - smoothstep(1.600, 1.635, p[i].y))).normalized()
 				# The front of the face takes the light as one plane down to the edge of the chin: no red beard when he is seen from above or from the side.
 				var plane: float = smoothstep(0.10, 0.45, soft.z) * smoothstep(1.522, 1.560, p[i].y) * (1.0 - 0.6 * smoothstep(0.022, 0.058, absf(p[i].x)))
+				plane *= 1.0 - smoothstep(0.30, 0.60, -nn[i].y) # what looks at the floor is the underside of the jaw and stays dark
 				soft = Vector3(soft.x, soft.y * (1.0 - 0.75 * plane), soft.z).normalized()
+				soft = soft.lerp(Vector3(soft.x * 0.4, -1.0, 0.0), 0.8 * smoothstep(0.40, 0.70, -nn[i].y) * (1.0 - smoothstep(1.560, 1.585, p[i].y))).normalized()
 				var pillar: Vector3 = Vector3(p[i].x, -0.02, p[i].z + 0.02).normalized()
 				soft = soft.lerp(pillar, 1.0 - smoothstep(1.505, 1.540, p[i].y)).normalized()
-			if is_head and slot in [4, 6, 7]: # hair: mostly the ball of the head, so it is lit as one mass
-				soft = soft.lerp((p[i] - head).normalized(), 0.55).normalized()
+			if is_head and slot in [4, 6, 7]: # hair: every clump keeps its own planes, only a little of the ball of the head in it
+				soft = nn[i].lerp((p[i] - head).normalized(), 0.20).normalized()
 			if part == "torso": # the forms of chest and belly go into the light as well, sharper than the mesh could carry them
 				var o: Vector3 = Vector3(p[i].x / 1.15, p[i].y, p[i].z)
 				var gx: float = (_swell(o + Vector3(0.002, 0.0, 0.0)) - _swell(o - Vector3(0.002, 0.0, 0.0))) / 0.004
