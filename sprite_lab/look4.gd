@@ -2,7 +2,8 @@ extends Node
 
 # Look 4 in the running game: the switch "look4" (off by default) dresses both fighters the drawn way (gear.gd), lets the face follow the lens (angles.gd),
 # takes the frozen drawings out of the clips (timing.gd, slider "look4_timing") and lets big moves stretch (rubber.gd). Off = the game exactly as it was.
-# Picture only: no skeleton, no reach, no damage and nothing that goes over the wire is changed by it. Only on TARGET and only for a fighter with a drawn face.
+# Picture only: no reach, no damage and nothing that goes over the wire is changed by it. Only on TARGET. Varkhen gets all of it; the other fighters, who have
+# no TARGET model yet, get the drawn light on the body they have.
 const Gear := preload("res://sprite_lab/gear.gd")
 const Angles := preload("res://sprite_lab/angles.gd")
 const Timing := preload("res://sprite_lab/timing.gd")
@@ -34,7 +35,7 @@ func _process(delta: float) -> void:
 	var models: Array[Node3D] = _models()
 	for id in worn.keys():
 		if not is_instance_valid(worn[id]["model"]) or not models.has(worn[id]["model"]):
-			_off(id, false)
+			_off(id)
 	for m in models:
 		_keep(m)
 	var eye: Camera3D = get_viewport().get_camera_3d()
@@ -62,7 +63,7 @@ func _models() -> Array[Node3D]:
 				ask.append((t as Node).get_node_or_null("BossVeilModel"))
 	for m in ask:
 		if m != null and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion() \
-				and str((m.get_meta("vrm_fighter", {}) as Dictionary).get("roster", "")).begins_with("target/"):
+				and (m.get_meta("vrm_fighter", {}) as Dictionary).has("albedo_atlas"):
 			out.append(m)
 	return out
 
@@ -71,12 +72,9 @@ func _keep(model: Node3D) -> void:
 	var own_eyes: bool = model == player.custom_model_root and player.fpp_lens_active()
 	if worn.has(id):
 		var one: Dictionary = worn[id]
-		if one["gear"].worn_by(model):
-			if one["own_eyes"] == own_eyes:
-				return
-			_off(id, true)
-		else:
-			_off(id, false)
+		if one["own_eyes"] == own_eyes and one["gear"].worn_by(model):
+			return
+		_off(id)
 	# The hero build is made to be seen from outside; through his own eyes he has the plain one. Both are made ready beside the game.
 	if not Gear.prepare(model, 1.0) or model == player.custom_model_root and not Gear.prepare(model, 0.0):
 		return
@@ -86,28 +84,28 @@ func _keep(model: Node3D) -> void:
 	gear.hero = 0.0 if own_eyes else 1.0
 	gear.dress(model)
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
-	var bend: SkeletonModifier3D = Angles.new()
-	bend.setup(skel, skel.get_node_or_null("TargetFace"), gear.head_mats)
-	skel.add_child(bend)
+	var bend: SkeletonModifier3D = null
+	if skel.get_node_or_null("TargetFace") != null:
+		bend = Angles.new()
+		bend.setup(skel, skel.get_node("TargetFace"), gear.head_mats)
+		skel.add_child(bend)
 	var rubber: RefCounted = Rubber.new()
-	rubber.setup(model)
+	rubber.model = model # no setup(): what he wears knows how to bend already
 	worn[id] = {"model": model, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes}
 
-func _off(id: int, give_back: bool) -> void:
+func _off(id: int) -> void:
 	var one: Dictionary = worn[id]
 	worn.erase(id)
-	if is_instance_valid(one["bend"]):
+	if one["bend"] != null and is_instance_valid(one["bend"]):
 		one["bend"].off()
 		one["bend"].free()
-	if give_back and is_instance_valid(one["model"]):
+	if is_instance_valid(one["model"]):
 		one["rubber"].stop()
-		one["gear"].undress()
-	else:
-		one["gear"].forget()
+	one["gear"].undress()
 
 func clear() -> void:
 	for id in worn.keys():
-		_off(id, true)
+		_off(id)
 	timing.undo()
 	_timed = []
 	if is_instance_valid(player.custom_model_root):

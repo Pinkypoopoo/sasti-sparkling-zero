@@ -10,6 +10,7 @@ const ON: float = 0.16               # how far towards the next pose at the end 
 const ON_MAX: float = 9.0
 const WEIGHT: Dictionary = {"Spine": 0.5, "ChestLow": 0.6, "Chest": 0.7, "Neck": 0.9, "Head": 1.0, "LeftShoulder": 0.8, "RightShoulder": 0.8, "Arm_L": 1.0, "Arm_R": 1.0, "Elbow_L": 1.0, "Elbow_R": 1.0, "Hand_L": 1.15, "Hand_R": 1.15}
 var _was: Array = []                 # [animation, track, key, value]
+var _done: Dictionary = {}
 var changed: Dictionary = {}         # clip -> drawings that no longer stand
 
 func apply(lib: AnimationLibrary, much: float = 1.0) -> void: # several fighters may share one library: call undo() first, then this once for each
@@ -23,9 +24,13 @@ func undo() -> void:
 	for w in _was:
 		(w[0] as Animation).track_set_key_value(w[1], w[2], w[3])
 	_was.clear()
+	_done.clear()
 	changed.clear()
 
 func _clip(clip: String, a: Animation, much: float) -> void:
+	if _done.has(a): # two libraries may hold the same clip
+		return
+	_done[a] = true
 	var tracks: Array = []           # [track, weight]
 	var body: Array = []
 	var n: int = 0

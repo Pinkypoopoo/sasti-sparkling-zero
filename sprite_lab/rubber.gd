@@ -47,6 +47,9 @@ var _way := Vector3.FORWARD
 var _radius: float = 0.0
 var _at: Callable
 
+static func teach_text(text: String) -> String:
+	return text if text.contains("rubber_at") else text.replace("void vertex() {", HEAD + "\nvoid vertex() {" + BODY)
+
 static func teach(root: Node) -> int:
 	var done: int = 0
 	for n in root.find_children("*", "MeshInstance3D", true, false):
@@ -58,7 +61,7 @@ static func teach(root: Node) -> int:
 			while mat is ShaderMaterial:
 				var sh: Shader = (mat as ShaderMaterial).shader
 				if sh != null and not sh.code.contains("rubber_at") and sh.code.contains("void vertex() {"):
-					sh.code = sh.code.replace("void vertex() {", HEAD + "\nvoid vertex() {" + BODY)
+					sh.code = teach_text(sh.code)
 					done += 1
 				mat = mat.next_pass
 	return done

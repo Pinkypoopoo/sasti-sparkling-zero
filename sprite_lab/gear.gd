@@ -2,6 +2,8 @@ extends RefCounted
 
 # Dresses a fighter's 3D body for the fourth candidate: normals smoothed into big simple forms (so the shadow falls as an artist would lay it, without crumbs)
 # and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
+const Angles := preload("res://sprite_lab/angles.gd")
+const Rubber := preload("res://sprite_lab/rubber.gd")
 const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
 const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
 var hero: float = 1.0               # 0 = the build he has today, 1 = the drawn hero
@@ -14,6 +16,10 @@ var _matched: bool = false
 var _inks: Array = []                # [the head's ink, the shared one it was copied from]
 var _lit: Array = []                 # his meshes
 var _skel: Skeleton3D = null
+var _model: Node3D = null
+var _stale: bool = false
+var _face_was: Array = []            # [the face's material, its own shader, its own ink]
+var _dressed: Array = []             # [mesh, surface, the material it was given]
 var head_mats: Array[ShaderMaterial] = [] # everything the head is drawn with: skin and hair, the face, their ink (angles.gd bends them together)
 
 func dress(model: Node3D) -> void:
@@ -26,64 +32,105 @@ func dress(model: Node3D) -> void:
 	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
 	kinds.resize(48)
 	mat.set_shader_parameter("kinds", kinds)
-	_mats.append(mat)
+	_model = model
+	if not (skel.get_node_or_null("TargetFace") is Node): # not Varkhen: only the drawn light, his own build and his own hair
+		hero = 0.0
+		mat.set_shader_parameter("own_hair", 1.0)
 	widen(skel, shoulders * hero)
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_Blade")):
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
 			continue
-		_was.append([mi, mi.mesh, _worn(mi)])
-		var made: ArrayMesh = _made(mi.mesh, head, _part(mi.name), hero)
+		var part: String = _part(mi.name)
 		var old: Array = _worn(mi)
+		# The blades keep their mesh: weapon_mode.gd cuts it in two when he draws them.
+		var made: ArrayMesh = mi.mesh if part == "blades" else _made(mi.mesh, head, part, hero)
+		_was.append([mi, mi.mesh, made])
 		mi.mesh = made
 		for s in range(made.get_surface_count()):
 			if made.surface_get_name(s) == "VrmFace" and old[s] != null:
-				mi.set_surface_override_material(s, old[s])
-				_face = old[s] as ShaderMaterial
-				var worn: Material = old[s]
-				while worn is ShaderMaterial:
-					head_mats.append(worn)
-					worn = worn.next_pass
+				_face = old[s] as ShaderMaterial # stays the same object: target_face.gd writes the expression into it
+				_face_was = [_face, _face.shader, _face.next_pass]
+				_face.shader = taught(_face.shader, true)
+				mi.set_surface_override_material(s, _face)
+				_own_ink(_face, true)
+				head_mats.append(_face)
 			else:
 				var own: ShaderMaterial = mat.duplicate()
+				own.shader = taught(mat.shader, part == "head")
 				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
-				own.set_shader_parameter("torso", 1.0 if _part(mi.name) == "torso" else 0.0)
-				own.set_shader_parameter("head", 1.0 if _part(mi.name) == "head" else 0.0)
-				if _part(mi.name) == "blades":
+				own.set_meta("instead_of", old[s])
+				own.set_shader_parameter("torso", 1.0 if part == "torso" else 0.0)
+				own.set_shader_parameter("head", 1.0 if part == "head" else 0.0)
+				if part == "blades":
 					own.set_shader_parameter("rim_from", 0.88)
 				_mats.append(own)
-				if _part(mi.name) == "head":
-					_own_ink(own)
+				_own_ink(own, part == "head")
+				if part == "head":
+					head_mats.append(own)
 				mi.set_surface_override_material(s, own)
+				_dressed.append([mi, s, own])
+
+# The bends (rubber.gd, angles.gd) are a few lines at the start of vertex(). They go into a copy of a shader and never into the game's own: a shader that is on
+# the stage must not be rewritten while its pipelines are still being built (Godot 4.7 then waits for ever), and taken off, nothing of this is left.
+static var _taught: Dictionary = {}  # [shader, for a head] -> [copy, the text it was made from]
+
+static func taught(from: Shader, is_head: bool) -> Shader:
+	var key: String = "%d %s" % [from.get_instance_id(), is_head]
+	if not _taught.has(key) or _taught[key][1] != from.code:
+		var made := Shader.new()
+		var text: String = from.code
+		if is_head:
+			text = Angles.teach(text)
+		made.code = Rubber.teach_text(text)
+		_taught[key] = [made, from.code, from]
+	return _taught[key][0]
 
 # Is what he wears still from here? A new model, or a tier that dressed him again, says no.
 func worn_by(model: Node3D) -> bool:
-	if _was.is_empty() or not is_instance_valid(_was[0][0]) or not model.is_ancestor_of(_was[0][0]):
+	if _was.is_empty() or model != _model or _stale:
 		return false
-	return (_was[0][0] as MeshInstance3D).mesh != _was[0][1] and (_was[0][0] as MeshInstance3D).get_surface_override_material(0) in _mats
+	for w in _was:
+		if not is_instance_valid(w[0]):
+			return false
+	for d in _dressed:
+		if (d[0] as MeshInstance3D).get_surface_override_material(d[1]) != d[2]:
+			return false
+	return true
 
-func forget() -> void: # he is already dressed anew by somebody else: nothing to give back
-	_was.clear()
-	undress()
-
+# Gives everything back that is still from here; what the game has changed meanwhile stays as the game wants it.
 func undress() -> void:
 	for j in _joints:
 		if is_instance_valid(j[0]):
 			(j[0] as Skeleton3D).set_bone_pose_position(j[1], j[2])
 	_joints.clear()
 	for w in _was:
-		var mi: MeshInstance3D = w[0]
-		if is_instance_valid(mi):
+		if is_instance_valid(w[0]) and (w[0] as MeshInstance3D).mesh == w[2] and w[1] != w[2]:
+			var mi: MeshInstance3D = w[0]
+			var worn: Array = _worn(mi)
 			mi.mesh = w[1]
-			for s in range((w[2] as Array).size()):
-				mi.set_surface_override_material(s, w[2][s])
+			for s in range(worn.size()):
+				mi.set_surface_override_material(s, worn[s])
+	if is_instance_valid(_model): # all of them: a blade that was drawn meanwhile was made in these clothes
+		for n in _model.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = n as MeshInstance3D
+			for s in range(mi.get_surface_override_material_count()):
+				var mat: Material = mi.get_surface_override_material(s)
+				if mat in _mats:
+					mi.set_surface_override_material(s, mat.get_meta("instead_of"))
+	if not _face_was.is_empty():
+		(_face_was[0] as ShaderMaterial).shader = _face_was[1]
+		(_face_was[0] as ShaderMaterial).next_pass = _face_was[2]
+	_face_was.clear()
 	_was.clear()
 	_mats.clear()
 	head_mats.clear()
 	_inks.clear()
+	_dressed.clear()
 	_lit.clear()
 	_face = null
 	_matched = false
+	_stale = false
 
 # His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
 # Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
@@ -104,14 +151,15 @@ func light(eye: Camera3D, model: Node3D) -> void:
 		if is_instance_valid(n):
 			(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
 
-# The ink shells are shared by everybody on the stage; the head needs its own, because it is bent for this lens and this turn of his neck.
-func _own_ink(mat: ShaderMaterial) -> void:
-	head_mats.append(mat)
+# The ink shells are shared by everybody on the stage; he needs his own, because they are bent with him.
+func _own_ink(mat: ShaderMaterial, is_head: bool) -> void:
 	while mat.next_pass is ShaderMaterial:
 		var from: ShaderMaterial = mat.next_pass
 		mat.next_pass = from.duplicate()
 		mat = mat.next_pass
-		head_mats.append(mat)
+		mat.shader = taught(from.shader, is_head)
+		if is_head:
+			head_mats.append(mat)
 		_inks.append([mat, from])
 
 # An arena or a slider changes the shared ink: the head's own copy follows.
@@ -119,15 +167,22 @@ func _follow_ink() -> void:
 	for pair in _inks:
 		for u in (pair[1] as ShaderMaterial).shader.get_shader_uniform_list():
 			var key: String = u["name"]
-			if not key.begins_with("fa_"):
-				var value: Variant = (pair[1] as ShaderMaterial).get_shader_parameter(key)
-				if value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
-					(pair[0] as ShaderMaterial).set_shader_parameter(key, value)
+			var value: Variant = (pair[1] as ShaderMaterial).get_shader_parameter(key)
+			if value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
+				(pair[0] as ShaderMaterial).set_shader_parameter(key, value)
+	for key in _taught: # the game wrote a shader anew (tier, look): what he wears was made from the old text
+		if _taught[key][1] != (_taught[key][2] as Shader).code:
+			_stale = true
 
 # Light and shadow on skin exactly as target_face.gdshader tones() makes them, as factors on the skin's own colour.
 func _match_skin() -> void:
-	if _face == null:
+	if _face == null or not (_skel.get_node_or_null("TargetFace") is Node):
 		return
+	if _face.has_meta("body"): # his wounds (gore.gd) are written on the game's own cloth
+		for key in ["tg_wound", "tg_blood"]:
+			var value: Variant = (_face.get_meta("body") as ShaderMaterial).get_shader_parameter(key)
+			if value != null:
+				tune(key, value)
 	var own: Vector3 = _linear(_face.get_shader_parameter("skin"), Color(0.8, 0.64, 0.56))
 	var earth: Vector3 = _linear(_face.get_shader_parameter("ic2_earth"), Color(0.82, 0.72, 0.58))
 	var tone: Vector4 = _face.get_shader_parameter("ic2_tone") if _face.get_shader_parameter("ic2_tone") is Vector4 else Vector4(0.62, 0.52, 0.42, 0.22)
@@ -212,7 +267,9 @@ static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
 	return q
 
 static func _part(n: String) -> String:
-	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs", "Prop_BackBlades": "blades", "Prop_Blade_L": "blades", "Prop_Blade_R": "blades"}.get(n, "legs")
+	if n.begins_with("Prop_"):
+		return "blades"
+	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs"}.get(n, "legs")
 
 # Broad shoulders need the joints further out, not only the mesh. Same place left and right, a few centimetres; the clips turn joints and never move them.
 func widen(skel: Skeleton3D, metres: float) -> void:
@@ -248,16 +305,19 @@ static func _made(src: ArrayMesh, head: Vector3, part: String, much: float) -> A
 	return _kept[key][0]
 
 # Call every frame until it says true: then dress() with this build takes no time.
-static func prepare(model: Node3D, much: float) -> bool:
+static func prepare(model: Node3D, build: float) -> bool:
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var much: float = build if skel.get_node_or_null("TargetFace") is Node else 0.0
 	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
 	var done: bool = true
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_Blade")):
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
 			continue
 		var part: String = _part(mi.name)
 		var key: String = _key(mi.mesh, part, much)
+		if part == "blades":
+			continue
 		if _kept.has(key):
 			continue
 		if not _busy.has(key):

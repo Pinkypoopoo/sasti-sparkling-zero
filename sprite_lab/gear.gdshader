@@ -30,6 +30,9 @@ uniform float torso = 0.0;          // 1 = this mesh carries the drawn chest and
 uniform float drawn = 1.0;          // weight of those lines
 uniform vec3 skin_lit = vec3(0.861, 0.749, 0.522);  // what light and shadow make of skin; gear.gd reads both from the drawn face, so cheek, ear and hand are one person
 uniform vec3 skin_dark = vec3(0.518, 0.312, 0.293);
+uniform float own_hair = 0.0;       // 1 = the hair keeps the colour it has, 0 = it is drawn black
+uniform vec4 tg_wound[6];           // gore.gd: where a blow drew blood, in the rest pose, w = how wide (m)
+uniform vec4 tg_blood = vec4(0.0);  // its colour, a = 1 when there is any
 uniform float head = 0.0;           // 1 = this mesh carries the ears
 
 void vertex() {
@@ -122,10 +125,12 @@ void fragment() {
 	} else if (hair) {
 		light_c = min(base, vec3(0.030, 0.022, 0.034)) + vec3(0.030, 0.020, 0.036);
 		shade_c = vec3(0.007, 0.005, 0.010);
+		light_c = mix(light_c, base * key_col * 1.15, own_hair);
+		shade_c = mix(shade_c, base * vec3(0.34, 0.25, 0.34), own_hair);
 		// one ring of light round the skull, cut into points
 		float ring = dot(n, normalize(vec3(-0.25, 0.80, 0.52)));
 		float tooth = abs(fract(v_obj.x * 34.0 + v_obj.z * 11.0) - 0.5) * 0.10;
-		light_c = mix(light_c, vec3(0.20, 0.14, 0.22), hard(ring - 0.84 - tooth) * (1.0 - hard(ring - 0.93)));
+		light_c = mix(light_c, mix(vec3(0.20, 0.14, 0.22), min(base * 1.9 + 0.12, vec3(1.0)), own_hair), hard(ring - 0.84 - tooth) * (1.0 - hard(ring - 0.93)));
 	} else if (metal) {
 		vec3 steel = mix(vec3(b), base, 0.8) * 0.62 + vec3(0.055, 0.045, 0.050);
 		light_c = steel * key_col * 1.35;
@@ -149,6 +154,20 @@ void fragment() {
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
 	float rim = hard(away - (metal || hair ? rim_from : 0.66)) * hard(side - 0.45) * (metal || hair || skin ? 1.0 : 0.0);
 	c = mix(c, vec3(0.016, 0.006, 0.012), body.x);
+	if (tg_blood.a > 0.0) { // the same stains as in the look of today: torn edge, threads that run down, spray around it
+		float wet = 0.0;
+		float dice = fract(sin(dot(floor(v_rest * 46.0), vec3(12.99, 78.23, 37.72))) * 43758.55);
+		vec3 spot = fract(v_rest * 46.0) - 0.5 - (fract(vec3(dice * 91.7, dice * 57.3, dice * 23.9)) - 0.5) * 0.5;
+		float drop = 0.62 * (dice - 0.55) - length(spot * vec3(1.0, 0.6, 1.0));
+		float torn = sin(v_rest.x * 61.0 + sin(v_rest.y * 43.0) * 2.0) * sin(v_rest.y * 37.0 + v_rest.z * 71.0) * 0.30 + sin(v_rest.x * 139.0 + v_rest.z * 97.0) * 0.12;
+		for (int i = 0; i < 6; i++) {
+			vec3 off = v_rest - tg_wound[i].xyz;
+			off.y *= off.y < 0.0 ? 0.42 + 0.5 * abs(sin(v_rest.x * 83.0 + v_rest.z * 59.0)) : 1.15;
+			float far = length(off) / max(tg_wound[i].w, 0.0001);
+			wet = max(wet, max(step(far, 0.80 + torn), step(far, 1.6) * step(0.0, drop)));
+		}
+		c = mix(c, tg_blood.rgb * mix(0.42, 1.0, lit), wet);
+	}
 	c = mix(c, rim_col * (skin ? 0.9 : 1.25), rim * (hair ? 0.35 : 0.9));
 	if (hit_flash.a > 1.5) {
 		c = vec3(step(0.3, lum(c)));
