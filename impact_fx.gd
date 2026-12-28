@@ -38,8 +38,7 @@ func setup(p_player: Node3D) -> void:
 	quad.size = Vector2(1.0, 1.0)
 	var floor_quad := PlaneMesh.new()
 	floor_quad.size = Vector2(1.0, 1.0)
-	var streak := BoxMesh.new()
-	streak.size = Vector3(0.05, 0.05, 0.2)
+	var streak: ArrayMesh = _tear()
 	var crack_mat := _material("res://wall_crack.gdshader", 1)
 	var splat_mat := _material("res://blood.gdshader", 1)
 	var drop_mat := _material("res://blood.gdshader", 2)
@@ -48,6 +47,20 @@ func setup(p_player: Node3D) -> void:
 	_crack_mm = _multi("Cracks", quad, crack_mat, CRACK_POOL, cracks)
 	_splat_mm = _multi("BloodSplats", floor_quad, splat_mat, SPLAT_POOL, splats)
 	_drop_mm = _multi("BloodDrops", streak, drop_mat, DROP_POOL, drops)
+
+# A flying drop: round in front, drawn out to a point behind it (it flies toward -Z).
+func _tear() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = [[-0.045, 0.0], [-0.030, 0.019], [-0.005, 0.024], [0.040, 0.013], [0.135, 0.0]] # along, how thick
+	for r in range(rings.size() - 1):
+		for k in range(6):
+			var corner: Callable = func(ring: int, step: int) -> Vector3:
+				var a: float = TAU * float(step) / 6.0
+				return Vector3(cos(a) * float(rings[ring][1]), sin(a) * float(rings[ring][1]), float(rings[ring][0]))
+			for at in [[r, k], [r + 1, k], [r, k + 1], [r, k + 1], [r + 1, k], [r + 1, k + 1]]:
+				st.add_vertex(corner.call(at[0], at[1]))
+	return st.commit()
 
 func _material(path: String, priority: int) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -82,6 +95,10 @@ func _tune(key: String, fallback: float) -> float:
 # 0 off, 1 normal, 2 heavy.
 func blood_level() -> int:
 	return clampi(int(_tune("fx_blood_level", 1.0)), 0, 2)
+
+# The one slider for how raw it gets (gore.gd): 0 none, 1 as always, more above.
+func _much() -> float:
+	return player.fight_director.gore.amount() if player != null and player.get("fight_director") != null else 1.0
 
 func _low() -> bool:
 	return player != null and player.data_store != null and player.data_store.quality_tier_index() == 0
@@ -138,12 +155,13 @@ func hit(point: Vector3, dir: Vector3, heavy: bool, ko: bool = false) -> void:
 	if heavy:
 		ground_crack(point)
 	var level: int = blood_level()
-	if level == 0:
+	var much: float = _much()
+	if level == 0 or much <= 0.0:
 		return
 	_colour()
 	var flat: Vector3 = Vector3(dir.x, 0.0, dir.z)
 	flat = flat.normalized() if flat.length_squared() > 0.01 else Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0)).normalized()
-	var count: int = (5 if heavy else 2) * level * (2 if ko else 1)
+	var count: int = ceili(float((5 if heavy else 2) * level * (2 if ko else 1)) * much)
 	if _low():
 		count = ceili(count * 0.5)
 	var floor_y: float = _floor_under(point)
@@ -161,12 +179,12 @@ func hit(point: Vector3, dir: Vector3, heavy: bool, ko: bool = false) -> void:
 		slot["seed"] = _rng.randf()
 		slot["mark"] = i % 3 == 0
 	if heavy or ko:
-		var span: float = (2.6 if ko else 1.3) * (1.0 + 0.4 * float(level - 1))
+		var span: float = (2.6 if ko else 1.3) * (1.0 + 0.4 * float(level - 1)) * lerpf(1.0, much, 0.45)
 		splat(Vector3(point.x, floor_y, point.z) + flat * 0.6, span)
 	_drop_mm.visible = true
 
 func splat(at: Vector3, size: float) -> void:
-	if blood_level() == 0:
+	if blood_level() == 0 or _much() <= 0.0:
 		return
 	var slot: Dictionary = splats[_next_splat]
 	var index: int = _next_splat
@@ -197,7 +215,7 @@ func _floor_under(point: Vector3) -> float:
 	return (found["position"] as Vector3).y if not found.is_empty() and found["collider"] is StaticBody3D else 0.0
 
 func _colour() -> void:
-	var crimson: bool = player.data_store != null and player.data_store.tuning_bool("fx_blood_crimson", false)
+	var crimson: bool = player.fight_director.gore.red() or player.data_store != null and player.data_store.tuning_bool("fx_blood_crimson", false)
 	for mat in _blood_mats:
 		mat.set_shader_parameter("blood", CRIMSON if crimson else INK)
 

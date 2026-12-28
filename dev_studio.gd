@@ -3237,6 +3237,10 @@ func _draw_seinen_hud(snap: Dictionary) -> void:
 			label = "UNBLOCKABLE — DODGE!"
 			label_border = SEINEN_INK_CRIMSON
 			label_col = Color(1.0, 0.86, 0.82)
+		elif tk == "GRAB":
+			label = "GRAB — DODGE OR PARRY!"
+			label_border = SEINEN_INK_CRIMSON
+			label_col = Color(1.0, 0.86, 0.82)
 		elif tk == "PARRIABLE":
 			label = "PARRIABLE"
 			label_border = SEINEN_INK_BONE

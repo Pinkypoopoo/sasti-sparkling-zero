@@ -12,6 +12,7 @@ const StallLog := preload("res://stall_log.gd")
 const Grade := preload("res://grade.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
 const ImpactFx := preload("res://impact_fx.gd")
+const Gore := preload("res://gore.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
 
 const GRAIN_FPS: float = 12.0
@@ -21,6 +22,7 @@ const DASH_STEP_S: float = 1.0 / 12.0
 var player: Node3D = null
 # Wall slams and blood.
 var impacts: Node3D = null
+var gore: Gore = Gore.new()
 var studio: Control = null
 var combat: Node = null
 
@@ -106,6 +108,7 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	impacts = ImpactFx.new()
 	impacts.setup(player)
 	add_child(impacts)
+	gore.setup(player)
 
 func _exit_tree() -> void:
 	# The globals outlive this scene: never leave a grade behind.
@@ -219,6 +222,7 @@ func reset_beat() -> void:
 	_walk_at = -1
 	if impacts != null:
 		impacts.clear()
+	gore.wipe()
 
 # The data shot, with the close-up beat numbers replaced by their sliders (distance in metres over the TPP arm).
 func _shot_spec(shot_id: String) -> Dictionary:
@@ -473,6 +477,7 @@ func _restore_materials() -> void:
 		_fog_saved = null
 
 func _process(delta: float) -> void:
+	gore.tick()
 	if not StallLog.on:
 		_do_process(delta)
 		return

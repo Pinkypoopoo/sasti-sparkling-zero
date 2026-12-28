@@ -675,6 +675,8 @@ func _counter_blow(td: Node3D, s: Dictionary, kind: String) -> bool:
 # Layer 1: a quick tap chains SIDE -> UP -> DOWN, +4 ink per hit.
 func trigger_tap_attack() -> bool:
 	if player == null or player.is_defeated: return false
+	if close.busy():
+		return close.gesture(self, Vector2.ZERO)
 	if not tune_bool("tap_auto_combo_enabled", true): return false
 	if player.state == PlayerController.MoveState.HITSTUN:
 		queue_buffered_action("TAP")
@@ -708,6 +710,8 @@ func trigger_tap_attack() -> bool:
 # CHAIN: faster recovery, +20% posture damage and +8 ink.
 func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	if player == null or player.is_defeated: return false
+	if close.busy():
+		return close.gesture(self, dir_vec)
 	if not tune_bool("fast_swipe_enabled", true): return false
 	if player.state == PlayerController.MoveState.HITSTUN:
 		queue_buffered_action("SWIPE", dir_vec, Vector2(swipe_speed_px_s, 0.0))
@@ -2038,6 +2042,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		trigger_heavy_attack()
 	elif event.is_action("feint"):
 		trigger_key_feint()
+	elif event.is_action("grab"):
+		trigger_key_grab()
 	elif event.is_action("weapon"):
 		player.toggle_weapon()
 	elif event.is_action("art") and _pc_can_act():
@@ -2074,8 +2080,19 @@ func trigger_key_feint() -> bool:
 		return half.key(self, way)
 	return trigger_feint_break(Vector2.LEFT if way <= 0 else Vector2.RIGHT, Vector2.RIGHT if way <= 0 else Vector2.LEFT)
 
+# Reach; once he has him the same key throws, to the side he runs to, back = into the floor, ahead = up, none = into the floor.
+func trigger_key_grab() -> bool:
+	if not _pc_can_act():
+		return false
+	if close.busy():
+		var way: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		return close.gesture(self, way if way.length() > 0.3 else Vector2.DOWN)
+	return close.reach(self)
+
 # Hold to guard; the press itself opens the deflect window, like the ATK orb.
 func set_pc_guard(held: bool) -> void:
+	if held and close.busy():
+		return
 	if held and is_spell_weaving() and magic != null and magic.charging(): # a raised guard ends the gathering, here too
 		_end_dual_cast(false)
 		magic.break_off()
@@ -2107,9 +2124,18 @@ func get_move_drag() -> Vector2:
 # a tap goes on with the string, a swipe is one strike, a sharply bent swipe the feint break, a still hold was only the guard. ---
 const AtkGesture := preload("res://atk_gesture.gd")
 const HalfSwipe = preload("res://half_swipe.gd")
+const CloseFight := preload("res://close_fight.gd")
+var close := CloseFight.new() # catching, holding, throwing
 var half := HalfSwipe.new() # the fake that a half swipe starts
 var _atk_line := PackedVector2Array() # where the finger has been since it went down
 var _atk_down_ms: int = 0
+var _atk_rested_s: float = -1.0 # how long the finger lay still before it moved, -1 = it has not moved
+var _atk_spent: bool = false     # this press was a reach or a pull
+
+# The finger that parried is still where it was, or the guard key is down.
+func finger_rests() -> bool:
+	return pc_guard_held or (right_touch_id != -1 and not _right_orb_moved)
+
 var _atk_no: int = 0      # the touch that is down (atk_trace.gd)
 var _buffer_no: int = 0   # the touch that waits in the stun buffer
 
@@ -2121,6 +2147,11 @@ func _start_right_orb(pos: Vector2) -> void:
 	is_right_dot_active = true
 	right_touch_start = pos
 	right_touch_current = pos
+	_atk_rested_s = -1.0
+	if close.busy():
+		_right_orb_moved = false
+		half.drop()
+		return
 	half.press(pos)
 	_right_orb_moved = false
 	parry_window_timer = tune("parry_window", 0.24)
@@ -2135,6 +2166,13 @@ func _drag_right_orb(pos: Vector2) -> void:
 	right_touch_current = pos
 	_atk_line.append(pos)
 	var dist := right_touch_start.distance_to(pos)
+	if _atk_rested_s < 0.0 and dist >= 12.0:
+		_atk_rested_s = float(Time.get_ticks_msec() - _atk_down_ms) / 1000.0
+	if close.finger(self, right_touch_start, pos, _atk_rested_s):
+		_right_orb_moved = true
+		atk_hold_active = false
+		_atk_spent = true
+		return
 	if dist >= minf(CAST_STILL_PX, tune("atk_swipe_px", 24.0)):
 		_right_orb_moved = true
 		atk_hold_active = false
@@ -2158,6 +2196,14 @@ func _drag_right_orb(pos: Vector2) -> void:
 
 func _release_right_orb(pos: Vector2, lost: bool = false) -> void:
 	sonic_sway_holding = false
+	if _atk_spent or close.busy():
+		if close.busy() and not _atk_spent and not lost: # a new press while he has him: a tap is a knee, a swipe a throw
+			close.gesture(self, pos - right_touch_start if right_touch_start.distance_to(pos) >= tune("atk_swipe_px", 24.0) else Vector2.ZERO)
+		_atk_spent = false
+		half.drop()
+		atk_hold_active = false
+		is_right_dot_active = right_dot_pinned
+		return
 	if end_atk_hold():
 		AtkTrace.say("lift", _atk_no, "nothing: the hold became an aura flex")
 		is_right_dot_active = right_dot_pinned
@@ -2258,7 +2304,7 @@ func _check_active_parry_against_enemies() -> bool:
 			var s: Dictionary = target_stats[td]
 			var st: int = int(s["ai_state"])
 			if (st == AIState.TELEGRAPH or st == AIState.STRIKE_ACTIVE) and player.global_position.distance_to(td.global_position) <= 9.0:
-				player.global_position = player.keep_inside_arena(td.global_position + td.global_transform.basis.z * 2.2)
+				player.global_position = player.keep_inside_arena(td.global_position + (td.global_transform.basis.z * Vector3(1.0, 0.0, 1.0)).normalized() * 2.2) # he leans while he winds up: never into the floor
 				player.snap_view_to(td.global_position)
 				player.whip_lag_timer = player.camera_whip_lag
 				player.trigger_air_hang(0.55)
@@ -2749,6 +2795,9 @@ var _air_pair_s: float = 0.0
 func drive_step(delta: float) -> void:
 	if player.hitstop_timer > 0.0:
 		return
+	if close.busy():
+		close.drive(self)
+		return
 	if not _strike.is_empty():
 		var thrown: Vector3 = Vector3.ZERO
 		if target_stats.has(_aim.target) and int((target_stats[_aim.target] as Dictionary)["ai_state"]) == AIState.LAUNCHED:
@@ -3059,6 +3108,11 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 		s["posture"] = minf(s["max_posture"], s["posture"] + post_dmg * tune("posture_damage_mult", 1.0))
 	s["hit_flash"] = 0.16
 	s["vel"] = launch_vec
+	if str(s.get("telegraph_kind", "")) == CloseFight.GRAB and not blocked: # a blow is faster than his open hands
+		_rival_stand_down(s)
+		s["ai_state"] = AIState.STAGGERED
+		s["state_timer"] = 0.45
+		s["vel"] = launch_vec
 	var heavy_blow: bool = crit or dmg >= DENT_HEAVY_DAMAGE or attack_kind == "HEAVY" or attack_kind == "AIR_SLAM"
 	_face_now = _face_contact(t, blocked) if player != null else {}
 	if player != null and not blocked:
@@ -3066,10 +3120,16 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	_dent_rival(t, heavy_blow)
 	_react(t, s, launch_vec, heavy_blow, blocked)
 	var on_face: bool = not _face_now.is_empty()
+	var face_side: int = int(_face_now.get("side", 9))
 	_face_now = {}
 	if player != null and player.get("fight_director") != null:
 		var away: Vector3 = launch_vec if launch_vec.length_squared() > 0.1 else t.global_position - player.global_position
 		player.fight_director.impacts.hit(t.global_position + Vector3(0, 1.2, 0), away, heavy_blow, s["hp"] <= 0.0)
+		if not blocked:
+			var from: Vector3 = player.global_position - t.global_position
+			player.fight_director.gore.struck(_rival_model_root(t), t.global_position + (from * Vector3(1.0, 0.0, 1.0)).normalized() * 0.16 + Vector3(randf_range(-0.2, 0.2), randf_range(0.1, 0.5), 0.0), heavy_blow, face_side)
+			if heavy_blow and s["hp"] <= 0.0:
+				player.fight_director.gore.break_bone(t, 0.0)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
 		player.hit_feel("ko" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position)
@@ -3208,6 +3268,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 func reset_duel() -> void:
 	clear_input_buffer()
 	half.drop()
+	close.reset(self)
 	if player != null:
 		player.tricks.reset()
 	_answer = {}
@@ -3424,6 +3485,8 @@ func _rival_neutral_tick(td: Node3D, s: Dictionary, delta: float, dist: float, t
 			if rival_phase >= 2:
 				link_cap = mini(3, link_cap + 1)
 			s["combo_left"] = link_cap
+			if close.he_reaches(self, td, s):
+				return
 			_begin_telegraph(s, td)
 			return
 		if dist > 1.8:
@@ -3671,6 +3734,9 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 	if not player: return
 	var kind := str(s.get("telegraph_kind", BOSS_TELEGRAPH_NONE))
 	var guard_up: bool = sonic_sway_holding or player.state == PlayerController.MoveState.GUARD
+	if kind == CloseFight.GRAB:
+		close.his_hands(self, td, s)
+		return
 	# Block 2A: a TIMED parry physically deflects light and heavy strikes alike.
 	if parry_window_timer > 0.0 and player.state != PlayerController.MoveState.HITSTUN and player.global_position.distance_to(td.global_position) <= DEFLECT_RANGE:
 		_perform_deflect_parry(td, s, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
@@ -3770,6 +3836,26 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		else:
 			last_combat_action = "HIT BY ENEMY! (TAP BOTH ORBS TO BREAK)"
 
+# Thrown by the rival (close_fight.gd).
+func hurt_by_throw(dmg: float, flies: Vector3) -> void:
+	var hp_before: float = player.hp
+	var lethal: bool = player.take_damage(dmg, "heavy_hit")
+	duel_damage_taken += maxf(0.0, hp_before - player.hp)
+	duel_hits_taken += 1
+	_parry_chain_ms = 0.0
+	hurt_vignette_timer = 0.5
+	combo_hits = 0
+	combo_timer = 0.0
+	_pop_damage_number(player.global_position + Vector3(0, 1.9, 0), dmg, Color(1.0, 0.32, 0.28))
+	player.trigger_ragdoll_ko(1.5 if lethal else 0.75, flies)
+	if player.dash_vfx:
+		player.dash_vfx.play_sfx(DashVFX.SFX_BODY_HEAVY)
+	if lethal:
+		result_state = "DEFEAT"
+		player.moment("defeat")
+		_start_slowmo()
+		last_combat_action = "K.O. — YOU WERE DEFEATED"
+
 func _process(delta: float) -> void:
 	if not StallLog.on:
 		_do_process(delta)
@@ -3832,6 +3918,7 @@ func _do_physics(delta: float) -> void:
 	if player != null:
 		_tick_input_buffer(delta)
 		half.tick(self, delta)
+		close.tick(self, delta)
 		_tick_answer()
 		_tick_strike(delta)
 		_tick_fault_lines(delta)
@@ -3899,6 +3986,8 @@ func _do_physics(delta: float) -> void:
 				s["slam_hold"] -= delta
 				if s["slam_hold"] <= 0.0:
 					_squash_rival(td, s, false)
+				continue
+			if close.owns(td):
 				continue
 
 			if td == primary_duelist:
@@ -4509,6 +4598,8 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 # Parry and answer in one movement (switch "new_hits"): the hand meets his wrist on the drawing that would have hurt, the picture stands, the arm is pushed
 # across him, and out of the same turn comes the other fist. Only when his arm is really there and the two stand close; else the parry it always was.
 const ANSWER_M: float = 1.9
+var _answer_td: Node3D = null
+var _answer_limb: String = ""
 var _answer: Dictionary = {}      # {td, limb}: his arm is still to be pushed away once the picture runs again
 
 func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
@@ -4540,6 +4631,8 @@ func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
 				return his.global_transform * his.get_bone_global_pose(wrist).origin
 			return null)
 	_answer = {"td": td, "right": from_right}
+	_answer_td = td
+	_answer_limb = limb
 	player.hit_feel("parry", gap, tune("parry_touch_f", 6.0))
 	player.fx_hit_flash(_rival_model_root(td), "parry")
 	if player.dash_vfx:

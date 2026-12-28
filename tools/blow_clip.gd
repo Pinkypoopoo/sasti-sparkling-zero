@@ -19,6 +19,10 @@ func _main() -> void:
 		if first:
 			print("CLIP_FROM %d" % Engine.get_process_frames())
 		first = false
+		var began: int = Engine.get_process_frames()
+		_mid = Vector3.INF
+		_beside = ((player.global_position - rival.global_position) * Vector3(1.0, 0.0, 1.0)).normalized().rotated(Vector3.UP, deg_to_rad(72.0))
+		await _watch(12)
 		if blow == "string":
 			for i in range(3):
 				_go("light%d" % (i + 1))
@@ -26,13 +30,23 @@ func _main() -> void:
 			await _watch(35)
 		else:
 			_go(blow)
-			await _watch(80)
+			await _watch(110 if blow.begins_with("grab") else 80)
+		print("CLIP_BLOW %s %d %d" % [blow, began, Engine.get_process_frames()])
 	print("CLIP_TO %d" % Engine.get_process_frames())
 	quit()
 
+var _mid := Vector3.INF
+var _beside := Vector3.RIGHT
+var _back: float = 2.7
+
+# The lens goes with the two and steps back when they come apart; it stands still where a hand would hold it still.
 func _watch(frames: int) -> void:
-	var mid: Vector3 = (player.global_position + rival.global_position) * 0.5 + Vector3.UP * 0.35
-	var way: Vector3 = ((player.global_position - rival.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
 	for _i in range(frames):
-		_look_from(mid + way.rotated(Vector3.UP, deg_to_rad(78.0)) * 3.0 + Vector3.UP * 0.15, mid, 42.0, 0.0)
+		if combat.close.holds() and combat.close.t > 0.35 and str(opt["blow"]).begins_with("grab_"):
+			combat.close.gesture(combat, {"grab_side": Vector2.RIGHT, "grab_side_b": Vector2.LEFT, "grab_down": Vector2.DOWN, "grab_up": Vector2.UP, "grab_knee": Vector2.ZERO}[str(opt["blow"])])
+		var mid: Vector3 = (player.global_position + rival.global_position) * 0.5 + Vector3.UP * 0.15
+		var apart: float = 2.0 + 0.62 * player.global_position.distance_to(rival.global_position)
+		_back = lerpf(_back, apart, 0.10) if _mid.is_finite() else apart
+		_mid = _mid.lerp(mid, 0.16) if _mid.is_finite() else mid
+		_look_from(_mid + _beside * _back + Vector3.UP * 0.35, _mid, 44.0, 0.0)
 		await process_frame
