@@ -10,8 +10,12 @@ const OLD_STAGE: Array[String] = ["AbyssalSpire", "SpireSummitPlatform", "Ruined
 const OLD_PICTURES: Array[String] = ["ArenaBatch", "ArenaUserBatch", "ArenaBounds", "TwinMoonPivot", "LightShafts", "A5Fx", "Skyline", "TargetLife", "EastGate", "CuratedProps"]
 # What the TARGET finish does to a picture that is already drawn in seven colours: nothing that repaints or blurs it.
 const TUNING: Dictionary = {"target_grade": 0.0, "target_haze": 0.0, "target_shafts": 0.0, "target_mirror": 0.0, "target_life": 0.0, "target_beams": 0.0, "target_glow": 0.0, "target_halo": 0.0, "target_grain": 0.0,
-	"target_vignette": 0.22, "target_part_0": 0.0, "target_part_1": 0.0, "target_part_2": 0.0, "target_pool": 0.0, "target_rush": 0.45, "target_dust": 0.0, "cam_show_fpp_ring": false, "a5_motes": 0.0, "a5_sky_paint": 0.0, "fx_blob_shadow_enabled": false, "lut_grading_enabled": false, "tonemap_linear": true, "ic2_skyline": false, "light_cam_follow": 0.45}
+	"target_vignette": 0.22, "target_part_0": 0.0, "target_part_1": 0.0, "target_part_2": 0.0, "target_pool": 0.0, "target_rush": 0.0, "target_edge": 0.0, "ic2_rim_break": 0.0, "target_dust": 0.0, "cam_show_fpp_ring": false, "a5_motes": 0.0, "a5_sky_paint": 0.0, "fx_blob_shadow_enabled": false, "lut_grading_enabled": false, "tonemap_linear": true, "ic2_skyline": false, "light_cam_follow": 0.45}
 const LIGHT_BLOWS: float = 0.30
+const FLOOR_N: int = 129       # points along one side of the floor one can stand on
+const FLOOR_CELL: float = 0.6  # m between two of them
+const DEEPEST: float = -0.85   # m, how far one can wade in
+const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does where it ends, by how long it was held
 
 var world: World = null
 var studio: Control = null
@@ -22,7 +26,11 @@ var walls: StaticBody3D = null
 var _due: float = 0.0
 var _was: Dictionary = {}     # who -> place at the last picture
 var _bridge: Node3D = null
-var _shadowed: Dictionary = {}
+var _look: Node = null
+var _flying: Dictionary = {}  # number in the game's pool -> {"at", "stage", "wake"}
+var _floor := HeightMapShape3D.new()
+var _over: bool = false
+var _sunk: float = 0.0        # m, how far the rival's picture stands above or below the height of his body
 
 func move_in(p_studio: Control) -> void:
 	studio = p_studio
@@ -34,6 +42,8 @@ func move_in(p_studio: Control) -> void:
 	world.name = "DrownedNave"
 	main.add_child(world)
 	_stand_walls()
+	_lay_floor()
+	world.ground_torn.connect(_shape_floor)
 	combat.blow_landed.connect(_on_blow)
 	player.heavy_taken.connect(func(at: Vector3) -> void: world.hit(at, player.global_position - _rival_at(), 0.75))
 	_strip()
@@ -77,6 +87,111 @@ func _stand_walls() -> void:
 		c.position = b["at"] + Vector3.UP * float(b["high"]) * 0.5
 		walls.add_child(c)
 
+# The game's floor is a flat box. Here it is the land itself, so one steps down into a crater, stands on its lip and wades into the water. The box stays
+# far below as a net.
+func _lay_floor() -> void:
+	var box := main.get_node_or_null("Floor/CollisionShape3D") as CollisionShape3D
+	if box == null:
+		return
+	_floor.map_width = FLOOR_N
+	_floor.map_depth = FLOOR_N
+	_shape_floor()
+	var c := CollisionShape3D.new()
+	c.name = "NaveFloor"
+	c.shape = _floor
+	box.get_parent().add_child(c)
+	c.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * FLOOR_CELL), Vector3.ZERO)
+	box.position.y -= 6.0
+
+func _shape_floor() -> void:
+	var h := PackedFloat32Array()
+	h.resize(FLOOR_N * FLOOR_N)
+	var half: float = float(FLOOR_N - 1) * 0.5
+	for j in range(FLOOR_N):
+		for i in range(FLOOR_N):
+			h[j * FLOOR_N + i] = maxf(world.field.at((float(i) - half) * FLOOR_CELL, (float(j) - half) * FLOOR_CELL), DEEPEST) / FLOOR_CELL
+	_floor.map_data = h
+
+# The game keeps the rival's body at one height (gesture_combat.gd holds it at 1.0). His picture is seated on the land instead, so he too stands in a hole.
+func _seat_rival(delta: float) -> void:
+	var r: Node3D = _rival()
+	var model: Node3D = r.get_node_or_null("BossVeilModel") as Node3D if r != null and is_instance_valid(r) else null
+	if model == null or not combat.target_stats.has(r):
+		return
+	if not model.has_meta("nave_rest"):
+		model.set_meta("nave_rest", model.position)
+	var land: float = maxf(world.field.at(r.global_position.x, r.global_position.z), DEEPEST)
+	_sunk = lerpf(_sunk, land * (1.0 - smoothstep(0.3, 2.5, r.global_position.y - 1.0)), 1.0 - exp(-14.0 * delta))
+	var seat: Vector3 = (model.get_meta("nave_rest") as Vector3) + Vector3.UP * _sunk
+	var s: Dictionary = combat.target_stats[r]
+	if s.has("model_at"): # he lies or gets up: the game moves the picture itself, from here
+		s["model_at"] = seat
+	else:
+		model.position = seat
+
+# A blast that is still under way: it mows a lane where it flies low, breaks on the first pillar, and if it hits nobody it ends in the ground.
+func _blasts() -> void:
+	for n in range(combat.projectiles.size()):
+		var p: Dictionary = combat.projectiles[n]
+		var mesh: MeshInstance3D = p["mesh"]
+		var at: Vector3 = mesh.global_position
+		if p["timer"] <= 0.0:
+			if _flying.has(n):
+				var ended: Dictionary = _flying[n]
+				_flying.erase(n)
+				if not ended["met"]:
+					world.hit(at, p["vel"], BLAST[ended["stage"]])
+			continue
+		if not _flying.has(n):
+			_flying[n] = {"at": at, "stage": clampi(int(p.get("stage", 0)), 0, 3), "wake": at, "met": false}
+		var f: Dictionary = _flying[n]
+		var from: Vector3 = f["at"]
+		var stage: int = f["stage"]
+		var way: Vector3 = (p["vel"] as Vector3).normalized()
+		f["at"] = at
+		var rival: Node3D = _rival()
+		if rival != null and at.distance_to(rival.global_position + Vector3.UP) < float(p.get("radius", 2.4)) + 0.1:
+			f["met"] = true # the hit itself comes through the bridge
+			continue
+		var ground: float = world.field.at(at.x, at.z)
+		if at.y - ground < 2.2 and stage > 0:
+			world.field.hurt(at.lerp(from, 0.5), 0.55 + 0.38 * float(stage) + at.distance_to(from) * 0.5, 1.0, 0.25 * float(stage - 1))
+			if at.distance_to(f["wake"]) > 3.0:
+				world.dash(f["wake"], at, 0.5 + 0.25 * float(stage))
+				f["wake"] = at
+		var stop: bool = at.y < ground + 0.2 or Vector2(at.x, at.z).length() > RADIUS + 1.0
+		for s in world.solids:
+			var foot: Vector3 = s["at"]
+			if s.get("gone", false) or at.y > float(s["high"]):
+				continue
+			var near: Vector2 = Geometry2D.get_closest_point_to_segment(Vector2(foot.x, foot.z), Vector2(from.x, from.z), Vector2(at.x, at.z))
+			if near.distance_to(Vector2(foot.x, foot.z)) < float(s["r"]) * 0.8 + 0.2 * float(stage):
+				at = Vector3(near.x, at.y, near.y)
+				stop = true
+				break
+		if stop:
+			mesh.global_position = at
+			mesh.visible = false
+			p["timer"] = 0.0
+			_flying.erase(n)
+			world.hit(at, way, BLAST[stage])
+
+# The game lays a flat disc of light under a blast. In high grass a disc is cut to pieces: here the grass, the stones and the pillars take the light.
+func _lamps() -> void:
+	var slot: int = 0
+	if _look != null and is_instance_valid(_look) and _look.get("ki") != null:
+		for s in _look.ki.shapes:
+			if int(s.mat.get_shader_parameter("kind")) != 2:
+				continue
+			s.node.visible = false
+			if slot < 4:
+				var power: float = float(s.mat.get_shader_parameter("power")) if s.mat.get_shader_parameter("power") != null else 0.0
+				var left: float = 1.0 - (s.t / s.life if s.life > 0.0 else 0.0)
+				world.lamp(slot, s.at + Vector3.UP * 1.1, float(s.wide) * (1.9 + 0.9 * power) * left, s.mat.get_shader_parameter("core"), s.mat.get_shader_parameter("edge"))
+				slot += 1
+	for i in range(slot, 4):
+		world.lamp(i, Vector3.ZERO, 0.0)
+
 func _strip() -> void:
 	_set_tuning()
 	for n in main.find_children("*", "", true, false):
@@ -97,6 +212,7 @@ func _strip() -> void:
 	if player.dash_vfx != null and not (player.dash_vfx.curated_region_props as Array).is_empty():
 		player.dash_vfx.clear_curated_region()
 	var look: Node = studio.find_child("TargetLook", true, false)
+	_look = look
 	if look != null and look.get("debris") != null and look.debris != _bridge:
 		_bridge = Bridge.new()
 		_bridge.world = world
@@ -142,6 +258,14 @@ func _process(delta: float) -> void:
 		sun.global_basis = Basis.looking_at(-world.light_way, Vector3.UP)
 		sun.light_color = Color("#e9f2e4")
 		sun.light_energy = 1.0
+	if _over and str(combat.result_state).is_empty():
+		world.heal() # a new duel starts on whole ground
+	_over = not str(combat.result_state).is_empty()
+	_seat_rival(delta)
+	_blasts()
+	_lamps()
+	# the picture of a heavy hit is drawn over everything solid; what is drawn after it (water, fish) would stay in the old colours
+	world.drawn_over = _look != null and is_instance_valid(_look) and _look.get("impact") != null and int(_look.impact.drawing) > 0
 	var all: Array = [player, _rival()]
 	for i in range(2):
 		var who: Node3D = all[i]
@@ -149,7 +273,7 @@ func _process(delta: float) -> void:
 			world.stand(i, Vector3.ZERO, 0.0)
 			continue
 		var at: Vector3 = who.get_global_transform_interpolated().origin
-		world.stand(i, at + Vector3.DOWN * 1.0, 1.0)
+		world.stand(i, at + Vector3.UP * (_sunk * float(i) - 1.0), 1.0)
 		var last: Vector3 = _was.get(who, at)
 		var gone: float = at.distance_to(last)
 		if gone > 14.0: # a teleport to the marks, not a dash

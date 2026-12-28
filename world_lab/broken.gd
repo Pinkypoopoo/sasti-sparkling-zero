@@ -154,19 +154,23 @@ func _open(soil: Vector3, way: Vector3, strength: float, amount: float, wet: boo
 		world.field.hurt(soil, r * 1.9, 1.3, 1.25)
 		craters.append({"at": soil, "r": r})
 		world.seep(soil, r)
+		world.ground_torn.emit()
 	if wet:
 		for i in range(int(10.0 + 12.0 * strength)):
 			var a: float = TAU * float(i) / (10.0 + 12.0 * strength)
 			var o := Vector3(cos(a), 0, sin(a))
 			puff(Vector3(soil.x, 0.1, soil.z) + o * r * 0.5, o * 2.2 * strength + Vector3.UP * _rng.randf_range(4.0, 8.5) * strength, _rng.randf_range(0.4, 0.9) * strength, 0.9, 4.8)
 		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var lens: Vector3 = ((cam.global_position - soil) * Vector3(1, 0, 1)).normalized() if cam != null else Vector3.ZERO
 	var n: int = int(lerpf(9.0, 34.0, maxf(big, 0.0)) * amount)
 	for i in range(n):
 		var a: float = _rng.randf() * TAU
 		var o := Vector3(cos(a), 0, sin(a))
 		var far: float = r * _rng.randf_range(0.25, 0.95)
 		var up: float = _rng.randf_range(3.0, 7.5) * minf(strength, 1.7) * (1.15 - 0.5 * far / r)
-		throw(["stone_a", "stone_b", "stone_b", "slab"][_rng.randi() % 4], soil + o * far + Vector3.UP * 0.2, o * _rng.randf_range(1.0, 5.0) * strength + way * 2.5 * strength + Vector3.UP * up, _rng.randf_range(0.45, 1.05) * (0.75 + 0.45 * maxf(big, 0.0)))
+		var before: float = maxf(o.dot(lens), 0.0) # what flies between the lens and the fighters stays small and low
+		throw(["stone_a", "stone_b", "stone_b", "slab"][_rng.randi() % 4 if before < 0.35 else 1], soil + o * far + Vector3.UP * 0.2, o * _rng.randf_range(1.0, 5.0) * strength + way * 2.5 * strength + Vector3.UP * up * (1.0 - 0.45 * before), _rng.randf_range(0.45, 1.05) * (0.75 + 0.45 * maxf(big, 0.0)) * (1.0 - 0.6 * before))
 	if big >= 0.0: # flags and clods tilted outward on the lip
 		var rim: int = int((9.0 + 8.0 * big) * amount)
 		for i in range(rim):

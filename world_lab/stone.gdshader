@@ -7,6 +7,7 @@ uniform float half_tone = 2.7;
 uniform float dark_tone = 0.35;
 uniform float hatch_m = 0.055;
 uniform float moss = 0.5;
+uniform float back_light = 1.0;   // pale strokes on the black side; 0 for fur
 uniform float grain = 1.0;         // size of the patches and cracks: far things are drawn with a bigger brush
 uniform float round_light = 0.0;   // bake_city.gd: 1 = every building is lit from the left of whoever looks at it from the field
 uniform float wet_y = -99.0;      // below this it is dark and wet
@@ -51,9 +52,19 @@ void fragment() {
 	v_brush = (big.r - 0.5) * 0.30 + (fine.b - 0.5) * 0.22;
 	v_air = air(v_w, d);
 	// the black side is not empty: light thrown back from the field draws a few pale strokes on it, most near the ground
-	float back = hatch(slant.yx, 0.20 * clamp(1.0 - v_w.y * 0.08, 0.15, 1.0), hatch_m * 2.2, d) * cut(0.45, fine.r);
-	c_dark = tone(mix(dark_tone + back * 1.5, 3.1, v_air));
+	float back = hatch(slant.yx, 0.20 * clamp(1.0 - v_w.y * 0.08, 0.15, 1.0), hatch_m * 2.2, d) * cut(0.45, fine.r) * back_light;
+	// fur is never one flat shape: a lighter back and a dark belly, even in shadow
+	float fur = (1.0 - back_light) * (cut(0.42, v_n.y + v_brush * 0.8) * 0.9 - cut(0.30, -v_n.y + v_brush * 0.8) * 1.3);
+	c_dark = tone(mix(dark_tone + back * 1.5 + fur, 3.1, v_air));
 	c_lit = tone(mix(lit, 3.95, v_air));
+	if (lamps > 0) { // the black side of a pillar catches it, strokes and cracks stay ink
+		int i;
+		float k = lamp_near(v_w, normalize(v_n), i) + (fine.r - 0.5) * 0.12;
+		float t = mix(3.9, 0.3, max(max(crack, chip), 0.85 * v_strokes * cut(0.45, big.r)));
+		t = mix(dark_tone, t, step(0.05, lit_tone));
+		c_lit = lamplit(c_lit, t, k, lamp_core[i], lamp_edge[i]);
+		c_dark = lamplit(c_dark, t, k, lamp_core[i], lamp_edge[i]);
+	}
 	ALBEDO = vec3(1.0);
 	EMISSION = c_dark;
 	if (round_light > 0.5) {

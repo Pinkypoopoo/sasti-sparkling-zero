@@ -36,7 +36,7 @@ func build() -> void:
 			if land < 0.0:
 				h = maxf(land * 0.11 + n * 0.10, -1.6)
 			h += smoothstep(38.0, 92.0, r) * smoothstep(4.0, 34.0, land) * (8.5 + 9.0 * n)
-			h += smoothstep(26.0, 34.0, r) * smoothstep(2.0, 8.0, land) * (n * 0.8 + 0.1)
+			h += smoothstep(26.0, 34.0, r) * smoothstep(2.0, 8.0, land) * maxf(n * 0.8 + 0.1, 0.0)
 			var k: int = j * N + i
 			height[k] = h
 			var grass: float = smoothstep(-1.2, 1.5, land)
