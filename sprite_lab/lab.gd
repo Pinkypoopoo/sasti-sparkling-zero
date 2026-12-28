@@ -28,6 +28,8 @@ func _main() -> void:
 	for key in ["target_grain", "a5_motes"]:
 		ds.tuning[key] = 0.0
 	await _marks(5.0)
+	ds.tuning["look4"] = opt.get("look4", "0") == "1" # the switch of the game itself; use it with modes=0
+	ds.tuning["look4_timing"] = float(opt.get("timing", "1"))
 	him = _wear(player, player.visual_root, player.custom_model_root, 20)
 	foe = _wear(rival, _rival_front(), _rival_model(), 19)
 	for part in str(opt.get("do", "fight")).split(",", false):
@@ -590,3 +592,53 @@ func _do_switch() -> void:
 		await _frames(int(opt.get("settle", "45")))
 		print("SWITCH %s | dressed %d | clips %d" % [step, node.worn.size(), _pose_hash()])
 		await _save("switch_" + step)
+
+func _shot_no(i: int) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg("%s/f_%04d.jpg" % [out, i], 0.92)
+
+# Slowly from the front to his left, back and to his right, a little from above and from below, while he breathes: look4=0/1, bend=0/1 (does the face
+# follow the lens), len = pictures for the whole way.
+func _do_circle() -> void:
+	await _marks(9.0)
+	rival.visible = false
+	player.p5_camera_override = true
+	await _frames(30)
+	var bend: Node = player.active_skeleton.get_node_or_null("FaceAngles")
+	if bend != null:
+		bend.amount = float(opt.get("bend", "1"))
+	var h: Vector3 = _head() + Vector3(0.0, -0.005, 0.0)
+	var ahead: Vector3 = _face_way(player.active_skeleton)
+	var n: int = int(opt.get("len", "240"))
+	for i in range(n):
+		var u: float = float(i) / float(n)
+		var side: float = sin(u * TAU) * deg_to_rad(90.0)
+		var up: float = sin(u * TAU * 2.0) * deg_to_rad(24.0)
+		_look_from(h + (ahead.rotated(Vector3.UP, side) * cos(up) + Vector3.UP * sin(up)) * 0.80, h, 32.0, 0.0)
+		await _frames(int(opt.get("every", "2")))
+		await _shot_no(i)
+	print("FILM %d" % n)
+
+# His moves one after the other from the side, 60 pictures a second: timing=0 as they were drawn, timing=1 without frozen holds.
+func _do_moves() -> void:
+	await _marks(9.0)
+	rival.visible = false
+	player.p5_camera_override = true
+	player.slash_anim_lock = 999.0
+	player.data_store.tuning["target_cloth_step"] = 0.0
+	var mid: Vector3 = player.global_position
+	_look_from(mid + _ahead().rotated(Vector3.UP, deg_to_rad(62.0)) * 4.3 + Vector3(0.0, 0.35, 0.0), mid + Vector3(0.0, 0.05, 0.0), 40.0, 0.0)
+	await _frames(30)
+	var shot: int = 0
+	var ap: AnimationPlayer = player.active_anim_player
+	for clip in str(opt.get("clips", "heavy,slam,hurt_heavy,parry,light_2")).split(",", false):
+		ap.play(clip)
+		player.current_anim_clip = clip
+		ap.pause()
+		var frames: int = int(ap.get_animation(clip).length * 60.0)
+		for i in range(frames):
+			ap.seek(float(i) / 60.0, true)
+			await _frames(1)
+			await _shot_no(shot)
+			shot += 1
+	print("FILM %d" % shot)

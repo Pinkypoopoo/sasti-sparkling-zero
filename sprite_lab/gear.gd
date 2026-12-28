@@ -43,8 +43,7 @@ func dress(model: Node3D) -> void:
 			continue
 		var part: String = _part(mi.name)
 		var old: Array = _worn(mi)
-		# The blades keep their mesh: weapon_mode.gd cuts it in two when he draws them.
-		var made: ArrayMesh = mi.mesh if part == "blades" else _made(mi.mesh, head, part, hero)
+		var made: ArrayMesh = _made(mi.mesh, head, part, hero)
 		_was.append([mi, mi.mesh, made])
 		mi.mesh = made
 		for s in range(made.get_surface_count()):
@@ -189,6 +188,7 @@ func _match_skin() -> void:
 	var grey := Vector3(0.299, 0.587, 0.114)
 	var b: Vector3 = own * _linear(_face.get_shader_parameter("ic_skin_tint"), Color.WHITE)
 	b = b.lerp(earth / earth.dot(grey) * b.dot(grey), tone.x * 0.4)
+	tune("skin_own", own)
 	tune("skin_lit", b / own * _linear(_face.get_shader_parameter("tg_key"), Color(1.0, 0.93, 0.82)) * 0.92)
 	tune("skin_dark", b / own * lerpf(tone.y, 1.0, 0.25) * _linear(_face.get_shader_parameter("tg_shade"), Color(0.62, 0.40, 0.46)) * 1.45)
 
@@ -254,7 +254,7 @@ static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
 	if part == "blades":
 		return p
 	if part == "head":
-		var neck: float = 1.0 + 0.22 * much * (1.0 - smoothstep(1.52, 1.575, p.y))
+		var neck: float = 1.0 + 0.10 * much * (1.0 - smoothstep(1.52, 1.575, p.y))
 		return Vector3(p.x * neck, p.y, -0.02 + (p.z + 0.02) * neck)
 	if p.y > 0.98 and part == "torso":
 		var wide: float = _line(p.y, [[0.98, 1.0], [1.12, 0.90], [1.22, 1.02], [1.36, 1.24], [1.44, 1.30], [1.50, 1.15]])
@@ -316,8 +316,6 @@ static func prepare(model: Node3D, build: float) -> bool:
 			continue
 		var part: String = _part(mi.name)
 		var key: String = _key(mi.mesh, part, much)
-		if part == "blades":
-			continue
 		if _kept.has(key):
 			continue
 		if not _busy.has(key):
@@ -409,10 +407,13 @@ static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> v
 			var soft: Vector3 = sum.normalized() if sum.length() > 1e-12 else nn[i]
 			if is_head and (face or slot <= 2): # the skin of the head: half of it is a plain egg
 				var egg: Vector3 = ((p[i] - head) / Vector3(0.075, 0.115, 0.095)) / Vector3(0.075, 0.115, 0.095)
-				soft = soft.lerp(egg.normalized(), 0.55).normalized()
+				# Jaw and neck take their light from the place alone, never from the triangles: a border that runs along a strip of them comes out as a saw.
+				soft = soft.lerp(egg.normalized(), lerpf(0.55, 0.96, 1.0 - smoothstep(1.600, 1.635, p[i].y))).normalized()
 				# The front of the face takes the light as one plane down to the edge of the chin: no red beard when he is seen from above or from the side.
-				var plane: float = smoothstep(0.10, 0.45, soft.z) * smoothstep(1.536, 1.552, p[i].y) * (1.0 - 0.6 * smoothstep(0.030, 0.050, absf(p[i].x)))
+				var plane: float = smoothstep(0.10, 0.45, soft.z) * smoothstep(1.522, 1.560, p[i].y) * (1.0 - 0.6 * smoothstep(0.022, 0.058, absf(p[i].x)))
 				soft = Vector3(soft.x, soft.y * (1.0 - 0.75 * plane), soft.z).normalized()
+				var pillar: Vector3 = Vector3(p[i].x, -0.02, p[i].z + 0.02).normalized()
+				soft = soft.lerp(pillar, 1.0 - smoothstep(1.505, 1.540, p[i].y)).normalized()
 			if is_head and slot in [4, 6, 7]: # hair: mostly the ball of the head, so it is lit as one mass
 				soft = soft.lerp((p[i] - head).normalized(), 0.55).normalized()
 			if part == "torso": # the forms of chest and belly go into the light as well, sharper than the mesh could carry them

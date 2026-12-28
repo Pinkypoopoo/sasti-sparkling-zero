@@ -33,6 +33,7 @@ uniform vec3 skin_dark = vec3(0.518, 0.312, 0.293);
 uniform float own_hair = 0.0;       // 1 = the hair keeps the colour it has, 0 = it is drawn black
 uniform vec4 tg_wound[6];           // gore.gd: where a blow drew blood, in the rest pose, w = how wide (m)
 uniform vec4 tg_blood = vec4(0.0);  // its colour, a = 1 when there is any
+uniform vec3 skin_own = vec3(-1.0);  // the drawn face's own skin: ears and neck take it, whatever is painted on them
 uniform float head = 0.0;           // 1 = this mesh carries the ears
 
 void vertex() {
@@ -104,7 +105,12 @@ void fragment() {
 	if (!FRONT_FACING) { n = -n; }
 	vec3 v = normalize(VIEW);
 	vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
-	if (head > 0.5 && skin) { body = ear(v_rest) * drawn; }
+	bool by_ear = false;
+	if (head > 0.5 && skin) {
+		body = ear(v_rest) * drawn;
+		by_ear = abs(v_rest.x) > 0.050 && length(v_rest.zy - vec2(-0.0195, 1.636)) < 0.046;
+		if (skin_own.x >= 0.0) { base = skin_own; }
+	}
 	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
 	vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
 	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
@@ -152,7 +158,7 @@ void fragment() {
 	// the rim: from behind on the shadow side, one clean ribbon
 	float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
-	float rim = hard(away - (metal || hair ? rim_from : 0.66)) * hard(side - 0.45) * (metal || hair || skin ? 1.0 : 0.0);
+	float rim = hard(away - (metal || hair ? rim_from : 0.66)) * hard(side - 0.45) * (metal || hair || (skin && !by_ear) ? 1.0 : 0.0);
 	c = mix(c, vec3(0.016, 0.006, 0.012), body.x);
 	if (tg_blood.a > 0.0) { // the same stains as in the look of today: torn edge, threads that run down, spray around it
 		float wet = 0.0;

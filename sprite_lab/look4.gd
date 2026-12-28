@@ -75,6 +75,8 @@ func _keep(model: Node3D) -> void:
 		if one["own_eyes"] == own_eyes and one["gear"].worn_by(model):
 			return
 		_off(id)
+	if model == player.custom_model_root and player.WeaponMode.offered(player):
+		player.WeaponMode.of(model, true) # his blades are cut out of the mesh on his back the first time; that has to be the game's own mesh, not ours
 	# The hero build is made to be seen from outside; through his own eyes he has the plain one. Both are made ready beside the game.
 	if not Gear.prepare(model, 1.0) or model == player.custom_model_root and not Gear.prepare(model, 0.0):
 		return
