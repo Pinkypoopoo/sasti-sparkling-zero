@@ -62,7 +62,10 @@ class Calm extends RefCounted:
 			var fade: float = exp(-dt / 0.10)
 			for i in range(6):
 				v[i] += speed[i] * dt
-				speed[i] *= fade
+				if i == 0: # round him it brakes as hard as it may, or it swings on past the rival
+					speed[0] = move_toward(speed[0], 0.0, 0.7 * _hard() * dt)
+				else:
+					speed[i] *= fade
 				var pace_there: float = _gap(i, now[i], last[i]) / dt
 				last_v[i] = pace_there if absf(pace_there - last_v[i]) * dt < 0.2 else last_v[i]
 			held = true
@@ -95,12 +98,14 @@ class Calm extends RefCounted:
 	func _swing_round(goal: float, dt: float) -> void:
 		var pace_now: float = _gap(0, goal, last[0]) / dt
 		var left: float = _gap(0, goal, v[0])
-		var hard: float = HARD_M * 3600.0 / clampf(Vector3(v[2], v[3], v[4]).length(), 2.5, 12.0)
+		var hard: float = _hard()
 		var want: float = clampf(pace_now, -ROUND_MOST, ROUND_MOST) + signf(left) * minf(10.0 * absf(left), 0.8 * sqrt(2.0 * hard * absf(left)))
 		speed[0] = move_toward(speed[0], clampf(want, -ROUND_MOST, ROUND_MOST), hard * dt)
 		v[0] = wrapf(v[0] + speed[0] * dt, -PI, PI)
 		off[0] = _gap(0, v[0], goal)
 		last_v[0] = pace_now
+	func _hard() -> float: # radians a second, a second
+		return HARD_M * 3600.0 / clampf(Vector3(v[2], v[3], v[4]).length(), 2.5, 12.0)
 	func melting() -> bool:
 		if off.is_empty() or not held and absf(off[0]) < 0.002 and absf(off[1]) < 0.002 and Vector3(off[2], off[3], off[4]).length() < 0.004 and absf(off[5]) < 0.05:
 			return false
