@@ -1,12 +1,16 @@
 # sprite_lab: can the fighters look drawn?
 
-A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Only this folder belongs to it; nothing here is loaded by the game itself.
+A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Only this folder belongs to it. The game loads one thing from here: `look4.gd`, behind a switch that is off by default.
 
 **Result:** keep the 3D body and draw it the Guilty Gear way (`gear`), with rubber stretch and smooth motion. Pictures from fixed directions jump, blur close up and weigh gigabytes.
 
 | File | What |
 |---|---|
 | `gear.gd`, `gear.gdshader` | `gear`: the 3D body with smoothed normals, chosen shadow colours, its own key light, hero build, drawn chest lines. `dress(model)`, `light(eye, model)` every frame, `undress()` |
+| `look4.gd` | **The switch in the game** (`look4`, Settings, FIGHTERS: TODAY / DRAWN, TARGET only). Dresses both fighters, plain build in first person, drawn blades and gore stains included; `look4_timing` 0 to 1. Off gives everything back |
+| `angles.gd` | The face that changes shape with the lens: 8 places of the head and some numbers of the drawn face, mixed from the front, 45, 90 degrees, above and below |
+| `timing.gd` | Takes frozen holds out of the clips: a little past the pose, back, slowly on. Never before the contact, never the feet |
+| `look4_test.gd` | 9 seconds without a window: on, off, first person, blades, another rival, another tier, nothing left behind |
 | `rubber.gd` | Stretch and squash in the vertex shader; the skeleton stays as it is. `play("heavy", place, way)`, `tick(delta)` |
 | `sprite_body.gd` | Shows any fighter as SOLID (3D), SPRITE (fixed set of pictures) or DRAWN (hidden 3D body, photographed once per drawing, redrawn as ink) |
 | `draw_look.gdshader` | The redrawing: flat brush shapes, uneven ink, living line, a blow that bends the drawing |
@@ -20,7 +24,7 @@ Run (fish; bash needs `$(mktemp -d)`):
 
     env XDG_DATA_HOME=(mktemp -d) godot --path . --resolution 1600x900 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/lab.gd -- /tmp/lab do=fight,close,fpp modes=0,1,2,3
 
-`do=` fight, close, body, orbit, punch, dash, smash, steps, film, attach, layers, bake, fpp, cost, bench. `modes=` 0 3d, 1 sprite, 2 drawn, 3 gear, 4 gearpen.
+`do=` fight, close, body, orbit, punch, dash, smash, steps, film, attach, layers, bake, fpp, cost, bench, heads, switch, circle, moves. With `modes=0 look4=1` the switch of the game is on. `modes=` 0 3d, 1 sprite, 2 drawn, 3 gear, 4 gearpen.
 
 Measured (cloud, no graphics chip: counts and pictures, no milliseconds):
 
@@ -29,3 +33,5 @@ Measured (cloud, no graphics chip: counts and pictures, no milliseconds):
 - Main picture: 26 calls and 246,640 triangles in 3D and in gear; 17 calls and 22,932 triangles with flat fighters, plus 7 calls and 178,663 triangles per photograph.
 - Hand poses in 60 frames: idle 11 stepped, 58 smooth; heavy 14 stepped, 44 smooth.
 - Head as four flat drawings: good at 0 to 10 degrees, broken from 20.
+
+Traps: the lines for the bends go into copies of shaders (`gear.gd` `taught()`), never into a shader that is on the stage, and `RenderingServer.render_loop_enabled` stays on: with it off Godot 4.7 waited for ever when new materials came. All 16 per-instance shader values are used. New clothes cost about 0.9 s of arithmetic per build, done once beside the game in `prepare()`.
