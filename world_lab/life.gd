@@ -45,6 +45,7 @@ var stag: Dictionary = {}
 var calm: float = 60.0               # seconds since the last loud thing
 var _rng := RandomNumberGenerator.new()
 var _parts: Array[MultiMesh] = []    # body, left wing, right wing
+var small: Dictionary = {} # moth, fish -> their node
 var _nodes: Array[Node3D] = []
 var _tick: float = 0.0
 
@@ -254,35 +255,82 @@ func _egg(m: Ink, at: Transform3D, r: Vector3, n: int = 10, rows: int = 7) -> vo
 		rings.append(ring)
 	m.loft(rings, true, true)
 
+# One skin from tail to nose: points of the back line [y, z, half as wide, half as high], rounded out between them.
+func _skin(m: Ink, spine: Array, n: int = 12) -> void:
+	var pts: Array[Vector4] = []
+	for p in spine:
+		pts.append(Vector4(p[0], p[1], p[2], p[3]))
+	var fine: Array[Vector4] = []
+	for i in range(pts.size() - 1):
+		for k in range(3):
+			var q: Vector4 = pts[i].cubic_interpolate(pts[i + 1], pts[maxi(i - 1, 0)], pts[mini(i + 2, pts.size() - 1)], float(k) / 3.0)
+			fine.append(Vector4(q.x, q.y, maxf(q.z, 0.002), maxf(q.w, 0.002)))
+	fine.append(pts[-1])
+	var rings: Array = []
+	for i in range(fine.size()):
+		var c: Vector4 = fine[i]
+		var go: Vector4 = fine[mini(i + 1, fine.size() - 1)] - fine[maxi(i - 1, 0)]
+		var up := Vector3(0.0, go.y, -go.x).normalized()
+		var ring: Array[Vector3] = []
+		for k in range(n):
+			var a: float = -TAU * float(k) / float(n)
+			ring.append(Vector3(cos(a) * c.z, c.x, c.y) + up * sin(a) * c.w)
+		rings.append(ring)
+	m.loft(rings, true, true)
+
+# Eyes: ink, with one spark of paper in them. That spark is what makes a drawing look back.
+func _eyes(at: Vector3, r: float, on: Node3D, pale: ShaderMaterial) -> void:
+	var dark := Ink.new()
+	var spark := Ink.new()
+	for s in [-1.0, 1.0]:
+		var p := Vector3(at.x * s, at.y, at.z)
+		_egg(dark, Transform3D(Basis.IDENTITY, p), Vector3(r * 0.7, r, r * 1.25), 8, 5)
+		_egg(spark, Transform3D(Basis.IDENTITY, p + Vector3(s * r * 0.55, r * 0.42, r * 0.40)), Vector3.ONE * r * 0.34, 5, 3)
+	world._plain(dark.commit()["faces"], world.void_mat).reparent(on, false)
+	world._plain(spark.commit()["faces"], pale).reparent(on, false)
+
+func _fur(lit: float, dark: float, hatch: float, grain: float) -> ShaderMaterial:
+	var fur: ShaderMaterial = world.mat("stone")
+	for kv in [["lit_tone", lit], ["dark_tone", dark], ["moss", 0.0], ["hatch_m", hatch], ["grain", grain], ["back_light", 0.0]]:
+		fur.set_shader_parameter(kv[0], kv[1])
+	return fur
+
 func _make_hares() -> void:
 	var body := Ink.new()
-	body.smooth_deg = 60.0
-	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), -0.12), Vector3(0, 0.20, 0.02)), Vector3(0.095, 0.115, 0.20))
-	_egg(body, Transform3D(Basis.IDENTITY, Vector3(0, 0.19, -0.13)), Vector3(0.115, 0.135, 0.135))
-	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), 0.25), Vector3(0, 0.33, 0.235)), Vector3(0.058, 0.066, 0.092))
-	_egg(body, Transform3D(Basis(Vector3(1, 0, 0), -0.75), Vector3(0, 0.265, 0.155)), Vector3(0.062, 0.070, 0.115))
-	_egg(body, Transform3D(Basis.IDENTITY, Vector3(0, 0.24, -0.27)), Vector3(0.04, 0.045, 0.04), 7, 4)
+	body.smooth_deg = 70.0
+	body.crease_deg = 50.0
+	_skin(body, [[0.13, -0.275, 0.030, 0.035], [0.165, -0.245, 0.092, 0.092], [0.205, -0.13, 0.122, 0.150], [0.232, 0.0, 0.108, 0.135], [0.262, 0.10, 0.082, 0.098], [0.320, 0.165, 0.058, 0.066], [0.378, 0.205, 0.054, 0.058], [0.400, 0.262, 0.053, 0.055], [0.380, 0.318, 0.036, 0.038], [0.366, 0.345, 0.016, 0.018]])
+	var tail := Ink.new()
+	_egg(tail, Transform3D(Basis.IDENTITY, Vector3(0, 0.185, -0.285)), Vector3(0.036, 0.048, 0.034), 7, 4)
 	var ears := Ink.new()
+	var inside := Ink.new()
 	for s in [-1.0, 1.0]:
-		ears.slab(Transform3D(Basis(Vector3(0, 0, 1), -s * 0.16) * Basis(Vector3.UP, s * 0.5), Vector3(s * 0.025, 0, 0)), PackedVector2Array([Vector2(0.014, 0), Vector2(0.034, 0.09), Vector2(0.026, 0.19), Vector2(0.0, 0.25), Vector2(-0.024, 0.19), Vector2(-0.030, 0.09), Vector2(-0.014, 0)]), 0.012)
+		var stands := Transform3D(Basis(Vector3(0, 0, 1), -s * 0.15) * Basis(Vector3.UP, s * 0.35), Vector3(s * 0.027, -0.012, 0))
+		ears.slab(stands, PackedVector2Array([Vector2(0.013, 0), Vector2(0.027, 0.06), Vector2(0.032, 0.12), Vector2(0.024, 0.20), Vector2(0.004, 0.275), Vector2(-0.018, 0.20), Vector2(-0.027, 0.12), Vector2(-0.023, 0.06), Vector2(-0.013, 0)]), 0.012)
+		inside.slab(stands.translated_local(Vector3(0, 0, 0.0055)), PackedVector2Array([Vector2(0.004, 0.035), Vector2(0.015, 0.075), Vector2(0.019, 0.13), Vector2(0.012, 0.19), Vector2(0.002, 0.235), Vector2(-0.008, 0.19), Vector2(-0.012, 0.13), Vector2(-0.008, 0.075)]), 0.006)
 	var fore := Ink.new()
 	var hind := Ink.new()
+	for m in [fore, hind]:
+		m.smooth_deg = 70.0
+		m.crease_deg = 50.0
 	for s in [-1.0, 1.0]:
-		fore.box(Transform3D(Basis.IDENTITY, Vector3(s * 0.05, -0.08, 0.0)), Vector3(0.032, 0.18, 0.036), 1.3)
-		fore.box(Transform3D(Basis.IDENTITY, Vector3(s * 0.05, -0.165, 0.02)), Vector3(0.034, 0.022, 0.07))
-		_egg(hind, Transform3D(Basis(Vector3(1, 0, 0), 0.5), Vector3(s * 0.09, -0.01, 0.02)), Vector3(0.042, 0.095, 0.085), 8, 5)
-		hind.box(Transform3D(Basis.IDENTITY, Vector3(s * 0.095, -0.125, 0.045)), Vector3(0.036, 0.026, 0.19))
-	var parts: Array = [body.commit(), ears.commit(), fore.commit(), hind.commit()]
-	var fur: ShaderMaterial = world.mat("stone")
-	for kv in [["lit_tone", 4.7], ["dark_tone", 1.9], ["moss", 0.0], ["hatch_m", 0.018], ["grain", 0.25]]:
-		fur.set_shader_parameter(kv[0], kv[1])
+		_tube(fore, [Vector3(s * 0.030, 0.075, -0.035), Vector3(s * 0.050, -0.03, -0.010), Vector3(s * 0.044, -0.11, 0.0), Vector3(s * 0.042, -0.155, 0.012), Vector3(s * 0.042, -0.165, 0.05)], [0.030, 0.034, 0.022, 0.018, 0.013], 7)
+		_egg(hind, Transform3D(Basis(Vector3(1, 0, 0), 0.45), Vector3(s * 0.082, 0.0, 0.01)), Vector3(0.052, 0.098, 0.108), 10, 6)
+		_tube(hind, [Vector3(s * 0.092, -0.07, -0.055), Vector3(s * 0.098, -0.118, -0.03), Vector3(s * 0.098, -0.126, 0.05), Vector3(s * 0.098, -0.128, 0.115)], [0.026, 0.024, 0.019, 0.011], 7)
+	var parts: Array = [body.commit(), ears.commit(), fore.commit(), hind.commit(), tail.commit()]
+	var dark_ear: Mesh = inside.commit()["faces"]
+	var fur: ShaderMaterial = _fur(4.6, 2.1, 0.012, 0.22)
+	var pale: ShaderMaterial = _fur(5.0, 4.2, 0.02, 0.3)
 	for i in range(HARES):
 		var h := Hare.new()
 		h.body = Node3D.new()
 		add_child(h.body)
 		_nodes.append(h.body)
 		world.dressed(parts[0], Transform3D.IDENTITY, fur, h.body)
-		h.ears = world.dressed(parts[1], Transform3D(Basis.IDENTITY, Vector3(0, 0.385, 0.205)), fur, h.body)
+		world.dressed(parts[4], Transform3D.IDENTITY, pale, h.body)
+		_eyes(Vector3(0.047, 0.408, 0.268), 0.0145, h.body, pale)
+		h.ears = world.dressed(parts[1], Transform3D(Basis.IDENTITY, Vector3(0, 0.448, 0.215)), fur, h.body)
+		world._plain(dark_ear, world.void_mat).reparent(h.ears, false)
 		h.fore = world.dressed(parts[2], Transform3D(Basis.IDENTITY, Vector3(0, 0.17, 0.15)), fur, h.body)
 		h.hind = world.dressed(parts[3], Transform3D(Basis.IDENTITY, Vector3(0, 0.14, -0.14)), fur, h.body)
 		var a: float = [0.5, 2.4, 3.6, 5.4, 1.4][i]
@@ -358,8 +406,15 @@ func _tube(m: Ink, way: Array, wide: Array, n: int = 8) -> void:
 func _make_stag() -> void:
 	var m := Ink.new()
 	m.smooth_deg = 55.0
-	_tube(m, [Vector3(0, 1.22, -0.78), Vector3(0, 1.30, -0.60), Vector3(0, 1.26, -0.2), Vector3(0, 1.24, 0.25), Vector3(0, 1.32, 0.56), Vector3(0, 1.62, 0.76), Vector3(0, 1.92, 0.88), Vector3(0, 2.06, 0.98)], [0.10, 0.25, 0.27, 0.29, 0.25, 0.155, 0.115, 0.10], 10)
-	_tube(m, [Vector3(0, 2.08, 0.93), Vector3(0, 2.05, 1.12), Vector3(0, 1.96, 1.30), Vector3(0, 1.90, 1.40)], [0.095, 0.085, 0.055, 0.035], 8)
+	m.crease_deg = 50.0
+	_skin(m, [[1.20, -0.86, 0.04, 0.05], [1.25, -0.79, 0.150, 0.180], [1.285, -0.56, 0.215, 0.255], [1.25, -0.20, 0.215, 0.245], [1.215, 0.14, 0.225, 0.295], [1.255, 0.42, 0.195, 0.300], [1.42, 0.62, 0.130, 0.215], [1.66, 0.755, 0.100, 0.160], [1.89, 0.85, 0.086, 0.120],
+		[2.045, 0.925, 0.082, 0.098], [2.075, 1.04, 0.076, 0.086], [2.01, 1.18, 0.056, 0.064], [1.94, 1.31, 0.040, 0.045], [1.915, 1.37, 0.030, 0.032], [1.905, 1.392, 0.010, 0.012]], 14)
+	# a beard of long hair down the throat: tufts that hang from the skin and end in points
+	for i in range(9):
+		var t: float = float(i) / 8.0
+		var root := Vector3(0.035 * sin(float(i) * 2.4), lerpf(1.80, 1.22, t), lerpf(0.90, 0.80, t))
+		var long: float = 0.15 + 0.12 * sin(PI * t)
+		_tube(m, [root + Vector3(0, 0.07, -0.07), root + Vector3(0, -0.02, 0.0), root + Vector3(root.x * 0.4, -long, 0.035)], [0.030, 0.034, 0.003], 5)
 	for s in [-1.0, 1.0]:
 		m.slab(Transform3D(Basis(Vector3(0, 0, 1), -s * 1.15) * Basis(Vector3.UP, 0.4), Vector3(s * 0.08, 2.12, 0.93)), PackedVector2Array([Vector2(0.03, 0), Vector2(0.055, 0.10), Vector2(0, 0.22), Vector2(-0.05, 0.10), Vector2(-0.03, 0)]), 0.015)
 		# antlers that bend toward each other: between them a ring that does not close
@@ -372,13 +427,12 @@ func _make_stag() -> void:
 			var p: Vector3 = beam[q]
 			var out: Vector3 = (p - Vector3(0, 2.72, 0.86)).normalized()
 			_tube(m, [p, p + out * 0.14 + Vector3(0, 0.05, 0.05), p + out * 0.27 + Vector3(0, 0.15, 0.06)], [0.022, 0.015, 0.003], 5)
-	var fur: ShaderMaterial = world.mat("stone")
-	for kv in [["lit_tone", 4.9], ["dark_tone", 2.5], ["moss", 0.0], ["hatch_m", 0.035], ["grain", 0.5]]:
-		fur.set_shader_parameter(kv[0], kv[1])
+	var fur: ShaderMaterial = _fur(4.9, 2.7, 0.024, 0.4)
 	var top := Node3D.new()
 	add_child(top)
 	_nodes.append(top)
 	world.dressed(m.commit(), Transform3D.IDENTITY, fur, top)
+	_eyes(Vector3(0.072, 2.085, 1.07), 0.021, top, _fur(5.0, 5.0, 0.02, 0.3))
 	var legs: Array = []
 	for l in [[-0.13, 0.42], [0.13, 0.42], [-0.13, -0.60], [0.13, -0.60]]:
 		var hip := Node3D.new()
@@ -386,7 +440,9 @@ func _make_stag() -> void:
 		top.add_child(hip)
 		var u := Ink.new()
 		var back: float = 1.0 if float(l[1]) < 0.0 else 0.0
-		_tube(u, [Vector3(0, 0.08, 0), Vector3(0, -0.22, 0.03 - 0.02 * back), Vector3(0, -0.52, -0.02 - 0.08 * back)], [0.105 + 0.05 * back, 0.075, 0.042], 7)
+		u.smooth_deg = 60.0
+		u.crease_deg = 50.0
+		_tube(u, [Vector3(0, 0.26, -0.03 * back), Vector3(0, 0.05, 0.02 * back), Vector3(0, -0.16, 0.03 + 0.01 * back), Vector3(0, -0.34, 0.01 - 0.05 * back), Vector3(0, -0.52, -0.02 - 0.08 * back)], [0.05, 0.105 + 0.045 * back, 0.082 + 0.02 * back, 0.052, 0.040], 9)
 		world.dressed(u.commit(), Transform3D.IDENTITY, fur, hip)
 		var knee := Node3D.new()
 		knee.position = Vector3(0, -0.52, -0.02 - 0.08 * back)
@@ -465,11 +521,12 @@ func _make_small() -> void:
 		mi.material_override = world.mat(kind, true)
 		add_child(mi)
 		_nodes.append(mi)
+		small[kind] = mi
 
 func step(dt: float) -> void:
 	var amount: float = float(world.look["animals"])
 	for n in _nodes:
-		n.visible = amount > 0.02
+		n.visible = amount > 0.02 and not (world.drawn_over and n == small["fish"])
 	if amount <= 0.02:
 		return
 	calm += dt

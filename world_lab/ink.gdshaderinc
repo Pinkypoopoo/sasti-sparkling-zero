@@ -20,7 +20,6 @@ vec3 tone(float t) {
 	int i = int(floor(t));
 	return mix(pal[i], pal[min(i + 1, 5)], t - float(i));
 }
-// Drawn at 12 pictures a second.
 
 // Pen strokes along uv.x. `ink` 0..1 = how much of the paper they cover, `step_m` = metres between two at arm's length. Seen from farther away every
 // second one thins out and is gone, so the page keeps the same grey instead of flickering.
@@ -46,4 +45,30 @@ float air(vec3 world, float dist) {
 	float n = texture(noise_tex, vec2(world.x + world.z, world.y * 2.6) * 0.0035).r;
 	float s = clamp(k, 0.0, 1.0) * 6.0 + (n - 0.5) * 0.9;
 	return clamp((floor(s) + cut(0.5, fract(s))) / 6.0, 0.0, 1.0);
+}
+
+// The light of a blast: it repaints what stands near it in its own two colours, with a hard, torn border. Drawn light, no falloff.
+uniform int lamps = 0;
+uniform vec4 lamp[4];                    // place, reach (m)
+uniform vec3 lamp_core[4] : source_color;
+uniform vec3 lamp_edge[4] : source_color;
+
+float lamp_near(vec3 w, vec3 n, out int which) {
+	float most = 0.0;
+	which = 0;
+	for (int i = 0; i < lamps; i++) {
+		vec3 to = lamp[i].xyz - w;
+		float d = length(to) + 0.001;
+		float k = (1.0 - d / max(lamp[i].w, 0.01)) * (0.62 + 0.38 * dot(n, to / d));
+		if (k > most) { most = k; which = i; }
+	}
+	return most;
+}
+// t = the tone the thing would have without it; ink stays ink.
+vec3 lamplit(vec3 base, float t, float k, vec3 core, vec3 edge) {
+	float v = clamp(t, 0.0, 5.0) / 5.0;
+	vec3 outer = edge * mix(0.10, 1.05, v);
+	vec3 inner = mix(edge * 0.35, core, smoothstep(0.15, 0.75, v));
+	vec3 far = mix(base, outer, smoothstep(0.42, 0.62, v)); // at the border only the pale side of things catches it
+	return mix(base, mix(far, inner, cut(0.44, k)), cut(0.12, k));
 }

@@ -25,21 +25,33 @@ It is a second copy with its own save. The first start prepares pictures and sou
     world.hit(at, push, strength, radius)   0.3 a jab, 1 the heaviest, up to 2 a giant spell
     world.dash(from, to, strength)
     world.stand(who, soles, reach)          every picture, up to four
-    world.heal()                            a new round
+    world.lamp(slot, at, reach, core, edge) the light of a blast, every picture, up to four; reach 0 = out
+    world.page()                            the arena as an inked page for a moment (comes by itself with the first giant spell of a round)
+    world.heal()                            whole ground again; guest.gd calls it when a new duel starts
     world.tune(slider, value)
 
 From 0.75 the ground breaks, from 0.85 a pillar within reach falls (with the ribs that rested on it), from 1.2 there is a crater. The ground is full of water:
 a crater fills from its deepest place within about nine seconds. Stones, stumps, mown grass and craters stay until `heal()`.
 
+What `guest.gd` adds to the running game, without touching its files:
+
+- **The floor is the land.** A height map takes the place of the flat floor and follows every crater, so one steps down into it and wades. The game holds the
+  rival's body at one height, so only his picture is seated on the land.
+- **A blast that misses** mows a lane, throws its light on the grass, breaks the first pillar in its way and tears the ground where it ends.
+- **A blast's light is drawn**: two hard colours on grass, plants, ground and stone. The game's flat disc of light is hidden, it was cut to pieces by the grass.
+- **Nothing blurs and nothing breaks into dots**: the game's rush blur and its outline from the depth picture are off here; the fighters keep their pen line.
+- **The picture of a heavy hit** covers everything: water and fish, which are drawn after it, are hidden while it stands.
+- **The edge** at 38 m is the fallen chain of the bell, lying in a ring.
+
 ## Files
 
 `world.gd` puts it together · `kit.gd`, `ink_mesh.gd` stones and their lines · `field.gd` height, grass, scars · `leaf_mesh.gd`, `plants.gd` · `life.gd` animals ·
 `broken.gd` what breaks · `sound.gd`, `build_sound.py`, `AUDIO.md` sound and licences · `bake_city.gd` the horizon · `guest.gd`, `bridge.gd` put the running game
-into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd` stills.
+into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd` stills and films (reel=1) · `soak.gd` a long fight nobody watches.
 
 ## Known limits
 
 - The cost on a real graphics card is not measured yet: only draw calls and triangles are known. F7 measures it.
-- Nobody has heard the sound or seen it move; only stills were checked.
-- The game's floor is flat, so a fighter walks over a crater at the old height (on its water once it has filled). A blast that misses leaves no mark yet.
-- The edge of the fight is an invisible wall at 37 m.
+- Nobody has heard the sound. Movement was checked in films drawn picture by picture, not by playing.
+- The rival's body stays at its old height while his picture stands in the crater (at most 0.85 m apart).
+- Pillars and side walls stop a fighter; loose stones do not.

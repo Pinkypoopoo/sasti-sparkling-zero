@@ -102,6 +102,21 @@ func _do_giant() -> void: # a giant spell: a hole, a pillar down
 	_eye(Vector3(2.4, 2.4, -3.2), Vector3(8.0, -0.6, -7.2), 60.0)
 	await _save("giant_4", 1)
 
+func _do_edge() -> void: # from where the fight ends, outward
+	for i in range(3):
+		var a: float = TAU * (float(i) + 0.12) / 3.0
+		var o := Vector3(sin(a), 0, cos(a))
+		_eye(o * 27.0 + Vector3.UP * 1.7, o * 45.0 + Vector3.UP * 1.5, 75.0)
+		await _save("edge_%d" % i, 1)
+
+func _do_lamp() -> void: # the light of a blast on what stands round it
+	_eye(Vector3(-4.0, 1.7, 7.0), Vector3(-10.5, 1.8, -2.0), 62.0)
+	world.lamp(0, Vector3(-8.5, 1.1, 1.0), 10.0, Color(1.0, 0.82, 0.4), Color(0.95, 0.22, 0.05))
+	world.lamp(1, Vector3(0.0, 1.1, -9.0), 6.0, Color(0.8, 0.96, 1.0), Color(0.1, 0.45, 0.95))
+	await _save("lamp", 1)
+	world.lamp(0, Vector3.ZERO, 0.0)
+	world.lamp(1, Vector3.ZERO, 0.0)
+
 func _do_dash() -> void:
 	_eye(Vector3(-5.5, 1.6, 4.8), Vector3(5.0, 0.6, -2.5), 60.0)
 	world.dash(Vector3(-4, 0, 1.5), Vector3(9, 0, -1.5))
@@ -127,3 +142,14 @@ func _do_animals() -> void:
 	_pass(1.1)
 	_eye(Vector3(3, 1.6, 2), Vector3(-12, 6.5, -14), 62.0)
 	await _save("crows", 1)
+
+func _do_page() -> void: # the giant spell that takes the colour away, and its return
+	world.heal()
+	_eye(Vector3(3.4, 1.7, 9.0), Vector3(-1.5, 2.6, -8.0), 60.0)
+	world.hit(Vector3(0, 0.5, -7), Vector3(0, 0, -1), 1.8, 18.0)
+	_pass(0.15)
+	await _save("page_0")
+	_pass(0.22)
+	await _save("page_1")
+	_pass(0.09)
+	await _save("page_2")
