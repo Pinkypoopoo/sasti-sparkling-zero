@@ -11,6 +11,7 @@ const SMASHED: Array[Dictionary] = [
 		"corner_up": [0.7, -1.1], "cheek": [1.2, 0.0], "cheek_line": [1.5, 1.0], "eye_line": 1.5, "jaw": 1.1, "nose_line": 1.2, "frown": 1.5, "head_line": 1.0, "sweat": 1.2},
 	{"brow_in": [0.4, 1.2], "brow_out": [0.4, 0.9], "lid": [1.3, 1.35], "iris": 0.4, "pupil": 0.2, "open": 4.2, "upper": 0.36, "teeth_up": 1.2, "teeth_low": 1.2, "tongue": 0.7, "mouth_x": 0.6, "mouth_w": 1.05, "corner_out": [0.9, 0.1],
 		"corner_up": [0.2, -0.9], "cheek_line": 1.3, "eye_line": 1.2, "jaw": 1.5, "head_line": 1.2, "sweat": 1.2}]
+const Angles := preload("res://sprite_lab/angles.gd")
 const NAMES: Array[String] = ["3d", "sprite", "drawn", "gear", "gearpen"] # gear = the 3D body with drawn-looking shadows, gearpen = the pen over that
 var him: Node3D = null
 var foe: Node3D = null
@@ -364,10 +365,24 @@ func _do_bake() -> void:
 		him.set_process(true)
 
 func _do_fpp() -> void:
+	player.p5_camera_override = false
+	if now >= 3:
+		gear.undress()
+		dressed = false
 	player.data_store.tuning["cam_view_lock"] = 2.0
 	await _marks(2.4)
+	if now >= 3: # the hero build is made to be seen from outside, so his own eyes see the plain build; dressed now, over the game's first-person ink
+		gear.hero = 0.0
+		gear.dress(player.custom_model_root)
+		dressed = true
+		await _frames(6)
 	await _shoot("fpp")
 	player.data_store.tuning["cam_view_lock"] = 1.0
+	if now >= 3:
+		gear.undress()
+		gear.hero = 1.0
+		await _frames(30)
+		gear.dress(player.custom_model_root)
 	await _frames(30)
 
 # What the picture costs in orders and triangles. These counts are exact without a graphics chip; milliseconds are not measured here.
@@ -493,3 +508,55 @@ func _only(whole: Mesh, part: String) -> Array:
 		made.surface_set_material(s, whole.surface_get_material(s))
 	deep.sort()
 	return [made, deep[deep.size() / 2] if not deep.is_empty() else 0.0]
+
+# Milliseconds of the graphics chip, only worth something on a real one: bench=<seconds>. Standing 5 m apart, then the lens walks round him (new pictures).
+func _do_bench() -> void:
+	await _marks(5.0)
+	var vps: Array = [root.get_viewport_rid(), him.photo().get_viewport_rid(), him._draw.get_viewport_rid(), foe.photo().get_viewport_rid(), foe._draw.get_viewport_rid()]
+	for v in vps:
+		RenderingServer.viewport_set_measure_render_time(v, true)
+	for walk in [false, true]:
+		await _wait(1.0)
+		var gpu: PackedFloat32Array = []
+		var whole: PackedFloat32Array = []
+		var mid: Vector3 = player.global_position
+		var start: int = Time.get_ticks_msec()
+		var last: int = Time.get_ticks_usec()
+		var i: int = 0
+		while Time.get_ticks_msec() - start < int(float(opt.get("bench", "10")) * 1000.0):
+			if walk:
+				_look_from(mid + _ahead().rotated(Vector3.UP, float(i) * 0.02) * 3.2 + Vector3(0.0, 0.5, 0.0), mid, 42.0, 0.0)
+			await _frames(1)
+			var ms: float = 0.0
+			for v in vps:
+				ms += RenderingServer.viewport_get_measured_render_time_gpu(v)
+			gpu.append(ms)
+			whole.append(float(Time.get_ticks_usec() - last) / 1000.0)
+			last = Time.get_ticks_usec()
+			i += 1
+		gpu.sort()
+		whole.sort()
+		var n: int = gpu.size()
+		print("BENCH %s %s | gpu ms middle %.2f, worst 1 in 100 %.2f | frame ms middle %.2f, worst 1 in 100 %.2f | %d frames | %s" % [NAMES[now], "walk" if walk else "stand", gpu[n / 2], gpu[n * 99 / 100], whole[n / 2], whole[n * 99 / 100], n, RenderingServer.get_video_adapter_name()])
+	_own_cam_off()
+
+# His head from many sides, for the face that follows the lens: at=<yaw:height in degrees>, + = his left / from above.
+func _do_heads() -> void:
+	await _marks(9.0)
+	_still()
+	player.p5_camera_override = true
+	if opt.get("angles", "0") == "1" and dressed:
+		var skel: Skeleton3D = player.active_skeleton
+		var bend: SkeletonModifier3D = Angles.new()
+		bend.setup(skel, skel.get_node_or_null("TargetFace"), gear.head_mats)
+		skel.add_child(bend)
+	await _frames(20)
+	var h: Vector3 = _head() + Vector3(0.0, 0.01, 0.0)
+	var ahead: Vector3 = _face_way(player.active_skeleton)
+	for one in str(opt.get("at", "0:0,25:0,45:0,65:0,90:0,-45:0,0:-30,40:-30,0:30,40:30")).split(",", false):
+		var yaw: float = deg_to_rad(float(one.get_slice(":", 0)))
+		var up: float = deg_to_rad(float(one.get_slice(":", 1)))
+		var from: Vector3 = ahead.rotated(Vector3.UP, yaw) * cos(up) + Vector3.UP * sin(up)
+		_look_from(h + from * 0.75, h, 30.0, 0.0)
+		await _frames(10)
+		await _shoot("head_%s" % one.replace(":", "_"))

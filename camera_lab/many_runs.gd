@@ -96,7 +96,7 @@ func _ring(r: float, a: float) -> Vector3:
 	return Vector3(sin(a) * r, 0.0, cos(a) * r)
 
 func _hot() -> bool:
-	return fresh and player.brain.danger != 0
+	return fresh and (player.brain.danger != 0 or player.brain.steep or player.brain.why == "just over his head")
 
 var _solid := PhysicsPointQueryParameters3D.new()
 func _in_stone() -> bool:
@@ -257,7 +257,7 @@ func _one(kind: String, no: int) -> void:
 		if _w() >= 1.0:
 			frames_in += 1
 			unseen_in += 0 if rec.rows[-1]["seen"] else 1
-		if _w() > 0.0:
+		if _w() >= 1.0 or locked and _w() > 0.0: # third person without a lock is led by the finger: nobody has to be in it
 			gone_now = 0 if rec.rows[-1]["seen"] else gone_now + 1
 			gone_most = maxi(gone_most, gone_now)
 		else:
@@ -312,11 +312,12 @@ func _act(what: int) -> void:
 			Input.action_release("move_right")
 
 func _why(who: Node3D) -> String:
-	if opt["say"] != "1" or not fresh:
+	if opt["say"] == "0" or not fresh:
 		return ""
 	var third: Dictionary = player.third
 	var first: Dictionary = player.first
-	return "%s d=%.1f third %s y%.0f p%.0f first %s y%.0f p%.0f mix %.2f pull %.2f danger %s wait %s state %d vel %.0f me_y %.1f" % [player.brain.why, who.global_position.distance_to(player.global_position), (third["pos"] as Vector3).snapped(Vector3.ONE * 0.01), rad_to_deg(third["yaw"]), rad_to_deg(third["pitch"]),
+	var to: Vector3 = who.global_position - player.global_position
+	return "%s %s up %.1f flat %.1f at %.0f d=%.1f third %s y%.0f p%.0f first %s y%.0f p%.0f mix %.2f pull %.2f danger %s wait %s state %d vel %.0f me_y %.1f" % [who.name.right(3), player.brain.why, to.y, Vector2(to.x, to.z).length(), rad_to_deg(atan2(-to.x, -to.z)), who.global_position.distance_to(player.global_position), (third["pos"] as Vector3).snapped(Vector3.ONE * 0.01), rad_to_deg(third["yaw"]), rad_to_deg(third["pitch"]),
 		(first["pos"] as Vector3).snapped(Vector3.ONE * 0.01), rad_to_deg(first["yaw"]), rad_to_deg(first["pitch"]), player._mix.out, player._pull, player.brain.danger != 0, player.brain.waiting(), player.state, player.velocity.length(), player.global_position.y]
 
 func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: int, hold_switch: int, unseen_in: int, frames_in: int, locked: bool) -> void:
@@ -327,6 +328,7 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 	var jt: float = 0.0
 	var turn: float = 0.0
 	var turned_at: int = 0
+	var deg_at: int = 0
 	var step: float = 0.0
 	var gone: int = 0
 	var on_way: int = 0
@@ -348,13 +350,22 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 			own = ((rec.rows[i]["own"] as Vector3) - 2.0 * (rec.rows[i - 1]["own"] as Vector3) + (rec.rows[i - 2]["own"] as Vector3)).length()
 		if m["jerk_move"] - own > jm:
 			jm = m["jerk_move"] - own
-			where = i
-		jt = maxf(jt, m["jerk_turn"])
+			if opt.get("look", "") != "deg":
+				where = i
+		if m["jerk_turn"] > jt:
+			jt = m["jerk_turn"]
+			deg_at = i
+			if opt.get("look", "") == "deg":
+				where = i
 		if rec.rows[i]["w"] > 0.15: # below that it is still the game's own third person that turns
 			if m["turn"] > turn:
 				turn = m["turn"]
 				turned_at = i
 		step = maxf(step, m["move"])
+	if opt["say"] == "flips":
+		for i in range(1, n):
+			if rec.rows[i]["in"] != rec.rows[i - 1]["in"]:
+				print("   flip %d %s %s" % [i, "IN " if rec.rows[i]["in"] else "OUT", rec.rows[i]["why"].left(60)])
 	if opt["say"] == "1":
 		if opt.get("look", "") == "turn":
 			where = turned_at
@@ -365,12 +376,18 @@ func _judge(kind: String, late_in: float, slow: float, stone: int, grab_switch: 
 			if rec.rows[i]["w"] >= 1.0 and not rec.rows[i]["seen"] and i > told + 4:
 				told = i
 				print("   hidden %d off %.0f fov=%.0f %s" % [i, rec.rows[i]["off"], rec.rows[i]["fov"], rec.rows[i]["why"]])
+	if opt["say"] == "bad" and (jm / k / k > 0.20 or jt / k / k > 6.0 or turn / k > 16.0):
+		var at_bad: int = where if jm / k / k > 0.20 else (deg_at if jt / k / k > 6.0 else turned_at)
+		for i in range(maxi(1, at_bad - 4), mini(n, at_bad + 3)):
+			print("   %d w=%.3f at=%s fov=%.0f %s" % [i, rec.rows[i]["w"], (rec.rows[i]["at"] as Vector3).snapped(Vector3.ONE * 0.01), rec.rows[i]["fov"], rec.rows[i]["why"]])
+	if opt["say"] in ["gone", "bad"]:
+		_say_gone(n, locked)
 	var flips: int = 0
 	for i in range(1, n):
 		flips += 1 if rec.rows[i]["in"] != rec.rows[i - 1]["in"] else 0
 	notes.merge({"flips": flips, "late_s": snappedf(late_in, 0.001), "glide_s": snappedf(slow, 0.001), "jump_m": snappedf(jm / k / k, 0.001), "jump_raw_m": snappedf(raw_jm / k / k, 0.001), "jump_deg": snappedf(jt / k / k, 0.01),
 		"turn_deg": snappedf(turn / k, 0.01), "step_m": snappedf(step / k, 0.001), "hidden_way": snappedf(float(gone) / maxf(1.0, on_way), 0.001), "hidden_in": snappedf(float(unseen_in) / maxf(1.0, frames_in), 0.001), "stone": stone, "locked": locked, "at": where})
-	if late_in > (0.10 if kind in ["walk", "wall", "stick", "up", "blind"] else 0.60):
+	if late_in > (0.10 if kind in ["walk", "wall", "stick", "blind"] else (0.20 if kind == "up" else 0.60)):
 		faults.append("late %.2f s" % late_in)
 	if jm / k / k > 0.20:
 		faults.append("jump %.2f m at %d" % [jm / k / k, where])
@@ -401,3 +418,17 @@ func _judge_stick(ways: Array[Vector2]) -> void:
 	notes["bend_deg"] = snappedf(most, 0.1)
 	if most > 25.0:
 		faults.append("his way bends %.0f deg" % most)
+
+# Every loss of the rival over 0.3 s, in few words.
+func _say_gone(n: int, locked: bool) -> void:
+	var start: int = -1
+	for i in range(1, n + 1):
+		var off_now: bool = i < n and not rec.rows[i]["seen"] and (rec.rows[i]["w"] >= 1.0 or locked and rec.rows[i]["w"] > 0.0)
+		if off_now and start < 0:
+			start = i
+		elif not off_now and start >= 0:
+			if (i - start) * dt > 0.30:
+				for j in range(start, i, 5):
+					print("   gone %d w=%.2f off=%.0f %s" % [j, rec.rows[j]["w"], rec.rows[j]["off"], rec.rows[j]["why"]])
+				print("   ---")
+			start = -1

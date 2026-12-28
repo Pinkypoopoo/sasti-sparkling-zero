@@ -156,7 +156,7 @@ func _show_end() -> void:
 		await physics_frame
 	await _shot("e_pile")
 	lab.combat.target_stats[k.td]["hp"] = 1.0
-	for at: float in [2.62, 4.1, 4.7, 7.0]:
+	for at: float in [1.2, 2.62, 4.1, 5.2, 7.6]:
 		await _till(func() -> bool: return lab.part == "end" and lab.part_s >= at, 5.0)
 		await _shot("e_%d" % roundi(at * 100.0))
 
@@ -210,7 +210,7 @@ func _film() -> void:
 	_small(false)
 	print("CLIP_START %d" % Engine.get_process_frames())
 	var before: int = lab.deaths
-	await _play_for(7.0 if before == 0 else 5.0)
+	await _play_for(6.0 if before == 0 else 4.0)
 	lab.player.hp = 40.0
 	for _i in range(60 * 12):
 		if lab.deaths > before:
@@ -226,7 +226,7 @@ func _film() -> void:
 				break
 			lab.player.hp = lab.player.max_hp
 			await _play_for(0.0)
-		await _till(func() -> bool: return lab.part_s > 8.6, 10.0)
+		await _till(func() -> bool: return lab.part_s > 9.4, 11.0)
 	print("CLIP_END %d" % Engine.get_process_frames())
 
 func _play_for(seconds: float) -> void:

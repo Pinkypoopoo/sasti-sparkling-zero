@@ -294,13 +294,13 @@ func _physics_process(delta: float) -> void:
 		falling_s += delta
 		for i in range(bodies.size()):
 			var b: Dictionary = bodies[i]
-			var from: float = 0.10 * float(bodies.size() - 1 - i) * minf(1.0, 24.0 / float(bodies.size()))
+			var from: float = 0.30 * float(bodies.size() - 1 - i) * minf(1.0, 8.0 / float(bodies.size()))
 			if falling_s > from and float(b["ash"]) < 0.0:
 				b["ash"] = 0.0
 				(b["rb"] as RigidBody3D).freeze = true
 				lab.ash_at(at(i))
 			if float(b["ash"]) >= 0.0:
-				b["ash"] = minf(1.0, float(b["ash"]) + delta / 0.7)
+				b["ash"] = minf(1.0, float(b["ash"]) + delta / 0.9)
 		_dirty = 1.0
 
 func _process(delta: float) -> void:

@@ -83,6 +83,10 @@ func step(dt: float, me: Vector3, others: Array[Vector3], v: Dictionary, space: 
 	if _look_s <= 0.0:
 		_look_s = 0.25
 		goal_yaw = _choose(me, others, bodies, n, space, skip)
+	var up: float = 0.0
+	for p in others:
+		up = maxf(up, absf(p.y - me.y))
+	pitch_deg = lerpf(pitch_deg, lerpf(-13.0, 4.0, smoothstep(1.5, 6.0, up)), 1.0 - exp(-8.0 * dt)) # one high above the other: straight at them
 	pitch = deg_to_rad(pitch_deg)
 	if not live:
 		live = true

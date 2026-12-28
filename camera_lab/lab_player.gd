@@ -6,8 +6,8 @@ extends "res://character_body_3d.gd"
 const Brain := preload("res://camera_lab/view_brain.gd")
 const Lens := preload("res://camera_lab/view_lens.gd")
 const Crowd := preload("res://camera_lab/crowd_lens.gd")
-const LENS_IN: float = 0.62       # from here on the lens counts as in the head: hands of first person, own body cut away
-const LENS_OUT: float = 0.52
+const HEAD_IN_M: float = 0.70     # nearer than this to his eyes the lens counts as in the head: hands of first person, own body cut away
+const HEAD_OUT_M: float = 0.45    # on the way out the body is back before anybody can see hands without one
 const HEAD_CLEAR_M: float = 0.22  # out of the walls
 
 var new_view: bool = true         # false = the game's own old switch, to compare
@@ -40,6 +40,7 @@ var _pitch_v: float = 0.0
 var _eye := Vector2.ZERO          # height and speed of the eyes
 var _kick: float = 0.0
 var _mix := Lens.Soft.new()       # 0 = the game's camera, 1 = the one for several rivals
+var _tall: float = 0.0            # one high above the other: a wider picture
 var _mix_turn: float = 0.0
 var _was_at: Dictionary = {}      # id: place and speed of a rival
 var _pull: float = 1.0            # share of the way a wall leaves free
@@ -163,7 +164,7 @@ func _hold_now() -> Brain.Hold:
 	return Brain.Hold.NONE
 
 func _decide(dt: float) -> void:
-	var look: Vector3 = Lens.forward(first["yaw"] if path.w > 0.5 else third["yaw"])
+	var look: Vector3 = Lens.forward(first["yaw"] if path.w > 0.5 or brain.fpp else third["yaw"])
 	var lock: int = view_lock()
 	var me: Vector3 = _soft_at(self)
 	var held: int = lock_target.get_instance_id() if is_locked_on and is_instance_valid(lock_target) else 0
@@ -219,14 +220,14 @@ func _tick_third(delta: float, dt: float) -> void:
 	third = {"pos": lens, "yaw": turn.y, "pitch": turn.x, "fov": _own_fov}
 	_tick_crowd(dt)
 
-# More than one rival and one of them dangerous: a picture with all of them.
+# More than one rival and one of them dangerous, or one high above: a picture with all of them.
 func _tick_crowd(dt: float) -> void:
 	var others: Array[Vector3] = []
 	var me: Vector3 = _soft_at(self)
 	for f: Dictionary in foes_seen:
 		if not f["down"] and (f["id"] == brain.danger or f["id"] == brain.focus or (f["at"] as Vector3).distance_to(me) < 6.0):
-			others.append(f["at"])
-	var asked: bool = not brain.fpp and brain.danger != 0 and others.size() > 1
+			others.append((f["at"] as Vector3) + ((f["vel"] as Vector3) - velocity) * (0.12 if brain.steep else 0.0)) # where he will be when the lens is there
+	var asked: bool = not brain.fpp and (brain.danger != 0 and (others.size() > 1 or _mix.out > 0.0 and not others.is_empty()) or brain.steep and not others.is_empty())
 	if asked and _mix.out <= 0.0:
 		crowd.start(first["yaw"] if path.w > 0.5 else third["yaw"])
 		if path.w > 0.9:
@@ -237,8 +238,11 @@ func _tick_crowd(dt: float) -> void:
 	var g: float = _mix.to(1.0 if asked else 0.0, 13.0 * lerpf(1.0, 0.55, smoothstep(deg_to_rad(40.0), deg_to_rad(150.0), absf(_mix_turn))), dt)
 	if g <= 0.0:
 		return
-	if others.size() > 1:
-		crowd.step(dt, me, others, {"fov": third["fov"], "aspect": _aspect()}, get_world_3d().direct_space_state, [get_rid()])
+	if not others.is_empty():
+		crowd.far_m = 13.0 if brain.steep else 8.5
+		crowd.quick = 14.0 if brain.steep else 9.0
+		_tall = move_toward(_tall, 1.0 if brain.steep else 0.0, dt * 4.0)
+		crowd.step(dt, me, others, {"fov": lerpf(third["fov"], 68.0, _tall), "aspect": _aspect()}, get_world_3d().direct_space_state, [get_rid()])
 	var raw: float = wrapf(crowd.yaw - float(third["yaw"]), -PI, PI)
 	_mix_turn = raw if was <= 0.0 or g >= 1.0 else _mix_turn + wrapf(raw - _mix_turn, -PI, PI)
 	# Round him, not through him: what is mixed is the place in the view's own axes.
@@ -248,6 +252,7 @@ func _tick_crowd(dt: float) -> void:
 	third["pos"] = Basis(Vector3.UP, round_yaw) * Basis(Vector3.RIGHT, tilt) * own.lerp(crowd.off, g)
 	third["yaw"] = wrapf(round_yaw, -PI, PI)
 	third["pitch"] = tilt
+	third["fov"] = lerpf(third["fov"], 68.0, _tall * g)
 
 # --- first person
 func _tick_first(dt: float) -> void:
@@ -286,7 +291,8 @@ func _tick_first(dt: float) -> void:
 	elif led:
 		var gone: float = wrapf(goal_yaw - float(first["yaw"]), -PI, PI)
 		var hurry: float = 1.0 + 0.9 * smoothstep(0.35, 0.9, maxf(absf(gone), absf(goal_pitch - float(first["pitch"])) * 1.4)) # he slips to the edge of the picture
-		gone = clampf(gone, -2.0 * turn_most / (17.0 * hurry), 2.0 * turn_most / (17.0 * hurry)) # the spring's own top speed: a rival who vanishes behind him is found quickly, but it is no whirl
+		var most: float = lerpf(3.0 * turn_most, turn_most, smoothstep(0.05, 0.5, path.w))
+		gone = clampf(gone, -2.0 * most / (17.0 * hurry), 2.0 * most / (17.0 * hurry)) # the spring's own top speed: a rival who vanishes behind him is found quickly, but it is no whirl
 		var a: Vector2 = Crowd._spring(0.0, _yaw_v, gone, 17.0 * hurry, dt)
 		first["yaw"] = wrapf(float(first["yaw"]) + a.x, -PI, PI)
 		_yaw_v = a.y
@@ -297,7 +303,7 @@ func _tick_first(dt: float) -> void:
 		_yaw_v = 0.0
 		_pitch_v = 0.0
 	_shake_t += dt
-	var shake: float = cam_shake_trauma * cam_shake_trauma * 0.10
+	var shake: float = cam_shake_trauma * cam_shake_trauma * 0.06
 	var away: Vector3 = Lens.forward(first["yaw"])
 	first["pos"] = Vector3(sin(_shake_t * 71.0) * shake, _eye.x + sin(_shake_t * 93.0 + 1.0) * shake, 0.0) + away * FPP_EYE_FORWARD
 	first["fov"] = _cam_tune("cam_fpp_fov", 82.0) - target_push
@@ -308,12 +314,12 @@ func _show(dt: float) -> void:
 	quick *= maxf(slowest, lerpf(1.0, far_turn, smoothstep(deg_to_rad(50.0), deg_to_rad(170.0), absf(path._turn))) * lerpf(1.0, far_way, smoothstep(3.0, 9.5, (third["pos"] as Vector3).length())))
 	path.step(dt, brain.fpp, quick, _calm_third(dt), first)
 	var w: float = path.w
-	in_head = w > (LENS_OUT if in_head else LENS_IN)
 	fpp_blend = w
-	fpp_view_active = in_head
 	var at: Vector3 = _out_of_walls(path.pos, dt, w > 0.0 or calm.melting()) if w > 0.0 or _pull < 0.995 else path.pos
 	if w <= 0.0 and _pull >= 0.995:
 		_pull = 1.0
+	in_head = w > 0.35 and at.distance_to(first["pos"]) < (HEAD_IN_M if brain.fpp else HEAD_OUT_M)
+	fpp_view_active = in_head
 	if _arm_mask < 0:
 		_arm_mask = spring_arm.collision_mask
 	spring_arm.collision_mask = 0
@@ -326,7 +332,7 @@ func _show(dt: float) -> void:
 	camera.fov = path.fov
 	if w > 0.0 and visual_root != null: # the body looks where the eyes do
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
-	var hide: bool = w > 0.86
+	var hide: bool = in_head # all at once while the picture moves fastest: his shoulder fills it for a moment and is gone
 	camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not hide)
 	camera.set_cull_mask_value(TORSO_RENDER_LAYER, not hide)
 	if w > 0.5 or not (is_locked_on and is_instance_valid(lock_target)):
@@ -340,7 +346,8 @@ func _show(dt: float) -> void:
 func _calm_third(dt: float) -> Dictionary:
 	var own: Vector3 = (Basis(Vector3.UP, third["yaw"]) * Basis(Vector3.RIGHT, third["pitch"])).inverse() * (third["pos"] as Vector3)
 	var now: Array[float] = [third["yaw"], third["pitch"], own.x, own.y, own.z, third["fov"]]
-	var v: Array[float] = calm.see(now, brain.fpp, path.w < 1.0 and (path.w > 0.0 or calm.melting()), dt)
+	var led: bool = is_locked_on and is_instance_valid(lock_target) or _mix.out > 0.0 # without a lock the finger leads, and nothing may stand between them
+	var v: Array[float] = calm.see(now, brain.fpp, path.w < 1.0 and (path.w > 0.0 or led or calm.melting()), dt)
 	return {"yaw": wrapf(v[0], -PI, PI), "pitch": v[1], "pos": Basis(Vector3.UP, v[0]) * Basis(Vector3.RIGHT, v[1]) * Vector3(v[2], v[3], v[4]), "fov": v[5]}
 
 # A wall between his head and the lens: nearer to him, at once; back out softly.

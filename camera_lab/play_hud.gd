@@ -16,7 +16,7 @@ var _shown: Dictionary = {}       # id: [angle, strength, heat], eased
 func setup(p_play: Node) -> void:
 	play = p_play
 	name = "CameraLabHud"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = play.lab.studio.get_theme_default_font()
 
@@ -67,11 +67,12 @@ func _draw() -> void:
 # One stroke of a wet brush on the rim of the picture, on the side he is on: below = behind. Black with a pale edge, red when he strikes.
 func _mark(angle: float, strong: float, heat: float, unit: float) -> void:
 	var mid: Vector2 = size * 0.5
-	var arm := Vector2(size.x * 0.43, size.y * 0.42)
+	var arm := Vector2(size.x * 0.46, size.y * 0.45)
 	var half: float = lerpf(0.10, 0.20, strong) * (1.0 + 0.35 * heat)
-	var thick: float = lerpf(12.0, 30.0, strong) * (1.0 + 0.5 * heat) * unit
+	var thick: float = lerpf(14.0, 34.0, strong) * (1.0 + 0.5 * heat) * unit
 	for layer in range(3):
-		var grow: float = [4.0 * unit, 0.0, -0.36 * thick][layer]
+		var grow: float = [4.0 * unit, 0.0, 0.0][layer]
+		var full: float = [1.0, 1.0, 0.62][layer]
 		var colour: Color = [Color(PAPER, 0.75 * strong), Color(INK, minf(1.0, strong * 1.6)), Color(HOT, heat)][layer]
 		if colour.a < 0.02 or layer == 2 and heat <= 0.0:
 			continue
@@ -79,10 +80,10 @@ func _mark(angle: float, strong: float, heat: float, unit: float) -> void:
 		var inner := PackedVector2Array()
 		for k in range(17):
 			var x: float = float(k) / 8.0 - 1.0
-			var a: float = angle + x * (half + grow / size.y * 0.8)
+			var a: float = angle + x * (half * (0.4 + 0.6 * full) + grow / size.y * 0.8)
 			var on: Vector2 = mid + Vector2(sin(a) * arm.x, -cos(a) * arm.y)
 			var out: Vector2 = Vector2(sin(a), -cos(a))
-			var body: float = pow(1.0 - absf(x), 0.55) * (1.0 + 0.16 * sin(x * 9.0 + angle * 3.0))
+			var body: float = full * pow(1.0 - absf(x), 0.55) * (1.0 + 0.16 * sin(x * 9.0 + angle * 3.0))
 			outer.append(on + out * (thick * 0.55 * body + grow * 0.5))
 			inner.append(on - out * (thick * 0.45 * body + grow * 0.5))
 		inner.reverse()
