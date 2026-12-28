@@ -202,3 +202,18 @@ func _do_eyes() -> void: # through his own eyes: at rest, in a blow, and standin
 	await _wait(9.0)
 	await _shot("eyes_water")
 	player.data_store.tuning["cam_view_lock"] = 0
+
+func _do_fall() -> void: # does the land hold him, whatever is done to it?
+	await _marks(6.0)
+	for i in range(12): # craters round his feet, their lips come up under him
+		var a: float = TAU * float(i) / 12.0
+		guest.world.hit(player.global_position + Vector3(cos(a), 0.0, sin(a)) * (1.0 + 0.5 * float(i % 7)), Vector3.UP, 1.7)
+		await _frames(20)
+	_heights("after twelve craters")
+	guest.world.heal() # the land comes back up while he stands in the hole
+	await _frames(30)
+	_heights("after the ground is whole again")
+	player.global_position.y = -2.0
+	await _frames(30)
+	_heights("after being put under the land")
+	print("LIFTED %d" % guest.lifted)
