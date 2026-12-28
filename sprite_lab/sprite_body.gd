@@ -163,7 +163,7 @@ func _drawing() -> String:
 
 func _pose() -> String:
 	if ap == null or ap.assigned_animation == "" or not ap.has_animation(ap.assigned_animation):
-		return str(Engine.get_process_frames() / 5)
+		return str(int(Engine.get_process_frames() / 5.0))
 	var anim: Animation = ap.get_animation(ap.assigned_animation)
 	var at: float = ap.current_animation_position if ap.is_playing() else 0.0
 	return "%s:%d" % [ap.assigned_animation, int(at * 24.0 / float(anim.get_meta("hold", 2)) + 0.01)]
@@ -219,7 +219,7 @@ func _sprite(eye: Camera3D) -> void:
 	# The picture always looks at the lens.
 	var b: Basis = Basis.looking_at(-from.normalized(), Vector3.UP)
 	_quad.global_transform = Transform3D(b.scaled_local(Vector3.ONE * REACH * 2.0 * near_k), eye.global_position - from * near_k)
-	var clip: String = ap.assigned_animation if ap != null else ""
+	var clip: String = str(ap.assigned_animation) if ap != null else ""
 	if bakes.has(clip):
 		var bake: Dictionary = bakes[clip]
 		var f: int = clampi(int(ap.current_animation_position * float(bake["fps"]) + 0.01), 0, int(bake["frames"]) - 1)

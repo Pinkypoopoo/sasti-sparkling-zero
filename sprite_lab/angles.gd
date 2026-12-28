@@ -45,15 +45,16 @@ var pitch: float = 0.0
 var _head: int = -1
 var _rest := Basis.IDENTITY
 
+# The lines that bend a head, put into the text of a shader (gear.gd gives the head copies made with this).
+static func teach(text: String) -> String:
+	return text if text.contains("fa_on") else text.replace("void vertex() {", HEAD + "\nvoid vertex() {" + BODY)
+
 func setup(skel: Skeleton3D, p_face: Node, p_mats: Array[ShaderMaterial]) -> void:
 	name = "FaceAngles"
 	face = p_face
 	mats = p_mats
 	_head = skel.find_bone("Head")
 	_rest = skel.get_bone_global_rest(_head).basis.orthonormalized().inverse()
-	for m in mats:
-		if m.shader != null and not m.shader.code.contains("fa_on") and m.shader.code.contains("void vertex() {"):
-			m.shader.code = m.shader.code.replace("void vertex() {", HEAD + "\nvoid vertex() {" + BODY)
 
 func off() -> void:
 	for m in mats:

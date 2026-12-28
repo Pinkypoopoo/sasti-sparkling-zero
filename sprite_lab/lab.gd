@@ -53,6 +53,7 @@ func _main() -> void:
 	print("LAB_END")
 	quit()
 
+# Do not switch RenderingServer.render_loop_enabled off here to save time: Godot 4.7 then waits for ever as soon as a new material or shader comes along.
 func _frames(n: int) -> void:
 	for _i in range(n):
 		if now >= 3 and dressed and is_instance_valid(player.custom_model_root):
@@ -507,7 +508,7 @@ func _only(whole: Mesh, part: String) -> Array:
 		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, custom)
 		made.surface_set_material(s, whole.surface_get_material(s))
 	deep.sort()
-	return [made, deep[deep.size() / 2] if not deep.is_empty() else 0.0]
+	return [made, deep[deep.size() >> 1] if not deep.is_empty() else 0.0]
 
 # Milliseconds of the graphics chip, only worth something on a real one: bench=<seconds>. Standing 5 m apart, then the lens walks round him (new pictures).
 func _do_bench() -> void:
@@ -537,7 +538,7 @@ func _do_bench() -> void:
 		gpu.sort()
 		whole.sort()
 		var n: int = gpu.size()
-		print("BENCH %s %s | gpu ms middle %.2f, worst 1 in 100 %.2f | frame ms middle %.2f, worst 1 in 100 %.2f | %d frames | %s" % [NAMES[now], "walk" if walk else "stand", gpu[n / 2], gpu[n * 99 / 100], whole[n / 2], whole[n * 99 / 100], n, RenderingServer.get_video_adapter_name()])
+		print("BENCH %s %s | gpu ms middle %.2f, worst 1 in 100 %.2f | frame ms middle %.2f, worst 1 in 100 %.2f | %d frames | %s" % [NAMES[now], "walk" if walk else "stand", gpu[n >> 1], gpu[int(n * 0.99)], whole[n >> 1], whole[int(n * 0.99)], n, RenderingServer.get_video_adapter_name()])
 	_own_cam_off()
 
 # His head from many sides, for the face that follows the lens: at=<yaw:height in degrees>, + = his left / from above.
@@ -560,3 +561,32 @@ func _do_heads() -> void:
 		_look_from(h + from * 0.75, h, 30.0, 0.0)
 		await _frames(10)
 		await _shoot("head_%s" % one.replace(":", "_"))
+
+# The switch as the player will use it (look4.gd): off, on, through his own eyes, back, off again. The first and the last picture must be the same.
+const Look4 := preload("res://sprite_lab/look4.gd")
+
+func _pose_hash() -> int:
+	var h: int = 0
+	for clip in ["heavy", "hurt_heavy", "parry"]:
+		var a: Animation = player.active_anim_player.get_animation(clip)
+		for t in range(a.get_track_count()):
+			for k in range(a.track_get_key_count(t)):
+				h = hash([h, a.track_get_key_value(t, k)])
+	return h
+
+func _do_switch() -> void:
+	var node: Node = player.get_node_or_null("Look4")
+	if node == null:
+		node = Look4.new()
+		node.name = "Look4"
+		player.add_child(node)
+	var t: Dictionary = player.data_store.tuning
+	for step in str(opt.get("steps", "off,on,eyes,back,off_again")).split(",", false):
+		t["look4"] = step in ["on", "eyes", "back"]
+		t["cam_view_lock"] = 2.0 if step.begins_with("eyes") else 1.0
+		await _marks(4.0)
+		if not step.begins_with("eyes"):
+			_still()
+		await _frames(int(opt.get("settle", "45")))
+		print("SWITCH %s | dressed %d | clips %d" % [step, node.worn.size(), _pose_hash()])
+		await _save("switch_" + step)

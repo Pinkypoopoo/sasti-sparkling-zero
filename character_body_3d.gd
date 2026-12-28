@@ -373,6 +373,9 @@ func _ready() -> void:
 	fpp_ring.name = "FppRing"
 	fpp_ring.player = self
 	add_child(fpp_ring)
+	var look4: Node = load("res://sprite_lab/look4.gd").new() # switch "look4", off by default
+	look4.name = "Look4"
+	add_child(look4)
 	fx_rig = FxRigScript.new()
 	fx_rig.name = "FxRig"
 	fx_rig.player = self

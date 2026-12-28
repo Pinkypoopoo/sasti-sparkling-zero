@@ -18,11 +18,11 @@ var grab_holds: bool = false
 var quick_in: float = 29.0        # tempo of the glide, 1/s: 9 / tempo = seconds
 var quick_out: float = 29.0
 var quick_danger: float = 39.0
-var far_turn: float = 0.52        # share of the tempo when it has to turn half round on the way ...
-var far_way: float = 0.50         # ... and when the lens stands 9.5 m off
+var far_turn: float = 0.56        # share of the tempo when it has to turn half round on the way ...
+var far_way: float = 0.55         # ... and when the lens stands 9.5 m off
 var wall_quick: float = 38.0      # 1/s, how fast a wall pushes the lens towards his head
-var slowest: float = 0.38         # ... but never less than this
-var turn_most: float = 12.0       # radians a second first person turns at most
+var slowest: float = 0.49         # ... but never less than this
+var turn_most: float = 13.5       # radians a second first person turns at most
 var third: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 54.0}
 var first: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 82.0}
 var in_head: bool = false
@@ -45,7 +45,24 @@ var _mix_turn: float = 0.0
 var _was_at: Dictionary = {}      # id: place and speed of a rival
 var _pull: float = 1.0            # share of the way a wall leaves free
 var calm := Lens.Calm.new()
+var _aid := Vector2.ZERO          # yaw and pitch that keep the rival in the picture on the way
+var _aid_v: float = 0.0
+var _roll := Vector2.ZERO
+var _turn_v: float = 0.0            # how fast the picture turns
+var _yaw_own_was: float = 0.0
+var _behind := Vector3.ZERO       # how far the lens still is from where it belongs after a leap of his
+var _behind_v := Vector3.ZERO
+var _leapt_s: float = 9.0
+var _leapt_now: bool = false
+var _leap := Vector3.ZERO
+var _me_was := Vector3.ZERO
+var _at_was := Vector3.ZERO
+var _at_step := Vector3.ZERO
+var _way_top: float = 1.0         # how far the last way in had come
+var _pull_third: float = 1.0
 var _shake_t: float = 0.0
+var _tempo_was: float = 1.0
+var _step_usual: float = 1.0 / 60.0
 var _stick_ref: float = 0.0       # where "up" on the stick went last
 var _stick_add: float = 0.0       # kept while the thumb stays as it is, so a switch never bends his way
 var _stick_was := Vector2.ZERO
@@ -82,13 +99,24 @@ func _do_process(delta: float) -> void:
 		_let_go()
 		super(delta)
 		return
-	var dt: float = delta / maxf(0.05, Engine.time_scale)
+	var dt: float = _real_step(delta)
+	delta = dt * Engine.time_scale # the game's camera works its own time out from this
 	_read_finger(dt)
 	_look_round(dt)
 	_decide(dt)
 	_tick_third(delta, dt)
 	_tick_first(dt)
 	_show(dt)
+
+# Real seconds since the last picture. The freeze of a hit can begin or end between the engine's stopwatch and this script; then `delta` still
+# belongs to the old tempo and dividing by the new one would make the lens leap ten pictures at once.
+func _real_step(delta: float) -> float:
+	var now: float = delta / maxf(0.05, Engine.time_scale)
+	var before: float = delta / maxf(0.05, _tempo_was)
+	_tempo_was = Engine.time_scale
+	var dt: float = now if absf(now - _step_usual) <= absf(before - _step_usual) else before
+	_step_usual = lerpf(_step_usual, clampf(dt, 0.004, 0.05), 0.2)
+	return dt
 
 # The menu takes the camera: everything back as the game expects it.
 func _let_go() -> void:
@@ -122,6 +150,13 @@ func view_afresh() -> void:
 	path.w = 0.0
 	_mix.set_to(0.0)
 	_pull = 1.0
+	_pull_third = 1.0
+	_aid = Vector2.ZERO
+	_behind = Vector3.ZERO
+	_me_was = _soft_at(self)
+	_aid_v = 0.0
+	_turn_v = 0.0
+	_yaw_own_was = NAN
 
 func _held(id: int) -> bool:
 	return is_locked_on and is_instance_valid(lock_target) and lock_target.get_instance_id() == id
@@ -156,9 +191,15 @@ func _look_round(dt: float) -> void:
 	for id in gone:
 		_was_at.erase(id)
 
+# close_fight.gd: one has the other, or throws him.
+func in_grab() -> bool:
+	return combat != null and is_instance_valid(lock_target) and combat.close.owns(lock_target)
+
 func _hold_now() -> Brain.Hold:
-	if grab_holds or hitstop_timer > 0.0 or combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
+	if grab_holds or in_grab() or hitstop_timer > 0.0:
 		return Brain.Hold.GRAB
+	if combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
+		return Brain.Hold.PARRY
 	if view_busy() or state == MoveState.HITSTUN or combat != null and (combat.strike_pending() or combat.parry_window_timer > 0.0):
 		return Brain.Hold.SWING
 	return Brain.Hold.NONE
@@ -310,14 +351,20 @@ func _tick_first(dt: float) -> void:
 
 # --- what is shown
 func _show(dt: float) -> void:
-	var quick: float = quick_danger if not brain.fpp and brain.urgent else (quick_in if brain.fpp else quick_out)
-	quick *= maxf(slowest, lerpf(1.0, far_turn, smoothstep(deg_to_rad(50.0), deg_to_rad(170.0), absf(path._turn))) * lerpf(1.0, far_way, smoothstep(3.0, 9.5, (third["pos"] as Vector3).length())))
-	path.step(dt, brain.fpp, quick, _calm_third(dt), first)
+	_feel_leap(dt)
+	var seen: Dictionary = _calm_third(dt)
+	if brain.fpp:
+		_way_top = path.w
+	var quick: float = lerpf(quick_out, quick_danger, smoothstep(0.7, 0.98, _way_top)) if not brain.fpp and brain.urgent else (quick_in if brain.fpp else quick_out) # turned round halfway in: no hurry, or it is a jolt
+	quick *= maxf(slowest, lerpf(1.0, far_turn, smoothstep(deg_to_rad(50.0), deg_to_rad(170.0), absf(path._turn))) * lerpf(1.0, far_way, smoothstep(2.5, 9.0, (seen["pos"] as Vector3).length())))
+	path.step(dt, brain.fpp, quick, seen, first)
 	var w: float = path.w
 	fpp_blend = w
-	var at: Vector3 = _out_of_walls(path.pos, dt, w > 0.0 or calm.melting()) if w > 0.0 or _pull < 0.995 else path.pos
-	if w <= 0.0 and _pull >= 0.995:
+	var own_way: bool = w > 0.0 or _mix.out > 0.0 or calm.melting() # else it is the game's camera, and that one minds the walls itself
+	var at: Vector3 = _out_of_walls(path.pos, dt, own_way) if own_way or _pull < 0.995 else path.pos
+	if not own_way and _pull >= 0.995:
 		_pull = 1.0
+	at = _stay_behind(at, dt)
 	in_head = w > 0.35 and at.distance_to(first["pos"]) < (HEAD_IN_M if brain.fpp else HEAD_OUT_M)
 	fpp_view_active = in_head
 	if _arm_mask < 0:
@@ -327,8 +374,10 @@ func _show(dt: float) -> void:
 	spring_arm.spring_length = 0.0
 	camera.position = Vector3.ZERO
 	camera_pivot.position = at
-	camera_pivot.global_rotation = Vector3(path.pitch, path.yaw, 0.0)
-	camera.rotation = Vector3((deg_to_rad(_kick) + own_moves.eyes.z) * w, 0.0, lerpf(_own_cam.basis.get_euler().z, camera_roll_target + own_moves.eyes.y, w))
+	_keep_in_picture(at, own_way, dt)
+	camera_pivot.global_rotation = Vector3(clampf(path.pitch + _aid.y, -1.45, 1.45), wrapf(path.yaw + _aid.x, -PI, PI), 0.0)
+	_roll = Crowd._spring(_roll.x, _roll.y, lerpf(_own_cam.basis.get_euler().z, camera_roll_target + own_moves.eyes.y, w), 20.0, dt) # the lean of a wall run ends in one picture, the picture does not
+	camera.rotation = Vector3((deg_to_rad(_kick) + own_moves.eyes.z) * w, 0.0, _roll.x)
 	camera.fov = path.fov
 	if w > 0.0 and visual_root != null: # the body looks where the eyes do
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
@@ -343,26 +392,115 @@ func _show(dt: float) -> void:
 		camera_pitch_max = lerpf(camera_pitch_max, CAMERA_PITCH_UP_MAX, w)
 	_wrote = Vector2(cam_rot_y, cam_rot_x)
 
+# On the way between the two views the lens may turn past the rival. Then it is turned back just as far as he needs to stay in the picture.
+# The turn that is seen is one single turn with a soft start and end, whoever asked for it: the glide, the eyes or this.
+const TURN_HARD: float = 300.0 # radians a second, a second: 4.8 degrees from one step to the next at 60 pictures a second
+const TURN_FASTEST: float = 14.0
+const AID_HARD: float = 160.0
+func _keep_in_picture(at: Vector3, own_way: bool, dt: float) -> void:
+	var want := Vector2.ZERO
+	var him: Node3D = _foe(brain.focus)
+	var led: bool = him != null and own_way and _held(brain.focus)
+	if led and path.w < 1.0:
+		var to: Vector3 = _soft_at(him) + Vector3.UP * 0.3 - (_soft_at(self) + at)
+		var flat: float = Vector2(to.x, to.z).length()
+		var tall: float = deg_to_rad(path.fov) * 0.5
+		var share: float = 1.0 - smoothstep(0.75, 1.0, path.w)
+		var side: float = wrapf(atan2(-to.x, -to.z) - path.yaw, -PI, PI)
+		var room: float = atan(tan(tall) * _aspect()) * 0.62
+		want.x = (side - clampf(side, -room, room)) * share * smoothstep(0.4, 1.3, flat)
+		var up: float = atan2(to.y, maxf(0.3, flat)) - path.pitch
+		want.y = (up - clampf(up, -tall * 0.6, tall * 0.6)) * share
+	if is_nan(_yaw_own_was):
+		_yaw_own_was = path.yaw
+	var pace_own: float = wrapf(path.yaw - _yaw_own_was, -PI, PI) / dt
+	_yaw_own_was = path.yaw
+	if not led and absf(_aid.x) < 0.001: # nobody locked: the finger leads, nothing in between
+		_aid.x = 0.0
+		_turn_v = clampf(pace_own, -TURN_FASTEST, TURN_FASTEST)
+	else:
+		var left: float = wrapf(want.x - _aid.x + pace_own * dt, -PI, PI) # from what was seen last to where it should look now
+		var ahead: float = left - pace_own * dt
+		var pace: float = pace_own + signf(ahead) * minf(minf(14.0 * absf(ahead), absf(ahead) / dt), 0.8 * sqrt(2.0 * TURN_HARD * absf(ahead)))
+		_turn_v = move_toward(_turn_v, clampf(pace, -TURN_FASTEST, TURN_FASTEST), TURN_HARD * dt)
+		_aid.x = wrapf(_aid.x + (_turn_v - pace_own) * dt, -PI, PI)
+	var rise: float = want.y - _aid.y
+	_aid_v = move_toward(_aid_v, signf(rise) * minf(minf(14.0 * absf(rise), 0.8 * sqrt(2.0 * AID_HARD * absf(rise))), 8.0), AID_HARD * dt)
+	_aid.y += _aid_v * dt
+
 func _calm_third(dt: float) -> Dictionary:
 	var own: Vector3 = (Basis(Vector3.UP, third["yaw"]) * Basis(Vector3.RIGHT, third["pitch"])).inverse() * (third["pos"] as Vector3)
 	var now: Array[float] = [third["yaw"], third["pitch"], own.x, own.y, own.z, third["fov"]]
 	var led: bool = is_locked_on and is_instance_valid(lock_target) or _mix.out > 0.0 # without a lock the finger leads, and nothing may stand between them
 	var v: Array[float] = calm.see(now, brain.fpp, path.w < 1.0 and (path.w > 0.0 or led or calm.melting()), dt)
-	return {"yaw": wrapf(v[0], -PI, PI), "pitch": v[1], "pos": Basis(Vector3.UP, v[0]) * Basis(Vector3.RIGHT, v[1]) * Vector3(v[2], v[3], v[4]), "fov": v[5]}
+	var at: Vector3 = Basis(Vector3.UP, v[0]) * Basis(Vector3.RIGHT, v[1]) * Vector3(v[2], v[3], v[4])
+	if _mix.out > 0.0 or calm.melting() or _pull_third < 0.995: # a wall in front of the place it is going to: it never sets out for there
+		var core := Vector3(0.0, _eye.x, 0.0)
+		var free: float = _free(core, at - core)
+		if path.w >= 0.999 or _leapt_now:
+			_pull_third = free
+		elif free < _pull_third:
+			_pull_third += (free - _pull_third) * (1.0 - exp(-16.0 * dt))
+		else:
+			_pull_third = minf(free, _pull_third + (1.0 - _pull_third) * (1.0 - exp(-6.0 * dt)))
+		at = core + (at - core) * _pull_third
+	else:
+		_pull_third = 1.0
+	return {"yaw": wrapf(v[0], -PI, PI), "pitch": v[1], "pos": at, "fov": v[5]}
+
+# The share of a way from his head that no wall blocks.
+func _free(core: Vector3, way: Vector3, me: Vector3 = _soft_at(self)) -> float:
+	if way.length() < 0.05:
+		return 1.0
+	var from: Vector3 = me + core
+	var q := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * HEAD_CLEAR_M)
+	q.exclude = [get_rid()]
+	var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty() or not h["collider"] is StaticBody3D:
+		return 1.0
+	return clampf((from.distance_to(h["position"]) - HEAD_CLEAR_M) / way.length(), 0.0, 1.0)
+
+# The game set him down metres away (a jump to the rival) and the lens would now stand in the floor or behind a wall: it stays where it is in
+# the world for a moment and flies after him.
+const LEAP_SPEED: float = 90.0 # metres a second: no dash is so fast
+func _feel_leap(dt: float) -> void:
+	var me: Vector3 = _soft_at(self)
+	_leap = me - _me_was
+	_me_was = me
+	_leapt_s += dt
+	_leapt_now = false
+	if path.w >= 0.8 or _leap.length() < LEAP_SPEED * dt or path.w <= 0.0 and _mix.out <= 0.0 and not calm.melting():
+		return
+	var core := Vector3(0.0, _eye.x, 0.0)
+	_leapt_now = _leapt_s < 0.06 or _free(core, _at_was - core, global_position) < 0.98 # the engine may spread one leap over a few pictures: what counts is where it ends
+	if _leapt_now:
+		_leapt_s = 0.0
+
+func _stay_behind(at: Vector3, dt: float) -> Vector3:
+	if _leapt_now:
+		_behind += _at_was + _at_step - _leap - at # and it goes on as fast as it went
+		_behind_v = Vector3.ZERO
+	else:
+		_at_step = (at - _at_was).limit_length(0.5)
+	_at_was = at
+	if _behind == Vector3.ZERO:
+		return at
+	for i in range(3):
+		var o: Vector2 = Crowd._spring(_behind[i], _behind_v[i], 0.0, 8.0, dt)
+		_behind[i] = o.x
+		_behind_v[i] = o.y
+	if _behind.length() < 0.003:
+		_behind = Vector3.ZERO
+	return at + _behind
 
 # A wall between his head and the lens: nearer to him, at once; back out softly.
 func _out_of_walls(at: Vector3, dt: float, look: bool) -> Vector3:
 	var core := Vector3(0.0, _eye.x, 0.0)
 	var way: Vector3 = at - core
-	var free: float = 1.0
-	if look and way.length() > 0.05:
-		var from: Vector3 = global_position + core
-		var q := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * HEAD_CLEAR_M)
-		q.exclude = [get_rid()]
-		var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
-		if not h.is_empty() and h["collider"] is StaticBody3D:
-			free = clampf((from.distance_to(h["position"]) - HEAD_CLEAR_M) / way.length(), 0.0, 1.0)
-	if free < _pull: # quickly, but not in one picture
+	var free: float = _free(core, way) if look else 1.0
+	if _leapt_now:
+		_pull = free
+	elif free < _pull: # quickly, but not in one picture
 		_pull += (free - _pull) * (1.0 - exp(-wall_quick * dt))
 	else:
 		_pull = minf(free, _pull + (1.0 - _pull) * (1.0 - exp(-8.0 * dt)))

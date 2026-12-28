@@ -332,6 +332,7 @@ const TUNING_SPEC: Dictionary = {
 	"punch_line_mult":       [0.0,   2.0,  0.1,   "Punch: speed line count x"],
 	"punch_smoke_size":      [0.0,   1.0,  0.05,  "Punch: smoke size while punching x"],
 	"punch_dash_ghosts":     [0.0,   3.0,  1.0,   "Dash: ink copies per step"],
+	"look4_timing":          [0.0,   1.0,  0.1,   "DRAWN fighters: how much a held pose settles and drifts instead of standing still"],
 	"gore":                  [0.0,   1.0,  0.05,  "GORE: 0 clean, 0.35 ink drops, 0.65 red blood that stays, 1 broken bones too"],
 	"gore_bone_s":           [0.2,   4.0,  0.1,   "GORE: he sets a broken bone again after (s)"],
 	"fx_blood_level":        [0.0,   2.0,  1.0,   "Blood: 0 off / 1 normal / 2 heavy"],
@@ -718,6 +719,7 @@ const TUNING_SPEC: Dictionary = {
 }
 
 const TUNING_BOOLS: Dictionary = {
+	"look4":                      "DRAWN fighters (sprite_lab/look4.gd, TARGET only): chosen shadows, a face that follows the lens, stretch on big moves",
 	"new_hits":                  "New hits: blows land on the face and bend it (off = the old fight; linked matches always the old one)",
 	"close_fight":               "Hand to hand: catch his arm, hold him, throw him, and he does it too",
 	"trick_director":            "Big tricks (colour change, drawing, silhouette, cut, word, shot) only in real moments",
@@ -891,7 +893,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"magic_water_mana": 12.0, "magic_air_size": 0.7, "magic_air_size_max": 1.8, "magic_air_speed": 64.0, "magic_air_speed_max": 100.0,
 	"magic_air_dmg": 80.0, "magic_air_mana": 10.0, "magic_stone_size": 1.0, "magic_stone_size_max": 3.2, "magic_stone_speed": 28.0,
 	"magic_stone_speed_max": 46.0, "magic_stone_dmg": 140.0, "magic_stone_mana": 18.0,
-	"gore": 0.35, "gore_bone_s": 1.2,
+	"gore": 0.35, "gore_bone_s": 1.2, "look4": false, "look4_timing": 1.0,
 	"fx_blood_level": 1.0, "fx_blood_crimson": false, "fx_blood_pool_s": 14.0,
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,

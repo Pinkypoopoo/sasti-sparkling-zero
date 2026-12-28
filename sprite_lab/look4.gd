@@ -1,0 +1,147 @@
+extends Node
+
+# Look 4 in the running game: the switch "look4" (off by default) dresses both fighters the drawn way (gear.gd), lets the face follow the lens (angles.gd),
+# takes the frozen drawings out of the clips (timing.gd, slider "look4_timing") and lets big moves stretch (rubber.gd). Off = the game exactly as it was.
+# Picture only: no reach, no damage and nothing that goes over the wire is changed by it. Only on TARGET. Varkhen gets all of it; the other fighters, who have
+# no TARGET model yet, get the drawn light on the body they have.
+const Gear := preload("res://sprite_lab/gear.gd")
+const Angles := preload("res://sprite_lab/angles.gd")
+const Timing := preload("res://sprite_lab/timing.gd")
+const Rubber := preload("res://sprite_lab/rubber.gd")
+const TIER: int = 4
+const GRADE: float = 0.28            # the arena's one colour lies thinner over him: his own colours are chosen already
+var player: Node3D = null
+var worn: Dictionary = {}            # model's id -> {model, gear, bend, rubber, own_eyes}
+var timing: RefCounted = Timing.new()
+var _timed: Array = []               # [libraries, how much]
+var _studio: Node = null
+var _dashed: bool = false
+var _clip: String = ""
+
+func _ready() -> void:
+	process_priority = 1100 # after the light rig: his light is his own
+	if player == null:
+		player = get_parent() as Node3D
+
+func on() -> bool:
+	var ds: Node = player.data_store
+	return ds != null and ds.tuning_bool("look4", false) and ds.quality_tier_index() == TIER
+
+func _process(delta: float) -> void:
+	if not on():
+		if not worn.is_empty():
+			clear()
+		return
+	var models: Array[Node3D] = _models()
+	for id in worn.keys():
+		if not is_instance_valid(worn[id]["model"]) or not models.has(worn[id]["model"]):
+			_off(id)
+	for m in models:
+		_keep(m)
+	var eye: Camera3D = get_viewport().get_camera_3d()
+	if eye == null:
+		return
+	for id in worn:
+		worn[id]["gear"].light(eye, worn[id]["model"])
+		worn[id]["rubber"].tick(delta)
+	_time()
+	_stretch()
+	var look: Node = _studio.get("target_tier") if _studio != null else null
+	if look != null and look.get("_finish") is ShaderMaterial:
+		(look.get("_finish") as ShaderMaterial).set_shader_parameter("grade", minf(GRADE, player.tune_f("target_grade", 0.6)))
+
+# Everybody on the stage who has a drawn face: him, his rivals.
+func _models() -> Array[Node3D]:
+	if _studio == null or not is_instance_valid(_studio):
+		_studio = get_tree().root.find_child("DevStudio", true, false)
+	var out: Array[Node3D] = []
+	var ask: Array = [player.custom_model_root]
+	var combat: Node = _studio.get("combat") if _studio != null else null
+	if combat != null:
+		for t in combat.target_stats:
+			if is_instance_valid(t):
+				ask.append((t as Node).get_node_or_null("BossVeilModel"))
+	for m in ask:
+		if m != null and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion() \
+				and (m.get_meta("vrm_fighter", {}) as Dictionary).has("albedo_atlas"):
+			out.append(m)
+	return out
+
+func _keep(model: Node3D) -> void:
+	var id: int = model.get_instance_id()
+	var own_eyes: bool = model == player.custom_model_root and player.fpp_lens_active()
+	if worn.has(id):
+		var one: Dictionary = worn[id]
+		if one["own_eyes"] == own_eyes and one["gear"].worn_by(model):
+			return
+		_off(id)
+	# The hero build is made to be seen from outside; through his own eyes he has the plain one. Both are made ready beside the game.
+	if not Gear.prepare(model, 1.0) or model == player.custom_model_root and not Gear.prepare(model, 0.0):
+		return
+	if model == player.custom_model_root:
+		player.set_near_cut(model, own_eyes) # the game's own ink for this view first, the new clothes over it
+	var gear: RefCounted = Gear.new()
+	gear.hero = 0.0 if own_eyes else 1.0
+	gear.dress(model)
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var bend: SkeletonModifier3D = null
+	if skel.get_node_or_null("TargetFace") != null:
+		bend = Angles.new()
+		bend.setup(skel, skel.get_node("TargetFace"), gear.head_mats)
+		skel.add_child(bend)
+	var rubber: RefCounted = Rubber.new()
+	rubber.model = model # no setup(): what he wears knows how to bend already
+	worn[id] = {"model": model, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes}
+
+func _off(id: int) -> void:
+	var one: Dictionary = worn[id]
+	worn.erase(id)
+	if one["bend"] != null and is_instance_valid(one["bend"]):
+		one["bend"].off()
+		one["bend"].free()
+	if is_instance_valid(one["model"]):
+		one["rubber"].stop()
+	one["gear"].undress()
+
+func clear() -> void:
+	for id in worn.keys():
+		_off(id)
+	timing.undo()
+	_timed = []
+	if is_instance_valid(player.custom_model_root):
+		player.set_near_cut(player.custom_model_root, player.fpp_lens_active())
+	if player.light_rig != null and player.light_rig.get("_key_cache") is Dictionary:
+		player.light_rig.get("_key_cache").clear() # the arena's light comes back
+
+func _exit_tree() -> void:
+	timing.undo() # the clips are shared
+
+func _time() -> void:
+	var libs: Array = []
+	for id in worn:
+		var ap := (worn[id]["model"] as Node).get_node_or_null("AnimationPlayer") as AnimationPlayer
+		if ap != null and ap.has_animation_library("") and not libs.has(ap.get_animation_library("")):
+			libs.append(ap.get_animation_library(""))
+	var want: Array = [libs, player.tune_f("look4_timing", 1.0)]
+	if want == _timed:
+		return
+	_timed = want
+	timing.undo()
+	for lib in libs:
+		timing.apply(lib, want[1])
+
+# A dash and a heavy blow stretch him for a few drawings, seen from outside only.
+func _stretch() -> void:
+	var id: int = player.custom_model_root.get_instance_id() if is_instance_valid(player.custom_model_root) else 0
+	var dash: bool = player.state == player.MoveState.DASH
+	var clip: String = str(player.current_anim_clip)
+	if worn.has(id) and not worn[id]["own_eyes"]:
+		var middle := func() -> Vector3: return player.get_global_transform_interpolated().origin
+		if dash and not _dashed and player.velocity.length() > 1.0:
+			worn[id]["rubber"].play("dash", middle, player.velocity.normalized())
+		elif clip != _clip and clip.begins_with("heavy") and player.is_locked_on and is_instance_valid(player.lock_target):
+			var way: Vector3 = (player.lock_target.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0)
+			if way.length() > 0.1:
+				worn[id]["rubber"].play("heavy", middle, way.normalized())
+	_dashed = dash
+	_clip = clip

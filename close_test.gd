@@ -85,7 +85,25 @@ func _throws() -> void:
 	var hp: float = s["hp"]
 	_press(Vector2(900.0, 500.0))
 	_lift(Vector2(900.0, 500.0))
-	await _watch(16)
+	# The poses as they are shown, which only stand while a skeleton says so.
+	var seen: Dictionary = {"cap": Vector3.INF, "gap": INF, "before": 999.0, "bow": -999.0}
+	var mine: Skeleton3D = player.active_skeleton
+	var my_knee: Callable = func() -> void: seen["cap"] = mine.global_transform * mine.get_bone_global_pose(mine.find_bone("Knee_R")).origin
+	var his_belly: Callable = func() -> void:
+		if float(s["hp"]) < hp:
+			if seen["gap"] == INF:
+				seen["gap"] = float(Touch.nearest(his, seen["cap"])["gap"]) * 100.0
+				seen["high"] = ((seen["cap"] as Vector3) - his.global_transform * his.get_bone_global_pose(his.find_bone("Hips")).origin).y
+			seen["bow"] = maxf(seen["bow"], _bow(his))
+		else:
+			seen["before"] = _bow(his)
+	mine.skeleton_updated.connect(my_knee)
+	his.skeleton_updated.connect(his_belly)
+	await _watch(28)
+	mine.skeleton_updated.disconnect(my_knee)
+	his.skeleton_updated.disconnect(his_belly)
+	check(seen["gap"] <= 9.0, "the knee is on him in the picture that hurts (%.1f cm from the bone in it, %.2f m over his hips)" % [seen["gap"], seen.get("high", 9.0)])
+	check(seen["bow"] - seen["before"] > 25.0, "... and he folds over it (by %.0f degrees)" % (seen["bow"] - seen["before"]))
 	check(float(s["hp"]) < hp and combat.close.holds(), "a tap is a knee and he still has him (%.0f)" % (hp - float(s["hp"])))
 	for row in [["side", Vector2.RIGHT], ["side", Vector2.LEFT], ["down", Vector2.DOWN], ["up", Vector2.UP]]:
 		got = await _grab()
@@ -264,3 +282,9 @@ func _joint(skel: Skeleton3D, bone: String) -> float: # degrees between the two 
 	var mid: Vector3 = skel.get_bone_global_pose(skel.find_bone(bone)).origin
 	var low: Vector3 = skel.get_bone_global_pose(skel.find_bone(bone.replace("Elbow", "Hand").replace("Knee", "Foot"))).origin
 	return rad_to_deg((mid - up).angle_to(low - mid))
+
+# How far he is bent toward the player, hips to neck, in degrees.
+func _bow(skel: Skeleton3D) -> float:
+	var up: Vector3 = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Neck")).origin - skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Hips")).origin
+	var to_me: Vector3 = ((player.global_position - rival.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+	return rad_to_deg(atan2(up.dot(to_me), up.y))
