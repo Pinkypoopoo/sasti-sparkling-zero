@@ -39,6 +39,10 @@ const PUSHED: Dictionary = {"Arm": [Vector3(-0.72, -0.10, -0.42), 0.9], "Elbow":
 const PUSHED_LEG: Dictionary = {"Hip": [Vector3(-0.62, -0.70, -0.40), 0.9], "Knee": [Vector3(-0.60, -0.78, 0.10), 0.9]}
 const GRIPS: Dictionary = {"Arm_R": [Vector3(0.30, -0.34, -0.80), 0.85], "Elbow_R": [Vector3(-0.30, 0.30, -0.90), 0.85], "Arm_L": [Vector3(0.36, -0.20, -0.80), 0.85], "Elbow_L": [Vector3(-0.26, 0.40, -0.86), 0.85]}
 var held: bool = false
+# A knee into the one who is held: the hips are stopped, all above them folds over it, and comes up again slowly.
+const KNEED: Dictionary = {"Hips": -10.0, "Spine": -30.0, "Chest": -32.0, "Neck": -14.0, "Head": -22.0, "Hip_L": -22.0, "Hip_R": -14.0, "Knee_L": 26.0, "Knee_R": 20.0}
+const KNEED_S: float = 0.5
+var kneed: float = 1.0 # how much of it is over
 const ORDER: Array[String] = ["Hips", "Spine", "Chest", "Neck", "Head", "Arm_L", "Arm_R", "Hip_L", "Hip_R", "Knee_L", "Knee_R"]
 var kind: int = 0
 var t: float = 99.0
@@ -132,6 +136,9 @@ func _give_way(delta: float) -> void:
 		skel.set_bone_pose_position(hips, skel.get_bone_pose_position(hips) + side * (1.0 if Engine.get_physics_frames() % 4 < 2 else -1.0))
 	if kind == HELD:
 		turn = sin(_sway * 13.0)
+		if kneed < 1.0:
+			kneed = minf(1.0, kneed + delta / KNEED_S)
+			_tip(skel, KNEED, way, k * minf(kneed * KNEED_S / 0.05, 1.0) * (1.0 - smoothstep(0.35, 1.0, kneed)))
 		_fling(skel, minf(k, 1.0), GRIPS)
 		for bone: String in ["Chest", "Head"]:
 			var b: int = skel.find_bone(bone)
@@ -146,6 +153,16 @@ func _give_way(delta: float) -> void:
 	elif kind == LEG:
 		var leg: String = "_L" if turn > 0.0 else "_R"
 		_fling(skel, minf(k, 1.0), {"Hip" + leg: PUSHED_LEG["Hip"], "Knee" + leg: PUSHED_LEG["Knee"]})
+
+func _tip(skel: Skeleton3D, by: Dictionary, along: Vector3, k: float) -> void:
+	var axis: Vector3 = (skel.global_basis.orthonormalized().inverse() * Vector3.UP.cross(along)).normalized()
+	for bone in ORDER:
+		var b: int = skel.find_bone(bone) if by.has(bone) else -1
+		if b < 0:
+			continue
+		var g: Transform3D = skel.get_bone_global_pose(b)
+		g.basis = Basis(axis, deg_to_rad(float(by[bone])) * k) * g.basis
+		skel.set_bone_global_pose(b, g)
 
 func _give(skel: Skeleton3D, how: int, along: Vector3, round_by: float, k: float) -> void:
 	k *= whip if how >= FACE else 1.0

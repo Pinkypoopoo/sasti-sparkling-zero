@@ -354,6 +354,10 @@ func held(rival: Node3D, way: Vector3, now: bool) -> void:
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.held = now
 
+func kneed(rival: Node3D) -> void:
+	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+		sk.kneed = 0.0
+
 # A heavy blow: dust rolls away over the floor on all sides, low, and thins out.
 func roll_dust(ground: Vector3, much: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
