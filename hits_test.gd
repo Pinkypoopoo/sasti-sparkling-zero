@@ -102,6 +102,7 @@ func _main() -> void:
 	await _not_now()
 	await _on_him()
 	await _feint()
+	await _kick()
 	await _parry()
 	await _stops()
 	await _flows()
@@ -293,18 +294,59 @@ func _feint() -> void:
 # His blow, parried in time: hand on the wrist, the arm pushed across, the counter on the jaw, all in one clip.
 func _hand_to_wrist(limb: String, side: String) -> float:
 	var his: Skeleton3D = _skel(rival)
-	return Touch.fist(player.active_skeleton, side).distance_to(his.global_transform * his.get_bone_global_pose(his.find_bone(limb)).origin) * 100.0
+	var at: int = his.find_bone(limb)
+	var spot: Vector3 = his.get_bone_global_pose(at).origin
+	if limb.begins_with("Foot"): # the shin, not the ankle
+		spot = spot.lerp(his.get_bone_global_pose(his.get_bone_parent(at)).origin, combat.SHIN)
+	return Touch.fist(player.active_skeleton, side).distance_to(his.global_transform * spot) * 100.0
 
 func _faces(skel: Skeleton3D, bone: String) -> Vector3:
 	return ((skel.global_transform * skel.get_bone_global_pose(skel.find_bone(bone))).basis.orthonormalized() * skel.get_bone_global_rest(skel.find_bone(bone)).basis.orthonormalized().inverse()).z
 
+func _answers() -> bool:
+	return player.current_anim_clip.begins_with("parry_answer") or player.current_anim_clip.begins_with("parry_leg")
+
+# Every so many of his blows is a kick: the foot is on the ribs in the picture that hurts, and he folds over it.
+func _kick() -> void:
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
+	for gap in [1.3, 1.7, 2.1]:
+		await _marks(gap)
+		var s: Dictionary = combat.target_stats[rival]
+		var seen: Array[String] = []
+		s["blows"] = 0
+		for k in range(8):
+			s["telegraph_seq"] = 0 # never the one that cannot be parried
+			s["feint_cd"] = 9.0
+			combat._begin_telegraph(s, rival)
+			seen.append(str(s["swing_clip"]))
+		if gap == 1.3:
+			check(seen.count("kick") == 2 and seen[3] == "kick" and seen[7] == "kick", "every fourth blow of his is a kick (%s)" % str(seen))
+		s["state_timer"] = 0.25
+		s["combo_left"] = 1
+		combat._rival_windup(s, "kick", 0.25)
+		var hp: float = player.hp
+		var i: int = 0
+		while i < 90 and player.hp >= hp:
+			combat.parry_window_timer = 0.0
+			await physics_frame
+			i += 1
+		await _skel(rival).skeleton_updated
+		var foot: Vector3 = Touch.toes(_skel(rival), "R")
+		var chest: Vector3 = player.active_skeleton.global_transform * player.active_skeleton.get_bone_global_pose(player.active_skeleton.find_bone("Chest")).origin
+		var near: Dictionary = Touch.nearest(player.active_skeleton, foot)
+		check(player.hp < hp and float(near["gap"]) * 100.0 <= 6.0, "a kick from %.1f m: the foot is on him (%.1f cm, %.2f m under the chest bone)" % [gap, float(near["gap"]) * 100.0, chest.y - foot.y])
+		check(player.current_anim_clip.begins_with("hurt"), "... and he folds over it (%s)" % player.current_anim_clip)
+		await _ticks(40)
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+
 func _parry() -> void:
-	for seq in [0, 2]:
+	for seq in [0, 2, 1]: # his first, his third, and a kick
 		await _marks(1.7)
 		combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
 		var s: Dictionary = combat.target_stats[rival]
 		s["telegraph_seq"] = seq
 		s["combo_left"] = 1
+		s["blows"] = int(ds.tuning["rival_kick_every"]) - 1 if seq == 1 else 0
 		combat._begin_telegraph(s, rival)
 		s["feint_pending"] = false
 		s["feint_done"] = true
@@ -313,10 +355,10 @@ func _parry() -> void:
 		var seen: Dictionary = {"touch": 999.0, "turn": 0.0}
 		var limb: String = combat._limb_of(s["anim"], str(s["swing_clip"]))
 		var mine: Callable = func() -> void: # the pose that is shown, his was drawn just before or after
-			if player.current_anim_clip.begins_with("parry_answer") and player.active_anim_player.current_animation_position < 0.02:
+			if _answers() and player.active_anim_player.current_animation_position < 0.02:
 				seen["touch"] = minf(seen["touch"], _hand_to_wrist(limb, limb.right(1)))
 		var his: Callable = func() -> void:
-			if player.current_anim_clip.begins_with("parry_answer") and combat.contact_log[-1]["who"] == "rival":
+			if _answers() and combat.contact_log[-1]["who"] == "rival":
 				seen["turn"] = maxf(seen["turn"], rad_to_deg(_faces(_skel(rival), "Chest").signed_angle_to(seen["from"], Vector3.UP) * (-1.0 if limb.ends_with("L") else 1.0)) if seen.has("from") else 0.0)
 				if not seen.has("from"):
 					seen["from"] = _faces(_skel(rival), "Chest")
@@ -331,7 +373,7 @@ func _parry() -> void:
 		for _i in range(90):
 			combat.parry_window_timer = 0.2 if began < 0 else 0.0
 			await physics_frame
-			if began < 0 and player.current_anim_clip.begins_with("parry_answer"):
+			if began < 0 and _answers():
 				began = Engine.get_physics_frames()
 			if began > 0:
 				clips[str(player.current_anim_clip)] = true
@@ -344,8 +386,8 @@ func _parry() -> void:
 		var slid: float = Vector2(player.global_position.x - from.x, player.global_position.z - from.z).length()
 		player.active_skeleton.skeleton_updated.disconnect(mine)
 		_skel(rival).skeleton_updated.disconnect(his)
-		check(clips.size() == 1 and clips.has("parry_answer" if limb.ends_with("L") else "parry_answer_b"), "parry against %s: hand, push and counter are one clip (%s)" % [limb, str(clips.keys())])
-		check(seen["touch"] <= 3.0, "... the hand is on his wrist (%.1f cm)" % seen["touch"])
+		check(clips.size() == 1 and clips.has(("parry_leg" if seq == 1 else "parry_answer") + ("" if limb.ends_with("L") else "_b")), "parry against %s: hand, push and counter are one clip (%s)" % [limb, str(clips.keys())])
+		check(seen["touch"] <= 3.0, "... the hand is on his %s (%.1f cm)" % ["shin" if seq == 1 else "wrist", seen["touch"]])
 		check(seen["turn"] > 30.0 and seen["turn"] < 80.0, "... he is turned after his arm by %.0f degrees" % seen["turn"])
 		check(lands >= 16 and lands <= 20, "... the counter lands %d frames after the touch" % lands)
 		check(_gap_cm <= MEETS_CM and s["hp"] < hp and player.hp >= own_hp, "... on his jaw (%.1f cm), and he took nothing" % _gap_cm)

@@ -3,11 +3,11 @@ extends RefCounted
 # Where on a face a fist lands, and what the blow does to that face (switch "new_hits", solo fights only). Which spot belongs to which blow stands in SPOT;
 # target_body.gd brings the fist there, target_face.gd bends cheek and jaw, target_flinch.gd throws the head round, target_ki.gd starts it.
 const SPOT: Dictionary = {"jab_l": "cheek", "cross_r": "cheek", "slash_side": "cheek", "launch": "chin", "uppercut_launch": "chin", "slash_up": "chin", "hook_heavy": "jaw", "slash_down": "jaw",
-	"feint_snap": "cheek", "feint_spin": "cheek", "feint_spin_b": "cheek", "parry_riposte": "jaw", "parry_answer": "jaw", "parry_answer_b": "jaw"}
+	"feint_snap": "cheek", "feint_spin": "cheek", "feint_spin_b": "cheek", "parry_riposte": "jaw", "parry_answer": "jaw", "parry_answer_b": "jaw", "parry_leg": "jaw", "parry_leg_b": "jaw"}
 # From the head bone, in Varkhen's own size (his neck stands 1.509 high): [to the struck side, up, ahead]
 const AT: Dictionary = {"cheek": Vector3(0.056, 0.014, 0.080), "jaw": Vector3(0.052, -0.022, 0.072), "chin": Vector3(0.0, -0.046, 0.086)}
 const NECK_M: float = 1.509
-const STRONG: Array[String] = ["hook_heavy", "slash_down", "feint_spin", "feint_spin_b", "parry_riposte", "parry_answer", "parry_answer_b"] # these bend the jaw too
+const STRONG: Array[String] = ["hook_heavy", "slash_down", "feint_spin", "feint_spin_b", "parry_riposte", "parry_answer", "parry_answer_b", "parry_leg", "parry_leg_b"] # these bend the jaw too
 
 static func on(p: Node) -> bool:
 	return p != null and not p.pvp_rules and p.data_store != null and p.tune_bool("new_hits", true)
