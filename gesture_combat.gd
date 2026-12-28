@@ -1541,12 +1541,34 @@ func _begin_telegraph(s: Dictionary, td: Node3D) -> void:
 	s["telegraph_kind"] = kind
 	s["strike_hit_done"] = false
 	var swing_clips: Array[String] = ["slash_side", "slash_up", "slash_down"]
-	_rival_windup(s, swing_clips[(int(s["telegraph_seq"]) - 1) % swing_clips.size()], float(s["state_timer"]))
+	_rival_windup(s, KICK if _kicks_now(s, kind) else swing_clips[(int(s["telegraph_seq"]) - 1) % swing_clips.size()], float(s["state_timer"]))
 	if player and player.dash_vfx:
 		var cue: Color = BOSS_TELEGRAPH_PARRIABLE_COL if kind == BOSS_TELEGRAPH_PARRIABLE else BOSS_TELEGRAPH_UNBLOCKABLE_COL
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 			player.dash_vfx.play_sfx(DashVFX.SFX_UNBLOCKABLE_WARN)
 		player.dash_vfx.spawn_step_sigil(td.global_position + Vector3(0.0, 0.9, 0.0), cue, 1.6)
+
+# Every so many of his blows is a kick into the ribs (switch "new_hits"): never the one that cannot be parried, never one that turns out to be a feint.
+const KICK: String = "kick"
+
+func _kicks_now(s: Dictionary, kind: String) -> bool:
+	var every: int = int(tune("rival_kick_every", 4.0))
+	var ap: Variant = s.get("anim", null)
+	if every <= 0 or not FaceHits.on(player) or kind != BOSS_TELEGRAPH_PARRIABLE or bool(s.get("feint_pending", false)) or not is_instance_valid(ap) or not (ap as AnimationPlayer).has_animation(KICK):
+		return false
+	s["blows"] = int(s.get("blows", 0)) + 1
+	return int(s["blows"]) % every == 0
+
+func _kicked(s: Dictionary) -> bool:
+	return not contact_log.is_empty() and str((contact_log[-1] as Dictionary)["who"]) == "rival" and _limb_of(s.get("anim", null), str((contact_log[-1] as Dictionary)["clip"])).begins_with("Foot")
+
+# The foot finds his ribs as a fist finds a face.
+func _foot_on_player(td: Node3D, clip: String) -> void:
+	if player.fpp_view_active:
+		return
+	for body in _rival_model_root(td).find_children("TargetBody", "SkeletonModifier3D", true, false):
+		body.aim_fist(player, clip)
+		body.fist_landed()
 
 # The rival's warning time is his wind-up: its drawings are spread over it, and the contact drawing goes up on the tick his
 # blow reaches (or misses) the player.
@@ -3804,6 +3826,9 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 
 	var dmg_in := tune("enemy_damage", 55.0) * (_rival_num(s, "heavy", 135.0) if kind == BOSS_TELEGRAPH_UNBLOCKABLE else FighterStats.power(s.get("stats", {})))
 	dmg_in *= float(s.get("blow_mult", 1.0)) # a counter-attack
+	var kicked: bool = _kicked(s)
+	if kicked:
+		dmg_in *= tune("rival_kick_damage", 1.2)
 	var slam: bool = kind == BOSS_TELEGRAPH_UNBLOCKABLE
 	dmg_in *= FighterTraits.scale(player.stats, s.get("stats", {}), player.trait_state, slam, player.hp / maxf(1.0, player.max_hp))
 	FighterTraits.landed(s.get("stats", {}), player.trait_state, slam)
@@ -3827,10 +3852,12 @@ func _resolve_enemy_strike_on_player(td: Node3D, s: Dictionary) -> void:
 		last_combat_action = "K.O. — YOU WERE DEFEATED"
 	else:
 		_face_player(td, s, kind == BOSS_TELEGRAPH_UNBLOCKABLE)
+		if kicked:
+			_foot_on_player(td, KICK)
 		if kind != BOSS_TELEGRAPH_UNBLOCKABLE and player.has_own_library():
 			player.own_moves.light_at(player, _spot_hit_by(td))
 		player.apply_hitstun(0.36, knock)
-		if player.dash_vfx: player.dash_vfx.play_sfx(_blow_cue(kind == BOSS_TELEGRAPH_UNBLOCKABLE, not _face_open.is_empty()))
+		if player.dash_vfx: player.dash_vfx.play_sfx(_blow_cue(kicked or kind == BOSS_TELEGRAPH_UNBLOCKABLE, not _face_open.is_empty()))
 		if kind == BOSS_TELEGRAPH_UNBLOCKABLE:
 			last_combat_action = "GUARD BROKEN — UNBLOCKABLE SLAM!"
 		else:
@@ -4598,6 +4625,7 @@ func _perform_deflect_parry(td: Node3D, s: Dictionary, is_heavy: bool) -> void:
 # Parry and answer in one movement (switch "new_hits"): the hand meets his wrist on the drawing that would have hurt, the picture stands, the arm is pushed
 # across him, and out of the same turn comes the other fist. Only when his arm is really there and the two stand close; else the parry it always was.
 const ANSWER_M: float = 1.9
+const SHIN: float = 0.3 # a leg is taken so far up from the ankle to the knee
 var _answer_td: Node3D = null
 var _answer_limb: String = ""
 var _answer: Dictionary = {}      # {td, limb}: his arm is still to be pushed away once the picture runs again
@@ -4607,7 +4635,7 @@ func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
 		return false
 	var limb: String = _limb_of(s.get("anim", null), str((contact_log[-1] as Dictionary)["clip"]))
 	var gap: Vector3 = td.global_position - player.global_position
-	if not limb.begins_with("Hand") or Vector2(gap.x, gap.z).length() > ANSWER_M or absf(gap.y) > 0.5 or not player.is_on_floor():
+	if not (limb.begins_with("Hand") or limb.begins_with("Foot")) or Vector2(gap.x, gap.z).length() > ANSWER_M or absf(gap.y) > 0.5 or not player.is_on_floor():
 		return false
 	var from_right: bool = limb.ends_with("L") # the rig's names: Arm_L hangs on the true right
 	player.state = PlayerController.MoveState.GROUND
@@ -4619,7 +4647,8 @@ func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
 	s["guard_timer"] = 0.0
 	s["vel"] = Vector3.ZERO
 	s["posture"] = minf(s["max_posture"], s["posture"] + (45.0 if is_heavy else 30.0))
-	var clip: String = _play_player_combat_clip("parry_answer" if from_right else "parry_answer_b", "parry_riposte", 0.4)
+	var leg: bool = limb.begins_with("Foot")
+	var clip: String = _play_player_combat_clip(("parry_leg" if leg else "parry_answer") + ("" if from_right else "_b"), "parry_riposte", 0.4)
 	_begin_strike(clip, tune("parry_answer_f", 12.0) / 60.0, _land_riposte.bind(td), "heavy")
 	_strike["move"] = FighterStats.Move.RIPOSTE
 	var body: Node = player.active_skeleton.get_node_or_null("TargetBody")
@@ -4628,9 +4657,9 @@ func _answer_begins(td: Node3D, s: Dictionary, is_heavy: bool) -> bool:
 		var wrist: int = his.find_bone(limb) if his != null else -1
 		body.catch_wrist(clip, "L" if from_right else "R", func() -> Variant:
 			if is_instance_valid(his) and wrist >= 0:
-				return his.global_transform * his.get_bone_global_pose(wrist).origin
+				return his.global_transform * his.get_bone_global_pose(wrist).origin.lerp(his.get_bone_global_pose(maxi(0, his.get_bone_parent(wrist))).origin, SHIN if leg else 0.0)
 			return null)
-	_answer = {"td": td, "right": from_right}
+	_answer = {"td": td, "right": from_right, "leg": leg}
 	_answer_td = td
 	_answer_limb = limb
 	player.hit_feel("parry", gap, tune("parry_touch_f", 6.0))
@@ -4653,7 +4682,7 @@ func _tick_answer() -> void:
 	var td: Variant = _answer["td"]
 	if is_instance_valid(td):
 		for part in get_tree().get_nodes_in_group("target_ki"):
-			part.swept(td, ((td as Node3D).global_position - player.global_position) * Vector3(1.0, 0.0, 1.0), bool(_answer["right"]))
+			part.swept(td, ((td as Node3D).global_position - player.global_position) * Vector3(1.0, 0.0, 1.0), bool(_answer["right"]), bool(_answer["leg"]))
 	_answer = {}
 
 # The counter lands once the deflect's hitstop has released, so both read.

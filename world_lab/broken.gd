@@ -223,7 +223,11 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 		throw("drum", foot + Vector3.UP * y + out * 0.3 * k, out * (1.0 + 5.5 * k * strength) + Vector3(_rng.randf_range(-0.8, 0.8), _rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.8, 0.8)), 1.0, Quaternion(out.cross(Vector3.UP).normalized(), -0.12 * k))
 		for q in range(2):
 			throw(["stone_a", "stone_b"][q], foot + Vector3.UP * y, Vector3(_rng.randfn() * 2.0, _rng.randf_range(0.0, 3.0), _rng.randfn() * 2.0) + out * 3.0, _rng.randf_range(0.5, 1.2))
-		puff(foot + Vector3.UP * y, Vector3(_rng.randfn(), 0.2, _rng.randfn()) * 1.6, _rng.randf_range(0.9, 1.7), _rng.randf_range(1.0, 1.7), 3.3, k * 0.25)
+		if _rng.randf() < 0.6: # dust breaks out of a joint here and there, to one side; one ball at every joint looked like a string of beads
+			var a: float = _rng.randf() * TAU
+			var to_side := Vector3(cos(a), 0.0, sin(a))
+			for q in range(_rng.randi_range(1, 3)):
+				puff(foot + Vector3.UP * (y + _rng.randf_range(-1.2, 1.2)) + to_side * _rng.randf_range(0.7, 1.7), to_side * _rng.randf_range(0.8, 3.2) + Vector3.DOWN * _rng.randf_range(0.2, 1.6), _rng.randf_range(0.45, 2.1), _rng.randf_range(0.7, 1.7), _rng.randf_range(2.6, 3.8), k * 0.2 + _rng.randf() * 0.25)
 		y += 1.5
 	for h in hangs:
 		if i in h["on"] and not h.get("gone", false):

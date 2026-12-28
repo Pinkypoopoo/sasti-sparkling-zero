@@ -30,6 +30,7 @@ void vertex() {
 	vec3 go = rest > 0.5 ? vec3(cos(seed * 40.0), 0.05, sin(seed * 40.0)) : normalize(vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)));
 	vec3 side = normalize(cross(go, normalize(CAMERA_POSITION_WORLD - at)));
 	float size = INSTANCE_CUSTOM.y * step(0.0, t) * step(INSTANCE_CUSTOM.x, 90000.0) * step(-90.0, INSTANCE_CUSTOM.x);
+	size *= smoothstep(0.7, 2.2, distance(CAMERA_POSITION_WORLD, at)); // none right before the eye
 	at += go * VERTEX.y * size * 0.5 + side * VERTEX.x * size * 0.07 * (1.0 - 0.8 * VERTEX.y);
 	v_tone = COLOR.a - rest * 0.6;
 	v_w = at;

@@ -164,7 +164,7 @@ func _show_end() -> void:
 func _draw_cost() -> void:
 	lab.keeper.on = false
 	lab.player.p5_camera_override = true
-	_see(PLACE + Vector3(0.0, 4.2, 11.0), PLACE)
+	_see(PLACE + Vector3(0.0, 0.38, 1.0) * float(opt.get("away", "11")), PLACE)
 	lab.pile.hang(true) # the newest body, in full detail
 	lab.pile.hang_at(PLACE + Vector3(0, 1.4, 0), Basis.IDENTITY)
 	root.disable_3d = false
@@ -179,7 +179,7 @@ func _draw_cost() -> void:
 			var ring: float = 1.2 + 0.075 * n
 			lab.pile.add(Transform3D(Basis(Vector3.UP, n * 1.1), PLACE + Vector3(sin(n * 2.4) * ring, 0.6 + (n % 4) * 0.4, cos(n * 2.4) * ring)), n % 4, Vector3.ZERO, Vector3.ZERO, n % 3 == 0)
 		await _till(func() -> bool: return lab.pile.bodies.all(func(b: Dictionary) -> bool: return b["rb"].sleeping or b["rb"].freeze), 8.0)
-		_see(PLACE + Vector3(0.0, 4.2, 11.0), PLACE)
+		_see(PLACE + Vector3(0.0, 0.38, 1.0) * float(opt.get("away", "11")), PLACE)
 		root.disable_3d = false # the counts below are of a drawn picture
 		for _i in range(4):
 			await process_frame
