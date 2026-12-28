@@ -3,17 +3,18 @@ extends SkeletonModifier3D
 # TARGET tier: how the one who is hit by a ki blast gives way, laid over whatever he is doing (target_ki.gd). Three strengths: the head snaps back, he
 # staggers, he is thrown and slides bent backward. Only the picture: his state, his speed and his timing belong to the fight.
 
-const LIFE: Array[float] = [0.42, 0.85, 1.25, 0.46, 0.60, 0.72, 0.66, 1.05, 0.80, 0.70, 0.34, 0.62]
+const LIFE: Array[float] = [0.42, 0.85, 1.25, 0.46, 0.60, 0.72, 0.66, 1.05, 0.80, 0.70, 0.34, 0.62, 0.9]
 const OPEN: int = 7 # parried
 const RISE: int = 8 # getting up over a crouch
 const FACE: int = 9 # struck hard on cheek or jaw: the head goes round and away, the shoulders come after it (face_hits.gd)
 const FACE_LIGHT: int = 10
+const HELD: int = 12 # in somebody's hands (close_fight.gd): lasts as long as `held`, he pulls and twists, his arms at the arms that have him
 const SWEPT: int = 11 # his striking arm is pushed across him and he turns with it
 # 3 .. 6 = struck by a fist (gesture_combat.gd): the head, the chin from below, the side, the crown from above
 const BY_CLIP: Dictionary = {"launch": 4, "uppercut_launch": 4, "slash_up": 4, "hook_heavy": 5, "cleave_arc": 5, "slash_down": 5, "light_3": 6, "air_slam": 6}
 # degrees round the upright: a hook turns him, a jab turns the head
 const TWIST: Array[Dictionary] = [{}, {}, {}, {"Head": 26.0, "Chest": 10.0}, {}, {"Hips": 18.0, "Spine": 16.0, "Chest": 22.0, "Head": 30.0}, {}, {"Hips": -10.0, "Spine": -14.0, "Chest": -26.0, "Head": 14.0}, {},
-	{"Spine": 6.0, "Chest": 12.0, "Neck": 10.0, "Head": 26.0}, {"Neck": 4.0, "Head": 12.0}, {"Hips": 22.0, "Spine": 20.0, "Chest": 36.0, "Head": -20.0}]
+	{"Spine": 6.0, "Chest": 12.0, "Neck": 10.0, "Head": 26.0}, {"Neck": 4.0, "Head": 12.0}, {"Hips": 22.0, "Spine": 20.0, "Chest": 36.0, "Head": -20.0}, {}]
 # bone -> degrees it tips along the blow (+ = away from it), per strength
 const BEND: Array[Dictionary] = [
 	{"Chest": 9.0, "Neck": 16.0, "Head": 34.0},
@@ -28,19 +29,53 @@ const BEND: Array[Dictionary] = [
 	{"Spine": 5.0, "Chest": 9.0, "Neck": 12.0, "Head": 23.0, "Arm_L": -14.0, "Arm_R": -18.0},
 	{"Chest": 3.0, "Neck": 6.0, "Head": 10.0},
 	{"Hips": 4.0, "Spine": 5.0, "Chest": 6.0, "Hip_R": -10.0, "Knee_R": 14.0},
+	{"Hips": -3.0, "Spine": -4.0, "Chest": -4.0, "Neck": 6.0, "Head": 10.0, "Hip_R": -16.0, "Knee_R": 24.0},
 ]
 # Parried: where upper arm and forearm point then: [out to his own side, up, along the blow], and how much of it
 const FLUNG: Dictionary = {"Arm_R": [Vector3(0.86, 0.46, 0.30), 1.0], "Elbow_R": [Vector3(0.62, 0.80, 0.36), 1.0], "Arm_L": [Vector3(0.80, -0.50, 0.25), 0.7]}
 const PUSHED: Dictionary = {"Arm": [Vector3(-0.72, -0.10, -0.42), 0.9], "Elbow": [Vector3(-0.86, -0.22, -0.10), 0.9]}
+const GRIPS: Dictionary = {"Arm_R": [Vector3(0.30, -0.34, -0.80), 0.85], "Elbow_R": [Vector3(-0.30, 0.30, -0.90), 0.85], "Arm_L": [Vector3(0.36, -0.20, -0.80), 0.85], "Elbow_L": [Vector3(-0.26, 0.40, -0.86), 0.85]}
+var held: bool = false
 const ORDER: Array[String] = ["Hips", "Spine", "Chest", "Neck", "Head", "Arm_L", "Arm_R", "Hip_L", "Hip_R", "Knee_L", "Knee_R"]
 var kind: int = 0
 var t: float = 99.0
 var way := Vector3.FORWARD
+var _sway: float = 0.0
 var turn: float = 1.0 # which way round a hook or a jab turns him
 
 var whip: float = 1.0 # slider face_whip, for the two of the face
 var _tail: Dictionary = {} # what he was still doing when the next one began: it fades under it, so the body does not jump
 const TAIL_S: float = 0.10
+
+# A broken bone (gore.gd): elbow or knee stands the wrong way for so long, then he sets it himself with a jerk. 0 = it stays so.
+var broken_bone: String = ""
+var _broken_s: float = 0.0
+signal set_again
+
+func snap(bone: String, seconds: float) -> void:
+	broken_bone = bone
+	_broken_s = seconds if seconds > 0.0 else INF
+
+func _broken(skel: Skeleton3D, delta: float) -> void:
+	_broken_s -= delta
+	if _broken_s <= 0.0:
+		broken_bone = ""
+		set_again.emit()
+		return
+	var b: int = skel.find_bone(broken_bone)
+	var above: int = skel.find_bone(broken_bone.replace("Elbow", "Arm").replace("Knee", "Hip"))
+	var tip: int = skel.find_bone(broken_bone.replace("Elbow", "Hand").replace("Knee", "Foot"))
+	if b < 0 or above < 0 or tip < 0:
+		return
+	var g: Transform3D = skel.get_bone_global_pose(b)
+	var upper: Vector3 = (g.origin - skel.get_bone_global_pose(above).origin).normalized()
+	var lower: Vector3 = (skel.get_bone_global_pose(tip).origin - g.origin).normalized()
+	var over: Vector3 = lower - upper * lower.dot(upper) # the way this joint bends
+	if over.length() < 0.15:
+		over = Vector3.UP - upper * upper.y
+	var wrong: Vector3 = (upper * 0.35 - over.normalized() * 0.85 + upper.cross(over.normalized()) * 0.35).normalized()
+	g.basis = Basis(Quaternion(lower, wrong)) * g.basis
+	skel.set_bone_global_pose(b, g)
 
 func start(p_kind: int, p_way: Vector3) -> void:
 	_tail = {}
@@ -57,16 +92,24 @@ func strength() -> float:
 	if kind == RISE:
 		return smoothstep(0.0, 0.30, x) * (1.0 - smoothstep(0.62, 1.0, x))
 	var hit: float = 1.0 - pow(1.0 - minf(t / 0.05, 1.0), 2.0) # there within three frames
-	var hold: float = [0.18, 0.30, 0.48, 0.22, 0.34, 0.36, 0.40, 0.55, 0.45, 0.40, 0.30, 0.55][kind]
+	var hold: float = [0.18, 0.30, 0.48, 0.22, 0.34, 0.36, 0.40, 0.55, 0.45, 0.40, 0.30, 0.55, 0.30][kind]
 	var back: float = 1.0 - smoothstep(hold, 1.0, x)
 	return hit * back * (1.0 + 0.08 * sin(t * 38.0) * (1.0 - x))
 
 var stand: Callable = Callable() # metres the struck body trembles by right now (target_ki.gd), 0 when the picture runs
 
 func _process_modification_with_delta(delta: float) -> void:
+	_give_way(delta)
+	if broken_bone != "" and get_skeleton() != null:
+		_broken(get_skeleton(), delta)
+
+func _give_way(delta: float) -> void:
 	if t >= LIFE[kind]:
 		return
 	t += delta
+	if held and kind == HELD:
+		t = minf(t, 0.2)
+		_sway += delta
 	var skel: Skeleton3D = get_skeleton()
 	var k: float = strength()
 	if skel == null or k <= 0.0 or way.length_squared() < 0.5:
@@ -84,6 +127,14 @@ func _process_modification_with_delta(delta: float) -> void:
 		var hips: int = skel.find_bone("Hips")
 		var side: Vector3 = (skel.global_basis.inverse() * way.cross(Vector3.UP)).normalized() * by / maxf(0.001, skel.global_basis.get_scale().y)
 		skel.set_bone_pose_position(hips, skel.get_bone_pose_position(hips) + side * (1.0 if Engine.get_physics_frames() % 4 < 2 else -1.0))
+	if kind == HELD:
+		turn = sin(_sway * 13.0)
+		_fling(skel, minf(k, 1.0), GRIPS)
+		for bone: String in ["Chest", "Head"]:
+			var b: int = skel.find_bone(bone)
+			var g: Transform3D = skel.get_bone_global_pose(b)
+			g.basis = Basis(Vector3.UP, deg_to_rad(7.0) * k * sin(_sway * 13.0)) * g.basis
+			skel.set_bone_global_pose(b, g)
 	if kind == OPEN:
 		_fling(skel, minf(k, 1.0), FLUNG)
 	elif kind == SWEPT:

@@ -103,6 +103,7 @@ func _check_rings() -> void:
 	var vfx: Node = player.dash_vfx
 	# The HUD rewrites ring_reserved on every draw, racing the values set here.
 	studio.visible = false
+	player.data_store.tuning["fx_sparkle"] = 1.0 # the small ones too; fewer effects draws only the strong rings (sprite-lab)
 	vfx.ring_reserved = 0
 	for i in range(6):
 		vfx.spawn_step_sigil(player.global_position + Vector3(6.0 + i, 0.5, 0.0), Color.RED, 4.5)

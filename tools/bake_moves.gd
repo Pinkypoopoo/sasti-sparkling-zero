@@ -81,7 +81,7 @@ func _main() -> void:
 
 # Whole arms before the lens only while he does something with them. Else the hands rest low at both sides, where they hide nobody; a guard is held
 # a little higher, the rival between the fists. What the clip does with the hands is still felt, a third of it.
-const OWN_ARMS: Array = ["parry", "riposte", "cleave", "slam", "feint", "cast", "awaken", "win"]
+const OWN_ARMS: Array = ["parry", "riposte", "cleave", "slam", "feint", "cast", "awaken", "win", "seize", "has_him", "knee_him", "throw_side", "throw_side_b", "throw_down", "throw_up", "caught", "break_free"]
 
 func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 	var out: Dictionary = _for_eyes(pose)

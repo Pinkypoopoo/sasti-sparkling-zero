@@ -16,6 +16,7 @@ const MOMENTS: Dictionary = {
 	"parry": [3, ["word", "shot", "one_bit", "slash"]],
 	"counter": [2, ["slash", "ink"]],
 	"feint": [2, ["one_bit", "slash", "ink"]],
+	"throw": [2, ["shot", "ink", "one_bit"]],
 	"taken": [2, ["ink", "one_bit"]],
 	"clash": [2, ["grade", "shot"]],
 	"air_slam": [2, ["shot", "ink", "grade"]],
@@ -28,7 +29,7 @@ const MOMENTS: Dictionary = {
 const REST: Array[float] = [-1.0, 1.4, 1.0, 0.66, 0.33, 0.0] # by rank: how much of trick_gap_s has to be over since the last one
 const GRADES: Dictionary = {"ko": ["crimson_drench", 1.6], "guard_break": ["violet_night", 0.6], "super_parry": ["ice_blue", 0.5], "comeback": ["crimson_drench", 0.8], "clash": ["mono_grey", 0.7],
 	"air_slam": ["violet_night", 0.8], "wall_slam": ["drab_green", 0.7], "magic_fire": ["crimson_drench", 1.0], "magic_water": ["ice_blue", 1.0], "magic_air": ["sickly_yellow", 1.0], "magic_stone": ["drab_green", 1.0]}
-const SHOTS: Dictionary = {"guard_break": "guard_break_low", "super_parry": "push_in", "parry": "parry_two_shot", "air_slam": "top_down_drop", "wall_slam": "dutch_close", "launch": "low_heroic", "clash": "dutch_close", "heavy_hit": "push_in",
+const SHOTS: Dictionary = {"guard_break": "guard_break_low", "super_parry": "push_in", "parry": "parry_two_shot", "air_slam": "top_down_drop", "wall_slam": "dutch_close", "launch": "low_heroic", "clash": "dutch_close", "throw": "low_heroic", "heavy_hit": "push_in",
 	"magic_fire": "push_in", "magic_water": "whip_follow", "magic_air": "whip_follow", "magic_stone": "dutch_close"}
 
 var player: Node = null

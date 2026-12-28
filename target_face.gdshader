@@ -34,6 +34,8 @@ uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0);
 uniform vec3 face_left = vec3(1.0, 0.0, 0.0);  // the head's own axes in the world: one light side and one angle of view for the whole face
 uniform vec3 face_up = vec3(0.0, 1.0, 0.0);
 uniform float skin_shade = 1.45;       // his skin's shadow stays skin (the same factor stands in the body's shader)
+uniform vec4 bleed = vec4(0.0);        // gore.gd: how much from the nose, the mouth, his left brow, his right one
+uniform vec3 blood = vec3(0.40, 0.006, 0.022);
 varying float v_feat;
 varying float v_up;
 
@@ -225,6 +227,30 @@ vec4 mouth(vec2 p, float px, float fine) {
 	return vec4(mix(c, ink.rgb, line), max(line, hole));
 }
 
+// Blood runs from the nose over the lip, out of the corner of the mouth to the chin, out of a brow past the eye; wide at first, then a thread and a drop.
+float runs(vec2 p, float px) {
+	float red = 0.0;
+	if (bleed.x > 0.0) {
+		red = max(red, stroke(p, vec2(0.58, -4.30), vec2(0.95, -5.2), vec2(mix(0.8, 1.0, bleed.x), mix(-5.0, -6.75, bleed.x)), 0.62 * bleed.x, 1.0, 0.45, 0.0, px));
+		red = max(red, stroke(p, vec2(-0.55, -4.32), vec2(-0.75, -4.9), vec2(-0.66, mix(-4.6, -5.9, bleed.x)), 0.40 * bleed.x, 1.0, 0.3, 0.0, px));
+	}
+	if (bleed.y > 0.0) {
+		vec2 from = vec2(-2.12 * v[36] - v[17], MOUTH_Y + v[15]);
+		red = max(red, stroke(p, from + vec2(0.25, 0.0), from + vec2(-0.45, -1.1), from + vec2(-0.10, mix(-0.9, -3.4, bleed.y)), 0.50 * bleed.y, 0.8, 0.5, 0.0, px));
+		red = max(red, stroke(p, vec2(-0.9, MOUTH_Y - 0.10), vec2(0.1, MOUTH_Y - 0.32), vec2(1.1, MOUTH_Y - 0.08), 0.34 * bleed.y, 0.5, 0.4, 0.0, px)); // the split lip
+	}
+	for (int i = 0; i < 2; i++) {
+		float much = i == 0 ? bleed.z : bleed.w;
+		if (much > 0.0) {
+			vec2 q = vec2(i == 0 ? p.x : -p.x, p.y);
+			red = max(red, stroke(q, vec2(3.1, 2.75), vec2(4.0, 3.0), vec2(4.9, 2.55), 0.62 * much, 0.4, 0.5, 0.0, px)); // the cut in the brow
+			red = max(red, stroke(q, vec2(4.6, 2.7), vec2(5.7, 0.9), vec2(5.35, mix(1.2, -4.4, much)), 0.66 * much, 0.9, 0.35, 0.0, px));
+			red = max(red, stroke(q, vec2(3.7, 2.6), vec2(3.5, 1.9), vec2(3.65, mix(2.3, 0.7, much)), 0.36 * much, 0.9, 0.3, 0.0, px));
+		}
+	}
+	return red;
+}
+
 // ---- everything on the sheet ------------------------------------------------------------------------------------------------------------------
 void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, inout float shade, out vec4 drawn) {
 	float ax = abs(p.x);
@@ -352,6 +378,10 @@ void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, in
 	}
 	vec4 m = mouth(p, px, fine);
 	drawn = mix(drawn, vec4(m.rgb, 1.0), m.a);
+	if (dot(bleed, vec4(1.0)) > 0.0) {
+		float red = runs(p, px);
+		drawn = mix(drawn, vec4(blood * mix(1.0, 0.45, shade), 1.0), red * (1.0 - 0.75 * line));
+	}
 }
 
 // The skin's two tones: the same sums as the body's shader (character_body_3d.gd IC2_FRAG and TARGET_FRAG).
