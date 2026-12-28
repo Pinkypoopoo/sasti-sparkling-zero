@@ -353,7 +353,35 @@ static func clips() -> Dictionary:
 			[6, P(none, {"ar": Vector3(0.16, 0.52, 0.14), "er": Vector3(-0.6, 1.0, 0.3)}), "hold"], [8, P(none, {"ar": Vector3(0.22, 0.50, 0.10), "er": Vector3(-0.5, 1.0, 0.2)}), "snap"], [11, none, "hold"], [17, none]]}
 	out["fake"] = fake
 	out["feint_spin"] = spin
-	for both in ["fake", "feint_spin", "parry_answer"]: # and all of it to the other side
+	# ---- hand to hand (close_fight.gd) ------------------------------------------------------------------------------------------------
+	# He reaches for him with both hands, has him by the collar and the arm, drives a knee into him and throws him: round to a side, over into the floor, up.
+	var reach_out: Dictionary = P(V, {"hips": Vector3(0.0, 0.0, -0.36), "pelvis": Vector3(14.0, 0.0, 8.0), "chest": Vector3(16.0, 0.0, 0.0), "look": Vector3(4.0, 0.0, 0.0), "al": Vector3(0.66, 0.50, 0.04), "el": Vector3(0.9, -0.5, -0.5), "pl": Vector3(-0.6, 0.8, 0.0), "ar": Vector3(-0.66, 0.50, 0.04), "er": Vector3(-0.9, -0.5, -0.5), "pr": Vector3(0.6, 0.8, 0.0)})
+	var reach_far: Dictionary = P(reach_out, {"hips": Vector3(0.02, 0.34, -0.34), "pelvis": Vector3(18.0, 0.0, 8.0), "chest": Vector3(18.0, 0.0, 0.0), "ll": Vector3(0.24, 0.62, 0.0), "lr": Vector3(-0.26, -0.40, 0.0), "tr": -44.0, "al": Vector3(0.16, 0.86, 0.04), "ar": Vector3(-0.16, 0.86, 0.06)})
+	out["seize"] = {"keys": [[0, reach_out, "in"], [2, P(reach_out, {"hips": Vector3(0.0, 0.10, -0.38)}), "in"], [4, reach_far, "hold"], [7, reach_far, "io"], [14, V]], "hold": 1, "in": 0.05, "feet": 0.0, "hands_at": [[0, "claw", "claw"], [9, "fist", "fist"]]}
+	var has_him: Dictionary = P(V, {"hips": Vector3(0.0, 0.06, -0.34), "pelvis": Vector3(10.0, 0.0, 10.0), "chest": Vector3(10.0, 0.0, -4.0), "look": Vector3(4.0, 0.0, 0.0), "ll": Vector3(0.26, 0.40, 0.0), "lr": Vector3(-0.28, -0.36, 0.0),
+		"al": Vector3(0.28, 0.64, -0.06), "el": Vector3(0.9, -0.5, -0.6), "pl": Vector3.ZERO, "ar": Vector3(-0.22, 0.66, 0.04), "er": Vector3(-0.9, -0.5, -0.6), "pr": Vector3.ZERO})
+	var tugs: Dictionary = P(has_him, {"hips": Vector3(0.03, 0.02, -0.37), "pelvis": Vector3(8.0, 3.0, 16.0), "chest": Vector3(12.0, 2.0, 6.0)})
+	var tugs_b: Dictionary = P(has_him, {"hips": Vector3(-0.03, 0.05, -0.36), "pelvis": Vector3(10.0, -3.0, 4.0), "chest": Vector3(12.0, -2.0, -12.0)})
+	out["has_him"] = {"keys": [[0, has_him, "io"], [5, tugs, "io"], [11, tugs_b, "io"], [16, has_him]], "loop": true, "hold": 1, "in": 0.08, "feet": 1.0, "hands": "grip"}
+	var knee_back: Dictionary = P(has_him, {"hips": Vector3(0.05, 0.04, -0.28), "pelvis": Vector3(16.0, 0.0, -6.0), "lr": Vector3(-0.20, -0.30, 0.10), "tr": -50.0, "chest": Vector3(18.0, 0.0, 6.0)})
+	var knee_in: Dictionary = P(has_him, {"hips": Vector3(0.10, 0.16, -0.14), "pelvis": Vector3(-14.0, 6.0, 20.0), "chest": Vector3(26.0, 0.0, -8.0), "ll": Vector3(0.16, 0.10, 0.0), "tl": -24.0, "lr": Vector3(-0.08, 0.22, 0.46), "kr": Vector3(0.0, 1.0, 0.8), "tr": -40.0})
+	out["knee_him"] = {"keys": [[0, knee_back, "in"], [2, P(knee_back, {"hips": Vector3(0.06, 0.10, -0.24)}), "in"], [4, knee_in, "hold"], [6, knee_in, "out"], [10, has_him, "io"], [12, has_him]], "hold": 1, "in": 0.04, "feet": 0.0, "hands": "grip"}
+	var under: Dictionary = P(has_him, {"hips": Vector3(0.0, 0.12, -0.46), "pelvis": Vector3(16.0, 0.0, 4.0), "chest": Vector3(20.0, 0.0, -4.0), "kl": Vector3(0.6, 1.0, 0.0), "kr": Vector3(-0.8, 1.0, 0.0)})
+	var pulls: Dictionary = P(under, {"hips": Vector3(0.0, 0.06, -0.38), "pelvis": Vector3(12.0, 0.0, 0.0), "chest": Vector3(14.0, 0.0, 10.0), "ll": Vector3(0.26, 0.28, 0.0), "lr": Vector3(-0.28, -0.24, 0.0), "tr": -30.0, "al": Vector3(0.34, 0.74, 0.12), "ar": Vector3(-0.16, 0.76, 0.16)})
+	var lets_go: Dictionary = P(pulls, {"hips": Vector3(0.0, 0.10, -0.36), "chest": Vector3(20.0, 0.0, 26.0), "al": Vector3(0.40, 0.80, -0.10), "ar": Vector3(0.10, 0.90, -0.06)})
+	var foot_spot := Vector2(0.0, 0.05)
+	out["throw_side"] = {"keys": [[0, under, "in"], [3, P(spun(pulls, 26.0, foot_spot), {"look": Vector3(6.0, 0.0, 20.0)}), "in"], [6, P(spun(pulls, 70.0, foot_spot), {"look": Vector3(6.0, 0.0, 72.0)}), "lin"], [8, P(spun(lets_go, 108.0, foot_spot), {"look": Vector3(8.0, 0.0, 116.0)}), "hold"], [11, P(spun(lets_go, 112.0, foot_spot), {"look": Vector3(8.0, 0.0, 120.0)}), "io"], [15, P(spun(has_him, 56.0, foot_spot), {"look": Vector3(4.0, 0.0, 60.0)}), "io"], [20, V]],
+		"hold": 1, "in": 0.06, "feet": 0.0, "face": 0.0, "hands_at": [[0, "grip", "grip"], [8, "open", "open"], [13, "fist", "fist"]]}
+	var lifts: Dictionary = P(V, {"hips": Vector3(0.0, -0.04, -0.10), "pelvis": Vector3(-6.0, 0.0, 6.0), "chest": Vector3(-16.0, 0.0, 0.0), "look": Vector3(-20.0, 0.0, 0.0), "ll": Vector3(0.24, 0.22, 0.0), "lr": Vector3(-0.26, -0.26, 0.0), "tr": -20.0, "al": Vector3(0.14, 0.44, 0.76), "el": Vector3(1.0, 0.0, 0.0), "pl": Vector3.ZERO, "ar": Vector3(-0.14, 0.44, 0.76), "er": Vector3(-1.0, 0.0, 0.0), "pr": Vector3.ZERO})
+	var slams: Dictionary = P(V, {"hips": Vector3(0.0, 0.16, -0.50), "pelvis": Vector3(34.0, 0.0, 6.0), "chest": Vector3(30.0, 0.0, 0.0), "look": Vector3(34.0, 0.0, 0.0), "ll": Vector3(0.28, 0.46, 0.0), "kl": Vector3(0.7, 1.0, 0.0), "lr": Vector3(-0.28, -0.36, 0.0), "tr": -50.0, "al": Vector3(0.18, 0.76, -0.36), "el": Vector3(0.9, 0.0, 0.3), "pl": Vector3.ZERO, "ar": Vector3(-0.18, 0.76, -0.36), "er": Vector3(-0.9, 0.0, 0.3), "pr": Vector3.ZERO})
+	out["throw_down"] = {"keys": [[0, under, "io"], [2, under, "in"], [6, lifts, "io"], [8, P(lifts, {"hips": Vector3(0.0, 0.0, -0.08)}), "in"], [11, slams, "hold"], [15, slams, "io"], [22, V]], "hold": 1, "in": 0.06, "feet": 0.0, "face": 0.2, "hands_at": [[0, "grip", "grip"], [12, "open", "open"], [17, "fist", "fist"]]}
+	out["throw_up"] = {"keys": [[0, under, "io"], [3, under, "in"], [6, lifts, "hold"], [9, P(lifts, {"al": Vector3(0.24, 0.30, 0.84), "ar": Vector3(-0.24, 0.30, 0.84)}), "io"], [16, V]], "hold": 1, "in": 0.06, "feet": 0.0, "face": 0.2, "hands_at": [[0, "grip", "grip"], [6, "open", "open"], [11, "fist", "fist"]]}
+	# Held himself: up on his toes, both hands at the arms that have him. And out of it: both arms burst apart.
+	var caught: Dictionary = P(V, {"hips": Vector3(0.0, -0.12, -0.12), "pelvis": Vector3(-6.0, 0.0, 8.0), "chest": Vector3(-8.0, 0.0, 4.0), "look": Vector3(-10.0, 0.0, 0.0), "ll": Vector3(0.18, 0.12, 0.0), "tl": -20.0, "lr": Vector3(-0.20, -0.32, 0.0), "tr": -34.0, "al": Vector3(0.18, 0.66, 0.10), "el": Vector3(0.9, -0.2, -0.6), "pl": Vector3.ZERO, "ar": Vector3(-0.18, 0.66, 0.10), "er": Vector3(-0.9, -0.2, -0.6), "pr": Vector3.ZERO})
+	out["caught"] = {"keys": [[0, caught, "io"], [3, P(caught, {"chest": Vector3(-2.0, 4.0, 18.0), "hips": Vector3(0.04, -0.14, -0.16)}), "io"], [7, P(caught, {"chest": Vector3(-6.0, -4.0, -12.0), "hips": Vector3(-0.04, -0.12, -0.14)}), "io"], [10, caught]], "loop": true, "hold": 1, "in": 0.05, "feet": 0.0, "hands": "claw"}
+	var bursts: Dictionary = P(V, {"hips": Vector3(0.0, -0.10, -0.30), "pelvis": Vector3(4.0, 0.0, 10.0), "chest": Vector3(-6.0, 0.0, 6.0), "look": Vector3(6.0, 0.0, 0.0), "al": Vector3(0.90, 0.24, 0.10), "el": Vector3(0.4, -1.0, 0.0), "pl": Vector3.ZERO, "ar": Vector3(-0.90, 0.24, 0.10), "er": Vector3(-0.4, -1.0, 0.0), "pr": Vector3.ZERO})
+	out["break_free"] = {"keys": [[0, P(caught, {"hips": Vector3(0.0, -0.06, -0.34), "pelvis": Vector3(8.0, 0.0, 10.0), "chest": Vector3(20.0, 0.0, 0.0), "al": Vector3(-0.06, 0.56, 0.20), "ar": Vector3(0.06, 0.56, 0.10)}), "hold"], [2, bursts, "hold"], [5, bursts, "io"], [11, V]], "hold": 1, "in": 0.03, "feet": 0.0, "hands_at": [[0, "fist", "fist"]]}
+	for both in ["fake", "feint_spin", "parry_answer", "throw_side"]: # and all of it to the other side
 		var twin: Dictionary = (out[both] as Dictionary).duplicate()
 		for list in ["keys", "eyes"]:
 			if twin.has(list):
@@ -361,7 +389,7 @@ static func clips() -> Dictionary:
 		if twin.has("limb"):
 			twin["limb"] = str(twin["limb"]).replace("_R", "_L")
 		# His stance is no mirror of itself: he comes out of his own and goes back into it.
-		(twin["keys"] as Array)[-1] = [twin["keys"][-1][0], P(spun(V, -360.0, round_spot), {"look": Vector3(4.0, -3.0, -360.0)}) if both == "feint_spin" else (V if both == "parry_answer" else twin["keys"][-1][1])]
+		(twin["keys"] as Array)[-1] = [twin["keys"][-1][0], P(spun(V, -360.0, round_spot), {"look": Vector3(4.0, -3.0, -360.0)}) if both == "feint_spin" else (V if both in ["parry_answer", "throw_side"] else twin["keys"][-1][1])]
 		out[both + "_b"] = twin
 	# Cleave: both arms cross high and come down and apart.
 	var cleave_load: Dictionary = P(V, {"hips": Vector3(0.0, -0.10, -0.06), "pelvis": Vector3(-10.0, 0.0, 6.0), "chest": Vector3(-18.0, 0.0, 0.0), "look": Vector3(-4.0, 0.0, 0.0), "al": Vector3(-0.22, 0.24, 0.72), "el": Vector3(1.0, 0.3, 0.0), "ar": Vector3(0.22, 0.24, 0.72), "er": Vector3(-1.0, 0.3, 0.0)})

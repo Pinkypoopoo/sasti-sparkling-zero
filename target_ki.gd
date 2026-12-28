@@ -347,6 +347,13 @@ func swept(rival: Node3D, way: Vector3, from_right: bool) -> void:
 	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
 		sk.turn = 1.0 if from_right else -1.0
 
+# In somebody's hands, until they open.
+func held(rival: Node3D, way: Vector3, now: bool) -> void:
+	if now:
+		_flinch(rival, way, Flinch.HELD + 1)
+	for sk in rival.find_children("TargetFlinch", "SkeletonModifier3D", true, false):
+		sk.held = now
+
 # A heavy blow: dust rolls away over the floor on all sides, low, and thins out.
 func roll_dust(ground: Vector3, much: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -372,22 +379,41 @@ func plough(who: Node3D, seconds: float) -> void:
 	_slides[who] = maxf(float(_slides.get(who, 0.0)), seconds)
 
 func _flinch(rival: Node3D, way: Vector3, stage: int) -> int:
+	var f: SkeletonModifier3D = _flinch_of(rival)
+	if f == null:
+		return -1
+	var kind: int = clampi(stage - 1, 0, Flinch.HELD)
+	f.stand = func() -> float: return player.data_store.tuning_get("stop_tremble_cm", 2.0) * 0.005 if player.hitstop_timer > 0.0 and combat.FaceHits.on(player) else 0.0
+	f.start(kind, way)
+	return kind
+
+func _flinch_of(rival: Node3D) -> SkeletonModifier3D:
 	var root: Node = combat._rival_model_root(rival)
 	if root == null:
-		return -1
+		return null
 	var found: Array[Node] = root.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
-		return -1
+		return null
 	var skel := found[0] as Skeleton3D
 	var f: SkeletonModifier3D = skel.get_node_or_null("TargetFlinch")
 	if f == null:
 		f = Flinch.new()
 		f.name = "TargetFlinch"
 		skel.add_child(f)
-	var kind: int = clampi(stage - 1, 0, Flinch.SWEPT)
-	f.stand = func() -> float: return player.data_store.tuning_get("stop_tremble_cm", 2.0) * 0.005 if player.hitstop_timer > 0.0 and combat.FaceHits.on(player) else 0.0
-	f.start(kind, way)
-	return kind
+	return f
+
+# A bone breaks (gore.gd). When he sets it again it cracks once more, quieter.
+func snapped(rival: Node3D, bone: String, seconds: float) -> void:
+	var f: SkeletonModifier3D = _flinch_of(rival)
+	if f == null:
+		return
+	f.snap(bone, seconds)
+	if not f.set_again.is_connected(_set_again):
+		f.set_again.connect(_set_again)
+
+func _set_again() -> void:
+	if player != null and player.dash_vfx != null:
+		player.dash_vfx.play_sfx("bone_set")
 
 func _sparks(at: Vector3, way: Vector3, look: Dictionary, count: int, speed: float) -> void:
 	for _k in range(roundi(float(count) * clampf(player.sparkle(), 0.0, 1.5))):

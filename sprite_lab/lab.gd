@@ -11,6 +11,7 @@ const SMASHED: Array[Dictionary] = [
 		"corner_up": [0.7, -1.1], "cheek": [1.2, 0.0], "cheek_line": [1.5, 1.0], "eye_line": 1.5, "jaw": 1.1, "nose_line": 1.2, "frown": 1.5, "head_line": 1.0, "sweat": 1.2},
 	{"brow_in": [0.4, 1.2], "brow_out": [0.4, 0.9], "lid": [1.3, 1.35], "iris": 0.4, "pupil": 0.2, "open": 4.2, "upper": 0.36, "teeth_up": 1.2, "teeth_low": 1.2, "tongue": 0.7, "mouth_x": 0.6, "mouth_w": 1.05, "corner_out": [0.9, 0.1],
 		"corner_up": [0.2, -0.9], "cheek_line": 1.3, "eye_line": 1.2, "jaw": 1.5, "head_line": 1.2, "sweat": 1.2}]
+const Angles := preload("res://sprite_lab/angles.gd")
 const NAMES: Array[String] = ["3d", "sprite", "drawn", "gear", "gearpen"] # gear = the 3D body with drawn-looking shadows, gearpen = the pen over that
 var him: Node3D = null
 var foe: Node3D = null
@@ -538,3 +539,24 @@ func _do_bench() -> void:
 		var n: int = gpu.size()
 		print("BENCH %s %s | gpu ms middle %.2f, worst 1 in 100 %.2f | frame ms middle %.2f, worst 1 in 100 %.2f | %d frames | %s" % [NAMES[now], "walk" if walk else "stand", gpu[n / 2], gpu[n * 99 / 100], whole[n / 2], whole[n * 99 / 100], n, RenderingServer.get_video_adapter_name()])
 	_own_cam_off()
+
+# His head from many sides, for the face that follows the lens: at=<yaw:height in degrees>, + = his left / from above.
+func _do_heads() -> void:
+	await _marks(9.0)
+	_still()
+	player.p5_camera_override = true
+	if opt.get("angles", "0") == "1" and dressed:
+		var skel: Skeleton3D = player.active_skeleton
+		var bend: SkeletonModifier3D = Angles.new()
+		bend.setup(skel, skel.get_node_or_null("TargetFace"), gear.head_mats)
+		skel.add_child(bend)
+	await _frames(20)
+	var h: Vector3 = _head() + Vector3(0.0, 0.01, 0.0)
+	var ahead: Vector3 = _face_way(player.active_skeleton)
+	for one in str(opt.get("at", "0:0,25:0,45:0,65:0,90:0,-45:0,0:-30,40:-30,0:30,40:30")).split(",", false):
+		var yaw: float = deg_to_rad(float(one.get_slice(":", 0)))
+		var up: float = deg_to_rad(float(one.get_slice(":", 1)))
+		var from: Vector3 = ahead.rotated(Vector3.UP, yaw) * cos(up) + Vector3.UP * sin(up)
+		_look_from(h + from * 0.75, h, 30.0, 0.0)
+		await _frames(10)
+		await _shoot("head_%s" % one.replace(":", "_"))

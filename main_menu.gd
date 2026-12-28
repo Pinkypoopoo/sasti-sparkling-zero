@@ -516,6 +516,10 @@ func act(id: String) -> void:
 		"set_motion": # flowing, drawn
 			ds.tuning["motion_fps"] = 24.0 if ds.tuning_get("motion_fps", 60.0) > 24.0 else 60.0
 			_setting_changed()
+		"set_gore": # clean, ink, blood, full
+			var gore: RefCounted = player.fight_director.gore
+			ds.tuning["gore"] = gore.STEPS[(gore.step_of(ds.tuning_get("gore", 0.35)) + 1) % gore.STEPS.size()]
+			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
 			_setting_changed()
@@ -830,6 +834,7 @@ func _layout() -> void:
 				["set_flash", "FLASHES", "REDUCED" if ds.tuning_bool("reduce_flash", false) else "FULL"],
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
 				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "DRAWN"],
+				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if Device.ios(): # no motor, no switch for it

@@ -8,7 +8,7 @@ const DRAWINGS_PER_S: float = 24.0
 const Motion := preload("res://motion.gd")
 # Clip time of the drawing that reaches farthest (measured per clip; vrm_runtime_test and contact_test hold them to it).
 const CONTACT: Dictionary = {"jab_l": 0.0834, "cross_r": 0.0834, "light_3": 0.25, "hook_heavy": 0.25, "uppercut_launch": 0.25,
-	"slash_side": 0.2, "slash_up": 0.2167, "slash_down": 0.3, "cleave_arc": 0.25, "feint_snap": 0.25, "air_slam": 0.32, "parry_riposte": 0.1667}
+	"slash_side": 0.2, "slash_up": 0.2167, "slash_down": 0.3, "cleave_arc": 0.25, "feint_snap": 0.25, "air_slam": 0.32, "parry_riposte": 0.1667, "seize": 0.1667}
 # The older Void Wanderer build (demo_fighter.glb) is keyed slower.
 const CONTACT_DEMO: Dictionary = {"jab_l": 0.1667, "cross_r": 0.2083, "hook_heavy": 0.375, "uppercut_launch": 0.3333, "slash_side": 0.3333,
 	"slash_up": 0.25, "slash_down": 0.25, "cleave_arc": 0.2917, "feint_snap": 0.25, "air_slam": 0.32, "parry_riposte": 0.1667}
