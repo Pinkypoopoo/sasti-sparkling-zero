@@ -333,6 +333,14 @@ static func _finish(key: String) -> void:
 	_kept[key] = [_give(_busy[key][2], _busy[key][1]), _busy[key][2]]
 	_busy.erase(key)
 
+# Before the game closes: a task that nobody waits for makes Godot hang on its way out.
+static func close() -> void:
+	for key in _busy:
+		WorkerThreadPool.wait_for_task_completion(_busy[key][0])
+	_busy.clear()
+	_kept.clear()
+	_taught.clear()
+
 static func _take(src: ArrayMesh) -> Array: # [[arrays, is the drawn face], ...]
 	var parts: Array = []
 	for s in range(src.get_surface_count()):

@@ -117,6 +117,7 @@ func clear() -> void:
 
 func _exit_tree() -> void:
 	timing.undo() # the clips are shared
+	Gear.close()
 
 func _time() -> void:
 	var libs: Array = []
