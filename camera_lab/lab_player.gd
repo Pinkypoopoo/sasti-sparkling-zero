@@ -18,10 +18,10 @@ var grab_holds: bool = false
 var quick_in: float = 29.0        # tempo of the glide, 1/s: 9 / tempo = seconds
 var quick_out: float = 29.0
 var quick_danger: float = 39.0
-var far_turn: float = 0.52        # share of the tempo when it has to turn half round on the way ...
-var far_way: float = 0.50         # ... and when the lens stands 9.5 m off
+var far_turn: float = 0.56        # share of the tempo when it has to turn half round on the way ...
+var far_way: float = 0.55         # ... and when the lens stands 9.5 m off
 var wall_quick: float = 38.0      # 1/s, how fast a wall pushes the lens towards his head
-var slowest: float = 0.38         # ... but never less than this
+var slowest: float = 0.49         # ... but never less than this
 var turn_most: float = 13.5       # radians a second first person turns at most
 var third: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 54.0}
 var first: Dictionary = {"pos": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "fov": 82.0}
@@ -49,6 +49,11 @@ var _aid := Vector2.ZERO          # yaw and pitch that keep the rival in the pic
 var _aid_v: float = 0.0
 var _turn_v: float = 0.0            # how fast the picture turns
 var _yaw_own_was: float = 0.0
+var _behind := Vector3.ZERO       # how far the lens still is from where it belongs after a leap of his
+var _behind_v := Vector3.ZERO
+var _leapt_s: float = 9.0
+var _me_was := Vector3.ZERO
+var _at_was := Vector3.ZERO
 var _way_top: float = 1.0         # how far the last way in had come
 var _pull_third: float = 1.0
 var _shake_t: float = 0.0
@@ -143,6 +148,8 @@ func view_afresh() -> void:
 	_pull = 1.0
 	_pull_third = 1.0
 	_aid = Vector2.ZERO
+	_behind = Vector3.ZERO
+	_me_was = _soft_at(self)
 	_aid_v = 0.0
 	_turn_v = 0.0
 	_yaw_own_was = NAN
@@ -181,8 +188,10 @@ func _look_round(dt: float) -> void:
 		_was_at.erase(id)
 
 func _hold_now() -> Brain.Hold:
-	if grab_holds or hitstop_timer > 0.0 or combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
+	if grab_holds or hitstop_timer > 0.0:
 		return Brain.Hold.GRAB
+	if combat != null and (combat.deflect_recovery_timer > 0.0 or combat.riposte_timer > 0.0):
+		return Brain.Hold.PARRY
 	if view_busy() or state == MoveState.HITSTUN or combat != null and (combat.strike_pending() or combat.parry_window_timer > 0.0):
 		return Brain.Hold.SWING
 	return Brain.Hold.NONE
@@ -346,6 +355,7 @@ func _show(dt: float) -> void:
 	var at: Vector3 = _out_of_walls(path.pos, dt, own_way) if own_way or _pull < 0.995 else path.pos
 	if not own_way and _pull >= 0.995:
 		_pull = 1.0
+	at = _stay_behind(at, own_way, dt)
 	in_head = w > 0.35 and at.distance_to(first["pos"]) < (HEAD_IN_M if brain.fpp else HEAD_OUT_M)
 	fpp_view_active = in_head
 	if _arm_mask < 0:
@@ -432,13 +442,40 @@ func _calm_third(dt: float) -> Dictionary:
 func _free(core: Vector3, way: Vector3) -> float:
 	if way.length() < 0.05:
 		return 1.0
-	var from: Vector3 = global_position + core
+	var from: Vector3 = _soft_at(self) + core
 	var q := PhysicsRayQueryParameters3D.create(from, from + way + way.normalized() * HEAD_CLEAR_M)
 	q.exclude = [get_rid()]
 	var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	if h.is_empty() or not h["collider"] is StaticBody3D:
 		return 1.0
 	return clampf((from.distance_to(h["position"]) - HEAD_CLEAR_M) / way.length(), 0.0, 1.0)
+
+# The game set him down metres away (a jump to the rival) and the lens would now stand in the floor or behind a wall: it stays where it is in
+# the world for a moment and flies after him.
+func _stay_behind(at: Vector3, own_way: bool, dt: float) -> Vector3:
+	var me: Vector3 = _soft_at(self)
+	var leap: Vector3 = me - _me_was
+	_me_was = me
+	_leapt_s += dt
+	if own_way and leap.length() > 1.5 and path.w < 0.8:
+		var core := Vector3(0.0, _eye.x, 0.0)
+		if _leapt_s < 0.06: # the engine spreads one leap over two pictures
+			_behind -= leap
+		elif _free(core, _at_was - core) < 0.98:
+			_behind += _at_was - leap - at
+			_behind_v = Vector3.ZERO
+			_pull = 1.0
+			_leapt_s = 0.0
+	_at_was = at
+	if _behind == Vector3.ZERO:
+		return at
+	for i in range(3):
+		var o: Vector2 = Crowd._spring(_behind[i], _behind_v[i], 0.0, 10.0, dt)
+		_behind[i] = o.x
+		_behind_v[i] = o.y
+	if _behind.length() < 0.003:
+		_behind = Vector3.ZERO
+	return at + _behind
 
 # A wall between his head and the lens: nearer to him, at once; back out softly.
 func _out_of_walls(at: Vector3, dt: float, look: bool) -> Vector3:

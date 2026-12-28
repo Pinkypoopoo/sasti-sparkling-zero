@@ -8,7 +8,7 @@ var rows: Array[Dictionary] = []
 
 func snap(focus: Node3D, more: Dictionary = {}) -> void:
 	var cam: Camera3D = player.camera
-	var lens: Transform3D = cam.get_global_transform_interpolated()
+	var lens: Transform3D = drawn(cam)
 	var me: Vector3 = player.get_global_transform_interpolated().origin
 	var row: Dictionary = {"at": lens.origin - me, "q": lens.basis.get_rotation_quaternion(), "fov": cam.fov, "fpp": player.fpp_view_active, "me": me, "lens": lens.origin,
 		"dist": -1.0, "seen": true, "off": 0.0}
@@ -19,6 +19,11 @@ func snap(focus: Node3D, more: Dictionary = {}) -> void:
 		row["seen"] = in_picture(lens, cam.fov, him + Vector3.UP * 0.45)
 	row.merge(more, true)
 	rows.append(row)
+
+# Where the lens is in the picture that is about to be drawn: the body smoothed between two steps, the camera on it as it was just set. (Asked for
+# the camera itself the engine still answers with the last picture.)
+func drawn(cam: Camera3D) -> Transform3D:
+	return player.get_global_transform_interpolated() * player.global_transform.affine_inverse() * cam.global_transform
 
 func off_axis(lens: Transform3D, at: Vector3) -> float:
 	return rad_to_deg((-lens.basis.z).angle_to(at - lens.origin))
@@ -44,6 +49,7 @@ func worst(a: int = 1, b: int = -1) -> Dictionary:
 	var out: Dictionary = {"move": 0.0, "turn": 0.0, "fov": 0.0, "jerk_move": 0.0, "jerk_turn": 0.0, "jerk_fov": 0.0, "at": 0}
 	var was_v := Vector3.ZERO
 	var was_w := Vector3.ZERO
+	var was_u := Vector3.ZERO
 	var was_f: float = 0.0
 	for i in range(maxi(1, a), end):
 		var v: Vector3 = rows[i]["at"] - rows[i - 1]["at"]
@@ -55,13 +61,18 @@ func worst(a: int = 1, b: int = -1) -> Dictionary:
 		out["move"] = maxf(out["move"], v.length())
 		out["turn"] = maxf(out["turn"], w.length())
 		out["fov"] = maxf(out["fov"], absf(f))
+		# The game sets him down somewhere else in one picture: then the lens may go with him or stay where it was in the world, both are clean.
+		var leap: Vector3 = (rows[i]["me"] as Vector3) - (rows[i - 1]["me"] as Vector3)
+		var u: Vector3 = v + leap if leap.length() > 1.5 else v
 		if i > maxi(1, a):
-			if (v - was_v).length() > float(out["jerk_move"]):
+			var jerk: float = minf((v - was_v).length(), (u - was_u).length())
+			if jerk > float(out["jerk_move"]):
 				out["at"] = i
-			out["jerk_move"] = maxf(out["jerk_move"], (v - was_v).length())
+			out["jerk_move"] = maxf(out["jerk_move"], jerk)
 			out["jerk_turn"] = maxf(out["jerk_turn"], (w - was_w).length())
 			out["jerk_fov"] = maxf(out["jerk_fov"], absf(f - was_f))
 		was_v = v
+		was_u = u
 		was_w = w
 		was_f = f
 	return out

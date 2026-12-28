@@ -18,6 +18,7 @@ var gone_soon_s: float = 0.20      # and who will be out again so soon is none e
 var whirl_speed: float = 6.0      # radians a second round the player: while he is whirled round so fast the way in waits ...
 var whirl_wait_s: float = 0.30    # ... but not longer than this
 var swing_wait_s: float = 0.35    # his own swing holds the view for this long at most
+var parry_wait_s: float = 0.40    # one parry after the other does not either
 var grab_wait_s: float = 4.0      # a grab that never ends does not hold it for ever
 var blind_deg: float = 48.0       # farther than this from the middle of the view = not seen in first person
 var danger_m: float = 7.5         # a blow begun this near counts
@@ -26,6 +27,7 @@ var rush_speed: float = 7.0
 var steep_in_deg: float = 32.0    # a rival higher or lower than this is seen better from outside: first person only begins below it ...
 var steep_out_deg: float = 48.0   # ... and ends above it (looking down it is a little less), before he is over his head and out of the picture
 var steep_far_m: float = 2.4      # nearer than this he is seen at any angle
+var steep_top_deg: float = 78.0   # straight above or below: at no distance
 var level_wait_s: float = 0.35    # so long after that before first person comes back
 var level_most_s: float = 1.4     # doubles with every time, up to this
 var steep_s: float = 0.12         # looks so far ahead
@@ -34,7 +36,7 @@ var calm_s: float = 1.0           # quiet this long after a danger before first 
 var calm_most_s: float = 4.0
 var mark_m: float = 11.0          # an unseen rival this near gets a mark at the edge of the picture
 
-enum Hold { NONE, SWING, GRAB }
+enum Hold { NONE, SWING, GRAB, PARRY }
 
 var fpp: bool = false
 var focus: int = 0                # whom first person looks at
@@ -154,7 +156,9 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 
 	for f: Dictionary in foes:
 		if f["id"] == (focus if fpp and there.has(focus) else eye):
-			steep = there.has(f["id"]) and there[f["id"]] > (steep_far_m if not steep else steep_far_m * 0.8) and _height(f, me) > (steep_in_deg if steep else steep_out_deg)
+			var high: float = _height(f, me)
+			var far_now: float = there.get(f["id"], 0.0)
+			steep = far_now > (steep_far_m if not steep else steep_far_m * 0.8) and high > (steep_in_deg if steep else steep_out_deg) or far_now > 1.5 and high > steep_top_deg
 	if close == 0:
 		steep = false
 	if steep and _level_s > 0.0: # thrown up again and again: longer outside
@@ -189,6 +193,8 @@ func step(dt: float, me: Vector3, look: Vector3, foes: Array, locked: int, hold:
 		if hold == Hold.GRAB and _grab_s < grab_wait_s:
 			now = false
 		elif not urgent and not (fpp and steep) and allowed and close != 0 and _since < (hold_in_s if fpp else hold_out_s):
+			now = false
+		elif hold == Hold.PARRY and _asked_s < parry_wait_s:
 			now = false
 		elif not urgent and hold == Hold.SWING and _asked_s < swing_wait_s:
 			now = false

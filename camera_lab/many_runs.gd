@@ -6,6 +6,15 @@ extends SceneTree
 const LabScene := preload("res://camera_lab/lab_scene.gd")
 const Recorder := preload("res://camera_lab/recorder.gd")
 const KINDS: Array[String] = ["walk", "rush", "edge", "pass", "fight", "blind", "duo", "grab", "wall", "up", "stick", "turnback"]
+
+class Last extends Node:
+	signal done
+	func _init() -> void:
+		process_priority = 100000
+		process_mode = Node.PROCESS_MODE_ALWAYS
+	func _process(_d: float) -> void:
+		done.emit()
+var last := Last.new()
 var opt: Dictionary = {"new": "1", "from": "0", "runs": "12", "kind": "", "rate": "60", "say": "0", "tier": "4"}
 var lab := LabScene.new()
 var rng := RandomNumberGenerator.new()
@@ -33,6 +42,7 @@ func _main() -> void:
 	player = lab.player
 	combat = lab.combat
 	physics_frame.connect(_puppets)
+	root.add_child(last)
 	var bad: int = 0
 	for i in range(int(opt["from"]), int(opt["from"]) + int(opt["runs"])):
 		var kind: String = opt["kind"] if opt["kind"] != "" else KINDS[i % KINDS.size()]
@@ -100,7 +110,7 @@ func _hot() -> bool:
 
 var _solid := PhysicsPointQueryParameters3D.new()
 func _in_stone() -> bool:
-	_solid.position = player.camera.global_position
+	_solid.position = rec.drawn(player.camera).origin
 	for h in player.get_world_3d().direct_space_state.intersect_point(_solid, 4):
 		if h["collider"] is StaticBody3D:
 			return true
@@ -211,7 +221,7 @@ func _one(kind: String, no: int) -> void:
 	var gone_now: int = 0
 	var gone_most: int = 0
 	while t < length:
-		await process_frame
+		await last.done # after everybody has moved: the picture as it is drawn
 		t += dt
 		if fresh and kind == "grab":
 			player.grab_holds = t > grab.x and t < grab.x + grab.y
@@ -230,7 +240,7 @@ func _one(kind: String, no: int) -> void:
 			player.dash_evades()
 		if kind == "blind" and struck and landed < 0.0:
 			var b: Dictionary = combat.target_stats[lab.foes[1]]
-			var seen_now: bool = rec.in_picture(player.camera.get_global_transform_interpolated(), player.camera.fov, lab.foes[1].global_position + Vector3.UP * 0.4)
+			var seen_now: bool = rec.in_picture(rec.drawn(player.camera), player.camera.fov, lab.foes[1].global_position + Vector3.UP * 0.4)
 			if saved < 0.0 and seen_now:
 				saved = t
 			elif not seen_now:
@@ -268,6 +278,8 @@ func _one(kind: String, no: int) -> void:
 		if close <= (3.5 if fresh else player.fpp_enter_radius()) - 0.05 and not now_in and not _hot() and player.hitstop_timer <= 0.0 and not (fresh and player.grab_holds):
 			asked_in = t if asked_in < 0.0 else asked_in
 			late_in = maxf(late_in, t - asked_in)
+			if opt["say"] in ["late", "bad"] and t - asked_in > 0.6 and int(rec.rows.size()) % 8 == 0:
+				print("   late %d w=%.2f stop %.2f hold %d since %.2f %s" % [rec.rows.size(), _w(), player.hitstop_timer, player._hold_now(), player.brain._since, rec.rows[-1]["why"]])
 		else:
 			asked_in = -1.0
 		if _w() > 0.0 and _in_stone():
