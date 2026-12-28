@@ -9,6 +9,9 @@ var shoulders: float = 0.050        # metres each shoulder joint stands further 
 var _joints: Array = []
 var _was: Array = []
 var _mats: Array[ShaderMaterial] = []
+var _face: ShaderMaterial = null
+var _matched: bool = false
+var head_mats: Array[ShaderMaterial] = [] # everything the head is drawn with: skin and hair, the face, their ink (angles.gd bends them together)
 
 func dress(model: Node3D) -> void:
 	var meta: Dictionary = model.get_meta("vrm_fighter")
@@ -33,13 +36,21 @@ func dress(model: Node3D) -> void:
 		for s in range(made.get_surface_count()):
 			if made.surface_get_name(s) == "VrmFace" and old[s] != null:
 				mi.set_surface_override_material(s, old[s])
+				_face = old[s] as ShaderMaterial
+				var worn: Material = old[s]
+				while worn is ShaderMaterial:
+					head_mats.append(worn)
+					worn = worn.next_pass
 			else:
 				var own: ShaderMaterial = mat.duplicate()
 				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
 				own.set_shader_parameter("torso", 1.0 if _part(mi.name) == "torso" else 0.0)
+				own.set_shader_parameter("head", 1.0 if _part(mi.name) == "head" else 0.0)
 				if _part(mi.name) == "blades":
 					own.set_shader_parameter("rim_from", 0.88)
 				_mats.append(own)
+				if _part(mi.name) == "head":
+					_own_ink(own)
 				mi.set_surface_override_material(s, own)
 
 func undress() -> void:
@@ -54,6 +65,9 @@ func undress() -> void:
 				mi.set_surface_override_material(s, w[2][s])
 	_was.clear()
 	_mats.clear()
+	head_mats.clear()
+	_face = null
+	_matched = false
 
 # His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
 # Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
@@ -62,10 +76,38 @@ func light(eye: Camera3D, model: Node3D) -> void:
 	var key: Vector3 = Vector3(-0.62, 0.62, 0.48).normalized().rotated(Vector3.UP, yaw)
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var chest: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest"))).origin
+	if Engine.get_process_frames() % 15 == 0 or not _matched:
+		_match_skin()
+		_matched = true
 	for m in _mats:
 		m.set_shader_parameter("chest_at", Vector4(chest.x, chest.y, chest.z, 0.55))
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
+
+# The ink shells are shared by everybody on the stage; the head needs its own, because it is bent for this lens and this turn of his neck.
+func _own_ink(mat: ShaderMaterial) -> void:
+	head_mats.append(mat)
+	while mat.next_pass is ShaderMaterial:
+		mat.next_pass = mat.next_pass.duplicate()
+		mat = mat.next_pass
+		head_mats.append(mat)
+
+# Light and shadow on skin exactly as target_face.gdshader tones() makes them, as factors on the skin's own colour.
+func _match_skin() -> void:
+	if _face == null:
+		return
+	var own: Vector3 = _linear(_face.get_shader_parameter("skin"), Color(0.8, 0.64, 0.56))
+	var earth: Vector3 = _linear(_face.get_shader_parameter("ic2_earth"), Color(0.82, 0.72, 0.58))
+	var tone: Vector4 = _face.get_shader_parameter("ic2_tone") if _face.get_shader_parameter("ic2_tone") is Vector4 else Vector4(0.62, 0.52, 0.42, 0.22)
+	var grey := Vector3(0.299, 0.587, 0.114)
+	var b: Vector3 = own * _linear(_face.get_shader_parameter("ic_skin_tint"), Color.WHITE)
+	b = b.lerp(earth / earth.dot(grey) * b.dot(grey), tone.x * 0.4)
+	tune("skin_lit", b / own * _linear(_face.get_shader_parameter("tg_key"), Color(1.0, 0.93, 0.82)) * 0.92)
+	tune("skin_dark", b / own * lerpf(tone.y, 1.0, 0.25) * _linear(_face.get_shader_parameter("tg_shade"), Color(0.62, 0.40, 0.46)) * 1.45)
+
+static func _linear(got: Variant, fallback: Color) -> Vector3:
+	var c: Color = (got if got is Color else fallback).srgb_to_linear()
+	return Vector3(c.r, c.g, c.b)
 
 func tune(key: String, value: Variant) -> void:
 	for m in _mats:
@@ -151,6 +193,10 @@ func widen(skel: Skeleton3D, metres: float) -> void:
 		_joints.append([skel, arm, rest.origin])
 		skel.set_bone_pose_position(arm, rest.origin + skel.get_bone_global_rest(up).basis.inverse() * out)
 
+# The drawn face lies over the skin of the head: both are one skin, or the shadow would tear along the seam.
+static func _kin(part: String, slot: int) -> int:
+	return 2 if part == "head" and slot >= 9 and slot <= 13 else slot
+
 static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
 	var is_head: bool = part == "head"
 	var sums: Dictionary = {}
@@ -175,7 +221,7 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 			for k in range(3):
 				var j: int = ix[i + k]
 				var c: float = COAT if part == "legs" and int(u[j].x + 0.5) == 16 else CELL
-				var key := Vector4i(floori(p[j].x / c), floori(p[j].y / c), floori(p[j].z / c), int(u[j].x + 0.5))
+				var key := Vector4i(floori(p[j].x / c), floori(p[j].y / c), floori(p[j].z / c), _kin(part, int(u[j].x + 0.5)))
 				var got: Array = sums.get(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
 				got[0] += nn[j] * area
 				got[1] += p[j] * area
@@ -200,7 +246,7 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 			for x in range(-1, 2):
 				for y in range(-1, 2):
 					for z in range(-1, 2):
-						var got: Variant = sums.get(Vector4i(at.x + x, at.y + y, at.z + z, slot))
+						var got: Variant = sums.get(Vector4i(at.x + x, at.y + y, at.z + z, _kin(part, slot)))
 						if got == null:
 							continue
 						var mid: Vector3 = got[1] / got[2]
@@ -210,7 +256,10 @@ static func _smooth(src: ArrayMesh, head: Vector3, part: String, much: float) ->
 			var soft: Vector3 = sum.normalized() if sum.length() > 1e-12 else nn[i]
 			if is_head and (face or slot <= 2): # the skin of the head: half of it is a plain egg
 				var egg: Vector3 = ((p[i] - head) / Vector3(0.075, 0.115, 0.095)) / Vector3(0.075, 0.115, 0.095)
-				soft = soft.lerp(egg.normalized(), 0.45).normalized()
+				soft = soft.lerp(egg.normalized(), 0.55).normalized()
+				# The front of the face takes the light as one plane down to the edge of the chin: no red beard when he is seen from above or from the side.
+				var plane: float = smoothstep(0.10, 0.45, soft.z) * smoothstep(1.536, 1.552, p[i].y) * (1.0 - 0.6 * smoothstep(0.030, 0.050, absf(p[i].x)))
+				soft = Vector3(soft.x, soft.y * (1.0 - 0.75 * plane), soft.z).normalized()
 			if is_head and slot in [4, 6, 7]: # hair: mostly the ball of the head, so it is lit as one mass
 				soft = soft.lerp((p[i] - head).normalized(), 0.55).normalized()
 			if part == "torso": # the forms of chest and belly go into the light as well, sharper than the mesh could carry them

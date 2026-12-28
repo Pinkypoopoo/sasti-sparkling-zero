@@ -28,6 +28,9 @@ varying vec3 v_obj;
 varying vec3 v_rest;                // place in the rest pose before the build: drawn shapes are laid out here, in metres
 uniform float torso = 0.0;          // 1 = this mesh carries the drawn chest and belly
 uniform float drawn = 1.0;          // weight of those lines
+uniform vec3 skin_lit = vec3(0.861, 0.749, 0.522);  // what light and shadow make of skin; gear.gd reads both from the drawn face, so cheek, ear and hand are one person
+uniform vec3 skin_dark = vec3(0.518, 0.312, 0.293);
+uniform float head = 0.0;           // 1 = this mesh carries the ears
 
 void vertex() {
 	v_col = COLOR;
@@ -70,6 +73,22 @@ vec2 anatomy(vec3 p) {
 	return vec2(ink, dark);
 }
 
+// An ear is three strokes and one dark hollow: the rim (open towards the cheek), the fold inside it, the shell. x = ink, y = shadow.
+vec2 ear(vec3 p) {
+	vec2 q = vec2(-0.0195 - p.z, p.y - 1.642);          // x to the back of the head, y up, metres
+	if (abs(p.x) < 0.055 || dot(q, q) > 0.0016) { return vec2(0.0); }
+	q = vec2(q.x * 0.966 + q.y * -0.259, q.x * 0.259 + q.y * 0.966); // it leans back
+	float a = atan(q.x, q.y);                            // 0 = top, + = back, down to the lobe
+	float r = length(q / vec2(0.0155, 0.0265));
+	float d = (r - 1.0) * 0.019;
+	float run = smoothstep(-0.9, -0.2, a) * (1.0 - smoothstep(2.5, 3.0, a));
+	float ink = pen(d, 0.00085 * run * (0.6 + 0.6 * smoothstep(0.2, 1.4, a)));
+	float d2 = (length((q - vec2(-0.0005, 0.0015)) / vec2(0.0112, 0.0190)) - 1.0) * 0.014;
+	ink = max(ink, pen(d2, 0.00060 * smoothstep(-0.7, 0.1, a) * (1.0 - smoothstep(1.2, 1.9, a))));
+	float shell = length((q - vec2(-0.0020, -0.0035)) / vec2(0.0062, 0.0088)) - 1.0 + 0.35 * step(0.0, q.y + 0.001) * step(q.x, -0.001);
+	return vec2(ink, step(shell, 0.0));
+}
+
 void fragment() {
 	if (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near)))) { discard; }
 	int slot = clamp(int(v_slot + 0.5), 0, 47);
@@ -82,6 +101,7 @@ void fragment() {
 	if (!FRONT_FACING) { n = -n; }
 	vec3 v = normalize(VIEW);
 	vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
+	if (head > 0.5 && skin) { body = ear(v_rest) * drawn; }
 	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
 	vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
 	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
@@ -96,11 +116,9 @@ void fragment() {
 	float b = lum(base);
 	vec3 light_c;
 	vec3 shade_c;
-	if (skin) { // the same two tones as the drawn face (target_face.gdshader), or the ear and the cheek would be two people
-		vec3 s = base * vec3(1.0, 0.935, 0.76);
-		s = mix(s, vec3(0.82, 0.72, 0.58) / 0.734 * lum(s), 0.25);
-		light_c = s * vec3(0.92, 0.856, 0.754) * 1.04;
-		shade_c = s * vec3(0.575, 0.371, 0.427);
+	if (skin) {
+		light_c = base * skin_lit;
+		shade_c = base * skin_dark;
 	} else if (hair) {
 		light_c = min(base, vec3(0.030, 0.022, 0.034)) + vec3(0.030, 0.020, 0.036);
 		shade_c = vec3(0.007, 0.005, 0.010);
