@@ -13,7 +13,6 @@ const DRAWN_MAX: Array[int] = [40, 60, 100, 250, 250] # the farthest ones are le
 const FULL_M: float = 8.0          # ULTRA and TARGET: farther than this the lying newest body is a light one too
 const KEEPS_FRESH: int = 3         # below this tier the full body becomes a light one as soon as it lies still
 const ROOM: int = 256
-const BLADE_ROOM: int = 32
 
 var lab: Node = null
 var player: Node3D = null
@@ -31,7 +30,8 @@ var _near: Array[MultiMesh] = []
 var _far: Array[MultiMesh] = []
 var _heap: Array[MultiMesh] = []
 var _drawn_from := Transform3D(Basis.IDENTITY, Vector3.INF)
-var _blades: MultiMesh = null
+var _blades: MultiMesh = null      # those near you
+var _blades_far: MultiMesh = null
 var _nodes: Array[MultiMeshInstance3D] = []
 var _dirty: float = 0.0
 var _stood := Vector3.ZERO
@@ -70,6 +70,7 @@ func setup(p_lab: Node) -> void:
 				blade = _upright((n as MeshInstance3D).mesh)
 	if blade != null:
 		_blades = _many(blade, wear, true)
+		_blades_far = _many(_lighter(blade, 70), plain, false)
 
 # TARGET draws another Varkhen than the tiers below it, with a picture of its own (bake_bodies.gd makes both sets).
 static func baked_for(model_path: String) -> String:
@@ -94,6 +95,24 @@ func _many(mesh: Mesh, wear: Material, shadow: bool) -> MultiMesh:
 	add_child(node)
 	_nodes.append(node)
 	return mm
+
+# About `want` triangles of a mesh, picked by Godot's own simplifier.
+static func _lighter(src: ArrayMesh, want: int) -> ArrayMesh:
+	var a: Array = src.surface_get_arrays(0)
+	var marks: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, null, "", marks)
+	im.generate_lods(60.0, 60.0, [])
+	var pick: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for l in range(im.get_surface_lod_count(0)):
+		var tris: PackedInt32Array = im.get_surface_lod_indices(0, l)
+		if absf(log(float(tris.size()) / 3.0 / want)) < absf(log(float(pick.size()) / 3.0 / want)):
+			pick = tris
+	a = im.get_surface_arrays(0)
+	a[Mesh.ARRAY_INDEX] = pick
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, marks)
+	return out
 
 # A blade as it stands in the ground: longest side up, its lower end at the origin.
 static func _upright(src: Mesh) -> ArrayMesh:
@@ -394,18 +413,31 @@ func _draw() -> void:
 		_nodes[slot].visible = n[slot] > 0
 	if _blades == null:
 		return
-	var stuck: int = 0
-	for i in range(bodies.size()):
+	var close: int = 0
+	var off_far: int = 0
+	var shown: Array = order.slice(0, DRAWN_MAX[tier]).map(func(o: Array) -> int: return o[1])
+	if fresh_of >= 0 and not _fresh_light:
+		shown.append(fresh_of)
+	for i: int in shown:
 		var b: Dictionary = bodies[i]
-		if b["blade"] and float(b["ash"]) < 0.0 and stuck + 1 < BLADE_ROOM * 2 and _in_sight(at(i), sides):
-			var p: Vector3 = _place(b).origin
-			var turn: float = float(i) * 1.9
-			for s in [-1.0, 1.0]:
-				var lean := Basis(Vector3.UP, turn) * Basis(Vector3(0, 0, 1), 0.30 * s)
-				_blades.set_instance_transform(stuck, Transform3D(lean, p + lean.x * 0.16 * s))
-				stuck += 1
-	_blades.visible_instance_count = stuck
-	_nodes[12].visible = stuck > 0
+		if not b["blade"] or float(b["ash"]) >= 0.0:
+			continue
+		var p: Vector3 = _place(b).origin
+		var fine: bool = p.distance_to(eye) < NEAR_M
+		var turn: float = float(i) * 1.9
+		for s in [-1.0, 1.0]:
+			var lean := Basis(Vector3.UP, turn) * Basis(Vector3(0, 0, 1), 0.30 * s)
+			var stands := Transform3D(lean, p + lean.x * 0.16 * s)
+			if fine and close < ROOM:
+				_blades.set_instance_transform(close, stands)
+				close += 1
+			elif not fine and off_far < ROOM:
+				_blades_far.set_instance_transform(off_far, stands)
+				off_far += 1
+	_blades.visible_instance_count = close
+	_blades_far.visible_instance_count = off_far
+	_nodes[12].visible = close > 0
+	_nodes[13].visible = off_far > 0
 
 # With room to spare: a body is two metres long, may throw a shadow into the picture, and the lens turns up to 2 degrees before this is asked again.
 static func _in_sight(p: Vector3, sides: Array[Plane]) -> bool:

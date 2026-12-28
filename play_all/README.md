@@ -9,7 +9,7 @@ One command for the laptop (fish or bash). The first time it downloads the branc
 
 | Test | Opens | Belongs to |
 |---|---|---|
-| New combat | `fight.gd`: Varkhen against Varkhen, F3 = the fight as it was, F4 = gore once that slider is in the game | the game's own files |
+| New combat | `fight.gd`: Varkhen against Varkhen, F3 = the fight as it was, F4 = gore | the game's own files |
 | First / third person | `camera_lab/play.tscn` | `camera_lab/` |
 | Living arena | `world_lab/play.gd` through `nave.gd` | `world_lab/` |
 | Loop boss | `loop_lab/loop.tscn` | `loop_lab/` |

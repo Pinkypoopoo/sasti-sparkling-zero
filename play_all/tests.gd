@@ -4,8 +4,8 @@ extends RefCounted
 # (check.sh looks whether they are still there). `%s` stands for open.gd.
 const OPEN: String = "res://play_all/open.gd"
 const LIST: Array[Dictionary] = [
-	{"id": "combat", "name": "NEW COMBAT", "line": "Fists meet the face, feints, parry and answer.",
-		"keys": "J hit   K heavy   N feint   F parry   F3 old / new",
+	{"id": "combat", "name": "NEW COMBAT", "line": "Hits on the face, feints, parries, grabs, gore.",
+		"keys": "J K hit   N feint   F parry   Z grab   F3 old / new",
 		"run": ["-s", OPEN, "--", "open=res://play_all/fight.gd"], "needs": ["res://face_hits.gd", "res://trick_director.gd"]},
 	{"id": "camera", "name": "FIRST / THIRD PERSON", "line": "The view glides when he comes close.",
 		"keys": "1 to 4 situations   F3 old / new",

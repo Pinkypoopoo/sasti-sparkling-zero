@@ -35,12 +35,12 @@ Triangles the bodies add to the picture, before and after the third mesh and lea
 
 | Bodies | LOW, whole heap seen from 11 m | LOW, standing at it (5 m) | TARGET, 11 m | TARGET, 5 m |
 |---|---|---|---|---|
-| 10 | 27 k, now 4 k | 26 k, now 42 k (the two nearest are finer now) | 115 k, now 12 k | 115 k, now 57 k |
-| 40 | 106 k, now 21 k | 106 k, now 61 k | 237 k, now 47 k | 234 k, now 187 k |
-| 160 | like 40, now 67 k with a heap that no longer ends | 89 k, now 52 k | 613 k, now 214 k | 606 k, now 246 k |
+| 10 | 27 k, now 4 k | 26 k, now 42 k (the two nearest are finer now) | 115 k, now 5 k | 115 k, now 54 k |
+| 40 | 106 k, now 21 k | 106 k, now 61 k | 237 k, now 25 k | 234 k, now 175 k |
+| 160 (LOW draws the nearest 40) | not measured before, now 67 k | 89 k, now 52 k | 613 k, now 174 k | 606 k, now 211 k |
 
-Up to 9 more draw calls, placing 40 bodies takes about 0.15 ms. Without any body the picture has 80 k (LOW) and 220 k (TARGET) triangles from 11 m.
-Three meshes: about 2600 triangles within 5 m, 800 within 9 m, 400 without an ink line beyond. The newest body is the full fighter (179 k on TARGET, 51 k on LOW)
+Up to 10 more draw calls, placing 40 bodies takes about 0.2 ms. Without any body the picture has 80 k (LOW) and 220 k (TARGET) triangles from 11 m.
+Three meshes: about 2600 triangles within 5 m, 800 within 9 m, 400 without an ink line beyond (blades in the ground: 324, then about 70). The newest body is the full fighter (179 k on TARGET, 51 k on LOW)
 while he hangs and falls; lying, it becomes a light one, on ULTRA and TARGET only when seen from more than 8 m. Two sets, because TARGET has a Varkhen of its own:
 `bodies_varkhen.res` and `bodies_varkhen_light.res`. Physics: 40 bodies falling add about 0.2 ms, lying ones sleep. Not measured: frames per second on a real phone.
 
