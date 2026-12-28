@@ -170,6 +170,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
 	_catch(skel)
+	_hold_on(skel, delta)
 	_touch(skel)
 	if not eyes:
 		_stand(skel, delta if not held else 0.0)
@@ -327,25 +328,54 @@ func _catch(skel: Skeleton3D) -> void:
 	var at: Variant = _catch_spot.call()
 	if at is Vector3:
 		_catch_by = ((at as Vector3) - Touch.fist(skel, _catch_side)).limit_length(0.9)
-	var by: Vector3 = skel.global_basis.inverse() * _catch_by * w
-	var hand: int = _id["Hand_" + _catch_side]
+	_hand_to(skel, _catch_side, skel.global_basis.inverse() * _catch_by * w, 0.4)
+
+# One hand is taken so far out of its drawing (skeleton space); what the arm cannot reach the hips give, `give` at most.
+func _hand_to(skel: Skeleton3D, side: String, by: Vector3, give: float) -> void:
+	var hand: int = _id["Hand_" + side]
 	var a: Vector3 = skel.get_bone_global_pose(hand).origin
-	var root: Vector3 = skel.get_bone_global_pose(_id["Arm_" + _catch_side]).origin
-	var elbow: Vector3 = skel.get_bone_global_pose(_id["Elbow_" + _catch_side]).origin
+	var root: Vector3 = skel.get_bone_global_pose(_id["Arm_" + side]).origin
+	var elbow: Vector3 = skel.get_bone_global_pose(_id["Elbow_" + side]).origin
 	var over: float = (a + by).distance_to(root) - (root.distance_to(elbow) + elbow.distance_to(a)) * 0.985
-	var point: Vector3 = skel.global_transform.affine_inverse() * Touch.fist(skel, _catch_side) + by
+	var point: Vector3 = skel.global_transform.affine_inverse() * Touch.fist(skel, side) + by
 	if over > 0.0 and not eyes:
 		var soles: Array[Transform3D] = []
 		for f in _feet:
 			soles.append(skel.get_bone_global_pose(f["foot"]))
-		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + ((a + by) - root).normalized() * minf(over, 0.4))
+		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + ((a + by) - root).normalized() * minf(over, give))
 		_keep_soles(skel, soles)
 	var wrist: Quaternion = skel.get_bone_pose_rotation(hand)
 	var goal: Vector3 = a + by
 	for _k in range(3):
-		_leg(skel, {"hip": _id["Arm_" + _catch_side], "knee": _id["Elbow_" + _catch_side], "foot": hand}, goal, Basis.IDENTITY)
+		_leg(skel, {"hip": _id["Arm_" + side], "knee": _id["Elbow_" + side], "foot": hand}, goal, Basis.IDENTITY)
 		skel.set_bone_pose_rotation(hand, wrist)
-		goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, _catch_side)
+		goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, side)
+
+# Hands that hold somebody (close_fight.gd), clip or no clip, until they let go. {"L" / "R": asks for the place in the world}
+var _grips: Dictionary = {}
+var _grips_on: bool = false
+var _grip_w: float = 0.0
+
+func grip(spots: Dictionary) -> void:
+	_grips = spots
+	_grips_on = true
+
+func let_go() -> void:
+	_grips_on = false
+
+func _hold_on(skel: Skeleton3D, delta: float) -> void:
+	if _grips.is_empty():
+		return
+	_grip_w = move_toward(_grip_w, 1.0 if _grips_on else 0.0, delta / 0.08)
+	if _grip_w <= 0.0:
+		if not _grips_on:
+			_grips = {}
+		return
+	for side: String in _grips:
+		var at: Variant = (_grips[side] as Callable).call()
+		if at is Vector3:
+			var by: Vector3 = ((at as Vector3) - Touch.fist(skel, side)).limit_length(0.7)
+			_hand_to(skel, side, skel.global_basis.inverse() * by * smoothstep(0.0, 1.0, _grip_w), 0.12)
 
 func _keep_soles(skel: Skeleton3D, soles: Array[Transform3D]) -> void:
 	for k in range(soles.size()):
