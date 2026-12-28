@@ -12,6 +12,9 @@ const Life := preload("res://world_lab/life.gd")
 const Broken := preload("res://world_lab/broken.gd")
 const Sound := preload("res://world_lab/sound.gd")
 const WATER_Y: float = -0.03
+const EDGE: float = 38.4         # where the fallen chain lies: the fight ends just inside it (guest.gd, RADIUS)
+
+signal ground_torn # a crater, or a new round: the height of the land is another one
 
 # Seven colours are the whole arena. (Another hour of the story = another row, nothing else.)
 const PALETTES: Dictionary = {
@@ -34,6 +37,7 @@ var look: Dictionary = {
 	"debris": 1.0,       # 0..1 how many stones a blow may leave
 	"craters": 1.0,      # 0 = no holes
 	"dust": 1.0,
+	"page": 1.0,         # 1 = the first giant spell of a round turns the arena into an inked page for a moment
 	"sound": 1.0}
 
 var field := Field.new()
@@ -64,16 +68,27 @@ var _next: int = 0
 var _feet := PackedVector4Array()
 var _holes := PackedVector4Array()
 var _pools: Array[Dictionary] = []       # craters whose water still rises: {"slot", "from", "to", "t"}
+var sheet_node: Node3D = null # the water
+var drawn_over: bool = false:      # a drawing of a heavy hit stands: nothing that is drawn after the solid things may show
+	set(on):
+		drawn_over = on
+		sheet_node.visible = not on
+		life.small["fish"].visible = not on and float(look["animals"]) > 0.02
 var sheet_mat: ShaderMaterial
 var sky_mat: ShaderMaterial
-var _worn: Dictionary = {}
-var _dash_from: Dictionary = {}
+var _lamp := PackedVector4Array()
+var _lamp_core := PackedColorArray()
+var _lamp_edge := PackedColorArray()
+var _lamps_on: int = 0
+var _lamp_mats: Array[ShaderMaterial] = []
 
 func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://world_lab/%s.gdshader" % path)
 	m.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
 	_mats.append(m)
+	if path in ["stone", "grass", "plant", "ground"]:
+		_lamp_mats.append(m)
 	if meadow:
 		m.set_shader_parameter("field_tex", field.tex)
 		m.set_shader_parameter("scar_tex", field.scar_tex)
@@ -89,6 +104,9 @@ func _ready() -> void:
 	_hows.resize(10)
 	_feet.resize(4)
 	_holes.resize(6)
+	_lamp.resize(4)
+	_lamp_core.resize(4)
+	_lamp_edge.resize(4)
 	field.build()
 	stone = mat("stone")
 	stone.set_shader_parameter("wet_y", 0.10)
@@ -129,6 +147,32 @@ func paint(what: String) -> void:
 		m.set_shader_parameter("pal", six)
 		m.set_shader_parameter("accent", Color(p["accent"]))
 
+# Once in a round, on a giant spell: the arena is an inked page, black and paper, for a moment. Then the colours come back, the dark ones first.
+const PAGE: Array[String] = ["#05090c", "#05090c", "#05090c", "#c9cbbf", "#f3f0dc", "#f3f0dc"]
+const PAGE_S: float = 0.30
+var _page: float = -1.0   # s since it began, -1 = the usual colours
+var _page_at: int = -1    # how many colours are back
+var _page_used: bool = false
+
+func page() -> void:
+	_page = 0.0
+	_page_at = -1
+
+func _turn_page(delta: float) -> void:
+	if _page < 0.0:
+		return
+	var back: int = clampi(int((_page - PAGE_S) * 12.0) + 1, 0, 4) if _page > PAGE_S else 0
+	_page = _page + delta if back < 4 else -1.0
+	if back == _page_at:
+		return
+	_page_at = back
+	var usual: Array = PALETTES["moonlit"]["pal"]
+	var six := PackedColorArray()
+	for i in range(6):
+		six.append(Color(usual[i] if i <= [-1, 1, 2, 3, 5][back] else PAGE[i]))
+	for m in _mats:
+		m.set_shader_parameter("pal", six)
+
 func tune(key: String, to: float) -> void:
 	look[key] = to
 	_apply()
@@ -160,6 +204,9 @@ func hit(at: Vector3, push: Vector3, strength: float, radius: float = 0.0) -> vo
 	var low: float = at.y - field.at(at.x, at.z)
 	var ground_k: float = clampf(1.0 - (low - 1.2) / 5.0, 0.15, 1.0)
 	_blow(Vector2(at.x, at.z), Vector2(at.x, at.z), r, clampf(strength, 0.0, 1.6) * ground_k, 0.0)
+	if strength >= 1.5 and not _page_used and look["page"] > 0.5:
+		_page_used = true
+		page()
 	broken.struck(at, push, strength, r, low)
 	life.scare(at, strength, r)
 	sound.struck(at, strength)
@@ -175,7 +222,28 @@ func dash(from: Vector3, to: Vector3, strength: float = 1.0) -> void:
 func stand(who: int, soles: Vector3, reach: float = 1.0) -> void:
 	_feet[who] = Vector4(soles.x, soles.y, soles.z, reach)
 
+# A blast in the hand or in the air throws its light on everything near it. Up to four, set again in every picture; reach 0 = out.
+func lamp(slot: int, at: Vector3, reach: float, core: Color = Color.WHITE, edge: Color = Color.ORANGE) -> void:
+	_lamp[slot] = Vector4(at.x, at.y, at.z, reach)
+	_lamp_core[slot] = core
+	_lamp_edge[slot] = edge
+
+func _light_lamps() -> void:
+	var on: int = 0
+	for i in range(4):
+		if _lamp[i].w > 0.05:
+			on = i + 1
+	if on == 0 and _lamps_on == 0:
+		return
+	_lamps_on = on
+	for m in _lamp_mats:
+		m.set_shader_parameter("lamps", on)
+		m.set_shader_parameter("lamp", _lamp)
+		m.set_shader_parameter("lamp_core", _lamp_core)
+		m.set_shader_parameter("lamp_edge", _lamp_edge)
+
 func heal() -> void: # a new round
+	_page_used = false
 	field.build()
 	for m in _meadow:
 		m.set_shader_parameter("field_tex", field.tex)
@@ -183,6 +251,7 @@ func heal() -> void: # a new round
 	broken.clear()
 	for i in range(10):
 		_hows[i] = Vector4.ZERO
+	ground_torn.emit()
 	_pools.clear()
 	_holes.fill(Vector4.ZERO)
 	sheet_mat.set_shader_parameter("holes", _holes)
@@ -213,6 +282,8 @@ func step(delta: float) -> void:
 		m.set_shader_parameter("blow_line", _lines)
 		m.set_shader_parameter("blow_how", _hows)
 		m.set_shader_parameter("feet", _feet)
+	_turn_page(delta)
+	_light_lamps()
 	_seep(delta)
 	for m in _meadow_clock:
 		m.set_shader_parameter("clock", clock)
@@ -367,6 +438,7 @@ func _land() -> void:
 	sheet_mat = w
 	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
+	sheet_node = water
 
 func _grass() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -469,6 +541,29 @@ func _ruin() -> void:
 	for c in [[bell_at * Vector3(0, 13.2, 0), Vector3(-60, 120, -150), 24.0], [bell_top[0] + Vector3(0.6, -0.6, -0.8), Vector3(16, 0.4, -34), 1.2]]:
 		_chain(links, c[0], c[1], c[2])
 	many(loop, links, iron)
+	# the rest of the bell's chain came down in a ring round the meadow, half sunk: this far and no farther
+	var ring: Array = []
+	var dice := RandomNumberGenerator.new() # its own, so the stones after it lie where they lay
+	dice.seed = 5
+	var count: int = 2 * int(PI * EDGE / 2.36)
+	for i in range(count):
+		var a: float = TAU * float(i) / float(count)
+		var r: float = EDGE + 0.55 * sin(a * 5.0 + 1.0) + 0.35 * sin(a * 13.0)
+		var at := Vector3(sin(a) * r, 0.0, cos(a) * r)
+		var into: bool = false
+		for s in solids:
+			into = into or Vector2(s["at"].x - at.x, s["at"].z - at.z).length() < 3.4
+		for b in bays:
+			into = into or (absf(b["at"].x - at.x) < 2.2 and absf(b["at"].z - at.z) < 6.4)
+		if into:
+			continue
+		var along := Vector3(cos(a), 0.0, -sin(a))
+		along = (along + Vector3.UP * (field.at(at.x + along.x, at.z + along.z) - field.at(at.x - along.x, at.z - along.z)) * 0.5 + Vector3(dice.randf_range(-0.06, 0.06), dice.randf_range(-0.05, 0.05), dice.randf_range(-0.06, 0.06))).normalized()
+		var flat: Vector3 = along.cross(Vector3.UP).normalized().rotated(along, (0.0 if i % 2 == 0 else 1.25) + dice.randf_range(-0.22, 0.22))
+		at.y = field.at(at.x, at.z) + (0.40 if i % 2 == 0 else 0.46) + dice.randf_range(-0.10, 0.06)
+		ring.append(Transform3D(Basis(flat, along, flat.cross(along)), at))
+	for n in many(loop, ring, iron):
+		n.name = "Ring"
 	# the guard on the hill behind the fighters, and two smaller ones at the shore
 	var guard: Array = kit.figure(24.0, true)
 	var g: Dictionary = guard[0].commit()

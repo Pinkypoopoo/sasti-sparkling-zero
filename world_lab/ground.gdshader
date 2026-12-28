@@ -57,6 +57,12 @@ void fragment() {
 	v_brush = (fine.r - 0.5) * 0.35;
 	c_lit = tone(mix(t, 3.9, a));
 	c_dark = tone(mix(max(0.0, t - 2.3), 3.1, a));
+	if (lamps > 0) {
+		int i;
+		float k = lamp_near(v_w, v_slope, i) + (fine.r - 0.5) * 0.10;
+		c_lit = lamplit(c_lit, t, k, lamp_core[i], lamp_edge[i]);
+		c_dark = lamplit(c_dark, t - 0.5, k, lamp_core[i], lamp_edge[i]);
+	}
 	ALBEDO = vec3(1.0);
 	EMISSION = c_dark;
 }

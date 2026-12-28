@@ -61,6 +61,12 @@ void fragment() {
 	dark_c = mix(dark_c, accent * 0.34, v_c.g);
 	lit_c = mix(lit_c, tone(mix(0.0, 3.2, a)), ink * mix(0.55, 1.0, near));
 	dark_c = mix(dark_c, tone(mix(0.0, 3.2, a)), ink * mix(0.55, 1.0, near));
+	if (lamps > 0) {
+		int i;
+		float k = lamp_near(v_w, vec3(0.0, 1.0, 0.0), i);
+		lit_c = lamplit(lit_c, mix(t, 0.0, ink), k, lamp_core[i], lamp_edge[i]);
+		dark_c = lamplit(dark_c, mix(t - 0.8, 0.0, ink), k, lamp_core[i], lamp_edge[i]);
+	}
 	c_lit = lit_c;
 	c_dark = dark_c;
 	ALBEDO = vec3(1.0);
