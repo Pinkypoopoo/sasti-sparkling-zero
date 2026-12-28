@@ -54,4 +54,5 @@ into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd`
 - The cost on a real graphics card is not measured yet: only draw calls and triangles are known. F7 measures it.
 - Nobody has heard the sound. Movement was checked in films drawn picture by picture, not by playing.
 - The rival's body stays at its old height while his picture stands in the crater (at most 0.85 m apart).
+- One stands at most 0.85 m deep. Where many craters lie on each other the hole is deeper than that, and until the water is in, a fighter stands above its bottom.
 - Pillars and side walls stop a fighter; loose stones do not.

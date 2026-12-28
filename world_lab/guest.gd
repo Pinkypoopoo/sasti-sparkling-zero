@@ -30,6 +30,7 @@ var _look: Node = null
 var _flying: Dictionary = {}  # number in the game's pool -> {"at", "stage", "wake"}
 var _floor := HeightMapShape3D.new()
 var _over: bool = false
+var lifted: int = 0           # how often somebody had to be put back on the land
 var _sunk: float = 0.0        # m, how far the rival's picture stands above or below the height of his body
 
 func move_in(p_studio: Control) -> void:
@@ -111,6 +112,17 @@ func _shape_floor() -> void:
 		for i in range(FLOOR_N):
 			h[j * FLOOR_N + i] = maxf(world.field.at((float(i) - half) * FLOOR_CELL, (float(j) - half) * FLOOR_CELL), DEEPEST) / FLOOR_CELL
 	_floor.map_data = h
+
+# A crater can throw up its lip under somebody's feet, and then he is below the land: a height map stops nobody from there. He is put on top of it.
+func _physics_process(_delta: float) -> void:
+	if player == null or world == null:
+		return
+	var at: Vector3 = player.global_position
+	var land: float = maxf(world.field.at(at.x, at.z), DEEPEST)
+	if at.y < land + 0.45:
+		lifted += 1
+		player.global_position.y = land + 0.96
+		player.velocity.y = maxf(player.velocity.y, 0.0)
 
 # The game keeps the rival's body at one height (gesture_combat.gd holds it at 1.0). His picture is seated on the land instead, so he too stands in a hole.
 func _seat_rival(delta: float) -> void:
@@ -194,6 +206,8 @@ func _lamps() -> void:
 
 func _strip() -> void:
 	_set_tuning()
+	if player.data_store.tuning_bool("reduce_flash", false):
+		world.look["page"] = 0.0
 	for n in main.find_children("*", "", true, false):
 		var called: String = str(n.name)
 		if called in OLD_STAGE:

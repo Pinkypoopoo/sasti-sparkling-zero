@@ -9,7 +9,7 @@ func _main() -> void:
 	var combat: Node = studio.combat
 	player.data_store.tuning["rival_hp_mult"] = 40.0
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
+	rng.seed = int(opt.get("seed", "11"))
 	var began: int = Time.get_ticks_msec()
 	for tick in range(int(float(opt["minutes"]) * 3600.0)):
 		root.disable_3d = tick % 300 != 0 # a picture now and then, so that what only drawing frees is freed
@@ -34,5 +34,5 @@ func _main() -> void:
 			began = Time.get_ticks_msec()
 		if tick % 7200 == 7199:
 			guest.world.heal()
-	print("SOAK END")
+	print("SOAK END  put back on the land %d times" % guest.lifted)
 	quit()
