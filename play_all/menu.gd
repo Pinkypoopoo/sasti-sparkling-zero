@@ -8,6 +8,7 @@ const DIM := Color(0.62, 0.58, 0.54)
 const RED := Color(0.88, 0.09, 0.13)
 
 var cards: Array[Button] = []
+var phone: Node = null # phone.gd, which starts the test itself
 
 func _ready() -> void:
 	OS.low_processor_usage_mode = true
@@ -31,7 +32,7 @@ func _ready() -> void:
 	var title := _text("PICK A TEST", 28, BONE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(_text("Click one, or press 1 to 6.   In a test, F10 comes back here.", 15, DIM))
+	head.add_child(_text("Click one, or press 1 to 6.   In a test, F10 comes back here." if phone == null else "Tap one.   In a test, TEST at the top comes back here.", 15, DIM))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -48,7 +49,7 @@ func _ready() -> void:
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(note)
 	var out := Button.new()
-	out.text = "  QUIT (Esc)  "
+	out.text = "  QUIT (Esc)  " if phone == null else "  QUIT  "
 	out.pressed.connect(get_tree().quit)
 	foot.add_child(out)
 	cards[_start_at()].grab_focus()
@@ -88,18 +89,26 @@ func _card(i: int, test: Dictionary) -> Button:
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	face.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var picture: Image = Image.load_from_file(ProjectSettings.globalize_path("res://play_all/pictures/%s.jpg" % test["id"]))
-	if picture != null:
-		face.texture = ImageTexture.create_from_image(picture)
+	var file: String = "res://play_all/pictures/%s.jpg" % test["id"]
+	if phone != null: # packed into the app
+		face.texture = load(file)
+	else:
+		var picture: Image = Image.load_from_file(ProjectSettings.globalize_path(file))
+		if picture != null:
+			face.texture = ImageTexture.create_from_image(picture)
 	inside.add_child(face)
 	inside.add_child(_text(" %d  %s" % [i + 1, test["name"]], 18, BONE))
 	inside.add_child(_text("  " + str(test["line"]), 13, BONE))
-	inside.add_child(_text("  " + str(test["keys"]), 12, DIM))
+	if phone == null:
+		inside.add_child(_text("  " + str(test["keys"]), 12, DIM))
 	b.pressed.connect(choose.bind(i))
 	b.mouse_entered.connect(b.grab_focus)
 	return b
 
 func choose(i: int) -> void:
+	if phone != null:
+		phone.start(i)
+		return
 	var run: Array = Tests.LIST[i]["run"]
 	var to: String = OS.get_environment("SSZ_CHOICE")
 	if to != "":
@@ -122,7 +131,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 # SSZ_LAST is "<id> <exit code>" of the test before.
 func _start_at() -> int:
-	var id: String = OS.get_environment("SSZ_LAST").get_slice(" ", 0)
+	var id: String = OS.get_environment("SSZ_LAST").get_slice(" ", 0) if phone == null else phone.last()
 	for i in range(Tests.LIST.size()):
 		if Tests.LIST[i]["id"] == id:
 			return i
@@ -134,7 +143,7 @@ func _last_failed() -> bool:
 func _last() -> String:
 	if _last_failed():
 		return "%s stopped by itself. What it said: %s" % [Tests.LIST[_start_at()]["name"], OS.get_environment("SSZ_LOG")]
-	return OS.get_environment("SSZ_VERSION")
+	return OS.get_environment("SSZ_VERSION") if phone == null else phone.version()
 
 func _picture(to: String) -> void:
 	OS.low_processor_usage_mode = false # else no picture is drawn while nothing moves

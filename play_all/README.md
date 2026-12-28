@@ -22,3 +22,9 @@ After a change in any folder: `bash play_all/check.sh` picks each test, lets it 
 it saves a picture of each test there.
 
 If Godot 4.7 is not found: `env GODOT=/path/to/godot bash ~/ssz-tests/play_all/start.sh`. It looks on the path and in `~/Downloads`.
+
+## On a phone
+
+`KEY=<ssz-tests.keystore> bash play_all/build_phone.sh` builds `build/ssz-tests.apk`, the app "SSZ Tests": the same list and the same tests, beside the normal game,
+with a save of its own and without update checks. `phone.gd` is the list, `phone_bar.gd` the TEST button with what the laptop has on keys (`touch` and `taps` in
+`tests.gd`), `nave_phone.gd` the living arena as a node. BACK TO THE LIST starts the app again, so every test begins clean. The key is not in the repo.
