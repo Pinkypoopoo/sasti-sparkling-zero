@@ -1,16 +1,15 @@
 extends Node3D
 
 # A plain fight, Varkhen against Varkhen, for the two tests that have no scene of their own:
-#   the new combat (F3 = the fight as it was) and, with look=1, the drawn look of sprite_lab/gear.gd (F3 = the look of today).
+#   the new combat (F3 = the fight as it was) and, with look=1, the drawn look, the game's own switch "look4" (F3 = the look of today).
 # Settings are only lent, nothing is saved, no file outside this folder changes.
+const Gear := preload("res://sprite_lab/gear.gd")
 const Tests := preload("res://play_all/tests.gd")
 const Keys := preload("res://keys.gd")
-const Dress := preload("res://play_all/dress.gd")
 const ARENA: int = 2 # Gothic Eclipse
 # What the fight was before the branch (a switch the game does not know yet is passed over).
 const OLD: Dictionary = {"new_hits": false, "close_fight": false, "trick_director": false, "fx_sparkle": 1.0, "motion_fps": 24.0, "big_hold_s": 0.0, "gore": 0.35}
 const GORE: Array = [[0.0, "GORE: CLEAN"], [0.35, "GORE: BLACK INK"], [0.65, "GORE: RED BLOOD"], [1.0, "GORE: EVERYTHING"]]
-const DRAWN_GRADE: float = 0.28 # the drawn look brings its own shadows, so the picture is graded less
 
 var studio: Control = null
 var player: Node3D = null
@@ -18,10 +17,7 @@ var combat: Node = null
 var look: bool = false
 var new_way: bool = true
 var begun: bool = false
-var him: Dress = null
-var foe: Dress = null
 var _new: Dictionary = {}
-var _grade: float = 0.6
 var _told := Label.new()
 var _help := Label.new()
 var _told_s: float = 0.0
@@ -41,9 +37,8 @@ func _start() -> void:
 	for key: String in OLD:
 		if tuning.has(key):
 			_new[key] = tuning[key]
-	_grade = player.data_store.tuning_get("target_grade", 0.6)
 	player.data_store.borrow({"fighter_model": 1.0, "vrm_model": 1.0, "vrm_rival_model": 1.0, "ink_v2": true, "auto_quality": false, "quality_tier": float(Tests.arg("tier", "4")), "render_scale": 1.0,
-		"perf_auto_bench": false, "immortal_mode": true, "rival_hp_mult": 3.0, "teach_seen": true, "boss_phase2_enabled": false})
+		"perf_auto_bench": false, "immortal_mode": true, "rival_hp_mult": 3.0, "teach_seen": true, "boss_phase2_enabled": false, "look4": look})
 	player.apply_quality_tier()
 	studio.travel_to_region(ARENA)
 	combat.practice = true
@@ -51,9 +46,6 @@ func _start() -> void:
 	_say_it()
 	for _i in range(40):
 		await get_tree().process_frame
-	if look:
-		him = Dress.new(player)
-		foe = Dress.new(combat.primary_rival())
 	switch(true)
 	fights(true)
 	begun = true
@@ -61,9 +53,7 @@ func _start() -> void:
 func switch(to_new: bool) -> void:
 	new_way = to_new
 	if look:
-		player.data_store.tuning["target_grade"] = DRAWN_GRADE if to_new else _grade
-		him.on = to_new
-		foe.on = to_new
+		player.data_store.tuning["look4"] = to_new
 		tell("DRAWN LOOK" if to_new else "LOOK OF TODAY")
 	else:
 		for key: String in _new:
@@ -76,10 +66,6 @@ func fights(yes: bool) -> void:
 func _process(delta: float) -> void:
 	_told_s = maxf(0.0, _told_s - delta)
 	_told.modulate.a = minf(1.0, _told_s)
-	if him != null:
-		var eye: Camera3D = get_viewport().get_camera_3d()
-		him.tick(eye, player.fpp_view_active)
-		foe.tick(eye, false)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not begun or not event.is_pressed() or event.is_echo():
@@ -139,3 +125,8 @@ func _say_it() -> void:
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	_help.offset_left = 18.0
 	_help.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+# The drawn look smooths its meshes beside the game for the first seconds. Godot hangs if it is closed in the middle of that, so F10 waits for it (about a second).
+func _exit_tree() -> void:
+	for key in Gear._busy.keys():
+		Gear._finish(key)
