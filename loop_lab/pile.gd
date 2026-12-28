@@ -1,13 +1,16 @@
 extends Node3D
 
 # Every body you ever left here. The newest one is a full copy of your fighter (old_body.gd); the older ones are plain baked meshes drawn by a few MultiMeshes, so a
-# hundred of them cost no more draw calls than four. They are real weights: they fall, stack, get kicked aside, and sleep (cost nothing) once they lie still.
+# hundred of them cost no more draw calls than four. Three meshes by distance, and what the lens cannot see is left out. They are real weights: they fall, stack, get kicked aside, and sleep (cost nothing) once they lie still.
 const OldBody := preload("res://loop_lab/old_body.gd")
-const BAKED: String = "res://loop_lab/bodies_varkhen.res"
 const LAYER: int = 1 << 11         # bodies touch the ground and each other, never you or him
 const LIVE_MAX: int = 48           # weights; older bodies than that stay where they lie
-const NEAR_MAX: Array[int] = [0, 3, 5, 8, 8] # drawn with the finer mesh, LOW .. TARGET
+const NEAR_MAX: Array[int] = [2, 3, 5, 8, 8] # drawn with the finer mesh, LOW .. TARGET
+const MID_MAX: Array[int] = [10, 14, 20, 40, 40] # drawn with the middle mesh; all others with the plain one
+const NEAR_M: float = 5.0
+const MID_M: float = 9.0           # from here on nobody can tell the plain mesh from the middle one
 const DRAWN_MAX: Array[int] = [40, 60, 100, 250, 250] # the farthest ones are left out first
+const FULL_M: float = 8.0          # ULTRA and TARGET: farther than this the lying newest body is a light one too
 const KEEPS_FRESH: int = 3         # below this tier the full body becomes a light one as soon as it lies still
 const ROOM: int = 256
 const BLADE_ROOM: int = 32
@@ -22,9 +25,12 @@ var bodies: Array[Dictionary] = [] # {rb, kind, held, flying, ash, at}
 var shield: int = -1
 var falling_s: float = -1.0        # the end: all of them turn to ash
 var _still_s: float = 0.0
+var _fresh_light: bool = false
 var _lifts: PackedFloat32Array = []
 var _near: Array[MultiMesh] = []
 var _far: Array[MultiMesh] = []
+var _heap: Array[MultiMesh] = []
+var _drawn_from := Transform3D(Basis.IDENTITY, Vector3.INF)
 var _blades: MultiMesh = null
 var _nodes: Array[MultiMeshInstance3D] = []
 var _dirty: float = 0.0
@@ -39,19 +45,21 @@ func setup(p_lab: Node) -> void:
 	name = "Pile"
 	_rng.seed = 11
 	process_physics_priority = 95
-	process_priority = 95
+	process_priority = 120 # after the scene has set its lens: what it does not see is not drawn
 	_torso.size = Vector3(0.48, 0.30, 0.86)
 	_legs.size = Vector3(0.36, 0.24, 0.84)
 	fresh = OldBody.new()
 	add_child(fresh)
 	fresh.build(player)
 	fresh.visible = false
-	var res: Resource = load(BAKED)
+	var res: Resource = load(baked_for(player.active_model_path))
 	_lifts = res.get_meta("lift")
-	var wear: Material = _wear()
+	var wear: Material = _wear(true)
+	var plain: Material = _wear(false)
 	for kind in range(4):
 		_near.append(_many(res.get_meta("near")[kind], wear, true))
 		_far.append(_many(res.get_meta("far")[kind], wear, false))
+		_heap.append(_many(res.get_meta("heap")[kind], plain, false))
 	var blade: Mesh = null
 	for n in fresh.skel.get_children():
 		if n is MeshInstance3D and String(n.name).ends_with("Prop_Blade_R"):
@@ -63,8 +71,12 @@ func setup(p_lab: Node) -> void:
 	if blade != null:
 		_blades = _many(blade, wear, true)
 
-func _wear() -> Material: # his own cel and ink, a set of its own so sliders and tiers reach it
-	return player.VrmFighter._cel_material(player, fresh.model.get_meta("vrm_fighter"), true, "fallen")
+# TARGET draws another Varkhen than the tiers below it, with a picture of its own (bake_bodies.gd makes both sets).
+static func baked_for(model_path: String) -> String:
+	return "res://loop_lab/bodies_varkhen%s.res" % ("" if model_path.contains("/target/") else "_light")
+
+func _wear(ink: bool) -> Material: # his own cel and ink, a set of its own so sliders and tiers reach it
+	return player.VrmFighter._cel_material(player, fresh.model.get_meta("vrm_fighter"), ink, "fallen")
 
 func _many(mesh: Mesh, wear: Material, shadow: bool) -> MultiMesh:
 	var mm := MultiMesh.new()
@@ -134,6 +146,8 @@ func let_go(speed: Vector3, spin: Vector3, blade: bool) -> int:
 		fresh.show_blades(false)
 	var i: int = add(at, kind, speed, spin, blade)
 	fresh_of = i
+	_fresh_light = false
+	_still_s = 0.0
 	return i
 
 func add(at: Transform3D, kind: int, speed: Vector3, spin: Vector3, blade: bool) -> int:
@@ -314,7 +328,13 @@ func _process(delta: float) -> void:
 	if fresh_of >= 0:
 		var b: Dictionary = bodies[fresh_of]
 		fresh.global_transform = _squash(b, _place(b)) * OldBody.laid(b["kind"], _lifts[b["kind"]])
-		fresh.visible = float(b["ash"]) < 1.0
+		var lens: Camera3D = get_viewport().get_camera_3d()
+		var off: float = lens.global_position.distance_to(at(fresh_of)) if lens != null else 0.0
+		var light: bool = _still_s > 0.5 and off > (FULL_M - 1.0 if _fresh_light else FULL_M)
+		if light != _fresh_light:
+			_fresh_light = light
+			_dirty = 0.05
+		fresh.visible = float(b["ash"]) < 1.0 and not light
 		_still_s = _still_s + delta if (b["rb"] as RigidBody3D).sleeping else 0.0
 		if _still_s > 0.5 and player.data_store.quality_tier_index() < KEEPS_FRESH:
 			fresh_of = -1
@@ -322,8 +342,15 @@ func _process(delta: float) -> void:
 			_dirty = 1.0
 	elif not hanging:
 		fresh.visible = false
-	if awake or Engine.get_process_frames() % 20 == 0:
+	if awake or Engine.get_process_frames() % 20 == 0 or _looks_elsewhere():
 		_draw()
+
+func _looks_elsewhere() -> bool:
+	var lens: Camera3D = get_viewport().get_camera_3d()
+	if lens == null or bodies.is_empty():
+		return false
+	var now: Transform3D = lens.get_camera_transform() # where the picture is taken from, which may still glide after the node
+	return now.origin.distance_squared_to(_drawn_from.origin) > 0.09 or now.basis.z.dot(_drawn_from.basis.z) < 0.9994 # 2 degrees
 
 func _place(b: Dictionary) -> Transform3D:
 	var rb: RigidBody3D = b["rb"]
@@ -338,34 +365,39 @@ static func _squash(b: Dictionary, t: Transform3D) -> Transform3D:
 func _draw() -> void:
 	var lens: Camera3D = get_viewport().get_camera_3d()
 	var eye: Vector3 = lens.global_position if lens != null else player.global_position
+	var sides: Array[Plane] = []
+	if lens != null:
+		_drawn_from = lens.get_camera_transform()
+		sides = lens.get_frustum()
 	var order: Array = []
 	for i in range(bodies.size()):
-		if i != fresh_of and float(bodies[i]["ash"]) < 1.0:
-			order.append([at(i).distance_squared_to(eye), i])
+		if (i != fresh_of or _fresh_light) and float(bodies[i]["ash"]) < 1.0:
+			var p: Vector3 = at(i)
+			if _in_sight(p, sides):
+				order.append([p.distance_squared_to(eye), i])
 	order.sort()
 	var tier: int = clampi(player.data_store.quality_tier_index(), 0, 4)
-	var near_max: int = NEAR_MAX[tier]
-	var n: PackedInt32Array = [0, 0, 0, 0, 0, 0, 0, 0]
+	var sets: Array = [_near, _far, _heap]
+	var n := PackedInt32Array()
+	n.resize(12)
 	for k in range(mini(order.size(), DRAWN_MAX[tier])):
 		var b: Dictionary = bodies[order[k][1]]
 		var kind: int = b["kind"]
-		var fine: bool = k < near_max
-		var mm: MultiMesh = _near[kind] if fine else _far[kind]
-		var slot: int = kind if fine else kind + 4
+		var off: float = order[k][0]
+		var fine: int = 0 if k < NEAR_MAX[tier] and off < NEAR_M * NEAR_M else (1 if k < NEAR_MAX[tier] + MID_MAX[tier] and off < MID_M * MID_M else 2)
+		var slot: int = kind * 3 + fine
 		if n[slot] < ROOM:
-			mm.set_instance_transform(n[slot], _squash(b, _place(b)))
+			(sets[fine][kind] as MultiMesh).set_instance_transform(n[slot], _squash(b, _place(b)))
 			n[slot] += 1
-	for kind in range(4):
-		_near[kind].visible_instance_count = n[kind]
-		_far[kind].visible_instance_count = n[kind + 4]
-		_nodes[kind * 2].visible = n[kind] > 0
-		_nodes[kind * 2 + 1].visible = n[kind + 4] > 0
+	for slot in range(12):
+		(_nodes[slot].multimesh as MultiMesh).visible_instance_count = n[slot]
+		_nodes[slot].visible = n[slot] > 0
 	if _blades == null:
 		return
 	var stuck: int = 0
 	for i in range(bodies.size()):
 		var b: Dictionary = bodies[i]
-		if b["blade"] and float(b["ash"]) < 0.0 and stuck + 1 < ROOM:
+		if b["blade"] and float(b["ash"]) < 0.0 and stuck + 1 < BLADE_ROOM * 2 and _in_sight(at(i), sides):
 			var p: Vector3 = _place(b).origin
 			var turn: float = float(i) * 1.9
 			for s in [-1.0, 1.0]:
@@ -373,7 +405,14 @@ func _draw() -> void:
 				_blades.set_instance_transform(stuck, Transform3D(lean, p + lean.x * 0.16 * s))
 				stuck += 1
 	_blades.visible_instance_count = stuck
-	_nodes[8].visible = stuck > 0
+	_nodes[12].visible = stuck > 0
+
+# With room to spare: a body is two metres long, may throw a shadow into the picture, and the lens turns up to 2 degrees before this is asked again.
+static func _in_sight(p: Vector3, sides: Array[Plane]) -> bool:
+	for side: Plane in sides:
+		if side.distance_to(p) > 2.6:
+			return false
+	return true
 
 func clear() -> void:
 	for b in bodies:
@@ -383,4 +422,5 @@ func clear() -> void:
 	hanging = false
 	shield = -1
 	falling_s = -1.0
+	_fresh_light = false
 	_dirty = 1.0
