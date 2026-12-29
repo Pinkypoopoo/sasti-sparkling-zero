@@ -23,6 +23,7 @@ uniform float torso = 0.0;
 uniform float drawn = 1.0;
 uniform float head = 0.0;
 uniform float own_hair = 0.0;
+uniform float hair_flat = 0.0;       // his hair is drawn in tufts (hair.gd): what is left here is the dark between them
 uniform vec3 skin_lit = vec3(0.861, 0.749, 0.522);
 uniform vec3 skin_dark = vec3(0.518, 0.312, 0.293);
 uniform vec3 skin_own = vec3(-1.0);
@@ -107,6 +108,19 @@ vec2 fold(vec3 p) {
 	return vec2(ink, dark);
 }
 
+// Where his hair begins on the skin of the head, in the rest pose: + = under the hair. A peak in front, corners, a sideburn, round the ear, the nape.
+float scalp(vec3 p) {
+	float a = atan(abs(p.x), p.z + 0.018);
+	const float at[9] = float[9](0.0, 0.42, 0.80, 1.12, 1.36, 1.52, 1.95, 2.35, 3.15);
+	const float y[9] = float[9](1.704, 1.722, 1.718, 1.700, 1.640, 1.682, 1.640, 1.580, 1.562);
+	float line = y[8];
+	for (int i = 0; i < 8; i++) {
+		if (a >= at[i] && a < at[i + 1]) { line = mix(y[i], y[i + 1], (a - at[i]) / (at[i + 1] - at[i])); }
+	}
+	float saw = abs(fract(a * 6.5 + 0.2) - 0.5) * 2.0;
+	return p.y - line - 0.010 * (saw - 0.5);
+}
+
 void fragment() {
 	if (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near)))) { discard; }
 	int slot = clamp(int(v_slot + 0.5), 0, 47);
@@ -140,7 +154,7 @@ void fragment() {
 		nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
 	}
 	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING ? 1.0 : 0.0);
-	if (neck) { lit = 0.0; }
+	if (neck || hair && hair_flat > 0.5) { lit = 0.0; }
 	vec3 light_c;
 	vec3 shade_c;
 	if (skin) {
@@ -192,5 +206,6 @@ void fragment() {
 	} else if (hit_flash.a > 0.001) {
 		c = mix(c, hit_flash.rgb, hit_flash.a);
 	}
+	if (skin && head > 0.5 && hair_flat > 0.5 && scalp(v_rest) > 0.0) { c = dark_col[4].rgb; }
 	ALBEDO = GRADE_VIEW(c);
 }

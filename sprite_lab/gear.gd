@@ -3,6 +3,7 @@ extends RefCounted
 # Dresses a fighter's 3D body for the fourth candidate: normals smoothed into big simple forms (so the shadow falls as an artist would lay it, without crumbs)
 # and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
 const Angles := preload("res://sprite_lab/angles.gd")
+const Hair := preload("res://sprite_lab/hair.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
 const Card := preload("res://sprite_lab/card.gd")
 const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
@@ -132,7 +133,7 @@ static func taught(from: Shader, is_head: bool) -> Shader:
 		var made := Shader.new()
 		var text: String = Card.teach(from.code)
 		if is_head:
-			text = Angles.teach(text)
+			text = Hair.teach(Angles.teach(text))
 		made.code = Rubber.teach_text(text)
 		_taught[key] = [made, from.code, from]
 	return _taught[key][0]

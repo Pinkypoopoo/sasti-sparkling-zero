@@ -98,6 +98,24 @@ func _main() -> void:
 	check(his.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles") and foe.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles"), "both faces follow the lens")
 	var skel: Skeleton3D = his.find_children("*", "Skeleton3D", true, false)[0]
 	check(skel.has_node("LooseLocks") and skel.has_node("MoveShapes") and skel.has_node("MoveSmear"), "loose hair, bigger fist and smear are ready")
+	var hair: MeshInstance3D = skel.get_node("LooseLocks")
+	var head_mat: ShaderMaterial = look.worn[his.get_instance_id()]["gear"].head_mats[0]
+	check(hair._rows == hair.TUFTS and float(head_mat.get_shader_parameter("cap_on")) == 1.0, "all his hair is drawn in %d tufts, the solid hair is only the ground" % hair._rows.size())
+	tune["look4_tufts"] = 0.0
+	await _frames(4)
+	check(hair._rows == hair.LOCKS and float(head_mat.get_shader_parameter("cap_on")) == 0.0, "slider look4_tufts 0: solid hair with loose locks")
+	tune["look4_tufts"] = 1.0
+	var tails: MeshInstance3D = skel.get_node("CoatTails")
+	var plain: Transform3D = skel.get_bone_global_pose(skel.find_bone("Head"))
+	check(not tails.visible, "standing he wears his plain coat")
+	player.active_anim_player.play("heavy")
+	player.current_anim_clip = "heavy"
+	player.slash_anim_lock = 1.0
+	await _frames(8)
+	check(tails.visible, "a heavy blow: the coat with the long tails")
+	player.slash_anim_lock = 0.0
+	check(await _until(func() -> bool: return not tails.visible), "and the plain one again")
+	check(skel.get_bone_global_pose(skel.find_bone("Head")).basis.get_scale().is_equal_approx(plain.basis.get_scale()), "outside of the drawing his head is as big as ever")
 	var hand: int = skel.find_bone("Hand_R")
 	var reach: Array = []
 	for much in [0.0, 1.0]: # the same punch without and with the bigger fist

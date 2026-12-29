@@ -8,6 +8,10 @@ var opt: Dictionary = {"pose": "idle:0", "views": "20,90,180,-60", "dist": "3.2"
 func _initialize() -> void:
 	_main.call_deferred()
 
+func _grow(_delta: float, hair: Node) -> void:
+	for k in range(12): # the springs come to rest at once
+		hair.follow(str(opt.get("does", str(opt["pose"]).get_slice(":", 0))), opt.get("does", "") == "dash", 0.016)
+
 func _main() -> void:
 	var args := OS.get_cmdline_user_args()
 	for i in range(1, args.size()):
@@ -60,10 +64,25 @@ func _main() -> void:
 	var hair: MeshInstance3D = null
 	if opt["dress"] == "1" and opt.get("hair", "1") == "1":
 		hair = (load("res://sprite_lab/hair.gd") as GDScript).new()
-		hair.setup(skel)
+		hair.setup(skel, gear.head_mats)
+		hair.drawn = opt.get("drawn", "1") == "1"
 		skel.add_child(hair)
-		for k in range(40):
-			hair.follow(str(opt.get("does", "idle")), opt.get("does", "") == "dash", 0.016)
+		var bend: SkeletonModifier3D = (load("res://sprite_lab/angles.gd") as GDScript).new()
+		bend.setup(skel, drawn, gear.head_mats)
+		bend.favour = float(opt.get("favour", "1"))
+		skel.add_child(bend)
+		var shapes: SkeletonModifier3D = (load("res://sprite_lab/shapes.gd") as GDScript).new()
+		shapes.setup(skel, ap)
+		shapes.amount = float(opt.get("shapes", "1"))
+		var tails: MeshInstance3D = (load("res://sprite_lab/hair.gd") as GDScript).new()
+		tails.coat = true
+		tails.setup(skel)
+		skel.add_child(tails)
+		shapes.after = func(d: float) -> void:
+			bend.push = shapes.push
+			_grow(d, hair)
+			_grow(d, tails)
+		skel.add_child(shapes)
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.fov = float(opt["fov"])
@@ -76,9 +95,14 @@ func _main() -> void:
 		var y: float = float(opt["at"])
 		cam.position = Vector3(0.0, y + 0.1, 0.0) + Vector3(sin(deg_to_rad(float(a))), 0.0, cos(deg_to_rad(float(a)))) * float(opt["dist"])
 		cam.look_at(Vector3(0.0, y, 0.0))
+		if opt.has("head"): # the lens on his head, whatever he does; views are counted from the way his face looks
+			var h: Transform3D = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Head"))
+			var way: Vector3 = (h.basis.orthonormalized() * skel.get_bone_global_rest(skel.find_bone("Head")).basis.orthonormalized().inverse()).z * Vector3(1.0, 0.0, 1.0)
+			cam.position = h.origin + Vector3(0.0, 0.10, 0.0) + way.normalized().rotated(Vector3.UP, deg_to_rad(float(a))) * float(opt["dist"])
+			cam.look_at(h.origin + Vector3(0.0, 0.08, 0.0))
 		if gear != null:
 			gear.light(cam, model)
-		for _i in range(3):
+		for _i in range(4):
 			await process_frame
 		await RenderingServer.frame_post_draw
 		cells.append(root.get_texture().get_image())
