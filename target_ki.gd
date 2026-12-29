@@ -49,6 +49,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(p_player: Node3D, p_combat: Node, p_debris: Node3D) -> void:
 	add_to_group("target_ki")
+	add_to_group("made_late")
 	name = "TargetKi"
 	top_level = true
 	process_priority = 200 # after the hit flash of fx_rig.gd
@@ -79,6 +80,22 @@ func _old_pictures(shown: bool) -> void:
 		(p["mesh"] as MeshInstance3D).layers = layer
 	for s in combat.spell_strokes:
 		(s["node"] as MeshInstance3D).layers = layer
+
+# For shader_warmup.gd: the ball and the sparks of the first spell built their pipelines in the middle of the fight (iQOO 131 ms, 12-29).
+func warm_meshes() -> Array[MeshInstance3D]:
+	var ball := MeshInstance3D.new()
+	ball.mesh = QuadMesh.new()
+	var arc := MeshInstance3D.new()
+	var line := ImmediateMesh.new()
+	line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for at: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP]:
+		line.surface_set_uv(Vector2(at.x, at.y))
+		line.surface_add_vertex(at)
+	line.surface_end()
+	arc.mesh = line
+	ball.material_override = _arcs.material_override
+	arc.material_override = _arcs.material_override
+	return [ball, arc]
 
 func leave() -> void:
 	_old_pictures(true)
