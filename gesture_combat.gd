@@ -1987,6 +1987,8 @@ func _input(event: InputEvent) -> void:
 
 	if player and player.is_captured_mouse_touch(event):
 		return
+	if player and signs.eats(self, event):
+		return
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		if event.pressed:
 			handle_pc_mouse_button(event.button_index)
@@ -2041,6 +2043,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or event.echo:
 		return
 	var down: bool = event.is_pressed()
+	if signs.eats_key(self, event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action("guard"):
 		set_pc_guard(down)
 	elif event.is_action("attack"):
@@ -2085,7 +2090,7 @@ func handle_pc_mouse_button(button: int) -> void:
 			player.toggle_lock_on()
 
 func _pc_can_act() -> bool:
-	return player != null and not player.p5_camera_override and not player.is_defeated and result_state.is_empty() and not build_mode_active and not is_spell_weaving()
+	return player != null and not player.p5_camera_override and not player.is_defeated and result_state.is_empty() and not build_mode_active and not is_spell_weaving() and not signs.holds_still()
 
 # Heavy is the DOWN swipe: overhead guard-crusher, or the meteor slam in the air.
 func trigger_heavy_attack() -> bool:
@@ -2148,6 +2153,8 @@ const AtkGesture := preload("res://atk_gesture.gd")
 const HalfSwipe = preload("res://half_swipe.gd")
 const CloseFight := preload("res://close_fight.gd")
 var close := CloseFight.new() # catching, holding, throwing
+const HandSigns := preload("res://hand_signs.gd")
+var signs := HandSigns.new() # the casting mode: both thumbs draw, he stands still
 var half := HalfSwipe.new() # the fake that a half swipe starts
 var _atk_line := PackedVector2Array() # where the finger has been since it went down
 var _atk_down_ms: int = 0
@@ -2842,7 +2849,9 @@ func _contact_now() -> void:
 		ContactSync.strike(done["ap"], done["clip"], done["contact"])
 		player.contact_drawn(done["ap"])
 		_log_contact("player", done["ap"], done["clip"], done["contact"])
+	signs.by_hand = true
 	(done["land"] as Callable).call()
+	signs.by_hand = false
 
 func _log_contact(who: String, ap: AnimationPlayer, clip: String, contact: float) -> void:
 	contact_log.append({"who": who, "clip": clip, "frame": Engine.get_physics_frames(), "at": ap.current_animation_position if ap.current_animation == clip else -1.0, "contact": contact})
@@ -3084,6 +3093,7 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 	if not target_stats.has(t): return
 	var s: Dictionary = target_stats[t]
 	if int(s.get("ai_state", AIState.IDLE)) == AIState.DEAD: return
+	dmg *= signs.edge(self)
 
 	# V9 Wave 2 active guard: a frontal, non-feint, non-heavy strike is caught on
 	# the rival's blade for 0.25x HP and a fraction of the posture. A Half-Swipe
@@ -3154,8 +3164,8 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 				player.fight_director.gore.break_bone(t, 0.0)
 	if player:
 		# Damage-scaled hitstop: light hits snap, heavy hits hang.
-		player.hit_feel("ko" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position)
-		if heavy_blow:
+		player.hit_feel("ko" if s["hp"] <= 0.0 else ("heavy" if heavy_blow else "light"), t.global_position - player.global_position, 2.0 if signs.foreign and s["hp"] > 0.0 else -1.0)
+		if heavy_blow and not signs.foreign:
 			player.a4_impact_frame()
 	_pop_damage_number(t.global_position + Vector3(0, 1.7, 0), dmg, Color(1.0, 0.92, 0.35) if crit else Color(1.0, 0.86, 0.45), crit)
 	if crit:
@@ -3291,6 +3301,7 @@ func reset_duel() -> void:
 	clear_input_buffer()
 	half.drop()
 	close.reset(self)
+	signs.reset(self)
 	if player != null:
 		player.tricks.reset()
 	_answer = {}
@@ -3954,6 +3965,7 @@ func _do_physics(delta: float) -> void:
 		_tick_input_buffer(delta)
 		half.tick(self, delta)
 		close.tick(self, delta)
+		signs.tick(self, delta)
 		_tick_answer()
 		_tick_strike(delta)
 		_tick_fault_lines(delta)
