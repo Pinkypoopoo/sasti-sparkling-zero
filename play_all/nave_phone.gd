@@ -24,6 +24,7 @@ func _start() -> void:
 		"perf_auto_bench": false, "teach_seen": true})
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
+	studio.guest_place = "DROWNED COUNTRY"
 	studio.combat.practice = true
 	studio.combat.seat_rival_slot(-1)
 	guest = Guest.new()
@@ -32,6 +33,7 @@ func _start() -> void:
 	guest.samples = int(Tests.arg("samples", "-1"))
 	add_child(guest)
 	guest.move_in(studio)
+	guest.world.set_meta("own_colours", true) # fight_director.gd: nothing in it is graded, so it need not be searched
 	await guest.warm_both()
 	warm = true
 	studio.combat.reset_duel()
