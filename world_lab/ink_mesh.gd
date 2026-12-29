@@ -138,6 +138,7 @@ func commit() -> Dictionary:
 	var area := PackedFloat32Array()
 	var at_spot: Array = []
 	at_spot.resize(spots.size())
+	@warning_ignore("integer_division")
 	for f in range(n / 3):
 		var c: Vector3 = (pts[f * 3 + 2] - pts[f * 3]).cross(pts[f * 3 + 1] - pts[f * 3])
 		area.append(c.length())
@@ -151,6 +152,7 @@ func commit() -> Dictionary:
 	normals.resize(n)
 	var soft: float = cos(deg_to_rad(smooth_deg))
 	for i in range(n):
+		@warning_ignore("integer_division")
 		var own: Vector3 = fn[i / 3]
 		var sum := Vector3.ZERO
 		for f in at_spot[ids[i]]:
@@ -169,6 +171,7 @@ func commit() -> Dictionary:
 
 func _lines(ids: PackedInt32Array, spots: PackedVector3Array, fn: PackedVector3Array) -> ArrayMesh:
 	var edges: Dictionary = {}
+	@warning_ignore("integer_division")
 	for f in range(ids.size() / 3):
 		for k in range(3):
 			var a: int = ids[f * 3 + k]

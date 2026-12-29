@@ -542,6 +542,7 @@ func _net() -> ArrayMesh:
 				uv2.append(Vector2(size * 0.5, 0.0))
 		for j in range(row - 1):
 			for i in range(row - 1):
+				@warning_ignore("integer_division")
 				if ring > 0 and i >= half / 2 and i < half / 2 * 3 and j >= half / 2 and j < half / 2 * 3:
 					continue
 				var k: int = from + j * row + i
@@ -625,6 +626,7 @@ func _lay(c: Carpet, lens: Vector3) -> void:
 	for j in range(mid.y - c.half, mid.y + c.half + 1):
 		for i in range(mid.x - c.half, mid.x + c.half + 1):
 			var slot: int = posmod(j, n) * n + posmod(i, n)
+			@warning_ignore("incompatible_ternary")
 			var node: GeometryInstance3D = c.nodes[slot] if c.plain.is_empty() else c.plain[slot]
 			var key := Vector2i(i, j)
 			if c.held.get(slot) != key:
@@ -684,13 +686,13 @@ func _ruin() -> void:
 		var s: float = float(a[1])
 		var b := Basis.IDENTITY if s < 0.0 else Basis(Vector3.UP, PI)
 		var rt := Transform3D(b, Vector3(s * X, high - 0.1, float(a[0])))
-		_hang(yard.put("nave_rib%d" % (3 if a[2] == 9 else a[2]), rt), rt, kit.rib_way(X * 2.0, 17.0, 1.0 if a[2] == 9 else [0.55, 0.30, 0.78][a[2]], 9), [Vector3(s * X, 0, float(a[0])), Vector3((-s if a[2] == 9 else s) * X, 0, float(a[0]))])
+		_hang(yard.put("nave_rib%d" % (3 if a[2] == 9 else a[2]), rt), rt, Kit.rib_way(X * 2.0, 17.0, 1.0 if a[2] == 9 else [0.55, 0.30, 0.78][a[2]], 9), [Vector3(s * X, 0, float(a[0])), Vector3((-s if a[2] == 9 else s) * X, 0, float(a[0]))])
 	for a in [[-1, 20], [-1, 10], [1, 0], [-1, 0], [1, -10], [1, -20]]: # from this pillar to the next one back
 		var z0: float = float(a[1])
 		for s in [1.0, -1.0]:
 			var from: float = z0 if s > 0.0 else z0 - 10.0
 			var rt := Transform3D(Basis(Vector3.UP, PI * 0.5 * s), Vector3(float(a[0]) * X, high - 0.1, from))
-			_hang(yard.put("nave_arch", rt), rt, kit.rib_way(10.0, 6.5, 1.0, 4), [Vector3(float(a[0]) * X, 0, z0), Vector3(float(a[0]) * X, 0, z0 - 10.0)])
+			_hang(yard.put("nave_arch", rt), rt, Kit.rib_way(10.0, 6.5, 1.0, 4), [Vector3(float(a[0]) * X, 0, z0), Vector3(float(a[0]) * X, 0, z0 - 10.0)])
 	# side walls
 	yard.define("nave_window", kit.bay(10.0, 19.0, 1.5, 4.6, 2.6, 7.0, 5.2, 3), kit.far_bay(10.0, 19.0, 1.5, 4.6, 2.6, 7.0, 5.2, 3), "small")
 	yard.define("nave_low", kit.bay(10.0, 13.0, 1.5, 4.6, 2.6, 5.4, 3.6, 1), kit.far_bay(10.0, 13.0, 1.5, 4.6, 2.6, 5.4, 3.6), "small")
@@ -782,12 +784,12 @@ func _ruin() -> void:
 			var s: float = pow(kit.rng.randf(), 2.0) * 2.0 + 0.35
 			yard.put("nave_rock%d" % k, Transform3D(Basis.from_euler(Vector3(kit.rng.randf() * 0.7, kit.rng.randf() * TAU, kit.rng.randf() * 0.7)).scaled_local(Vector3.ONE * s), at + Vector3.UP * 0.18 * s))
 	# dead trees, black against the mist
-	for tr in [[Vector3(-19.5, 0, 4.5), 11.0], [Vector3(31.0, 0, -8.0), 15.0], [Vector3(19.0, 0, 27.0), 13.0], [Vector3(-33.0, 0, 33.0), 16.0], [Vector3(-41.0, 0, -12.0), 14.0]]:
-		var at: Vector3 = tr[0]
+	for dead in [[Vector3(-19.5, 0, 4.5), 11.0], [Vector3(31.0, 0, -8.0), 15.0], [Vector3(19.0, 0, 27.0), 13.0], [Vector3(-33.0, 0, 33.0), 16.0], [Vector3(-41.0, 0, -12.0), 14.0]]:
+		var at: Vector3 = dead[0]
 		at.y = field.at(at.x, at.z)
-		yard.define("nave_tree%d" % int(tr[1]), kit.tree(tr[1]), kit.tree(tr[1], 2), "small", void_mat)
-		yard.put("nave_tree%d" % int(tr[1]), Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU), at))
-		trees.append(at + Vector3.UP * float(tr[1]) * 0.55)
+		yard.define("nave_tree%d" % int(dead[1]), kit.tree(dead[1]), kit.tree(dead[1], 2), "small", void_mat)
+		yard.put("nave_tree%d" % int(dead[1]), Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU), at))
+		trees.append(at + Vector3.UP * float(dead[1]) * 0.55)
 
 var bell_top: Array[Vector3] = []        # its upper lip, where crows sit
 var trees: Array[Vector3] = []

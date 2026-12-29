@@ -50,7 +50,6 @@ var _rng := RandomNumberGenerator.new()
 var _parts: Array[MultiMesh] = []    # body, left wing, right wing
 var small: Dictionary = {} # moth, fish -> their node
 var _nodes: Array[Node3D] = []
-var _tick: float = 0.0
 
 func _ready() -> void:
 	_rng.seed = 31
@@ -555,6 +554,7 @@ func _make_small() -> void:
 		q.subdivide_width = 1 if kind == "moth" else 0
 		q.subdivide_depth = 0 if kind == "moth" else 7
 		mm.mesh = q
+		@warning_ignore("integer_division")
 		mm.instance_count = (170 if kind == "moth" else 60) / (3 if world.phone else 1)
 		for i in range(mm.instance_count):
 			# they are laid out once on a square that repeats all over the country; the shader takes the copy nearest to the lens

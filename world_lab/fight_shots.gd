@@ -39,6 +39,7 @@ func _frames(n: int) -> void:
 		await super._frames(1)
 		if kept:
 			await RenderingServer.frame_post_draw
+			@warning_ignore("integer_division")
 			root.get_texture().get_image().save_jpg("%s/r_%05d.jpg" % [out, _reel_n / int(opt["reel"])], 0.93)
 
 func _marks(gap: float) -> void:
@@ -52,6 +53,7 @@ func _marks(gap: float) -> void:
 
 func _shot(what: String) -> void:
 	if _rolling:
+		@warning_ignore("integer_division")
 		print("CUT %s %d" % [what, _reel_n / int(opt["reel"])])
 		return
 	root.disable_3d = false
@@ -255,6 +257,7 @@ func _run_wall(what: String, from: Vector3, way: Vector3, picture: bool = false)
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
 	for i in range(1, 16):
 		if hit.is_empty():
+			@warning_ignore("integer_division")
 			q.to = eye + way.normalized().rotated(Vector3.UP, 0.12 * float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)) * 70.0
 			hit = player.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():

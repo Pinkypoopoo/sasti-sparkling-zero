@@ -142,10 +142,12 @@ func _measure() -> void:
 func _gpu_ms(rid: RID) -> float:
 	text.text = "measuring, please leave the game alone ..."
 	var n: int = int(opt["frames"])
+	@warning_ignore("integer_division")
 	await _wait(n / 3)
 	var all: Array[float] = []
 	for i in range(n):
 		await process_frame
 		all.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 	all.sort()
+	@warning_ignore("integer_division")
 	return all[n / 2]

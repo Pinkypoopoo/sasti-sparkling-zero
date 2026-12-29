@@ -47,10 +47,12 @@ func heal() -> void:
 
 # The picture of the damage goes along with the lens, a square at a time. True = its middle moved.
 func follow(lens: Vector3) -> bool:
+	@warning_ignore("integer_division")
 	var want := Vector2i(roundi(lens.x / SQUARE) - WIN / 2, roundi(lens.z / SQUARE) - WIN / 2)
 	var moved: bool = maxi(absi(want.x - _corner.x), absi(want.y - _corner.y)) > 1 or scar_mid == Vector2.ZERO
 	if moved:
 		_corner = want
+		@warning_ignore("integer_division")
 		scar_mid = Vector2(_corner + Vector2i.ONE * (WIN / 2)) * SQUARE
 		if scar_mid == Vector2.ZERO:
 			scar_mid = Vector2(0.001, 0.0)
@@ -64,12 +66,12 @@ func follow(lens: Vector3) -> bool:
 	return moved
 
 func _paste(k: Vector2i) -> bool:
-	var at: Vector2i = k - _corner
-	if at.x < 0 or at.y < 0 or at.x >= WIN or at.y >= WIN:
+	var slot: Vector2i = k - _corner
+	if slot.x < 0 or slot.y < 0 or slot.x >= WIN or slot.y >= WIN:
 		return false
 	var img := Image.create_from_data(SN, SN, false, Image.FORMAT_RGBAF, (hurt_at[k] as PackedFloat32Array).to_byte_array())
 	img.convert(Image.FORMAT_RGBAH)
-	_win.blit_rect(img, Rect2i(0, 0, SN, SN), at * SN)
+	_win.blit_rect(img, Rect2i(0, 0, SN, SN), slot * SN)
 	return true
 
 func at(x: float, z: float, what: int = 0) -> float: # 0 height, 1 grass, 2 paving, 3 red
@@ -147,7 +149,9 @@ func _around(p: Vector3, r: float, what: Callable, shapes: bool = false) -> void
 
 # What the summary says about the 8 m cell that holds this spot: 0 least height, 1 most height, 2 most grass, 3 most red.
 func cell(i: int, j: int) -> Vector4:
+	@warning_ignore("integer_division")
 	var x: int = i + cells_n / 2
+	@warning_ignore("integer_division")
 	var y: int = j + cells_n / 2
 	if x < 0 or y < 0 or x >= cells_n or y >= cells_n:
 		return Vector4(-2.0, -2.0, 0.0, 0.0)

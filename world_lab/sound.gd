@@ -64,18 +64,18 @@ func _load(what: String, round_and_round: bool) -> AudioStreamOggVorbis:
 	return s
 
 # One sound at a place. near = metres at which it has its full loudness.
-func one(set_name: String, at: Vector3, db: float, near: float, pitch: float = 1.0, wobble: float = 0.08) -> void:
-	log_of.append(set_name)
+func one(sound_set: String, at: Vector3, db: float, near: float, pitch: float = 1.0, wobble: float = 0.08) -> void:
+	log_of.append(sound_set)
 	if log_of.size() > 40:
 		log_of.pop_front()
 	var gain: float = float(world.look["sound"])
 	if _mute or gain < 0.01:
 		return
-	var all: Array = _streams[set_name]
+	var all: Array = _streams[sound_set]
 	var k: int = _rng.randi() % all.size()
-	if all.size() > 1 and k == int(_last.get(set_name, -1)):
+	if all.size() > 1 and k == int(_last.get(sound_set, -1)):
 		k = (k + 1) % all.size()
-	_last[set_name] = k
+	_last[sound_set] = k
 	var p: AudioStreamPlayer3D = null
 	for i in range(VOICES):
 		var q: AudioStreamPlayer3D = _pool[(_next + i) % VOICES]

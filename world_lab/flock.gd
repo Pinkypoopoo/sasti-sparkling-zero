@@ -120,20 +120,19 @@ func _bird(b: Dictionary, i: int, dt: float) -> void:
 		b["wait"] -= dt
 		if b["wait"] <= 0.0:
 			b["up"] = true
-			var away: Vector3 = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.5)
-			b["vel"] = away * 2.0 + Vector3.UP * 2.2
+			b["vel"] = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.5) * 2.0 + Vector3.UP * 2.2
 			b["at"] = (b["at"] as Vector3) + Vector3.UP * 0.8 * size.x
 	if not b["up"]: # it stands, looks, seldom dips its beak; one step now and then
 		var slow: float = world.clock * 0.35 + float(b["seed"]) * 40.0
 		var dip: float = smoothstep(0.86, 0.97, sin(slow * 1.7)) * 0.75
-		var t := Transform3D(Basis(Vector3.UP, float(b["yaw"]) + 0.5 * sin(slow)).scaled_local(size), b["at"])
-		_parts[2].set_instance_transform(i, t)
-		_parts[0].set_instance_transform(i, t * Transform3D(Basis(Vector3(1, 0, 0), dip), Vector3(0, 0.78, 0) - Basis(Vector3(1, 0, 0), dip) * Vector3(0, 0.78, 0)))
+		var st := Transform3D(Basis(Vector3.UP, float(b["yaw"]) + 0.5 * sin(slow)).scaled_local(size), b["at"])
+		_parts[2].set_instance_transform(i, st)
+		_parts[0].set_instance_transform(i, st * Transform3D(Basis(Vector3(1, 0, 0), dip), Vector3(0, 0.78, 0) - Basis(Vector3(1, 0, 0), dip) * Vector3(0, 0.78, 0)))
 		_parts[1].set_instance_transform(i, none)
 		for k in range(2): # the wing lies along the back
 			var side: float = -1.0 if k == 0 else 1.0
 			var shut := Basis(Vector3.UP, side * 1.42) * Basis(Vector3(0, 0, 1), side * -1.30)
-			_parts[3 + k].set_instance_transform(i, t * Transform3D(shut.scaled_local(Vector3(0.52, 0.8, 0.8)), Vector3(side * 0.075, 0.86, 0.10)))
+			_parts[3 + k].set_instance_transform(i, st * Transform3D(shut.scaled_local(Vector3(0.52, 0.8, 0.8)), Vector3(side * 0.075, 0.86, 0.10)))
 		return
 	var v: Vector3 = b["vel"]
 	var away: Vector3 = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.5 + 0.25 * sin(_t * 0.2))
@@ -184,14 +183,12 @@ func _make_beast() -> void: # a back with a comb of fins, 170 m from head to tai
 	add_child(beast)
 
 func call_beast(from_deg: float = 1.0e9) -> void: # it comes up now
-	var lens: Vector3 = world.life.lens
 	var a: float = deg_to_rad(from_deg) if from_deg < 1.0e8 else deg_to_rad(_rng.randf_range(-60.0, 45.0)) # over the lake, in the north
 	var p := Vector3(sin(a), 0, -cos(a)) * 520.0
 	var side: float = 1.0 if _rng.randf() < 0.5 else -1.0
 	_way = Vector3(cos(a), 0, sin(a)) * side
 	beast.transform = Transform3D(Basis(Vector3.UP, atan2(_way.x, _way.z)), Vector3(p.x, 0, p.z))
 	beast_t = 0.0
-	lens = Vector3.ZERO
 
 func _step_beast(dt: float) -> void:
 	beast_t += dt

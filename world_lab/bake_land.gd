@@ -29,6 +29,7 @@ func _initialize() -> void:
 	# the summary
 	var all: PackedFloat32Array = bytes.to_float32_array()
 	var m: int = int(Map.SPAN / Map.CELL)
+	@warning_ignore("integer_division")
 	var step: int = n / m
 	var sums := PackedFloat32Array()
 	sums.resize(m * m * 4)

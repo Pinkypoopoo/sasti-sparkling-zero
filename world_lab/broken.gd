@@ -28,12 +28,9 @@ var craters: Array[Dictionary] = []
 var _sets: Dictionary = {}         # kind -> {"mm": [faces, lines], "next", "most", "rest"}
 var _rng := RandomNumberGenerator.new()
 var _puffs: MultiMesh = null
-var _puff_mat: ShaderMaterial = null
 var _puff_next: int = 0
 var _bits: MultiMesh = null
-var _bit_mat: ShaderMaterial = null
 var _bit_next: int = 0
-var _was: Array[Dictionary] = []   # what stood before the round
 
 func _ready() -> void:
 	_rng.seed = 9

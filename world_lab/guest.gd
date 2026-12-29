@@ -146,6 +146,7 @@ func _shape_piece(k: Vector2i) -> void:
 	var shape := HeightMapShape3D.new()
 	var h: PackedFloat32Array
 	var c: CollisionShape3D = _floor[k]
+	@warning_ignore("integer_division")
 	var from: Vector2i = k * FLOOR_M + Vector2i.ONE * (Map.N / 2)
 	if world.field.hurt_at.has(k) or from.x < 0 or from.y < 0 or from.x + 33 > Map.N or from.y + 33 > Map.N: # every half metre
 		h.resize(66 * 66)
@@ -247,6 +248,7 @@ func _bring(r: Node3D, delta: float) -> void:
 	var ahead: Vector3 = player.velocity * Vector3(1, 0, 1)
 	ahead = ahead.normalized() if ahead.length() > 2.0 else (gap * Vector3(1, 0, 1)).normalized()
 	for i in range(12): # the first free spot before him
+		@warning_ignore("integer_division")
 		var p: Vector3 = player.global_position + ahead.rotated(Vector3.UP, 0.35 * float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)) * 17.0
 		if Vector2(p.x, p.z).length() < RADIUS - 4.0 and not world.built_on(p, 1.2):
 			r.global_position = Vector3(p.x, 15.0, p.z)
