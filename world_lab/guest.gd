@@ -109,6 +109,48 @@ func _full_screen() -> void:
 	if samples >= 0 and get_viewport().msaa_3d != samples:
 		get_viewport().msaa_3d = samples as Viewport.MSAA
 
+# Every pipeline belongs to one way of putting the picture together, and the light drawing has two: with a copy of the screen (heavy hit, flash) and without. The
+# game's own warm-up draws everything once, but one single thing that reads the screen forces the first way on the whole picture. So the first blow, rings, blood,
+# cracks and spell were each built in the middle of the fight. Here the warm-up runs behind its curtain once for each way. (Found and first written by the iQOO thread.)
+func warm_both() -> void:
+	var warmup: Control = studio.shader_warmup
+	var ds: Node = player.data_store
+	var sharp: float = ds.tuning_get("render_scale", 1.0)
+	ds.borrow({"render_scale": 1.0}) # only a picture at full sharpness has the second way; a smaller one is always put together like the first
+	player.apply_render_scale()
+	for left in ([30, 12] if world.phone else [30]): # above 12 with the copy, below without (_full_screen); the full drawing's water always reads the screen
+		_warm = left
+		for i in range(2):
+			await get_tree().process_frame
+		warmup._seen.clear()
+		warmup.request()
+		while warmup.busy():
+			if left == 12:
+				for proxy: GeometryInstance3D in warmup._proxies:
+					proxy.visible = not _reads_screen(proxy)
+			await get_tree().process_frame
+	ds.borrow({"render_scale": sharp})
+	player.apply_render_scale()
+
+func _reads_screen(node: GeometryInstance3D) -> bool:
+	var mats: Array[Material] = [node.material_override, node.material_overlay]
+	if node is MeshInstance3D:
+		for i in range((node as MeshInstance3D).get_surface_override_material_count()):
+			mats.append((node as MeshInstance3D).get_active_material(i))
+	elif node is MultiMeshInstance3D:
+		var mesh: Mesh = (node as MultiMeshInstance3D).multimesh.mesh
+		for i in range(mesh.get_surface_count()):
+			mats.append(mesh.surface_get_material(i))
+	for first in mats:
+		var m: Material = first
+		while m != null:
+			if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+				var code: String = (m as ShaderMaterial).shader.code
+				if code.contains("hint_screen_texture") or code.contains("hint_depth_texture"):
+					return true
+			m = m.next_pass
+	return false
+
 # Only lent: written into the tuning itself it landed in the save, and every later fight stood in an arena of 480 m without glow and shadows (Redmi, 12-29).
 func _set_tuning() -> void:
 	var t: Dictionary = TUNING.duplicate()
