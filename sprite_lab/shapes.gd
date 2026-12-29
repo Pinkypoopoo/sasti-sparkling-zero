@@ -6,7 +6,7 @@ extends SkeletonModifier3D
 const Card := preload("res://sprite_lab/card.gd")
 # [drawing counted from the contact, how big]
 const BIG: Array = [[-3.0, 1.0], [-1.0, 1.22], [0.0, 1.62], [1.6, 1.55], [3.0, 1.22], [5.5, 1.0]]
-const FIST: Array[String] = ["858199", "ecd9b0", "ecd9b0", "c49a72", "c49a72", "433955"] # the lanes of the stroke, from the outer side in
+const FIST: Array[String] = ["2a2540", "6f6a88", "a7a2ba", "d9c39c", "a97a54", "433955"] # the lanes of the stroke, from the outer side in
 const BOOT: Array[String] = ["9691a6", "9691a6", "8c4f2c", "4f4869", "34305a", "14112a"]
 const SHADER: String = """
 shader_type spatial;
@@ -23,7 +23,7 @@ void vertex() {
 	vec3 p = s * s * s * at[0].xyz + 3.0 * s * s * t * at[1].xyz + 3.0 * s * t * t * at[2].xyz + t * t * t * at[3].xyz;
 	vec3 along = normalize(3.0 * s * s * (at[1].xyz - at[0].xyz) + 6.0 * s * t * (at[2].xyz - at[1].xyz) + 3.0 * t * t * (at[3].xyz - at[2].xyz) + vec3(0.00001));
 	vec3 side = normalize(cross(along, INV_VIEW_MATRIX[3].xyz - p) + vec3(0.00001));
-	v_half = at[0].w * smoothstep(0.0, 0.55, t) * (1.0 - 0.55 * thin);
+	v_half = at[0].w * smoothstep(-0.1, 0.7, t) * (1.0 - 0.45 * smoothstep(0.8, 1.0, t)) * (1.0 - 0.55 * thin);
 	VERTEX = p + side * UV.y * v_half;
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	TANGENT = vec3(1.0, 0.0, 0.0);
@@ -32,14 +32,15 @@ void vertex() {
 float h1(float n) { return fract(sin(n * 78.233) * 43758.5453); }
 void fragment() {
 	float y = UV.y * 0.5 + 0.5;
-	float hair = floor(y * 17.0);
-	if (UV.x < 0.10 + 0.55 * h1(hair) + 0.25 * thin) { discard; }   // the tail is torn, every bristle ends elsewhere
+	float hair = floor(y * 11.0);
+	float point = (UV.x - 0.04 - 0.50 * h1(hair) - 0.25 * thin) * 3.2;     // the tail is torn: every bristle starts elsewhere and as a point
+	if (abs(fract(y * 11.0) - 0.5) * 2.0 > point) { discard; }
 	int k = clamp(int(y * 6.0 + 0.35 * sin(UV.x * 7.0)), 0, 5);
 	vec3 c = lane[k].rgb;
 	float edge = (1.0 - abs(UV.y)) * v_half;
 	float px = max(fwidth(edge), 0.00001);
 	c = mix(c, ink, clamp((0.006 - edge) / px + 0.5, 0.0, 1.0));
-	c = mix(c, ink, step(h1(hair + 4.0), 0.22) * step(abs(fract(y * 17.0) - 0.5), 0.16)); // a few lines of speed run along it
+	c = mix(c, ink, step(h1(hair + 4.0), 0.22) * step(abs(fract(y * 11.0) - 0.5), 0.14)); // a few lines of speed run along it
 	ALBEDO = GRADE_VIEW(c);
 }
 """

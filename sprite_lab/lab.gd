@@ -596,6 +596,24 @@ func _do_switch() -> void:
 		print("SWITCH %s | dressed %d | clips %d" % [step, node.worn.size(), _pose_hash()])
 		await _save("switch_" + step)
 
+# From his own eyes to the lens behind him and back, a picture for every frame of the way (len = 14).
+func _do_leave() -> void:
+	await _marks(6.0)
+	player.data_store.tuning["cam_view_lock"] = 2.0
+	await _frames(70)
+	for way in ["out", "in"]:
+		player.data_store.tuning["cam_view_lock"] = 1.0 if way == "out" else 2.0
+		for i in range(int(opt.get("len", "14"))):
+			await _frames(1)
+			await _save("%s_%02d" % [way, i])
+			if opt.has("props"):
+				for n in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
+					var mi := n as MeshInstance3D
+					if i % 6 == 0:
+						if str(mi.name).begins_with("Prop"):
+							print("  %s %d %s vis %s lay %d sh %d at %s big %s mat %s cut %s look %s" % [way, i, mi.name, mi.is_visible_in_tree(), mi.layers, mi.cast_shadow, mi.global_position.snappedf(0.01), mi.global_basis.get_scale().snappedf(0.01), mi.get_surface_override_material(0), mi.get_instance_shader_parameter("fpp_near"), player.current_anim_clip])
+		await _frames(int(opt.get("rest", "60")))
+
 # The measuring stick: ten seconds that are the same every time. He stands and the lens walks slowly round him (0 to 5 s), he dashes past it (5 to 6), strikes
 # three times and once hard (6.2 to 8.6), and the lens comes to his face. every=2 films 30 pictures a second. part=circle,dash,blows,face picks pieces.
 func _do_shot() -> void:

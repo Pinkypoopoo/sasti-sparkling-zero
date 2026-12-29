@@ -24,9 +24,12 @@ func _frames(n: int) -> void:
 		await process_frame
 
 func _until(what: Callable, most: int = 400) -> bool:
-	for _i in range(most):
+	var from: int = Time.get_ticks_msec() # clothes are sewn beside the game: on a busy machine that takes longer than the pictures of a headless run
+	var i: int = 0
+	while i < most or Time.get_ticks_msec() - from < 25000:
 		if what.call():
 			return true
+		i += 1
 		await process_frame
 	return false
 
@@ -113,6 +116,14 @@ func _main() -> void:
 	check(await _until(func() -> bool: return look.worn.has(his.get_instance_id()) and look.worn[his.get_instance_id()]["own_eyes"]), "first person: his own eyes see the plain build")
 	check(player.fpp_lens_active() and look.worn[his.get_instance_id()]["gear"].hero == 0.0, "no hero shoulders at the lens")
 	tune["cam_view_lock"] = 1.0
+	var far: float = 0.0 # how far the lens is from his head in a picture that still cuts his body open for his own eyes
+	var skin: MeshInstance3D = his.find_children("*", "MeshInstance3D", true, false)[0]
+	for i in range(50):
+		await _frames(1)
+		var cut: Variant = skin.get_instance_shader_parameter("fpp_near")
+		if cut != null and float(cut) != 0.0:
+			far = maxf(far, player.camera.global_position.distance_to(player.camera_pivot.global_position))
+	check(far < 0.9, "no picture shows a face and blades without a body (cut open up to %.2f m from the lens)" % far)
 	check(await _until(func() -> bool: return look.worn.has(his.get_instance_id()) and not look.worn[his.get_instance_id()]["own_eyes"]), "back outside: the hero again")
 	await _frames(20)
 	tune["look4"] = false
