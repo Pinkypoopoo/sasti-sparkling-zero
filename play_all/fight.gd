@@ -1,6 +1,6 @@
 extends Node3D
 
-# A plain fight, Varkhen against Varkhen, for the two tests that have no scene of their own:
+# A plain fight, Varkhen against Varkhen (rival=N: against another of the roster), for the two tests that have no scene of their own:
 #   the new combat (F3 = the fight as it was) and, with look=1, the drawn look, the game's own switch "look4" (F3 = the look of today).
 # Settings are only lent, nothing is saved, no file outside this folder changes.
 const Gear := preload("res://sprite_lab/gear.gd")
@@ -37,7 +37,7 @@ func _start() -> void:
 	for key: String in OLD:
 		if tuning.has(key):
 			_new[key] = tuning[key]
-	player.data_store.borrow({"fighter_model": 1.0, "vrm_model": 1.0, "vrm_rival_model": 1.0, "ink_v2": true, "auto_quality": false, "quality_tier": float(Tests.arg("tier", "4")), "render_scale": 1.0,
+	player.data_store.borrow({"fighter_model": 1.0, "vrm_model": 1.0, "vrm_rival_model": float(Tests.arg("rival", "1")), "ink_v2": true, "auto_quality": false, "quality_tier": float(Tests.arg("tier", "4")), "render_scale": 1.0,
 		"perf_auto_bench": false, "immortal_mode": true, "rival_hp_mult": 3.0, "teach_seen": true, "boss_phase2_enabled": false, "look4": look})
 	player.apply_quality_tier()
 	studio.travel_to_region(ARENA)

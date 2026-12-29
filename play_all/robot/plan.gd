@@ -16,7 +16,8 @@ const STEPS: Array[Dictionary] = [
 	{"id": "arena_pc", "name": "LIVING ARENA, DRAWN AS ON THE LAPTOP", "words": ["open=res://play_all/nave_phone.gd", "drawing=pc"], "parts": [["start, 100 %", 12, 1.0, "fight", ""]]},
 	{"id": "boss", "name": "LOOP BOSS", "words": ["open=res://loop_lab/loop.tscn", "tier=4"], "parts": [["the loop", 45, 1.0, "fight", ""]]},
 	{"id": "look", "name": "DRAWN LOOK", "words": ["open=" + FIGHT, "look=1"], "parts": [
-		["drawn", 25, 1.0, "fight", ""], ["today", 25, 1.0, "fight", "key:F3"]]},
+		["drawn", 25, 1.0, "fight", ""], ["today", 25, 1.0, "fight", "key:F3"], ["drawn again", 12, 1.0, "fight", "key:F3"]]}, # again: is it the look or the warm phone?
+	{"id": "look_ismere", "name": "DRAWN LOOK, AGAINST ISMERE", "words": ["open=" + FIGHT, "look=1", "rival=15"], "parts": [["drawn", 15, 1.0, "fight", ""], ["today", 15, 1.0, "fight", "key:F3"]]},
 	{"id": "arenas", "name": "THE THREE ARENAS", "words": ["open=" + FIGHT], "parts": [
 		["ink cathedral", 40, 1.0, "bench", "arena:0"], ["megastructure", 25, 1.0, "bench", "arena:1"], ["gothic eclipse", 25, 1.0, "bench", "arena:2"],
 		["cathedral, 75 %", 15, 0.75, "bench", "arena:0"], ["cathedral, 60 a second", 15, 1.0, "bench", "cap:60"]]},
