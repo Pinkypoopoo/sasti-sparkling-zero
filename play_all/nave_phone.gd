@@ -33,6 +33,7 @@ func _start() -> void:
 	guest.samples = int(Tests.arg("samples", "-1"))
 	add_child(guest)
 	guest.move_in(studio)
+	guest.world.set_meta("own_colours", true) # fight_director.gd: nothing in it is graded, so it need not be searched
 	await guest.warm_both()
 	warm = true
 	studio.combat.reset_duel()

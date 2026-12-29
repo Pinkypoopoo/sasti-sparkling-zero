@@ -208,7 +208,15 @@ func _step(step: Dictionary) -> void:
 			_next()
 		return
 	var load_ms: int = Time.get_ticks_msec() - t0
+	var other_look: bool = _studio.player.data_store.quality_tier_index() != 4 # only the whole game: its own first look on this phone, not the best one
 	_calm()
+	if other_look: # changing it loads for up to two seconds, which once looked like a hang of the main menu
+		_studio.player.apply_quality_tier()
+		var until: int = Time.get_ticks_msec() + 20000
+		for _i in range(90):
+			await get_tree().process_frame
+		while _studio.arena_loading() and Time.get_ticks_msec() < until and not _ending:
+			await get_tree().process_frame
 	_page = []
 	_meter = Meter.new()
 	add_child(_meter)
