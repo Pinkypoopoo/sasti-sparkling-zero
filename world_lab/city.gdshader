@@ -9,10 +9,16 @@ uniform float haze = 0.4;        // how far this ring has already gone into the 
 uniform float haze_tone = 3.3;
 uniform float foot = 0.10;       // slope up to which mist covers it
 uniform float clock = 0.0;
+uniform float order = 1.0;
 varying vec3 v_p;
+varying float v_foot;
 
 void vertex() {
 	v_p = VERTEX; // unit cylinder: x z on the circle, y = slope
+	vec4 at = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	at.z = at.w * order * 0.0000002; // behind everything one can walk to, wherever the lens ends; the nearer picture before the farther one
+	POSITION = at;
+	v_foot = max(CAMERA_POSITION_WORLD.y - 2.0, 0.0) / length(MODEL_MATRIX[0].xyz); // where the horizon stands on it
 }
 
 void fragment() {
@@ -28,7 +34,7 @@ void fragment() {
 	}
 	float t = clamp((v - 0.1) / 0.9, 0.0, 1.0) * 5.0;
 	float n = texture(noise_tex, vec2(az * 6.0 + clock * 0.0010, v_p.y * 2.0)).b;
-	float m = 1.0 - smoothstep(0.0, foot, v_p.y - (n - 0.5) * foot * 0.55);
+	float m = 1.0 - smoothstep(0.0, foot, v_p.y - v_foot - (n - 0.5) * foot * 0.55);
 	float k = clamp(haze + (1.0 - haze) * floor(m * 5.0 + 0.5) / 5.0, 0.0, 1.0);
 	ALBEDO = tone(mix(t * 0.92, haze_tone + 1.0 * floor(m * 5.0 + 0.5) / 5.0, k));
 }

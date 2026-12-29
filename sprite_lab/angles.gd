@@ -38,6 +38,7 @@ const ABOVE: Dictionary = {"nose": [0.0, 0.35, -0.60, 0.0], "mouth": [0.0, 0.10,
 const BELOW: Dictionary = {"nose": [0.0, 0.10, -0.25, 0.0], "chin": [0.0, 0.35, -0.30, 0.0], "mouth": [0.0, 0.15, 0.0, 0.0], "brow": [0.0, 0.0, 0.20, 0.0], "v": {"lid_n": 0.05, "lid_f": 0.05}}
 
 var amount: float = 1.0              # one slider for all of it
+var turned: float = 0.0              # radians the whole drawing is turned towards the lens (card.gd)
 var face: Node = null                # target_face.gd
 var mats: Array[ShaderMaterial] = [] # what the head wears, ink included
 var yaw: float = 0.0                 # what he is seen from now, in his own head's terms
@@ -67,7 +68,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	var pose: Transform3D = skel.get_bone_global_pose(_head)
 	var turn: Basis = pose.basis.orthonormalized() * _rest
-	var from: Vector3 = ((skel.global_transform.basis.orthonormalized() * turn).inverse() * (cam.global_position - skel.global_transform * pose.origin)).normalized()
+	var from: Vector3 = ((skel.global_transform.basis.orthonormalized() * turn).inverse() * (cam.global_position - skel.global_transform * pose.origin).rotated(Vector3.UP, -turned)).normalized()
 	yaw = rad_to_deg(atan2(from.x, from.z))
 	pitch = rad_to_deg(asin(clampf(from.y, -1.0, 1.0)))
 	var side: float = 1.0 if yaw >= 0.0 else -1.0

@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const Keys := preload("res://keys.gd")
 const StallLog := preload("res://stall_log.gd")
+const ShaderSwap := preload("res://shader_swap.gd")
 const RosterInfo := preload("res://roster_info.gd")
 const CombatDataScript = preload("res://combat_data.gd")
 const DashVFXScript = preload("res://dash_vfx.gd")
@@ -2437,16 +2438,16 @@ func _hang_key_line(mode: int) -> void:
 	if mode == 2 and key_mat == null:
 		key_mat = ShaderMaterial.new()
 		key_mat.shader = Shader.new()
-		key_mat.shader.code = _key_code(false)
+		ShaderSwap.write(key_mat.shader, _key_code(false))
 		vrm_key_mat = ShaderMaterial.new()
 		vrm_key_mat.shader = Shader.new()
-		vrm_key_mat.shader.code = _key_code(true)
+		ShaderSwap.write(vrm_key_mat.shader, _key_code(true))
 		for line in [key_mat, vrm_key_mat]:
 			line.set_shader_parameter("ink_push", data_store.tuning_get("ink_push_m", 0.04) if data_store != null else 0.04)
 		vrm_key_mat.set_shader_parameter("hull_cull", data_store.tuning_get("vrm_hull_cull", 0.4) if data_store != null else 0.4)
 	elif key_mat != null and key_mat.shader.code != _key_code(false):
-		key_mat.shader.code = _key_code(false)
-		vrm_key_mat.shader.code = _key_code(true)
+		ShaderSwap.write(key_mat.shader, _key_code(false))
+		ShaderSwap.write(vrm_key_mat.shader, _key_code(true))
 	outline_mat.next_pass = key_mat if mode == 2 else null
 	vrm_outline_mat.next_pass = vrm_key_mat if mode == 2 else null
 
@@ -2456,15 +2457,15 @@ func _compile_fighter_shaders() -> void:
 	if _cel_src.is_empty():
 		return
 	var mode: int = _look_mode()
-	outline_mat.shader.code = _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""), mode)
-	vrm_outline_mat.shader.code = _vrm_ink_code(mode)
+	ShaderSwap.write(outline_mat.shader, _ic_ink(_ink_src.replace("//NEAR_CUT", "").replace("//HULL_CULL", ""), mode))
+	ShaderSwap.write(vrm_outline_mat.shader, _vrm_ink_code(mode))
 	_hang_key_line(mode)
-	anime_mat.shader.code = _body_cel_code(mode)
+	ShaderSwap.write(anime_mat.shader, _body_cel_code(mode))
 	# v_hand: 0 body, 1 bare hand (kept), 2 cuff (hidden), 3 torso (hidden unless fpp_near < 0, the Tab 8 "show torso" case).
 	# Sleeve cap: culling is off for the cut copy so the inside of a cut arm tube is seen, and back faces
 	# within fpp_cut_params.x of the cut are painted a flat dark cloth tone (a closed sleeve end); other back faces are discarded.
-	_cut_shader.code = _ic_cel(_cel_src.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }"), mode)
-	_cut_outline_shader.code = _ic_ink(_ink_src.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }"), mode)
+	ShaderSwap.write(_cut_shader, _ic_cel(_cel_src.replace("render_mode unshaded;", "render_mode unshaded, cull_disabled;").replace("\tALBEDO = GRADE_VIEW(ALBEDO);\n}", "\tALBEDO = GRADE_VIEW(ALBEDO);\n\tif (sleeve_cap) { ALBEDO = GRADE_VIEW(albedo.rgb * 0.22); }\n}").replace("//NEAR_CUT", "\tbool sleeve_cap = false;\n\tif (!FRONT_FACING) { if (v_hand < 0.5 && fpp_near > 0.0 && length(VERTEX) < fpp_near + fpp_cut_params.x) { sleeve_cap = true; } else { discard; } }\n\tif ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near >= 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near))) { discard; }"), mode))
+	ShaderSwap.write(_cut_outline_shader, _ic_ink(_ink_src.replace("//HULL_CULL", "").replace("//NEAR_CUT", "\tif (fpp_near != 0.0 && ((v_hand > 1.5 && v_hand < 2.5) || (v_hand > 2.5 && fpp_near > 0.0) || (v_hand < 0.5 && length(VERTEX) < abs(fpp_near) + 0.16))) { discard; }"), mode))
 
 # Called by the look director. values: colours (region look) + numbers (Tab 8). The code flips only when a switch changes.
 func set_ink_comic(on: bool, values: Dictionary = {}, v2: bool = false) -> void:
@@ -4318,10 +4319,10 @@ func _log_view(lock: int) -> void:
 	print("VIEW: lock=%s zones=%d %s -> %s (%s)" % [VIEW_LOCK_LABELS[lock], zone_count,
 		"no rival" if view_rival_dist < 0.0 else "rival=%.1f m" % view_rival_dist, "FPP" if fpp_view_active else "TPP", view_source])
 
-# True while the lens is still mostly in the head (the same 0.5 the cull mask switches at), so the
-# near-cut materials stay on until the camera has left the body, not the moment the view flips.
+# True while the lens is in his head: the very moment the cull mask hides head and torso, so the near-cut materials never cut a body
+# that is already (or still) seen from outside. By the blend alone the lens was 1.5 m away and a face and two blades flew without a body.
 func fpp_lens_active() -> bool:
-	return fpp_view_active or fpp_blend >= 0.5
+	return _fpp_body_hidden
 
 func _shows_torso() -> bool:
 	return tune_bool("fpp_show_torso", false)
@@ -4411,6 +4412,7 @@ func _reset_fpp_view() -> void:
 	_view_saved = [fpp_view_active, fpp_blend]
 	fpp_blend = 0.0
 	whip_timer = 0.0
+	_fpp_body_hidden = false
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
 		camera.set_cull_mask_value(TORSO_RENDER_LAYER, true)

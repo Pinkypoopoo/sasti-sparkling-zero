@@ -25,7 +25,7 @@ void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
 	for (int i = 0; i < 6; i++) { // the pool grows from the deepest place outward
-		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && textureLod(field_tex, field_uv(p), 0.0).r > holes[i].w) { discard; }
+		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && height_at(p) > holes[i].w) { discard; }
 	}
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
 	float t = clock;
@@ -81,7 +81,9 @@ void fragment() {
 	// foam: two drawn lines that walk in and out along everything that stands in the water
 	float gap = depth_here * max(-ray.y, 0.10);
 	float walk = 0.028 + 0.016 * sin(t * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.04;
-	float foam = (1.0 - cut(walk, gap)) + (1.0 - cut(0.018, abs(gap - walk * 2.6))) * step(0.45, n2.g);
+	float steep = (abs(dFdx(gap)) + abs(dFdy(gap))) / max(length(dFdx(p)) + length(dFdy(p)), 0.0001);
+	float line_in = step(gap / max(steep, 0.0005), 0.55); // on flat land the foam stays a line at the shore, not a white sheet
+	float foam = line_in * (1.0 - cut(walk, gap)) + line_in * (1.0 - cut(0.018, abs(gap - walk * 2.6))) * step(0.45, n2.g);
 	col = mix(col, tone(4.7), clamp(foam, 0.0, 1.0) * step(gap, 0.6));
 	// rings: from every foot in the water, and one big one from every blow
 	for (int i = 0; i < 4; i++) {

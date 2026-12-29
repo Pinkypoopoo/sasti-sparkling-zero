@@ -29,6 +29,9 @@ func _main() -> void:
 		ds.tuning[key] = 0.0
 	await _marks(5.0)
 	ds.tuning["look4"] = opt.get("look4", "0") == "1" # the switch of the game itself; use it with modes=0
+	ds.tuning["look4_hold"] = float(opt.get("hold", "0"))
+	ds.tuning["look4_flat"] = float(opt.get("flat", "1"))
+	ds.tuning["motion_fps"] = float(opt.get("fps", "60"))
 	ds.tuning["look4_timing"] = float(opt.get("timing", "1"))
 	him = _wear(player, player.visual_root, player.custom_model_root, 20)
 	foe = _wear(rival, _rival_front(), _rival_model(), 19)
@@ -592,6 +595,121 @@ func _do_switch() -> void:
 		await _frames(int(opt.get("settle", "45")))
 		print("SWITCH %s | dressed %d | clips %d" % [step, node.worn.size(), _pose_hash()])
 		await _save("switch_" + step)
+
+# Every fighter of the roster as the rival, standing: from the front, and his head. who=1,2,15
+func _do_roster() -> void:
+	for slot in str(opt.get("who", "1,2,3,4,5,6,7,8,9,10,15")).split(",", false):
+		combat.seat_rival_slot(int(slot))
+		await _frames(30)
+		rival = combat.primary_rival()
+		await _marks(4.0)
+		player.p5_camera_override = true
+		var at: Vector3 = rival.global_position
+		var ahead: Vector3 = (player.global_position - at) * Vector3(1.0, 0.0, 1.0)
+		ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(24.0))
+		player.visible = false
+		_look_from(at + ahead * 3.0 + Vector3(0.0, 0.35, 0.0), at + Vector3(0.0, 0.05, 0.0), 40.0, 0.0)
+		await _frames(6)
+		await _save("roster_%02d" % int(slot))
+		player.visible = true
+		player.p5_camera_override = false
+
+# From his own eyes to the lens behind him and back, a picture for every frame of the way (len = 14).
+func _do_leave() -> void:
+	await _marks(6.0)
+	player.data_store.tuning["cam_view_lock"] = 2.0
+	await _frames(70)
+	for way in ["out", "in"]:
+		player.data_store.tuning["cam_view_lock"] = 1.0 if way == "out" else 2.0
+		for i in range(int(opt.get("len", "14"))):
+			await _frames(1)
+			await _save("%s_%02d" % [way, i])
+			if opt.has("props"):
+				for n in player.custom_model_root.find_children("*", "MeshInstance3D", true, false):
+					var mi := n as MeshInstance3D
+					if i % 6 == 0:
+						if str(mi.name).begins_with("Prop"):
+							print("  %s %d %s vis %s lay %d sh %d at %s big %s mat %s cut %s look %s" % [way, i, mi.name, mi.is_visible_in_tree(), mi.layers, mi.cast_shadow, mi.global_position.snappedf(0.01), mi.global_basis.get_scale().snappedf(0.01), mi.get_surface_override_material(0), mi.get_instance_shader_parameter("fpp_near"), player.current_anim_clip])
+		await _frames(int(opt.get("rest", "60")))
+
+# The measuring stick: ten seconds that are the same every time. He stands and the lens walks slowly round him (0 to 5 s), he dashes past it (5 to 6), strikes
+# three times and once hard (6.2 to 8.6), and the lens comes to his face. every=2 films 30 pictures a second. part=circle,dash,blows,face picks pieces.
+func _do_shot() -> void:
+	var t: Dictionary = player.data_store.tuning
+	t["reduce_flash"] = true
+	t["target_taunt_s"] = 0.0
+	await _marks(9.0)
+	player.p5_camera_override = true
+	await _frames(30)
+	var parts: PackedStringArray = str(opt.get("part", "circle,dash,blows,face")).split(",", false)
+	var each: int = int(opt.get("every", "2"))
+	var shot: Array = [0, 0]
+	var film := func() -> void:
+		await _frames(1)
+		if shot[1] % each == 0:
+			await _shot_no(shot[0])
+			shot[0] += 1
+		shot[1] += 1
+	if parts.has("circle"):
+		var mid: Vector3 = player.global_position
+		var ahead: Vector3 = _ahead()
+		for i in range(300):
+			var a: float = deg_to_rad(30.0 + 360.0 * float(i) / 300.0)
+			_look_from(mid + ahead.rotated(Vector3.UP, a) * 3.7 + Vector3(0.0, 0.42, 0.0), mid + Vector3(0.0, 0.10, 0.0), 40.0, 0.0)
+			await film.call()
+	player.p5_camera_override = false # with it on, nobody strikes
+	if parts.has("dash"):
+		await _marks(12.0)
+		var way: Vector3 = _toward()
+		var side: Vector3 = way.rotated(Vector3.UP, deg_to_rad(58.0))
+		var seen: Vector3 = player.global_position
+		for i in range(66):
+			if i == 14:
+				player.trigger_dash(way)
+			seen = seen.lerp(player.get_global_transform_interpolated().origin, 0.30)
+			_look_from(seen + side * 3.9 + way * 0.8 + Vector3(0.0, 0.30, 0.0), seen + way * 0.2 + Vector3(0.0, 0.05, 0.0), 46.0, 0.0)
+			await film.call()
+	if parts.has("blows"):
+		await _marks(2.4)
+		for i in range(150):
+			if i in [6, 26, 46]:
+				combat.tap_combo_last_ms = Time.get_ticks_msec()
+				combat.trigger_tap_attack()
+			elif i == 84:
+				combat.trigger_heavy_attack()
+			var mid: Vector3 = (player.global_position + rival.global_position) * 0.5
+			_look_from(mid + _toward().rotated(Vector3.UP, deg_to_rad(74.0 - 0.10 * i)) * 3.3 + Vector3(0.0, 0.40, 0.0), mid + Vector3(0.0, 0.18, 0.0), 44.0, 0.0)
+			await film.call()
+		_own_cam_off()
+	if parts.has("grab"): # he takes him by the collar, a knee, and over the head into the floor (way=down,up,left)
+		await _marks(1.8)
+		combat.close.luck = 0.99
+		combat.close._wait = 0.0
+		var way: Vector2 = {"down": Vector2.DOWN, "up": Vector2.UP, "left": Vector2.LEFT}[str(opt.get("way", "down"))]
+		var stand: Vector3 = _toward()
+		for i in range(130):
+			if i == 4:
+				print("REACH ", combat.close.reach(combat))
+			elif i == 36:
+				print("KNEE ", combat.close.gesture(combat, Vector2.ZERO))
+			elif i == 66:
+				print("THROW ", combat.close.gesture(combat, way), " ", combat.close.said)
+			var mid: Vector3 = (player.global_position + rival.global_position) * 0.5
+			_look_from(mid + stand.rotated(Vector3.UP, deg_to_rad(74.0 - 0.15 * i)) * 3.3 + Vector3(0.0, 0.35, 0.0), mid + Vector3(0.0, 0.18, 0.0), 44.0, 0.0)
+			await film.call()
+		print("SAID ", combat.close.said)
+		_own_cam_off()
+	if parts.has("face"):
+		await _marks(9.0)
+		player.p5_camera_override = true
+		await _frames(20)
+		var h: Vector3 = _head()
+		var ahead: Vector3 = _face_way(player.active_skeleton)
+		for i in range(84):
+			var u: float = smoothstep(0.0, 1.0, float(i) / 84.0)
+			_look_from(h + ahead.rotated(Vector3.UP, deg_to_rad(lerpf(65.0, 8.0, u))) * lerpf(1.7, 0.85, u) + Vector3(0.0, -0.05, 0.0), h + Vector3(0.0, lerpf(-0.14, 0.0, u), 0.0), 32.0, 0.0)
+			await film.call()
+	print("FILM %d" % shot[0])
 
 func _shot_no(i: int) -> void:
 	await RenderingServer.frame_post_draw

@@ -14,7 +14,8 @@ var _still_s: float = 0.0
 var _side: int = 0
 var _dashed: String = ""
 var hurt_clip: String = "hurt"
-const BOUNCED: float = 4.9 / 24.0 # in the clip "down": he comes to the floor again
+var flight: String = "fly"      # how he goes through the air when he is thrown: a throw out of somebody's hands has its own (close_fight.gd)
+const BOUNCED: float = 5.9 / 24.0 # in the clip "down": he comes to the floor again
 const SLIDE_S: float = 0.42     # a blocked blow slides him this long
 var _block: String = "guard_hit"
 var _told: String = ""
@@ -30,7 +31,7 @@ func struck(p: Node, push: Vector3, thrown: bool) -> void:
 	_loose = ""
 	if thrown:
 		_down = 1
-		_show(p, "fly", true)
+		_show(p, flight, true)
 		return
 	hurt_clip = _told if _told != "" else ("hurt_heavy" if push.length() >= HURT_HEAVY else _next_side())
 	_told = ""
@@ -73,6 +74,7 @@ func blocked(p: Node, push: Vector3) -> void:
 		_plough(p, SLIDE_S)
 
 func reset() -> void:
+	flight = "fly"
 	_down = 0
 	_loose = ""
 	_still_s = 0.0
@@ -121,7 +123,7 @@ func _feel(p: Node, delta: float) -> void:
 		"hurt_heavy":
 			if t < 0.45:
 				goal = Vector3(0.22, -0.06, -0.13) if t < 0.22 else Vector3(0.30, 0.10, 0.03)
-		"fly":
+		"fly", "thrown_side", "thrown_side_b", "thrown_down":
 			goal = Vector3(0.25, 0.10, 0.20)
 		"down":
 			goal = Vector3(1.05, 0.30, 0.10)
@@ -152,7 +154,7 @@ func tick(p: Node, delta: float) -> void:
 	if body != null:
 		body.host = p
 		body.wall = p.wall.plane() if p.is_wall_running and p.WallRun.mine(p) else null
-		body.eyes = p.fpp_view_active
+		body.eyes = p.fpp_lens_active()
 		var rival: Node3D = p.combat.primary_rival() if p.combat != null else null
 		body.aim = null
 		if rival != null and is_instance_valid(rival):
@@ -246,10 +248,11 @@ func _floored(p: Node, floor_now: bool) -> void:
 		_show(p, "lose")
 		return
 	if _down == 1:
-		_show(p, "fly")
-		var up_long: bool = p.active_anim_player.current_animation_position > 0.16 or _now(p) != "fly"
+		_show(p, flight)
+		var up_long: bool = p.active_anim_player.current_animation_position > 0.16 or _now(p) != flight
 		if floor_now and up_long and p.velocity.y <= 0.5:
 			_down = 2
+			flight = "fly"
 			_thud(p, 1.0)
 			_show(p, "down", true)
 			_plough(p, 0.5)

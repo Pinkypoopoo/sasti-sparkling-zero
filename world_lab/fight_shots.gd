@@ -14,6 +14,7 @@ func _main() -> void:
 	player.data_store.tuning["rival_hp_mult"] = 40.0
 	player.data_store.tuning["vrm_blink_s"] = 60.0
 	guest = Guest.new()
+	guest.phone = str(opt.get("phone", "0")) == "1"
 	root.add_child(guest)
 	guest.move_in(studio)
 	for pair in str(opt.get("nave", "")).split("+", false):
@@ -44,6 +45,10 @@ func _frames(n: int) -> void:
 func _marks(gap: float) -> void:
 	_rolling = false
 	await super._marks(gap)
+	if int(opt.get("place", "0")) != 0:
+		guest.place = int(opt["place"])
+		guest._seat_both(gap)
+		await super._frames(60)
 	_rolling = opt.has("reel")
 
 func _shot(what: String) -> void:
@@ -219,3 +224,134 @@ func _do_fall() -> void: # does the land hold him, whatever is done to it?
 	await _frames(30)
 	_heights("after being put under the land")
 	print("LIFTED %d" % guest.lifted)
+
+func _do_places() -> void: # the game's own camera at every start place, and whether he stands
+	for i in range(guest.Map.STARTS.size()):
+		opt["place"] = str(i)
+		await _marks(5.0)
+		_heights(guest.Map.STARTS[i][0])
+		await _shot("place_%d" % i)
+	opt["place"] = "0"
+
+func _push(dir: Vector3) -> void: # the stick, held this way
+	player.is_left_dragging = dir != Vector3.ZERO
+	player.left_touch_id = 5 if dir != Vector3.ZERO else -1
+	player.left_touch_start = Vector2(200.0, 400.0)
+	var f: Vector3 = -player.camera.global_basis.z
+	f.y = 0.0
+	var r: Vector3 = player.camera.global_basis.x
+	r.y = 0.0
+	player.left_touch_current = player.left_touch_start + Vector2(dir.dot(r.normalized()), -dir.dot(f.normalized())) * 130.0
+
+# Run at the wall that lies `way` of this spot and along it. Gives back how it went.
+func _run_wall(what: String, from: Vector3, way: Vector3, picture: bool = false) -> void:
+	player.is_locked_on = false
+	player.lock_target = null
+	player.velocity = Vector3.ZERO
+	player.global_position = from
+	player.reset_physics_interpolation()
+	await _frames(12)
+	var eye: Vector3 = player.global_position
+	var q := PhysicsRayQueryParameters3D.create(eye, eye + way.normalized() * 70.0)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	for i in range(1, 16):
+		if hit.is_empty():
+			@warning_ignore("integer_division")
+			q.to = eye + way.normalized().rotated(Vector3.UP, 0.12 * float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)) * 70.0
+			hit = player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		print("WALL %s: none" % what)
+		return
+	var n: Vector3 = hit["normal"]
+	var along: Vector3 = n.cross(Vector3.UP).normalized()
+	player.global_position = (hit["position"] as Vector3) + n * 3.5 - along * 1.5
+	player.global_position.y = maxf(guest.world.field.at(player.global_position.x, player.global_position.z), -0.8) + 1.0
+	player.reset_physics_interpolation()
+	await _frames(4)
+	var ran: int = 0
+	var top: float = 0.0
+	var began := Vector3.ZERO
+	var ended := Vector3.ZERO
+	for i in range(210):
+		_push((along * 0.7 - n).normalized() if not player.is_wall_running else (along - n * 0.3).normalized())
+		await _frames(1)
+		if player.is_wall_running:
+			if ran == 0:
+				began = player.global_position
+			ran += 1
+			ended = player.global_position
+			top = maxf(top, ended.y)
+			if picture and ran == 26:
+				_look_from(player.global_position + n * 5.5 - along * 4.5 + Vector3.UP * 0.3, player.global_position + along * 1.2, 62.0, 0.0)
+				await _frames(1)
+				await _shot("run_" + what)
+				_own_cam_off()
+		elif ran > 0:
+			break
+	_push(Vector3.ZERO)
+	print("WALL %-9s on it for %.2f s, %.1f m along, up to %.1f m (%s)" % [what, ran / 60.0, began.distance_to(ended), top, player.wall.why])
+
+func _do_wall() -> void: # every kind of wall out there, then blows into one
+	await _marks(5.0)
+	var m := guest.Map
+	var way := Vector3(m.STREET_WAY.x, 0.0, m.STREET_WAY.y)
+	var side := Vector3(-way.z, 0.0, way.x)
+	var mid := Vector3(m.STREET.x, 1.0, m.STREET.y)
+	await _run_wall("street", mid + way * 40.0, side, true)
+	await _run_wall("street2", mid - way * 10.0, -side)
+	if opt.has("quick"):
+		await _hit_wall(mid, way, side)
+		return
+	await _run_wall("nave", Vector3(0, 1, 5), Vector3(1, 0, 0.3))
+	await _run_wall("aqueduct", Vector3(190, 1, -100), Vector3(0.3, 0, -1), true)
+	await _run_wall("guard", Vector3(-38, 1, -146), Vector3(-1, 0, 0.1), true)
+	await _run_wall("gate", Vector3(18, 1, 340), Vector3(0.5, 0, 1), true)
+	await _run_wall("giant", Vector3(196, 1, 165), Vector3(0.2, 0, 1), true)
+	await _run_wall("tower", Vector3(262, 1, -270), Vector3(0, 0, -1), true)
+	await _run_wall("pillar", Vector3(-160, 1, 22), Vector3(-1, 0, 0.2))
+	await _hit_wall(mid, way, side)
+
+func _hit_wall(mid: Vector3, way: Vector3, side: Vector3) -> void:
+	player.global_position = mid + way * 40.0
+	await _frames(12)
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(mid + way * 40.0 + Vector3.UP * 2.0, mid + way * 40.0 + side * 60.0 + Vector3.UP * 2.0, 0xffffffff, [player.get_rid()]))
+	if hit.is_empty():
+		return
+	var n: Vector3 = hit["normal"]
+	var along: Vector3 = n.cross(Vector3.UP).normalized()
+	var at: Vector3 = hit["position"]
+	guest.world.chip(at, n, 0.9, -n)
+	guest.world.chip(at + along * 6.0 + Vector3.UP * 1.5, n, 1.6, -n)
+	_look_from(at + n * 10.0 - along * 5.0, at + along * 2.5, 58.0, 0.0)
+	for i in range(3):
+		await _frames(6)
+		await _shot("wall_hit%d" % i)
+		print("clock %.2f scale %.2f" % [guest.world.clock, Engine.time_scale])
+	await _wait(3.0)
+	print("clock %.2f scale %.2f" % [guest.world.clock, Engine.time_scale])
+	await _shot("wall_after")
+
+func _do_calm() -> void: # for the film (tall picture): two in high grass under the moon, one crossing, then only the wind
+	var spot: Vector3 = guest.world.meadow_spot(Vector3(-140.0, 0.0, 96.0), Vector3(-2.5, 0.0, 2.0), 15.0)
+	var go := Vector3(guest.Map.MOON_WAY.x, 0.0, guest.Map.MOON_WAY.y)
+	var side := Vector3(-go.z, 0.0, go.x)
+	await _marks(9.0)
+	_rolling = false
+	player.global_position = spot + Vector3.UP + side * 0.4
+	rival.global_position = Vector3(spot.x, 1.0, spot.z) + go * 8.5 + side * 0.9
+	for who in [player, rival]:
+		who.reset_physics_interpolation()
+	combat.target_stats[rival]["home_pos"] = rival.global_position
+	_look_from(spot - go * 4.6 + side * 0.9 + Vector3.UP * 0.8, spot + go * 6.0 + side * 0.6 + Vector3.UP * 3.0, 58.0, 0.0)
+	await super._frames(150)
+	print("SPOT %s  player %s rival %s" % [spot, player.global_position, rival.global_position])
+	_rolling = opt.has("reel")
+	for i in range(int(2.0 * 3.6 * 60.0)):
+		var k: float = float(i) / 431.0
+		_look_from(spot - go * lerpf(4.8, 4.2, k) + side * lerpf(0.95, 0.80, k) + Vector3.UP * lerpf(0.75, 0.95, k), spot + go * 6.0 + side * 0.7 + Vector3.UP * lerpf(2.9, 3.4, k), 58.0, 0.0)
+		if i == 200:
+			player.toggle_weapon() # he pulls the blades from his back
+		await _frames(1)
+		if not _rolling and i in [0, 1, 2, 120, 121, 214, 330, 431]:
+			await _shot("calm_%03d" % i)
