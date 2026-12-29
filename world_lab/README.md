@@ -34,6 +34,7 @@ What was too slow on the iQOO 12 (build 16a6fe1-7: 49 pictures a second at full 
 - Sky, city, ground, water and stone skip work that cannot be seen; the rings of the city are cut along their drawing (`city_tops.gd`: bake again after
   `bake_city.gd`). `shots.gd only=pixels views=fight,guards,street` tells what each kind of drawing costs, part per picture and part per pixel.
 - The floor of a crater took 50 ms in one picture, now 3 (`field.fine`). Looking for the old stage took 20 ms every 0.4 s, now under 1.
+- `guest.warm_both()` runs the game's warm-up twice, with and without the screen copy, so that nothing is built at the first blow. Call it after `move_in()`.
 - `samples=1` (or 0) as an option of `play.sh` smooths the edges with 2 instead of 4 looks per pixel. Not the default: nobody has judged it on a phone.
 
 ## The film
