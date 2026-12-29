@@ -12,6 +12,7 @@ const StallLog := preload("res://stall_log.gd")
 const Grade := preload("res://grade.gd")
 const ArenaCelScript := preload("res://arena_cel.gd")
 const ImpactFx := preload("res://impact_fx.gd")
+const Gore := preload("res://gore.gd")
 const VrmFighter := preload("res://vrm_fighter.gd")
 
 const GRAIN_FPS: float = 12.0
@@ -21,6 +22,7 @@ const DASH_STEP_S: float = 1.0 / 12.0
 var player: Node3D = null
 # Wall slams and blood.
 var impacts: Node3D = null
+var gore: Gore = Gore.new()
 var studio: Control = null
 var combat: Node = null
 
@@ -106,6 +108,7 @@ func setup(p_player: Node3D, p_combat: Node, p_studio: Control) -> void:
 	impacts = ImpactFx.new()
 	impacts.setup(player)
 	add_child(impacts)
+	gore.setup(player)
 
 func _exit_tree() -> void:
 	# The globals outlive this scene: never leave a grade behind.
@@ -158,9 +161,13 @@ func moment(id: String) -> bool:
 		cool_s = _tune("beat_cooldown_s", 1.3) # the close-up beats share one slider
 	_cooldowns[id] = now + int(cool_s * 1000.0)
 	last_moment = id
+	if player.tricks.enabled() and player.tricks.MOMENTS.has(id) and not CINEMATIC_MOMENTS.has(id): # an ordinary moment: one trick or none
+		player.tricks.begin(id)
+		return true
 	var camera_shot: String = str(spec.get("camera", ""))
 	if camera_shot != "":
 		if start_shot(camera_shot, int(spec.get("priority", 0))):
+			player.tricks.on("shot")
 			shot_cinematic = CINEMATIC_MOMENTS.has(id)
 			_pose_shot()
 	var wanted: String = str(spec.get("grade", ""))
@@ -168,6 +175,7 @@ func moment(id: String) -> bool:
 	if wanted != "" and enabled() and preview_name == "" and (grade_name == "" or rank >= _priority):
 		if show_grade(wanted, float(spec.get("seconds", 1.0)), float(spec.get("blend", 0.0))):
 			_priority = rank
+			player.tricks.on("grade")
 			_blend_out = float(spec.get("blend", 0.0))
 	return true
 
@@ -214,6 +222,7 @@ func reset_beat() -> void:
 	_walk_at = -1
 	if impacts != null:
 		impacts.clear()
+	gore.wipe()
 
 # The data shot, with the close-up beat numbers replaced by their sliders (distance in metres over the TPP arm).
 func _shot_spec(shot_id: String) -> Dictionary:
@@ -468,6 +477,7 @@ func _restore_materials() -> void:
 		_fog_saved = null
 
 func _process(delta: float) -> void:
+	gore.tick()
 	if not StallLog.on:
 		_do_process(delta)
 		return

@@ -1,0 +1,141 @@
+extends SceneTree
+
+# The switch "look4" in the running game, without pictures (about 20 s):
+#   XDG_DATA_HOME=$(mktemp -d) godot --headless --path . --fixed-fps 60 -s res://sprite_lab/look4_test.gd
+# Off by default; on, both fighters are dressed, through his own eyes he has the plain build, drawn blades wear the same clothes, the clips have no frozen
+# holds; off again every mesh, material, shader and key is the very same as before.
+const Gear := preload("res://sprite_lab/gear.gd")
+var fails: int = 0
+var player: Node3D = null
+var combat: Node = null
+var rival: Node3D = null
+var tune: Dictionary = {}
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	fails += 0 if ok else 1
+
+func _initialize() -> void:
+	root.add_child((load("res://character_movement_test.tscn") as PackedScene).instantiate())
+	_main.call_deferred()
+
+func _frames(n: int) -> void:
+	for _i in range(n):
+		await process_frame
+
+func _until(what: Callable, most: int = 400) -> bool:
+	for _i in range(most):
+		if what.call():
+			return true
+		await process_frame
+	return false
+
+# Everything the look could leave behind: meshes, materials, shaders, their text, the shoulder joints, the light.
+func _state(model: Node) -> Dictionary:
+	var out: Dictionary = {}
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		out[str(mi.name)] = mi.mesh.get_instance_id()
+		for s in range(mi.get_surface_override_material_count()):
+			var m: Material = mi.get_surface_override_material(s)
+			var row: Array = []
+			while m != null:
+				row.append(m.get_instance_id())
+				if m is ShaderMaterial:
+					row.append([(m as ShaderMaterial).shader.get_instance_id(), (m as ShaderMaterial).shader.code.hash()])
+				m = m.next_pass
+			out["%s/%d" % [mi.name, s]] = row
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	out["joint"] = skel.get_bone_pose_position(skel.find_bone("Arm_L")).snappedf(0.0001)
+	out["angles"] = skel.has_node("FaceAngles")
+	return out
+
+func _keys() -> int:
+	var h: int = 0
+	var lib: AnimationLibrary = player.active_anim_player.get_animation_library("")
+	for clip in lib.get_animation_list():
+		var a: Animation = lib.get_animation(clip)
+		for t in range(a.get_track_count()):
+			for k in range(a.track_get_key_count(t)):
+				h = hash([h, a.track_get_key_value(t, k)])
+	return h
+
+func _differs(a: Dictionary, b: Dictionary) -> Array:
+	return b.keys().filter(func(k: String) -> bool: return a.get(k) != b[k])
+
+func _main() -> void:
+	await _frames(20)
+	var studio: Node = root.find_child("DevStudio", true, false)
+	player = studio.player
+	combat = studio.combat
+	tune = player.data_store.tuning
+	for kv: Array in [["fighter_model", 1.0], ["vrm_model", 1.0], ["vrm_rival_model", 1.0], ["ink_v2", true], ["auto_quality", false], ["quality_tier", 4.0], ["cam_view_lock", 1.0], ["perf_auto_bench", false], ["teach_seen", true]]:
+		tune[kv[0]] = kv[1]
+	player.apply_quality_tier()
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	combat.seat_rival_slot(-1)
+	await _frames(60)
+	rival = combat.primary_rival()
+	player.is_locked_on = true
+	player.lock_target = rival
+	var look: Node = player.get_node_or_null("Look4")
+	check(look != null, "the game carries the switch")
+	check(look != null and not player.data_store.tuning_bool("look4", false) and look.worn.is_empty(), "off by default, nobody is dressed")
+	if look == null:
+		quit(1)
+		return
+	var his: Node3D = player.custom_model_root
+	var foe: Node3D = rival.get_node("BossVeilModel")
+	var before: Array = [_state(his), _state(foe), _keys()]
+	tune["look4"] = true
+	check(await _until(func() -> bool: return look.worn.size() == 2), "on: both fighters are dressed")
+	await _frames(20)
+	check(his.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles") and foe.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles"), "both faces follow the lens")
+	check(_keys() != before[2] and look.timing.changed.size() >= 30, "%d clips move where they stood still" % look.timing.changed.size())
+	var same: RefCounted = look.worn[his.get_instance_id()]["gear"]
+	await _frames(60)
+	check(look.worn[his.get_instance_id()]["gear"] == same, "he is dressed once, not again and again")
+	if player.WeaponMode.offered(player):
+		player.toggle_weapon()
+		await _until(func() -> bool: return player.weapon_armed(), 120)
+		await _frames(30)
+		var bare: Array = []
+		for n in his.find_children("Prop_*", "MeshInstance3D", true, false):
+			var m: ShaderMaterial = (n as MeshInstance3D).get_surface_override_material(0) as ShaderMaterial
+			if m == null or not m.shader.code.contains("own_hair"):
+				bare.append(n.name)
+		check(player.weapon_armed() and bare.is_empty(), "drawn blades wear the same look %s" % str(bare))
+		player.toggle_weapon()
+		await _until(func() -> bool: return not player.weapon_armed(), 120)
+	tune["cam_view_lock"] = 2.0
+	check(await _until(func() -> bool: return look.worn.has(his.get_instance_id()) and look.worn[his.get_instance_id()]["own_eyes"]), "first person: his own eyes see the plain build")
+	check(player.fpp_lens_active() and look.worn[his.get_instance_id()]["gear"].hero == 0.0, "no hero shoulders at the lens")
+	tune["cam_view_lock"] = 1.0
+	check(await _until(func() -> bool: return look.worn.has(his.get_instance_id()) and not look.worn[his.get_instance_id()]["own_eyes"]), "back outside: the hero again")
+	await _frames(20)
+	tune["look4"] = false
+	await _frames(30)
+	check(look.worn.is_empty(), "off again")
+	var left: Array = _differs(before[0], _state(his)).filter(func(k: String) -> bool: return not k.begins_with("Prop_"))
+	check(left.is_empty(), "nothing is left on him %s" % str(left))
+	left = _differs(before[1], _state(foe))
+	check(left.is_empty(), "nothing is left on the rival %s" % str(left))
+	for n in his.find_children("*", "MeshInstance3D", true, false):
+		for s in range((n as MeshInstance3D).get_surface_override_material_count()):
+			var m: ShaderMaterial = (n as MeshInstance3D).get_surface_override_material(s) as ShaderMaterial
+			if m != null and m.shader.code.contains("rubber_at"):
+				check(false, "%s still wears it" % n.name)
+	check(_keys() == before[2], "every drawing of every clip is as it was")
+	tune["look4"] = true
+	await _until(func() -> bool: return look.worn.size() == 2)
+	combat.seat_rival_slot(3)
+	await _frames(30)
+	check(await _until(func() -> bool: return look.worn.size() == 2), "another fighter without a TARGET model gets the drawn light as well")
+	tune["quality_tier"] = 2.0
+	player.apply_quality_tier()
+	await _frames(30)
+	check(look.worn.is_empty(), "below TARGET nobody wears it")
+	print("LOOK4_TEST_%s" % ("PASS" if fails == 0 else "FAIL %d" % fails))
+	quit(0 if fails == 0 else 1)

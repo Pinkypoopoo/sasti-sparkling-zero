@@ -1,0 +1,61 @@
+extends SceneTree
+
+# A quick look at the gear dress without the game around it (a few seconds instead of a minute): one pose, several views, one sheet.
+#   godot --path . --resolution 700x900 -s res://sprite_lab/viewer.gd -- <out.png> [pose=idle:0] [views=20,90,180,-60] [dist=3.2] [at=1.0] [fov=36] [dress=1] [gear=cut:0.1+deep:0.5]
+const Gear := preload("res://sprite_lab/gear.gd")
+var opt: Dictionary = {"pose": "idle:0", "views": "20,90,180,-60", "dist": "3.2", "at": "1.0", "fov": "36", "dress": "1", "gear": ""}
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+func _main() -> void:
+	var args := OS.get_cmdline_user_args()
+	for i in range(1, args.size()):
+		opt[args[i].get_slice("=", 0)] = args[i].get_slice("=", 1)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0.30, 0.06, 0.06)
+	root.add_child(env)
+	var model: Node3D = (load("res://models/vrm/target/Varkhen_B.fighter.scn") as PackedScene).instantiate()
+	root.add_child(model)
+	var ap: AnimationPlayer = model.get_node("AnimationPlayer")
+	if ap.has_animation_library(""):
+		ap.remove_animation_library("")
+	ap.add_animation_library("", ResourceLoader.load("res://models/moves/target_varkhen.res", "", ResourceLoader.CACHE_MODE_IGNORE))
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	if opt.has("bones"):
+		for b in ["Arm_L", "Elbow_L", "Hand_L", "Hip_L", "Knee_L", "Foot_L", "Chest", "Neck", "Head", "Spine"]:
+			if skel.find_bone(b) >= 0:
+				print(b, " ", skel.get_bone_global_rest(skel.find_bone(b)).origin)
+	if opt["dress"] == "1":
+		var gear: RefCounted = Gear.new()
+		gear.dress(model)
+		for kv in str(opt["gear"]).split("+", false):
+			gear.tune(kv.get_slice(":", 0), float(kv.get_slice(":", 1)))
+	if opt["pose"] != "rest":
+		ap.play(str(opt["pose"]).get_slice(":", 0))
+		ap.seek(float(str(opt["pose"]).get_slice(":", 1)) / 24.0, true)
+		ap.pause()
+		var rig: Array = (load("res://vrm_fighter.gd") as GDScript).call("_hand_rig", skel)
+		(load("res://vrm_fighter.gd") as GDScript).call("_pose_hands", skel, rig, 1.0)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.fov = float(opt["fov"])
+	cam.make_current()
+	root.msaa_3d = Viewport.MSAA_4X
+	var cells: Array[Image] = []
+	for a in str(opt["views"]).split(",", false):
+		var y: float = float(opt["at"])
+		cam.position = Vector3(0.0, y + 0.1, 0.0) + Vector3(sin(deg_to_rad(float(a))), 0.0, cos(deg_to_rad(float(a)))) * float(opt["dist"])
+		cam.look_at(Vector3(0.0, y, 0.0))
+		for _i in range(3):
+			await process_frame
+		await RenderingServer.frame_post_draw
+		cells.append(root.get_texture().get_image())
+	var w: int = cells[0].get_width()
+	var sheet := Image.create(w * cells.size(), cells[0].get_height(), false, cells[0].get_format())
+	for i in range(cells.size()):
+		sheet.blit_rect(cells[i], Rect2i(Vector2i.ZERO, cells[i].get_size()), Vector2i(i * w, 0))
+	sheet.save_png(args[0])
+	quit()

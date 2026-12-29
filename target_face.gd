@@ -156,7 +156,9 @@ func _process_modification_with_delta(delta: float) -> void:
 			shown[i] = lerpf(shown[i], _goal[i], 0.62)
 		var comic_at: int = at("comic")
 		shown[comic_at] = roundf(_goal[comic_at])
+	_bend(delta)
 	_bones(skel)
+	_bend_bones(skel)
 	_paint(skel, delta)
 
 func _choose(skel: Skeleton3D) -> void:
@@ -302,6 +304,88 @@ func _bones(skel: Skeleton3D) -> void:
 		_shift(skel, "FaceBrow" + s, Vector3(-x * maxf(0.0, -shown[at("brow_in") + k]) * 0.16, shown[at("brow_in") + k] * 0.26, 0.16 * maxf(0.0, -shown[at("brow_in") + k])))
 	_shift(skel, "FaceNose", Vector3(0.0, 0.10 * (shown[at("sneer")] + shown[at("sneer") + 1]) + 0.10 * low * fit, 0.26 * smoothstep(0.55, 1.0, aside) * fit))
 
+# ---- struck in the face (face_hits.gd) ----------------------------------------------------------------------------------------------------------
+# The blow bends it at once and it stays bent as long as the picture stands still; then two drawings of 24 most of the way back, two past the middle to the
+# other side, and the pain on it is the expression's own. side: +1 his left, -1 his right, 0 the chin from below. much: 0..1, over 0.5 the jaw goes too.
+const BENT: Array[float] = [1.0, 0.6, -0.15]
+const BENT_DRAWINGS: float = 2.0 / 24.0
+var bent_side: int = 0
+var bent: float = 0.0              # what the picture shows now, -0.15 .. 1
+var _bent_much: float = 0.0
+var _bent_t: float = 99.0
+var _bent_clock: Node = null       # whose hitstop holds the picture
+
+func struck(side: int, much: float, clock: Node) -> void:
+	bent_side = side
+	_bent_much = much
+	_bent_clock = clock
+	_bent_t = 0.0
+
+func _bend(delta: float) -> void:
+	bent = 0.0
+	if _bent_t > 9.0:
+		return
+	var stands: bool = is_instance_valid(_bent_clock) and float(_bent_clock.get("hitstop_timer")) > 0.0
+	_bent_t = minf(_bent_t + delta, BENT_DRAWINGS - 0.001) if stands and _bent_t < BENT_DRAWINGS else _bent_t + delta
+	var step: int = int(_bent_t / BENT_DRAWINGS) if _bent_much > 0.5 else (0 if _bent_t < BENT_DRAWINGS else 9)
+	if step >= BENT.size():
+		_bent_t = 99.0
+		return
+	bent = BENT[step]
+
+func _bend_bones(skel: Skeleton3D) -> void:
+	var by: float = bent * _tune("face_bend", 1.0)
+	if absf(by) < 0.001 or int(_bone.get("FaceJaw", -1)) < 0:
+		return
+	var x: float = -float(bent_side)    # away from the fist
+	var deep: float = clampf(_bent_much, 0.0, 1.0)
+	if bent_side == 0: # from below: the chin is driven up, the lips close over it
+		_push_bone(skel, "FaceJaw", Vector3(0.0, 0.7, -0.4) * by * deep, Basis(_turn * Vector3.RIGHT, -0.10 * by * deep))
+		for s in ["L", "R"]:
+			_push_bone(skel, "FaceLip" + s, Vector3(0.0, 0.5, 0.1) * by * deep, Basis.IDENTITY)
+			_push_bone(skel, "FaceCheek" + s, Vector3(0.0, 0.35, 0.15) * by * deep, Basis.IDENTITY)
+		return
+	var near: String = "L" if bent_side > 0 else "R"
+	var far: String = "R" if bent_side > 0 else "L"
+	_push_bone(skel, "FaceCheek" + near, Vector3(x * 0.55, 0.25, -1.0) * (1.2 if deep > 0.5 else 0.8) * by, Basis.IDENTITY)
+	if deep <= 0.5:
+		_push_bone(skel, "FaceLip" + near, Vector3(x * 0.5, 0.15, 0.1) * by, Basis.IDENTITY)
+		return
+	_push_bone(skel, "FaceJaw", Vector3(x * 3.0, -1.2, 0.0) * by, Basis(_turn * Vector3.BACK, deg_to_rad(14.0) * x * by) * Basis(_turn * Vector3.UP, deg_to_rad(8.0) * x * by))
+	_push_bone(skel, "FaceLip" + near, Vector3(x * 1.6, 0.1, -0.2) * by, Basis.IDENTITY)
+	_push_bone(skel, "FaceLip" + far, Vector3(x * 2.3, -0.5, 0.2) * by, Basis.IDENTITY)
+	_push_bone(skel, "FaceCheek" + far, Vector3(x * 0.9, 0.0, 0.5) * by, Basis.IDENTITY)
+	_push_bone(skel, "FaceNose", Vector3(x * 0.7, 0.0, 0.0) * by, Basis.IDENTITY)
+	_push_bone(skel, "FaceBrow" + near, Vector3(x * 0.2, -0.45, 0.0) * by, Basis.IDENTITY)
+
+func _push_bone(skel: Skeleton3D, bone: String, cm: Vector3, turned: Basis) -> void:
+	var b: int = _bone[bone]
+	if b < 0:
+		return
+	skel.set_bone_pose_position(b, skel.get_bone_pose_position(b) + _turn * cm * CM)
+	skel.set_bone_pose_rotation(b, (turned * Basis(skel.get_bone_pose_rotation(b))).get_rotation_quaternion())
+
+# The eye on the struck side is shut, the other wide, the mouth torn open to the far side.
+func _bend_drawing(v: PackedFloat32Array) -> void:
+	if bent <= 0.0:
+		return
+	var by: float = clampf(bent * _tune("face_bend", 1.0), 0.0, 1.0)
+	var lid: int = at("lid")
+	var brow: int = at("brow_in")
+	var near: int = 0 if bent_side >= 0 else 1
+	v[lid + near] = lerpf(v[lid + near], 0.0, by)
+	v[at("low_lid") + near] = lerpf(v[at("low_lid") + near], 0.8, by)
+	v[brow + near] = lerpf(v[brow + near], -0.8, by)
+	v[at("eye_line") + near] = lerpf(v[at("eye_line") + near], 1.4, by)
+	if bent_side == 0:
+		v[lid + 1] = lerpf(v[lid + 1], 0.0, by)
+	if _bent_much > 0.5:
+		v[lid + 1 - near] = lerpf(v[lid + 1 - near], 1.2, by * 0.7)
+		v[at("iris")] = lerpf(v[at("iris")], 0.55, by)
+		v[at("open")] = lerpf(v[at("open")], 1.7, by)
+		v[at("mouth_x")] = lerpf(v[at("mouth_x")], -0.8 * float(bent_side), by)
+		v[at("sneer") + near] = lerpf(v[at("sneer") + near], 0.7, by)
+
 func _shift(skel: Skeleton3D, bone: String, cm: Vector3, turned: Basis = Basis.IDENTITY) -> void:
 	var b: int = _bone[bone]
 	if b < 0:
@@ -314,6 +398,7 @@ func _paint(skel: Skeleton3D, delta: float) -> void:
 	if material == null:
 		return
 	var v := shown.duplicate()
+	_bend_drawing(v)
 	v.resize(50)
 	# The shader's places are those of PARAMS with one jump: 46 comic, 48 the clock of the sweat, 49 glow.
 	var out := PackedFloat32Array()

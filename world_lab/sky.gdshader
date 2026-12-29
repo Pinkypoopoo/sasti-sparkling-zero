@@ -1,0 +1,124 @@
+shader_type spatial;
+// The night, painted on a dome that travels with the lens: flat steps of air, clouds cut with a knife and lit from the moon's side, inked underneath,
+// pen-prick stars, and exactly two moons. They are whole and quiet here; `turn` (0..1) is kept for the hour that changes them.
+render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+#include "res://world_lab/ink.gdshaderinc"
+uniform vec3 moon_a = vec3(-0.242, 0.358, -0.902);  // the great one, warm paper
+uniform vec3 moon_b = vec3(0.33, 0.50, -0.80);   // the small one, colder
+uniform float size_a = 0.150;                    // radius, radians
+uniform float size_b = 0.062;
+uniform float clouds = 1.0;
+uniform float clock = 0.0;
+varying vec3 v_d;
+
+void vertex() {
+	v_d = VERTEX;
+	POSITION = PROJECTION_MATRIX * vec4(mat3(VIEW_MATRIX) * VERTEX * 50.0, 1.0);
+	POSITION.z = POSITION.w * 0.0000001; // behind everything
+}
+
+// p = place on the disc, -1..1
+vec3 moon(vec2 p, float px, float seed, float paper, out float inside) {
+	float r = length(p);
+	inside = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
+	vec3 ball = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+	vec2 q = ball.xy * (1.0 + 0.35 * (1.0 - ball.z)) * 0.16 + seed;
+	float sea = texture(noise_tex, q).r * 0.75 + texture(noise_tex, q * 3.1).g * 0.25;
+	float t = paper;
+	t -= 0.55 * smoothstep(0.60 - px * 0.8, 0.60 + px * 0.8, sea);
+	t -= 0.55 * smoothstep(0.80 - px * 0.8, 0.80 + px * 0.8, sea);
+	// craters: a short stroke on the side away from the light, a pale one facing it; flattened toward the limb like everything on a ball
+	for (int i = 0; i < 12; i++) {
+		float k = h11(float(i) * 7.9 + seed);
+		float an = 6.2832 * h11(float(i) + seed * 9.0);
+		vec2 c = vec2(cos(an), sin(an)) * sqrt(h11(float(i) * 3.7 + seed * 5.0)) * 0.86;
+		float cr = 0.022 + 0.085 * k * k;
+		vec2 o = p - c;
+		vec2 rad = normalize(c + 0.0001);
+		float squeeze = sqrt(max(0.10, 1.0 - dot(c, c)));
+		o += rad * dot(o, rad) * (1.0 / squeeze - 1.0);
+		float side = dot(normalize(o + 0.0001), normalize(vec2(0.7, -0.6)));
+		float ring = abs(length(o) - cr);
+		float w = cr * 0.20 * smoothstep(0.05, 0.95, side);
+		float w2 = cr * 0.13 * smoothstep(0.25, 0.95, -side);
+		t = mix(t, 2.1, (1.0 - smoothstep(w - px * 0.5, w + px * 0.5, ring)) * step(0.001, w));
+		t = mix(t, 5.0, (1.0 - smoothstep(w2 - px * 0.5, w2 + px * 0.5, ring)) * step(0.001, w2));
+	}
+	// strokes along the shaded limb
+	float limb = smoothstep(0.35, 1.0, dot(p, normalize(vec2(0.65, -0.75))));
+	float y = (p.x * 0.75 + p.y * 0.65) * 26.0 + sin(p.x * 5.0 + p.y * 3.0) * 0.35;
+	float s = abs(fract(y) - 0.5) * 2.0;
+	t = mix(t, 1.7, (1.0 - smoothstep(limb * 0.85 - px * 26.0, limb * 0.85 + px * 26.0, s)) * step(0.05, limb));
+	return tone(t);
+}
+
+void fragment() {
+	vec3 d = normalize(v_d);
+	float h = d.y;
+	float az = atan(d.x, -d.z);
+	float px = fwidth(h) + 0.00001;
+	vec3 ma = normalize(moon_a);
+	vec3 mb = normalize(moon_b);
+	float near_a = dot(d, ma);
+	// steps of air, torn along their edges, paler toward the horizon and round the great moon
+	vec2 sheet = vec2(az * 1.2732, h * 1.6);          // a whole number of repeats round the circle
+	float n = texture(noise_tex, sheet * vec2(0.25, 1.9)).r;
+	float glow = 0.80 * exp((near_a - 1.0) * 7.0);
+	float v = 3.55 - 2.75 * pow(clamp(h, 0.0, 1.0), 0.52) + glow * 1.5 + (n - 0.5) * 0.30;
+	float steps = v * 3.0;
+	float fw = max(fwidth(steps), 0.0001);
+	float f = fract(steps);
+	vec3 col = tone((floor(steps) + smoothstep(1.0 - min(fw * 1.5, 0.5), 1.0, f)) / 3.0);
+	// stars
+	vec3 g = d * 70.0;
+	vec3 cell = floor(g);
+	float pick = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	float star = length(fract(g) - 0.5);
+	col = mix(col, tone(4.6), (1.0 - smoothstep(0.05, 0.05 + 70.0 * px, star)) * step(0.962, pick) * smoothstep(0.30, 0.6, h) * step(near_a, 0.90));
+	// the moons
+	float in_a = 0.0;
+	float in_b = 0.0;
+	vec3 xa = normalize(cross(vec3(0.0, 1.0, 0.0), ma));
+	vec3 xb = normalize(cross(vec3(0.0, 1.0, 0.0), mb));
+	vec2 pa = vec2(-dot(d, xa), dot(d, cross(ma, xa))) / sin(size_a);
+	vec2 pb = vec2(-dot(d, xb), dot(d, cross(mb, xb))) / sin(size_b);
+	if (near_a > 0.9) {
+		vec3 c = moon(pa, fwidth(pa.x) + fwidth(pa.y), 0.13, 4.95, in_a);
+		float ra = length(pa);
+		float halo = (1.0 - cut(0.012, abs(ra - 1.20))) * step(0.35, n) + (1.0 - cut(0.007, abs(ra - 1.34))) * step(0.55, n);
+		col = mix(col, tone(4.4), clamp(halo, 0.0, 1.0) * 0.7);
+		col = mix(col, c, in_a);
+	}
+	if (dot(d, mb) > 0.98) {
+		vec3 c = moon(pb, fwidth(pb.x) + fwidth(pb.y), 0.57, 4.35, in_b);
+		col = mix(col, c, in_b);
+	}
+	// clouds: long torn banks. Three flat tones each: lit rim toward the great moon, body, inked belly
+	float t = clock * 0.0016;
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		vec2 uv = vec2(az * 0.31831 * (2.0 + fi) + t * (1.0 + fi * 0.6) + fi * 0.31, (h - 0.06 - 0.10 * fi) * (1.5 + 0.5 * fi));
+		float a = textureLod(noise_tex, uv * vec2(0.5, 1.0), 2.6).r;
+		float b = textureLod(noise_tex, uv * vec2(1.0, 2.6), 2.4).g;
+		float shape = a * 0.80 + b * 0.20;
+		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
+		float cover = shape * band * clouds * (1.0 - 0.13 * smoothstep(0.955, 0.99, near_a)); // the great moon stays free
+		float in_cloud = cut(0.56 + 0.03 * fi, cover);
+		if (in_cloud > 0.0) {
+			vec2 to = vec2(dot(ma, normalize(vec3(-d.z, 0.0, d.x))), ma.y - h);
+			to = normalize(to * vec2(-1.0, 1.0) + 0.0001) * 0.030;
+			vec2 uv2 = uv + to * vec2(-1.0, 1.6);
+			float shape2 = textureLod(noise_tex, uv2 * vec2(0.5, 1.0), 2.6).r * 0.80 + textureLod(noise_tex, uv2 * vec2(1.0, 2.6), 2.4).g * 0.20;
+			float lit = cut(0.030, shape - shape2 + 0.05 * (0.62 - cover));
+			float belly = cut(0.10, shape2 - shape + 0.03);
+			float tc = 2.55 - 0.35 * fi;
+			tc = mix(tc, 1.35 - 0.2 * fi, belly);
+			tc = mix(tc, mix(3.3, 4.0, smoothstep(0.55, 0.95, near_a)) - 0.2 * fi, lit);
+			float line = 1.0 - cut(0.006, abs(cover - (0.566 + 0.03 * fi)));
+			tc = mix(tc, 0.7, line * 0.8 * (1.0 - lit));
+			tc = mix(tc, 3.5, 1.0 - smoothstep(0.03, 0.16, h));
+			col = mix(col, tone(tc), in_cloud);
+		}
+	}
+	ALBEDO = col;
+}

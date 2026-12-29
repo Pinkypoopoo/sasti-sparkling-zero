@@ -5,7 +5,9 @@ extends SkeletonModifier3D
 #   feet: a foot that stands stays on its spot of the floor; one that has to be somewhere else takes a step, it never slides
 #   the chest, the neck and the head turn to the rival; the legs may run another way than the chest looks
 #   hands: fist, open, claw, calling
-# Works in drawings (24 a second, 12 for held clips) like the clips; between two drawings nothing moves but the feet's spot on the floor.
+# Works in drawings like the clips (motion.gd: every picture, or 24 a second and 12 for held clips); between two of them nothing moves but the feet's
+# spot on the floor.
+const Motion := preload("res://motion.gd")
 const DRAW: float = 1.0 / 24.0
 const SHAPES: Dictionary = { # thumb, index, middle, ring, little: 0 open .. 1 shut
 	"fist": [1.0, 1.0, 1.0, 1.0, 1.0], "open": [0.1, 0.16, 0.12, 0.16, 0.24], "claw": [0.45, 0.42, 0.38, 0.42, 0.5], "grip": [0.9, 0.82, 0.8, 0.82, 0.86], "call": [0.8, 0.12, 0.18, 1.0, 1.0], "cup": [0.25, 0.28, 0.24, 0.28, 0.34],
@@ -50,6 +52,8 @@ var _curl: Array = [[1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0]]
 var _time: float = 0.0
 var _rest_chest := Basis.IDENTITY
 var _path: Array[Vector3] = []     # the striking hand in its last drawings, against the body that carries him
+var _path_at: float = 0.0
+var _stroke: bool = false          # this blow has left its stroke
 var _smear: MeshInstance3D = null
 var accent := Color("#ff482b")
 var _rest_head := Basis.IDENTITY
@@ -146,13 +150,14 @@ func _process_modification_with_delta(delta: float) -> void:
 		_clock += delta
 		_tick += delta
 	# While he comes out of the last move every drawing at 24 a second counts, also in a clip that is drawn on twos.
-	var melting: bool = _clock <= _dur + DRAW
-	if _tick >= DRAW:
-		_tick = fmod(_tick, DRAW)
+	var step: float = Motion.step()
+	var melting: bool = _clock <= _dur + step
+	if _tick >= step - 1e-4:
+		_tick = maxf(0.0, fmod(_tick, step)) if _tick > step else 0.0
 		drawn = drawn or melting or not eyes
-		_ease_extras()
+		_ease_extras(step / DRAW)
 	if drawn:
-		var w: float = 0.0 if _dur <= 0.0 else 1.0 - smoothstep(0.0, 1.0, (_clock + DRAW) / (_dur + DRAW))
+		var w: float = 0.0 if _dur <= 0.0 else 1.0 - smoothstep(0.0, 1.0, (_clock + step) / (_dur + step))
 		for i in range(_bones.size()):
 			_out[i] = (Quaternion.IDENTITY.slerp(_gap[i], w) * _raw[i]).normalized() if w > 0.001 else _raw[i]
 		_hips_out = hips + _hips_gap * w
@@ -164,6 +169,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		if absf(_turned) > 0.01:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
+	_catch(skel)
+	_hold_on(skel, delta)
 	_touch(skel)
 	if not eyes:
 		_stand(skel, delta if not held else 0.0)
@@ -178,8 +185,11 @@ var _mark_clip: String = ""
 var _mark_by := Vector3.ZERO       # how far the fist is taken out of the drawing, in the world
 var _mark_done: bool = false       # it has landed: the way stays as it was then
 
-func aim_fist(at: Node3D, clip: String) -> void:
+# `spot`: asks for the exact place (face_hits.gd), {} = the nearest skin.
+func aim_fist(at: Node3D, clip: String, spot: Callable = Callable()) -> void:
 	_mark = null
+	_mark_spot = spot
+	_mark_on = Vector3.ZERO
 	_mark_clip = clip.trim_suffix("_fpp")
 	_mark_done = false
 	_mark_by = Vector3.ZERO
@@ -194,6 +204,10 @@ func fist_landed() -> void:
 	_mark_now = true
 
 var _mark_now: bool = false
+var _mark_spot := Callable()
+var _mark_on := Vector3.ZERO       # where the way ended when it landed: the fist goes on with the face from there, a hand's breadth at most
+const FOLLOW_M: float = 0.16
+var _mark_exact: bool = false
 
 func _touch(skel: Skeleton3D) -> void:
 	if _mark_clip == "" or _clip.trim_suffix("_fpp") != _mark_clip or (_mark != null and not is_instance_valid(_mark)):
@@ -220,17 +234,37 @@ func _touch(skel: Skeleton3D) -> void:
 					fist = point
 		var way: Vector3 = (near["at"] as Vector3) - fist
 		way += way.normalized() * 0.02 if float(near["gap"]) > 0.0 else Vector3.ZERO
-		_mark_by = way.limit_length(_tune("hit_arm_m", 0.6))
-		if _mark_now or from_contact > 0.2:
-			_mark_done = true
+		var exact: Dictionary = _mark_spot.call(_mark, limb) if _mark_spot.is_valid() else {}
+		_mark_exact = not exact.is_empty()
+		if _mark_exact: # a little into it, the way the blow goes
+			way = (exact["at"] as Vector3) - (exact["out"] as Vector3) * 0.012 - fist
+			_mark_by = way.limit_length(_tune("face_arm_m", 0.75))
+			if _mark_now or (from_contact > 0.2 and _mark_on == Vector3.ZERO):
+				_mark_on = _mark_by
+			elif _mark_on != Vector3.ZERO:
+				_mark_by = _mark_on + (_mark_by - _mark_on).limit_length(FOLLOW_M)
+				_mark_done = from_contact > 1.2 and float(host.get("hitstop_timer") if host != null and is_instance_valid(host) else 0.0) <= 0.0
+		else:
+			_mark_by = way.limit_length(_tune("hit_arm_m", 0.6))
+			if _mark_now or from_contact > 0.2:
+				_mark_done = true
 	_mark_now = false
 	if _mark_by.length() < 0.005:
 		return
-	var by: Vector3 = skel.global_basis.orthonormalized().inverse() * _mark_by * w
+	var by: Vector3 = (skel.global_basis.inverse() if _mark_exact else skel.global_basis.orthonormalized().inverse()) * _mark_by * w
+	var soles: Array[Transform3D] = []
+	if _mark_exact and not eyes: # up to a face goes the whole man: the hips rise and lean in, the feet stay where they are
+		for f in _feet:
+			soles.append(skel.get_bone_global_pose(f["foot"]))
 	if elbow: # the whole body goes in behind it
 		if not eyes:
 			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + by)
+			_keep_soles(skel, soles)
 		return
+	if not soles.is_empty():
+		var rise := Vector3(0.0, clampf(by.y * 0.5, -0.12, 0.26), 0.0)
+		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + rise)
+		by -= rise
 	if kick: # the leg finds him like an arm does; what it cannot reach the hips give
 		var foot: Dictionary = _feet[0 if side == "L" else 1]
 		var hip: Vector3 = skel.get_bone_global_pose(foot["hip"]).origin
@@ -252,20 +286,100 @@ func _touch(skel: Skeleton3D) -> void:
 	var long: float = root.distance_to(skel.get_bone_global_pose(_id["Elbow_" + side]).origin) + skel.get_bone_global_pose(_id["Elbow_" + side]).origin.distance_to(a)
 	var over: float = (a + by).distance_to(root) - long * 0.985
 	var goals: Dictionary = {}
+	var knuckles: Dictionary = {}
 	for h in hands:
 		goals[h] = skel.get_bone_global_pose(_id["Hand_" + h])
+		knuckles[h] = skel.global_transform.affine_inverse() * Touch.fist(skel, h)
 	if over > 0.0 and not eyes:
-		var give: Vector3 = ((a + by) - root).normalized() * minf(over, 0.36)
+		var give: Vector3 = ((a + by) - root).normalized() * minf(over, 0.52 if _mark_exact else 0.36)
 		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + give)
+	_keep_soles(skel, soles)
 	for h in hands:
 		var bone: int = _id["Hand_" + h]
 		var wrist: Quaternion = skel.get_bone_pose_rotation(bone) # the hand stays as it sits on the forearm: no broken wrist
 		var goal: Vector3 = (goals[h] as Transform3D).origin + by
-		var point: Vector3 = skel.global_transform.affine_inverse() * Touch.fist(skel, h) + by # the knuckles, not the wrist, have to arrive
+		var point: Vector3 = (knuckles[h] if _mark_exact else skel.global_transform.affine_inverse() * Touch.fist(skel, h)) + by # the knuckles, not the wrist, have to arrive
 		for _k in range(3):
 			_leg(skel, {"hip": _id["Arm_" + h], "knee": _id["Elbow_" + h], "foot": bone}, goal, Basis.IDENTITY)
 			skel.set_bone_pose_rotation(bone, wrist)
 			goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, h)
+
+# The hand that catches a blow at the wrist (gesture_combat.gd): it is there on the first drawing of the clip, goes along with the pushed arm and lets go.
+var _catch_side: String = ""
+var _catch_spot := Callable()
+var _catch_clip: String = ""
+var _catch_by := Vector3.ZERO
+
+func catch_wrist(clip: String, side: String, spot: Callable) -> void:
+	_catch_clip = clip.trim_suffix("_fpp")
+	_catch_side = side
+	_catch_spot = spot
+	_catch_by = Vector3.ZERO
+
+func _catch(skel: Skeleton3D) -> void:
+	if _catch_clip == "":
+		return
+	if _clip.trim_suffix("_fpp") != _catch_clip:
+		_catch_clip = ""
+		return
+	var w: float = 1.0 - smoothstep(1.2, 3.0, _at * 24.0)
+	if w <= 0.001:
+		return
+	var at: Variant = _catch_spot.call()
+	if at is Vector3:
+		_catch_by = ((at as Vector3) - Touch.fist(skel, _catch_side)).limit_length(0.9)
+	_hand_to(skel, _catch_side, skel.global_basis.inverse() * _catch_by * w, 0.4)
+
+# One hand is taken so far out of its drawing (skeleton space); what the arm cannot reach the hips give, `give` at most.
+func _hand_to(skel: Skeleton3D, side: String, by: Vector3, give: float) -> void:
+	var hand: int = _id["Hand_" + side]
+	var a: Vector3 = skel.get_bone_global_pose(hand).origin
+	var root: Vector3 = skel.get_bone_global_pose(_id["Arm_" + side]).origin
+	var elbow: Vector3 = skel.get_bone_global_pose(_id["Elbow_" + side]).origin
+	var over: float = (a + by).distance_to(root) - (root.distance_to(elbow) + elbow.distance_to(a)) * 0.985
+	var point: Vector3 = skel.global_transform.affine_inverse() * Touch.fist(skel, side) + by
+	if over > 0.0 and not eyes:
+		var soles: Array[Transform3D] = []
+		for f in _feet:
+			soles.append(skel.get_bone_global_pose(f["foot"]))
+		skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + ((a + by) - root).normalized() * minf(over, give))
+		_keep_soles(skel, soles)
+	var wrist: Quaternion = skel.get_bone_pose_rotation(hand)
+	var goal: Vector3 = a + by
+	for _k in range(3):
+		_leg(skel, {"hip": _id["Arm_" + side], "knee": _id["Elbow_" + side], "foot": hand}, goal, Basis.IDENTITY)
+		skel.set_bone_pose_rotation(hand, wrist)
+		goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, side)
+
+# Hands that hold somebody (close_fight.gd), clip or no clip, until they let go. {"L" / "R": asks for the place in the world}
+var _grips: Dictionary = {}
+var _grips_on: bool = false
+var _grip_w: float = 0.0
+
+func grip(spots: Dictionary) -> void:
+	_grips = spots
+	_grips_on = true
+
+func let_go() -> void:
+	_grips_on = false
+
+func _hold_on(skel: Skeleton3D, delta: float) -> void:
+	if _grips.is_empty():
+		return
+	_grip_w = move_toward(_grip_w, 1.0 if _grips_on else 0.0, delta / 0.08)
+	if _grip_w <= 0.0:
+		if not _grips_on:
+			_grips = {}
+		return
+	for side: String in _grips:
+		var at: Variant = (_grips[side] as Callable).call()
+		if at is Vector3:
+			var by: Vector3 = ((at as Vector3) - Touch.fist(skel, side)).limit_length(0.7)
+			_hand_to(skel, side, skel.global_basis.inverse() * by * smoothstep(0.0, 1.0, _grip_w), 0.12)
+
+func _keep_soles(skel: Skeleton3D, soles: Array[Transform3D]) -> void:
+	for k in range(soles.size()):
+		_leg(skel, _feet[k], soles[k].origin, soles[k].basis.orthonormalized())
 
 func _loops(clip: String) -> bool:
 	return ap.get_animation(clip).loop_mode != Animation.LOOP_NONE
@@ -274,14 +388,20 @@ func _loops(clip: String) -> bool:
 func _trace(skel: Skeleton3D, fresh: bool) -> void:
 	if fresh:
 		_path.clear()
+		_stroke = false
 	var limb: String = str(_meta("limb", ""))
 	if limb == "" or not _id.has(limb):
 		return
 	var at_body: Vector3 = host.global_position if host != null and is_instance_valid(host) else skel.global_position
 	var hand: Transform3D = skel.global_transform * skel.get_bone_global_pose(_id[limb])
-	_path.append(hand.origin - at_body)
-	if _path.size() < 3 or absf(_at * 24.0 - float(_meta("contact", -9))) > 0.3:
+	if _path.size() > 1 and _clock - _path_at < DRAW * 0.8: # the last point is on its way, two before it are a drawing apart each
+		_path[-1] = hand.origin - at_body
+	else:
+		_path.append(hand.origin - at_body)
+		_path_at = _clock
+	if _stroke or _path.size() < 3 or absf(_at * 24.0 - float(_meta("contact", -9))) > 0.3:
 		return
+	_stroke = true
 	if _smear == null:
 		_smear = (load("res://target_smear.gd") as GDScript).new()
 		skel.add_child(_smear)
@@ -291,9 +411,9 @@ func _trace(skel: Skeleton3D, fresh: bool) -> void:
 		_smear.draw_stroke(_path[-3] + at_body, _path[-2] + at_body, _path[-1] + at_body, back, width, accent)
 
 # What the game asks for beside the clip follows in drawings too.
-func _ease_extras() -> void:
-	_turned = move_toward(_turned, legs_turn, 0.24)
-	_sunk = lerpf(_sunk, sink, 0.35)
+func _ease_extras(drawings: float) -> void: # how many of 24 a second have gone by
+	_turned = move_toward(_turned, legs_turn, 0.24 * drawings)
+	_sunk = lerpf(_sunk, sink, 1.0 - pow(0.65, drawings))
 	var want := Vector2.ZERO
 	var skel: Skeleton3D = get_skeleton()
 	if aim is Vector3:
@@ -303,7 +423,7 @@ func _ease_extras() -> void:
 		if flat > 0.3:
 			want = Vector2(clampf(atan2(to.dot(_side), to.dot(_front)), -1.15, 1.15), clampf(atan2(to.y, flat), -0.6, 0.6))
 	want *= float(_meta("face", 1.0)) * _tune("target_face_rival", 1.0)
-	_look = _look.lerp(want, 0.4)
+	_look = _look.lerp(want, 1.0 - pow(0.6, drawings))
 
 func _spin(skel: Skeleton3D, bone: int, by: Basis) -> void:
 	var p: int = skel.get_bone_parent(bone)
@@ -376,7 +496,7 @@ func _stand(skel: Skeleton3D, delta: float) -> void:
 				f["dur"] = 0.18
 			f["t"] = float(f["t"]) + delta
 			if float(f["t"]) < float(f["dur"]):
-				var u: float = floorf(float(f["t"]) / DRAW + 1.0) * DRAW / float(f["dur"])
+				var u: float = floorf(float(f["t"]) / Motion.step() + 1.0) * Motion.step() / float(f["dur"])
 				var way: float = smoothstep(0.0, 1.0, u)
 				f["spot"] = (f["spot"] as Vector3).lerp(goal, 0.5) # the body may still be moving
 				where = (f["from"] as Vector3).lerp(f["spot"], way)

@@ -234,6 +234,8 @@ var _applied_tier: int = -99
 var scale_override: float = 0.0
 # fight_director.gd, set by the studio; moment() is safe without it.
 var fight_director: Control = null
+const FaceHits := preload("res://face_hits.gd")
+var tricks := preload("res://trick_director.gd").new(self) # which big trick a moment gets
 var lod_override: bool = false
 # What the floor and sky were last told (the shader global cannot be read back).
 var perf_cheap_on: bool = false
@@ -371,6 +373,9 @@ func _ready() -> void:
 	fpp_ring.name = "FppRing"
 	fpp_ring.player = self
 	add_child(fpp_ring)
+	var look4: Node = load("res://sprite_lab/look4.gd").new() # switch "look4", off by default
+	look4.name = "Look4"
+	add_child(look4)
 	fx_rig = FxRigScript.new()
 	fx_rig.name = "FxRig"
 	fx_rig.player = self
@@ -1382,12 +1387,24 @@ func vibrate(kind: String) -> void:
 # C1 stage 3: one entry for the feel of a landed hit. what: "light" | "heavy" | "parry" | "ko" (a KO freezes and shakes like a
 # parry, only its pulse is its own). Hitstop in 60 Hz frames (6 / 12 / 15), a stepped directional screen shake (12 / 24 / 34 px
 # over 5-8 frames) along `dir_world` (the blow's direction), and the phone's vibration.
-func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO) -> void:
+var _big_stop_at: int = -1000
+
+func hit_feel(what: String, dir_world: Vector3 = Vector3.ZERO, own_f: float = -1.0) -> void: # own_f = a stop of its own, in frames
 	if data_store == null:
 		return
 	vibrate(what)
 	var kind: String = "parry" if what == "ko" else what
-	var frames: float = data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
+	var frames: float = own_f if own_f >= 0.0 else data_store.tuning_get("hitstop_" + kind + "_f", 6.0)
+	if FaceHits.on(self) and own_f < 0.0 and what != "ko": # short stops; the second big one right after another only half, a full drawing needs its own time
+		frames = data_store.tuning_get("stop_" + kind + "_f", 4.0 if kind == "light" else 10.0)
+		if kind != "light":
+			if tricks.enabled() and tricks.is_on("ink"):
+				frames += data_store.tuning_get("target_impact_frames", 2.0) * data_store.tuning_get("target_impact_s", 0.05) * 60.0
+			if Engine.get_physics_frames() - _big_stop_at < 30:
+				frames *= 0.5
+			_big_stop_at = Engine.get_physics_frames()
+	if what != "light":
+		Motion.big_hit(tune_f("big_hold_s", 0.1))
 	if frames > 0.0:
 		trigger_hitstop(frames / 60.0, 0.0)
 	var px: float = data_store.tuning_get("shake_px_" + kind, 12.0) * data_store.tuning_get("shake_scale", 1.0)
@@ -1422,11 +1439,20 @@ func take_damage(amount: float, flash_event: String = "") -> bool:
 		vibrate("ko" if hp <= 0.0 else ("heavy" if event_id == "heavy_hit" else "light"))
 	if applied > 0.0 and fight_director != null:
 		fight_director.impacts.hit(global_position + Vector3(0.0, 1.2, 0.0), Vector3.ZERO, applied >= 60.0, hp <= 0.0)
+		var ahead: Vector3 = -visual_root.global_basis.z if visual_root != null else Vector3.ZERO
+		fight_director.gore.struck(custom_model_root, global_position + Vector3(randf_range(-0.2, 0.2), randf_range(0.0, 0.5), 0.0) + ahead * 0.15, applied >= 60.0, [1, -1, 0, 9, 9].pick_random())
 	if hp <= 0.0:
 		is_defeated = true
+		var given: String = tricks.begin("ko")
 		fx_hit_flash(custom_model_root, "ko")
+		if given == "ink":
+			heavy_taken.emit(get_impact_point())
+		elif given == "slash" and dash_vfx != null and tricks.on("slash"):
+			dash_vfx.trigger_screen_slash(get_impact_point(), -28.0, 1.35)
 		return true
 	if applied > 0.0:
+		if event_id == "heavy_hit":
+			tricks.begin("taken")
 		fx_hit_flash(custom_model_root, event_id)
 		if applied >= 60.0:
 			a4_impact_frame()
@@ -2264,6 +2290,8 @@ uniform vec4 tg_shade : source_color = vec4(0.62, 0.40, 0.46, 1.0);
 uniform vec4 tg_rim : source_color = vec4(1.0, 0.34, 0.16, 1.0);
 uniform vec4 tg_hair = vec4(0.115, 0.075, 0.082, 0.955); // the sheen's colour, a how narrow
 uniform vec4 tg_light = vec4(1.25, 2.0, 0.34, 0.0); // x key, y rim, z rim width, w how much sooner the face falls into shadow
+uniform vec4 tg_wound[6]; // gore.gd: where a blow drew blood, in the rest pose, w = how wide (m)
+uniform vec4 tg_blood = vec4(0.0); // its colour, a = 1 when there is any
 """
 const TARGET_METAL: String = """
 uniform sampler2D tg_wear : filter_linear_mipmap, repeat_enable; // models/vrm/target/metal_wear.png: rg dents, b scratches, a gashes
@@ -2305,6 +2333,22 @@ const TARGET_FRAG: String = """
 				if (kind == 7) { // hair: one hard dull sheen along the top of each clump, broken where the clumps part
 					float sheen_t = dot(n, normalize(vec3(-0.35, 0.86, 0.38)));
 					ALBEDO = mix(ALBEDO, tg_key.rgb * tg_hair.rgb, step(tg_hair.a, sheen_t + 0.02 * sin(v_obj.x * 420.0 + v_obj.z * 160.0)) * step(0.5, ic_band));
+				}
+				if (tg_blood.a > 0.0) {
+					float wet_t = 0.0;
+					vec3 grid_t = floor(v_rest.xyz * 46.0);
+					float dot_t = fract(sin(dot(grid_t, vec3(12.99, 78.23, 37.72))) * 43758.55);
+					vec3 spot_t = fract(v_rest.xyz * 46.0) - 0.5 - (fract(vec3(dot_t * 91.7, dot_t * 57.3, dot_t * 23.9)) - 0.5) * 0.5;
+					float round_t = 0.62 * (dot_t - 0.55) - length(spot_t * vec3(1.0, 0.6, 1.0)); // spray: every second place empty, no two alike
+					float torn_t = sin(v_rest.x * 61.0 + sin(v_rest.y * 43.0) * 2.0) * sin(v_rest.y * 37.0 + v_rest.z * 71.0) * 0.30 + sin(v_rest.x * 139.0 + v_rest.z * 97.0) * 0.12;
+					for (int i = 0; i < 6; i++) {
+						vec3 off_t = v_rest.xyz - tg_wound[i].xyz;
+						off_t.y *= off_t.y < 0.0 ? 0.42 + 0.5 * abs(sin(v_rest.x * 83.0 + v_rest.z * 59.0)) : 1.15; // it runs down in threads
+						float far_t = length(off_t) / max(tg_wound[i].w, 0.0001);
+						wet_t = max(wet_t, max(step(far_t, 0.80 + torn_t), step(far_t, 1.6) * step(0.0, round_t)));
+					}
+					vec3 red_t = tg_blood.rgb * mix(0.42, 1.0, ic_band) + tg_key.rgb * 0.30 * step(0.955, dot(n, normalize(vec3(-0.25, 0.75, 0.6)))); // wet: one small hard light
+					ALBEDO = mix(ALBEDO, red_t, wet_t);
 				}
 				float away_t = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 				float left_t = dot(n, normalize(vec3(-0.62, 0.55, -0.35)));
@@ -3130,6 +3174,9 @@ func request_jump() -> bool:
 	return false
 
 func trigger_dash(dir: Vector3) -> void:
+	if combat != null and combat.close.busy(): # held he gets out with it, holding he opens his hands
+		if not combat.close.dash_asked(combat):
+			return
 	if state == MoveState.HITSTUN:
 		if combat: combat.queue_buffered_action("DASH", Vector2(dir.x, dir.z))
 		return
@@ -3549,10 +3596,10 @@ func air_dash_left() -> bool:
 
 # The contact drawing just went up: the held-drawing effects (smear ribbon) see it like any other new drawing.
 # His fist finds the body it is meant for (target_body.gd); without a body of drawings of his own the step alone has to do.
-func aim_fist(at: Node3D, clip: String) -> void:
+func aim_fist(at: Node3D, clip: String, spot: Callable = Callable()) -> void:
 	var body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
 	if body != null:
-		body.aim_fist(at, clip)
+		body.aim_fist(at, clip, spot)
 
 func contact_drawn(ap: AnimationPlayer) -> void:
 	var own_body: Node = active_skeleton.get_node_or_null("TargetBody") if active_skeleton != null else null
@@ -3561,6 +3608,8 @@ func contact_drawn(ap: AnimationPlayer) -> void:
 	var key: String = A4Anim.key_of(ap.current_animation)
 	if key != "" and tune_bool("anim_stepped_12fps", true):
 		A4Anim.on_step(ap, self, key)
+
+const Motion := preload("res://motion.gd")
 
 func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> void:
 	if ap == null:
@@ -3592,6 +3641,8 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		var hold: float = A4Anim.hold_rate(data_store.tuning_get("a4_hold_" + a4_key, 0.0))
 		if hold > 0.0:
 			rate = hold
+	if own.has("authored") and Motion.smooth():
+		rate = Motion.per_s
 	if A4Anim.frozen():
 		ap.set_meta("a4_held", true)
 		return
@@ -3604,6 +3655,9 @@ func _step_anime_pose(ap: AnimationPlayer, dt: float, impact: bool = false) -> v
 		return
 	var step: float = 1.0 / rate
 	var accum: float = float(ap.get_meta("step_accum", 0.0)) + dt
+	if own.has("authored") and Motion.per_s == Motion.HELD and hitstop_timer <= 0.0 and int(ap.get_meta("hit_id", 0)) != Motion.hit_id:
+		ap.set_meta("hit_id", Motion.hit_id)
+		accum = step
 	var stepped_now: bool = false
 	var pend: bool = data_store != null and data_store.tuning_bool("pendulum_enabled", true) and PendulumTiming.is_attack_clip(clip) and not own.has("authored") and ap.current_animation_length > 0.05
 	while accum >= step - 1e-5:
@@ -3939,6 +3993,7 @@ func _do_physics(delta: float) -> void:
 		dash_vfx.update_vfx(delta, state == MoveState.DASH, dash_style, visual_root, afterimage_enabled, cam_p, global_position, _water_focus_pos())
 	_check_cloak_snap()
 	_update_stepped_animation(delta)
+	Motion.tick(self)
 	_step_anime_pose(active_anim_player, delta, player_in_impact())
 	_sync_live_look()
 	_tick_aura_pose(delta)
@@ -4757,8 +4812,18 @@ func fx_light_pulse(world_pos: Vector3, color: Color, intensity: float = 1.0, ho
 	# A hit light between two fighters would wash the puncher white.
 	if punch_fx != null and punch_fx.punching():
 		intensity *= data_store.tuning_get("punch_light_mult", 0.15)
-	if fx_rig != null and is_instance_valid(fx_rig):
+	intensity *= sparkle()
+	if intensity > 0.0 and fx_rig != null and is_instance_valid(fx_rig):
 		fx_rig.pulse(world_pos, color, intensity, hold)
+
+# Slider EFFECTS: rings, hit star, arcs, sparks, light pulses, cuts and words. 1 = all of them as big as they were drawn, 0 = none.
+func sparkle() -> float:
+	return data_store.tuning_get("fx_sparkle", 0.35) if data_store != null else 1.0
+
+# How big such a thing is drawn: with few effects smaller ones, and fewer.
+func sparkle_size() -> float:
+	var s: float = sparkle()
+	return lerpf(0.3, 1.0, s) if s < 1.0 else s
 
 # A fight moment for the director: colour grade, camera shot, effects.
 func moment(id: String) -> void:
@@ -4782,6 +4847,12 @@ func fx_hit_flash(root_node: Node3D, event_id: String) -> void:
 		onebit_f = int(data_store.tuning_get("fx_onebit_parry_f", 4.0)) if data_store else 0
 	if data_store != null and data_store.tuning_bool("reduce_flash", false):
 		onebit_f = 0
+	if onebit_f > 0 and not tricks.on("one_bit"): # its turn has not come: one white frame, and with few effects not even that
+		if sparkle() < 0.5:
+			return
+		onebit_f = 0
+		kind = "white"
+		frames = 1
 	if onebit_f > 0:
 		kind = FxRigScript.ONEBIT_KIND
 		frames = onebit_f

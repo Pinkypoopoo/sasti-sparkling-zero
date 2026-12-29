@@ -1,0 +1,437 @@
+extends RefCounted
+
+# Dresses a fighter's 3D body for the fourth candidate: normals smoothed into big simple forms (so the shadow falls as an artist would lay it, without crumbs)
+# and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
+const Angles := preload("res://sprite_lab/angles.gd")
+const Rubber := preload("res://sprite_lab/rubber.gd")
+const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
+const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
+var hero: float = 1.0               # 0 = the build he has today, 1 = the drawn hero
+var shoulders: float = 0.050        # metres each shoulder joint stands further out
+var _joints: Array = []
+var _was: Array = []
+var _mats: Array[ShaderMaterial] = []
+var _face: ShaderMaterial = null
+var _matched: bool = false
+var _inks: Array = []                # [the head's ink, the shared one it was copied from]
+var _lit: Array = []                 # his meshes
+var _skel: Skeleton3D = null
+var _model: Node3D = null
+var _stale: bool = false
+var _face_was: Array = []            # [the face's material, its own shader, its own ink]
+var _dressed: Array = []             # [mesh, surface, the material it was given]
+var head_mats: Array[ShaderMaterial] = [] # everything the head is drawn with: skin and hair, the face, their ink (angles.gd bends them together)
+
+func dress(model: Node3D) -> void:
+	var meta: Dictionary = model.get_meta("vrm_fighter")
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://sprite_lab/gear.gdshader")
+	mat.set_shader_parameter("albedo_tex", load(str(meta["albedo_atlas"])))
+	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
+	kinds.resize(48)
+	mat.set_shader_parameter("kinds", kinds)
+	_model = model
+	if not (skel.get_node_or_null("TargetFace") is Node): # not Varkhen: only the drawn light, his own build and his own hair
+		hero = 0.0
+		mat.set_shader_parameter("own_hair", 1.0)
+	widen(skel, shoulders * hero)
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
+			continue
+		var part: String = _part(mi.name)
+		var old: Array = _worn(mi)
+		var made: ArrayMesh = _made(mi.mesh, head, part, hero)
+		_was.append([mi, mi.mesh, made])
+		mi.mesh = made
+		for s in range(made.get_surface_count()):
+			if made.surface_get_name(s) == "VrmFace" and old[s] != null:
+				_face = old[s] as ShaderMaterial # stays the same object: target_face.gd writes the expression into it
+				_face_was = [_face, _face.shader, _face.next_pass]
+				_face.shader = taught(_face.shader, true)
+				mi.set_surface_override_material(s, _face)
+				_own_ink(_face, true)
+				head_mats.append(_face)
+			else:
+				var own: ShaderMaterial = mat.duplicate()
+				own.shader = taught(mat.shader, part == "head")
+				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
+				own.set_meta("instead_of", old[s])
+				own.set_shader_parameter("torso", 1.0 if part == "torso" else 0.0)
+				own.set_shader_parameter("head", 1.0 if part == "head" else 0.0)
+				if part == "blades":
+					own.set_shader_parameter("rim_from", 0.88)
+				_mats.append(own)
+				_own_ink(own, part == "head")
+				if part == "head":
+					head_mats.append(own)
+				mi.set_surface_override_material(s, own)
+				_dressed.append([mi, s, own])
+
+# The bends (rubber.gd, angles.gd) are a few lines at the start of vertex(). They go into a copy of a shader and never into the game's own: a shader that is on
+# the stage must not be rewritten while its pipelines are still being built (Godot 4.7 then waits for ever), and taken off, nothing of this is left.
+static var _taught: Dictionary = {}  # [shader, for a head] -> [copy, the text it was made from]
+
+static func taught(from: Shader, is_head: bool) -> Shader:
+	var key: String = "%d %s" % [from.get_instance_id(), is_head]
+	if not _taught.has(key) or _taught[key][1] != from.code:
+		var made := Shader.new()
+		var text: String = from.code
+		if is_head:
+			text = Angles.teach(text)
+		made.code = Rubber.teach_text(text)
+		_taught[key] = [made, from.code, from]
+	return _taught[key][0]
+
+# Is what he wears still from here? A new model, or a tier that dressed him again, says no.
+func worn_by(model: Node3D) -> bool:
+	if _was.is_empty() or model != _model or _stale:
+		return false
+	for w in _was:
+		if not is_instance_valid(w[0]):
+			return false
+	for d in _dressed:
+		if (d[0] as MeshInstance3D).get_surface_override_material(d[1]) != d[2]:
+			return false
+	return true
+
+# Gives everything back that is still from here; what the game has changed meanwhile stays as the game wants it.
+func undress() -> void:
+	for j in _joints:
+		if is_instance_valid(j[0]):
+			(j[0] as Skeleton3D).set_bone_pose_position(j[1], j[2])
+	_joints.clear()
+	for w in _was:
+		if is_instance_valid(w[0]) and (w[0] as MeshInstance3D).mesh == w[2] and w[1] != w[2]:
+			var mi: MeshInstance3D = w[0]
+			var worn: Array = _worn(mi)
+			mi.mesh = w[1]
+			for s in range(worn.size()):
+				mi.set_surface_override_material(s, worn[s])
+	if is_instance_valid(_model): # all of them: a blade that was drawn meanwhile was made in these clothes
+		for n in _model.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = n as MeshInstance3D
+			for s in range(mi.get_surface_override_material_count()):
+				var mat: Material = mi.get_surface_override_material(s)
+				if mat in _mats:
+					mi.set_surface_override_material(s, mat.get_meta("instead_of"))
+	if not _face_was.is_empty():
+		(_face_was[0] as ShaderMaterial).shader = _face_was[1]
+		(_face_was[0] as ShaderMaterial).next_pass = _face_was[2]
+	_face_was.clear()
+	_was.clear()
+	_mats.clear()
+	head_mats.clear()
+	_inks.clear()
+	_dressed.clear()
+	_lit.clear()
+	_face = null
+	_matched = false
+	_stale = false
+
+# His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
+# Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
+func light(eye: Camera3D, model: Node3D) -> void:
+	if _lit.is_empty():
+		_lit = model.find_children("*", "MeshInstance3D", true, false)
+		_skel = model.find_children("*", "Skeleton3D", true, false)[0]
+	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
+	var key: Vector3 = Vector3(-0.62, 0.62, 0.48).normalized().rotated(Vector3.UP, yaw)
+	var chest: Vector3 = (_skel.global_transform * _skel.get_bone_global_pose(_skel.find_bone("Chest"))).origin
+	if Engine.get_process_frames() % 15 == 0 or not _matched:
+		_match_skin()
+		_follow_ink()
+		_matched = true
+	for m in _mats:
+		m.set_shader_parameter("chest_at", Vector4(chest.x, chest.y, chest.z, 0.55))
+	for n in _lit:
+		if is_instance_valid(n):
+			(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
+
+# The ink shells are shared by everybody on the stage; he needs his own, because they are bent with him.
+func _own_ink(mat: ShaderMaterial, is_head: bool) -> void:
+	while mat.next_pass is ShaderMaterial:
+		var from: ShaderMaterial = mat.next_pass
+		mat.next_pass = from.duplicate()
+		mat = mat.next_pass
+		mat.shader = taught(from.shader, is_head)
+		if is_head:
+			head_mats.append(mat)
+		_inks.append([mat, from])
+
+# An arena or a slider changes the shared ink: the head's own copy follows.
+func _follow_ink() -> void:
+	for pair in _inks:
+		for u in (pair[1] as ShaderMaterial).shader.get_shader_uniform_list():
+			var key: String = u["name"]
+			var value: Variant = (pair[1] as ShaderMaterial).get_shader_parameter(key)
+			if value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
+				(pair[0] as ShaderMaterial).set_shader_parameter(key, value)
+	for key in _taught: # the game wrote a shader anew (tier, look): what he wears was made from the old text
+		if _taught[key][1] != (_taught[key][2] as Shader).code:
+			_stale = true
+
+# Light and shadow on skin exactly as target_face.gdshader tones() makes them, as factors on the skin's own colour.
+func _match_skin() -> void:
+	if _face == null or not (_skel.get_node_or_null("TargetFace") is Node):
+		return
+	if _face.has_meta("body"): # his wounds (gore.gd) are written on the game's own cloth
+		for key in ["tg_wound", "tg_blood"]:
+			var value: Variant = (_face.get_meta("body") as ShaderMaterial).get_shader_parameter(key)
+			if value != null:
+				tune(key, value)
+	var own: Vector3 = _linear(_face.get_shader_parameter("skin"), Color(0.8, 0.64, 0.56))
+	var earth: Vector3 = _linear(_face.get_shader_parameter("ic2_earth"), Color(0.82, 0.72, 0.58))
+	var tone: Vector4 = _face.get_shader_parameter("ic2_tone") if _face.get_shader_parameter("ic2_tone") is Vector4 else Vector4(0.62, 0.52, 0.42, 0.22)
+	var grey := Vector3(0.299, 0.587, 0.114)
+	var b: Vector3 = own * _linear(_face.get_shader_parameter("ic_skin_tint"), Color.WHITE)
+	b = b.lerp(earth / earth.dot(grey) * b.dot(grey), tone.x * 0.4)
+	tune("skin_own", own)
+	tune("skin_lit", b / own * _linear(_face.get_shader_parameter("tg_key"), Color(1.0, 0.93, 0.82)) * 0.92)
+	tune("skin_dark", b / own * lerpf(tone.y, 1.0, 0.25) * _linear(_face.get_shader_parameter("tg_shade"), Color(0.62, 0.40, 0.46)) * 1.45)
+
+static func _linear(got: Variant, fallback: Color) -> Vector3:
+	var c: Color = (got if got is Color else fallback).srgb_to_linear()
+	return Vector3(c.r, c.g, c.b)
+
+func tune(key: String, value: Variant) -> void:
+	for m in _mats:
+		m.set_shader_parameter(key, value)
+
+func _worn(mi: MeshInstance3D) -> Array:
+	var out: Array = []
+	for s in range(mi.mesh.get_surface_count()):
+		out.append(mi.get_surface_override_material(s))
+	return out
+
+# --- the build ------------------------------------------------------------------------------------------------------------
+# A drawn hero's proportions, given to the mesh in its rest pose: wide shoulders, deep chest, narrow waist, full arms and thighs. Rest pose: arms out along x,
+# front +z; shoulder joint 0.136 m from the middle, waist at 1.12, chest at 1.39.
+static func _line(at: float, keys: Array) -> float: # [[place, value], ...] with soft steps between
+	if at <= keys[0][0]:
+		return keys[0][1]
+	for i in range(1, keys.size()):
+		if at <= keys[i][0]:
+			return lerpf(keys[i - 1][1], keys[i][1], smoothstep(keys[i - 1][0], keys[i][0], at))
+	return keys[-1][1]
+
+static func _hill(x: float, y: float, cx: float, cy: float, rx: float, ry: float) -> float:
+	var d: float = Vector2((x - cx) / rx, (y - cy) / ry).length_squared()
+	return exp(-d * 1.4)
+
+# How far the surface swells here (metres): chest, belly, back.
+static func _swell(p: Vector3) -> float:
+	var x: float = absf(p.x)
+	if p.z > 0.0:
+		var chest: float = _hill(x, p.y, 0.078, 1.385, 0.075, 0.062) * smoothstep(0.004, 0.030, x) * smoothstep(1.300, 1.345, p.y)
+		var belly: float = 0.0
+		for row in [1.262, 1.205, 1.150]:
+			belly = maxf(belly, _hill(x, p.y, 0.038, row, 0.034, 0.026))
+		var flank: float = _hill(x, p.y, 0.125, 1.235, 0.030, 0.070)
+		return (chest * 0.034 + belly * 0.011 + flank * 0.008) * smoothstep(0.0, 0.05, p.z)
+	var blade: float = _hill(x, p.y, 0.085, 1.390, 0.060, 0.075)
+	var spine: float = -0.010 * exp(-x * x / 0.0003) * smoothstep(1.05, 1.15, p.y) * (1.0 - smoothstep(1.42, 1.50, p.y))
+	return (blade * 0.020 + spine) * smoothstep(0.0, 0.05, -p.z)
+
+static func _build(p: Vector3, part: String, slot: int, much: float) -> Vector3:
+	var q: Vector3 = p
+	if part == "arms":
+		var x: float = absf(p.x)
+		var t: float = (x - 0.136) / 0.45 # 0 shoulder, 0.5 elbow, 1 wrist
+		if slot == 16 or slot == 11 or slot <= 2 or slot == 8:
+			var fat: float = _line(t, [[-0.10, 1.25], [0.08, 1.62], [0.20, 1.42], [0.30, 1.62], [0.48, 1.18], [0.62, 1.40], [0.92, 1.05], [1.02, 1.0]])
+			fat = lerpf(1.0, fat, much)
+			var front: float = 0.010 * _hill(t, 0.0, 0.28, 0.0, 0.16, 1.0) * much # the biceps lies in front
+			q.y = 1.457 + (p.y - 1.457) * fat
+			q.z = -0.003 + (p.z + 0.003) * fat + front
+		else: # plates sit on the bigger arm
+			var up: float = lerpf(1.0, _line(t, [[0.0, 1.20], [0.5, 1.12], [1.0, 1.04]]), much)
+			q.y = 1.457 + (p.y - 1.457) * up
+			q.z = p.z * up
+		return q
+	if part == "blades":
+		return p
+	if part == "head":
+		var neck: float = 1.0 + 0.12 * much * (1.0 - smoothstep(1.495, 1.530, p.y)) # below the chin only: the drawn face lies a hair's breadth over the skin and would dip into it
+		return Vector3(p.x * neck, p.y, -0.02 + (p.z + 0.02) * neck)
+	if p.y > 0.98 and part == "torso":
+		var wide: float = _line(p.y, [[0.98, 1.0], [1.12, 0.90], [1.22, 1.02], [1.36, 1.24], [1.44, 1.30], [1.50, 1.15]])
+		var deep: float = _line(p.y, [[0.98, 1.0], [1.12, 0.94], [1.24, 1.02], [1.38, 1.18], [1.46, 1.12], [1.52, 1.05]])
+		return Vector3(p.x * lerpf(1.0, wide, much), p.y, 0.01 + (p.z - 0.01) * lerpf(1.0, deep, much))
+	if part == "legs" and p.y < 1.0 and slot in [12, 14, 15]: # trousers and greaves, each round its own leg
+		var side: float = 0.073 if p.x > 0.0 else -0.073
+		var thick: float = lerpf(1.0, _line(p.y, [[0.05, 1.0], [0.30, 1.16], [0.42, 1.24], [0.60, 1.08], [0.80, 1.26], [0.98, 1.10]]), much)
+		return Vector3(side + (p.x - side) * thick, p.y, p.z * thick)
+	return q
+
+static func _part(n: String) -> String:
+	if n.begins_with("Prop_"):
+		return "blades"
+	return {"Slot_HeadMask_HERO": "head", "Slot_UpperGarb_HERO": "torso", "VRM_Arms": "arms", "Slot_LowerSkirt_HERO": "legs"}.get(n, "legs")
+
+# Broad shoulders need the joints further out, not only the mesh. Same place left and right, a few centimetres; the clips turn joints and never move them.
+func widen(skel: Skeleton3D, metres: float) -> void:
+	for s in ["L", "R"]:
+		var arm: int = skel.find_bone("Arm_" + s)
+		var up: int = skel.get_bone_parent(arm)
+		var rest: Transform3D = skel.get_bone_rest(arm)
+		var out: Vector3 = skel.get_bone_global_rest(arm).origin
+		out = Vector3(signf(out.x), 0.0, 0.0) * metres
+		_joints.append([skel, arm, rest.origin])
+		skel.set_bone_pose_position(arm, rest.origin + skel.get_bone_global_rest(up).basis.inverse() * out)
+
+# The drawn face lies over the skin of the head: both are one skin, or the shadow would tear along the seam.
+static func _kin(part: String, slot: int) -> int:
+	return 2 if part == "head" and slot >= 9 and slot <= 13 else slot
+
+# --- the smoothing --------------------------------------------------------------------------------------------------------
+# About 0.9 s of arithmetic for one fighter and one build. It is done once per game and kept; prepare() does it beside the game so that nothing stops.
+static var _kept: Dictionary = {}    # [mesh, part, build] -> [new mesh, old mesh]
+static var _busy: Dictionary = {}    # the same key -> [task, the numbers, old mesh]
+
+static func _key(src: Mesh, part: String, much: float) -> String:
+	return "%d %s %.2f" % [src.get_instance_id(), part, much]
+
+static func _made(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
+	var key: String = _key(src, part, much)
+	if _busy.has(key):
+		_finish(key)
+	if not _kept.has(key):
+		var parts: Array = _take(src)
+		_smooth(parts, head, part, much)
+		_kept[key] = [_give(src, parts), src]
+	return _kept[key][0]
+
+# Call every frame until it says true: then dress() with this build takes no time.
+static func prepare(model: Node3D, build: float) -> bool:
+	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	var much: float = build if skel.get_node_or_null("TargetFace") is Node else 0.0
+	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
+	var done: bool = true
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
+			continue
+		var part: String = _part(mi.name)
+		var key: String = _key(mi.mesh, part, much)
+		if _kept.has(key):
+			continue
+		if not _busy.has(key):
+			var parts: Array = _take(mi.mesh)
+			_busy[key] = [WorkerThreadPool.add_task(_smooth.bind(parts, head, part, much)), parts, mi.mesh]
+			done = false
+		elif WorkerThreadPool.is_task_completed(_busy[key][0]):
+			_finish(key)
+		else:
+			done = false
+	return done
+
+static func _finish(key: String) -> void:
+	WorkerThreadPool.wait_for_task_completion(_busy[key][0])
+	_kept[key] = [_give(_busy[key][2], _busy[key][1]), _busy[key][2]]
+	_busy.erase(key)
+
+# Before the game closes: a task that nobody waits for makes Godot hang on its way out.
+static func close() -> void:
+	for key in _busy:
+		WorkerThreadPool.wait_for_task_completion(_busy[key][0])
+	_busy.clear()
+	_kept.clear()
+	_taught.clear()
+
+static func _take(src: ArrayMesh) -> Array: # [[arrays, is the drawn face], ...]
+	var parts: Array = []
+	for s in range(src.get_surface_count()):
+		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace"])
+	return parts
+
+static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
+		var flags: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT if a[Mesh.ARRAY_CUSTOM0] != null else 0
+		if a[Mesh.ARRAY_BONES] != null and (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() == (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 8:
+			flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+		out.surface_set_name(s, src.surface_get_name(s))
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
+
+static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> void:
+	var is_head: bool = part == "head"
+	var sums: Dictionary = {}
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
+		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var slots: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		for i in range(p.size()):
+			var from: Vector3 = p[i]
+			p[i] = _build(from, part, int(slots[i].x + 0.5), much)
+			if part == "torso" and from.y > 0.98 and from.y < 1.52:
+				var hill: float = _swell(from) * much
+				p[i] += Vector3(from.x * 1.1, 0.0, from.z).normalized() * hill # by place, not by normal: seams stay shut
+		a[Mesh.ARRAY_VERTEX] = p
+		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3): # big faces count more
+			var area: float = (p[ix[i + 1]] - p[ix[i]]).cross(p[ix[i + 2]] - p[ix[i]]).length() + 1e-9
+			for k in range(3):
+				var j: int = ix[i + k]
+				var c: float = COAT if part == "legs" and int(u[j].x + 0.5) == 16 else CELL
+				var key := Vector4i(floori(p[j].x / c), floori(p[j].y / c), floori(p[j].z / c), _kin(part, int(u[j].x + 0.5)))
+				var got: Array = sums.get(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
+				got[0] += nn[j] * area
+				got[1] += p[j] * area
+				got[2] += area
+				sums[key] = got
+	for s in range(parts.size()):
+		var a: Array = parts[s][0]
+		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var face: bool = parts[s][1]
+		var known: Dictionary = {}
+		for i in range(p.size()):
+			if known.has(p[i]) and known[p[i]][1] == int(u[i].x + 0.5) and (known[p[i]][0] as Vector3).dot(nn[i]) > 0.3:
+				nn[i] = known[p[i]][0]
+				continue
+			var slot: int = int(u[i].x + 0.5)
+			var c: float = COAT if part == "legs" and slot == 16 else CELL
+			var at := Vector3i(floori(p[i].x / c), floori(p[i].y / c), floori(p[i].z / c))
+			var sum: Vector3 = Vector3.ZERO
+			for x in range(-1, 2):
+				for y in range(-1, 2):
+					for z in range(-1, 2):
+						var got: Variant = sums.get(Vector4i(at.x + x, at.y + y, at.z + z, _kin(part, slot)))
+						if got == null:
+							continue
+						var mid: Vector3 = got[1] / got[2]
+						var w: float = exp(-mid.distance_squared_to(p[i]) / (c * c * 1.6))
+						if (got[0] as Vector3).dot(nn[i]) > 0.0: # the far side of a thin plate does not count
+							sum += got[0] * w
+			var soft: Vector3 = sum.normalized() if sum.length() > 1e-12 else nn[i]
+			if is_head and (face or slot <= 2): # the skin of the head: half of it is a plain egg
+				var egg: Vector3 = ((p[i] - head) / Vector3(0.075, 0.115, 0.095)) / Vector3(0.075, 0.115, 0.095)
+				# Jaw and neck take their light from the place alone, never from the triangles: a border that runs along a strip of them comes out as a saw.
+				soft = soft.lerp(egg.normalized(), lerpf(0.55, 0.96, 1.0 - smoothstep(1.600, 1.635, p[i].y))).normalized()
+				# The front of the face takes the light as one plane down to the edge of the chin: no red beard when he is seen from above or from the side.
+				var plane: float = smoothstep(0.10, 0.45, soft.z) * smoothstep(1.522, 1.560, p[i].y) * (1.0 - 0.6 * smoothstep(0.022, 0.058, absf(p[i].x)))
+				plane *= 1.0 - smoothstep(0.30, 0.60, -nn[i].y) # what looks at the floor is the underside of the jaw and stays dark
+				soft = Vector3(soft.x, soft.y * (1.0 - 0.75 * plane), soft.z).normalized()
+				soft = soft.lerp(Vector3(soft.x * 0.4, -1.0, 0.0), 0.8 * smoothstep(0.40, 0.70, -nn[i].y) * (1.0 - smoothstep(1.560, 1.585, p[i].y))).normalized()
+				var pillar: Vector3 = Vector3(p[i].x, -0.02, p[i].z + 0.02).normalized()
+				soft = soft.lerp(pillar, 1.0 - smoothstep(1.505, 1.540, p[i].y)).normalized()
+			if is_head and slot in [4, 6, 7]: # hair: every clump keeps its own planes, only a little of the ball of the head in it
+				soft = nn[i].lerp((p[i] - head).normalized(), 0.20).normalized()
+			if part == "torso": # the forms of chest and belly go into the light as well, sharper than the mesh could carry them
+				var o: Vector3 = Vector3(p[i].x / 1.15, p[i].y, p[i].z)
+				var gx: float = (_swell(o + Vector3(0.002, 0.0, 0.0)) - _swell(o - Vector3(0.002, 0.0, 0.0))) / 0.004
+				var gy: float = (_swell(o + Vector3(0.0, 0.002, 0.0)) - _swell(o - Vector3(0.0, 0.002, 0.0))) / 0.004
+				soft = (soft - Vector3(gx, gy, 0.0) * 0.8 * much).normalized()
+			known[p[i]] = [soft, slot]
+			nn[i] = soft
+		a[Mesh.ARRAY_NORMAL] = nn
+		a[Mesh.ARRAY_TANGENT] = null
