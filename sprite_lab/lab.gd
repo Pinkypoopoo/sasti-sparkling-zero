@@ -596,6 +596,24 @@ func _do_switch() -> void:
 		print("SWITCH %s | dressed %d | clips %d" % [step, node.worn.size(), _pose_hash()])
 		await _save("switch_" + step)
 
+# Every fighter of the roster as the rival, standing: from the front, and his head. who=1,2,15
+func _do_roster() -> void:
+	for slot in str(opt.get("who", "1,2,3,4,5,6,7,8,9,10,15")).split(",", false):
+		combat.seat_rival_slot(int(slot))
+		await _frames(30)
+		rival = combat.primary_rival()
+		await _marks(4.0)
+		player.p5_camera_override = true
+		var at: Vector3 = rival.global_position
+		var ahead: Vector3 = (player.global_position - at) * Vector3(1.0, 0.0, 1.0)
+		ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(24.0))
+		player.visible = false
+		_look_from(at + ahead * 3.0 + Vector3(0.0, 0.35, 0.0), at + Vector3(0.0, 0.05, 0.0), 40.0, 0.0)
+		await _frames(6)
+		await _save("roster_%02d" % int(slot))
+		player.visible = true
+		player.p5_camera_override = false
+
 # From his own eyes to the lens behind him and back, a picture for every frame of the way (len = 14).
 func _do_leave() -> void:
 	await _marks(6.0)
@@ -662,6 +680,24 @@ func _do_shot() -> void:
 			var mid: Vector3 = (player.global_position + rival.global_position) * 0.5
 			_look_from(mid + _toward().rotated(Vector3.UP, deg_to_rad(74.0 - 0.10 * i)) * 3.3 + Vector3(0.0, 0.40, 0.0), mid + Vector3(0.0, 0.18, 0.0), 44.0, 0.0)
 			await film.call()
+		_own_cam_off()
+	if parts.has("grab"): # he takes him by the collar, a knee, and over the head into the floor (way=down,up,left)
+		await _marks(1.8)
+		combat.close.luck = 0.99
+		combat.close._wait = 0.0
+		var way: Vector2 = {"down": Vector2.DOWN, "up": Vector2.UP, "left": Vector2.LEFT}[str(opt.get("way", "down"))]
+		var stand: Vector3 = _toward()
+		for i in range(130):
+			if i == 4:
+				print("REACH ", combat.close.reach(combat))
+			elif i == 36:
+				print("KNEE ", combat.close.gesture(combat, Vector2.ZERO))
+			elif i == 66:
+				print("THROW ", combat.close.gesture(combat, way), " ", combat.close.said)
+			var mid: Vector3 = (player.global_position + rival.global_position) * 0.5
+			_look_from(mid + stand.rotated(Vector3.UP, deg_to_rad(74.0 - 0.15 * i)) * 3.3 + Vector3(0.0, 0.35, 0.0), mid + Vector3(0.0, 0.18, 0.0), 44.0, 0.0)
+			await film.call()
+		print("SAID ", combat.close.said)
 		_own_cam_off()
 	if parts.has("face"):
 		await _marks(9.0)
