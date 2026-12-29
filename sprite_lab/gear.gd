@@ -39,7 +39,7 @@ func dress(model: Node3D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://sprite_lab/sheet.gdshader" if sheet else "res://sprite_lab/gear.gdshader")
 	if sheet:
-		_colours(mat, str(meta["name"]).contains("Varkhen"))
+		_colours(mat, str(meta["name"]))
 	mat.set_shader_parameter("albedo_tex", load(str(meta["albedo_atlas"])))
 	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
 	kinds.resize(48)
@@ -47,7 +47,7 @@ func dress(model: Node3D) -> void:
 	_model = model
 	if not (skel.get_node_or_null("TargetFace") is Node): # not Varkhen: only the drawn light, his own build and his own hair
 		hero = 0.0
-		mat.set_shader_parameter("own_hair", 1.0)
+		mat.set_shader_parameter("own_hair", 0.0 if sheet and not _sheet_of(str(meta["name"])).is_empty() else 1.0)
 	widen(skel, shoulders * hero)
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
@@ -84,21 +84,32 @@ func dress(model: Node3D) -> void:
 				mi.set_surface_override_material(s, own)
 				_dressed.append([mi, s, own])
 
-func _colours(mat: ShaderMaterial, his: bool) -> void:
+# By hand for Varkhen, for the others from sheets.json (make_sheets.gd). JSON has no whole numbers for keys, so the slots are read as text.
+static func _sheet_of(who: String) -> Dictionary:
+	if who.contains("Varkhen"):
+		return SHEET
+	if _sheets.is_empty():
+		_sheets = JSON.parse_string(FileAccess.get_file_as_string("res://sprite_lab/sheets.json"))
+	return _sheets.get(who, {})
+
+func _colours(mat: ShaderMaterial, who: String) -> void:
+	var from: Dictionary = _sheet_of(who)
 	var lit: PackedVector4Array = []
 	var dark: PackedVector4Array = []
 	lit.resize(48)
 	dark.resize(48)
-	for slot in SHEET if his else {}:
-		var a: Color = Color(str(SHEET[slot][0])).srgb_to_linear()
-		var b: Color = Color(str(SHEET[slot][1])).srgb_to_linear()
+	for key in from:
+		var slot: int = int(str(key))
+		var a: Color = Color(str(from[key][0])).srgb_to_linear()
+		var b: Color = Color(str(from[key][1])).srgb_to_linear()
 		lit[slot] = Vector4(a.r, a.g, a.b, 1.0)
-		dark[slot] = Vector4(b.r, b.g, b.b, SHEET[slot][2])
+		dark[slot] = Vector4(b.r, b.g, b.b, float(from[key][2]))
 	mat.set_shader_parameter("lit_col", lit)
 	mat.set_shader_parameter("dark_col", dark)
 
 # The two pens of the drawn look, thin inside and thick outside.
 static var _pens: ShaderMaterial = null
+static var _sheets: Dictionary = {}
 
 static func pens() -> ShaderMaterial:
 	if _pens == null:

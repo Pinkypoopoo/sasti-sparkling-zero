@@ -20,6 +20,7 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 | `sprite_body.gd` | Shows any fighter as SOLID (3D), SPRITE (fixed set of pictures) or DRAWN (hidden 3D body, photographed once per drawing, redrawn as ink) |
 | `draw_look.gdshader` | The redrawing: flat brush shapes, uneven ink, living line, a blow that bends the drawing |
 | `picture.gdshader` | The flat picture in the arena |
+| `make_sheets.gd`, `sheets.json` | A colour sheet for every other fighter, read from the picture on his model: the light colour cleaned a little, the shadow moved towards violet. Run it again after a fighter changes |
 | `lab.gd` | The test scene: Varkhen in the real Gothic Eclipse on TARGET; stills, counts, milliseconds |
 | `viewer.gd` | A look at `gear` in seconds, without the game |
 | `weigh.py` | What a set of baked pictures weighs |
