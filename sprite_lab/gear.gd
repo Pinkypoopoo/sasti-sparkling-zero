@@ -4,9 +4,12 @@ extends RefCounted
 # and one clean shader (gear.gdshader). In a real build the normals would be made once in tools/roster and saved in the model.
 const Angles := preload("res://sprite_lab/angles.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
+const Card := preload("res://sprite_lab/card.gd")
 const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
+const PLATE: float = 0.050          # the breastplate is one big form
 const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
 var hero: float = 1.0               # 0 = the build he has today, 1 = the drawn hero
+var eyes: bool = false              # seen through his own eyes: the game's ink stays, it knows where to cut the arms off
 var shoulders: float = 0.050        # metres each shoulder joint stands further out
 var _joints: Array = []
 var _was: Array = []
@@ -20,6 +23,13 @@ var _model: Node3D = null
 var _stale: bool = false
 var _face_was: Array = []            # [the face's material, its own shader, its own ink]
 var _dressed: Array = []             # [mesh, surface, the material it was given]
+var sheet: bool = true               # coloured and inked like a drawing (sheet.gdshader, sheet_ink.gdshader), not with gear.gdshader and the game's ink
+# Varkhen's colour sheet: slot -> [colour in the light, colour in the shadow, how readily it falls into shadow].
+const SHEET: Dictionary = {
+	4: ["2a2140", "0a0711", 0.0], 6: ["2a2140", "0a0711", 0.0], 7: ["2a2140", "0a0711", 0.0],
+	8: ["34305a", "14112a", 0.25], 9: ["858199", "433955", 0.05], 10: ["d6cabb", "77637a", 0.0], 11: ["ecd9b0", "a37b80", 0.0], 12: ["8c4f2c", "431f2b", 0.0],
+	13: ["060409", "060409", 0.0], 14: ["9691a6", "4a3d5c", 0.05], 15: ["352b52", "120d20", 0.05], 16: ["4f4869", "201933", 0.10], 17: ["f23a1e", "93101f", 0.0],
+	18: ["c23d20", "64131f", 0.0], 19: ["5f5872", "2c233c", 0.0], 20: ["e2dad4", "8d7c90", 0.0]}
 var head_mats: Array[ShaderMaterial] = [] # everything the head is drawn with: skin and hair, the face, their ink (angles.gd bends them together)
 
 func dress(model: Node3D) -> void:
@@ -27,7 +37,9 @@ func dress(model: Node3D) -> void:
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var head: Vector3 = skel.get_bone_global_rest(skel.find_bone("Head")).origin + Vector3(0.0, 0.08, 0.0)
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://sprite_lab/gear.gdshader")
+	mat.shader = load("res://sprite_lab/sheet.gdshader" if sheet else "res://sprite_lab/gear.gdshader")
+	if sheet:
+		_colours(mat, str(meta["name"]).contains("Varkhen"))
 	mat.set_shader_parameter("albedo_tex", load(str(meta["albedo_atlas"])))
 	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
 	kinds.resize(48)
@@ -43,7 +55,7 @@ func dress(model: Node3D) -> void:
 			continue
 		var part: String = _part(mi.name)
 		var old: Array = _worn(mi)
-		var made: ArrayMesh = _made(mi.mesh, head, part, hero)
+		var made: ArrayMesh = _made(mi, mi.mesh, head, part, hero)
 		_was.append([mi, mi.mesh, made])
 		mi.mesh = made
 		for s in range(made.get_surface_count()):
@@ -52,12 +64,14 @@ func dress(model: Node3D) -> void:
 				_face_was = [_face, _face.shader, _face.next_pass]
 				_face.shader = taught(_face.shader, true)
 				mi.set_surface_override_material(s, _face)
+				if sheet and not eyes:
+					_face.next_pass = pens()
 				_own_ink(_face, true)
 				head_mats.append(_face)
 			else:
 				var own: ShaderMaterial = mat.duplicate()
 				own.shader = taught(mat.shader, part == "head")
-				own.next_pass = (old[s] as Material).next_pass if old[s] != null else null
+				own.next_pass = pens() if sheet and not eyes else ((old[s] as Material).next_pass if old[s] != null else null)
 				own.set_meta("instead_of", old[s])
 				own.set_shader_parameter("torso", 1.0 if part == "torso" else 0.0)
 				own.set_shader_parameter("head", 1.0 if part == "head" else 0.0)
@@ -70,6 +84,33 @@ func dress(model: Node3D) -> void:
 				mi.set_surface_override_material(s, own)
 				_dressed.append([mi, s, own])
 
+func _colours(mat: ShaderMaterial, his: bool) -> void:
+	var lit: PackedVector4Array = []
+	var dark: PackedVector4Array = []
+	lit.resize(48)
+	dark.resize(48)
+	for slot in SHEET if his else {}:
+		var a: Color = Color(str(SHEET[slot][0])).srgb_to_linear()
+		var b: Color = Color(str(SHEET[slot][1])).srgb_to_linear()
+		lit[slot] = Vector4(a.r, a.g, a.b, 1.0)
+		dark[slot] = Vector4(b.r, b.g, b.b, SHEET[slot][2])
+	mat.set_shader_parameter("lit_col", lit)
+	mat.set_shader_parameter("dark_col", dark)
+
+# The two pens of the drawn look, thin inside and thick outside.
+static var _pens: ShaderMaterial = null
+
+static func pens() -> ShaderMaterial:
+	if _pens == null:
+		_pens = ShaderMaterial.new()
+		_pens.shader = load("res://sprite_lab/sheet_ink.gdshader")
+		var thick: ShaderMaterial = _pens.duplicate()
+		var values: Dictionary = {"outer": 1.0, "wide": 0.0085, "least": 2.6, "most": 12.0, "back": 0.45, "living": 0.35}
+		for key in values:
+			thick.set_shader_parameter(key, values[key])
+		_pens.next_pass = thick
+	return _pens
+
 # The bends (rubber.gd, angles.gd) are a few lines at the start of vertex(). They go into a copy of a shader and never into the game's own: a shader that is on
 # the stage must not be rewritten while its pipelines are still being built (Godot 4.7 then waits for ever), and taken off, nothing of this is left.
 static var _taught: Dictionary = {}  # [shader, for a head] -> [copy, the text it was made from]
@@ -78,7 +119,7 @@ static func taught(from: Shader, is_head: bool) -> Shader:
 	var key: String = "%d %s" % [from.get_instance_id(), is_head]
 	if not _taught.has(key) or _taught[key][1] != from.code:
 		var made := Shader.new()
-		var text: String = from.code
+		var text: String = Card.teach(from.code)
 		if is_head:
 			text = Angles.teach(text)
 		made.code = Rubber.teach_text(text)
@@ -133,11 +174,11 @@ func undress() -> void:
 
 # His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
 # Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
-func light(eye: Camera3D, model: Node3D) -> void:
+func light(eye: Camera3D, model: Node3D, held: bool = false) -> void: # held = the drawing keeps still (card.gd): so does its light
 	if _lit.is_empty():
 		_lit = model.find_children("*", "MeshInstance3D", true, false)
 		_skel = model.find_children("*", "Skeleton3D", true, false)[0]
-	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
+	var yaw: float = eye.global_rotation.y if held else snappedf(eye.global_rotation.y, deg_to_rad(15.0))
 	var key: Vector3 = Vector3(-0.62, 0.62, 0.48).normalized().rotated(Vector3.UP, yaw)
 	var chest: Vector3 = (_skel.global_transform * _skel.get_bone_global_pose(_skel.find_bone("Chest"))).origin
 	if Engine.get_process_frames() % 15 == 0 or not _matched:
@@ -150,6 +191,15 @@ func light(eye: Camera3D, model: Node3D) -> void:
 		if is_instance_valid(n):
 			(n as MeshInstance3D).set_instance_shader_parameter("fighter_key", Vector4(key.x, key.y, key.z, 1.0))
 
+# Everything he is drawn with, pens included.
+func mats() -> Array:
+	var out: Array = _mats.duplicate()
+	if _face != null:
+		out.append(_face)
+	for pair in _inks:
+		out.append(pair[0])
+	return out
+
 # The ink shells are shared by everybody on the stage; he needs his own, because they are bent with him.
 func _own_ink(mat: ShaderMaterial, is_head: bool) -> void:
 	while mat.next_pass is ShaderMaterial:
@@ -158,6 +208,7 @@ func _own_ink(mat: ShaderMaterial, is_head: bool) -> void:
 		mat = mat.next_pass
 		mat.shader = taught(from.shader, is_head)
 		if is_head:
+			mat.set_shader_parameter("head", 1.0)
 			head_mats.append(mat)
 		_inks.append([mat, from])
 
@@ -167,7 +218,7 @@ func _follow_ink() -> void:
 		for u in (pair[1] as ShaderMaterial).shader.get_shader_uniform_list():
 			var key: String = u["name"]
 			var value: Variant = (pair[1] as ShaderMaterial).get_shader_parameter(key)
-			if value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
+			if key != "head" and value != (pair[0] as ShaderMaterial).get_shader_parameter(key):
 				(pair[0] as ShaderMaterial).set_shader_parameter(key, value)
 	for key in _taught: # the game wrote a shader anew (tier, look): what he wears was made from the old text
 		if _taught[key][1] != (_taught[key][2] as Shader).code:
@@ -282,6 +333,9 @@ func widen(skel: Skeleton3D, metres: float) -> void:
 		_joints.append([skel, arm, rest.origin])
 		skel.set_bone_pose_position(arm, rest.origin + skel.get_bone_global_rest(up).basis.inverse() * out)
 
+static func _cell(part: String, slot: int) -> float:
+	return COAT if part == "legs" and slot == 16 else (PLATE if part == "torso" and slot in [8, 9] else CELL)
+
 # The drawn face lies over the skin of the head: both are one skin, or the shadow would tear along the seam.
 static func _kin(part: String, slot: int) -> int:
 	return 2 if part == "head" and slot >= 9 and slot <= 13 else slot
@@ -294,12 +348,12 @@ static var _busy: Dictionary = {}    # the same key -> [task, the numbers, old m
 static func _key(src: Mesh, part: String, much: float) -> String:
 	return "%d %s %.2f" % [src.get_instance_id(), part, much]
 
-static func _made(src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
+static func _made(mi: MeshInstance3D, src: ArrayMesh, head: Vector3, part: String, much: float) -> ArrayMesh:
 	var key: String = _key(src, part, much)
 	if _busy.has(key):
 		_finish(key)
 	if not _kept.has(key):
-		var parts: Array = _take(src)
+		var parts: Array = _take(mi, src)
 		_smooth(parts, head, part, much)
 		_kept[key] = [_give(src, parts), src]
 	return _kept[key][0]
@@ -319,7 +373,7 @@ static func prepare(model: Node3D, build: float) -> bool:
 		if _kept.has(key):
 			continue
 		if not _busy.has(key):
-			var parts: Array = _take(mi.mesh)
+			var parts: Array = _take(mi, mi.mesh)
 			_busy[key] = [WorkerThreadPool.add_task(_smooth.bind(parts, head, part, much)), parts, mi.mesh]
 			done = false
 		elif WorkerThreadPool.is_task_completed(_busy[key][0]):
@@ -341,10 +395,18 @@ static func close() -> void:
 	_kept.clear()
 	_taught.clear()
 
-static func _take(src: ArrayMesh) -> Array: # [[arrays, is the drawn face], ...]
+static func _take(mi: MeshInstance3D, src: ArrayMesh) -> Array: # [[arrays, is the drawn face, which of its bones carry hanging cloth], ...]
+	var hang := PackedByteArray()
+	if mi.skin != null:
+		var skel: Node = mi.get_node_or_null(mi.skeleton)
+		for i in range(mi.skin.get_bind_count()):
+			var bone: String = mi.skin.get_bind_name(i)
+			if bone.is_empty() and skel is Skeleton3D and mi.skin.get_bind_bone(i) >= 0:
+				bone = (skel as Skeleton3D).get_bone_name(mi.skin.get_bind_bone(i))
+			hang.append(1 if bone.begins_with("CoatSkirt") or bone.begins_with("Flap") else 0)
 	var parts: Array = []
 	for s in range(src.get_surface_count()):
-		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace"])
+		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace", hang])
 	return parts
 
 static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
@@ -380,26 +442,29 @@ static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> v
 			var area: float = (p[ix[i + 1]] - p[ix[i]]).cross(p[ix[i + 2]] - p[ix[i]]).length() + 1e-9
 			for k in range(3):
 				var j: int = ix[i + k]
-				var c: float = COAT if part == "legs" and int(u[j].x + 0.5) == 16 else CELL
+				var c: float = _cell(part, int(u[j].x + 0.5))
 				var key := Vector4i(floori(p[j].x / c), floori(p[j].y / c), floori(p[j].z / c), _kin(part, int(u[j].x + 0.5)))
 				var got: Array = sums.get(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
 				got[0] += nn[j] * area
 				got[1] += p[j] * area
 				got[2] += area
 				sums[key] = got
+	_hulls(parts)
 	for s in range(parts.size()):
 		var a: Array = parts[s][0]
 		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 		var face: bool = parts[s][1]
+		var hang: PackedByteArray = _hanging(a, parts[s][2])
+		var rest: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0] if a[Mesh.ARRAY_CUSTOM0] != null else PackedFloat32Array()
 		var known: Dictionary = {}
 		for i in range(p.size()):
 			if known.has(p[i]) and known[p[i]][1] == int(u[i].x + 0.5) and (known[p[i]][0] as Vector3).dot(nn[i]) > 0.3:
 				nn[i] = known[p[i]][0]
 				continue
 			var slot: int = int(u[i].x + 0.5)
-			var c: float = COAT if part == "legs" and slot == 16 else CELL
+			var c: float = _cell(part, slot)
 			var at := Vector3i(floori(p[i].x / c), floori(p[i].y / c), floori(p[i].z / c))
 			var sum: Vector3 = Vector3.ZERO
 			for x in range(-1, 2):
@@ -431,7 +496,64 @@ static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> v
 				var gx: float = (_swell(o + Vector3(0.002, 0.0, 0.0)) - _swell(o - Vector3(0.002, 0.0, 0.0))) / 0.004
 				var gy: float = (_swell(o + Vector3(0.0, 0.002, 0.0)) - _swell(o - Vector3(0.0, 0.002, 0.0))) / 0.004
 				soft = (soft - Vector3(gx, gy, 0.0) * 0.8 * much).normalized()
+			if hang[i] == 1: # the coat is lit as one bell; its folds are drawn (sheet.gdshader)
+				soft = Vector3(p[i].x, 0.10, p[i].z * 1.1).normalized() * (1.0 if Vector3(p[i].x, 0.0, p[i].z).dot(nn[i]) >= 0.0 else -1.0)
 			known[p[i]] = [soft, slot]
 			nn[i] = soft
+		if not rest.is_empty():
+			for i in range(p.size()):
+				if hang[i] == 1:
+					rest[i * 4 + 3] = 2.0 # "this is the coat"
+			a[Mesh.ARRAY_CUSTOM0] = rest
 		a[Mesh.ARRAY_NORMAL] = nn
-		a[Mesh.ARRAY_TANGENT] = null
+
+
+# The pen's own directions: one per place, the mean of every face that meets there, so a line never tears at a hard edge. They lie in the tangents, which
+# bend with the bones.
+static func _hulls(parts: Array) -> void:
+	var sums: Dictionary = {}
+	for part in parts:
+		var p: PackedVector3Array = part[0][Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = part[0][Mesh.ARRAY_INDEX]
+		var nn: PackedVector3Array = part[0][Mesh.ARRAY_NORMAL]
+		for i in range(0, ix.size(), 3):
+			var across: Vector3 = (p[ix[i + 1]] - p[ix[i]]).cross(p[ix[i + 2]] - p[ix[i]])
+			if across.length_squared() < 1e-18:
+				continue
+			across = across.normalized() * (1.0 if across.dot(nn[ix[i]] + nn[ix[i + 1]] + nn[ix[i + 2]]) >= 0.0 else -1.0)
+			for k in range(3):
+				var at: Vector3 = p[ix[i + k]]
+				var u: Vector3 = (p[ix[i + (k + 1) % 3]] - at).normalized()
+				var v: Vector3 = (p[ix[i + (k + 2) % 3]] - at).normalized()
+				var key: Vector3i = Vector3i((at * 20000.0).round())
+				sums[key] = (sums.get(key, Vector3.ZERO) as Vector3) + across * acos(clampf(u.dot(v), -1.0, 1.0)) # the wider the corner, the more it counts
+	for part in parts:
+		var p: PackedVector3Array = part[0][Mesh.ARRAY_VERTEX]
+		var nn: PackedVector3Array = part[0][Mesh.ARRAY_NORMAL]
+		var tan := PackedFloat32Array()
+		tan.resize(p.size() * 4)
+		for i in range(p.size()):
+			var way: Vector3 = sums.get(Vector3i((p[i] * 20000.0).round()), Vector3.ZERO)
+			way = way.normalized() if way.length_squared() > 1e-6 else nn[i]
+			tan[i * 4] = way.x
+			tan[i * 4 + 1] = way.y
+			tan[i * 4 + 2] = way.z
+			tan[i * 4 + 3] = 1.0
+		part[0][Mesh.ARRAY_TANGENT] = tan
+
+# Which points hang on the coat's own bones.
+static func _hanging(a: Array, cloth: PackedByteArray) -> PackedByteArray:
+	var out := PackedByteArray()
+	var bones: Variant = a[Mesh.ARRAY_BONES]
+	var n: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	out.resize(n)
+	if bones == null or not cloth.has(1):
+		return out
+	var per: int = (bones as PackedInt32Array).size() / n
+	for i in range(n):
+		var much: float = 0.0
+		for k in range(per):
+			if cloth[bones[i * per + k]] == 1:
+				much += a[Mesh.ARRAY_WEIGHTS][i * per + k]
+		out[i] = 1 if much > 0.5 else 0
+	return out
