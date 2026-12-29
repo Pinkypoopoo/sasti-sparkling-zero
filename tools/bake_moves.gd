@@ -78,6 +78,10 @@ func _main() -> void:
 				if key != "keys" and key != "eyes" and key != "eyes_limb" and key != "eyes_own":
 					anim.set_meta(key, clip["eyes_limb"] if key == "limb" and eyes and clip.has("eyes_limb") else clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
+	var rest: Dictionary = {} # for the others who borrow it (borrowed_moves.gd)
+	for b in solver.driven:
+		rest[skel.get_bone_name(b)] = [skel.get_bone_rest(b), skel.get_bone_global_rest(b)]
+	lib.set_meta("rest", rest)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
 	if not OS.get_cmdline_user_args().has("check"):
 		var err: int = ResourceSaver.save(lib, OUT, ResourceSaver.FLAG_COMPRESS)
@@ -132,6 +136,7 @@ func _for_eyes(pose: Dictionary) -> Dictionary:
 	out["pelvis"] = Vector3(clampf(pelvis.x, -10.0, 14.0), pelvis.y * 0.2, pelvis.z * 0.5)
 	out["chest"] = Vector3(clampf(chest.x, -8.0, 10.0), chest.y * 0.2, chest.z * 0.6)
 	out["look"] = Vector3.ZERO
+	out["roll"] = 0.0 # nobody turns his eyes over
 	# The chest turns less, so what was ahead of him is turned back by the difference; low hands are lifted, all of them pushed ahead.
 	var less: float = deg_to_rad(pelvis.z * 0.5 + chest.z * 0.4)
 	for s in ["l", "r"]:

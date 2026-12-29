@@ -683,6 +683,8 @@ func trigger_tap_attack() -> bool:
 		return false
 	if player.WallRun.mine(player) and player.wall.leap(player, trigger_tap_attack):
 		return true
+	if air.tap(self):
+		return true
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - tap_combo_last_ms > int(TAP_COMBO_IDLE * 1000.0):
 		tap_combo_step = 0
@@ -721,6 +723,8 @@ func trigger_fast_swipe(dir_vec: Vector2, swipe_speed_px_s: float) -> bool:
 	var dir: Vector2 = dir_vec.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2(0.0, -1.0)
+	if air.swipe(self, dir):
+		return true
 	# V9 Wave 3: a DOWN swipe in the air is the Air Meteor Dive Slam. The trigger
 	# rejects cleanly when grounded, so the same gesture still cuts on the floor.
 	if dir.y > 0.65 and trigger_air_slam():
@@ -776,6 +780,18 @@ func show_fake(side: int) -> void:
 	if player.is_locked_on and is_instance_valid(player.lock_target) and not player.fpp_view_active and player.visual_root:
 		player.visual_root.rotation.y = PlayerController.facing_yaw((player.lock_target.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0), player.visual_root.rotation.y)
 	_play_player_combat_clip("fake" if side < 0 else "fake_b", "", 0.12)
+	_fooled("guard_sway")
+
+# The same up (-1) or down (+1).
+func show_level(way: int) -> void:
+	cancel_aura_flex()
+	player.state = PlayerController.MoveState.WINDUP
+	if player.is_locked_on and is_instance_valid(player.lock_target) and not player.fpp_view_active and player.visual_root:
+		player.visual_root.rotation.y = PlayerController.facing_yaw((player.lock_target.global_position - player.global_position) * Vector3(1.0, 0.0, 1.0), player.visual_root.rotation.y)
+	_play_player_combat_clip("fake_high" if way < 0 else "fake_low", "", 0.12)
+	_fooled("guard_sway" if way < 0 else "guard_low")
+
+func _fooled(cover: String) -> void:
 	if player.dash_vfx:
 		player.dash_vfx.play_sfx(DashVFX.SFX_SWING)
 	var td: Node3D = primary_rival()
@@ -787,15 +803,29 @@ func show_fake(side: int) -> void:
 	if half.believes(float((player.data_store.DIFFICULTY_PRESETS[player.data_store.active_difficulty_preset] as Dictionary).get("feint_resistance", 0.3))):
 		s["guard_timer"] = maxf(float(s.get("guard_timer", 0.0)), tune("feint_fooled_s", 0.5))
 		s["state_timer"] = maxf(float(s["state_timer"]), tune("feint_fooled_s", 0.5))
-		_boss_anim(s, "guard_sway")
+		_covers(s, cover)
 	else:
 		s["reads_s"] = 0.8
+
+func _covers(s: Dictionary, how: String) -> void:
+	var ap: Variant = s.get("anim", null)
+	_boss_anim(s, how if is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(how) else "guard_sway")
 
 # And what was meant: round with his back to the rival, the far elbow into the cheek. The bookkeeping of the feint break, another blow.
 func trigger_feint_spin(side: int) -> bool:
 	_spin_side = side
 	var went: bool = trigger_feint_break(Vector2(side, 0.0), Vector2(-side, 0.0))
 	_spin_side = 0
+	return _seen_through(went, "guard_sway")
+
+# Looked high, strikes low: the legs go. Looked low, strikes high: up under the chin, and the two of them are in the air.
+func trigger_level(way: int) -> bool:
+	_level = way
+	var went: bool = trigger_feint_break(Vector2(0.0, way), Vector2(0.0, -way))
+	_level = 0
+	return _seen_through(went, "guard_low" if way < 0 else "guard_sway")
+
+func _seen_through(went: bool, cover: String) -> bool:
 	var td: Node3D = primary_rival()
 	if not went or td == null or not target_stats.has(td):
 		return went
@@ -805,7 +835,7 @@ func trigger_feint_spin(side: int) -> bool:
 		if half.seen_through % 2 == 0:
 			s["guard_timer"] = 0.5
 			s["state_timer"] = maxf(float(s["state_timer"]), 0.5)
-			_boss_anim(s, "guard_sway")
+			_covers(s, cover)
 		else:
 			s["combo_left"] = 1
 			_begin_telegraph(s, td)
@@ -817,6 +847,9 @@ func trigger_feint_spin(side: int) -> bool:
 	return went
 
 var _spin_side: int = 0
+var _level: int = 0
+const AirFight := preload("res://air_fight.gd")
+var air := AirFight.new() # the fight in the air
 
 func trigger_resonance_cleave() -> bool:
 	if player == null or player.is_defeated: return false
@@ -2096,13 +2129,19 @@ func _pc_can_act() -> bool:
 func trigger_heavy_attack() -> bool:
 	if not _pc_can_act():
 		return false
-	return trigger_fast_swipe(Vector2.DOWN, PC_HEAVY_SWIPE_SPEED)
+	var way := Vector2.DOWN
+	if air.paired(self) and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.5: # up there the run keys say where to
+		way = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return trigger_fast_swipe(way, PC_HEAVY_SWIPE_SPEED)
 
 # The whole feint on one key, to the side he runs to, else once left and once right.
 func trigger_key_feint() -> bool:
 	if not _pc_can_act():
 		return false
 	var way: int = int(signf(Input.get_axis("move_left", "move_right")))
+	var high: float = Input.get_axis("move_forward", "move_back")
+	if way == 0 and absf(high) > 0.5 and HalfSwipe.levels(player) and player.is_on_floor():
+		return half.key_level(self, int(signf(high)))
 	if HalfSwipe.on(player):
 		return half.key(self, way)
 	return trigger_feint_break(Vector2.LEFT if way <= 0 else Vector2.RIGHT, Vector2.RIGHT if way <= 0 else Vector2.LEFT)
@@ -2827,6 +2866,8 @@ func drive_step(delta: float) -> void:
 	if close.busy():
 		close.drive(self)
 		return
+	if air.drive(self, delta):
+		return
 	if not _strike.is_empty():
 		var thrown: Vector3 = Vector3.ZERO
 		if target_stats.has(_aim.target) and int((target_stats[_aim.target] as Dictionary)["ai_state"]) == AIState.LAUNCHED:
@@ -2934,6 +2975,9 @@ func _commit_strike(dir: Vector2) -> void:
 		if _spin_side != 0:
 			wind = tune("feint_spin_f", 15.0) / 60.0
 			clip = _play_player_combat_clip("feint_spin" if _spin_side < 0 else "feint_spin_b", "feint_snap", 0.36)
+		elif _level != 0:
+			wind = tune("level_blow_f", 11.0) / 60.0
+			clip = _play_player_combat_clip("sweep" if _level < 0 else "rise", "feint_snap", 0.36)
 		else:
 			clip = _play_player_combat_clip("feint_snap", "slash_side", 0.36)
 	else:
@@ -2949,8 +2993,8 @@ func _commit_strike(dir: Vector2) -> void:
 	_begin_strike(clip, wind, _land_strike.bind(slot_key, attack_kind, fwd, move), "light" if tap >= 0 and tap < 2 else ("swipe" if move == FighterStats.Move.SWIPE else "heavy"))
 	_strike["heavy"] = heavy
 	_strike["move"] = move
-	if _spin_side != 0:
-		player.slash_anim_lock = maxf(player.slash_anim_lock, wind + 0.36) # he comes the rest of the way round
+	if _spin_side != 0 or _level < 0:
+		player.slash_anim_lock = maxf(player.slash_anim_lock, wind + (0.36 if _level == 0 else 0.5)) # he comes the rest of the way round
 	_strike["no"] = AtkTrace.acting
 	AtkTrace.say("swing", AtkTrace.acting, "%s, lands in %.0f ms" % [clip, wind * 1000.0])
 
@@ -2964,6 +3008,10 @@ func _land_strike(slot_key: String, attack_kind: String, aimed: Vector3, move: i
 		data["dmg"] = FighterStats.damage(player.stats, move)
 		var gaps: Array = player.stats["gaps_f"]
 		_strike_gap = float(gaps[clampi(move - FighterStats.Move.TAP1, 0, 2)] if move <= FighterStats.Move.TAP3 else gaps[2 if move == FighterStats.Move.HEAVY else 1]) / 60.0
+	var sweeps: bool = attack_kind == "FEINT" and str(player.current_anim_clip).begins_with("sweep")
+	if sweeps:
+		data = data.duplicate()
+		data.merge({"vertical_lift": 0.0, "launch_y": 0.0, "knockback": 1.5, "dmg": float(data["dmg"]) * tune("sweep_dmg", 0.8)}, true)
 	var lift := float(data.get("vertical_lift", 0.0))
 	feint_bonus_pending = attack_kind == "FEINT"
 	if lift != 0.0:
@@ -2974,7 +3022,11 @@ func _land_strike(slot_key: String, attack_kind: String, aimed: Vector3, move: i
 	player.spawn_weapon_arc(float(data.get("roll_deg", 0.0)), Color(0.98, 0.96, 0.92))
 	if player.dash_vfx:
 		player.dash_vfx.check_destruction(player.global_position + fwd * 2.5, 4.2, fwd, slot_key == "Slot_2_Down" or slot_key == "Slot_7_Burst")
+	air.string_up = move == FighterStats.Move.TAP2
+	_swept = {}
 	_resolve_strike(slot_key, attack_kind, fwd, data)
+	if sweeps:
+		_take_legs(fwd)
 	feint_bonus_pending = false
 	if attack_kind == "FEINT":
 		if result_state.is_empty() and not str(last_combat_action).begins_with("K.O."):
@@ -3089,6 +3141,30 @@ func _resolve_strike(slot_key: String, attack_kind: String, fwd: Vector3, data: 
 		# and immediately contests the space it was just given.
 		_on_player_whiff()
 
+var _swept: Dictionary = {} # who was struck by the blow that lands now, and whether he had it covered
+
+# The low sweep has hit: his feet go up, his back goes down (his own drawings, or the old way of falling), and he has to get up.
+func _take_legs(fwd: Vector3) -> void:
+	for t in _swept:
+		var s: Dictionary = target_stats[t]
+		if bool(_swept[t]) or int(s["ai_state"]) == AIState.DEAD or s.has("on_floor"):
+			continue
+		s.erase("face_then")
+		straighten(t, s)
+		s["react_clip"] = false
+		s["drop_s"] = 0.0
+		if own_body(s) != null and own_body(s).has_animation("swept"):
+			t.global_position.y = maxf(t.global_position.y, 1.10)
+			s["vel"] = fwd * 1.2 + Vector3.UP * 3.6
+			own_body(s).stop(true)
+			own_body(s).play("swept")
+			own_body(s).seek(0.0, true)
+		if int(s["ai_state"]) != AIState.STAGGERED:
+			s["ai_state"] = AIState.LAUNCHED
+		s["state_timer"] = maxf(float(s["state_timer"]), 1.25)
+		s["combo_left"] = 0
+		last_combat_action = "SWEPT OFF HIS FEET!"
+
 func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = Vector3.ZERO, crit: bool = false, attack_kind: String = "NORMAL") -> void:
 	if not target_stats.has(t): return
 	var s: Dictionary = target_stats[t]
@@ -3122,6 +3198,9 @@ func apply_damage(t: Node3D, dmg: float, post_dmg: float, launch_vec: Vector3 = 
 			dmg *= RIVAL_GUARD_DAMAGE_MULT
 			post_dmg *= RIVAL_GUARD_POSTURE_MULT
 			blocked = true
+	_swept[t] = blocked
+	if blocked and attack_kind == "FEINT": # he had it covered: his feet stay where they are
+		launch_vec = launch_vec * Vector3(0.5, 0.0, 0.5)
 	# Every cut inside the punish window pays 1.25x. The shattering hit itself is
 	# not doubled, so a feint break still reads as one clean full-damage cut.
 	if float(s.get("guard_shattered_timer", 0.0)) > 0.0 and attack_kind != "FEINT" and attack_kind != "HEAVY" and attack_kind != "AIR_SLAM":
@@ -3299,6 +3378,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 
 func reset_duel() -> void:
 	clear_input_buffer()
+	air.reset()
 	half.drop()
 	close.reset(self)
 	signs.reset(self)
@@ -3412,6 +3492,7 @@ func _tick_rival_pose_steps(delta: float) -> void:
 			if rival_state != AIState.TELEGRAPH and rival_state != AIState.STRIKE_ACTIVE and not bool((target_stats[t] as Dictionary).get("net_swing", false)):
 				ContactSync.release(ap) # staggered, launched or done: nothing is winding up any more
 			var rival_impact: bool = rival_state == AIState.STAGGERED or rival_state == AIState.STRIKE_ACTIVE or rival_state == AIState.LAUNCHED
+			air.floats(self, t as Node3D, target_stats[t])
 			player._step_anime_pose(ap as AnimationPlayer, delta, rival_impact)
 		# A VRM rival blinks and reacts like the player does (stepped, 12 Hz).
 		var model: Variant = (target_stats[t] as Dictionary).get("weapon", null)
@@ -3437,6 +3518,8 @@ func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
 	if s.has("on_floor") and anim_name in ["idle", "fist_idle", "guard_sway", "walk_prowl", "run_stride"] and own_body(s) != null and (ap as AnimationPlayer).is_playing():
 		return # he gets up first
+	if ap is AnimationPlayer and (ap as AnimationPlayer).assigned_animation in ["air_limp", "land"] and anim_name in AirFight.STANDS and (ap as AnimationPlayer).is_playing():
+		return # he hangs in the air, or he is just landing
 	if ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(anim_name):
 		(ap as AnimationPlayer).play(anim_name)
 
@@ -3965,6 +4048,7 @@ func _do_physics(delta: float) -> void:
 		_tick_input_buffer(delta)
 		half.tick(self, delta)
 		close.tick(self, delta)
+		air.tick(self, delta)
 		signs.tick(self, delta)
 		_tick_answer()
 		_tick_strike(delta)
