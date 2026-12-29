@@ -4409,7 +4409,7 @@ func sync_touch() -> void:
 		return
 	touch.user = player.data_store.touch_layout
 	if not touch.update(get_viewport_rect().size, TouchLayout.screen_facts(), player.data_store.tuning_get, {"split": _tune_bool("ab_art_split_buttons", false),
-			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching(), "weapon": player.WeaponMode.offered(player), "sign": combat.signs.allowed(player) and not teaching()}):
+			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching(), "weapon": player.WeaponMode.offered(player), "sign": combat.HandSigns.allowed(player) and not teaching()}):
 		return
 	place_touch()
 

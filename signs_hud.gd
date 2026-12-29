@@ -46,7 +46,7 @@ func _draw() -> void:
 		_draw_hands(s, view)
 		_draw_row(s, view)
 	_draw_told(s, view)
-	_draw_lasting(s, view)
+	_draw_lasting(s)
 	_hb.flush(self)
 
 func _text(at: Vector2, words: String, wide: float, px: int, col: Color, where: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -152,7 +152,7 @@ func _draw_told(s: RefCounted, view: Vector2) -> void:
 		_text(Vector2(0.0, view.y - 192.0), s.told, view.x, 24, BONE, HORIZONTAL_ALIGNMENT_CENTER)
 		_hb.fade = 1.0
 
-func _draw_lasting(s: RefCounted, view: Vector2) -> void:
+func _draw_lasting(s: RefCounted) -> void:
 	var lines: Array[String] = []
 	if s.edge_s > 0.0:
 		lines.append("BLACK EDGE  %d" % ceili(s.edge_s))

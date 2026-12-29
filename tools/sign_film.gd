@@ -45,11 +45,11 @@ func _sign(made: String, wait: int = 14) -> void:
 	combat.signs.flick(combat, "R", ways[made][1])
 	await _frames(wait)
 
-func _beside(out: float, up: float, ahead: float, at_up: float, fov: float) -> void:
+func _beside(aside: float, up: float, ahead: float, at_up: float, fov: float) -> void:
 	var f: Vector3 = _toward()
 	var r: Vector3 = f.cross(Vector3.UP)
 	var at: Vector3 = player.global_position
-	_look_from(at + f * ahead + r * out + Vector3.UP * up, at + Vector3.UP * at_up, fov, 0.0)
+	_look_from(at + f * ahead + r * aside + Vector3.UP * up, at + Vector3.UP * at_up, fov, 0.0)
 
 func _poses() -> void:
 	for row: Array in [["ready"], ["RISE"], ["ROOT"], ["ROOT", "CLOSE"], ["ROOT", "CLOSE", "TURN"], ["CLOSE", "OPEN"], ["ROOT", "CLOSE", "TURN", "OPEN"]]:
