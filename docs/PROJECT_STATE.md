@@ -7,7 +7,7 @@ As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 68
 **iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
 ## Built
-- New combat (2026-12-28, only on branch `sprite-lab`, a test): blows on the face, feint into an elbow, parry with a counter, grabs and throws, smooth motion, trick director, gore slider; `docs/NEW_COMBAT.md`; gates [45] [46].
+- New combat (in the game since 2026-12-29, still being tuned): blows on the face, feint into an elbow, parry with a counter, grabs and throws, smooth motion, trick director, gore slider; `docs/NEW_COMBAT.md`; gates [45] [46].
 - Finishing round (2026-12-27, Varkhen on TARGET): hair of ten flat wedges without scalp (`head_varkhen.py`); low tilted shoulder plates, eyes and mouth free from both sides (`tools/face_free.gd`); pose loop 4: axe kick, hurts from the left, right and in the body, run with start and skid, knock-down with bounce and slide, first-person fists of their own (`varkhen_moves.gd`, `target_moves.gd`); reach pinned per clip (`strike_reach.gd`); gates [37] [38].
 - Columns (2026-12-27, TARGET): the drawn wall is torn open in front of both fighters (`skyline.gd`, `target_uncover`); gate [33].
 - A thrown rival (2026-12-27, TARGET, solo): reads nobody, does not step aside, lies 0.4 s longer (`target_throw_rest`); gate [33].

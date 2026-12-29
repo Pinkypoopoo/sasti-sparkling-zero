@@ -1,10 +1,10 @@
 # The drowned country (it began as the drowned nave)
 
-An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed. Branch `sprite-lab`.
+An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed.
 
 ## Play it (fish)
 
-    cd ~/sasti-sparkling-zero; git fetch origin sprite-lab; test -d ~/.cache/ssz-work/nave; or git worktree add --detach ~/.cache/ssz-work/nave origin/sprite-lab; git -C ~/.cache/ssz-work/nave checkout -q --detach origin/sprite-lab; bash ~/.cache/ssz-work/nave/world_lab/play.sh
+    cd ~/sasti-sparkling-zero; git fetch origin Pinkypoopoo-patch-1; test -d ~/.cache/ssz-work/nave; or git worktree add --detach ~/.cache/ssz-work/nave origin/Pinkypoopoo-patch-1; git -C ~/.cache/ssz-work/nave checkout -q --detach origin/Pinkypoopoo-patch-1; bash ~/.cache/ssz-work/nave/world_lab/play.sh
 
 It is a second copy with its own save. The first start prepares pictures and sounds. In the game: F5 the next place, F6 sliders, F7 measures what each part costs (also written to
 `~/ssz-nave-cost.txt`), F8 a giant spell where the rival stands, F9 heals the arena.

@@ -1,6 +1,6 @@
 # sprite_lab: can the fighters look drawn?
 
-A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Only this folder belongs to it. The game loads one thing from here: `look4.gd`, behind a switch that is off by default.
+A test, in the game since 2026-12-29. Only this folder belongs to it. The game loads one thing from here: `look4.gd`, behind a switch that is off by default.
 
 **Result:** keep the 3D body and draw it the Guilty Gear way (`gear`), with rubber stretch and smooth motion. Pictures from fixed directions jump, blur close up and weigh gigabytes.
 

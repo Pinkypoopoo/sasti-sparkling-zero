@@ -5,7 +5,7 @@ main() {
 cd "$(dirname "$0")/.."
 if [ "$(basename "$PWD")" = nave ]; then # only its own copy is ever moved to the newest version
 	git clean -fq -- '*.uid' '*.import'
-	git fetch -q origin sprite-lab && git checkout -q --detach origin/sprite-lab || echo "could not get the newest version, playing the one that is here"
+	git fetch -q origin Pinkypoopoo-patch-1 && git checkout -q --detach FETCH_HEAD || echo "could not get the newest version, playing the one that is here"
 fi
 GODOT="${GODOT:-$(command -v godot || command -v godot4 || true)}"
 [ -n "$GODOT" ] || { echo "Godot was not found. Start it like this: env GODOT=/path/to/godot bash $0"; exit 1; }
