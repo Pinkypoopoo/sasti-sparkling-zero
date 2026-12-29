@@ -31,7 +31,7 @@ func _main() -> void:
 	var player: Node3D = studio.player
 	var ds: Node = player.data_store
 	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["vrm_rival_model", float(opt["rival"])], ["ink_v2", true], ["auto_quality", false], ["quality_tier", 4.0], ["perf_auto_bench", false], ["render_scale", 1.0], ["teach_seen", true]]:
-		ds.tuning[kv[0]] = kv[1]
+		ds.borrow({kv[0]: kv[1]})
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
 	studio.combat.seat_rival_slot(-1)

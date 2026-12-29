@@ -27,3 +27,17 @@ static func arg(key: String, other: String = "") -> String:
 		if a.get_slice("=", 0) == key:
 			return a.substr(key.length() + 1)
 	return other
+
+# Until version 16a6fe1-6 the Living Arena left its size (480 m) and its switched-off effects in the save, for every test after it. Back to the standard.
+static func heal() -> void:
+	var saved: Variant = CombatData.read_profile()
+	if not (saved is Dictionary) or not (saved as Dictionary).get("tuning") is Dictionary:
+		return
+	var tuning: Dictionary = saved["tuning"]
+	if float(tuning.get("world_arena_radius_0", 92.0)) <= 140.0 and float(tuning.get("ai_leash_radius", 40.0)) <= 90.0:
+		return
+	for key: String in (load("res://world_lab/guest.gd") as GDScript).get_script_constant_map()["TUNING"]:
+		tuning.erase(key)
+	for key: String in ["ai_leash_radius", "world_arena_radius_0", "world_arena_radius_1", "world_arena_radius_2"]:
+		tuning.erase(key)
+	print("SAVE_HEALED ", CombatData.write_profile_atomic(saved))
