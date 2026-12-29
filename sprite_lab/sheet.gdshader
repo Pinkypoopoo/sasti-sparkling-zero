@@ -91,7 +91,8 @@ vec2 fold(vec3 p) {
 	float ink = 0.0;
 	float dark = 0.0;
 	float cell = floor(a * N);
-	for (float k = -1.0; k <= 1.0; k += 1.0) {
+	for (int j = 0; j < 3; j++) {
+		float k = float(j) - 1.0;
 		float id = mod(cell + k, N);
 		float r = h1(id + 3.0);
 		float at = (cell + k + 0.25 + 0.5 * r) / N;

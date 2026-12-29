@@ -10,6 +10,7 @@ const Timing := preload("res://sprite_lab/timing.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
 const Card := preload("res://sprite_lab/card.gd")
 const Hair := preload("res://sprite_lab/hair.gd")
+const Shapes := preload("res://sprite_lab/shapes.gd")
 const TIER: int = 4
 const EDGE: float = 0.0              # the pale line the arena puts round everybody: he has his own black one now
 const CALM: Array[String] = ["idle", "walk", "run", "guard", "tired", "stand", "taunt", "strafe", "back"] # clips in which one drawing may stand while the lens moves
@@ -49,6 +50,9 @@ func _process(delta: float) -> void:
 	for id in worn:
 		worn[id]["gear"].light(eye, worn[id]["model"], worn[id]["card"].step > 0.0)
 		worn[id]["rubber"].tick(delta)
+		if worn[id]["shapes"] != null:
+			worn[id]["shapes"].amount = player.tune_f("look4_shapes", 1.0)
+			worn[id]["shapes"].bare = worn[id]["model"] != player.custom_model_root or not _armed()
 		if worn[id]["hair"] != null:
 			worn[id]["hair"].amount = player.tune_f("look4_hair", 1.0)
 			worn[id]["hair"].follow(_clip_of(worn[id]["model"]), worn[id]["model"] == player.custom_model_root and player.state == player.MoveState.DASH, delta)
@@ -83,6 +87,10 @@ func _stand(eye: Camera3D) -> void:
 		card.write(worn[id]["mats"], eye, where[id], true_at)
 		if worn[id]["bend"] != null:
 			worn[id]["bend"].turned = card.turned
+
+func _armed() -> bool:
+	var weapon: Node = player.WeaponMode.of(player.custom_model_root)
+	return weapon != null and weapon.armed
 
 func _clip_of(model: Node3D) -> String:
 	if model == player.custom_model_root:
@@ -147,7 +155,13 @@ func _keep(model: Node3D) -> void:
 		hair.setup(skel)
 		skel.add_child(hair)
 		worn_mats.append(hair.mat)
-	worn[id] = {"model": model, "hair": hair, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes, "card": Card.new(), "mats": worn_mats}
+	var shapes: SkeletonModifier3D = null
+	if model.get_node_or_null("AnimationPlayer") is AnimationPlayer and not own_eyes:
+		shapes = Shapes.new()
+		shapes.setup(skel, model.get_node("AnimationPlayer"))
+		skel.add_child(shapes)
+		worn_mats.append(shapes.mat)
+	worn[id] = {"model": model, "hair": hair, "shapes": shapes, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes, "card": Card.new(), "mats": worn_mats}
 
 func _off(id: int) -> void:
 	var one: Dictionary = worn[id]
@@ -158,6 +172,9 @@ func _off(id: int) -> void:
 	one["card"].off(one["mats"])
 	if one["hair"] != null and is_instance_valid(one["hair"]):
 		one["hair"].free()
+	if one["shapes"] != null and is_instance_valid(one["shapes"]):
+		one["shapes"].off()
+		one["shapes"].free()
 	if is_instance_valid(one["model"]):
 		one["rubber"].stop()
 	one["gear"].undress()
@@ -176,6 +193,7 @@ func _exit_tree() -> void:
 	timing.undo() # the clips are shared
 	Gear.close()
 	Hair.close()
+	Shapes.close()
 
 func _time() -> void:
 	var libs: Array = []
