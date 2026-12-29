@@ -2124,7 +2124,10 @@ func _pc_can_act() -> bool:
 func trigger_heavy_attack() -> bool:
 	if not _pc_can_act():
 		return false
-	return trigger_fast_swipe(Vector2.DOWN, PC_HEAVY_SWIPE_SPEED)
+	var way := Vector2.DOWN
+	if air.paired(self) and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.5: # up there the run keys say where to
+		way = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return trigger_fast_swipe(way, PC_HEAVY_SWIPE_SPEED)
 
 # The whole feint on one key, to the side he runs to, else once left and once right.
 func trigger_key_feint() -> bool:

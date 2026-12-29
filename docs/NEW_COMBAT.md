@@ -52,7 +52,7 @@ The damage, the stops, the sounds and the shake of a hit are the same as before.
 
 ## Round 4: steps, fakes up and down, the air, all fighters (2026-12-30)
 
-SETTINGS > NEW MOVES switches all four together (`swipe_steps`, `level_fakes`, `air_fight`, `moves_for_all`). Numbers are proposals, nobody has played them. Solo fights only.
+SETTINGS > NEW MOVES shows how each one is done and switches all four together (`swipe_steps`, `level_fakes`, `air_fight`, `moves_for_all`). Numbers are proposals, nobody has played them. Solo fights only.
 
 | Move | Finger | Keyboard | Where |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ SETTINGS > NEW MOVES switches all four together (`swipe_steps`, `level_fakes`, `
 | Looks high, sweeps the feet: he lies | ATK pad: half a swipe up, then back down | N with W | `half_swipe.gd`, `level_*`, `sweep_dmg` |
 | Looks low, comes up under the chin: he flies | ATK pad: half a swipe down, then back up | N with S | the same |
 | In the air: hook, straight, heel, then the axe into the floor | taps, after the launcher or the rise | J | `air_fight.gd`, `air_*` |
-| Axe at once, higher (once), away to a side | swipe down, up, to a side | the swipe keys | the same |
+| Axe at once, higher (once), away to a side | swipe down, up, to a side | K, K with W, K with A or D | the same |
 | Up to him while he hangs in the air | jump, or a tap | Space, J | `air_chase_*` |
 | A kick down at one who stands, carries the kicker off again | tap in the air | J | `dive_*` |
 
