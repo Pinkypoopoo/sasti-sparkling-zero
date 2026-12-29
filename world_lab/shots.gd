@@ -14,7 +14,21 @@ const EYE: Dictionary = { # from, to, lens
 	"shore": [Vector3(3.5, 1.6, -20.5), Vector3(-4.0, 3.6, -50.0), 62.0],
 	"grass": [Vector3(-6.2, 0.62, 3.4), Vector3(-8.6, 0.45, -1.5), 46.0],
 	"pillar": [Vector3(-9.6, 1.7, 13.2), Vector3(-13.0, 2.2, 10.0), 55.0],
-	"sky": [Vector3(0.0, 1.8, 0.0), Vector3(-3.0, 6.0, -10.0), 75.0]}
+	"sky": [Vector3(0.0, 1.8, 0.0), Vector3(-3.0, 6.0, -10.0), 75.0],
+	"map": [Vector3(0.0, 900.0, 60.0), Vector3(0.0, 0.0, 0.0), 62.0],
+	"south": [Vector3(20.0, 1.9, 60.0), Vector3(18.0, 14.0, 400.0), 62.0],
+	"above": [Vector3(60.0, 46.0, 150.0), Vector3(-40.0, 10.0, -160.0), 62.0],
+	"guards": [Vector3(-36.0, 1.6, -140.0), Vector3(-86.0, 14.0, -330.0), 62.0],
+	"aqueduct": [Vector3(196.0, 1.7, -58.0), Vector3(170.0, 14.0, -130.0), 66.0],
+	"pillars": [Vector3(-168.0, 1.7, 22.0), Vector3(-230.0, 7.0, 16.0), 62.0],
+	"street": [Vector3(-119.0, 1.7, 304.0), Vector3(-170.0, 11.0, 220.0), 62.0],
+	"fallen": [Vector3(66.0, 1.9, 232.0), Vector3(178.0, 22.0, 246.0), 66.0],
+	"fallen2": [Vector3(196.0, 9.0, 150.0), Vector3(180.0, 14.0, 246.0), 62.0],
+	"gate": [Vector3(18.0, 1.7, 330.0), Vector3(18.0, 32.0, 400.0), 70.0],
+	"through": [Vector3(20.0, 6.0, 470.0), Vector3(10.0, 28.0, 390.0), 60.0],
+	"bell": [Vector3(-262.0, 1.6, -166.0), Vector3(-296.0, 11.0, -196.0), 60.0],
+	"wheel": [Vector3(70.0, 1.6, 78.0), Vector3(96.0, 9.0, 112.0), 62.0],
+	"tower": [Vector3(210.0, 1.6, -240.0), Vector3(262.0, 40.0, -318.0), 62.0]}
 var opt: Dictionary = {"only": "fight,back,left,wide", "set": ""}
 var world: Node3D
 var cam: Camera3D
@@ -31,6 +45,7 @@ func _initialize() -> void:
 
 func _main() -> void:
 	world = World.new()
+	world.phone = opt.get("phone", "0") == "1"
 	root.add_child(world)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -153,3 +168,24 @@ func _do_page() -> void: # the giant spell that takes the colour away, and its r
 	await _save("page_1")
 	_pass(0.09)
 	await _save("page_2")
+
+func _do_herons() -> void: # they stand, and they rise
+	_eye(Vector3(-22.0, 1.4, -150.0), Vector3(-46.0, 2.6, -182.0), 50.0)
+	world.travel(cam.global_position, true)
+	world.life.lens = cam.global_position
+	world.flock.settle(Vector3(-40.0, 0, -172.0))
+	_pass(0.5)
+	await _save("herons_1")
+	world.flock._rise(cam.global_position)
+	_pass(1.5)
+	await _save("herons_2")
+	_pass(1.6)
+	await _save("herons_3")
+
+func _do_beast() -> void:
+	_eye(Vector3(60.0, 1.7, -110.0), Vector3(20.0, 30.0, -400.0), 55.0)
+	world.travel(cam.global_position, true)
+	world.flock.call_beast(2.0)
+	for i in range(3):
+		world.flock.beast_t = 8.0 + 5.0 * float(i)
+		await _save("beast_%d" % i)

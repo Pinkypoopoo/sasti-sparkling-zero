@@ -1,104 +1,155 @@
 extends RefCounted
 
-# The lie of the land, and the damage done to it. One picture of 384 x 384 numbers over 192 m: r height, g how high grass grows, b old paving, a wetness.
-# A second one holds what the fight did: r cut grass, g torn earth. Both are read by every shader of the meadow.
-const SPAN: float = 192.0
-const N: int = 384
-const RING: float = 9.0
-var height := PackedFloat32Array()
-var base := PackedFloat32Array()    # the same as it was before the fight
-var data := PackedFloat32Array()    # rgba, as the picture holds it
-var scar := PackedByteArray()       # rg
+# The lie of the land, and the damage done to it. The land itself is one picture for the whole country (map.gd, bake_land.gd), one number per metre.
+# What the fight does to it is kept beside it, in squares of 32 m that are made only where something happened: r how much the ground rose or sank, g cut
+# grass, b torn earth, a paving that is gone; one number per half metre. The 192 m round the lens of it are the second picture every shader of the
+# meadow reads.
+const Map := preload("res://world_lab/map.gd")
+const SPAN: float = Map.SPAN
+const N: int = Map.N
+const SQUARE: float = 32.0
+const SN: int = 64                    # numbers along one side of a square
+const STEP: float = SQUARE / float(SN)
+const WIN: int = 6                    # squares along one side of the picture round the lens
+const WIN_M: float = SQUARE * float(WIN)
+var data: PackedFloat32Array          # rgba of the land, never changed
+var cells: PackedFloat32Array         # per 8 m: least height, most height, most grass, most red
+var cells_n: int = int(Map.SPAN / Map.CELL)
+var heights: Image = null             # the same heights alone, for the floor one stands on
+var hurt_at: Dictionary = {}          # Vector2i -> PackedFloat32Array
 var tex: ImageTexture = null
 var scar_tex: ImageTexture = null
-var _noise := FastNoiseLite.new()
+var scar_mid := Vector2.ZERO          # the middle of the picture of the damage
+var changed: Dictionary = {}          # squares whose height is another one since somebody asked (guest.gd)
+var _win: Image = null
+var _corner := Vector2i(-3, -3)
+var _dirty: bool = true
 
 static func shore(x: float) -> float: # south of this line is land
-	return -27.0 - 5.0 * sin(x * 0.07 + 0.8) - 2.0 * sin(x * 0.19)
+	return Map.shore(x)
 
-func build() -> void:
-	_noise.seed = 4
-	_noise.frequency = 0.03
-	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_noise.fractal_octaves = 3
-	height.resize(N * N)
-	data.resize(N * N * 4)
-	scar.resize(N * N * 2)
-	scar.fill(0)
-	for j in range(N):
-		for i in range(N):
-			var x: float = (float(i) + 0.5) / float(N) * SPAN - SPAN * 0.5
-			var z: float = (float(j) + 0.5) / float(N) * SPAN - SPAN * 0.5
-			var r: float = sqrt(x * x + z * z)
-			var land: float = z - shore(x)
-			var n: float = _noise.get_noise_2d(x, z)
-			var h: float = 0.0
-			if land < 0.0:
-				h = maxf(land * 0.11 + n * 0.10, -1.6)
-			h += smoothstep(38.0, 92.0, r) * smoothstep(4.0, 34.0, land) * (8.5 + 9.0 * n)
-			h += smoothstep(26.0, 34.0, r) * smoothstep(2.0, 8.0, land) * maxf(n * 0.8 + 0.1, 0.0)
-			var k: int = j * N + i
-			height[k] = h
-			var grass: float = smoothstep(-1.2, 1.5, land)
-			grass *= lerpf(0.62, 1.0, smoothstep(RING - 4.0, RING + 6.0, r))
-			var aisle: float = 1.0 - smoothstep(2.2, 4.2, absf(x) + n * 3.0)
-			var paved: float = aisle * smoothstep(-1.0, 3.0, land) * (1.0 - smoothstep(30.0, 40.0, z)) * (0.45 + 0.75 * clampf(_noise.get_noise_2d(x * 2.2 + 90.0, z * 2.2) + 0.55, 0.0, 1.0))
-			data[k * 4] = h
-			data[k * 4 + 1] = grass * (0.85 + 0.35 * n)
-			data[k * 4 + 2] = clampf(paved, 0.0, 1.0)
-			data[k * 4 + 3] = 1.0 - smoothstep(-0.5, 6.0, absf(land))
-	base = height.duplicate()
-	tex = ImageTexture.create_from_image(_image())
-	scar_tex = ImageTexture.create_from_image(_scars())
+func _init() -> void:
+	var img: Image = (load("res://world_lab/art/land.res") as Image).duplicate()
+	tex = ImageTexture.create_from_image(img)
+	img.convert(Image.FORMAT_RGBAF)
+	data = img.get_data().to_float32_array()
+	img.convert(Image.FORMAT_RF)
+	heights = img
+	cells = (load("res://world_lab/art/land_cells.res") as Image).get_data().to_float32_array()
+	_win = Image.create_empty(SN * WIN, SN * WIN, false, Image.FORMAT_RGBAH)
+	scar_tex = ImageTexture.create_from_image(_win)
 
-func _image() -> Image:
-	return Image.create_from_data(N, N, false, Image.FORMAT_RGBAF, data.to_byte_array())
+func heal() -> void:
+	for k in hurt_at:
+		changed[k] = true
+	hurt_at.clear()
+	_dirty = true
 
-func _scars() -> Image:
-	return Image.create_from_data(N, N, false, Image.FORMAT_RG8, scar)
+# The picture of the damage goes along with the lens, a square at a time. True = its middle moved.
+func follow(lens: Vector3) -> bool:
+	var want := Vector2i(roundi(lens.x / SQUARE) - WIN / 2, roundi(lens.z / SQUARE) - WIN / 2)
+	var moved: bool = maxi(absi(want.x - _corner.x), absi(want.y - _corner.y)) > 1 or scar_mid == Vector2.ZERO
+	if moved:
+		_corner = want
+		scar_mid = Vector2(_corner + Vector2i.ONE * (WIN / 2)) * SQUARE
+		if scar_mid == Vector2.ZERO:
+			scar_mid = Vector2(0.001, 0.0)
+		_dirty = true
+	if _dirty:
+		_dirty = false
+		_win.fill(Color(0, 0, 0, 0))
+		for k in hurt_at:
+			_paste(k)
+		scar_tex.update(_win)
+	return moved
 
-func at(x: float, z: float, what: int = 0) -> float: # 0 height, 1 grass, 2 paving, 3 wet
-	var u: float = clampf((x / SPAN + 0.5) * float(N) - 0.5, 0.0, float(N) - 1.01)
-	var v: float = clampf((z / SPAN + 0.5) * float(N) - 0.5, 0.0, float(N) - 1.01)
+func _paste(k: Vector2i) -> bool:
+	var at: Vector2i = k - _corner
+	if at.x < 0 or at.y < 0 or at.x >= WIN or at.y >= WIN:
+		return false
+	var img := Image.create_from_data(SN, SN, false, Image.FORMAT_RGBAF, (hurt_at[k] as PackedFloat32Array).to_byte_array())
+	img.convert(Image.FORMAT_RGBAH)
+	_win.blit_rect(img, Rect2i(0, 0, SN, SN), at * SN)
+	return true
+
+func at(x: float, z: float, what: int = 0) -> float: # 0 height, 1 grass, 2 paving, 3 red
+	var u: float = clampf(x + SPAN * 0.5 - 0.5, 0.0, float(N) - 1.01)
+	var v: float = clampf(z + SPAN * 0.5 - 0.5, 0.0, float(N) - 1.01)
 	var i: int = int(u)
 	var j: int = int(v)
 	var k: int = (j * N + i) * 4 + what
-	return lerpf(lerpf(data[k], data[k + 4], u - float(i)), lerpf(data[k + N * 4], data[k + N * 4 + 4], u - float(i)), v - float(j))
+	var fu: float = u - float(i)
+	var most: float = lerpf(lerpf(data[k], data[k + 4], fu), lerpf(data[k + N * 4], data[k + N * 4 + 4], fu), v - float(j))
+	if what == 0 and not hurt_at.is_empty():
+		most += sunk(x, z)
+	return most
+
+func sunk(x: float, z: float) -> float: # how much the fight raised or lowered this spot
+	var u: float = x / STEP - 0.5
+	var v: float = z / STEP - 0.5
+	var i: int = floori(u)
+	var j: int = floori(v)
+	if not (hurt_at.has(Vector2i(i >> 6, j >> 6)) or hurt_at.has(Vector2i((i + 1) >> 6, (j + 1) >> 6))):
+		return 0.0
+	var fu: float = u - float(i)
+	return lerpf(lerpf(_h(i, j), _h(i + 1, j), fu), lerpf(_h(i, j + 1), _h(i + 1, j + 1), fu), v - float(j))
+
+func _h(i: int, j: int) -> float:
+	var key := Vector2i(i >> 6, j >> 6)
+	return (hurt_at[key] as PackedFloat32Array)[((j & 63) * SN + (i & 63)) * 4] if hurt_at.has(key) else 0.0
 
 # Grass that is mown or burnt; `torn` = the earth itself is open.
 func hurt(p: Vector3, r: float, cut: float, torn: float) -> void:
-	_around(p, r, func(k: int, d: float, ang: float) -> void:
+	_around(p, r, func(a: PackedFloat32Array, k: int, d: float, ang: float, _x: float, _z: float) -> void:
 		var ragged: float = 1.0 - smoothstep(0.55, 1.0, d * (1.0 + 0.22 * sin(ang * 7.0 + p.x) + 0.12 * sin(ang * 17.0 + p.z)))
-		scar[k * 2] = maxi(scar[k * 2], int(255.0 * clampf(cut * ragged * 1.3, 0.0, 1.0)))
-		scar[k * 2 + 1] = maxi(scar[k * 2 + 1], int(255.0 * clampf(torn * (1.0 - smoothstep(0.35, 0.80, d)) * 1.2, 0.0, 1.0))))
-	scar_tex.update(_scars())
+		a[k + 1] = maxf(a[k + 1], clampf(cut * ragged * 1.3, 0.0, 1.0))
+		a[k + 2] = maxf(a[k + 2], clampf(torn * (1.0 - smoothstep(0.35, 0.80, d)) * 1.2, 0.0, 1.0)))
 
 # A hole that stays: a bowl with a raised, uneven lip. Under the water it is only cut, never raised.
 func crater(p: Vector3, r: float, deep: float) -> void:
-	_around(p, r * 1.7, func(k: int, d17: float, ang: float) -> void:
+	_around(p, r * 1.7, func(a: PackedFloat32Array, k: int, d17: float, ang: float, x: float, z: float) -> void:
 		var d: float = d17 * 1.7 * (1.0 + 0.10 * sin(ang * 5.0 + p.x * 3.0) + 0.06 * sin(ang * 11.0 + p.z))
 		var bowl: float = -deep * (1.0 - smoothstep(0.0, 1.0, d)) * (1.0 if d > 0.35 else 0.96)
 		var lip: float = deep * 0.30 * smoothstep(0.72, 1.02, d) * (1.0 - smoothstep(1.02, 1.62, d)) * (0.6 + 0.4 * sin(ang * 9.0 + p.z * 2.0))
-		var h: float = height[k] + bowl + (lip if base[k] > -0.05 else 0.0)
-		h = maxf(h, base[k] - deep * 1.4) # hit twice, it does not become a shaft
-		height[k] = h
-		data[k * 4] = h
+		if lip > 0.001 and data[(clampi(int(z + SPAN * 0.5), 0, N - 1) * N + clampi(int(x + SPAN * 0.5), 0, N - 1)) * 4] < -0.05:
+			lip = 0.0
+		a[k] = maxf(a[k] + bowl + lip, -deep * 1.4) # hit twice, it does not become a shaft
 		if d < 1.15:
-			data[k * 4 + 2] = 0.0)
-	tex.update(_image())
+			a[k + 3] = 1.0, true)
 
-func _around(p: Vector3, r: float, what: Callable) -> void:
-	var cell: float = SPAN / float(N)
-	var ci: int = int((p.x / SPAN + 0.5) * float(N))
-	var cj: int = int((p.z / SPAN + 0.5) * float(N))
-	var reach: int = ceili(r / cell)
-	for j in range(maxi(0, cj - reach), mini(N, cj + reach + 1)):
-		for i in range(maxi(0, ci - reach), mini(N, ci + reach + 1)):
-			var x: float = (float(i) + 0.5) * cell - SPAN * 0.5 - p.x
-			var z: float = (float(j) + 0.5) * cell - SPAN * 0.5 - p.z
-			var d: float = sqrt(x * x + z * z) / r
-			if d < 1.0:
-				what.call(j * N + i, d, atan2(z, x))
+func _around(p: Vector3, r: float, what: Callable, shapes: bool = false) -> void:
+	var lo := Vector2i(floori((p.x - r) / STEP), floori((p.z - r) / STEP))
+	var hi := Vector2i(ceili((p.x + r) / STEP), ceili((p.z + r) / STEP))
+	var pasted: bool = false
+	for sj in range(lo.y >> 6, (hi.y >> 6) + 1):
+		for si in range(lo.x >> 6, (hi.x >> 6) + 1):
+			var key := Vector2i(si, sj)
+			var a: PackedFloat32Array
+			if hurt_at.has(key):
+				a = hurt_at[key]
+			else:
+				a = PackedFloat32Array()
+				a.resize(SN * SN * 4)
+			hurt_at.erase(key) # so that writing does not copy it
+			for j in range(maxi(lo.y, sj * SN), mini(hi.y, sj * SN + SN - 1) + 1):
+				for i in range(maxi(lo.x, si * SN), mini(hi.x, si * SN + SN - 1) + 1):
+					var x: float = (float(i) + 0.5) * STEP
+					var z: float = (float(j) + 0.5) * STEP
+					var d: float = sqrt((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z)) / r
+					if d < 1.0:
+						what.call(a, ((j & 63) * SN + (i & 63)) * 4, d, atan2(z - p.z, x - p.x), x, z)
+			hurt_at[key] = a
+			if shapes:
+				changed[key] = true
+			pasted = _paste(key) or pasted
+	if pasted:
+		scar_tex.update(_win)
 
-func heal() -> void:
-	build()
+# What the summary says about the 8 m cell that holds this spot: 0 least height, 1 most height, 2 most grass, 3 most red.
+func cell(i: int, j: int) -> Vector4:
+	var x: int = i + cells_n / 2
+	var y: int = j + cells_n / 2
+	if x < 0 or y < 0 or x >= cells_n or y >= cells_n:
+		return Vector4(-2.0, -2.0, 0.0, 0.0)
+	var k: int = (y * cells_n + x) * 4
+	return Vector4(cells[k], cells[k + 1], cells[k + 2], cells[k + 3])

@@ -1,13 +1,16 @@
 extends RefCounted
 
-# The meadow itself: tufts of blades (grass.gdshader) in cells of 8 m that all share the same few buffers, so 12,000 square metres of grass cost
-# less than a megabyte. Three rings round the lens: every blade, half of them, wide far ones.
-const CELL: float = 8.0
-const HALF: int = 11                 # cells to each side of the middle
+# The meadow itself: tufts of blades (grass.gdshader) in squares that all share the same few buffers and go along with the lens (world.gd, travel),
+# so a square kilometre of grass costs less than a megabyte. Three rings round the lens: every blade, half of them, wide far ones.
 const RINGS: Array[Dictionary] = [
-	{"tufts": 1700, "blades": 10, "bits": 5, "from": 9.0, "to": 17.0, "in0": 0.0, "in1": 0.0, "w": 0.0165, "reach": 0.15},
-	{"tufts": 760, "blades": 7, "bits": 2, "from": 30.0, "to": 48.0, "in0": 7.0, "in1": 13.0, "w": 0.030, "reach": 0.20},
-	{"tufts": 210, "blades": 7, "bits": 1, "from": 88.0, "to": 118.0, "in0": 26.0, "in1": 42.0, "w": 0.085, "reach": 0.50}]
+	{"cell": 8.0, "tufts": 1700, "blades": 10, "bits": 5, "from": 9.0, "to": 17.0, "in0": 0.0, "in1": 0.0, "w": 0.0165, "reach": 0.15},
+	{"cell": 8.0, "tufts": 760, "blades": 7, "bits": 2, "from": 30.0, "to": 48.0, "in0": 7.0, "in1": 13.0, "w": 0.030, "reach": 0.20},
+	{"cell": 16.0, "tufts": 840, "blades": 7, "bits": 1, "from": 88.0, "to": 118.0, "in0": 26.0, "in1": 42.0, "w": 0.085, "reach": 0.50}]
+# For a phone: a twentieth of the triangles. The blades are wider, so the meadow is as full.
+const LIGHT_RINGS: Array[Dictionary] = [
+	{"cell": 8.0, "tufts": 420, "blades": 7, "bits": 2, "from": 5.0, "to": 11.0, "in0": 0.0, "in1": 0.0, "w": 0.026, "reach": 0.20},
+	{"cell": 8.0, "tufts": 230, "blades": 6, "bits": 1, "from": 17.0, "to": 28.0, "in0": 4.5, "in1": 9.0, "w": 0.055, "reach": 0.32},
+	{"cell": 16.0, "tufts": 260, "blades": 6, "bits": 1, "from": 48.0, "to": 66.0, "in0": 16.0, "in1": 25.0, "w": 0.130, "reach": 0.70}]
 
 static func tuft(blades: int, bits: int, reach: float, rng: RandomNumberGenerator) -> ArrayMesh:
 	var v := PackedVector3Array()
@@ -45,8 +48,8 @@ static func tuft(blades: int, bits: int, reach: float, rng: RandomNumberGenerato
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
-static func field(ring: int, rng: RandomNumberGenerator) -> MultiMesh:
-	var r: Dictionary = RINGS[ring]
+static func field(r: Dictionary, rng: RandomNumberGenerator) -> MultiMesh:
+	var side: float = r["cell"]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = tuft(r["blades"], r["bits"], r["reach"], rng)
@@ -54,5 +57,5 @@ static func field(ring: int, rng: RandomNumberGenerator) -> MultiMesh:
 	for i in range(mm.instance_count):
 		# an even scatter without a pattern
 		var p := Vector2(fposmod(float(i) * 0.7548776662, 1.0), fposmod(float(i) * 0.5698402910, 1.0))
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3((p.x - 0.5) * CELL, 0.0, (p.y - 0.5) * CELL)))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3((p.x - 0.5) * side, 0.0, (p.y - 0.5) * side)))
 	return mm

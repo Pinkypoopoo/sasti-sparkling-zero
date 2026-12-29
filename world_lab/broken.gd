@@ -22,7 +22,7 @@ class Piece extends RefCounted:
 	var bounces: int = 0
 
 var world: Node3D = null
-var hangs: Array[Dictionary] = []  # ribs that rest on a pillar: {"body", "on": [solid numbers], "way": points in the world}
+var hangs: Array[Dictionary] = []  # ribs that rest on a pillar: {"id" in the yard, "on": [solid numbers], "way": points in the world}
 var moving: Array[Piece] = []
 var craters: Array[Dictionary] = []
 var _sets: Dictionary = {}         # kind -> {"mm": [faces, lines], "next", "most", "rest"}
@@ -56,7 +56,7 @@ func _ready() -> void:
 			none.append(Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0)))
 		var nodes: Array[MultiMeshInstance3D] = world.many((makes[k[0]] as Ink).commit(), none)
 		for n in nodes:
-			n.custom_aabb = AABB(Vector3(-100, -10, -100), Vector3(200, 60, 200))
+			n.custom_aabb = AABB(Vector3(-520, -10, -520), Vector3(1040, 90, 1040))
 		_sets[k[0]] = {"mm": [nodes[0].multimesh, nodes[1].multimesh], "next": 0, "most": k[1], "rest": rest[k[0]], "nodes": nodes}
 	_puffs = _pool("puff", PUFFS, 1.0)
 	_bits = _pool("bit", BITS, 0.0)
@@ -76,7 +76,7 @@ func _pool(shader: String, n: int, _x: float) -> MultiMesh:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.custom_aabb = AABB(Vector3(-100, -10, -100), Vector3(200, 60, 200))
+	mi.custom_aabb = AABB(Vector3(-520, -10, -520), Vector3(1040, 90, 1040))
 	var m: ShaderMaterial = world.mat(shader, true)
 	mi.material_override = m
 	add_child(mi)
@@ -134,7 +134,7 @@ func struck(at: Vector3, push: Vector3, strength: float, r: float, low: float) -
 				_bit(soil + o + Vector3.UP * 0.25, o.normalized() * _rng.randf_range(1.0, 5.0) * strength + way * 3.0 * strength + Vector3.UP * _rng.randf_range(2.0, 7.0) * strength, _rng.randf_range(0.10, 0.26), _rng.randf_range(2.4, 4.4))
 		if strength >= 0.75:
 			_open(soil, way, strength, amount, wet)
-	for i in range(world.solids.size()):
+	for i in world.solids_near(at, 6.0 + r * 0.6):
 		var s: Dictionary = world.solids[i]
 		if s.get("gone", false):
 			continue
@@ -198,9 +198,10 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 	var s: Dictionary = world.solids[i]
 	s["gone"] = true
 	var foot: Vector3 = s["at"]
-	var body: Node3D = s["body"]
 	var out: Vector3 = away.normalized() if away.length() > 0.01 else Vector3(1, 0, 0)
-	body.visible = false
+	world.yard.take(s["id"])
+	if s.has("ivy"):
+		world.yard.take(s["ivy"])
 	if s.has("wall"):
 		(s["wall"] as CollisionShape3D).set_deferred("disabled", true)
 	world.life.lost(foot, float(s["r"]) + 1.5)
@@ -213,8 +214,8 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 		return
 	var stump: Node3D = null
 	var left: float = 2.6
-	if not (s["swap"] as Dictionary).is_empty():
-		stump = world.dressed(s["swap"], body.transform)
+	if s["swap"] != "":
+		stump = world.dressed(world.yard.kinds[s["swap"]]["near"], world.yard.place(s["id"]))
 		s["stump"] = stump
 	var high: float = float(s["high"])
 	var y: float = left + 1.0
@@ -232,7 +233,7 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 	for h in hangs:
 		if i in h["on"] and not h.get("gone", false):
 			h["gone"] = true
-			(h["body"] as Node3D).visible = false
+			world.yard.take(h["id"])
 			for p in h["way"]:
 				throw("block", p, Vector3(_rng.randfn(), _rng.randf_range(-1.0, 1.0), _rng.randfn()) + out * 1.2, _rng.randf_range(0.7, 1.0))
 				if _rng.randf() < 0.5:
@@ -241,6 +242,19 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 		var a: float = _rng.randf() * TAU
 		puff(foot + out * _rng.randf_range(0.0, 9.0) + Vector3(cos(a), 0.2, sin(a)) * 1.4, Vector3(cos(a), 0.25, sin(a)) * _rng.randf_range(2.0, 5.0), _rng.randf_range(1.0, 2.2), _rng.randf_range(1.2, 2.2), _rng.randf_range(2.2, 3.6), _rng.randf_range(0.55, 1.1))
 	world.sound.crumble(foot, 1.0)
+
+func chipped(at: Vector3, normal: Vector3, strength: float, way: Vector3) -> void: # out of a wall
+	var amount: float = float(world.look["debris"])
+	for i in range(int(ceilf(lerpf(60.0, 26.0, minf(strength, 1.0)) * strength * amount))):
+		_bit(at + Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()) * 0.5 * strength, normal * _rng.randf_range(0.5, 4.0) + way * _rng.randf_range(0.0, 0.25) + Vector3(_rng.randfn(), _rng.randf_range(-1.0, 2.0), _rng.randfn()) * (0.5 + strength), _rng.randf_range(0.05, 0.12 + 0.10 * strength), _rng.randf_range(0.6, 4.0))
+	if strength < 0.45:
+		if _rng.randf() < 0.5:
+			puff(at, normal * 1.2 + way * 0.06, _rng.randf_range(0.08, 0.20), 0.45, 2.8)
+		return
+	for i in range(int(12.0 * strength * amount)):
+		throw(["stone_a", "stone_b", "stone_b", "slab"][_rng.randi() % 4], at + normal * 0.4, normal * _rng.randf_range(2.0, 8.0) * strength + Vector3(_rng.randfn(), _rng.randf_range(0.0, 4.0), _rng.randfn()) * 1.6, _rng.randf_range(0.3, 0.95) * (0.6 + 0.4 * strength))
+	for i in range(int(6.0 * strength) + 2):
+		puff(at + normal * 0.3, normal * _rng.randf_range(1.0, 5.0) + Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()) * 1.6, _rng.randf_range(0.5, 1.4), _rng.randf_range(0.7, 1.4), _rng.randf_range(2.4, 3.8), _rng.randf() * 0.08)
 
 func swept(from: Vector3, to: Vector3) -> void: # a dash tears a few blades loose
 	for i in range(int(from.distance_to(to) * 5.0)):
@@ -304,12 +318,15 @@ func clear() -> void:
 	for s in world.solids:
 		if s.get("gone", false):
 			s["gone"] = false
-			(s["body"] as Node3D).visible = true
+			world.yard.give(s["id"])
+			if s.has("ivy"):
+				world.yard.give(s["ivy"])
 			if s.has("wall"):
 				(s["wall"] as CollisionShape3D).set_deferred("disabled", false)
 			if s.get("stump") != null:
 				(s["stump"] as Node3D).queue_free()
 				s["stump"] = null
 	for h in hangs:
-		h["gone"] = false
-		(h["body"] as Node3D).visible = true
+		if h.get("gone", false):
+			h["gone"] = false
+			world.yard.give(h["id"])

@@ -10,6 +10,11 @@ void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
 	float t = clock;
 	vec3 home = MODEL_MATRIX[3].xyz;
+	vec3 lens = CAMERA_POSITION_WORLD;
+	home.xz = lens.xz + mod(home.xz - lens.xz + 30.0, 60.0) - 30.0;
+	float land_y = height_at(home.xz);
+	home.y = land_y;
+	float here = step(-0.02, land_y);
 	vec3 hit = pushed(home.xz);
 	vec3 at = home;
 	at.x += sin(t * (0.5 + c.x * 0.4) + c.y * 40.0) * 1.3 + sin(t * 1.9 + c.z * 20.0) * 0.35;
@@ -22,7 +27,7 @@ void vertex() {
 	float a = c.x * 6.28 + sin(t * 0.8 + c.y * 10.0) * 1.6;
 	vec3 go = vec3(sin(a), 0.25, cos(a));
 	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), go));
-	float size = 0.020 + 0.022 * c.y;
+	float size = (0.020 + 0.022 * c.y) * here;
 	vec3 wing = side * VERTEX.x * cos(flap) + vec3(0.0, 1.0, 0.0) * abs(VERTEX.x) * sin(flap);
 	at += (wing * 1.25 + go * VERTEX.z * 0.8) * size;
 	v_p = VERTEX.xz;
