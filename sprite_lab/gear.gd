@@ -39,7 +39,7 @@ func dress(model: Node3D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://sprite_lab/sheet.gdshader" if sheet else "res://sprite_lab/gear.gdshader")
 	if sheet:
-		_colours(mat, str(meta["name"]).contains("Varkhen"))
+		_colours(mat, str(meta["name"]))
 	mat.set_shader_parameter("albedo_tex", load(str(meta["albedo_atlas"])))
 	var kinds: PackedFloat32Array = (meta["kinds"] as PackedFloat32Array).duplicate()
 	kinds.resize(48)
@@ -47,7 +47,7 @@ func dress(model: Node3D) -> void:
 	_model = model
 	if not (skel.get_node_or_null("TargetFace") is Node): # not Varkhen: only the drawn light, his own build and his own hair
 		hero = 0.0
-		mat.set_shader_parameter("own_hair", 1.0)
+		mat.set_shader_parameter("own_hair", 0.0 if sheet and not _sheet_of(str(meta["name"])).is_empty() else 1.0)
 	widen(skel, shoulders * hero)
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
@@ -84,21 +84,32 @@ func dress(model: Node3D) -> void:
 				mi.set_surface_override_material(s, own)
 				_dressed.append([mi, s, own])
 
-func _colours(mat: ShaderMaterial, his: bool) -> void:
+# By hand for Varkhen, for the others from sheets.json (make_sheets.gd). JSON has no whole numbers for keys, so the slots are read as text.
+static func _sheet_of(who: String) -> Dictionary:
+	if who.contains("Varkhen"):
+		return SHEET
+	if _sheets.is_empty():
+		_sheets = JSON.parse_string(FileAccess.get_file_as_string("res://sprite_lab/sheets.json"))
+	return _sheets.get(who, {})
+
+func _colours(mat: ShaderMaterial, who: String) -> void:
+	var from: Dictionary = _sheet_of(who)
 	var lit: PackedVector4Array = []
 	var dark: PackedVector4Array = []
 	lit.resize(48)
 	dark.resize(48)
-	for slot in SHEET if his else {}:
-		var a: Color = Color(str(SHEET[slot][0])).srgb_to_linear()
-		var b: Color = Color(str(SHEET[slot][1])).srgb_to_linear()
+	for key in from:
+		var slot: int = int(str(key))
+		var a: Color = Color(str(from[key][0])).srgb_to_linear()
+		var b: Color = Color(str(from[key][1])).srgb_to_linear()
 		lit[slot] = Vector4(a.r, a.g, a.b, 1.0)
-		dark[slot] = Vector4(b.r, b.g, b.b, SHEET[slot][2])
+		dark[slot] = Vector4(b.r, b.g, b.b, float(from[key][2]))
 	mat.set_shader_parameter("lit_col", lit)
 	mat.set_shader_parameter("dark_col", dark)
 
 # The two pens of the drawn look, thin inside and thick outside.
 static var _pens: ShaderMaterial = null
+static var _sheets: Dictionary = {}
 
 static func pens() -> ShaderMaterial:
 	if _pens == null:
@@ -406,8 +417,24 @@ static func _take(mi: MeshInstance3D, src: ArrayMesh) -> Array: # [[arrays, is t
 			hang.append(1 if bone.begins_with("CoatSkirt") or bone.begins_with("Flap") else 0)
 	var parts: Array = []
 	for s in range(src.get_surface_count()):
-		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace", hang])
+		var face: bool = src.surface_get_name(s) == "VrmFace"
+		parts.append([_trimmed(src.surface_get_arrays(s)) if face else src.surface_get_arrays(s), face, hang])
 	return parts
+
+# Where the sheet the face is drawn on found no jaw under it, its rim was left standing in the air: two splinters of skin beside the chin.
+static func _trimmed(a: Array) -> Array:
+	var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for i in range(0, ix.size(), 3):
+		var loose: bool = false
+		for k in range(3):
+			var v: Vector3 = p[ix[i + k]]
+			loose = loose or absf(v.x) > 0.052 and v.z > 0.050 and v.y < 1.60 - (0.0595 - absf(v.x)) * 4.0
+		if not loose:
+			keep.append_array([ix[i], ix[i + 1], ix[i + 2]])
+	a[Mesh.ARRAY_INDEX] = keep
+	return a
 
 static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
@@ -530,16 +557,16 @@ static func _hulls(parts: Array) -> void:
 	for part in parts:
 		var p: PackedVector3Array = part[0][Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = part[0][Mesh.ARRAY_NORMAL]
-		var tan := PackedFloat32Array()
-		tan.resize(p.size() * 4)
+		var pen_way := PackedFloat32Array()
+		pen_way.resize(p.size() * 4)
 		for i in range(p.size()):
 			var way: Vector3 = sums.get(Vector3i((p[i] * 20000.0).round()), Vector3.ZERO)
 			way = way.normalized() if way.length_squared() > 1e-6 else nn[i]
-			tan[i * 4] = way.x
-			tan[i * 4 + 1] = way.y
-			tan[i * 4 + 2] = way.z
-			tan[i * 4 + 3] = 1.0
-		part[0][Mesh.ARRAY_TANGENT] = tan
+			pen_way[i * 4] = way.x
+			pen_way[i * 4 + 1] = way.y
+			pen_way[i * 4 + 2] = way.z
+			pen_way[i * 4 + 3] = 1.0
+		part[0][Mesh.ARRAY_TANGENT] = pen_way
 
 # Which points hang on the coat's own bones.
 static func _hanging(a: Array, cloth: PackedByteArray) -> PackedByteArray:
@@ -549,6 +576,7 @@ static func _hanging(a: Array, cloth: PackedByteArray) -> PackedByteArray:
 	out.resize(n)
 	if bones == null or not cloth.has(1):
 		return out
+	@warning_ignore("integer_division")
 	var per: int = (bones as PackedInt32Array).size() / n
 	for i in range(n):
 		var much: float = 0.0

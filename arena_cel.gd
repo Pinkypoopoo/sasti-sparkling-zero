@@ -6,6 +6,7 @@ extends RefCounted
 # reads fx_ink_invert. Unshaded, so arenas neither cast nor receive sun shadows.
 
 const FxRigScript := preload("res://fx_rig.gd")
+const ShaderSwap := preload("res://shader_swap.gd")
 
 # Ink sketch (grain + construction lines). Compiled in only while the switch is on: a per-pixel hash behind a uniform `if`
 # still costs GPU time on the phone (Redmi LOW bench: +4 ms with the switch off), so with it off the shader never contains it.
@@ -462,15 +463,15 @@ static func set_low(on: bool) -> void:
 		return
 	low_on = on
 	if _cel != null:
-		_cel.code = _cel_code()
+		ShaderSwap.write(_cel, _cel_code())
 
 static func set_occlude(on: bool) -> void:
 	if occlude_on == on:
 		return
 	occlude_on = on
 	if _cel != null:
-		_cel.code = _cel_code()
-		_outline.code = _outline_code()
+		ShaderSwap.write(_cel, _cel_code())
+		ShaderSwap.write(_outline, _outline_code())
 
 # Where the player is on screen this frame, pushed to every region's material and its ink pass. radius 0 = off.
 static func set_occlude_focus(uv: Vector2, depth: float, radius: float, max_alpha: float) -> void:
@@ -489,7 +490,7 @@ static func set_floor(on: bool) -> void:
 		return
 	floor_on = on
 	if _cel != null:
-		_cel.code = _cel_code()
+		ShaderSwap.write(_cel, _cel_code())
 
 # The ink sketch switch: recompiles the shared arena shader once when it flips (no cost per frame, none while off).
 static func set_sketch(on: bool) -> void:
@@ -497,7 +498,7 @@ static func set_sketch(on: bool) -> void:
 		return
 	sketch_on = on
 	if _cel != null:
-		_cel.code = _cel_code()
+		ShaderSwap.write(_cel, _cel_code())
 
 # The Ink Comic switch: recompiles the shared arena shader and its ink hull once when it flips.
 static func set_ink_comic(on: bool, v2: bool = false) -> void:
@@ -506,8 +507,8 @@ static func set_ink_comic(on: bool, v2: bool = false) -> void:
 	ink_comic_on = on
 	ink_v2_on = v2
 	if _cel != null:
-		_cel.code = _cel_code()
-		_outline.code = _outline_code()
+		ShaderSwap.write(_cel, _cel_code())
+		ShaderSwap.write(_outline, _outline_code())
 
 # Ink Comic values for one region's material and its hull (only read while the preset is compiled in).
 static func set_ink_comic_values(region: int, values: Dictionary) -> void:

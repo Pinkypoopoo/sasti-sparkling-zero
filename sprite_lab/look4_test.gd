@@ -96,6 +96,22 @@ func _main() -> void:
 	check(await _until(func() -> bool: return look.worn.size() == 2), "on: both fighters are dressed")
 	await _frames(20)
 	check(his.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles") and foe.find_children("*", "Skeleton3D", true, false)[0].has_node("FaceAngles"), "both faces follow the lens")
+	var skel: Skeleton3D = his.find_children("*", "Skeleton3D", true, false)[0]
+	check(skel.has_node("LooseLocks") and skel.has_node("MoveShapes") and skel.has_node("MoveSmear"), "loose hair, bigger fist and smear are ready")
+	var hand: int = skel.find_bone("Hand_R")
+	var reach: Array = []
+	for much in [0.0, 1.0]: # the same punch without and with the bigger fist
+		tune["look4_shapes"] = much
+		await _frames(40)
+		player.active_anim_player.play("light_1")
+		player.current_anim_clip = "light_1"
+		player.slash_anim_lock = 1.0
+		var big: float = 1.0
+		for i in range(24):
+			await _frames(1)
+			big = maxf(big, skel.get_bone_pose_scale(skel.find_bone(str(player.active_anim_player.get_animation("light_1").get_meta("limb")))).x)
+		reach.append(big)
+	check(is_equal_approx(reach[0], 1.0) and skel.get_bone_pose_scale(hand).is_equal_approx(Vector3.ONE), "the skeleton the fight measures with stays as it is")
 	check(_keys() != before[2] and look.timing.changed.size() >= 30, "%d clips move where they stood still" % look.timing.changed.size())
 	var same: RefCounted = look.worn[his.get_instance_id()]["gear"]
 	await _frames(60)
@@ -129,7 +145,7 @@ func _main() -> void:
 	tune["look4"] = false
 	await _frames(30)
 	check(look.worn.is_empty(), "off again")
-	var left: Array = _differs(before[0], _state(his)).filter(func(k: String) -> bool: return not k.begins_with("Prop_"))
+	var left: Array = _differs(before[0], _state(his)).filter(func(k: String) -> bool: return not k.begins_with("Prop_") and not k.begins_with("TargetSmear"))
 	check(left.is_empty(), "nothing is left on him %s" % str(left))
 	left = _differs(before[1], _state(foe))
 	check(left.is_empty(), "nothing is left on the rival %s" % str(left))

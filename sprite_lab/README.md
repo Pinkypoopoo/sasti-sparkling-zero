@@ -6,6 +6,11 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 
 | File | What |
 |---|---|
+| `sheet.gdshader` | **How he is coloured (29 Dec):** one light and one shadow colour per material, both chosen (`SHEET` in `gear.gd`), no texture, drawn folds and chest lines, two brush marks on the plate, a thin ribbon of light from behind |
+| `sheet_ink.gdshader` | The pen: thin inner line, thick outer line; as wide as on paper, never under 1.5 pixels |
+| `card.gd` | Stands him in the world like a drawing: near parts no longer swell (`look4_flat`), and the same drawing may be held while the lens walks round (`look4_hold`, degrees) |
+| `hair.gd` | 14 loose locks on soft joints, 8 of them dark phantoms behind the head; other shapes for standing, running, dash, strike, hurt. One draw |
+| `shapes.gd` | The other model for a few drawings of a blow: bigger fist or foot, and a smear in the colours of his arm. Picture only, bones and reach stay |
 | `gear.gd`, `gear.gdshader` | `gear`: the 3D body with smoothed normals, chosen shadow colours, its own key light, hero build, drawn chest lines. `dress(model)`, `light(eye, model)` every frame, `undress()` |
 | `look4.gd` | **The switch in the game** (`look4`, Settings, FIGHTERS: TODAY / DRAWN, TARGET only). Dresses both fighters, plain build in first person, drawn blades and gore stains included; `look4_timing` 0 to 1. Off gives everything back |
 | `angles.gd` | The face that changes shape with the lens: 8 places of the head and some numbers of the drawn face, mixed from the front, 45, 90 degrees, above and below |
@@ -15,6 +20,7 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 | `sprite_body.gd` | Shows any fighter as SOLID (3D), SPRITE (fixed set of pictures) or DRAWN (hidden 3D body, photographed once per drawing, redrawn as ink) |
 | `draw_look.gdshader` | The redrawing: flat brush shapes, uneven ink, living line, a blow that bends the drawing |
 | `picture.gdshader` | The flat picture in the arena |
+| `make_sheets.gd`, `sheets.json` | A colour sheet for every other fighter, read from the picture on his model: the light colour cleaned a little, the shadow moved towards violet. Run it again after a fighter changes |
 | `lab.gd` | The test scene: Varkhen in the real Gothic Eclipse on TARGET; stills, counts, milliseconds |
 | `viewer.gd` | A look at `gear` in seconds, without the game |
 | `weigh.py` | What a set of baked pictures weighs |
@@ -23,6 +29,8 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 Run (fish; bash needs `$(mktemp -d)`):
 
     env XDG_DATA_HOME=(mktemp -d) godot --path . --resolution 1600x900 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/lab.gd -- /tmp/lab do=fight,close,fpp modes=0,1,2,3
+
+`do=shot` is the measuring stick, ten seconds that are always the same (`part=circle,dash,blows,face`, `every=`, `hold=`, `flat=`, `fps=`). `do=leave` films the way out of his eyes and back in.
 
 `do=` fight, close, body, orbit, punch, dash, smash, steps, film, attach, layers, bake, fpp, cost, bench, heads, switch, circle, moves. With `modes=0 look4=1` the switch of the game is on. `modes=` 0 3d, 1 sprite, 2 drawn, 3 gear, 4 gearpen.
 
@@ -34,4 +42,4 @@ Measured (cloud, no graphics chip: counts and pictures, no milliseconds):
 - Hand poses in 60 frames: idle 11 stepped, 58 smooth; heavy 14 stepped, 44 smooth.
 - Head as four flat drawings: good at 0 to 10 degrees, broken from 20.
 
-Traps: the lines for the bends go into copies of shaders (`gear.gd` `taught()`), never into a shader that is on the stage, and `RenderingServer.render_loop_enabled` stays on: with it off Godot 4.7 waited for ever when new materials came. All 16 per-instance shader values are used. New clothes cost about 0.9 s of arithmetic per build, done once beside the game in `prepare()`.
+Traps: the lines for the bends go into copies of shaders (`gear.gd` `taught()`), never into a shader that is on the stage, and `RenderingServer.render_loop_enabled` stays on: with it off Godot 4.7 waited for ever when new materials came. **Never write `shader.code` of a shader that is on the stage:** Godot 4.7 (Mobile) can then freeze for ever (seen in about 1 start in 12; a tiny scene froze 5 times out of 5). Use `shader_swap.gd` `write()`, which empties the shader first. All 16 per-instance shader values are used. New clothes cost about 0.9 s of arithmetic per build, done once beside the game in `prepare()`.

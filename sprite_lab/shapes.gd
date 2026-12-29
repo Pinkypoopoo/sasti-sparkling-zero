@@ -52,7 +52,6 @@ var smear := MeshInstance3D.new()
 var mat := ShaderMaterial.new()
 var _trail: Array[Vector3] = []       # the limb in the last pictures, world
 var _limb: String = ""
-var _left: int = 0
 
 func setup(skel: Skeleton3D, p_player: AnimationPlayer) -> void:
 	name = "MoveShapes"
