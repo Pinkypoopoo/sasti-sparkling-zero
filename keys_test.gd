@@ -95,7 +95,7 @@ func _names() -> void:
 	check(Keys.give(binds, "heavy", KEY_J) == "attack" and Keys.key_of(binds, "heavy") == KEY_J and Keys.key_of(binds, "attack") == KEY_K, "a taken key is exchanged: nobody is left without one")
 	check(Keys.give(binds, "attack", KEY_J) == "heavy" and binds.is_empty(), "changed back, nothing is stored")
 	check(Keys.give(binds, "jump", KEY_ESCAPE) == "fixed" and binds.is_empty(), "Esc cannot be taken")
-	check(Keys.clean({"jump": 74.0, "nonsense": 5, "dash": "x"}).is_empty() and Keys.clean({"jump": 66.0, "dash": -3, "view": KEY_ESCAPE}) == {"jump": 66} and Keys.clean("junk").is_empty(), "a damaged save gives the usual keys, a good one is read")
+	check(Keys.clean({"jump": 74.0, "nonsense": 5, "dash": "x"}).is_empty() and Keys.clean({"jump": 77.0, "dash": -3, "view": KEY_ESCAPE}) == {"jump": 77} and Keys.clean("junk").is_empty(), "a damaged save gives the usual keys, a good one is read")
 
 # Nobody else may ask for a key of his own: it could not be changed.
 func _one_place() -> void:
@@ -155,8 +155,8 @@ func _page() -> void:
 	check(not InputMap.action_has_event("attack", _event(KEY_J)) and InputMap.action_has_event("attack", _event(KEY_P)), "the old key is free")
 	studio.teach.step = 3
 	studio.teach.hanging = false
-	Keys.give(ds.key_binds, "guard", KEY_B)
-	check(str(studio.teach.line()).contains("HOLD B "), "the first lesson names the player's own key: %s" % studio.teach.line())
+	Keys.give(ds.key_binds, "guard", KEY_M)
+	check(str(studio.teach.line()).contains("HOLD M "), "the first lesson names the player's own key: %s" % studio.teach.line())
 	studio.teach.step = 0
 	menu.open(menu.Page.KEYS)
 	await _frames(2)

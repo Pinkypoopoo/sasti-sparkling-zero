@@ -3,7 +3,7 @@ extends RefCounted
 # Where on a face a fist lands, and what the blow does to that face (switch "new_hits", solo fights only). Which spot belongs to which blow stands in SPOT;
 # target_body.gd brings the fist there, target_face.gd bends cheek and jaw, target_flinch.gd throws the head round, target_ki.gd starts it.
 const SPOT: Dictionary = {"jab_l": "cheek", "cross_r": "cheek", "slash_side": "cheek", "launch": "chin", "uppercut_launch": "chin", "slash_up": "chin", "hook_heavy": "jaw", "slash_down": "jaw",
-	"feint_snap": "cheek", "feint_spin": "cheek", "feint_spin_b": "cheek", "parry_riposte": "jaw", "parry_answer": "jaw", "parry_answer_b": "jaw", "parry_leg": "jaw", "parry_leg_b": "jaw"}
+	"feint_snap": "cheek", "feint_spin": "cheek", "feint_spin_b": "cheek", "parry_riposte": "jaw", "parry_answer": "jaw", "parry_answer_b": "jaw", "parry_leg": "jaw", "parry_leg_b": "jaw", "rise": "chin", "air_1": "cheek", "air_2": "jaw"}
 # From the head bone, in Varkhen's own size (his neck stands 1.509 high): [to the struck side, up, ahead]
 const AT: Dictionary = {"cheek": Vector3(0.056, 0.014, 0.080), "jaw": Vector3(0.052, -0.022, 0.072), "chin": Vector3(0.0, -0.046, 0.086)}
 const NECK_M: float = 1.509

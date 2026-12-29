@@ -10,6 +10,8 @@ extends RefCounted
 #   "in"       seconds he takes to come into the clip from whatever he did before; "feet" 1 = feet stay where they stand on the floor
 #   "face"     how much head and chest turn to the rival (0..1); "speed" metres per second a cycle was drawn for
 
+const AirMoves := preload("res://air_moves.gd")
+
 static func P(base: Dictionary, over: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = base.duplicate()
 	out.merge(over, true)
@@ -162,7 +164,21 @@ static func clips() -> Dictionary:
 	out["fall"] = {"keys": [[0, tuck, "io"], [5, down, "io"], [9, P(down, {"al": Vector3(0.60, 0.22, 0.47), "ar": Vector3(-0.64, -0.08, 0.46)}), "io"], [12, down]], "hold": 2, "in": 0.12, "feet": 0.0, "face": 0.7}
 	var crash: Dictionary = P(V, {"hips": Vector3(-0.02, -0.02, -0.58), "pelvis": Vector3(33.0, 0.0, 24.0), "chest": Vector3(40.0, 4.0, 8.0), "look": Vector3(20.0, 0.0, 0.0), "ll": Vector3(0.4, 0.34, 0.0), "kl": Vector3(0.4, 1.0, 0.0), "lr": Vector3(-0.44, -0.28, 0.0), "tr": -34.0, "kr": Vector3(-0.9, 1.0, 0.0),
 		"al": Vector3(0.4, 0.5, -0.7), "el": Vector3(1.0, -0.2, 0.0), "pl": Vector3(0.0, 0.2, -1.0), "ar": Vector3(-0.88, -0.18, 0.26), "er": Vector3(-0.4, -0.9, -0.2)})
-	out["land"] = {"keys": [[0, crash, "hold"], [5, crash, "io"], [7, P(crash, {"hips": Vector3(-0.02, -0.02, -0.61)}), "io"], [12, P(crash, {"hips": Vector3(-0.02, -0.04, -0.44), "chest": Vector3(28.0, 4.0, 8.0)}), "io"], [18, V]], "hold": 1, "in": 0.0, "feet": 1.0}
+	out["land"] = {"keys": [[0, crash, "hold"], [5, crash, "io"], [7, P(crash, {"hips": Vector3(-0.02, -0.02, -0.61)}), "io"], [12, P(crash, {"hips": Vector3(-0.02, -0.04, -0.44), "chest": Vector3(28.0, 4.0, 8.0)}), "io"], [18, V]], "hold": 1, "in": 0.05, "feet": 1.0}
+
+	# Flicks back (swipe_steps.gd). The step: one hop behind the guard. The leap: up off both legs, over backwards in a ball, open again with the feet searching.
+	var hop: Dictionary = P(V, {"hips": Vector3(0.0, -0.16, -0.20), "pelvis": Vector3(4.0, 0.0, 26.0), "chest": Vector3(26.0, 0.0, 10.0), "look": Vector3(2.0, 0.0, 0.0), "ll": Vector3(0.14, 0.34, 0.10), "tl": 12.0, "kl": Vector3(0.2, 1.0, 0.2), "lr": Vector3(-0.20, -0.40, 0.05), "tr": -34.0})
+	var caught_up: Dictionary = P(V, {"hips": Vector3(0.0, -0.10, -0.32), "pelvis": Vector3(20.0, 0.0, 26.0), "chest": Vector3(22.0, 0.0, 8.0), "ll": Vector3(0.14, 0.26, 0.0), "lr": Vector3(-0.22, -0.50, 0.0), "tr": -28.0})
+	out["step_b"] = {"keys": [[0, P(hop, {"ll": Vector3(0.14, 0.46, 0.0), "tl": -26.0, "lr": Vector3(-0.20, -0.30, 0.08)}), "hold"], [1, hop, "hold"], [3, hop, "snap"], [5, caught_up, "io"], [10, V]], "hold": 1, "in": 0.0, "feet": 0.0, "face": 0.8}
+	var spring: Dictionary = P(stretch, {"hips": Vector3(0.0, -0.10, 0.04), "pelvis": Vector3(-14.0, 0.0, 4.0), "chest": Vector3(-26.0, 0.0, 0.0), "look": Vector3(-30.0, 0.0, 0.0), "ll": Vector3(0.12, 0.34, -0.02), "tl": -60.0, "lr": Vector3(-0.14, 0.12, -0.04), "tr": -66.0, "al": Vector3(0.44, 0.24, 0.84), "ar": Vector3(-0.44, 0.16, 0.86)})
+	var ball: Dictionary = P(tuck, {"pelvis": Vector3(0.0, 0.0, 0.0), "chest": Vector3(52.0, 0.0, 0.0), "look": Vector3(46.0, 0.0, 0.0), "hips": Vector3(0.0, 0.0, 0.06), "ll": Vector3(0.13, 0.34, 0.64), "tl": -30.0, "lr": Vector3(-0.13, 0.30, 0.58), "tr": -30.0, "al": Vector3(0.30, 0.50, -0.62), "el": Vector3(1.0, -0.2, 0.0), "ar": Vector3(-0.30, 0.50, -0.62), "er": Vector3(-1.0, -0.2, 0.0)})
+	var opens: Dictionary = P(down, {"pelvis": Vector3(10.0, 0.0, 10.0), "chest": Vector3(24.0, 0.0, 4.0), "ll": Vector3(0.24, 0.42, 0.24), "lr": Vector3(-0.28, 0.02, 0.10)})
+	out["leap_b"] = {"keys": [[0, P(spring, {"hips": Vector3(0.0, -0.10, -0.16), "chest": Vector3(-4.0, 0.0, 0.0), "al": Vector3(0.62, 0.52, 0.10), "ar": Vector3(-0.62, 0.46, 0.06), "tl": -40.0, "tr": -44.0}), "out"], [3, P(spring, {"roll": 34.0}), "io"], [6, P(ball, {"roll": 130.0}), "lin"], [11, P(ball, {"roll": 286.0}), "out"], [14, P(opens, {"roll": 348.0}), "out"], [17, P(down, {"roll": 360.0})]],
+		"eyes": [[0, crouch, "hold"], [1, stretch, "io"], [6, tuck, "io"], [14, opens, "io"], [17, down]], "hold": 1, "in": 0.05, "feet": 0.0, "face": 0.2, "hands": "open"}
+	# Round on the spot: head and shoulders go first, the feet are pulled after them (the body itself is turned by the game).
+	var wind: Dictionary = P(V, {"hips": Vector3(0.0, 0.02, -0.34), "pelvis": Vector3(14.0, 0.0, 44.0), "chest": Vector3(16.0, 6.0, 30.0), "look": Vector3(4.0, 8.0, 62.0), "ll": Vector3(0.24, 0.12, 0.0), "tl": -26.0, "yl": -30.0, "lr": Vector3(-0.20, -0.22, 0.0), "tr": -40.0, "yr": 50.0, "al": Vector3(0.34, 0.60, -0.10), "ar": Vector3(-0.72, -0.20, -0.20)})
+	var pulled: Dictionary = P(V, {"hips": Vector3(0.0, 0.0, -0.38), "pelvis": Vector3(16.0, 0.0, 6.0), "chest": Vector3(18.0, 0.0, -4.0), "look": Vector3(2.0, 0.0, 12.0), "ll": Vector3(0.30, 0.18, 0.02), "tl": -20.0, "lr": Vector3(-0.30, -0.26, 0.0), "tr": -36.0})
+	out["about"] = {"keys": [[0, wind, "hold"], [3, wind, "io"], [6, pulled, "io"], [11, V]], "hold": 1, "in": 0.04, "feet": 0.0, "face": 0.0}
 
 	# On the wall: straight up it, hands and feet; off it, a kick from both legs, a turn, open again.
 	var climb: Dictionary = P(race, {"hips": Vector3(0.0, 0.06, -0.22), "pelvis": Vector3(20.0, 0.0, 0.0), "chest": Vector3(8.0, 0.0, 0.0), "look": Vector3(-20.0, 0.0, 0.0)})
@@ -479,6 +495,7 @@ static func clips() -> Dictionary:
 	var over_top: Dictionary = P(top, {"chest": Vector3(-16.0, 0.0, 0.0), "al": Vector3(-0.10, 0.10, 0.90), "el": Vector3(1.0, 0.3, 0.0), "ar": Vector3(0.10, 0.10, 0.90), "er": Vector3(-1.0, 0.3, 0.0)})
 	var through: Dictionary = P(crash, {"hips": Vector3(0.0, 0.10, -0.52), "pelvis": Vector3(38.0, 0.0, 4.0), "chest": Vector3(36.0, 0.0, 0.0), "look": Vector3(26.0, 0.0, 0.0), "al": Vector3(0.02, 0.66, -0.62), "el": Vector3(1.0, 0.0, 0.2), "pl": Vector3(-1.0, 0.0, 0.0), "ar": Vector3(-0.02, 0.66, -0.62), "er": Vector3(-1.0, 0.0, 0.2), "pr": Vector3(1.0, 0.0, 0.0)})
 	out["slam"] = {"keys": [[0, over_top, "hold"], [5, over_top, "in"], [7, P(through, {"sl": 1.2, "sr": 1.2, "hips": Vector3(0.0, 0.06, -0.40)}), "hold"], [8, through, "hold"], [13, through, "io"], [20, V]], "contact": 8, "limb": "Hand_R", "hold": 1, "in": 0.06, "feet": 0.0}
+	AirMoves.add(out, {"stance": V, "top": top, "down": down, "slam": slam}, P, flip, spun)
 	return out
 
 static func _dash(push: Dictionary, fly: Dictionary, fly_b: Dictionary) -> Dictionary:

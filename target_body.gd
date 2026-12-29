@@ -195,6 +195,26 @@ func _process_modification_with_delta(delta: float) -> void:
 	if drawn:
 		_trace(skel, fresh)
 	_hands(skel, delta)
+	if springs != null and is_instance_valid(springs):
+		_carry_cloth(skel)
+
+# Who borrows these drawings wears the add-on's springs (skirt, hair), made for a calm walk: thrown up, turned over or dashing their ends stayed behind so
+# far that the skirt hung over his head. Most of the way of the hips is given to the ends as well; the rest still streams.
+var springs: Node = null
+var _hips_was := Transform3D.IDENTITY
+var _hips_known: bool = false
+
+func _carry_cloth(skel: Skeleton3D) -> void:
+	var now: Transform3D = (skel.global_transform * skel.get_bone_global_pose(_id["Hips"])).orthonormalized()
+	if _hips_known:
+		var way: Transform3D = now * _hips_was.affine_inverse()
+		var share: float = _tune("borrowed_cloth", 0.72)
+		for chain in springs.spring_bones_internal:
+			for tip in chain.verlets:
+				tip.current_tail = (tip.current_tail as Vector3).lerp(way * (tip.current_tail as Vector3), share)
+				tip.prev_tail = (tip.prev_tail as Vector3).lerp(way * (tip.prev_tail as Vector3), share)
+	_hips_was = now
+	_hips_known = true
 
 # --- The last hand's breadth: the clip strikes the air in front of him, the rival stands a little higher, lower or beside it. Over the two drawings
 # before the one that lands the arm goes to the nearest spot of the rival's body, stays there while the blow is held and goes back into the clip.

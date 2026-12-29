@@ -70,7 +70,7 @@ func toggle(c: Node) -> bool:
 
 func can_begin(c: Node) -> bool:
 	var p: Node = c.player
-	return not holds_still() and allowed(p) and c._pc_can_act() and not c.is_ink_cut_active() and not c.close.busy() and not c.strike_pending() and p.is_on_floor() and not p.is_wall_running \
+	return not holds_still() and allowed(p) and c._pc_can_act() and not c.is_ink_cut_active() and not c.close.busy() and not c.strike_pending() and c.air.chasing <= 0.0 and p.is_on_floor() and not p.is_wall_running \
 		and not p.air_slam_active and not (p.state in [p.MoveState.HITSTUN, p.MoveState.DASH]) and not (c.magic != null and c.magic.charging())
 
 func begin(c: Node) -> bool:
