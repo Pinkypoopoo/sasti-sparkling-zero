@@ -24,12 +24,12 @@ const SWING: Dictionary = { # bone: [length to the next, stiffness, damping, how
 	"ChainR_0": [0.38, 34.0, 2.2, 1.3], "ChainR_1": [0.40, 24.0, 1.8, 1.4], "ChainL_0": [0.38, 34.0, 2.2, 1.3], "ChainL_1": [0.40, 24.0, 1.8, 1.4],
 	"Clapper": [0.36, 60.0, 1.4, 0.62]}
 # hips = the pelvis from standing straight; lean and chest = degrees (ahead, to his right, turn to his left); head likewise, over the chest;
-# hr hl = hands; er el = where the elbows point; sword = where the blade points; edge = the blade's flat turned about its length (degrees);
-# two = 0..1 the left hand on the grip; fr fl = the soles; grip = how closed the left hand is
+# hr hl = hands; sword = where the blade points; edge = the blade's flat turned about its length (degrees); two = 0..1 the left hand on the grip;
+# dig = metres the point may go into the ground (else it slides along it); fr fl = the soles
 const BASE: Dictionary = {
 	"hips": Vector3(0.0, -0.10, 0.0), "lean": Vector3(6.0, 0.0, 0.0), "chest": Vector3(10.0, 0.0, 0.0), "head": Vector3(8.0, 0.0, 0.0),
-	"hr": Vector3(0.72, 1.36, 0.22), "hl": Vector3(-0.66, 1.30, 0.20), "er": Vector3(0.8, 0.0, -1.0), "el": Vector3(-0.8, 0.0, -1.0),
-	"sword": Vector3(0.22, -0.52, -0.80), "edge": 0.0, "two": 0.0, "fr": Vector3(0.27, 0.0, -0.12), "fl": Vector3(-0.27, 0.0, 0.18)}
+	"hr": Vector3(0.72, 1.36, 0.22), "hl": Vector3(-0.66, 1.30, 0.20), 
+	"sword": Vector3(0.22, -0.52, -0.80), "edge": 0.0, "two": 0.0, "dig": 0.0, "fr": Vector3(0.27, 0.0, -0.12), "fl": Vector3(-0.27, 0.0, 0.18)}
 enum Slot { CLOTH, IRON, BRONZE, WRAP, VOID, GLOW, STEEL, RAG }
 const COLOURS: Array = [Color(0.050, 0.046, 0.056), Color(0.22, 0.21, 0.22), Color(0.30, 0.19, 0.10), Color(0.74, 0.68, 0.58), Color(0.005, 0.005, 0.008),
 	Color(1.0, 0.86, 0.55), Color(0.46, 0.45, 0.46), Color(0.20, 0.07, 0.07)]
@@ -37,6 +37,7 @@ const KINDS: Array = [0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 0.0] # 0 cel, 1 gold ri
 const BLADE_M: float = 2.95
 const GRIP_M: float = 0.62
 const TALLY_MAX: int = 40
+const LEG_M: float = 1.40           # hip to ankle, all but straight
 
 var skel: Skeleton3D = null
 var body: MeshInstance3D = null
@@ -44,6 +45,9 @@ var sword: MeshInstance3D = null
 var tally: MultiMeshInstance3D = null
 var pose: Dictionary = BASE.duplicate()
 var feet_world: Array = [null, null] # [right, left]: Transform3D of a planted sole in the world, null = where the pose has it
+var heel: Array[float] = [0.0, 0.0] # how far a heel is up in its step (radians; less than 0 = the toes)
+var torn: Array[float] = [0.0, 0.0] # metres a leg is too short for its sole (loop_jank.gd)
+var push: Array = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO] # what a blow adds: [pelvis (metres), chest, head (degrees)]
 var material: ShaderMaterial = null
 var _id: Dictionary = {}
 var _rest: Dictionary = {}
@@ -81,6 +85,7 @@ func build(player: Node) -> void:
 	sword.set_surface_override_material(0, material)
 	add_child(sword)
 	_tally_node()
+	_smear_node()
 	for b in SWING:
 		_swing[b] = [Vector3.DOWN, Vector3.ZERO]
 	tick(0.0)
@@ -436,6 +441,14 @@ static func _along(way: Vector3, front: Vector3) -> Basis: # a bone that hangs d
 	z = z.normalized()
 	return Basis(y.cross(z), y, z)
 
+# Where an elbow points: down, back and out while the hand is before him, and from there it turns with the arm. The one direction in which that would flip over is
+# behind his back and up, where no hand goes.
+static func _elbow(way: Vector3, chest: Basis, out: float) -> Vector3:
+	var usual: Vector3 = chest * Vector3(0.35 * out, -0.35, -0.85).normalized()
+	var pole: Vector3 = chest * Vector3(0.80 * out, -0.55, 0.25)
+	var u: Vector3 = way.normalized()
+	return Quaternion(usual, u) * pole if usual.dot(u) > -0.999 else pole
+
 # Two bones from `from` towards `goal`; returns [first turn, joint, second turn, end].
 static func _limb(from: Vector3, goal: Vector3, a: float, b: float, pole: Vector3, front_is_pole: bool) -> Array:
 	var to: Vector3 = goal - from
@@ -453,26 +466,52 @@ func tick(delta: float) -> void:
 	if _shards != null and _shards.visible:
 		_fall_apart(delta)
 	var hips: Basis = _turn(of("lean"))
-	_g["Hips"] = Transform3D(hips, (_rest["Hips"] as Vector3) + dir(of("hips")))
-	var bend: Vector3 = of("chest")
+	_g["Hips"] = Transform3D(hips, (_rest["Hips"] as Vector3) + dir((of("hips") as Vector3) + (push[0] as Vector3)))
+	var soles: Array[Transform3D] = []
+	var sink: float = 0.0
+	for i in range(2): # a leg too short for its step: behind him the heel comes up and the toes stay, and for the rest he sinks into the step
+		var sole := Transform3D(Basis.IDENTITY, dir(of("fr" if i == 0 else "fl")))
+		if feet_world[i] != null:
+			sole = global_transform.affine_inverse() * (feet_world[i] as Transform3D)
+		var hip: Vector3 = (_g["Hips"] as Transform3D) * ((_rest["Hip_R" if i == 0 else "Hip_L"] as Vector3) - (_rest["Hips"] as Vector3))
+		var to: Vector3 = hip - (sole.origin + sole.basis.y * 0.10)
+		var short: float = maxf(0.0, to.length() - LEG_M + 0.12)
+		var need: float = 1.2 * (1.0 - exp(-short * short / 0.035)) * smoothstep(0.25, -0.25, to.z)
+		var up: float = Vector2(need, maxf(heel[i], 0.0)).length() + minf(heel[i], 0.0)
+		var on: Vector3 = Vector3(0.0, 0.02, -0.32) if up > 0.0 else Vector3.ZERO # he rolls over his toes, or comes down on the heel
+		var stays: Vector3 = sole * on
+		sole.basis = sole.basis * Basis(Vector3.RIGHT, -up)
+		sole.origin = stays - sole.basis * on
+		soles.append(sole)
+		to = hip - (sole.origin + sole.basis.y * 0.10)
+		var wide: float = minf(Vector2(to.x, to.z).length(), LEG_M * 0.93)
+		var deep: float = to.y - sqrt(LEG_M * LEG_M - wide * wide)
+		sink = Vector2(sink, (deep + sqrt(deep * deep + 0.012)) * 0.5).length() # softly, so no knee snaps straight
+	_g["Hips"] = Transform3D(hips, (_g["Hips"] as Transform3D).origin - Vector3.UP * sink)
+	var bend: Vector3 = (of("chest") as Vector3) + (push[1] as Vector3)
 	_child("Spine", "Hips", hips * _turn(bend * 0.4))
 	var chest: Basis = hips * _turn(bend)
 	_child("Chest", "Spine", chest)
-	var nod: Vector3 = of("head")
+	var nod: Vector3 = (of("head") as Vector3) + (push[2] as Vector3)
 	_child("Neck", "Chest", chest * _turn(nod * 0.4))
 	_child("Head", "Neck", chest * _turn(nod))
 	# The sword hand, then the other one, on the grip if he holds with both.
 	var blade: Vector3 = dir(of("sword")).normalized()
-	var flat: Vector3 = Vector3.UP if absf(blade.y) < 0.92 else Vector3(0.0, 0.0, 1.0)
-	var side: Vector3 = blade.cross(flat).normalized()
-	var blade_b := Basis(side, blade, side.cross(blade)) * Basis(Vector3.UP, deg_to_rad(float(of("edge"))))
+	var blade_b := Basis.IDENTITY
 	for s: String in ["R", "L"]:
 		_child("Arm_" + s, "Chest", chest)
 		var from: Vector3 = (_g["Arm_" + s] as Transform3D).origin
 		var goal: Vector3 = dir(of("hr" if s == "R" else "hl"))
 		if s == "L" and float(of("two")) > 0.0:
 			goal = goal.lerp((_g["Hand_R"] as Transform3D).origin - blade * 0.40, float(of("two")))
-		var l: Array = _limb(from, goal, 0.68, 0.66, dir(of("er" if s == "R" else "el")), false)
+		var l: Array = _limb(from, goal, 0.68, 0.66, _elbow(goal - from, chest, 1.0 if s == "R" else -1.0), false)
+		if s == "R": # the ground stops the blade
+			var low: float = (-float(of("dig")) - ((l[3] as Vector3).y - (l[2] as Basis).y.y * 0.10)) / BLADE_M
+			if blade.y < low:
+				blade = (blade * Vector3(1, 0, 1)).normalized() * sqrt(maxf(1.0 - low * low, 0.0)) + Vector3.UP * low
+			var flat: Vector3 = Vector3.UP if absf(blade.y) < 0.92 else Vector3(0.0, 0.0, 1.0)
+			var side: Vector3 = blade.cross(flat).normalized()
+			blade_b = Basis(side, blade, side.cross(blade)) * Basis(Vector3.UP, deg_to_rad(float(of("edge"))))
 		_g["Arm_" + s] = Transform3D(l[0], from)
 		_g["Elbow_" + s] = Transform3D(l[2], l[1])
 		var hand: Basis = l[2]
@@ -490,10 +529,10 @@ func tick(delta: float) -> void:
 		var s: String = ["R", "L"][i]
 		_child("Hip_" + s, "Hips", hips)
 		var from: Vector3 = (_g["Hip_" + s] as Transform3D).origin
-		var sole := Transform3D(Basis.IDENTITY, dir(of("fr" if s == "R" else "fl")))
-		if feet_world[i] != null:
-			sole = global_transform.affine_inverse() * (feet_world[i] as Transform3D)
-		var l: Array = _limb(from, sole.origin + Vector3.UP * 0.10, 0.72, 0.74, -hips.z + Vector3((0.25 if s == "R" else -0.25), 0.0, 0.0), true)
+		var sole: Transform3D = soles[i]
+		var ankle: Vector3 = sole.origin + sole.basis.y * 0.10
+		var l: Array = _limb(from, ankle, 0.72, 0.74, -hips.z + Vector3((0.25 if s == "R" else -0.25), 0.0, 0.0), true)
+		torn[i] = (l[3] as Vector3).distance_to(ankle)
 		_g["Hip_" + s] = Transform3D(l[0], from)
 		_g["Knee_" + s] = Transform3D(l[2], l[1])
 		_g["Foot_" + s] = Transform3D(sole.basis.orthonormalized(), l[3])
@@ -547,6 +586,71 @@ func _let_swing(delta: float) -> void:
 		var from: Vector3 = (_g[parent] as Transform3D).basis * Vector3.DOWN
 		var by := Quaternion(from.normalized(), local.normalized()) if from.normalized().dot(local.normalized()) > -0.999 else Quaternion.IDENTITY
 		_g[name_] = Transform3D(Basis(by) * (_g[parent] as Transform3D).basis, (_g[name_] as Transform3D).origin)
+
+# --- the smear a fast blade leaves: a flat crescent of paint, broad at the blade and gone after a few pictures -----------------------------
+
+const SMEAR_S: float = 0.085        # how old its end is
+const SMEAR_FROM: float = 26.0      # metres a second of the point; slower than that nothing is drawn
+var _smear: MeshInstance3D = null
+var _cuts: Array = []              # [seconds ago, hilt, way of the blade, how strong]
+
+func _smear_node() -> void:
+	_smear = MeshInstance3D.new()
+	_smear.name = "Smear"
+	_smear.mesh = ImmediateMesh.new()
+	_smear.top_level = true
+	_smear.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_smear.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_smear.custom_aabb = AABB(Vector3(-100, -5, -100), Vector3(200, 40, 200))
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo = true
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_smear.material_override = paint
+	add_child(_smear)
+
+func smear(delta: float, cutting: bool) -> void:
+	var hilt: Vector3 = sword.global_position
+	var way: Vector3 = sword.global_basis.y.normalized()
+	for c: Array in _cuts:
+		c[0] = float(c[0]) + delta
+	while not _cuts.is_empty() and float(_cuts[-1][0]) > SMEAR_S:
+		_cuts.pop_back()
+	var fast: float = 0.0
+	if not _cuts.is_empty() and delta > 0.0:
+		fast = (hilt + way * BLADE_M).distance_to((_cuts[0][1] as Vector3) + (_cuts[0][2] as Vector3) * BLADE_M) / delta
+	_cuts.push_front([0.0, hilt, way, smoothstep(SMEAR_FROM, SMEAR_FROM * 2.0, fast) if cutting and fast < 260.0 else 0.0])
+	var mesh: ImmediateMesh = _smear.mesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES) # always one tiny triangle inside him: the graphics chip has met this paint before the first blow
+	for _i in range(3):
+		mesh.surface_set_color(Color(1, 1, 1, 0))
+		mesh.surface_add_vertex(hilt)
+	for i in range(_cuts.size() - 1):
+		if float(_cuts[i][3]) <= 0.0:
+			continue
+		for k in range(4): # the blade turned between the two pictures; four pieces make it round
+			var a: Array = _cut(i, float(k) * 0.25)
+			var b: Array = _cut(i, float(k + 1) * 0.25)
+			for band: Array in [[0.0, 0.72, PAINT_DARK], [0.72, 1.0, PAINT_LIGHT]]: # two flat tones, no fade
+				var q: Array = [(a[0] as Vector3).lerp(a[1], band[0]), (a[0] as Vector3).lerp(a[1], band[1]), (b[0] as Vector3).lerp(b[1], band[1]), (b[0] as Vector3).lerp(b[1], band[0])]
+				for n: int in [0, 1, 2, 0, 2, 3]:
+					mesh.surface_set_color(band[2])
+					mesh.surface_add_vertex(q[n])
+	mesh.surface_end()
+
+const PAINT_DARK := Color(0.10, 0.07, 0.08, 0.72)
+const PAINT_LIGHT := Color(1.0, 0.90, 0.78, 0.95)
+
+func _cut(i: int, x: float) -> Array: # [inner end, outer end] of the crescent there
+	var a: Array = _cuts[i]
+	var b: Array = _cuts[i + 1]
+	var way: Vector3 = ((a[2] as Vector3).slerp(b[2], x) if (a[2] as Vector3).angle_to(b[2]) > 0.001 else a[2])
+	var hilt: Vector3 = (a[1] as Vector3).lerp(b[1], x)
+	var old: float = clampf(lerpf(a[0], b[0], x) / SMEAR_S, 0.0, 1.0)
+	var tip: Vector3 = hilt + way * BLADE_M * 0.99
+	return [tip.lerp(hilt + way * BLADE_M * 0.42, (1.0 - old) * float(a[3])), tip]
 
 # --- his end ------------------------------------------------------------------------------------------------------------------------------
 

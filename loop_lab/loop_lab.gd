@@ -455,8 +455,8 @@ func _process(delta: float) -> void:
 # He runs you through and lifts you.
 func _killing(delta: float) -> void:
 	var t: float = keeper.t
-	var in_at: float = 0.215
-	var x: float = clampf(t / 0.16, 0.0, 1.0)
+	var in_at: float = 0.445
+	var x: float = clampf(t / 0.36, 0.0, 1.0)
 	var you: Vector3 = player.global_position
 	if t < in_at and not pile.hanging: # you two are pulled to the length of his arm
 		var want: Vector3 = keeper.pos + keeper.ahead() * 2.9
@@ -472,11 +472,11 @@ func _killing(delta: float) -> void:
 		_shake = 0.9
 		player.fight_director.impacts.splat(_on_blade() * Vector3(1, 0, 1) + Vector3.UP * 0.04, 1.6)
 	if pile.hanging:
-		_dangle(delta, 0.40 + 0.10 * smoothstep(0.5, 1.6, t))
-		if t > 0.62 and _tolled == 0:
+		_dangle(delta, 0.40 + 0.10 * smoothstep(0.7, 1.8, t))
+		if t > 0.84 and _tolled == 0:
 			_tolled = 1
 			pile.fresh.take("hang", 0.75)
-		if t > minf(1.05, _kill_len() * 0.55) and _tolled == 1:
+		if t > minf(1.15, _kill_len() * 0.62) and _tolled == 1:
 			_tolled = 2
 			toll(1.2, 0.72)
 			keeper.flare = 1.0
@@ -576,9 +576,7 @@ func _coming_back(delta: float) -> void:
 	_look(now, lerpf(_cut_fov, player.camera.fov, e), delta)
 	if x >= 1.0:
 		player.camera.make_current()
-	if keeper.t >= 1.15:
-		keeper.stop_move()
-		keeper.pause_s = 0.35
+	if keeper.t >= 1.15: # he finishes the swing by himself
 		keeper.on = true
 		_go("fight")
 
