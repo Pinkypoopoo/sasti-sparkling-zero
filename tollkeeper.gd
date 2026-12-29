@@ -223,13 +223,13 @@ func _rest() -> void:
 	_to[1] = Vector3(0.85, 0.75 - sway, 0.75 - sway * 0.8)
 
 func _walk(c: Node, td: Node3D, delta: float) -> void:
-	var to: Vector3 = (td.global_position - global_position) * Vector3(1.0, 0.0, 1.0)
-	var away: float = to.length()
-	var way := Vector3.ZERO
-	if away > REACH_M:
-		way = to.normalized()
-	elif away < 1.4:
-		way = -to.normalized()
+	# To the side of the rival, not between him and the one who called: from there both stay in sight.
+	var line: Vector3 = ((td.global_position - c.player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+	var across: Vector3 = line.cross(Vector3.UP)
+	if across.dot(global_position - td.global_position) < 0.0:
+		across = -across
+	var to: Vector3 = (td.global_position + across * 2.2 + line * 0.4 - global_position) * Vector3(1.0, 0.0, 1.0)
+	var way: Vector3 = to.limit_length(0.5) * 2.0
 	var from_him: Vector3 = (global_position - c.player.global_position) * Vector3(1.0, 0.0, 1.0)
 	if from_him.length() < 2.0: # it never stands on the one who called it
 		way += from_him.normalized() * 1.2

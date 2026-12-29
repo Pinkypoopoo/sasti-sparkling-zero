@@ -24,7 +24,7 @@ Switch: SETTINGS > HAND SIGNS (`hand_signs`). Off = no button, the key does noth
 | BLACK EDGE | RISE, CLOSE, TURN | draws the weapon, 12 s of black flame, own blows x 1.35 (fists too, when a fighter has no weapon) | 25 |
 | TOLLKEEPER | ROOT, CLOSE, TURN, OPEN, then 0.7 s still | a tall thing with a cracked bell for a head. 10 s; the bell tolls, a ring shows where its hand will fall, for the last 0.4 s the place stays. 75 damage a hand, both hands 98 | 45, then 20 s rest |
 
-A sign that leads nowhere drops the row. A hit breaks everything, the mana of the signs is gone. The call pushes back whoever is near once, without damage.
+A sign that leads nowhere drops the row. A hit breaks everything, the mana of the signs is gone. The call throws back whoever is within 9 m once, without damage, also through a guard.
 
 ## Fair for keyboard and thumbs
 
@@ -32,10 +32,10 @@ Both need two hands at the same moment (0.3 s apart at most), both have 0.2 s at
 
 ## Measured (`tools/sign_risk.gd`, the game's own rival on WARRIOR, a practised hand: a sign every 0.35 s)
 
-- In the open the short arts mostly come out (burst 4 to 5 of 6, fang 5 to 6 of 6), BLACK EDGE 1 to 2 of 6, the TOLLKEEPER 0 of 8.
-- Right after he was thrown away or his guard was broken the TOLLKEEPER came 8 of 8. So it has to be earned first. At a sign every 0.45 s it still comes after a throw (6 of 6), no longer after a broken guard (0 of 6).
+- In the open: INK BURST 15 of 21, INK FANG 15 of 21, BLACK EDGE 7 of 21, the TOLLKEEPER 0 of 36.
+- Right after the rival was thrown away or his guard was broken: the TOLLKEEPER came 48 of 48 at 0.35 and 0.45 s a sign, so it has to be earned first. At 0.55 s a sign it still comes after a broken guard (12 of 12), no longer after a throw (0 of 12).
 - With 1.2 s standing still it never came at all, that is why it is 0.7 s.
-- Its hands hit the moving rival 22 times of 32.
+- Its hands hit the rival, who fights the player meanwhile, 161 times of 192. It strikes from the side, so it does not hide him.
 - The four difficulties gave the same result, the rival's pressure on somebody who stands still does not depend on them.
 
 ## Files

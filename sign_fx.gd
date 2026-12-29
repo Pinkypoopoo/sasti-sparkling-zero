@@ -99,8 +99,8 @@ func glyph(made: String) -> void:
 	(((_flat["glyph"] as Array)[1]) as ShaderMaterial).set_shader_parameter("pick", ORDER.find(made))
 	_show("glyph", _between(), 0.29)
 
-func burst(at: Vector3) -> void:
-	_show("wave", floor_at(at) + Vector3.UP * 0.06, _c.tune("sign_burst_m", 5.0) * 1.05)
+func burst(at: Vector3, wide: float) -> void:
+	_show("wave", floor_at(at) + Vector3.UP * 0.06, wide * 1.05)
 
 func splash(at: Vector3) -> void:
 	_show("splash", at + Vector3.UP * 0.07, 2.2)

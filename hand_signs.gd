@@ -328,8 +328,8 @@ func _let_go(c: Node, art: Dictionary) -> void:
 			calling = 0.0
 			fx.keeper.call_up(c, _place_for(c), c.tune("sign_call_s", 0.7))
 			c.player.dash_vfx.play_sfx("toll")
-			fx.burst(c.player.global_position) # where the floor opens it throws back who is near: that much time he has bought with four signs
-			_shove(c, 0.0, c.tune("sign_call_push", 11.0))
+			fx.burst(c.player.global_position, 9.0) # where the floor opens it throws back who is near: that much time he has bought with four signs
+			_shove(c, 0.0, c.tune("sign_call_push", 11.0), 0.9, 9.0)
 	_leave(c)
 	if id == "toll":
 		_pose_clip(c, "sign_call", 0.2)
@@ -346,26 +346,27 @@ func hurt(c: Node, td: Node3D, dmg: float, posture: float, push: Vector3, kind: 
 	foreign = false
 
 func _burst(c: Node) -> void:
-	fx.burst(c.player.global_position)
+	fx.burst(c.player.global_position, c.tune("sign_burst_m", 5.0))
 	c.player.dash_vfx.play_sfx("dual_cast_fire")
-	_shove(c, 45.0 * _power(c), 13.0)
+	_shove(c, 45.0 * _power(c), 13.0, 0.5, c.tune("sign_burst_m", 5.0))
 
-func _shove(c: Node, dmg: float, speed: float) -> void:
+func _shove(c: Node, dmg: float, speed: float, reels_s: float, wide: float) -> void:
 	var p: Node = c.player
 	for t in c.target_stats.keys():
 		if not is_instance_valid(t) or not (t is Node3D):
 			continue
 		var away: Vector3 = ((t as Node3D).global_position - p.global_position) * Vector3(1.0, 0.0, 1.0)
-		if away.length() > c.tune("sign_burst_m", 5.0) or absf((t as Node3D).global_position.y - p.global_position.y) > 2.5:
+		if away.length() > wide or absf((t as Node3D).global_position.y - p.global_position.y) > 2.5:
 			continue
 		var s: Dictionary = c.target_stats[t]
-		var guarded: bool = float(s.get("guard_timer", 0.0)) > 0.0 and c._rival_guards_front(t)
+		var guarded: bool = dmg > 0.0 and float(s.get("guard_timer", 0.0)) > 0.0 and c._rival_guards_front(t)
 		if dmg > 0.0:
 			hurt(c, t, dmg, 20.0, away.normalized() * (speed * 0.55 if guarded else speed))
 		if not guarded and int(s["ai_state"]) != c.AIState.DEAD: # whatever he was about to do is over
 			c._rival_stand_down(s)
+			var reeling: bool = int(s["ai_state"]) == c.AIState.STAGGERED
 			s["ai_state"] = c.AIState.STAGGERED
-			s["state_timer"] = 0.5
+			s["state_timer"] = reels_s if not reeling else maxf(reels_s, float(s["state_timer"]))
 			s["vel"] = away.normalized() * speed
 
 func _send_fang(c: Node) -> void:
