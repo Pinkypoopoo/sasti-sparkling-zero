@@ -69,6 +69,15 @@ func _do_close() -> void:
 		await _frames(10)
 		await _shot("close_%03d" % deg)
 
+func _do_coat() -> void:
+	await _marks(14.0)
+	_calm()
+	await _frames(20)
+	for deg in [150, 200]:
+		_ring(deg, 1.6, 0.0, -0.10, 36.0)
+		await _frames(10)
+		await _shot("coat_%03d" % deg)
+
 func _do_turn() -> void: # once round him
 	await _marks(14.0)
 	_calm()
@@ -77,6 +86,8 @@ func _do_turn() -> void: # once round him
 	await _shot("turn")
 	for i in range(int(opt.get("pictures", "240"))):
 		_ring(360.0 * i / float(opt.get("pictures", "240")), 3.9, 0.5, 0.05, 36.0)
+		if opt.has("every") and i % int(opt["every"]) == 0:
+			await _shot("turn_%03d" % i)
 		await _frames(1)
 	player.slash_anim_lock = 0.0
 

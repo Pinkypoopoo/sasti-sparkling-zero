@@ -47,6 +47,13 @@ void vertex() {
 	v_rest = CUSTOM0.xyz;
 	v_hang = step(1.5, CUSTOM0.w);
 	VERTEX += TANGENT * swell(CUSTOM0.xyz, UV2.x);
+	vec4 at = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POSITION = PROJECTION_MATRIX * at;
+	if (v_hang > 0.5) { // seen from outside the coat covers the leg that pushes against it (depth only)
+		float over = 0.12 * smoothstep(0.05, 0.40, dot(normalize(mat3(MODELVIEW_MATRIX) * NORMAL), -normalize(at.xyz)));
+		vec4 nearer = PROJECTION_MATRIX * vec4(at.xyz * (1.0 - over / max(length(at.xyz), 0.2)), 1.0);
+		POSITION.z = nearer.z / nearer.w * POSITION.w;
+	}
 }
 
 float hard(float x) { return clamp(x / max(fwidth(x) * soft, 0.0001) + 0.5, 0.0, 1.0); }
@@ -307,7 +314,7 @@ void fragment() {
 		float behind = (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).z - VERTEX.z;
 		nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
 	}
-	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING ? 1.0 : 0.0);
+	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING || hangs ? 1.0 : 0.0); // where the coat bends its lining comes through the cloth: from outside both are one
 	if (neck || hair && hair_flat > 0.5) { lit = 0.0; }
 	vec3 light_c;
 	vec3 shade_c;

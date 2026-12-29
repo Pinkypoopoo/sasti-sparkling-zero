@@ -27,7 +27,7 @@ void vertex() {
 	vec3 n = normalize(mat3(MODELVIEW_MATRIX) * TANGENT);
 	v_away = dot(n, normalize(-at.xyz));
 	vec4 clip = PROJECTION_MATRIX * at;
-	vec4 behind = PROJECTION_MATRIX * vec4(at.xyz + normalize(at.xyz) * back, 1.0);
+	vec4 behind = PROJECTION_MATRIX * vec4(at.xyz + normalize(at.xyz) * (v_hang > 0.5 ? max(back, 0.060) : back), 1.0); // the coat has a lining: its line must not come through the cloth
 	vec2 way = n.xy * sign(vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1])); // the picture may be upside down here
 	float len = length(n.xy);
 	if (len > 0.0001) {
