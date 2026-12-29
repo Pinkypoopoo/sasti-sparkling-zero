@@ -202,6 +202,8 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 	if s.has("wall"):
 		(s["wall"] as CollisionShape3D).set_deferred("disabled", true)
 	world.life.lost(foot, float(s["r"]) + 1.5)
+	if s["kind"] == "pier":
+		world.unshade(s)
 	if s["kind"] == "grave":
 		for k in range(6):
 			throw(["slab", "stone_a", "stone_b"][k % 3], foot + Vector3(_rng.randf_range(-0.3, 0.3), 0.3 + 0.28 * float(k), 0), out * _rng.randf_range(2.0, 7.0) * strength + Vector3.UP * _rng.randf_range(1.0, 4.5), _rng.randf_range(0.5, 0.8))
@@ -302,6 +304,7 @@ func step(delta: float) -> void:
 		i += 1
 
 func clear() -> void:
+	world.unshade({})
 	moving.clear()
 	craters.clear()
 	var none := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0))

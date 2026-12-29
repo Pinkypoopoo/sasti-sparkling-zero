@@ -9,8 +9,8 @@ const RINGS: Array[Dictionary] = [
 # For a phone: a twentieth of the triangles. The blades are wider, so the meadow is as full.
 const LIGHT_RINGS: Array[Dictionary] = [
 	{"cell": 8.0, "tufts": 420, "blades": 7, "bits": 2, "from": 5.0, "to": 11.0, "in0": 0.0, "in1": 0.0, "w": 0.026, "reach": 0.20},
-	{"cell": 8.0, "tufts": 230, "blades": 6, "bits": 1, "from": 17.0, "to": 28.0, "in0": 4.5, "in1": 9.0, "w": 0.055, "reach": 0.32},
-	{"cell": 16.0, "tufts": 260, "blades": 6, "bits": 1, "from": 48.0, "to": 66.0, "in0": 16.0, "in1": 25.0, "w": 0.130, "reach": 0.70}]
+	{"cell": 8.0, "tufts": 190, "blades": 6, "bits": 1, "from": 17.0, "to": 28.0, "in0": 4.5, "in1": 9.0, "w": 0.062, "reach": 0.32},
+	{"cell": 16.0, "tufts": 200, "blades": 6, "bits": 1, "from": 48.0, "to": 66.0, "in0": 16.0, "in1": 25.0, "w": 0.150, "reach": 0.70}]
 
 static func tuft(blades: int, bits: int, reach: float, rng: RandomNumberGenerator) -> ArrayMesh:
 	var v := PackedVector3Array()

@@ -14,6 +14,10 @@ uniform float ink_tone = 0.0;
 #define CREASE CUSTOM1.w
 #endif
 
+#ifdef LIGHT
+varying float v_t;
+#endif
+
 void vertex() {
 	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 b = (MODELVIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
@@ -45,10 +49,17 @@ void vertex() {
 		off.x *= VIEWPORT_SIZE.y / VIEWPORT_SIZE.x;
 		ca.xy += off * px / 1080.0 * ca.w;
 		POSITION = ca;
+#ifdef LIGHT
+		v_t = mix(ink_tone, 3.1, clamp(0.62 * smoothstep(mist_from, mist_to, -a.z) + 0.30 * smoothstep(150.0, 760.0, -a.z), 0.0, 1.0) * mist);
+#endif
 	}
 }
 
 void fragment() {
+#ifdef LIGHT
+	ALBEDO = tone(v_t);
+#else
 	float d = length(VERTEX);
 	ALBEDO = tone(mix(ink_tone, 3.1, air(v_w, d)));
+#endif
 }

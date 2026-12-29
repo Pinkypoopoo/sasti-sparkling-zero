@@ -92,6 +92,12 @@ var _lamps_on: int = 0
 var _lamp_mats: Array[ShaderMaterial] = []
 var _wounds := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
 var _wound_next: int = 0
+var _shade_all: Image = null
+var _shade_now: Image = null
+
+# On a phone what hides much is drawn first, and what is mostly hidden (the ground under the grass, the city, the sky) last.
+const PHONE_ORDER: Dictionary = {"stone": -2, "grass": -1, "ground": 1, "water": 2, "city": 3, "sky": 6}
+var shade: ImageTexture = null          # the moonlight worked out beforehand (bake_shade.gd)
 
 func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -101,6 +107,10 @@ func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	_mats.append(m)
 	if path in ["stone", "grass", "plant", "ground"]:
 		_lamp_mats.append(m)
+	if phone:
+		m.set_shader_parameter("shade_tex", shade)
+		m.set_shader_parameter("light_way", light_way)
+		m.render_priority = PHONE_ORDER.get(path, 0)
 	if meadow:
 		m.set_shader_parameter("field_tex", field.tex)
 		m.set_shader_parameter("scar_tex", field.scar_tex)
@@ -122,6 +132,9 @@ func _ready() -> void:
 	_lamp_core.resize(4)
 	_lamp_edge.resize(4)
 	field.follow(Vector3.ZERO)
+	if phone:
+		_shade_all = load("res://world_lab/art/shade.res") as Image
+		shade = ImageTexture.create_from_image(_shade_all)
 	stone = mat("stone")
 	stone.set_shader_parameter("wet_y", 0.10)
 	line = mat("line")
@@ -138,6 +151,9 @@ func _ready() -> void:
 	_grass()
 	yard = Yard.new()
 	yard.world = self
+	if phone:
+		yard.reach = 0.62
+		yard.detail = 0.36
 	add_child(yard)
 	_ruin()
 	Places.new(self).build()
@@ -216,7 +232,8 @@ func _apply() -> void:
 	for m in [plant_mat, _plant_far]:
 		m.set_shader_parameter("share", look["plants"])
 	_line_far_gain()
-	sun.shadow_enabled = look["shadows"] > 0.5
+	sun.shadow_enabled = look["shadows"] > 0.5 and not phone
+	sun.visible = not phone
 	RenderingServer.directional_shadow_atlas_set_size(4096 if look["shadows"] > 1.5 else (1024 if phone else 2048), true)
 
 # --- what the fight tells the arena --------------------------------------------------------------------------------------------------------------
@@ -254,6 +271,26 @@ func _tell_wounds() -> void:
 		if m.shader.resource_path.ends_with("stone.gdshader"):
 			m.set_shader_parameter("wounds_on", on)
 			m.set_shader_parameter("wounds", _wounds)
+
+# A pillar that fell throws no shade any more (only where it is worked out beforehand); null = all of them stand again.
+func unshade(s: Dictionary) -> void:
+	if shade == null:
+		return
+	if s.is_empty():
+		if _shade_now != null:
+			_shade_now = null
+			shade.update(_shade_all)
+		return
+	if _shade_now == null:
+		_shade_now = _shade_all.duplicate()
+	var foot: Vector3 = s["at"]
+	var away: Vector2 = -Vector2(light_way.x, light_way.z) / light_way.y
+	var steps: int = int(float(s["high"]) * 2.0)
+	for k in range(4, steps + 5): # from the stump on, along its shadow
+		var p: Vector2 = (Vector2(foot.x, foot.z) + away * 0.5 * float(k) + Vector2(512.0, 512.0)) * 2.0
+		var r: int = int(ceilf(float(s["r"]) * 2.0)) + 1
+		_shade_now.fill_rect(Rect2i(int(p.x) - r, int(p.y) - r, r * 2 + 1, r * 2 + 1).intersection(Rect2i(0, 0, 2048, 2048)), Color(0, 1, 0))
+	shade.update(_shade_now)
 
 # A dash or anything fast: the grass opens along the way.
 func dash(from: Vector3, to: Vector3, strength: float = 1.0) -> void:
@@ -467,6 +504,8 @@ func _sky() -> void:
 		c.set_shader_parameter("haze", r[2])
 		c.set_shader_parameter("haze_tone", r[3])
 		c.set_shader_parameter("foot", r[4])
+		if phone:
+			c.render_priority = {"far": 5, "mid": 4, "near": 3}[r[0]]
 		c.set_shader_parameter("order", {"far": 1.0, "mid": 2.0, "near": 3.0}[r[0]])
 		_meadow_clock.append(c)
 		var ring: MeshInstance3D = _plain(_ring_mesh(), c, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(r[1])), Vector3(0, 2.0, 0)))
@@ -513,6 +552,9 @@ func _land() -> void:
 	sheet.size = Vector2(9000, 9000)
 	var w: ShaderMaterial = mat("water", true)
 	w.set_shader_parameter("moon_way", moon_way)
+	if phone:
+		for near in ["near", "mid"]:
+			w.set_shader_parameter("city_" + near, load("res://world_lab/art/city_%s.png" % near))
 	sheet_mat = w
 	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
@@ -876,5 +918,5 @@ func _ivy() -> void: # on three pillars of four
 			yard.define_mesh("ivy%d_%d" % [int(r * 100.0), i], p.ivy(r, [3.0, 7.0, 12.0][i]), still, "small")
 	for s in solids:
 		if s["kind"] == "pier" and dice.randf() < 0.6 and (s["at"] as Vector3).y > -0.3:
-			var tall: int = 2 if float(s["high"]) > 11.0 else (1 if float(s["high"]) > 7.0 else 0)
+			var tall: int = 0 if phone else 2 if float(s["high"]) > 11.0 else (1 if float(s["high"]) > 7.0 else 0)
 			s["ivy"] = yard.put("ivy%d_%d" % [105 if Vector2(s["at"].x, s["at"].z).length() < 60.0 else 125, tall], Transform3D(Basis(Vector3.UP, dice.randf() * TAU), s["at"] + Vector3.UP * 1.2))

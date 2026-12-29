@@ -3,6 +3,9 @@
 // LIGHT = for a phone: everything is decided at the corners of the blade, nothing per pixel, and nothing is asked of the air while it is quiet.
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/field.gdshaderinc"
+#ifdef LIGHT
+#include "res://world_lab/phone.gdshaderinc"
+#endif
 uniform float height = 0.62;         // m, the tallest
 uniform float blade_w = 0.030;       // m, half a blade
 uniform float far_from = 10.0;       // this ring begins ...
@@ -86,14 +89,21 @@ void vertex() {
 	c_dark = tone(mix(max(0.15, lt - 2.25), 3.1, la));
 	c_lit = mix(c_lit, accent, v_red);
 	c_dark = mix(c_dark, accent * 0.34, v_red);
+	float open_sky = step(shade_top(foot.xz), at.y + 0.05);
+	c_lit = mix(c_dark, c_lit, open_sky);
+	c_dark = mix(tone(mix(max(lt - mix(2.6, 1.2, open_sky), 0.1), 3.6, la)), c_dark, v_red); // the foot of the blade
+	if (lamps > 0) {
+		int which;
+		float lk = lamp_near(at, vec3(0.0, 1.0, 0.0), which) + (id - 0.5) * 0.10;
+		vec3 outer = mix(c_lit, lamp_edge[which] * 0.8, step(0.12, lk));
+		c_lit = mix(outer, lamp_core[which], step(0.44, lk));
+	}
 #endif
 }
 
 void fragment() {
 #ifdef LIGHT
-	float foot_k = mix(0.60, 1.0, cut(0.26, UV.y));
-	ALBEDO = vec3(foot_k);
-	EMISSION = c_dark * foot_k;
+	ALBEDO = mix(c_dark, c_lit, cut(0.30, UV.y));
 #else
 	float d = length(VERTEX);
 	float s = UV.y;
@@ -124,6 +134,8 @@ void fragment() {
 #endif
 }
 
+#ifndef LIGHT
 void light() {
 	DIFFUSE_LIGHT += (c_lit - c_dark) * step(0.5, ATTENUATION);
 }
+#endif

@@ -3,6 +3,9 @@
 // LIGHT = for a phone: the same drawing with fewer looks into pictures.
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/field.gdshaderinc"
+#ifdef LIGHT
+#include "res://world_lab/phone.gdshaderinc"
+#endif
 uniform float grass_from = 88.0; // m from the lens where the last blades begin to go ...
 uniform float grass_to = 118.0;  // ... and are gone
 varying vec3 v_w;
@@ -127,10 +130,23 @@ void fragment() {
 		c_dark = lamplit(c_dark, t - 0.5, k, lamp_core[i], lamp_edge[i]);
 	}
 #endif
+#ifdef LIGHT
+	float sun = cut(0.0, v_w.y + 0.10 - shade_top(p + (fine.rg - 0.5) * 0.5)) * cut(0.16, dot(v_slope, light_way) + v_brush * 0.3) * (1.0 - walker_shade(p, feet));
+	c_lit = mix(c_dark, c_lit, sun);
+	if (lamps > 0) {
+		int i;
+		float k = lamp_near(v_w, v_slope, i) + (fine.r - 0.5) * 0.10;
+		c_lit = lamplit(c_lit, t, k, lamp_core[i], lamp_edge[i]);
+	}
+	ALBEDO = c_lit;
+#else
 	ALBEDO = vec3(1.0);
 	EMISSION = c_dark;
+#endif
 }
 
+#ifndef LIGHT
 void light() {
 	DIFFUSE_LIGHT += (c_lit - c_dark) * cut(0.5, ATTENUATION + v_brush * 0.5) * cut(0.16, dot(normalize(NORMAL), LIGHT) + v_brush * 0.3);
 }
+#endif

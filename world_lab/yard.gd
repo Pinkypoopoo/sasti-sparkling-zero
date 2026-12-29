@@ -8,6 +8,7 @@ const Ink := preload("res://world_lab/ink_mesh.gd")
 const SORTS: Dictionary = {"tiny": [48.0, 70.0, 130.0], "small": [64.0, 80.0, 9999.0], "big": [128.0, 230.0, 9999.0]}
 var world: Node3D = null
 var reach: float = 1.0
+var detail: float = 1.0         # share of the way that is drawn in full; a phone draws less of it
 var kinds: Dictionary = {}      # key -> {"near": {faces, lines}, "far": arrays, "sort", "mat", "casts"}
 var items: Array[Dictionary] = []
 var squares: Dictionary = {}    # Vector3i(sort, x, z) -> {"near": [nodes], "far": node, "ids", "mid", "half"}
@@ -15,7 +16,17 @@ var _line_far: ShaderMaterial = null
 var _at := Vector3(1.0e6, 0, 0)
 
 func define(key: String, near: Ink, far: Ink, sort: String, mat: ShaderMaterial = null, casts: bool = true) -> void:
-	kinds[key] = {"near": near.commit(), "far": _bare(far), "sort": sort, "mat": mat if mat != null else world.stone, "casts": casts}
+	if world.phone and far != null and (near.pts.size() > 5000 or key.begins_with("link") or key.ends_with("pin") or key.begins_with("pin")): # one drawing for all distances
+		near = far
+	var drawn: Dictionary = near.commit()
+	var plain: Dictionary = _bare(far)
+	if world.phone and mat == world.void_mat: # black on black needs no pen
+		drawn["lines"] = null
+		for k in ["a", "b", "na", "nb", "uv"]:
+			if plain.has(k):
+				@warning_ignore("incompatible_ternary")
+				plain[k] = PackedVector3Array() if k != "uv" else PackedVector2Array()
+	kinds[key] = {"near": drawn, "far": plain, "sort": sort, "mat": mat if mat != null else world.stone, "casts": casts}
 
 # A mesh that is there already and has no lines of its own (ivy).
 func define_mesh(key: String, mesh: Mesh, mat: ShaderMaterial, sort: String) -> void:
@@ -61,7 +72,7 @@ func build() -> void:
 	for id in range(items.size()):
 		var it: Dictionary = items[id]
 		var sort: String = kinds[it["key"]]["sort"]
-		var side: float = SORTS[sort][0]
+		var side: float = SORTS[sort][0] * (0.5 if world.phone else 1.0)
 		var o: Vector3 = (it["t"] as Transform3D).origin
 		var key := Vector3i(["tiny", "small", "big"].find(sort), floori(o.x / side), floori(o.z / side))
 		it["sq"] = key
@@ -70,6 +81,15 @@ func build() -> void:
 		(squares[key]["ids"] as Array).append(id)
 	for key in squares:
 		_fill(key)
+	if OS.has_environment("YARD_COUNT"):
+		for k in kinds:
+			var n: int = items.filter(func(it: Dictionary) -> bool: return it["key"] == k).size()
+			@warning_ignore("integer_division")
+			var f: int = (kinds[k]["near"]["faces"] as Mesh).get_faces().size() / 3
+			@warning_ignore("integer_division")
+			var l: int = (kinds[k]["near"]["lines"] as Mesh).get_faces().size() / 3 if kinds[k]["near"]["lines"] != null else 0
+			@warning_ignore("integer_division")
+			print("%-14s %4d x  near %6d + %6d lines   far %6d + %6d" % [k, n, f, l, (kinds[k]["far"]["v"] as PackedVector3Array).size() / 3 if kinds[k]["far"].has("v") else 0, (kinds[k]["far"]["a"] as PackedVector3Array).size() / 3 if kinds[k]["far"].has("a") else 0])
 
 func _fill(key: Vector3i) -> void:
 	var sq: Dictionary = squares[key]
@@ -148,6 +168,15 @@ func _join(sq: Dictionary) -> void:
 		a[Mesh.ARRAY_NORMAL] = skins[m][1]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+	if world.phone: # the pen lines are a piece of their own that ends earlier
+		if sq.get("pen") == null:
+			var pen := MeshInstance3D.new()
+			pen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pen.visible = false
+			add_child(pen)
+			sq["pen"] = pen
+		(sq["far"] as MeshInstance3D).mesh = mesh
+		mesh = ArrayMesh.new()
 	if not (l[0] as PackedVector3Array).is_empty():
 		var a: Array = []
 		a.resize(Mesh.ARRAY_MAX)
@@ -158,7 +187,7 @@ func _join(sq: Dictionary) -> void:
 		var f: int = Mesh.ARRAY_CUSTOM_RGB_FLOAT
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (f << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (f << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (f << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _line_far)
-	(sq["far"] as MeshInstance3D).mesh = mesh
+	(sq["pen" if world.phone else "far"] as MeshInstance3D).mesh = mesh
 
 func take(id: int) -> void: # it broke
 	_mark(id, true)
@@ -193,7 +222,9 @@ func follow(lens: Vector3, now: bool = false) -> void:
 		var gap: Vector2 = ((sq["lo"] as Vector2) - p).max(p - (sq["hi"] as Vector2)).max(Vector2.ZERO)
 		var d: float = gap.length()
 		var sort: Array = SORTS[sq["sort"]]
-		var full: bool = d < float(sort[1]) * reach + (6.0 if sq.get("full", false) else 0.0) # it does not flicker on the border
+		var full: bool = d < float(sort[1]) * reach * detail + (6.0 if sq.get("full", false) else 0.0) # it does not flicker on the border
+		if sq.get("pen") != null:
+			(sq["pen"] as Node3D).visible = not full and d < 95.0 * reach
 		if sq.get("full", null) == full and sq["sort"] != "tiny":
 			continue
 		sq["full"] = full
