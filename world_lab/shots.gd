@@ -240,6 +240,56 @@ func _do_time() -> void: # how long one picture takes on this machine; only good
 			await process_frame
 		print("TIME %-8s %.0f ms a picture" % [view, (Time.get_ticks_usec() - began) / 12000.0])
 
+func _spent(n: int) -> float: # ms a picture, the quickest of a few
+	var best: float = 1.0e9
+	for i in range(n + 2):
+		var began: int = Time.get_ticks_usec()
+		await process_frame
+		if i > 1:
+			best = minf(best, (Time.get_ticks_usec() - began) / 1000.0)
+	return best
+
+func _do_pixels() -> void: # every kind of drawing alone on the picture, at full and at half size: what its points cost and what its pixels cost (this machine; only good for comparing)
+	var big: Vector2i = root.size
+	for view in str(opt.get("views", "fight,guards,street")).split(","):
+		var e: Array = EYE[view]
+		_eye(e[0], e[1], e[2])
+		world.travel(cam.global_position, true)
+		_pass(0.2)
+		world.set_process(false)
+		var kinds: Dictionary = {}
+		for n in world.find_children("*", "GeometryInstance3D", true, false):
+			var g := n as GeometryInstance3D
+			var m := g.material_override as ShaderMaterial
+			if m == null and g is MeshInstance3D and (g as MeshInstance3D).mesh != null and (g as MeshInstance3D).mesh.get_surface_count() > 0:
+				m = (g as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+			if g.is_visible_in_tree():
+				kinds.get_or_add(m.shader.resource_path.get_file().get_basename() if m != null and m.shader != null else "other", []).append(g)
+		var line: Dictionary = {}
+		for scale_now in [1.0, 0.5]:
+			root.scaling_3d_scale = scale_now
+			line.get_or_add("everything", []).append(await _spent(4))
+			for k in kinds:
+				for g in kinds[k]:
+					g.layers = 0
+			var none: float = await _spent(4)
+			line.get_or_add("nothing", []).append(none)
+			for k in kinds:
+				for g in kinds[k]:
+					g.layers = 1
+				line.get_or_add(k, []).append(await _spent(4) - none)
+				for g in kinds[k]:
+					g.layers = 0
+			for k in kinds:
+				for g in kinds[k]:
+					g.layers = 1
+		root.scaling_3d_scale = 1.0
+		for k in line:
+			var full: float = line[k][0]
+			var half: float = line[k][1]
+			print("PIXELS %-7s %-16s %7.1f ms   pixels %7.1f   points %6.1f" % [view, k, full, (full - half) / 0.75, full - (full - half) / 0.75])
+	root.size = big
+
 func _do_cpu() -> void: # what the arena asks of the processor in every picture
 	_eye(EYE["fight"][0], EYE["fight"][1], 60.0)
 	world.travel(cam.global_position, true)

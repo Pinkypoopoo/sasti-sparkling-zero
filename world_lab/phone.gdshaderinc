@@ -10,6 +10,7 @@ float walker_shade(vec2 p, vec4 who[4]) {
 	vec2 away = -normalize(light_way.xz);
 	for (int i = 0; i < 2; i++) {
 		if (who[i].w > 0.0) {
+			if (distance(p, who[i].xz) > 6.0) { continue; }
 			float high = max(who[i].y, 0.0);
 			vec2 o = p - who[i].xz - away * high * 1.26;
 			float along = clamp(dot(o, away) / 2.2, 0.0, 1.0);

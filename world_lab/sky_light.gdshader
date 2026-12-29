@@ -3,6 +3,7 @@ shader_type spatial;
 // The night, painted on a dome that travels with the lens: flat steps of air, clouds cut with a knife and lit from the moon's side, inked underneath,
 // pen-prick stars, and exactly two moons. They are whole and quiet here; `turn` (0..1) is kept for the hour that changes them.
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
+#define LIGHT
 #include "res://world_lab/ink.gdshaderinc"
 uniform vec3 moon_a = vec3(-0.242, 0.358, -0.902);  // the great one, warm paper
 uniform vec3 moon_b = vec3(0.33, 0.50, -0.80);   // the small one, colder
@@ -71,11 +72,13 @@ void fragment() {
 	float f = fract(steps);
 	vec3 col = tone((floor(steps) + smoothstep(1.0 - min(fw * 1.5, 0.5), 1.0, f)) / 3.0);
 	// stars
+	if (h > 0.30 && near_a < 0.90) {
 	vec3 g = d * 70.0;
 	vec3 cell = floor(g);
 	float pick = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 	float star = length(fract(g) - 0.5);
 	col = mix(col, tone(4.6), (1.0 - smoothstep(0.05, 0.05 + 70.0 * px, star)) * step(0.962, pick) * smoothstep(0.30, 0.6, h) * step(near_a, 0.90));
+	}
 	// the moons
 	float in_a = 0.0;
 	float in_b = 0.0;
@@ -83,26 +86,30 @@ void fragment() {
 	vec3 xb = normalize(cross(vec3(0.0, 1.0, 0.0), mb));
 	vec2 pa = vec2(-dot(d, xa), dot(d, cross(ma, xa))) / sin(size_a);
 	vec2 pb = vec2(-dot(d, xb), dot(d, cross(mb, xb))) / sin(size_b);
-	if (near_a > 0.9) {
-		vec3 c = moon(pa, fwidth(pa.x) + fwidth(pa.y), 0.13, 4.95, in_a);
+	float px_a = fwidth(pa.x) + fwidth(pa.y);
+	float px_b = fwidth(pb.x) + fwidth(pb.y);
+	if (near_a > 0.976) {
 		float ra = length(pa);
+		vec3 c = vec3(0.0);
+		if (ra < 1.06) { c = moon(pa, px_a, 0.13, 4.95, in_a); }
 		float halo = (1.0 - cut(0.012, abs(ra - 1.20))) * step(0.35, n) + (1.0 - cut(0.007, abs(ra - 1.34))) * step(0.55, n);
 		col = mix(col, tone(4.4), clamp(halo, 0.0, 1.0) * 0.7);
 		col = mix(col, c, in_a);
 	}
-	if (dot(d, mb) > 0.98) {
-		vec3 c = moon(pb, fwidth(pb.x) + fwidth(pb.y), 0.57, 4.35, in_b);
+	if (dot(d, mb) > 0.9976) {
+		vec3 c = moon(pb, px_b, 0.57, 4.35, in_b);
 		col = mix(col, c, in_b);
 	}
 	// clouds: long torn banks. Three flat tones each: lit rim toward the great moon, body, inked belly
 	float t = clock * 0.0016;
 	for (int i = 0; i < 2; i++) {
 		float fi = float(i);
+		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
+		if (band * clouds < 0.55) { continue; } // no cloud can stand here
 		vec2 uv = vec2(az * 0.31831 * (2.0 + fi) + t * (1.0 + fi * 0.6) + fi * 0.31, (h - 0.06 - 0.10 * fi) * (1.5 + 0.5 * fi));
 		float a = textureLod(noise_tex, uv * vec2(0.5, 1.0), 2.6).r;
 		float b = textureLod(noise_tex, uv * vec2(1.0, 2.6), 2.4).g;
 		float shape = a * 0.80 + b * 0.20;
-		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
 		float cover = shape * band * clouds * (1.0 - 0.13 * smoothstep(0.955, 0.99, near_a)); // the great moon stays free
 		float in_cloud = cut(0.56 + 0.03 * fi, cover);
 		if (in_cloud > 0.0) {
