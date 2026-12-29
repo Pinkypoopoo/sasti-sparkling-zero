@@ -204,3 +204,106 @@ func ivy(r: float, high: float) -> ArrayMesh:
 				var down: Vector3 = (Vector3.DOWN + side * rng.randf_range(-0.7, 0.7) + o * 0.35).normalized()
 				leaf([at, at + down * l * 0.35, at + down * l * 0.7, at + down * l], [0.02, l * 0.42, l * 0.30, 0.001], side, [1.6, 2.4, 3.0, 3.6][rng.randi() % 4], 0.35, 0.0, 1.0)
 	return commit()
+
+# --- the same plants for 25 m and more: a few big leaves that keep the shape
+func far_reed() -> ArrayMesh:
+	begin()
+	for j in range(4):
+		var a: float = rng.randf() * TAU
+		var out := Vector3(cos(a), 0, sin(a))
+		var high: float = rng.randf_range(1.5, 2.3)
+		var way: Array = bow(out * 0.15, out * 0.30, high, 2)
+		leaf(way, [0.018, 0.016, 0.010], out.cross(Vector3.UP), [2.5, 3.1][j % 2], 0.6)
+		if j < 3:
+			leaf([way[-1] - Vector3.UP * 0.30, way[-1] - Vector3.UP * 0.12, way[-1] + Vector3.UP * 0.05], [0.02, 0.04, 0.01], out.cross(Vector3.UP), 1.2, 0.6)
+	return commit()
+
+func far_fern() -> ArrayMesh:
+	begin()
+	for j in range(6):
+		var a: float = TAU * float(j) / 6.0 + rng.randf_range(-0.25, 0.25)
+		var out := Vector3(cos(a), 0, sin(a))
+		leaf(bow(Vector3.ZERO, out * 0.8, 0.6, 3), [0.03, 0.14, 0.13, 0.001], out.cross(Vector3.UP), [2.6, 3.2, 3.6][j % 3], 0.6)
+	return commit()
+
+func far_bellflower() -> ArrayMesh:
+	begin()
+	for j in range(3):
+		var a: float = rng.randf() * TAU
+		var out := Vector3(cos(a), 0, sin(a))
+		var way: Array = bow(out * 0.06, out * 0.25, rng.randf_range(0.50, 0.80), 2)
+		leaf(way, [0.012, 0.010, 0.008], out.cross(Vector3.UP), 1.4, 0.7)
+		for k in range(3):
+			var p: Vector3 = (way[1] as Vector3).lerp(way[2], 0.15 + 0.42 * float(k))
+			leaf([p + Vector3.UP * 0.02, p - Vector3.UP * 0.05, p - Vector3.UP * 0.12], [0.015, 0.045, 0.055], out.cross(Vector3.UP), 3.0, 0.8, 1.0)
+	return commit()
+
+func far_thistle() -> ArrayMesh:
+	begin()
+	leaf(bow(Vector3.ZERO, Vector3(0.10, 0, 0.05), 1.15, 2), [0.02, 0.016, 0.012], Vector3(1, 0, 0), 1.0, 0.35)
+	for k in range(5):
+		var a: float = float(k) * 2.4
+		var o := Vector3(cos(a), 0, sin(a))
+		var p := Vector3(0.02, 0.2 + 0.16 * float(k), 0.01)
+		leaf([p, p + o * 0.16 + Vector3.UP * 0.05, p + o * 0.32], [0.01, 0.06, 0.001], o.cross(Vector3.UP), 1.8, 0.4)
+	for q in range(5):
+		var a: float = float(q) * 1.257
+		var o := Vector3(cos(a) * 0.6, 0.8, sin(a) * 0.6)
+		leaf([Vector3(0.10, 0.86, 0.05), Vector3(0.10, 0.86, 0.05) + o * 0.17], [0.03, 0.03], o.cross(Vector3(0.3, 1, 0.2)).normalized(), 4.3, 0.4)
+	return commit()
+
+func far_bramble() -> ArrayMesh:
+	begin()
+	for j in range(4):
+		var a: float = TAU * float(j) / 4.0 + rng.randf_range(-0.4, 0.4)
+		var out := Vector3(cos(a), 0, sin(a))
+		var long: float = rng.randf_range(0.8, 1.5)
+		var way: Array = []
+		for k in range(4):
+			var t: float = float(k) / 3.0
+			way.append(out * long * t + Vector3.UP * sin(t * 2.7) * 0.45 * long)
+		leaf(way, [0.02, 0.016, 0.012, 0.006], out.cross(Vector3.UP), 0.5, 0.15)
+		for k in range(1, 4):
+			leaf([way[k], (way[k] as Vector3) + out.cross(Vector3.UP) * 0.16 + Vector3.UP * 0.06, (way[k] as Vector3) + out.cross(Vector3.UP) * 0.30], [0.01, 0.10, 0.001], out, [2.0, 2.7, 3.3][k - 1], 0.5)
+	return commit()
+
+# All plants of one square in one mesh. what = [[name, kind, how many], ...]; the shader decides which of them the land lets grow.
+func square(what: Array, side: float) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var root := PackedFloat32Array()
+	for w in what:
+		var kinds: Array = []
+		for i in range(3):
+			kinds.append((call(w[0]) as ArrayMesh).surface_get_arrays(0))
+		for i in range(int(w[2])):
+			var a: Array = kinds[i % 3]
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled_local(Vector3.ONE * rng.randf_range(0.75, 1.3)), Vector3(rng.randf_range(-0.5, 0.5) * side, 0.0, rng.randf_range(-0.5, 0.5) * side))
+			var from: int = v.size()
+			var pts: PackedVector3Array = t * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			v.append_array(pts)
+			n.append_array(Transform3D(t.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			c.append_array(a[Mesh.ARRAY_COLOR])
+			uv.append_array(a[Mesh.ARRAY_TEX_UV])
+			uv2.append_array(a[Mesh.ARRAY_TEX_UV2])
+			for k in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
+				idx.append(k + from)
+			var one := PackedFloat32Array([t.origin.x, t.origin.z, float(w[1]), rng.randf()])
+			for k in range(pts.size()):
+				root.append_array(one)
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_CUSTOM0] = root
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return m

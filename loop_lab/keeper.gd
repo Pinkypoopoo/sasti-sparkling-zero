@@ -26,6 +26,7 @@ var struck: bool = false           # this blow has already landed on you
 var flare: float = 0.0             # light in the crack, 0..1
 var walk := Vector3.ZERO
 var last: String = ""
+@warning_ignore("shadowed_global_identifier")
 var log: Array[String] = []        # what he did, for the test
 var _table: Array = []
 var _pose: Dictionary = {}
@@ -34,7 +35,6 @@ var _pos_was := Vector3.ZERO
 var _yaw_was: float = 0.0
 var _blade_was: Array[Vector3] = []
 var _feet: Array = []
-var _next_foot: int = 0
 var _nudge := Vector3.ZERO         # your blows bend him a little
 var _nudge_v := Vector3.ZERO
 var _clock: float = 0.0
@@ -118,16 +118,16 @@ func ahead() -> Vector3:
 static func yaw_to(way: Vector3) -> float:
 	return atan2(-way.x, -way.z)
 
-func begin(name: String, p_speed: float = 1.0) -> void:
-	move = name
+func begin(move_name: String, p_speed: float = 1.0) -> void:
+	move = move_name
 	t = 0.0
 	speed = p_speed
 	struck = false
 	_quaked = false
 	_warned = false
-	_table = Moves.rows(name, _pose.duplicate(), stance(), Body.BASE)
+	_table = Moves.rows(move_name, _pose.duplicate(), stance(), Body.BASE)
 	_blade_was.clear()
-	log.append(name)
+	log.append(move_name)
 
 func stop_move() -> void:
 	move = ""

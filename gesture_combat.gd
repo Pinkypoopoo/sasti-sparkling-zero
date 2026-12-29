@@ -3214,7 +3214,7 @@ func _kill_rival(t: Node3D, s: Dictionary) -> void:
 	s["state_timer"] = 999.0
 	s["combo_left"] = 0
 	_reset_rival_string_state(s)
-	_boss_anim(s, "ko_collapse")
+	_boss_anim(s, "ko_collapse" if own_body(s) == null else "fly")
 	s["react_clip"] = false
 	s["telegraph_kind"] = BOSS_TELEGRAPH_NONE
 	s["stagger_immunity"] = 0.0
@@ -3424,6 +3424,8 @@ func _tick_win_pose() -> void:
 
 func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
+	if s.has("on_floor") and anim_name in ["idle", "fist_idle", "guard_sway", "walk_prowl", "run_stride"] and own_body(s) != null and (ap as AnimationPlayer).is_playing():
+		return # he gets up first
 	if ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(anim_name):
 		(ap as AnimationPlayer).play(anim_name)
 
@@ -3616,6 +3618,12 @@ func _on_player_whiff() -> void:
 	if result_state.is_empty():
 		last_combat_action = "RIVAL SIDE-STEP!"
 
+# How far his state leans him as a whole. A drawn body goes there over a few pictures, it does not jump.
+const TIP_S: float = 420.0 # degrees a second
+
+func _tip(td: Node3D, s: Dictionary, deg: float, delta: float) -> void:
+	td.rotation.x = deg_to_rad(deg) if own_body(s) == null else move_toward(td.rotation.x, deg_to_rad(deg), deg_to_rad(TIP_S) * delta)
+
 func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist: bool) -> void:
 	if not player or player.hitstop_timer > 0.0: return
 	_tick_reaction(td, s, delta)
@@ -3626,7 +3634,7 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 	var flat_to_p := Vector2(to_p.x, to_p.z)
 	var dist := to_p.length()
 
-	if flat_to_p.length_squared() > 0.05:
+	if flat_to_p.length_squared() > 0.05 and not s.has("on_floor"): # nobody turns towards the other one on his back
 		td.rotation.y = lerp_angle(td.rotation.y, atan2(-to_p.x, -to_p.z), 12.0 * delta)
 
 	var dmat: StandardMaterial3D = s["mat"]
@@ -3636,11 +3644,11 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 	elif s["ai_state"] == AIState.TELEGRAPH:
 		# Gold/white = parriable, crimson = the unblockable sanctum slam.
 		dmat.albedo_color = BOSS_TELEGRAPH_PARRIABLE_COL if str(s.get("telegraph_kind", "NONE")) == BOSS_TELEGRAPH_PARRIABLE else BOSS_TELEGRAPH_UNBLOCKABLE_COL
-		td.rotation.x = deg_to_rad(18.0)
+		_tip(td, s, 18.0, delta)
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(75.0, -35.0, -65.0)
 	elif s["ai_state"] == AIState.STRIKE_ACTIVE:
 		dmat.albedo_color = Color(1.0, 0.88, 0.25)
-		td.rotation.x = deg_to_rad(-24.0)
+		_tip(td, s, -24.0, delta)
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(-85.0, 25.0, 40.0)
 	elif s["ai_state"] == AIState.RAGDOLL_KO or s["ai_state"] == AIState.DEAD:
 		dmat.albedo_color = Color(1.0, 0.45, 0.15)
@@ -3648,12 +3656,12 @@ func _update_enemy_ai(td: Node3D, s: Dictionary, delta: float, is_active_duelist
 		td.rotation.z += 8.5 * delta
 	elif s["ai_state"] == AIState.STAGGERED or s["ai_state"] == AIState.BAITED_WHIFF:
 		dmat.albedo_color = Color(0.3, 0.85, 1.0)
-		td.rotation.x = deg_to_rad(14.0)
+		_tip(td, s, 0.0 if own_body(s) != null and (s.has("on_floor") or close.owns(td)) else 14.0, delta)
 		td.rotation.z = 0.0
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(15.0, 0.0, -80.0)
 	else:
 		dmat.albedo_color = Color(0.22, 0.24, 0.30)
-		td.rotation.x = 0.0
+		_tip(td, s, 0.0, delta)
 		td.rotation.z = 0.0
 		if wp and wp.name == "DummyWeaponPivot": wp.rotation_degrees = Vector3(35.0, 0.0, -20.0)
 
@@ -4333,7 +4341,14 @@ func _react(t: Node3D, s: Dictionary, away: Vector3, heavy: bool, blocked: bool)
 		s["drop_s"] = 0.0 # struck down: he hits the floor, lies a moment and comes up again
 	s["react_deg"] = (10.0 if blocked else (26.0 if heavy else 17.0)) * tune("hit_react", 1.0)
 	var ap: Variant = s.get("anim", null)
-	if not blocked and not s.has("face_then") and int(s["ai_state"]) != AIState.TELEGRAPH and is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("hit_recoil"):
+	if s.has("on_floor") and own_body(s) != null: # struck while he lies: off the floor once more
+		if not blocked:
+			s["drop_s"] = minf(float(s.get("drop_s", 0.0)), 0.1)
+			s.erase("face_then")
+			own_body(s).stop(true)
+			own_body(s).play("down")
+			own_body(s).seek(2.0 / 24.0, true)
+	elif not blocked and not s.has("face_then") and int(s["ai_state"]) != AIState.TELEGRAPH and is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("hit_recoil"):
 		(ap as AnimationPlayer).stop(true)
 		(ap as AnimationPlayer).play("hit_recoil")
 		(ap as AnimationPlayer).seek(0.05, true)
@@ -4364,6 +4379,10 @@ func _lean_rival(t: Node3D, s: Dictionary) -> void:
 
 # Beaten he falls over backwards, away from the last blow, once he touches the floor, and stays there.
 func _lay_down(t: Node3D, s: Dictionary, delta: float) -> void:
+	if own_body(s) != null:
+		if t.global_position.y < 1.08 and not s.has("on_floor"):
+			hits_the_floor(t, s)
+		return
 	var model: Node3D = _rival_model_root(t)
 	if model == t or t.global_position.y > 1.25 or player == null:
 		return
@@ -4385,24 +4404,71 @@ func _stand_up(t: Node3D, s: Dictionary) -> void:
 		model.basis = s["model_basis"]
 	if model != t and s.has("model_at"):
 		model.position = s["model_at"]
-	for key in ["model_basis", "model_at", "lie_down", "drop_s", "rise_s"]:
+	for key in ["model_basis", "model_at", "lie_down", "drop_s", "rise_s", "on_floor"]:
 		s.erase(key)
 	s["react_t"] = 0.0
 	s["react_clip"] = false
 
+# TARGET: whoever has drawings of his own for it hits the floor, lies and gets up in them. Nobody tips his standing body over like a plank.
+func own_body(s: Dictionary) -> AnimationPlayer:
+	var ap: Variant = s.get("anim", null)
+	return ap if is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation("down") and (ap as AnimationPlayer).has_animation("getup") else null
+
+# The lean of the last blow (_lean_rival) goes at once: from here on his drawings say how he hangs.
+func straighten(t: Node3D, s: Dictionary) -> void:
+	s["react_t"] = 0.0
+	if s.has("model_basis") and _rival_model_root(t) != t:
+		_rival_model_root(t).basis = s["model_basis"]
+		s.erase("model_basis")
+
+func hits_the_floor(t: Node3D, s: Dictionary) -> void:
+	var ap: AnimationPlayer = own_body(s)
+	if ap == null:
+		return
+	s["lie_down"] = 1.0
+	s["react_t"] = 0.0
+	s["react_clip"] = false
+	s["on_floor"] = true
+	straighten(t, s)
+	ap.stop(true)
+	ap.play("down")
+	ap.seek(0.0, true)
+
+# He lies, then he gets up. Another move that begins takes over.
+func _tick_floor(t: Node3D, s: Dictionary, ap: AnimationPlayer, delta: float) -> void:
+	if not s.has("lie_down"):
+		hits_the_floor(t, s)
+	s["drop_s"] = float(s["drop_s"]) + delta
+	var doing: int = int(s["ai_state"])
+	if ap.assigned_animation == "down" and doing in [AIState.LAUNCHED, AIState.STAGGERED] and float(s["drop_s"]) < FLOOR_S:
+		return
+	if ap.assigned_animation == "down":
+		ap.play("getup", -1.0, GETUP_SPEED)
+		return
+	if ap.assigned_animation == "getup" and ap.is_playing() and ap.current_animation_position < ap.current_animation_length - 0.02:
+		return
+	_stand_up(t, s)
+	if ap.assigned_animation == "getup":
+		_boss_anim(s, "fist_idle" if ap.has_animation("fist_idle") else "idle")
+
 const DROP_LIE_S: float = 0.50
+const GETUP_SPEED: float = 1.8
+const FLOOR_S: float = 0.36 # the same for a drawn body, which takes longer to get up
 const RISE_S: float = 0.80
 
 # Struck to the floor by the hammer, and up again. Only the picture; how long he is out of the fight belongs to his state.
 func _tick_drop(t: Node3D, s: Dictionary, delta: float) -> void:
 	if not s.has("drop_s"):
 		return
-	if t.global_position.y > 1.3 and float(s["drop_s"]) <= 0.0:
+	if t.global_position.y > (1.3 if own_body(s) == null else 1.08) and float(s["drop_s"]) <= 0.0:
 		return # still on his way down
 	if float(s["drop_s"]) <= 0.0 and player != null and player.fight_director != null:
 		player.fight_director.impacts.ground_crack(t.global_position)
 		if player.dash_vfx != null:
 			player.dash_vfx.spawn_cel_smoke(t.global_position - Vector3.UP * 0.7, 5, Vector3.UP, 0.9)
+	if own_body(s) != null:
+		_tick_floor(t, s, own_body(s), delta)
+		return
 	s["drop_s"] = float(s["drop_s"]) + delta
 	if float(s["drop_s"]) < DROP_LIE_S:
 		_lay_down(t, s, delta * 1.9)

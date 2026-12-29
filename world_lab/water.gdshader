@@ -25,7 +25,7 @@ void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
 	for (int i = 0; i < 6; i++) { // the pool grows from the deepest place outward
-		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && textureLod(field_tex, field_uv(p), 0.0).r > holes[i].w) { discard; }
+		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && height_at(p) > holes[i].w) { discard; }
 	}
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
 	float t = clock;

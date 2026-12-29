@@ -303,32 +303,32 @@ func link(high: float, w: float, thick: float) -> Ink:
 
 # --- the figure that guards the place: a hooded one without a face, wings closed like a pointed arch, both hands on a sword that stands before it.
 # Its folds are ridges of the mesh, so the pen draws them. h = height of the hood. -> [stone, the dark in the hood]
-func figure(h: float, broken_wing: bool = false) -> Array:
+func figure(h: float, broken_wing: bool = false, n: int = 64) -> Array:
 	var m := Ink.new()
 	m.crease_deg = 24.0
 	m.smooth_deg = 22.0
 	m.lathe(_at(Vector3.ZERO), [Vector2(0.30, 0.0) * h, Vector2(0.30, 0.05) * h, Vector2(0.27, 0.07) * h, Vector2(0.27, 0.10) * h], 8, true, PI / 8.0)
 	var prof: Array = [[0.09, 0.235, 0.205, 1.0], [0.14, 0.205, 0.175, 0.9], [0.25, 0.172, 0.145, 0.8], [0.38, 0.150, 0.122, 0.7], [0.50, 0.138, 0.108, 0.6], [0.58, 0.128, 0.098, 0.45], [0.66, 0.142, 0.100, 0.35], [0.73, 0.158, 0.098, 0.25], [0.775, 0.140, 0.086, 0.15], [0.80, 0.085, 0.066, 0.0], [0.82, 0.050, 0.050, 0.0]]
 	var rings: Array = []
-	var n: int = 64
+	var fine: bool = n > 40
 	for p in prof:
-		var ring: Array[Vector3] = []
+		var fold_ring: Array[Vector3] = []
 		for i in range(n):
 			var a: float = TAU * float(i) / float(n)
 			var fold: float = absf(sin(a * 5.5 + 0.9 * sin(a * 2.0) + float(p[0]) * 1.8))
 			var k: float = 1.0 + 0.20 * float(p[3]) * (pow(fold, 0.6) - 0.7)
-			ring.append(Vector3(cos(a) * float(p[1]) * k, p[0], sin(a) * float(p[2]) * k) * h)
-		rings.append(ring)
+			fold_ring.append(Vector3(cos(a) * float(p[1]) * k, p[0], sin(a) * float(p[2]) * k) * h)
+		rings.append(fold_ring)
 	m.loft(rings, true, true)
 	# hood: rings that lean forward and close to a point behind; the opening looks down at whoever stands before it
 	var hood: Array = []
 	for p in [[-0.095, 0.830, 0.012, 0.020], [-0.075, 0.850, 0.045, 0.060], [-0.035, 0.868, 0.068, 0.085], [0.015, 0.872, 0.074, 0.094], [0.055, 0.862, 0.066, 0.092], [0.085, 0.848, 0.050, 0.082]]:
-		var ring: Array[Vector3] = []
+		var hood_ring: Array[Vector3] = []
 		for i in range(20):
 			var a: float = TAU * float(i) / 20.0
 			var up: float = sin(a)
-			ring.append(Vector3(cos(a) * float(p[2]) * (1.0 - 0.25 * maxf(up, 0.0)), float(p[1]) + up * float(p[3]) * (1.25 if up > 0.0 else 0.85), p[0]) * h)
-		hood.append(ring)
+			hood_ring.append(Vector3(cos(a) * float(p[2]) * (1.0 - 0.25 * maxf(up, 0.0)), float(p[1]) + up * float(p[3]) * (1.25 if up > 0.0 else 0.85), p[0]) * h)
+		hood.append(hood_ring)
 	for i in range(hood.size()):
 		(hood[i] as Array).reverse()
 	m.loft(hood, true, false)
@@ -353,13 +353,13 @@ func figure(h: float, broken_wing: bool = false) -> Array:
 	# wings: three rows of long feathers, each a leaf of stone, standing closed behind the back
 	for s in [-1.0, 1.0]:
 		for row in range(3):
-			var count: int = [9, 8, 6][row]
+			var count: int = [9, 8, 6][row] if fine else [6, 5, 0][row]
 			for i in range(count):
-				if broken_wing and s > 0.0 and row < 2 and i > 3:
+				if broken_wing and s > 0.0 and row < 2 and i > (3 if fine else 2):
 					continue
 				var t: float = float(i) / float(count - 1)
 				var long: float = [0.98, 0.70, 0.42][row] * lerpf(1.0, 0.50, t) * h
-				var wide: float = [0.052, 0.048, 0.044][row] * h
+				var wide: float = [0.052, 0.048, 0.044][row] * h * (1.0 if fine else 1.5)
 				var turn: float = lerpf(0.02, 0.62, pow(t, 1.2)) + 0.03 * float(row)
 				var leaf := PackedVector2Array([Vector2(wide * 0.35, 0), Vector2(wide * 0.95, long * 0.35), Vector2(wide * 0.90, long * 0.72), Vector2(wide * 0.35, long * 0.94), Vector2(-wide * 0.15, long), Vector2(-wide * 0.55, long * 0.86), Vector2(-wide * 0.75, long * 0.4), Vector2(-wide * 0.35, 0)])
 				if s > 0.0:
@@ -377,7 +377,8 @@ func figure(h: float, broken_wing: bool = false) -> Array:
 	return [m, dark]
 
 # A dead tree: every branch a bent, tapering limb that forks, twigs like cracks in the sky.
-func tree(high: float) -> Ink:
+func tree(high: float, forks_to: int = 4) -> Ink:
+	_forks = forks_to
 	var m := Ink.new()
 	m.crease_deg = 60.0
 	_limb(m, Vector3(0, -0.4, 0), Vector3(0.10, 1, 0.05).normalized(), high * 0.055, high * 0.42, 0)
@@ -395,6 +396,8 @@ func _round(m: Ink, way: Array, r0: float, r1: float, n: int) -> void:
 	var side: Vector3 = go.cross(Vector3(0.31, 0.17, 0.93)).normalized()
 	m.sweep(sec, way, side, func(t: float) -> float: return lerpf(r0, r1, t))
 
+var _forks: int = 4
+
 func _limb(m: Ink, from: Vector3, go: Vector3, r: float, long: float, depth: int) -> void:
 	var way: Array = [from]
 	var at: Vector3 = from
@@ -404,9 +407,9 @@ func _limb(m: Ink, from: Vector3, go: Vector3, r: float, long: float, depth: int
 		dir = (dir + Vector3(rng.randfn(), rng.randfn() * 0.5 + (0.10 if depth < 3 else -0.05), rng.randfn()) * (0.13 + 0.06 * float(depth))).normalized()
 		at += dir * long / float(bits)
 		way.append(at)
-	var end_r: float = r * (0.62 if depth < 4 else 0.12)
+	var end_r: float = r * (0.62 if depth < _forks else 0.12)
 	_round(m, way, r, end_r, [9, 7, 5, 4, 3][mini(depth, 4)])
-	if depth >= 4:
+	if depth >= _forks:
 		return
 	var forks: int = 3 if depth < 2 else 2
 	for i in range(forks):
@@ -416,3 +419,129 @@ func _limb(m: Ink, from: Vector3, go: Vector3, r: float, long: float, depth: int
 	if depth > 0 and depth < 3:
 		var mid: Vector3 = way[2]
 		_limb(m, mid, (dir + Vector3(rng.randfn(), 0.3, rng.randfn())).normalized(), r * 0.35, long * 0.5, depth + 2)
+
+# --- the same things as they are drawn from afar: few planes, the same outline (yard.gd) --------------------------------------------------------------
+
+func far_pier(high: float, r: float) -> Ink:
+	var m := Ink.new()
+	m.lathe(Transform3D.IDENTITY, [Vector2(r * 2.0, 0.0), Vector2(r * 2.0, 0.6), Vector2(r * 1.3, 1.1), Vector2(r * 0.92, 1.4), Vector2(r * 0.92, high - 1.5), Vector2(r * 1.65, high - 0.5), Vector2(r * 1.65, high)], 8, false, PI / 8.0)
+	return m
+
+func far_stump(high: float, r: float) -> Ink:
+	var m := Ink.new()
+	var top: Array[Vector3] = Ink.circle(r * 0.95, 8, high, PI / 8.0)
+	for i in range(8):
+		top[i].y += [0.9, 0.3, -0.5, -1.0, -0.6, 0.1, 0.8, 1.2][i]
+	m.loft([Ink.circle(r * 2.0, 8, 0.0, PI / 8.0), Ink.circle(r * 2.0, 8, 0.6, PI / 8.0), Ink.circle(r * 0.95, 8, 1.4, PI / 8.0), top], false, false)
+	m.torn(top)
+	return m
+
+func far_rib(span: float, rise: float, until: float, thick: float) -> Ink:
+	var m := Ink.new()
+	m.sweep([Vector2(-0.36, 0.0) * thick, Vector2(-0.30, -0.66) * thick, Vector2(0.30, -0.66) * thick, Vector2(0.36, 0.0) * thick], rib_way(span, rise, until, 6), Vector3(0, 0, 1))
+	return m
+
+func far_bay(w: float, high: float, deep: float, open_w: float, sill: float, spring: float, rise: float, bars: int = 1) -> Ink:
+	var m := Ink.new()
+	var hole: PackedVector2Array = lancet(open_w, spring, rise, 3)
+	for i in range(hole.size()):
+		hole[i].y += sill
+	var h: float = w * 0.5
+	if sill > 0.5:
+		m.box(_at(Vector3(0, sill * 0.5, 0)), Vector3(w, sill, deep))
+	var right := PackedVector2Array([Vector2(h, sill), Vector2(h, high), Vector2(0.0, high)])
+	var left := PackedVector2Array([Vector2(0.0, high), Vector2(-h, high), Vector2(-h, sill)])
+	var tip: int = int(float(hole.size() - 1) * 0.5)
+	for i in range(tip, -1, -1):
+		right.append(hole[i])
+	for i in range(hole.size() - 1, tip - 1, -1):
+		left.append(hole[i])
+	m.slab(_at(Vector3.ZERO), right, deep)
+	m.slab(_at(Vector3.ZERO), left, deep)
+	for i in range(1, bars):
+		var x: float = -open_w * 0.5 + open_w * float(i) / float(bars)
+		m.box(_at(Vector3(x, sill + spring * 0.55, 0)), Vector3(open_w * 0.07, spring * 1.1, open_w * 0.07))
+	return m
+
+func far_pinnacle(high: float, w: float) -> Ink:
+	var m := Ink.new()
+	m.box(_at(Vector3(0, high * 0.2, 0)), Vector3(w, high * 0.4, w))
+	m.lathe(_at(Vector3(0, high * 0.4, 0)), [Vector2(w * 0.72, 0.0), Vector2(w * 0.03, high * 0.6)], 4, false, PI / 4.0)
+	return m
+
+func far_link(high: float, w: float, thick: float) -> Ink:
+	var m := Ink.new()
+	var way: Array = []
+	for i in range(9):
+		var a: float = TAU * float(i) / 8.0
+		way.append(Vector3(cos(a) * (w - thick) * 0.5, sin(a) * (w - thick) * 0.5 + signf(sin(a) + 0.0001) * (high - w) * 0.5, 0.0))
+	m.sweep([Vector2(0.5, 0.0) * thick, Vector2(0.0, -0.5) * thick, Vector2(-0.5, 0.0) * thick, Vector2(0.0, 0.5) * thick], way, Vector3(0, 0, 1))
+	return m
+
+func far_bell(r: float) -> Ink:
+	var m := Ink.new()
+	m.smooth_deg = 40.0
+	m.lathe(Transform3D.IDENTITY, [Vector2(0.95, 0.0) * r, Vector2(1.02, 0.07) * r, Vector2(0.80, 0.34) * r, Vector2(0.69, 0.72) * r, Vector2(0.66, 1.06) * r, Vector2(0.45, 1.24) * r, Vector2(0.10, 1.29) * r], 16, false)
+	return m
+
+# --- what stands only in the open country ----------------------------------------------------------------------------------------------------------------
+
+# The sword of the one that fell, point down in the earth. h = from the point to the pommel.
+func sword(h: float, fine: bool) -> Ink:
+	var m := Ink.new()
+	var w: float = h * 0.045
+	m.loft([[Vector3(-w * 0.55, 0, 0), Vector3(0, 0, -w * 0.10), Vector3(w * 0.55, 0, 0), Vector3(0, 0, w * 0.10)], [Vector3(-w, h * 0.10, 0), Vector3(0, h * 0.10, -w * 0.24), Vector3(w, h * 0.10, 0), Vector3(0, h * 0.10, w * 0.24)],
+		[Vector3(-w * 1.15, h * 0.74, 0), Vector3(0, h * 0.74, -w * 0.28), Vector3(w * 1.15, h * 0.74, 0), Vector3(0, h * 0.74, w * 0.28)]], true, true)
+	if fine: # three teeth broken out of one edge, a long groove
+		m.box(_at(Vector3(0, h * 0.50, 0)), Vector3(w * 0.34, h * 0.44, w * 0.62))
+	for s in [-1.0, 1.0]: # the guard: two wings
+		var way: Array = [Vector3(0, h * 0.745, 0), Vector3(s * h * 0.06, h * 0.752, 0), Vector3(s * h * 0.115, h * 0.775, 0), Vector3(s * h * 0.150, h * 0.815, 0)]
+		m.sweep([Vector2(-w * 0.34, -w * 0.30), Vector2(-w * 0.34, w * 0.30), Vector2(w * 0.34, w * 0.30), Vector2(w * 0.34, -w * 0.30)], way, Vector3(0, 0, s), func(t: float) -> float: return 1.35 - 1.1 * t)
+		if fine:
+			for k in range(4):
+				var t: float = 0.25 + 0.2 * float(k)
+				var root := Vector3(s * h * 0.13 * t, h * (0.752 + 0.03 * t * t), 0)
+				m.slab(Transform3D(Basis(Vector3(0, 0, 1), -s * (0.9 + 0.25 * t)), root), PackedVector2Array([Vector2(w * 0.16, 0), Vector2(w * 0.10, -h * 0.05), Vector2(0, -h * 0.075 * (1.2 - 0.6 * t)), Vector2(-w * 0.16, 0)]), w * 0.18)
+	m.lathe(_at(Vector3(0, h * 0.755, 0)), [Vector2(w * 0.34, 0.0), Vector2(w * 0.28, h * 0.10), Vector2(w * 0.32, h * 0.195)], 10 if fine else 6)
+	var ring: Array = []
+	var many_n: int = 24 if fine else 10
+	for i in range(many_n + 1):
+		var a: float = TAU * float(i) / float(many_n)
+		ring.append(Vector3(cos(a) * w * 0.62, h * 0.975 + sin(a) * w * 0.62, 0))
+	m.sweep([Vector2(-0.16, -0.16) * w, Vector2(-0.16, 0.16) * w, Vector2(0.16, 0.16) * w, Vector2(0.16, -0.16) * w], ring, Vector3(0, 0, 1))
+	return m
+
+# Rings within rings, as in the old visions; it came down out of the sky and stands half in the ground. Eyes shut all round the rims.
+func wheel(r: float, fine: bool) -> Ink:
+	var m := Ink.new()
+	var n: int = 56 if fine else 22
+	for j in range(3):
+		var b := Basis(Vector3(0.3, 1.0, 0.2).normalized(), float(j) * 1.05 + 0.3)
+		var big: float = r * (1.0 - 0.17 * float(j))
+		var way: Array = []
+		var until: int = n + 1 if j != 1 else int(float(n) * 0.86)
+		for i in range(until):
+			var a: float = TAU * float(i) / float(n) + 0.8
+			way.append(b * (Vector3(cos(a), sin(a), 0) * big))
+		m.sweep([Vector2(-0.085, -0.030) * r, Vector2(-0.085, 0.030) * r, Vector2(0.085, 0.030) * r, Vector2(0.085, -0.030) * r], way, b * Vector3(0, 0, 1))
+		if fine:
+			for i in range(18 - 3 * j):
+				var a: float = TAU * float(i) / float(18 - 3 * j) + 0.8
+				var o := Vector3(cos(a), sin(a), 0)
+				if j == 1 and i > 14:
+					continue
+				var t := Transform3D(b * Basis(Vector3(0, 0, 1), a - PI * 0.5) * Basis(Vector3(1, 0, 0), -PI * 0.5), b * (o * (big + 0.034 * r)))
+				m.slab(t, PackedVector2Array([Vector2(-0.075, 0.0) * r, Vector2(-0.035, -0.030) * r, Vector2(0.035, -0.030) * r, Vector2(0.075, 0.0) * r, Vector2(0.035, 0.012) * r, Vector2(-0.035, 0.012) * r]), 0.022 * r)
+	return m
+
+func spire(fine: bool) -> Ink: # one high, one wide
+	var m := Ink.new()
+	m.lathe(Transform3D.IDENTITY, [Vector2(0.5, 0.0), Vector2(0.54, 0.02), Vector2(0.46, 0.04), Vector2(0.012, 1.0)] if fine else [Vector2(0.5, 0.0), Vector2(0.012, 1.0)], 8 if fine else 6, false, PI / 8.0)
+	if fine:
+		for i in range(8):
+			var a: float = TAU * float(i) / 8.0 + PI / 8.0
+			for k in range(9):
+				var t: float = 0.09 + 0.1 * float(k)
+				var r: float = lerpf(0.46, 0.012, t)
+				m.box(Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3(0, 0, 1), 0.7), Vector3(cos(a) * r, 0.04 + 0.96 * t, sin(a) * r)), Vector3(0.10, 0.022, 0.05) * (1.0 - 0.5 * t))
+	return m

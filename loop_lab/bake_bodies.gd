@@ -12,7 +12,7 @@ const CORNER: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SH
 
 func _main() -> void:
 	await _ready_scene()
-	var out := Resource.new()
+	var baked := Resource.new()
 	var near: Array = []
 	var far: Array = []
 	var heap: Array = []
@@ -39,12 +39,12 @@ func _main() -> void:
 		near.append(_light(whole, NEAR))
 		far.append(_light(whole, FAR))
 		heap.append(_plain(whole, HEAP))
-	out.set_meta("near", near)
-	out.set_meta("far", far)
-	out.set_meta("heap", heap)
-	out.set_meta("lift", lifts)
+	baked.set_meta("near", near)
+	baked.set_meta("far", far)
+	baked.set_meta("heap", heap)
+	baked.set_meta("lift", lifts)
 	var to: String = Pile.baked_for(player.active_model_path)
-	print("BAKED %s: %d" % [to, ResourceSaver.save(out, to, ResourceSaver.FLAG_COMPRESS)])
+	print("BAKED %s: %d" % [to, ResourceSaver.save(baked, to, ResourceSaver.FLAG_COMPRESS)])
 	quit()
 
 # All his parts as they are posed now, in one set of arrays.
@@ -72,6 +72,7 @@ func _gather(old: Node3D, place: Transform3D) -> Array:
 			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
 			var bi: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			@warning_ignore("integer_division")
 			var each: int = bi.size() / v.size()
 			var first: int = at.size()
 			for i in range(v.size()):
@@ -93,16 +94,16 @@ func _gather(old: Node3D, place: Transform3D) -> Array:
 				rest.resize(rest.size() + v.size() * 4)
 			for i: int in a[Mesh.ARRAY_INDEX]:
 				index.append(first + i)
-	var out: Array = []
-	out.resize(Mesh.ARRAY_MAX)
-	out[Mesh.ARRAY_VERTEX] = at
-	out[Mesh.ARRAY_NORMAL] = normal
-	out[Mesh.ARRAY_COLOR] = colour
-	out[Mesh.ARRAY_TEX_UV] = uv
-	out[Mesh.ARRAY_TEX_UV2] = uv2
-	out[Mesh.ARRAY_CUSTOM0] = rest
-	out[Mesh.ARRAY_INDEX] = index
-	return out
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = at
+	arrays[Mesh.ARRAY_NORMAL] = normal
+	arrays[Mesh.ARRAY_COLOR] = colour
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_CUSTOM0] = rest
+	arrays[Mesh.ARRAY_INDEX] = index
+	return arrays
 
 var _told: Dictionary = {}         # bone -> its pose with cloth and face on top, read at the moment the skin is told
 func _shown(skel: Skeleton3D, id: int) -> Transform3D:
@@ -151,10 +152,11 @@ func _plain(whole: Array, want: int) -> ArrayMesh:
 				c.append(whole[Mesh.ARRAY_CUSTOM0][old[o] * 4 + j])
 	small[Mesh.ARRAY_CUSTOM0] = c
 	small[Mesh.ARRAY_INDEX] = PackedInt32Array(range(tris.size() * 3))
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, small, [], {}, CORNER)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, small, [], {}, CORNER)
+	@warning_ignore("integer_division")
 	print("  %d triangles -> %d, plain, cells of %.1f cm" % [old.size() / 3, tris.size(), cell * 100.0])
-	return out
+	return mesh
 
 func _cells(whole: Array, cell: float) -> Dictionary:
 	var src: PackedVector3Array = whole[Mesh.ARRAY_VERTEX]
@@ -211,12 +213,14 @@ func _light(whole: Array, want: int) -> ArrayMesh:
 		if pick.size() == (now[Mesh.ARRAY_INDEX] as PackedInt32Array).size():
 			break
 		now = _only(im.get_surface_arrays(0), pick)
+	@warning_ignore("integer_division")
 	if (now[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 < want * 0.7: # it jumped past what was wanted and his arms are gone
 		return _plain(whole, want)
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, now, [], {}, CORNER)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, now, [], {}, CORNER)
+	@warning_ignore("integer_division")
 	print("  %d triangles -> %d (%d corners)" % [(whole[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3, (now[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3, (now[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()])
-	return out
+	return mesh
 
 func _only(a: Array, pick: PackedInt32Array) -> Array:
 	var seen: Dictionary = {}

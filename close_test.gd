@@ -10,6 +10,17 @@ var _near: float = 9.0
 var _low: float = 9.0
 
 func _main() -> void:
+	await _ready_two()
+	await _throws()
+	await _smooth()
+	await _others()
+	await _his()
+	await _gore()
+	_restore()
+	print("CLOSE_TEST_PASS" if fails == 0 else "CLOSE_TEST_FAIL %d" % fails)
+	quit(0 if fails == 0 else 1)
+
+func _ready_two() -> void:
 	await _ticks(40)
 	player = root.find_child("Player", true, false)
 	combat = root.find_child("CombatManager", true, false)
@@ -27,13 +38,6 @@ func _main() -> void:
 	rival = combat.primary_rival()
 	await _ticks(20)
 	combat.ai_mode = combat.AIMode.STATIC_BAG
-	await _throws()
-	await _others()
-	await _his()
-	await _gore()
-	_restore()
-	print("CLOSE_TEST_PASS" if fails == 0 else "CLOSE_TEST_FAIL %d" % fails)
-	quit(0 if fails == 0 else 1)
 
 # The pad: down, a rest, then the way of the finger in steps of one picture.
 func _press(at: Vector2) -> void:
@@ -130,6 +134,39 @@ func _throws() -> void:
 		check(ok, "pulled %s: %s, %.0f damage, %.1f m to the right, %.1f m high" % [str(row[1]), combat.close.said, hp - float(s["hp"]), right, top])
 		await _ticks(60)
 		check(not combat.close.busy() and not s.has("lie_down") and not s.has("model_basis"), "and both stand again")
+
+# Nobody jumps from one picture to the next, sinks into the floor or is tipped over like a plank: thrown, on the floor and up again it is all drawn.
+func _smooth() -> void:
+	var his: Skeleton3D = combat.FaceHits.skeleton_of(combat._rival_model_root(rival))
+	var seen: Dictionary = {}
+	var look: Callable = func() -> void:
+		if int(seen["frame"]) == Engine.get_physics_frames():
+			return
+		seen["frame"] = Engine.get_physics_frames()
+		for bone: String in ["Hips", "Chest", "Head", "Foot_L", "Foot_R", "Hand_L", "Hand_R"]:
+			var at: Vector3 = his.global_transform * his.get_bone_global_pose(his.find_bone(bone)).origin
+			seen["low"] = minf(seen["low"], at.y)
+			var way: Array = seen.get(bone, [])
+			way.append(at)
+			if way.size() > 3:
+				way.pop_front()
+			seen[bone] = way
+			if way.size() == 3 and bone in ["Hips", "Chest", "Head"]:
+				var jerk: float = ((way[2] as Vector3) - way[1] - ((way[1] as Vector3) - way[0])).length() * 100.0
+				if jerk > float(seen["jump"]):
+					seen["jump"] = jerk
+					seen["who"] = "%s in %s" % [bone, (combat.target_stats[rival]["anim"] as AnimationPlayer).assigned_animation]
+		seen["tip"] = maxf(seen["tip"], rad_to_deg(his.global_basis.y.normalized().angle_to(Vector3.UP)))
+	for row in [["side", Vector2.RIGHT], ["down", Vector2.DOWN], ["up", Vector2.UP], ["knee", Vector2.ZERO]]:
+		var got: bool = await _grab()
+		seen.clear()
+		seen.merge({"jump": 0.0, "low": 9.0, "tip": 0.0, "frame": -1, "who": ""})
+		his.skeleton_updated.connect(look)
+		combat.close.gesture(combat, row[1])
+		await _watch(150 if str(row[0]) != "knee" else 40)
+		his.skeleton_updated.disconnect(look)
+		_lift(Vector2(900.0, 440.0))
+		check(got and float(seen["jump"]) < 55.0 and float(seen["low"]) > -0.02 and float(seen["tip"]) < 16.0, "%s: he never jumps (%.0f cm from one picture to the next at most, %s), nothing of him is under the floor (%.2f m), no plank (%.0f degrees)" % [row[0], seen["jump"], seen["who"], seen["low"], seen["tip"]])
 
 func _others() -> void:
 	var got: bool = await _grab()

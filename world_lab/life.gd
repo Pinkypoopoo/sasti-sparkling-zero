@@ -4,6 +4,7 @@ extends Node3D
 # a white stag with a broken ring between its antlers watches from the far aisle and leaves when it gets loud; moths rise from the grass; pale fish turn away in
 # the water. Pictures only: each device plays its own.
 const Ink := preload("res://world_lab/ink_mesh.gd")
+const Map := preload("res://world_lab/map.gd")
 const CROWS: int = 26
 const HARES: int = 5
 const SIT: int = 0
@@ -23,6 +24,7 @@ class Crow extends RefCounted:
 	var open: float = 0.0     # 0 folded, 1 spread
 	var seed_n: float
 	var hop: float = 0.0
+	var home := Vector3.ZERO  # over which place it draws its rounds
 
 class Hare extends RefCounted:
 	var body: Node3D
@@ -42,12 +44,12 @@ var perches: Array[Dictionary] = []  # {"at", "taken"}
 var crows: Array[Crow] = []
 var hares: Array[Hare] = []
 var stag: Dictionary = {}
+var lens := Vector3.ZERO              # who looks: life goes on round him, wherever he walks
 var calm: float = 60.0               # seconds since the last loud thing
 var _rng := RandomNumberGenerator.new()
 var _parts: Array[MultiMesh] = []    # body, left wing, right wing
 var small: Dictionary = {} # moth, fish -> their node
 var _nodes: Array[Node3D] = []
-var _tick: float = 0.0
 
 func _ready() -> void:
 	_rng.seed = 31
@@ -67,7 +69,7 @@ func _find_perches() -> void:
 		var way: Array = h["way"]
 		perches.append({"at": way[-1] + Vector3.UP * 0.1, "taken": false, "low": false})
 		perches.append({"at": way[int(way.size() * 0.5)] + Vector3.UP * 0.25, "taken": false, "low": false})
-	for p in world.bell_top:
+	for p in world.bell_top + world.perch:
 		perches.append({"at": p, "taken": false, "low": false})
 
 func _make_crows() -> void:
@@ -97,7 +99,7 @@ func _make_crows() -> void:
 		mi.multimesh = mm
 		mi.material_override = world.void_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-120, -5, -120), Vector3(240, 90, 240))
+		mi.custom_aabb = AABB(Vector3(-600, -5, -600), Vector3(1200, 160, 1200))
 		add_child(mi)
 		_parts.append(mm)
 		_nodes.append(mi)
@@ -124,7 +126,7 @@ func _free_perch(from: Vector3, safe: float) -> int:
 		if perches[i]["taken"] or perches[i].get("gone", false):
 			continue
 		var p: Vector3 = perches[i]["at"]
-		if perches[i]["low"] and Vector2(p.x, p.z).length() < safe:
+		if perches[i]["low"] and Vector2(p.x - lens.x, p.z - lens.z).length() < safe:
 			continue
 		var d: float = p.distance_to(from) + _rng.randf() * 26.0
 		if d < least:
@@ -156,6 +158,7 @@ func scare(at: Vector3, strength: float, r: float) -> void:
 			c.hop = 1.0
 			up += 1
 			mid += c.at
+	world.flock.scare(at, strength)
 	if up > 1 and calm < 1.2:
 		world.sound.crows_up(mid / float(up), up)
 	for h in hares:
@@ -202,7 +205,7 @@ func _fly(c: Crow, dt: float) -> void:
 			c.wait = _rng.randf_range(4.0, 20.0)
 			return
 	else: # a wide, uneven round above the nave
-		var mid := Vector3(sin(c.seed_n * 40.0) * 9.0, 15.0 + 13.0 * c.seed_n, -10.0 + 8.0 * cos(c.seed_n * 23.0))
+		var mid := c.home + Vector3(sin(c.seed_n * 40.0) * 9.0, 15.0 + 13.0 * c.seed_n, -10.0 + 8.0 * cos(c.seed_n * 23.0))
 		var r: float = 15.0 + 14.0 * fposmod(c.seed_n * 7.0, 1.0)
 		var off: Vector3 = (c.at - mid) * Vector3(1, 0, 1)
 		var turn: float = 1.0 if c.seed_n > 0.3 else -1.0
@@ -350,7 +353,7 @@ func _bolt(h: Hare, from: Vector3) -> void:
 	for i in range(8): # away from the noise, onto land, not into a wall of water
 		var way: Vector3 = away.rotated(Vector3.UP, _rng.randf_range(-1.3, 1.3))
 		var p: Vector3 = h.at + way * _rng.randf_range(12.0, 20.0)
-		var good: float = way.dot(away) * 6.0 - maxf(0.0, Vector2(p.x, p.z).length() - 30.0) * 2.0 + minf(p.distance_to(from), 22.0) * 0.4
+		var good: float = way.dot(away) * 6.0 - maxf(0.0, Vector2(p.x - lens.x, p.z - lens.z).length() - 45.0) * 2.0 + minf(p.distance_to(from), 22.0) * 0.4
 		if world.field.at(p.x, p.z) < -0.05:
 			good -= 100.0
 		if good > most:
@@ -451,7 +454,58 @@ func _make_stag() -> void:
 		_tube(d, [Vector3.ZERO, Vector3(0, -0.28, 0.02 + 0.03 * back), Vector3(0, -0.52, 0.03 + 0.05 * back), Vector3(0, -0.60, 0.06 + 0.05 * back)], [0.040, 0.026, 0.028, 0.040], 6)
 		world.dressed(d.commit(), Transform3D.IDENTITY, fur, knee)
 		legs.append([hip, knee, back])
-	stag = {"top": top, "legs": legs, "home": _ground(Vector3(-18.6, 0, -16.5)), "state": 0, "t": 0.0, "yaw": 0.75}
+	stag = {"top": top, "legs": legs, "home": _ground(Vector3(-18.6, 0, -16.5)), "state": 0, "t": 0.0, "yaw": 0.75, "away": -2.2}
+
+func _seat_stag(least: float, most: float) -> void:
+	var p: Vector3 = _free_land(least, most)
+	if p == Vector3.INF:
+		return
+	stag["home"] = p
+	stag["state"] = 0
+	stag["t"] = 0.0
+	stag["yaw"] = atan2(lens.x - p.x, lens.z - p.z) + _rng.randf_range(-0.9, 0.9)
+	stag["away"] = atan2(p.x - lens.x, p.z - lens.z) + _rng.randf_range(-0.5, 0.5)
+
+# A dry spot in the grass some way off, nothing standing on it.
+func _free_land(least: float, most: float) -> Vector3:
+	for i in range(14):
+		var a: float = _rng.randf() * TAU
+		var p: Vector3 = lens + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(least, most)
+		if Vector2(p.x, p.z).length() < Map.RADIUS - 10.0 and world.field.at(p.x, p.z) > 0.02 and world.field.at(p.x, p.z, 1) > 0.3:
+			var clear: bool = true
+			for k in world.solids_near(p, 3.0):
+				clear = clear and Vector2(world.solids[k]["at"].x - p.x, world.solids[k]["at"].z - p.z).length() > 3.0
+			if clear:
+				return _ground(p)
+	return Vector3.INF
+
+# Who walks a kilometre meets life everywhere: what was left far behind him turns up again out of sight ahead.
+func _come_along() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	lens = cam.global_position
+	var i: int = Engine.get_process_frames() % 30
+	if i < crows.size():
+		var c: Crow = crows[i]
+		if Vector2(c.at.x - lens.x, c.at.z - lens.z).length() > 170.0:
+			if c.perch >= 0:
+				perches[c.perch]["taken"] = false
+				c.perch = -1
+			c.home = Vector3(lens.x, 0, lens.z) + Vector3(_rng.randf_range(-30, 30), 0, _rng.randf_range(-30, 30))
+			var a: float = _rng.randf() * TAU
+			c.at = Vector3(lens.x, 0, lens.z) + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(90.0, 120.0) + Vector3.UP * _rng.randf_range(22.0, 38.0)
+			c.state = ROUND
+			c.open = 1.0
+			if i < 21:
+				c.wait = _rng.randf_range(0.0, 4.0)
+	if i < hares.size() and Vector2(hares[i].at.x - lens.x, hares[i].at.z - lens.z).length() > 75.0:
+		var p: Vector3 = _free_land(24.0, 58.0)
+		if p != Vector3.INF:
+			hares[i].at = p
+			hares[i].state = 0
+	if i == 29 and stag["state"] == 0 and Vector2(stag["home"].x - lens.x, stag["home"].z - lens.z).length() > 130.0:
+		_seat_stag(60.0, 100.0)
 
 func _step_stag(dt: float) -> void:
 	var s: Dictionary = stag
@@ -462,10 +516,10 @@ func _step_stag(dt: float) -> void:
 	var run: float = 0.0
 	if s["state"] == 1: # one look, then three great leaps into the mist
 		if t < 0.45:
-			yaw = lerpf(yaw, 1.3, t / 0.45)
+			yaw = lerp_angle(yaw, s["away"] + 0.9, t / 0.45)
 		else:
 			run = t - 0.45
-			yaw = -2.2
+			yaw = s["away"]
 			at += Vector3(sin(yaw), 0, cos(yaw)) * run * 10.5
 			if run > 3.6:
 				s["state"] = 2
@@ -473,8 +527,7 @@ func _step_stag(dt: float) -> void:
 	elif s["state"] == 2:
 		(s["top"] as Node3D).visible = false
 		if calm > 22.0:
-			s["state"] = 0
-			s["t"] = 0.0
+			_seat_stag(55.0, 85.0)
 		return
 	at = _ground(at)
 	(s["top"] as Node3D).visible = float(world.look["animals"]) > 0.02
@@ -489,6 +542,8 @@ func _step_stag(dt: float) -> void:
 
 # --- the smallest: worked out in their shaders alone ------------------------------------------------------------------------------------------------
 
+const SQUARE: Dictionary = {"moth": 60.0, "fish": 72.0}
+
 func _make_small() -> void:
 	for kind in ["moth", "fish"]:
 		var mm := MultiMesh.new()
@@ -499,25 +554,18 @@ func _make_small() -> void:
 		q.subdivide_width = 1 if kind == "moth" else 0
 		q.subdivide_depth = 0 if kind == "moth" else 7
 		mm.mesh = q
-		mm.instance_count = 170 if kind == "moth" else 34
+		@warning_ignore("integer_division")
+		mm.instance_count = (170 if kind == "moth" else 60) / (3 if world.phone else 1)
 		for i in range(mm.instance_count):
-			var p: Vector3
-			if kind == "moth":
-				var a: float = _rng.randf() * TAU
-				p = _ground(Vector3(cos(a), 0, sin(a)) * (3.0 + 30.0 * sqrt(_rng.randf())))
-				if world.field.at(p.x, p.z) < -0.05:
-					p = _ground(Vector3(p.x, 0, -p.z))
-			else:
-				p = Vector3(_rng.randf_range(-22.0, 26.0), 0.0, _rng.randf_range(-58.0, -30.0))
-				p.z = minf(p.z, preload("res://world_lab/field.gd").shore(p.x) - 4.0)
-				p.y = world.WATER_Y + 0.012
+			# they are laid out once on a square that repeats all over the country; the shader takes the copy nearest to the lens
+			var p := Vector3(_rng.randf() * SQUARE[kind], 0.0, _rng.randf() * SQUARE[kind])
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, p))
 			mm.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), _rng.randf(), _rng.randf()))
 		var mi := MultiMeshInstance3D.new()
 		mi.name = kind
 		mi.multimesh = mm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-60, -3, -80), Vector3(120, 20, 140))
+		mi.custom_aabb = AABB(Vector3(-600, -3, -600), Vector3(1200, 40, 1200))
 		mi.material_override = world.mat(kind, true)
 		add_child(mi)
 		_nodes.append(mi)
@@ -530,6 +578,7 @@ func step(dt: float) -> void:
 	if amount <= 0.02:
 		return
 	calm += dt
+	_come_along()
 	for c in crows:
 		if c.state == SIT:
 			c.open = move_toward(c.open, 0.0, dt * 6.0)

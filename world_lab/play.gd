@@ -1,12 +1,12 @@
 extends SceneTree
 
 # Play the real game inside the drowned nave (world_lab/play.sh starts it). TARGET look, Varkhen against his usual rival.
-#   F6 sliders   F7 measure what every part costs   F8 a giant spell where the rival stands   F9 heal the arena
+#   F6 sliders   F7 measure what every part costs   F8 a giant spell where the rival stands   F9 heal the arena   F5 on to the next place (eight places; place=N starts there, phone=1 = the light way of drawing)
 const Guest := preload("res://world_lab/guest.gd")
 const LIMITS: Dictionary = {"grass": [0.0, 1.0, 0.05], "grass_high": [0.3, 1.6, 0.05], "plants": [0.0, 1.0, 0.05], "wind": [0.0, 2.0, 0.05], "wind_fps": [0.0, 60.0, 6.0], "water_mirror": [0.0, 1.0, 0.1], "ripples": [0.0, 2.0, 0.1],
 	"clouds": [0.0, 1.1, 0.05], "mist": [0.0, 1.5, 0.05], "lines": [0.0, 2.0, 0.1], "shadows": [0.0, 2.0, 1.0], "animals": [0.0, 1.0, 1.0], "debris": [0.0, 1.0, 0.1], "craters": [0.0, 1.0, 1.0], "dust": [0.0, 1.0, 0.1], "page": [0.0, 1.0, 1.0], "sound": [0.0, 1.0, 0.05]}
 const COSTLY: Array[String] = ["grass", "plants", "water_mirror", "clouds", "lines", "shadows", "animals"]
-var opt: Dictionary = {"rival": "15", "bench": "0", "frames": "80", "stand_still": "0"}
+var opt: Dictionary = {"rival": "15", "bench": "0", "frames": "80", "stand_still": "0", "place": "0", "phone": ""}
 var guest: Guest = null
 var studio: Control = null
 var layer: CanvasLayer = null
@@ -36,11 +36,15 @@ func _main() -> void:
 	studio.travel_to_region(0)
 	studio.combat.seat_rival_slot(-1)
 	guest = Guest.new()
+	if opt["phone"] != "":
+		guest.phone = opt["phone"] == "1"
 	root.add_child(guest)
 	guest.move_in(studio)
 	_build_panel()
 	studio.combat.reset_duel()
 	player.revive(Vector3(0.0, 1.0, 5.0))
+	if int(opt["place"]) != 0:
+		guest.go_to(int(opt["place"]))
 	if opt["stand_still"] == "1" or opt["bench"] == "1":
 		studio.combat.ai_mode = studio.combat.AIMode.STATIC_BAG
 	if opt["bench"] == "1":
@@ -83,7 +87,7 @@ func _build_panel() -> void:
 	text.position = Vector2(20, 24)
 	text.add_theme_color_override("font_outline_color", Color.BLACK)
 	text.add_theme_constant_override("outline_size", 6)
-	text.text = "F6 sliders   F7 measure   F8 giant spell   F9 heal"
+	text.text = "F5 next place   F6 sliders   F7 measure   F8 giant spell   F9 heal"
 	layer.add_child(text)
 	create_timer(9.0).timeout.connect(func() -> void: text.text = "" if not busy else text.text)
 	root.window_input.connect(_on_key)
@@ -92,6 +96,10 @@ func _on_key(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
 	match (e as InputEventKey).keycode:
+		KEY_F5:
+			guest.go_to(guest.place + 1)
+			text.text = "%s   (%d of %d)" % [guest.Map.STARTS[guest.place][0], guest.place + 1, guest.Map.STARTS.size()]
+			create_timer(3.0).timeout.connect(func() -> void: text.text = "" if not busy else text.text)
 		KEY_F6:
 			panel.visible = not panel.visible
 			if panel.visible:
@@ -134,10 +142,12 @@ func _measure() -> void:
 func _gpu_ms(rid: RID) -> float:
 	text.text = "measuring, please leave the game alone ..."
 	var n: int = int(opt["frames"])
+	@warning_ignore("integer_division")
 	await _wait(n / 3)
 	var all: Array[float] = []
 	for i in range(n):
 		await process_frame
 		all.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 	all.sort()
+	@warning_ignore("integer_division")
 	return all[n / 2]

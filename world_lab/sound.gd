@@ -24,6 +24,9 @@ var _mute: bool = DisplayServer.get_name() == "headless"
 var _rng := RandomNumberGenerator.new()
 var _wind := Image.new()
 
+var _look_s: float = 0.0
+var _water := Vector3(0, 0, -30)
+
 func _ready() -> void:
 	_rng.seed = 9
 	var bus: StringName = &"Effects" if AudioServer.get_bus_index(&"Effects") >= 0 else &"Master"
@@ -61,18 +64,18 @@ func _load(what: String, round_and_round: bool) -> AudioStreamOggVorbis:
 	return s
 
 # One sound at a place. near = metres at which it has its full loudness.
-func one(set_name: String, at: Vector3, db: float, near: float, pitch: float = 1.0, wobble: float = 0.08) -> void:
-	log_of.append(set_name)
+func one(sound_set: String, at: Vector3, db: float, near: float, pitch: float = 1.0, wobble: float = 0.08) -> void:
+	log_of.append(sound_set)
 	if log_of.size() > 40:
 		log_of.pop_front()
 	var gain: float = float(world.look["sound"])
 	if _mute or gain < 0.01:
 		return
-	var all: Array = _streams[set_name]
+	var all: Array = _streams[sound_set]
 	var k: int = _rng.randi() % all.size()
-	if all.size() > 1 and k == int(_last.get(set_name, -1)):
+	if all.size() > 1 and k == int(_last.get(sound_set, -1)):
 		k = (k + 1) % all.size()
-	_last[set_name] = k
+	_last[sound_set] = k
 	var p: AudioStreamPlayer3D = null
 	for i in range(VOICES):
 		var q: AudioStreamPlayer3D = _pool[(_next + i) % VOICES]
@@ -101,7 +104,7 @@ func struck(at: Vector3, strength: float) -> void:
 		hush = maxf(hush, clampf((strength - 0.4) * 0.9, 0.0, 1.0))
 		_since = 0.0
 	if strength >= 0.75 and at.y < 2.5:
-		if at.z < Field.shore(at.x) and world.field.at(at.x, at.z) < world.WATER_Y:
+		if world.field.at(at.x, at.z) < world.WATER_Y:
 			one("splash", at, -2.0 + 5.0 * strength, 9.0, 0.95 - 0.2 * strength)
 		else:
 			one("stone", at, -13.0 + 8.0 * strength, 8.0, 1.25 - 0.3 * strength)
@@ -153,7 +156,12 @@ func step(delta: float) -> void:
 	if _toll >= 0.0:
 		_toll -= delta
 		if _toll < 0.0:
-			one("bell", Vector3(-1.5, 3.0, -56.0), 7.0, 30.0, 1.0, 0.0)
+			var from := Vector3(-1.5, 3.0, -56.0) # the nearest bell answers
+			var cam_at: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else Vector3.ZERO
+			for b in world.bells:
+				if (b as Vector3).distance_to(cam_at) < from.distance_to(cam_at):
+					from = b
+			one("bell", cam_at + (from - cam_at).limit_length(90.0), 7.0, 30.0, 1.0, 0.0)
 	var gain: float = float(world.look["sound"])
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
@@ -175,8 +183,20 @@ func step(delta: float) -> void:
 		var db: float = BEDS[k] + linear_to_db(clampf(float(want[k]) * gain, 0.0001, 2.0))
 		var p: AudioStreamPlayer = _bed[k]
 		p.volume_db = move_toward(p.volume_db, db, delta * (60.0 if db < p.volume_db or k == "grass" else 22.0))
-	var edge: float = Field.shore(ear.x) # the nearest water
-	_shore.position = Vector3(ear.x, 0.0, minf(ear.z, edge - 1.0))
+	_look_s -= delta
+	if _look_s < 0.0: # the nearest water
+		_look_s = 0.4
+		var best: float = 61.0
+		for j in range(-7, 8):
+			for i in range(-7, 8):
+				var p := Vector3(ear.x + 8.0 * float(i), 0.0, ear.z + 8.0 * float(j))
+				var far: float = Vector2(p.x - ear.x, p.z - ear.z).length()
+				if far < best and world.field.at(p.x, p.z) < world.WATER_Y:
+					best = far
+					_water = p
+		if best > 60.0:
+			_water = Vector3(ear.x, 0.0, minf(ear.z - 60.0, Field.shore(ear.x)))
+	_shore.position = _shore.position.lerp(_water, clampf(delta * 1.5, 0.0, 1.0)) if _shore.position.distance_to(_water) < 80.0 else _water
 	_shore.volume_db = -4.0 + linear_to_db(clampf((1.0 - 0.4 * hush) * gain, 0.0001, 2.0))
 	_calls -= delta
 	if _calls < 0.0:

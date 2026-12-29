@@ -10,6 +10,7 @@ func _main() -> void:
 	player.data_store.tuning["rival_hp_mult"] = 40.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(opt.get("seed", "11"))
+	var fell: int = 0
 	var began: int = Time.get_ticks_msec()
 	for tick in range(int(float(opt["minutes"]) * 3600.0)):
 		root.disable_3d = tick % 300 != 0 # a picture now and then, so that what only drawing frees is freed
@@ -24,6 +25,15 @@ func _main() -> void:
 		if player.global_position.y < -3.0 or not player.global_position.is_finite():
 			print("FELL at %d: %s" % [tick, player.global_position])
 			player.revive(Vector3(0.0, 1.0, 5.0))
+			guest.go_to(guest.place)
+			fell += 1
+		if tick % 1500 == 1499: # on to the next place
+			guest.go_to(guest.place + 1)
+		if tick % 1500 == 1000: # he runs away; does the rival come after him?
+			player.global_position += Vector3(cos(float(tick)), 0.0, sin(float(tick))) * 90.0
+			print("AWAY  %.0f m" % player.global_position.distance_to(guest._rival_at()))
+		if tick % 1500 == 1240:
+			print("BACK  %.0f m, rival at height %.1f" % [player.global_position.distance_to(guest._rival_at()), guest._rival_at().y])
 		if player.is_defeated or not combat.result_state.is_empty():
 			combat.reset_duel()
 			player.revive(Vector3(0.0, 1.0, 5.0))
@@ -34,5 +44,5 @@ func _main() -> void:
 			began = Time.get_ticks_msec()
 		if tick % 7200 == 7199:
 			guest.world.heal()
-	print("SOAK END  put back on the land %d times" % guest.lifted)
+	print("SOAK END  fell %d times, put back on the land %d times" % [fell, guest.lifted])
 	quit()
