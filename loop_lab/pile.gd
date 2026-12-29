@@ -124,13 +124,13 @@ static func _upright(src: Mesh) -> ArrayMesh:
 	elif axis == 2:
 		turn = Basis(Vector3(1, 0, 0), PI * 0.5)
 	var a: Array = src.surface_get_arrays(0)
-	var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var corners: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var mid: Vector3 = box.get_center()
-	for i in range(at.size()):
-		at[i] = turn * (at[i] - mid) + Vector3.UP * (box.size[axis] * 0.5 - 0.16)
+	for i in range(corners.size()):
+		corners[i] = turn * (corners[i] - mid) + Vector3.UP * (box.size[axis] * 0.5 - 0.16)
 		n[i] = turn * n[i]
-	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_VERTEX] = corners
 	a[Mesh.ARRAY_NORMAL] = n
 	a[Mesh.ARRAY_BONES] = null
 	a[Mesh.ARRAY_WEIGHTS] = null
@@ -159,17 +159,17 @@ func hang_at(chest: Vector3, turn: Basis) -> void:
 func let_go(speed: Vector3, spin: Vector3, blade: bool) -> int:
 	hanging = false
 	var kind: int = bodies.size() % 4
-	var at: Transform3D = fresh.global_transform * OldBody.laid(kind, _lifts[kind]).affine_inverse()
+	var lies: Transform3D = fresh.global_transform * OldBody.laid(kind, _lifts[kind]).affine_inverse()
 	fresh.take("lie_%d" % kind, 0.42)
 	if blade:
 		fresh.show_blades(false)
-	var i: int = add(at, kind, speed, spin, blade)
+	var i: int = add(lies, kind, speed, spin, blade)
 	fresh_of = i
 	_fresh_light = false
 	_still_s = 0.0
 	return i
 
-func add(at: Transform3D, kind: int, speed: Vector3, spin: Vector3, blade: bool) -> int:
+func add(lies: Transform3D, kind: int, speed: Vector3, spin: Vector3, blade: bool) -> int:
 	var rb := RigidBody3D.new()
 	rb.mass = 60.0
 	rb.collision_layer = LAYER
@@ -187,7 +187,7 @@ func add(at: Transform3D, kind: int, speed: Vector3, spin: Vector3, blade: bool)
 		shape.position = Vector3(0.0, 0.0, 0.42 if k == 0 else -0.44) * (1.0 if kind != 0 else -1.0) # face down the head points the other way
 		rb.add_child(shape)
 	add_child(rb)
-	rb.global_transform = at.orthonormalized()
+	rb.global_transform = lies.orthonormalized()
 	rb.reset_physics_interpolation()
 	rb.linear_velocity = speed
 	rb.angular_velocity = spin

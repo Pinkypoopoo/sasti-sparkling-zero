@@ -56,9 +56,6 @@ var _bells: Array[AudioStreamPlayer] = []
 var _bell_at: int = 0
 var _shake: float = 0.0
 var _seen: Dictionary = {}
-var _start_yaw: float = 0.0
-var _seek: int = -1                # the body he takes you for
-var _seek_s: float = 0.0
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -344,10 +341,10 @@ func on_you_die() -> void:
 
 func _free(from: Vector3, way: Vector3, far: float) -> float:
 	var q := PhysicsRayQueryParameters3D.create(from, from + way * far, 1)
-	var skip: Array[RID] = [player.get_rid()]
+	var own_bodies: Array[RID] = [player.get_rid()]
 	if keeper.td is CollisionObject3D:
-		skip.append((keeper.td as CollisionObject3D).get_rid())
-	q.exclude = skip
+		own_bodies.append((keeper.td as CollisionObject3D).get_rid())
+	q.exclude = own_bodies
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	return far if hit.is_empty() else from.distance_to(hit["position"])
 
