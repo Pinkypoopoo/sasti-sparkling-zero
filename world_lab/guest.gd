@@ -59,13 +59,13 @@ func move_in(p_studio: Control) -> void:
 	player.heavy_taken.connect(func(at: Vector3) -> void: world.hit(at, player.global_position - _rival_at(), 0.75))
 	_strip()
 
+# Only lent: written into the tuning itself it landed in the save, and every later fight stood in an arena of 480 m without glow and shadows (Redmi, 12-29).
 func _set_tuning() -> void:
-	var t: Dictionary = player.data_store.tuning
-	for k in TUNING:
-		t[k] = TUNING[k]
+	var t: Dictionary = TUNING.duplicate()
 	t["ai_leash_radius"] = 2000.0
 	for r in range(3):
 		t["world_arena_radius_%d" % r] = RADIUS
+	player.data_store.borrow(t)
 
 func _rival() -> Node3D:
 	return combat.primary_rival() as Node3D
