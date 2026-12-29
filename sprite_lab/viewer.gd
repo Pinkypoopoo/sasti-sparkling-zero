@@ -15,7 +15,7 @@ func _main() -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.30, 0.06, 0.06)
+	env.environment.background_color = Color(str(opt.get("back", "5a1512")))
 	root.add_child(env)
 	var model: Node3D = (load("res://models/vrm/target/Varkhen_B.fighter.scn") as PackedScene).instantiate()
 	root.add_child(model)
@@ -28,8 +28,26 @@ func _main() -> void:
 		for b in ["Arm_L", "Elbow_L", "Hand_L", "Hip_L", "Knee_L", "Foot_L", "Chest", "Neck", "Head", "Spine"]:
 			if skel.find_bone(b) >= 0:
 				print(b, " ", skel.get_bone_global_rest(skel.find_bone(b)).origin)
+	var face := ShaderMaterial.new() # his drawn face, with the calm expression, as vrm_fighter.gd puts it on
+	var meta: Dictionary = model.get_meta("vrm_fighter")
+	face.shader = Shader.new()
+	face.shader.code = FileAccess.get_file_as_string("res://target_face.gdshader").replace("//FX_LIGHT_GLSL", (load("res://fx_rig.gd") as GDScript).get("LIGHT_GLSL"))
+	face.set_shader_parameter("atlas", load(str(meta["face_atlas"])))
+	for key in meta.get("eyes", {}):
+		face.set_shader_parameter(key, meta["eyes"][key])
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		for s in range(n.mesh.get_surface_count()):
+			if n.mesh.surface_get_name(s) == "VrmFace":
+				n.set_surface_override_material(s, face)
+	var drawn: SkeletonModifier3D = (load("res://target_face.gd") as GDScript).new()
+	drawn.setup(skel, null)
+	drawn.material = face
+	drawn.forced = str(opt.get("face", "calm"))
+	skel.add_child(drawn)
+	var gear: RefCounted = null
 	if opt["dress"] == "1":
-		var gear: RefCounted = Gear.new()
+		gear = Gear.new()
+		gear.sheet = opt.get("sheet", "1") == "1"
 		gear.dress(model)
 		for kv in str(opt["gear"]).split("+", false):
 			gear.tune(kv.get_slice(":", 0), float(kv.get_slice(":", 1)))
@@ -39,16 +57,27 @@ func _main() -> void:
 		ap.pause()
 		var rig: Array = (load("res://vrm_fighter.gd") as GDScript).call("_hand_rig", skel)
 		(load("res://vrm_fighter.gd") as GDScript).call("_pose_hands", skel, rig, 1.0)
+	var hair: MeshInstance3D = null
+	if opt["dress"] == "1" and opt.get("hair", "1") == "1":
+		hair = (load("res://sprite_lab/hair.gd") as GDScript).new()
+		hair.setup(skel)
+		skel.add_child(hair)
+		for k in range(40):
+			hair.follow(str(opt.get("does", "idle")), opt.get("does", "") == "dash", 0.016)
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.fov = float(opt["fov"])
 	cam.make_current()
 	root.msaa_3d = Viewport.MSAA_4X
 	var cells: Array[Image] = []
+	for _i in range(12): # the expression takes a moment
+		await process_frame
 	for a in str(opt["views"]).split(",", false):
 		var y: float = float(opt["at"])
 		cam.position = Vector3(0.0, y + 0.1, 0.0) + Vector3(sin(deg_to_rad(float(a))), 0.0, cos(deg_to_rad(float(a)))) * float(opt["dist"])
 		cam.look_at(Vector3(0.0, y, 0.0))
+		if gear != null:
+			gear.light(cam, model)
 		for _i in range(3):
 			await process_frame
 		await RenderingServer.frame_post_draw
