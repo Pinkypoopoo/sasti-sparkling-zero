@@ -44,6 +44,7 @@ var fps_mode_idx: int:
 		if player != null and player.data_store != null:
 			player.data_store.tuning["perf_fps_cap"] = float(clampi(value, 0, FPS_CAPS.size() - 1))
 var region_idx: int = 0
+var guest_place: String = ""               # another country stands over the three arenas (world_lab/): what it is called. The benchmark then stays in it
 const FPS_CAPS: Array[int] = [0, 60, 90, 120, 165, 40]   # 0 = match the display's refresh rate; the index is saved, so new ones go last
 const FPS_ORDER: Array[int] = [0, 5, 1, 2, 3, 4]         # the order the FPS row steps through
 var story_mgr: Node = null
@@ -300,6 +301,9 @@ func go_back() -> void:
 		fp_mod.call("toggle_p5_pause")
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready() and OS.get_name() == "Android": # a new drawing surface knows nothing of the old one's wish
+		_asked_again = 0
+		get_tree().create_timer(1.0).timeout.connect(apply_frame_cap)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready() and not Engine.has_meta("ssz_robot"): # the robot app plays alone
 		go_back()
 
@@ -1890,8 +1894,15 @@ func apply_frame_cap() -> void:
 	if is_inside_tree():
 		get_tree().create_timer(2.0).timeout.connect(_confirm_screen_mode.bind(cap))
 
+var _asked_again: int = 0
+
 # 90 only if the screen really switched; otherwise 60, which a 120 Hz panel can pace.
 func _confirm_screen_mode(cap: int) -> void:
+	# The drawing surface was not there yet, or Android has not switched: asked again, three times at most.
+	if OS.get_name() == "Android" and _asked_again < 3 and (DisplayRefresh.surfaces == 0 or DisplayRefresh.asked_hz > DisplayRefresh.current_hz() + 5.0):
+		_asked_again += 1
+		DisplayRefresh.request(DisplayRefresh.asked_hz)
+		get_tree().create_timer(2.0).timeout.connect(_confirm_screen_mode.bind(cap))
 	if cap == 90 and absf(DisplayRefresh.current_hz() - 90.0) > 5.0:
 		refused_90 = true
 		if tuned_cap > 60.0:
