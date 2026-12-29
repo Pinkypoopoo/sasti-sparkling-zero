@@ -86,6 +86,7 @@ var _lines := PackedVector4Array()
 var _hows := PackedVector4Array()
 var _next: int = 0
 var _feet := PackedVector4Array()
+var called: bool = false          # somebody called with hand signs is here and has the third pair of feet
 var _holes := PackedVector4Array()
 var _pool_nodes: Array[MeshInstance3D] = []
 var _pools: Array[Dictionary] = []       # craters whose water still rises: {"slot", "from", "to", "t"}

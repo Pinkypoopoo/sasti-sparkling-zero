@@ -1,6 +1,6 @@
-# The drowned country (it began as the drowned nave)
+# Three worlds, one map (it began as the drowned nave)
 
-An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed.
+The drowned country, 960 m across, drawn by hand and alive, for fights and wall running, and two gates in it that lead to the Planet of Light and the Planet of Dark. Everything is in this folder; no file of the game is changed.
 
 ## Play it (fish)
 
@@ -8,11 +8,30 @@ An open country 960 m across that looks drawn by hand and is alive, for fights a
 
 It is a second copy with its own save. The first start prepares pictures and sounds. In the game: F5 the next place, F6 sliders, F7 measures what each part costs (also written to
 `~/ssz-nave-cost.txt`), F8 a giant spell where the rival stands, F9 heals the arena.
-`play.sh place=3` starts at a place, `play.sh phone=1` shows the light version that phones get.
+`play.sh place=3` starts at a place, `play.sh phone=1` shows the light version that phones get. `dragon=0` keeps the dragon peaceful, `worlds=0` leaves the two planets out.
+
+## The three worlds
+
+- `map.gd` has the gates: LIGHT_GATE and DARK_GATE stand in the drowned country, each with a line of light over it that is seen from afar. Through the ring one sees the
+  other world; whoever walks through it is there, his rival comes with him, and an ink iris hides the change. The way back is the same ring.
+- Each world is a `World` of its own at the same coordinates (`World.plan` middle, light, dark). Only one is awake; the others are hidden, stand still and have no walls. They share
+  every shader, so the first step into a new world builds nothing. All three are made while loading: about 165 MB more for the graphics chip (cloud, light version: 523 to 687 MB).
+- `planets.gd` builds the two planets, LOOKS in it has their sky, light and air. **Planet of Light**: an avenue of pillars, rows of kneeling figures, identical towers, halos,
+  an enormous figure on a throne; behind the walls red wild fields where the statues lie that were thrown away. **Planet of Dark**: a shaft between giant walls, shelves,
+  cables, lamps with pools of light, figures that bow to whoever comes, a flooded round under a ring with an eclipse. All of it is Claude's proposal.
+- `guest.go_to(n)` goes to any start, also in another world. `guest.worlds` holds the three, `guest.world` the one that is awake.
+
+## The dragon as a boss
+
+VAURETH, THE CHAINED DEEP (name: Claude's proposal) keeps a drowned bell. Step on the round of stone in the lake (place "round") and it comes up (`boss.gd`). It bites, sweeps the stone with its
+head, spits a jet of water (a pillar stops it for a while), dives and comes up elsewhere, and below half its health it leaps over the round and sends a wave one has to jump
+over. Bite and sweep can be parried: then its head lies there for 4.6 s. Its head can be hit whenever it lies on the stone. Beaten, it lays down its head, the ring round its
+neck breaks and the bell comes up and tolls. The game's own rival stands unseen in its head, so hits, health bar, parry and posture are the game's own; he gets his numbers
+back afterwards. `boss.damage` makes it harder or softer.
 
 ## The country
 
-Twelve places to start from (`map.gd` STARTS): the nave, the two stone guards in the lake, the aqueduct, the field of pillars, the drowned street (the best walls to run
+Seventeen places to start from, two of them on the planets, two before the gates. The older ones (`map.gd` STARTS): the nave, the two stone guards in the lake, the aqueduct, the field of pillars, the drowned street (the best walls to run
 on), the fallen giant, the great gate, the bell, the bones of a dragon (a way leads through the ribs), the hill of swords, the great stair out of the lake (one can climb
 it, 30 m), the belfry. Between them meadow, water and paths, and everything can be walked. The names and figures are Claude's proposals.
 
@@ -30,7 +49,7 @@ it, 30 m), the belfry. Between them meadow, water and paths, and everything can 
 
 On by itself on a phone. No light and no shadow pass: the moon's shadows are baked once into `art/shade.res`, the lake mirrors by calculation instead of reading the
 screen, squares of stones are smaller, grass is thinner. In numbers: 0.25 to 0.63 million triangles in the old places, 0.57 at the bones, 0.73 at the swords (the first arena: 3.1 to 4.6 million, drawn
-again for the shadows). The dragon, birds, bells and joints made a picture 6 to 20 % dearer on the cloud's software renderer; not measured on a phone. If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
+again for the shadows). The dragon, birds, bells and joints made a picture 6 to 20 % dearer on the cloud's software renderer; not measured on a phone. If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. For the planets add `plan=light` or `plan=dark`, also for `bake_land.gd`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
 
 What was too slow on the iQOO 12 (build 16a6fe1-7: 49 pictures a second at full sharpness, 16 ms on the graphics chip) and what was done, measured in the cloud only:
 - Two sheets of the TARGET look copied the finished picture in every frame. `guest.gd` now shows them only for the drawing of a heavy hit and the flash of a
@@ -53,6 +72,8 @@ anybody's music, only our own notes and the CC0 sounds of `AUDIO.md`, so it may 
 - **Lines are geometry.** Each edge of each stone carries the direction of its two faces. The graphics card shows it only where it is a real crease or the
   outline, as wide as a pen, in pixels. So a line is as sharp from 20 cm as from 200 m, and no filter runs over the picture.
 - **Edges of light and shade** are cut one pixel wide at any distance; between them lie pen strokes that thin out in pairs when one walks away.
+- **Water** (`water.gdshaderinc`): what lies under it is seen near the shore and sinks into dark tones where it is deep; drawn lines of light move over the ground, foam lies in broken
+  lines at stones and shores, and two wave fields on the graphics card (one round the player, one for the lake) carry every ring, wake and splash. What rises out of it drags water up and lets it run off.
 - **Far city**: built from the same kit, 20 million triangles, photographed once into three round tone pictures. At run time it costs three cylinders.
 - **Meadow**: tufts in 8 m cells, three rings of detail, moving smoothly (slider wind_fps holds the drawings instead). One wind, one list of blows. Grass, plants, water rings, animals and
   sound all read that same list, so everything answers to one hit, and nothing has to be sent online.
@@ -86,7 +107,7 @@ What `guest.gd` adds to the running game, without touching its files:
 
 `world.gd` puts it together · `kit.gd`, `ink_mesh.gd` stones and their lines · `field.gd` height, grass, scars · `leaf_mesh.gd`, `plants.gd` · `life.gd` animals ·
 `broken.gd` what breaks · `sound.gd`, `build_sound.py`, `AUDIO.md` sound and licences · `bake_city.gd` the horizon · `map.gd`, `places.gd` where
-everything stands · `yard.gd` near and far stones · `flock.gd`, `bird_mesh.gd` birds · `beast.gd`, `beast_mesh.gd` the dragon · `guest.gd`, `bridge.gd` put the running game
+everything stands · `yard.gd` near and far stones · `flock.gd`, `bird_mesh.gd` birds · `beast.gd`, `beast_mesh.gd` the dragon, `boss.gd` its fight · `planets.gd`, `gate.gd` the other worlds and the way there · `guest.gd`, `bridge.gd` put the running game
 into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd` stills and films (reel=1) · `soak.gd` a long fight nobody watches.
 
 ## Known limits

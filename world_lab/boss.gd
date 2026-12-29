@@ -118,7 +118,7 @@ func _out(a: float) -> Vector3:
 # --- when it comes and when it goes -------------------------------------------------------------------------------------------------------------------------
 
 func calls() -> bool: # somebody is near and it is still bound: it goes on no walks
-	return not beaten and player.global_position.distance_to(mid()) < 85.0
+	return guest.fierce and not beaten and player.global_position.distance_to(mid()) < 85.0
 
 func begin() -> void:
 	td = combat.primary_rival()
@@ -215,7 +215,7 @@ func _physics_process(dt: float) -> void:
 	_tend_bell(dt)
 	if not moves:
 		var off: Vector3 = player.global_position - mid()
-		if not beaten and str(combat.result_state).is_empty() and not player.is_defeated and Vector2(off.x, off.z).length() < Map.ROUND_R - 3.0 and off.y < 9.0:
+		if guest.fierce and not beaten and str(combat.result_state).is_empty() and not player.is_defeated and Vector2(off.x, off.z).length() < Map.ROUND_R - 3.0 and off.y < 9.0:
 			if dragon.t < 0.0:
 				begin()
 			else:

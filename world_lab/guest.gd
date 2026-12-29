@@ -27,6 +27,7 @@ var worlds: Dictionary = {}   # "middle", "light", "dark" -> World
 var more: bool = true         # with the two other worlds (play.gd worlds=0: only the living country, it is up sooner)
 var crossing: bool = false    # on the way through a gate
 var boss: Boss = null         # the dragon, once somebody steps on what it keeps
+var fierce: bool = true       # the dragon fights whoever steps on what it keeps (play.gd dragon=0: it only shows itself, as before)
 var alone: bool = false       # the usual rival is away: the dragon has you to itself
 var studio: Control = null
 var player: Node3D = null
@@ -652,6 +653,7 @@ func _process(delta: float) -> void:
 	# the picture of a heavy hit is drawn over everything solid; what is drawn after it (water, fish) would stay in the old colours
 	_full_screen()
 	world.drawn_over = _look != null and is_instance_valid(_look) and _look.get("impact") != null and int(_look.impact.drawing) > 0
+	_called()
 	var all: Array = [player, _rival()]
 	for i in range(2):
 		var who: Node3D = all[i]
@@ -671,3 +673,23 @@ func _process(delta: float) -> void:
 			_was[who] = at
 		else:
 			_was[who] = last.lerp(at, clampf(delta * 6.0, 0.0, 1.0)) # who walks leaves no wake
+
+# Whoever was called with hand signs (tollkeeper.gd) stands in this country like everybody else: the grass gives way, the water makes rings round it, and where its bell comes down the
+# ground feels it.
+func _called() -> void:
+	var fx: Node = combat.signs.get("fx") as Node if combat.get("signs") != null else null
+	var one: Node3D = fx.get("keeper") as Node3D if fx != null else null
+	if one == null or not one.visible or float(one.get("_deep")) > 0.6:
+		if world.called:
+			world.stand(2, Vector3.ZERO, 0.0)
+		world.called = false
+		_landed = false
+		return
+	world.called = true
+	world.stand(2, one.get_global_transform_interpolated().origin, 1.5)
+	var down: bool = int(one.stage) == int(one.STAYS)
+	if down and not _landed:
+		world.hit(one.mark, Vector3.DOWN, 0.95)
+	_landed = down
+
+var _landed: bool = false

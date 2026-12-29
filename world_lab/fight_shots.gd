@@ -434,6 +434,31 @@ func _do_calm() -> void: # for the film (tall picture): two in high grass under 
 		if not _rolling and i in [0, 1, 2, 120, 121, 214, 330, 431]:
 			await _shot("calm_%03d" % i)
 
+func _do_called() -> void: # the one who is called stands on the land and in the water
+	for where in str(opt.get("at", "nave,round_shallow,planet of light")).split(","):
+		await _marks(3.0)
+		if where == "round_shallow":
+			player.global_position = Vector3(-20.0, 1.0, -120.0)
+			guest._rival().global_position = Vector3(-24.0, 1.0, -126.0)
+			player.reset_physics_interpolation()
+			guest._keep_floor()
+		else:
+			guest.go_to(guest.Map.start(where))
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+		await _frames(20)
+		var one: Node3D = combat.signs.fx.keeper
+		var to: Vector3 = combat.signs._place_for(combat)
+		one.call_up(combat, to, 0.7)
+		await _frames(44)
+		one.set_free(12.0)
+		for i in range(240):
+			await _frames(1)
+			if i % 60 == 0 or one.stage == one.STAYS and i % 6 == 0:
+				print("  CALLED ", where, " stage ", one.stage, " at ", one.global_position.snappedf(0.01), " land ", snappedf(guest.world.field.at(one.global_position.x, one.global_position.z), 0.01), " deep ", snappedf(one._deep, 0.01), " blows ", one.blows, " landed ", one.landed)
+			if i == 60 or one.stage == one.STAYS and one.t < 0.03:
+				await _shot("called_%s_%d" % [where.replace(" ", "_"), i])
+		one.vanish()
+
 func _do_cross() -> void: # through the ring to the Planet of Light, back, and to the Planet of Dark: he walks, nothing is put there
 	for goal in str(opt.get("way", "light,dark")).split(","):
 		await _marks(3.0)
