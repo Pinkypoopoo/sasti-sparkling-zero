@@ -102,7 +102,7 @@ void fragment() {
 		float b = textureLod(noise_tex, uv * vec2(1.0, 2.6), 2.4).g;
 		float shape = a * 0.80 + b * 0.20;
 		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
-		float cover = shape * band * clouds * (1.0 - 0.13 * smoothstep(0.955, 0.99, near_a)); // the great moon stays free
+		float cover = shape * band * clouds * (1.0 - 0.24 * smoothstep(0.950, 0.985, near_a)); // the great moon stays free
 		float in_cloud = cut(0.56 + 0.03 * fi, cover);
 		if (in_cloud > 0.0) {
 			vec2 to = vec2(dot(ma, normalize(vec3(-d.z, 0.0, d.x))), ma.y - h);

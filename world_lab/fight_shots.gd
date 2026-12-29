@@ -331,3 +331,27 @@ func _hit_wall(mid: Vector3, way: Vector3, side: Vector3) -> void:
 	await _wait(3.0)
 	print("clock %.2f scale %.2f" % [guest.world.clock, Engine.time_scale])
 	await _shot("wall_after")
+
+func _do_calm() -> void: # for the film (tall picture): two in high grass under the moon, one crossing, then only the wind
+	var spot: Vector3 = guest.world.meadow_spot(Vector3(-140.0, 0.0, 96.0), Vector3(-2.5, 0.0, 2.0), 15.0)
+	var go := Vector3(guest.Map.MOON_WAY.x, 0.0, guest.Map.MOON_WAY.y)
+	var side := Vector3(-go.z, 0.0, go.x)
+	await _marks(9.0)
+	_rolling = false
+	player.global_position = spot + Vector3.UP
+	rival.global_position = Vector3(spot.x, 1.0, spot.z) + go * 8.5 + side * 0.9
+	for who in [player, rival]:
+		who.reset_physics_interpolation()
+	combat.target_stats[rival]["home_pos"] = rival.global_position
+	_look_from(spot - go * 4.6 + side * 0.9 + Vector3.UP * 0.8, spot + go * 6.0 + side * 0.6 + Vector3.UP * 3.0, 58.0, 0.0)
+	await super._frames(150)
+	print("SPOT %s  player %s rival %s" % [spot, player.global_position, rival.global_position])
+	_rolling = opt.has("reel")
+	for i in range(int(2.0 * 3.6 * 60.0)):
+		var k: float = float(i) / 431.0
+		_look_from(spot - go * lerpf(4.6, 3.6, k) + side * lerpf(0.95, 1.25, k) + Vector3.UP * lerpf(0.75, 0.95, k), spot + go * 6.0 + side * 0.7 + Vector3.UP * lerpf(2.9, 3.4, k), 58.0, 0.0)
+		if i == 200:
+			player.toggle_weapon() # he pulls the blades from his back
+		await _frames(1)
+		if not _rolling and i in [0, 120, 206, 214, 222, 240, 330, 431]:
+			await _shot("calm_%03d" % i)

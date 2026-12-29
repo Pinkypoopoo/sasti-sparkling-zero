@@ -10,6 +10,8 @@ var birds: Array[Dictionary] = []
 var spot := Vector3.INF
 var up: bool = false
 var _t: float = 0.0
+var climb: float = 1.0            # how steeply they go up
+var turn: float = 0.5             # rad, which way they go, seen from the walker
 var _parts: Array[MultiMesh] = []
 var _nodes: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
@@ -120,7 +122,7 @@ func _bird(b: Dictionary, i: int, dt: float) -> void:
 		b["wait"] -= dt
 		if b["wait"] <= 0.0:
 			b["up"] = true
-			b["vel"] = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.5) * 2.0 + Vector3.UP * 2.2
+			b["vel"] = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, turn) * 2.0 + Vector3.UP * 2.2 * climb
 			b["at"] = (b["at"] as Vector3) + Vector3.UP * 0.8 * size.x
 	if not b["up"]: # it stands, looks, seldom dips its beak; one step now and then
 		var slow: float = world.clock * 0.35 + float(b["seed"]) * 40.0
@@ -135,9 +137,9 @@ func _bird(b: Dictionary, i: int, dt: float) -> void:
 			_parts[3 + k].set_instance_transform(i, st * Transform3D(shut.scaled_local(Vector3(0.52, 0.8, 0.8)), Vector3(side * 0.075, 0.86, 0.10)))
 		return
 	var v: Vector3 = b["vel"]
-	var away: Vector3 = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.5 + 0.25 * sin(_t * 0.2))
+	var away: Vector3 = ((spot - world.life.lens) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, turn + 0.25 * sin(_t * 0.2))
 	var high: float = 9.0 + 9.0 * float(b["seed"])
-	var want: Vector3 = away * (6.5 + 2.0 * float(b["seed"])) + Vector3.UP * clampf((high - (b["at"] as Vector3).y) * 0.5, -1.0, 2.4)
+	var want: Vector3 = away * (6.5 + 2.0 * float(b["seed"])) + Vector3.UP * clampf((high - (b["at"] as Vector3).y) * 0.5, -1.0, 2.4) * climb
 	v = v.lerp(want, clampf(dt * 0.9, 0.0, 1.0))
 	b["vel"] = v
 	b["at"] = (b["at"] as Vector3) + v * dt

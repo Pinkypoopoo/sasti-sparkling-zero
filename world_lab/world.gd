@@ -367,6 +367,16 @@ func built_on(p: Vector3, room: float = 0.5) -> bool:
 			return true
 	return false
 
+# A free, dry spot in high grass: from here on in steps (for films and tests).
+func meadow_spot(from: Vector3, way: Vector3, room: float) -> Vector3:
+	var at: Vector3 = from
+	for i in range(80):
+		if field.at(at.x, at.z, 1) > 0.75 and field.at(at.x, at.z) > 0.03 and field.at(at.x, at.z, 2) < 0.1 and not built_on(at, room):
+			break
+		at += way
+	at.y = field.at(at.x, at.z)
+	return at
+
 func hang(id: int, t: Transform3D, way: Array, on: Array) -> void: # a rib that rests on these solids
 	var pts: Array = []
 	for p in way:

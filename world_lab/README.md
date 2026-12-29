@@ -1,13 +1,37 @@
-# The drowned nave
+# The drowned country (it began as the drowned nave)
 
-A test arena that looks drawn by hand and is alive. Everything is in this folder; no file of the game is changed. Branch `sprite-lab`.
+An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed. Branch `sprite-lab`.
 
 ## Play it (fish)
 
-    cd ~/sasti-sparkling-zero; git fetch origin sprite-lab; git worktree add --detach ~/.cache/ssz-work/nave origin/sprite-lab; bash ~/.cache/ssz-work/nave/world_lab/play.sh
+    cd ~/sasti-sparkling-zero; git fetch origin sprite-lab; test -d ~/.cache/ssz-work/nave; or git worktree add --detach ~/.cache/ssz-work/nave origin/sprite-lab; git -C ~/.cache/ssz-work/nave checkout -q --detach origin/sprite-lab; bash ~/.cache/ssz-work/nave/world_lab/play.sh
 
-It is a second copy with its own save. The first start prepares pictures and sounds. In the game: F6 sliders, F7 measures what each part costs (also written to
+It is a second copy with its own save. The first start prepares pictures and sounds. In the game: F5 the next place, F6 sliders, F7 measures what each part costs (also written to
 `~/ssz-nave-cost.txt`), F8 a giant spell where the rival stands, F9 heals the arena.
+`play.sh place=3` starts at a place, `play.sh phone=1` shows the light version that phones get.
+
+## The country
+
+Eight places to start from (`map.gd` STARTS): the nave, the two stone guards in the lake, the aqueduct, the field of pillars, the drowned street (the best walls to run
+on), the fallen giant, the great gate, the bell. Between them meadow, water and paths, and everything can be walked. The names and figures are Claude's proposals.
+
+- **How far things are drawn** was planned first: full stones only near the lens, whole squares of far stones as one mesh each, grass in rings that travel with the
+  lens, ground in rings that get coarser, the horizon as three pictures. So the cost stays about the same wherever one stands.
+- **The floor travels too**: nine pieces of 32 m round the player, shaped from the land. Craters are kept in a window of 192 m round the fight.
+- **Walls** are solid for fighters and blasts, and they carry a wall run. Blasts and landing blows leave cracks in them (`world.chip`).
+- **A rival left more than 62 m behind** comes down from the sky ahead of the player.
+- **Herons** go up in a wave when somebody comes near, and now and then something very large rolls through the far lake.
+
+## The light version for phones
+
+On by itself on a phone. No light and no shadow pass: the moon's shadows are baked once into `art/shade.res`, the lake mirrors by calculation instead of reading the
+screen, squares of stones are smaller, grass is thinner. In numbers: 0.24 to 0.51 million triangles and 99 to 339 draw calls (the first arena: 3.1 to 4.6 million, drawn
+again for the shadows). If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
+
+## The film
+
+`film.gd` draws the calm film picture by picture, the shot with the fighters is `fight_shots.gd only=calm reel=1`, and `film_music.py` computes the music: no samples of
+anybody's music, only our own notes and the CC0 sounds of `AUDIO.md`, so it may be posted anywhere.
 
 ## How it is drawn
 
@@ -26,6 +50,9 @@ It is a second copy with its own save. The first start prepares pictures and sou
     world.dash(from, to, strength)
     world.stand(who, soles, reach)          every picture, up to four
     world.lamp(slot, at, reach, core, edge) the light of a blast, every picture, up to four; reach 0 = out
+    world.chip(at, normal, strength, way)   cracks in a wall where a blast or a body lands
+    world.built_on(p, room)                 is there a stone within room metres?
+    world.unshade(stone)                    a stone fell: its baked shadow goes too
     world.page()                            the arena as an inked page for a moment (comes by itself with the first giant spell of a round)
     world.heal()                            whole ground again; guest.gd calls it when a new duel starts
     world.tune(slider, value)
@@ -41,18 +68,18 @@ What `guest.gd` adds to the running game, without touching its files:
 - **A blast's light is drawn**: two hard colours on grass, plants, ground and stone. The game's flat disc of light is hidden, it was cut to pieces by the grass.
 - **Nothing blurs and nothing breaks into dots**: the game's rush blur and its outline from the depth picture are off here; the fighters keep their pen line.
 - **The picture of a heavy hit** covers everything: water and fish, which are drawn after it, are hidden while it stands.
-- **The edge** at 38 m is the fallen chain of the bell, lying in a ring.
 
 ## Files
 
 `world.gd` puts it together · `kit.gd`, `ink_mesh.gd` stones and their lines · `field.gd` height, grass, scars · `leaf_mesh.gd`, `plants.gd` · `life.gd` animals ·
-`broken.gd` what breaks · `sound.gd`, `build_sound.py`, `AUDIO.md` sound and licences · `bake_city.gd` the horizon · `guest.gd`, `bridge.gd` put the running game
+`broken.gd` what breaks · `sound.gd`, `build_sound.py`, `AUDIO.md` sound and licences · `bake_city.gd` the horizon · `map.gd`, `places.gd` where
+everything stands · `yard.gd` near and far stones · `flock.gd` herons and the great beast · `guest.gd`, `bridge.gd` put the running game
 into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd` stills and films (reel=1) · `soak.gd` a long fight nobody watches.
 
 ## Known limits
 
-- The cost on a real graphics card is not measured yet: only draw calls and triangles are known. F7 measures it.
+- The first arena ran at only 6 to 10 pictures a second on an iQOO 12. The light version answers that, but nobody has measured it on a phone yet.
 - Nobody has heard the sound. Movement was checked in films drawn picture by picture, not by playing.
 - The rival's body stays at its old height while his picture stands in the crater (at most 0.85 m apart).
 - One stands at most 0.85 m deep. Where many craters lie on each other the hole is deeper than that, and until the water is in, a fighter stands above its bottom.
-- Pillars and side walls stop a fighter; loose stones do not.
+- Walls, pillars and towers stop a fighter; loose stones do not. Pillars and the guards' feet are too round to run up from the ground (the game's own rule).
