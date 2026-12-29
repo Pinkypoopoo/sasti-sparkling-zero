@@ -4,7 +4,7 @@ extends "res://close_test.gd"
 #   half_swipe.gd   up and back = looks high, sweeps the feet; down and back = looks low, up under the chin
 #   air_fight.gd    blows, the axe, the kick up and aside while both are in the air; jump after him; a kick down at one who stands
 #   swipe_steps.gd  one flick back is a step, two a dash, three a leap over backwards; ahead he runs on by himself; out and straight back turns him round
-var _swing: float = 0.0
+#   borrowed_moves.gd  the other ten fighters have all of this in their own bodies, with their own stance and blows
 
 func _main() -> void:
 	await _ready_two()
@@ -14,6 +14,7 @@ func _main() -> void:
 	await _levels()
 	await _aloft()
 	await _dives()
+	await _for_all()
 	_restore()
 	print("STEPS_TEST_PASS" if fails == 0 else "STEPS_TEST_FAIL %d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -299,3 +300,50 @@ func _dives() -> void:
 		if clips.is_empty() or clips[-1] != player.current_anim_clip:
 			clips.append(player.current_anim_clip)
 	check(float(s["hp"]) < hp and clips.has("dive_kick") and clips.has("dive_off") and _gap() > near + 0.8, "from %.1f m up in the air a tap is a kick down at him, and off again (%.1f, then %.1f m; %s)" % [high, near, _gap(), clips])
+
+func _wear(slot: int, his: int) -> void:
+	ds.tuning["vrm_model"] = float(slot)
+	ds.tuning["vrm_rival_model"] = float(his)
+	player.swap_custom_model("res://models/hero.glb")
+	combat.seat_rival_slot(-1)
+	rival = combat.primary_rival()
+	await _ticks(8)
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+
+# How far a foot of his stands from the floor in a drawing.
+func _soles(clip: String) -> float:
+	var sk: Skeleton3D = player.active_skeleton
+	var a: Animation = player.active_anim_player.get_animation(clip)
+	var low: float = 9.0
+	for t in range(a.get_track_count()):
+		var b: int = sk.find_bone(a.track_get_path(t).get_subname(0))
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			sk.set_bone_pose_rotation(b, a.rotation_track_interpolate(t, a.length * 0.5))
+		else:
+			sk.set_bone_pose_position(b, a.position_track_interpolate(t, a.length * 0.5))
+	for foot in ["Foot_L", "Foot_R"]:
+		low = minf(low, sk.get_bone_global_pose(sk.find_bone(foot)).origin.y - sk.get_bone_global_rest(sk.find_bone(foot)).origin.y)
+	return low
+
+func _for_all() -> void:
+	var bad: Array[String] = []
+	for slot in [2, 3, 4, 5, 6, 7, 8, 9, 10, 15]:
+		await _wear(slot, 1)
+		var ap: AnimationPlayer = player.active_anim_player
+		var whole: bool = player.has_own_library() and player.active_skeleton.has_node("TargetBody")
+		for clip in ["step_b", "leap_b", "sweep", "rise", "air_1", "air_down", "dive_kick", "down", "getup", "has_him", "hook_heavy"]:
+			whole = whole and ap.has_animation(clip)
+		var own: bool = whole and ap.get_animation("light_1") == ap.get_animation("jab_l") and ap.get_animation("light_1").has_meta("in")
+		var high: float = _soles("step_b") if whole else 9.0
+		if not own or absf(high) > 0.06:
+			bad.append("%d (%s, %.2f m)" % [slot, own, high])
+	check(bad.is_empty(), "the other ten have the moves, their own blows and their feet on the floor%s" % ("" if bad.is_empty() else ": not " + str(bad)))
+	await _wear(4, 2)
+	await _levels()
+	await _aloft()
+	ds.tuning["moves_for_all"] = false
+	await _ticks(20)
+	check(not player.has_own_library() and not player.active_skeleton.has_node("TargetBody") and player.active_anim_player.has_animation("jab_l"), "with the switch off they move as before")
+	ds.tuning["moves_for_all"] = true
+	await _ticks(20)
+	check(player.has_own_library(), "... and on again")

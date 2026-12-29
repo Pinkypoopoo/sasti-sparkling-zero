@@ -294,6 +294,7 @@ static func prepare(player: Node, root: Node3D) -> float:
 	apply_lod(player, root)
 	_setup_springs(player, root, skel)
 	var fit: float = retarget(player, root, skel)
+	_borrowed_body(player, root, skel)
 	root.set_meta("vrm_fit", fit)
 	return fit
 
@@ -305,6 +306,7 @@ static func refresh(player: Node) -> void:
 	apply_lod(player, root)
 	_setup_springs(player, root, _skeleton(root))
 	retarget(player, root, _skeleton(root))
+	_borrowed_body(player, root, _skeleton(root))
 
 static func apply_lod(player: Node, root: Node3D) -> void:
 	var meta: Dictionary = root.get_meta("vrm_fighter")
@@ -314,6 +316,8 @@ static func apply_lod(player: Node, root: Node3D) -> void:
 	var owner: String = str(root.get_meta("vrm_owner", "hero"))
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh is ImmediateMesh:
+			continue # the stroke of a fist (target_smear.gd), not a piece of him
 		var want: Mesh = low_meshes[String(mi.name)] if low and low_meshes.has(String(mi.name)) else mi.get_meta("vrm_high_mesh", mi.mesh)
 		if mi.has_meta("vrm_thick"):
 			want = _thickened(player, mi, meta, want, low and low_meshes.has(String(mi.name)))
@@ -567,6 +571,7 @@ static var _moves: Dictionary = {} # roster id -> the "moves" block
 
 # A movement library of his own, solved on his own skeleton (tools/bake_moves.gd): the names the game asks for -> his clips. Each clip carries hold,
 # contact, limb and so on as metadata, which becomes the same table the json "clips" block gives the others.
+const Borrowed := preload("res://borrowed_moves.gd")
 const LIBRARY_NAMES: Dictionary = {"fist_idle": "idle", "guard_sway": "guard", "walk_prowl": "walk", "run_stride": "run", "dash_lunge": "dash_f", "hit_recoil": "hurt", "ko_collapse": "lose",
 	"jab_l": "light_1", "cross_r": "light_2", "hook_heavy": "heavy", "uppercut_launch": "launch", "slash_side": "light_1", "slash_up": "light_2", "slash_down": "heavy",
 	"cleave_arc": "cleave", "awaken_roar": "awaken", "air_slam": "slam", "feint_snap": "feint", "win_pose": "win", "parry_deflect_left": "parry", "parry_deflect_right": "parry", "parry_riposte": "riposte", "dual_cast_charge": "cast_hold_1", "dual_cast_release": "cast_fire"}
@@ -582,7 +587,11 @@ static func library_path(meta: Dictionary) -> String:
 	return str((_moves[id] as Dictionary).get("library", ""))
 
 static func has_library(root: Node) -> bool:
-	return is_fighter(root) and bool(root.get_meta("vrm_own_moves", false)) and library_path(root.get_meta("vrm_fighter")) != ""
+	return is_fighter(root) and bool(root.get_meta("vrm_own_moves", false)) and (library_path(root.get_meta("vrm_fighter")) != "" or borrows(root))
+
+# He wears the drawn movement of another one (borrowed_moves.gd).
+static func borrows(root: Node) -> bool:
+	return bool(root.get_meta("vrm_borrows", false))
 
 static func _library_table(path: String) -> Dictionary:
 	if not _library_moves.has(path):
@@ -621,13 +630,20 @@ static func moves_of(root: Node) -> Dictionary:
 	var id: String = str((root.get_meta("vrm_fighter") as Dictionary).get("roster", ""))
 	if id == "":
 		return {}
+	if borrows(root):
+		return Borrowed.table(id, _json_moves(id), _library_table(Borrowed.LIB))
 	if has_library(root):
 		var table: Dictionary = _library_table(library_path(root.get_meta("vrm_fighter")))
 		return _armed_table(table) if bool(root.get_meta("armed", false)) else table
+	return _json_moves(id) if bool(root.get_meta("vrm_own_moves", false)) else {}
+
+static func _json_moves(id: String) -> Dictionary:
+	if id == "":
+		return {}
 	if not _moves.has(id):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster/%s.json" % id))
 		_moves[id] = (parsed as Dictionary).get("moves", {}) if parsed is Dictionary else {}
-	return _moves[id] if bool(root.get_meta("vrm_own_moves", false)) else {}
+	return _moves[id]
 
 # The entry of one game clip, {} when the fighter wears the shared one.
 static func move_of(root: Node, clip: String) -> Dictionary:
@@ -720,14 +736,18 @@ static func retarget(player: Node, root: Node3D, skel: Skeleton3D) -> float:
 	var drop: float = player.data_store.tuning_get("vrm_fpp_arm_drop", 28.0) if player.data_store != null else 28.0
 	var spread: float = player.data_store.tuning_get("vrm_fpp_arm_spread", 14.0) if player.data_store != null else 14.0
 	var own: bool = player.data_store == null or player.data_store.tuning_bool("own_moves", true)
+	var borrowed: bool = own and Borrowed.wanted(player, meta)
 	root.set_meta("vrm_own_moves", own)
-	var key: String = "%s|%s|%d|%d|%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own)]
+	root.set_meta("vrm_borrows", borrowed)
+	var key: String = "%s|%s|%d|%d|%s%s" % [source_path, str(meta.get("name", "")), int(round(drop)), int(round(spread)), str(own), "|borrowed" if borrowed else ""]
 	if root.get_meta("vrm_clip_key", "") == key and ap.has_animation_library(""):
 		return float(root.get_meta("vrm_fit", 1.0))
 	root.set_meta("vrm_clip_key", key)
 	if not _libraries.has(key):
-		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread}, {} if has_library(root) else moves_of(root))
-		if has_library(root):
+		_libraries[key] = _build_library(source_path, ap.get_node(ap.root_node), skel, {"drop": drop, "spread": spread}, {} if not own or (has_library(root) and not borrowed) else _json_moves(str(meta.get("roster", ""))))
+		if borrowed:
+			Borrowed.lay(_libraries[key]["library"], skel, str(ap.get_node(ap.root_node).get_path_to(skel)), _json_moves(str(meta["roster"])), LIBRARY_NAMES)
+		elif has_library(root):
 			_lay_library(_libraries[key]["library"], library_path(meta))
 	var built: Dictionary = _libraries[key]
 	if ap.has_animation_library(""):
@@ -869,6 +889,21 @@ static func _target_cloth(player: Node, root: Node3D, skel: Skeleton3D) -> bool:
 		cloth.setup(skel, player.data_store)
 		skel.add_child(cloth)
 	return true
+
+# Who borrows the drawn movement needs the body that melts one drawing into the next; hair, cloth and face stay his own.
+static func _borrowed_body(player: Node, root: Node3D, skel: Skeleton3D) -> void:
+	var there: Node = skel.get_node_or_null("TargetBody")
+	if str((root.get_meta("vrm_fighter") as Dictionary).get("roster", "")).begins_with("target/"):
+		return
+	if borrows(root) and there == null:
+		var body: SkeletonModifier3D = (load("res://target_body.gd") as GDScript).new()
+		body.setup(skel, player.data_store, root.get_node("AnimationPlayer"), _hand_rig(skel))
+		body.accent = player.own_accent()
+		skel.add_child(body)
+		skel.move_child(body, 0) # before the springs
+	elif not borrows(root) and there != null:
+		skel.remove_child(there)
+		there.free()
 
 static func spring_joints(root: Node) -> int:
 	var secondary: Node = root.get_node_or_null("secondary") if root != null else null

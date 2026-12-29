@@ -3478,6 +3478,7 @@ func _tick_rival_pose_steps(delta: float) -> void:
 			if rival_state != AIState.TELEGRAPH and rival_state != AIState.STRIKE_ACTIVE and not bool((target_stats[t] as Dictionary).get("net_swing", false)):
 				ContactSync.release(ap) # staggered, launched or done: nothing is winding up any more
 			var rival_impact: bool = rival_state == AIState.STAGGERED or rival_state == AIState.STRIKE_ACTIVE or rival_state == AIState.LAUNCHED
+			air.floats(self, t as Node3D, target_stats[t])
 			player._step_anime_pose(ap as AnimationPlayer, delta, rival_impact)
 		# A VRM rival blinks and reacts like the player does (stepped, 12 Hz).
 		var model: Variant = (target_stats[t] as Dictionary).get("weapon", null)
@@ -3503,6 +3504,8 @@ func _boss_anim(s: Dictionary, anim_name: String) -> void:
 	var ap = s.get("anim", null)
 	if s.has("on_floor") and anim_name in ["idle", "fist_idle", "guard_sway", "walk_prowl", "run_stride"] and own_body(s) != null and (ap as AnimationPlayer).is_playing():
 		return # he gets up first
+	if ap is AnimationPlayer and (ap as AnimationPlayer).assigned_animation in ["air_limp", "land"] and anim_name in AirFight.STANDS and (ap as AnimationPlayer).is_playing():
+		return # he hangs in the air, or he is just landing
 	if ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(anim_name):
 		(ap as AnimationPlayer).play(anim_name)
 

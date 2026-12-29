@@ -523,6 +523,11 @@ func act(id: String) -> void:
 			var gore: RefCounted = player.fight_director.gore
 			ds.tuning["gore"] = gore.STEPS[(gore.step_of(ds.tuning_get("gore", 0.35)) + 1) % gore.STEPS.size()]
 			_setting_changed()
+		"set_moves": # steps by swipes, fakes up and down, the fight in the air, and the drawn moves for all fighters
+			var fresh: bool = not new_moves(ds)
+			for key in NEW_MOVES:
+				ds.tuning[key] = fresh
+			_setting_changed()
 		"set_fighters": # as they are today, drawn (sprite_lab/look4.gd)
 			ds.tuning["look4"] = not ds.tuning_bool("look4", false)
 			_setting_changed()
@@ -589,6 +594,11 @@ func _tier_name() -> String:
 	return str(player.data_store.tier_label(player.data_store.quality_tier_index()))
 
 # Off, 25, 50, 75, 100 %, and round again.
+const NEW_MOVES: Array[String] = ["swipe_steps", "level_fakes", "air_fight", "moves_for_all"]
+
+static func new_moves(ds: Node) -> bool:
+	return NEW_MOVES.all(func(key: String) -> bool: return ds.tuning_bool(key, true))
+
 static func next_volume(now: float) -> float:
 	return 0.0 if now > 0.99 else minf(1.0, (floorf(now * 4.0 + 0.01) + 1.0) * 0.25)
 
@@ -841,6 +851,7 @@ func _layout() -> void:
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
 				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "HELD"],
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
+				["set_moves", "NEW MOVES", "ON" if new_moves(ds) else "OFF"],
 				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]

@@ -72,6 +72,10 @@ func _main() -> void:
 				if key != "keys" and key != "eyes" and key != "eyes_limb" and key != "eyes_own":
 					anim.set_meta(key, clip["eyes_limb"] if key == "limb" and eyes and clip.has("eyes_limb") else clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
+	var rest: Dictionary = {} # for the others who borrow it (borrowed_moves.gd)
+	for b in solver.driven:
+		rest[skel.get_bone_name(b)] = [skel.get_bone_rest(b), skel.get_bone_global_rest(b)]
+	lib.set_meta("rest", rest)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
 	if not OS.get_cmdline_user_args().has("check"):
 		var err: int = ResourceSaver.save(lib, OUT, ResourceSaver.FLAG_COMPRESS)

@@ -291,6 +291,7 @@ POOL=(   # log|arguments, the longest first
     "feel|--fixed-fps 60 --script res://feel_test.gd"
     "hits|--fixed-fps 60 --script res://hits_test.gd"
     "close|--fixed-fps 60 --script res://close_test.gd"
+    "steps|--fixed-fps 60 --script res://steps_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
@@ -797,6 +798,15 @@ scan "close fighting" "$TMP_DIR/close.log"
 grep -q "CLOSE_TEST_PASS" "$TMP_DIR/close.log" \
     || fail "the test of the grabs did not reach CLOSE_TEST_PASS (exit $CLOSE_RC): $(grep -m3 'FAIL' "$TMP_DIR/close.log" | tr '\n' ' ')"
 ok "hands really hold him; the pull says which throw, a tap is the knee; the rival grabs too, with a warning, and a dash, a parry or a swipe gets out"
+
+# --- GUARDRAIL 47: steps, fakes up and down, the fight in the air ---------------------
+echo "[47] steps, fakes up and down, air"
+result steps
+STEPS_RC=$?
+scan "steps, fakes up and down, air" "$TMP_DIR/steps.log"
+grep -q "STEPS_TEST_PASS" "$TMP_DIR/steps.log" \
+    || fail "the test of the newer moves did not reach STEPS_TEST_PASS (exit $STEPS_RC): $(grep -m3 'FAIL' "$TMP_DIR/steps.log" | tr '\n' ' ')"
+ok "one flick is a step, two a dash, three a leap; he looks high and sweeps, looks low and rises; four blows in the air end in the floor; all fighters can"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

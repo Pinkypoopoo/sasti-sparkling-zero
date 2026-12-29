@@ -79,12 +79,12 @@ func back(p: Node) -> void:
 
 # Away from the rival he looks at, else towards the lens.
 func _behind(p: Node) -> Vector3:
-	var ahead: Vector3 = p.stick_ahead()
+	var view: Vector3 = p.stick_ahead()
 	if p.is_locked_on and is_instance_valid(p.lock_target):
 		var to: Vector3 = ((p.lock_target as Node3D).global_position - p.global_position) * Vector3(1.0, 0.0, 1.0)
 		if to.length() > 0.3:
-			ahead = to.normalized()
-	return -ahead
+			view = to.normalized()
+	return -view
 
 func _leap(p: Node, away: Vector3) -> void:
 	p.end_dash()

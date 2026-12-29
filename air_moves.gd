@@ -101,10 +101,14 @@ static func _struck(out: Dictionary, from: Dictionary, P: Callable) -> void:
 		var hurt: Dictionary = hit[1]
 		var on: Dictionary = P.call(hurt, {"look": (hurt["look"] as Vector3) * 1.12, "hips": (hurt["hips"] as Vector3) + Vector3(0.0, -0.05, 0.0)})
 		out[hit[0]] = {"keys": [[0, hurt, "hold"], [1, hurt, "out"], [4, on, "io"], [12, limp, "io"], [22, P.call(limp, {"pelvis": Vector3(-44.0, 0.0, 6.0), "al": Vector3(0.64, 0.34, 0.40), "ar": Vector3(-0.62, 0.38, 0.34)})]], "hold": 1, "in": 0.0, "feet": 0.0, "face": 0.0, "hands": "open"}
+	# Thrown up and no more blow for now: he turns slowly on his own weight and sinks. Then his feet find the floor by themselves.
+	var sinks: Dictionary = P.call(limp, {"pelvis": Vector3(-46.0, 8.0, 10.0), "al": Vector3(0.66, 0.30, 0.44), "ar": Vector3(-0.62, 0.34, 0.38), "ll": Vector3(0.24, 0.48, 0.52)})
+	out["air_limp"] = {"keys": [[0, limp], [14, sinks, "io"], [28, P.call(limp, {"pelvis": Vector3(-26.0, -6.0, 2.0)}), "io"], [42, limp, "io"]], "loop": true, "in": 0.12, "feet": 0.0, "face": 0.0, "hands": "open"}
 	# Down he goes, back first; arms and legs stay behind.
 	var dropped: Dictionary = {"hips": Vector3(0.0, -0.10, -0.30), "pelvis": Vector3(-78.0, 0.0, 6.0), "chest": Vector3(26.0, 0.0, 0.0), "look": Vector3(-34.0, 0.0, 8.0), "ll": Vector3(0.24, 0.62, 1.16), "tl": -30.0, "kl": Vector3(0.4, 0.2, 1.0), "lr": Vector3(-0.22, 0.72, 0.98), "tr": -40.0, "kr": Vector3(-0.4, 0.2, 1.0),
 		"al": Vector3(0.52, 0.66, 0.40), "el": Vector3(0.6, -0.2, -0.4), "ar": Vector3(-0.54, 0.62, 0.32), "er": Vector3(-0.6, -0.2, -0.4)}
 	out["air_fall"] = {"keys": [[0, P.call(folded, {"pelvis": Vector3(-30.0, 0.0, 8.0)}), "hold"], [1, dropped, "hold"], [5, P.call(dropped, {"al": Vector3(0.58, 0.60, 0.48), "lr": Vector3(-0.22, 0.66, 1.06)}), "io"], [10, dropped]], "hold": 1, "in": 0.0, "feet": 0.0, "face": 0.0, "hands": "open"}
+	out["air_sink"] = {"keys": [[0, dropped]], "len": 12, "hold": 1, "in": 0.16, "feet": 0.0, "face": 0.0, "hands": "open"}
 	# His legs are gone from under him: feet ahead and up, he hangs in the air for a blink, then the floor.
 	var tripped: Dictionary = {"hips": Vector3(0.0, -0.12, -0.14), "pelvis": Vector3(-30.0, 10.0, 16.0), "chest": Vector3(24.0, -10.0, 0.0), "look": Vector3(16.0, 0.0, 0.0), "ll": Vector3(0.46, 0.56, 0.36), "tl": 10.0, "kl": Vector3(0.6, 0.6, 1.0), "lr": Vector3(0.16, 0.66, 0.46), "tr": 0.0, "kr": Vector3(0.1, 0.5, 1.0),
 		"al": Vector3(0.84, 0.20, 0.30), "el": Vector3(0.5, -0.8, 0.0), "ar": Vector3(-0.84, 0.24, 0.24), "er": Vector3(-0.5, -0.8, 0.0)}

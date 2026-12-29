@@ -4049,8 +4049,8 @@ func _update_stepped_animation(delta: float) -> void:
 	var step_interval: float = 1.0 / maxf(1.0, anim_step_fps)
 	anim_step_accum += delta
 	if anim_step_accum >= step_interval:
-		var steps: int = int(anim_step_accum / step_interval)
-		var advance_time: float = float(steps) * step_interval
+		var passed: int = int(anim_step_accum / step_interval)
+		var advance_time: float = float(passed) * step_interval
 		anim_step_accum -= advance_time
 		stepped_time += advance_time
 		if offhand_halo:
@@ -4786,7 +4786,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true), tune_bool("fighter_stats", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true), tune_bool("moves_for_all", true), tune_bool("fighter_stats", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

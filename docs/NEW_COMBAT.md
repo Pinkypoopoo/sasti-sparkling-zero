@@ -50,6 +50,29 @@ New drawings: `got_him` / `seized` (contact, his head stays behind, one yank), `
 The damage, the stops, the sounds and the shake of a hit are the same as before. A thrown rival lies 0.36 s and is up 0.72 s later (before 0.50 and 0.80); after the throw up he now comes down on his back.
 `close_test.gd` fails if a body jumps more than 55 cm between two pictures, sinks into the floor or is tipped as a whole.
 
+## Round 4: steps, fakes up and down, the air, all fighters (2026-12-30)
+
+SETTINGS > NEW MOVES switches all four together (`swipe_steps`, `level_fakes`, `air_fight`, `moves_for_all`). Numbers are proposals, nobody has played them. Solo fights only.
+
+| Move | Finger | Keyboard | Where |
+| --- | --- | --- | --- |
+| Step back 2 m, dash back, leap over backwards (each of them slips a blow) | left thumb flicks back once, twice, three times | Shift + S once, twice, three times | `swipe_steps.gd`, `step_back_*`, `leap_back_*`, `step_gap_s` |
+| Run on by himself until he is near the rival or the stick is touched | left thumb flicks ahead | | `swipe_run_on`, `run_on_gap_m` |
+| Turn round, and back to the rival | left thumb out and straight back | B | `turn_s` |
+| Looks high, sweeps the feet: he lies | ATK pad: half a swipe up, then back down | N with W | `half_swipe.gd`, `level_*`, `sweep_dmg` |
+| Looks low, comes up under the chin: he flies | ATK pad: half a swipe down, then back up | N with S | the same |
+| In the air: hook, straight, heel, then the axe into the floor | taps, after the launcher or the rise | J | `air_fight.gd`, `air_*` |
+| Axe at once, higher (once), away to a side | swipe down, up, to a side | the swipe keys | the same |
+| Up to him while he hangs in the air | jump, or a tap | Space, J | `air_chase_*` |
+| A kick down at one who stands, carries the kicker off again | tap in the air | J | `dive_*` |
+
+- A rival who has been fooled the same way before sees through it: he covers the right side and the blow only scratches.
+- The other ten fighters wear Varkhen's drawings on their own bodies (`borrowed_moves.gd`, made while loading, about 0.2 s a fighter in the cloud). How they stand, guard, their string of three, heavy blow, cleave, awakening and victory stay their own. They have no weapon mode of their own yet, and the four original fighters (slots 11 to 14, another skeleton) keep the old moves.
+- A rival thrown up no longer stands on air between two blows: he hangs limp (`air_limp`) and tips over before the floor (`air_sink`).
+- Repaired on the way: the landing drawing was never shown, blows in the air were cut off by the crouch of the jump, and a changed setting stopped with an error once a fist had left its stroke.
+
+Gate [47] `steps_test.gd`. Pictures and movie: `tools/new_moves_clip.gd`; single drawings of any fighter: `tools/pose_sheet.gd ... who=Neris`.
+
 ## Rig names
 
 `Arm_L` of the rig is the fighter's true right arm; the bones of the face are named truly. In a pose a positive pelvis or chest turns him to his true left.

@@ -8,8 +8,9 @@ extends RefCounted
 # The blows run through the strike of gesture_combat.gd (one wind-up, one contact drawing, one hit); here is only which one, and what it does to him.
 const FighterStats := preload("res://fighter_stats.gd")
 const StrikeReach := preload("res://strike_reach.gd")
-const DashVFX := preload("res://dash_vfx.gd")
 const CLIPS: Dictionary = {"1": ["air_1", "jab_l"], "2": ["air_2", "cross_r"], "3": ["air_3", "hook_heavy"], "down": ["air_down", "slash_down"], "up": ["air_up", "uppercut_launch"], "side": ["air_side", "hook_heavy"]}
+const STANDS: Array[String] = ["", "idle", "fist_idle", "guard", "guard_sway", "walk_prowl", "run_stride"]
+const LIMP: Array[String] = ["air_limp", "air_hurt", "air_hurt_b", "air_hurt_c", "air_arch"]
 const HURT: Dictionary = {"1": "air_hurt", "2": "air_hurt_b", "3": "air_hurt_c", "down": "air_fall", "up": "air_arch", "side": "air_fall", "dive": "hurt_heavy"}
 const FLOOR_Y: float = 1.0        # where the middle of a rival is when he stands
 
@@ -26,7 +27,6 @@ var _him: Node3D = null
 var _falls: bool = false          # sent down, he has not reached the floor
 var _side: float = 1.0
 var _dive_way := Vector3.FORWARD
-var _way_up := Vector3.ZERO
 
 static func on(p: Node) -> bool:
 	return p != null and not p.pvp_rules and p.data_store != null and p.data_store.tuning_bool("air_fight", true)
@@ -237,6 +237,26 @@ func _throw_him(c: Node, td: Node3D, s: Dictionary, what: String) -> void:
 		ap.play(clip)
 		ap.seek(0.0, true)
 	s["drop_s"] = 0.0
+
+# A rival with drawings of his own never stands on air: between two blows he hangs there limp, and on the floor he lands.
+func floats(c: Node, td: Node3D, s: Dictionary) -> void:
+	var ap: AnimationPlayer = c.own_body(s)
+	if ap == null or not ap.has_animation("air_limp") or not on(c.player):
+		return
+	var limp: bool = ap.assigned_animation == "air_limp"
+	var up: bool = int(s["ai_state"]) in [c.AIState.LAUNCHED, c.AIState.STAGGERED] and td.global_position.y > FLOOR_Y + (0.10 if limp else 0.40)
+	if s.has("drop_s") and not s.has("on_floor") and ap.assigned_animation in LIMP and td.global_position.y < FLOOR_Y + 1.6 and (s["vel"] as Vector3).y < -2.0:
+		ap.play("air_sink") # on his way to the floor he tips over, so that he lies when he is there
+	elif up and not limp and ap.assigned_animation in STANDS and not s.has("on_floor"):
+		ap.play("air_limp")
+	elif limp and not up:
+		if float(s.get("limp_y", 99.0)) - td.global_position.y < 0.9:
+			ap.play("land")
+			ap.queue("idle")
+		else: # put somewhere else, not fallen
+			ap.play("idle")
+	if limp:
+		s["limp_y"] = td.global_position.y
 
 # --- the kick out of the air -----------------------------------------------------------------------------------------------------------------
 func _dive(c: Node) -> bool:
