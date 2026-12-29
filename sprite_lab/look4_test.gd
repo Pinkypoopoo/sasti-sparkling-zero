@@ -113,6 +113,13 @@ func _main() -> void:
 		reach.append(big)
 	check(is_equal_approx(reach[0], 1.0) and skel.get_bone_pose_scale(hand).is_equal_approx(Vector3.ONE), "the skeleton the fight measures with stays as it is")
 	check(_keys() != before[2] and look.timing.changed.size() >= 30, "%d clips move where they stood still" % look.timing.changed.size())
+	var row: Callable = studio.menu.act.bind("set_motion") # Settings, MOTION: one tap
+	row.call()
+	await _frames(20)
+	check(tune["motion_fps"] == 24.0 and look.worn[his.get_instance_id()]["card"].step == 15.0 and _keys() == before[2], "MOTION HELD: 24 drawings a second, the drawing is held, clips stand as drawn")
+	row.call()
+	await _frames(20)
+	check(tune["motion_fps"] == 60.0 and look.worn[his.get_instance_id()]["card"].step == 0.0 and _keys() != before[2], "MOTION SMOOTH: back again")
 	var same: RefCounted = look.worn[his.get_instance_id()]["gear"]
 	await _frames(60)
 	check(look.worn[his.get_instance_id()]["gear"] == same, "he is dressed once, not again and again")
