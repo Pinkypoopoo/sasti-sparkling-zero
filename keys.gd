@@ -7,7 +7,7 @@ extends RefCounted
 const ACTIONS: Array = [
 	["move_forward", "RUN FORWARD", [KEY_W, KEY_UP], ""], ["move_back", "RUN BACK", [KEY_S, KEY_DOWN], ""],
 	["move_left", "RUN LEFT", [KEY_A, KEY_LEFT], ""], ["move_right", "RUN RIGHT", [KEY_D, KEY_RIGHT], ""],
-	["jump", "JUMP", [KEY_SPACE], ""], ["dash", "DASH, SPRINT", [KEY_SHIFT], ""], ["lock_on", "LOCK ON", [KEY_TAB], ""],
+	["jump", "JUMP", [KEY_SPACE], ""], ["dash", "DASH, SPRINT", [KEY_SHIFT], ""], ["lock_on", "LOCK ON", [KEY_TAB], ""], ["turn", "TURN ROUND", [KEY_B], ""],
 	["attack", "ATTACK", [KEY_J], "LEFT CLICK"], ["heavy", "HEAVY", [KEY_K], "RIGHT CLICK"],
 	["feint", "FEINT", [KEY_N], ""], ["grab", "GRAB, THROW", [KEY_Z], ""],
 	["guard", "GUARD, PARRY", [KEY_F, KEY_L], ""], ["weave_a", "WEAVE, LEFT HAND", [KEY_Q], ""], ["weave_b", "WEAVE, RIGHT HAND", [KEY_E], ""],

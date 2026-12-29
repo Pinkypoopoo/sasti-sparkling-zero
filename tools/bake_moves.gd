@@ -126,6 +126,7 @@ func _for_eyes(pose: Dictionary) -> Dictionary:
 	out["pelvis"] = Vector3(clampf(pelvis.x, -10.0, 14.0), pelvis.y * 0.2, pelvis.z * 0.5)
 	out["chest"] = Vector3(clampf(chest.x, -8.0, 10.0), chest.y * 0.2, chest.z * 0.6)
 	out["look"] = Vector3.ZERO
+	out["roll"] = 0.0 # nobody turns his eyes over
 	# The chest turns less, so what was ahead of him is turned back by the difference; low hands are lifted, all of them pushed ahead.
 	var less: float = deg_to_rad(pelvis.z * 0.5 + chest.z * 0.4)
 	for s in ["l", "r"]:

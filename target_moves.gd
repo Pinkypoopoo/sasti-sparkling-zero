@@ -111,6 +111,7 @@ func lying(p: Node) -> Array[Vector3]:
 
 # First person: what the body goes through reaches the eyes. x = metres lower, y = roll, z = tilt (radians). A hit is there at once and fades.
 var eyes := Vector3.ZERO
+var _air_s: float = 0.0 # off the floor for so long: only who leaves it crouches first
 
 func _feel(p: Node, delta: float) -> void:
 	var goal := Vector3.ZERO
@@ -168,6 +169,7 @@ func tick(p: Node, delta: float) -> void:
 	if _snap_s > 0.03 and p.active_anim_player.current_animation_position < 0.04:
 		p.active_anim_player.seek(1.0 / 24.0, true)
 	_fall(p, floor_now)
+	clip = _now(p) # he may have landed just now
 	if _down > 0 or p.is_defeated:
 		_floored(p, floor_now)
 	elif p.posing_win():
@@ -180,8 +182,11 @@ func tick(p: Node, delta: float) -> void:
 		_show(p, hurt_clip)
 		_loose = hurt_clip
 	elif p.state == p.MoveState.DASH or p.superdash_pierce_timer > 0.0:
-		_dashed = ("brake_" if p.dash.braking() else "dash_") + p.dash.way
+		_dashed = "step_b" if p.dash.short else ("brake_" if p.dash.braking() else "dash_") + p.dash.way
 		_show(p, _dashed)
+		if p.dash.short: # the hop has its own end
+			_dashed = ""
+			_loose = "step_b"
 	elif p.is_wall_running:
 		if p.wall.climbing:
 			_show(p, "wall_climb", false, 1.0)
@@ -190,13 +195,19 @@ func tick(p: Node, delta: float) -> void:
 		_loose = ""
 	elif p.state == p.MoveState.GUARD and _guard_s > p.tune_f("target_guard_wait_s", 0.11):
 		_show(p, "guard" if not clip.begins_with("guard_hit") or _done(p) else _block)
+	elif p.steps.leaping:
+		_show(p, "leap_b")
+		_dashed = ""
 	elif not floor_now:
-		if p.velocity.y > 1.5:
+		if _loose != "" and clip == _loose and clip != "land" and not _done(p):
+			pass # a blow in the air plays out
+		elif p.velocity.y > 1.5 and (_air_s < 0.1 or clip == "jump"):
 			_show(p, "jump")
 		elif clip != "fall":
 			_show(p, "fall")
 	else:
 		legs = _on_the_floor(p, clip, speed, delta)
+	_air_s = _air_s + delta if not floor_now else 0.0
 	_guard_s = _guard_s + delta if p.state == p.MoveState.GUARD else 0.0
 	_still_s = _still_s + delta if _now(p) in ["idle", "idle_b", "taunt"] and speed < 0.3 else 0.0
 	if body != null:
