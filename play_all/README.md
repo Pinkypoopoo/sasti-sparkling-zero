@@ -22,3 +22,21 @@ After a change in any folder: `bash play_all/check.sh` picks each test, lets it 
 it saves a picture of each test there.
 
 If Godot 4.7 is not found: `env GODOT=/path/to/godot bash ~/ssz-tests/play_all/start.sh`. It looks on the path and in `~/Downloads`.
+
+## On a phone: one app
+
+`KEY=<ssz-tests.keystore> bash play_all/build_phone.sh` builds `build/ssz.apk`. Its start page (`phone.gd`, the phone part of `menu.gd`) has the whole game, the new map,
+the other tests and MEASURE THE SPEED. `phone_bar.gd` is the TEST button over a test with what the laptop has on keys (`touch` and `taps` in `tests.gd`), and START PAGE
+over the game's main menu. `nave_phone.gd` is the living arena as a node. The way back starts the app again, so everything begins clean. It never asks for updates: a new
+version is installed from `download/ssz.apk` (Git LFS; `.lfsconfig` keeps it out of every clone). The signing key is not in the repo.
+
+## The robot: the phone tests itself
+
+MEASURE THE SPEED takes no finger from the glass, plays every test by itself (about 15 minutes), measures it and shows this build beside the last one. A volume key twice =
+stop. The player's own save waits in `user://robot/own_save` meanwhile. Files: `robot/` (`plan.gd` = what is played and measured, `meter.gd` = the measuring and the search
+for what makes a picture hang). Results: `Documents/ssz_robot/<build>_<time>/` on the phone.
+
+`bash play_all/robot_phone.sh --serial <name from adb devices> --apk build/ssz.apk` runs it from the laptop, films the screen and fetches the results. It starts only when
+the phone is on the charger and its screen is off.
+
+On a PC: `godot --path . res://play_all/robot/robot.tscn -- only=combat,boss quick=0.2`

@@ -58,7 +58,7 @@ var _shake: float = 0.0
 var _seen: Dictionary = {}
 
 func _ready() -> void:
-	for a in OS.get_cmdline_user_args():
+	for a in preload("res://play_all/tests.gd").words():
 		if a.begins_with("tier="):
 			tier = float(a.get_slice("=", 1))
 		elif a.contains("=") and rules.has(a.get_slice("=", 0)):

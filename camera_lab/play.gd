@@ -28,7 +28,7 @@ var _back_deg: float = 180.0
 
 func _ready() -> void:
 	var tier: float = -1.0
-	for a in OS.get_cmdline_user_args():
+	for a in preload("res://play_all/tests.gd").words():
 		match a.get_slice("=", 0):
 			"tier": tier = float(a.get_slice("=", 1))
 			"mode": mode = clampi(int(a.get_slice("=", 1)) - 1, 0, MODES.size() - 1)

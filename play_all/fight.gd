@@ -1,6 +1,6 @@
 extends Node3D
 
-# A plain fight, Varkhen against Varkhen, for the two tests that have no scene of their own:
+# A plain fight, Varkhen against Varkhen (rival=N: against another of the roster), for the two tests that have no scene of their own:
 #   the new combat (F3 = the fight as it was) and, with look=1, the drawn look, the game's own switch "look4" (F3 = the look of today).
 # Settings are only lent, nothing is saved, no file outside this folder changes.
 const Gear := preload("res://sprite_lab/gear.gd")

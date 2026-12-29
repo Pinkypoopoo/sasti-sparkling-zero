@@ -296,7 +296,7 @@ func go_back() -> void:
 		fp_mod.call("toggle_p5_pause")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready() and not Engine.has_meta("ssz_robot"): # the robot app plays alone
 		go_back()
 
 # Which hand plays. A key of the game or a real mouse button takes the touch buttons off the picture, a finger brings them back at once (and that
