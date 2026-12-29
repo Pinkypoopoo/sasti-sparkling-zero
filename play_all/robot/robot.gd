@@ -283,6 +283,9 @@ func _part(step: Dictionary, part: Array, load_ms: int) -> void:
 	elif set_it.begins_with("tune:"):
 		for pair: String in set_it.substr(5).split(","):
 			_lend({pair.get_slice("=", 0): float(pair.get_slice("=", 1))})
+	elif set_it == "dragon":
+		_without("") # the animals are back
+		_tap(KEY_F3)
 	elif set_it.begins_with("off:"):
 		_without(set_it.substr(4))
 	_lend({"render_scale": float(part[2])})

@@ -12,7 +12,7 @@ const STEPS: Array[Dictionary] = [
 		["one enemy", 15, 1.0, "fight", "key:1"], ["two enemies", 15, 1.0, "fight", "key:2"], ["in and out", 12, 1.0, "look", "key:3"], ["backstab", 12, 1.0, "look", "key:4"]]},
 	{"id": "arena", "name": "LIVING ARENA", "words": ["open=res://play_all/nave_phone.gd"], "parts": [
 		["start, 100 %", 25, 1.0, "fight", ""], ["start, 75 %", 15, 0.75, "fight", ""], ["place 2, 100 %", 20, 1.0, "fight", "key:F5"], ["place 2, 75 %", 15, 0.75, "fight", ""],
-		["giant spells", 12, 1.0, "giant", ""], ["standing", 6, 1.0, "look", "key:F9"], ["no grass", 6, 1.0, "look", "off:grass"], ["no lines", 6, 1.0, "look", "off:lines"], ["no animals", 6, 1.0, "look", "off:animals"]]},
+		["giant spells", 12, 1.0, "giant", ""], ["standing", 6, 1.0, "look", "key:F9"], ["no grass", 6, 1.0, "look", "off:grass"], ["no lines", 6, 1.0, "look", "off:lines"], ["no animals", 6, 1.0, "look", "off:animals"], ["dragon", 14, 1.0, "look", "dragon"]]},
 	{"id": "arena_pc", "name": "LIVING ARENA, DRAWN AS ON THE LAPTOP", "words": ["open=res://play_all/nave_phone.gd", "drawing=pc"], "parts": [["start, 100 %", 12, 1.0, "fight", ""]]},
 	{"id": "arena_2x", "name": "LIVING ARENA, EDGES HALF AS SMOOTH", "words": ["open=res://play_all/nave_phone.gd", "samples=1"], "parts": [["start, 100 %", 15, 1.0, "fight", ""], ["standing", 6, 1.0, "look", "key:F9"]]},
 	{"id": "boss", "name": "LOOP BOSS", "words": ["open=res://loop_lab/loop.tscn", "tier=4"], "parts": [["the loop", 45, 1.0, "fight", ""]]},
