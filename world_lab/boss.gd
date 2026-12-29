@@ -348,7 +348,7 @@ func _do_bite(dt: float) -> void:
 		_low = 2.4
 		var gap: Vector3 = player.global_position - _spot
 		if Vector2(gap.x, gap.z).length() < 3.9 and gap.y < 7.0:
-			if _strike(150.0, flat, true):
+			if _strike(300.0, flat, true):
 				_go("stuck")
 				return
 	_seek(lie + Vector3.UP * 0.25 * sin(s * 5.0), flat + Vector3.DOWN * 0.12, 7.0, dt)
@@ -376,7 +376,7 @@ func _do_sweep(dt: float) -> void: # its head goes flat over the stone from one 
 		var p: Vector3 = player.global_position
 		var near: Vector3 = Geometry3D.get_closest_point_to_segment(Vector3(p.x, 0, p.z), Vector3(_at.x, 0, _at.z), Vector3(tip.x, 0, tip.z))
 		if near.distance_to(Vector3(p.x, 0, p.z)) < 3.4 and p.y < 9.5:
-			if _strike(110.0, inward.rotated(Vector3.UP, (turn + 1.4) * _side), true):
+			if _strike(230.0, inward.rotated(Vector3.UP, (turn + 1.4) * _side), true):
 				_go("stuck")
 				return
 		if fmod(s, 0.12) < dt:
@@ -425,7 +425,7 @@ func _do_jet(dt: float) -> void:
 			world.field.hurt(to, 1.3, 0.5, 0.2)
 	var chest: Vector3 = _chest()
 	if chest.distance_to(Geometry3D.get_closest_point_to_segment(chest, from, to)) < 1.7:
-		_strike(65.0, (_look * Vector3(1, 0, 1)).normalized(), false)
+		_strike(125.0, (_look * Vector3(1, 0, 1)).normalized(), false)
 
 func _do_dive(dt: float) -> void:
 	_arch_goal = 0.0
@@ -520,7 +520,7 @@ func _tick_wave(dt: float) -> void:
 		world.waves[1].drop(p, p, 9.0, 60.0, 4.0)
 	var off: Vector3 = (player.global_position - _wave) * Vector3(1, 0, 1)
 	if on and absf(off.length() - _wave_r) < 1.3 and player.global_position.y < LAND + 2.2: # one jumps over it
-		_strike(90.0, off.normalized(), false)
+		_strike(190.0, off.normalized(), false)
 	if _wave_r > 72.0:
 		_wave_r = -1.0
 
