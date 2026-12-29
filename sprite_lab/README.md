@@ -30,6 +30,8 @@ Run (fish; bash needs `$(mktemp -d)`):
 
     env XDG_DATA_HOME=(mktemp -d) godot --path . --resolution 1600x900 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/lab.gd -- /tmp/lab do=fight,close,fpp modes=0,1,2,3
 
+**Motion (Pumpkin, 29 Dec: keep both):** Settings, MOTION. SMOOTH = `motion_fps` 60, `look4_hold` 0, `look4_timing` 1 (standard). HELD = 24, 15, 0.
+
 `do=shot` is the measuring stick, ten seconds that are always the same (`part=circle,dash,blows,face`, `every=`, `hold=`, `flat=`, `fps=`). `do=leave` films the way out of his eyes and back in.
 
 `do=` fight, close, body, orbit, punch, dash, smash, steps, film, attach, layers, bake, fpp, cost, bench, heads, switch, circle, moves. With `modes=0 look4=1` the switch of the game is on. `modes=` 0 3d, 1 sprite, 2 drawn, 3 gear, 4 gearpen.

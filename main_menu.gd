@@ -513,8 +513,11 @@ func act(id: String) -> void:
 			var steps: Array = [0.35, 0.7, 1.0].filter(func(v: float) -> bool: return v > have + 0.01)
 			ds.tuning["fx_sparkle"] = steps[0] if not steps.is_empty() else 0.0
 			_setting_changed()
-		"set_motion": # flowing, drawn
-			ds.tuning["motion_fps"] = 24.0 if ds.tuning_get("motion_fps", 60.0) > 24.0 else 60.0
+		"set_motion": # smooth, or held drawings (the drawn fighters also keep their drawing until the lens has walked 15 degrees)
+			var held: bool = ds.tuning_get("motion_fps", 60.0) > 24.0
+			ds.tuning["motion_fps"] = 24.0 if held else 60.0
+			ds.tuning["look4_hold"] = 15.0 if held else 0.0
+			ds.tuning["look4_timing"] = 0.0 if held else 1.0
 			_setting_changed()
 		"set_gore": # clean, ink, blood, full
 			var gore: RefCounted = player.fight_director.gore
@@ -836,7 +839,7 @@ func _layout() -> void:
 				["set_haptics", "VIBRATION", "ON" if ds.tuning_bool("haptics_enabled", true) else "OFF"],
 				["set_flash", "FLASHES", "REDUCED" if ds.tuning_bool("reduce_flash", false) else "FULL"],
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
-				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "DRAWN"],
+				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "HELD"],
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
 				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
