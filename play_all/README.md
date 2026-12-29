@@ -2,7 +2,7 @@
 
 One command for the laptop (fish or bash). The first time it downloads the branch into `~/ssz-tests`, after that it only gets what is new:
 
-    test -d ~/ssz-tests; or git clone --depth 1 -b sprite-lab https://github.com/Pinkypoopoo/sasti-sparkling-zero ~/ssz-tests; bash ~/ssz-tests/play_all/start.sh
+    test -d ~/ssz-tests; or git clone --depth 1 -b Pinkypoopoo-patch-1 https://github.com/Pinkypoopoo/sasti-sparkling-zero ~/ssz-tests; bash ~/ssz-tests/play_all/start.sh
 
 (bash instead of fish: `||` in place of `; or`.) It shows a list with pictures; F10 in a test comes back to it. Every test has its own save under
 `~/.cache/ssz-tests`, so the real save and the normal game are not touched. No net: it starts the version that is there.

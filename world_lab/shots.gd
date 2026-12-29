@@ -27,6 +27,14 @@ const EYE: Dictionary = { # from, to, lens
 	"gate": [Vector3(18.0, 1.7, 330.0), Vector3(18.0, 32.0, 400.0), 70.0],
 	"through": [Vector3(20.0, 6.0, 470.0), Vector3(10.0, 28.0, 390.0), 60.0],
 	"bell": [Vector3(-262.0, 1.6, -166.0), Vector3(-296.0, 11.0, -196.0), 60.0],
+	"belfry": [Vector3(-40.0, 1.7, -44.0), Vector3(-104.0, 40.0, -98.0), 66.0],
+	"bones": [Vector3(27.0, 1.9, 100.0), Vector3(-14.0, 6.5, 93.0), 62.0],
+	"bones2": [Vector3(-48.0, 1.8, 103.0), Vector3(-90.0, 7.0, 118.0), 74.0],
+	"bones3": [Vector3(-58.0, 6.0, 168.0), Vector3(-80.0, 5.0, 116.0), 66.0],
+	"swords": [Vector3(-240.0, 2.4, 232.0), Vector3(-300.0, 16.0, 290.0), 62.0],
+	"swords2": [Vector3(-318.0, 24.0, 296.0), Vector3(-262.0, 14.0, 254.0), 66.0],
+	"stair": [Vector3(34.0, 1.7, -160.0), Vector3(84.0, 20.0, -228.0), 66.0],
+	"stair_top": [Vector3(97.0, 33.0, -240.5), Vector3(150.0, 38.0, -306.0), 66.0],
 	"wheel": [Vector3(70.0, 1.6, 78.0), Vector3(96.0, 9.0, 112.0), 62.0],
 	"tower": [Vector3(210.0, 1.6, -240.0), Vector3(262.0, 40.0, -318.0), 62.0]}
 var opt: Dictionary = {"only": "fight,back,left,wide", "set": ""}
@@ -182,13 +190,37 @@ func _do_herons() -> void: # they stand, and they rise
 	_pass(1.6)
 	await _save("herons_3")
 
-func _do_beast() -> void:
+func _do_beast() -> void: # the dragon: far out, then in the deep of the north lake from three places, then its head from close by
+	var dragon: Node3D = world.flock.dragon
 	_eye(Vector3(60.0, 1.7, -110.0), Vector3(20.0, 30.0, -400.0), 55.0)
 	world.travel(cam.global_position, true)
-	world.flock.call_beast(2.0)
-	for i in range(3):
-		world.flock.beast_t = 8.0 + 5.0 * float(i)
-		await _save("beast_%d" % i)
+	dragon.pass_by(2.0)
+	for i in range(2):
+		dragon.t = 9.0 + 6.0 * float(i)
+		await _save("beast_far_%d" % i)
+	var deep := Vector3(world.Places.Map.DEEP.x, 0.0, world.Places.Map.DEEP.y)
+	for e in [["shore", Vector3(24.0, 1.7, -236.0), 24.0, 62.0], ["nave", Vector3(20.0, 1.7, -60.0), 20.0, 40.0], ["stair", Vector3(98.0, 34.0, -243.0), 46.0, 70.0]]:
+		_eye(e[1], deep + Vector3.UP * float(e[2]), e[3])
+		world.travel(cam.global_position, true)
+		world.life.lens = cam.global_position
+		dragon.rise()
+		for k in ([0.45, 0.8, 1.1, 1.5] if e[0] == "shore" else [1.1]):
+			dragon.t = 0.0
+			var until: float = (dragon._hold - 40.0) / 24.0 + 3.33 + dragon._WAIT * 0.5
+			dragon.t = until * float(k)
+			for q in range(40): # let the chains settle
+				dragon._pose(0.03)
+			await _save("beast_%s_%d" % [e[0], int(float(k) * 100.0)])
+	dragon.watched = deep + Vector3(-160.0, 0.0, 120.0)
+	world.life.lens = dragon.watched
+	dragon.rise()
+	dragon.t = (dragon._hold - 40.0) / 24.0 + 3.33 + dragon._WAIT * 0.55
+	for q in range(60):
+		dragon._pose(0.03)
+	var h: Transform3D = dragon.head.global_transform
+	for e in [["front", Vector3(22.0, -2.0, -46.0), 46.0], ["side", Vector3(46.0, 5.0, -10.0), 46.0], ["back", Vector3(-34.0, 22.0, 30.0), 52.0]]:
+		_eye(h * (e[1] as Vector3), h * Vector3(0, 2.0, -8.0), e[2])
+		await _save("beast_head_%s" % e[0])
 
 func _do_cost() -> void: # what every kind of drawing costs, by its shader: triangles and draw calls with all of it, then without one kind at a time
 	for view in [["fight", Vector3(1.2, 1.9, 9.0), Vector3(0.0, 2.2, -10.0)], ["street", Vector3(-126.0, 1.9, 293.0), Vector3(-168.0, 5.0, 224.0)], ["south", Vector3(18.0, 1.9, 312.0), Vector3(18.0, 9.0, 398.0)]]:

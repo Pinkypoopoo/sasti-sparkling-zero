@@ -19,6 +19,13 @@ const GIANT := Vector2(186.0, 246.0)        # the one that fell, its sword besid
 const GATE := Vector2(18.0, 398.0)
 const BELL_ISLE := Vector2(-296.0, -196.0)
 const WHEEL := Vector2(96.0, 112.0)
+const BELFRY := Vector2(-110.0, -104.0)      # the tower the great bell fell from
+const DEEP := Vector2(150.0, -306.0)         # the one deep place of the north lake; the dragon comes up there
+const DEEP_R: float = 92.0
+const STAIR := Vector2(62.0, -198.0)         # the first step; it climbs toward the deep and ends in the air
+const BONES := Vector2(-84.0, 116.0)         # the middle of the breast of an older one
+const BONES_WAY := Vector2(-0.94, 0.34)      # from its skull to its tail
+const SWORDS := Vector2(-276.0, 262.0)       # the foot of the hill of swords
 const TOWERS: Array = [[Vector2(262.0, -318.0), 24.0, 128.0], [Vector2(-414.0, -52.0), 20.0, 104.0], [Vector2(398.0, 232.0), 26.0, 142.0], [Vector2(-196.0, 404.0), 22.0, 118.0], [Vector2(-120.0, -404.0), 18.0, 86.0]]
 
 # Where one can begin: [name, where he stands, which way he looks]
@@ -30,7 +37,11 @@ const STARTS: Array = [
 	["street", Vector2(-126.0, 293.0), Vector2(-0.52, -0.8542)],
 	["giant", Vector2(196.0, 158.0), Vector2(0.1, 1.0)],
 	["gate", Vector2(18.0, 312.0), Vector2(0.0, 1.0)],
-	["bell", Vector2(-262.0, -168.0), Vector2(-0.75, -0.66)]]
+	["bell", Vector2(-262.0, -168.0), Vector2(-0.75, -0.66)],
+	["bones", Vector2(31.0, 98.0), Vector2(-0.99, -0.10)],
+	["swords", Vector2(-236.0, 232.0), Vector2(-0.74, 0.67)],
+	["stair", Vector2(20.0, -230.0), Vector2(0.87, -0.49)],
+	["belfry", Vector2(-58.0, -58.0), Vector2(-0.75, -0.66)]]
 
 const HILLS: Array = [[-7.0, 66.0, 40.0, 5.2], [-338.0, 330.0, 150.0, 24.0], [430.0, 330.0, 120.0, 19.0], [-452.0, 96.0, 92.0, 13.0], [352.0, -356.0, 110.0, 12.0], [60.0, 474.0, 90.0, 9.0]]
 const WAYS: Array = [ # the old paved roads: width, then the places they join
@@ -40,6 +51,9 @@ const WAYS: Array = [ # the old paved roads: width, then the places they join
 	[2.8, [Vector2(-27, 6), Vector2(-90, 14), Vector2(-164, 18)]],
 	[2.6, [Vector2(27, -4), Vector2(90, -20), Vector2(150, -70), Vector2(200, -96)]],
 	[2.4, [Vector2(84, 100), Vector2(200, 60), Vector2(320, 10), Vector2(386, 38), Vector2(396, 200)]]]
+const PATHS: Array = [ # younger ways, trodden, to the places that came later
+	[2.0, [Vector2(-27, 6), Vector2(-30, 60), Vector2(-34, 96), Vector2(-84, 116), Vector2(-150, 140), Vector2(-216, 146)]],
+	[2.0, [Vector2(-168, 224), Vector2(-226, 240), Vector2(-262, 254), Vector2(-318, 306)]]]
 const RIVER: Array = [Vector2(330, 236), Vector2(262, 178), Vector2(236, 120), Vector2(170, 92), Vector2(142, 40), Vector2(96, 28), Vector2(72, -8), Vector2(66, -46)]
 
 static func shore(x: float) -> float: # south of this line is land
@@ -68,5 +82,17 @@ static func spare(p: Vector2) -> float:
 	for t in TOWERS:
 		d = minf(d, p.distance_to(t[0]) - float(t[1]) * 1.2)
 	for w in WAYS:
+		d = minf(d, off_line(p, w[1]) - float(w[0]) - 1.0)
+	return d
+
+# The same for the places that were built later (places.gd _strewn: what would have stood there is left out, everything else stays where it was).
+static func later(p: Vector2) -> float:
+	var d: float = p.distance_to(BELFRY) - 24.0
+	d = minf(d, p.distance_to(DEEP) - DEEP_R)
+	var go: Vector2 = (DEEP - STAIR).normalized()
+	d = minf(d, off_line(p, [STAIR - go * 6.0, STAIR + go * 84.0]) - 18.0)
+	d = minf(d, off_line(p, [BONES - BONES_WAY * 78.0, BONES + BONES_WAY * 88.0]) - 17.0)
+	d = minf(d, p.distance_to(SWORDS + Vector2(-30.0, 34.0)) - 62.0)
+	for w in PATHS:
 		d = minf(d, off_line(p, w[1]) - float(w[0]) - 1.0)
 	return d

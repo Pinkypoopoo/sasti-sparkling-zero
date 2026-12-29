@@ -233,6 +233,17 @@ func _do_places() -> void: # the game's own camera at every start place, and whe
 		await _shot("place_%d" % i)
 	opt["place"] = "0"
 
+func _do_dragon() -> void: # the duel at the stair, and who comes to look at it
+	opt["place"] = "10"
+	await _marks(5.0)
+	var dragon: Node3D = guest.world.flock.dragon
+	dragon.rise()
+	dragon.t = (dragon._hold - 40.0) / 24.0 + 3.33 + dragon._WAIT * 0.45
+	for i in range(40):
+		dragon._pose(0.03)
+	await _shot("dragon")
+	opt["place"] = "0"
+
 func _push(dir: Vector3) -> void: # the stick, held this way
 	player.is_left_dragging = dir != Vector3.ZERO
 	player.left_touch_id = 5 if dir != Vector3.ZERO else -1

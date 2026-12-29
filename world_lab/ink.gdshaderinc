@@ -31,7 +31,7 @@ float hatch(vec2 uv, float ink, float step_m, float dist) {
 	float lod = max(log2(max(dist, 0.5) * 0.16), 0.0);
 	float period = step_m * exp2(floor(lod));
 	float f = fract(lod);
-	vec4 n = texture(noise_tex, uv * vec2(0.10, 0.035) / step_m * 0.05);
+	vec4 n = texture(noise_tex, uv * vec2(0.10, 0.035) / period * 0.05); // the hand shakes as much as the pen is wide, far away too
 	float y = uv.y / period + (n.r - 0.5) * 1.3;
 	float id = floor(y);
 	float odd = mod(id, 2.0);
@@ -40,6 +40,24 @@ float hatch(vec2 uv, float ink, float step_m, float dist) {
 	float d = abs(fract(y) - 0.5) * 2.0;
 	float a = fwidth(y) * 2.0;
 	return 1.0 - smoothstep(w - a, w + a, d);
+}
+
+// Courses of cut stone: thin joints, many of them worn away, that end before they come too close together. p = metres on the wall, p.y upward.
+float joints(vec2 p, vec2 block, float dist) {
+	float px = dist * 0.0011;
+	float show = 1.0 - smoothstep(block.y * 0.05, block.y * 0.13, px);
+	if (show <= 0.0) { return 0.0; }
+	float row = p.y / block.y;
+	float r = floor(row);
+	float x = p.x / block.x + h11(r) * 3.0;
+	float up = fract(row);
+	float along = fract(x);
+	float lying = (0.5 - abs(up - 0.5)) * block.y;
+	float standing = (0.5 - abs(along - 0.5)) * block.x;
+	float has_l = step(0.34, h21(vec2(floor(x * 1.7), floor(row + 0.5))));
+	float has_s = step(0.42, h21(vec2(floor(x + 0.5) + 0.5, r)));
+	float w = max(0.011, px * 0.62);
+	return show * max((1.0 - smoothstep(w, w + px, lying)) * has_l, (1.0 - smoothstep(w, w + px, standing)) * has_s);
 }
 
 // Air as cut paper: a few flat steps with a torn edge, never a soft fog. Near by it thickens as fast as it always did; a kilometre away it still lets the

@@ -1,10 +1,10 @@
 # The drowned country (it began as the drowned nave)
 
-An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed. Branch `sprite-lab`.
+An open country 960 m across that looks drawn by hand and is alive, for fights and wall running. Everything is in this folder; no file of the game is changed.
 
 ## Play it (fish)
 
-    cd ~/sasti-sparkling-zero; git fetch origin sprite-lab; test -d ~/.cache/ssz-work/nave; or git worktree add --detach ~/.cache/ssz-work/nave origin/sprite-lab; git -C ~/.cache/ssz-work/nave checkout -q --detach origin/sprite-lab; bash ~/.cache/ssz-work/nave/world_lab/play.sh
+    cd ~/sasti-sparkling-zero; git fetch origin Pinkypoopoo-patch-1; test -d ~/.cache/ssz-work/nave; or git worktree add --detach ~/.cache/ssz-work/nave origin/Pinkypoopoo-patch-1; git -C ~/.cache/ssz-work/nave checkout -q --detach origin/Pinkypoopoo-patch-1; bash ~/.cache/ssz-work/nave/world_lab/play.sh
 
 It is a second copy with its own save. The first start prepares pictures and sounds. In the game: F5 the next place, F6 sliders, F7 measures what each part costs (also written to
 `~/ssz-nave-cost.txt`), F8 a giant spell where the rival stands, F9 heals the arena.
@@ -12,27 +12,31 @@ It is a second copy with its own save. The first start prepares pictures and sou
 
 ## The country
 
-Eight places to start from (`map.gd` STARTS): the nave, the two stone guards in the lake, the aqueduct, the field of pillars, the drowned street (the best walls to run
-on), the fallen giant, the great gate, the bell. Between them meadow, water and paths, and everything can be walked. The names and figures are Claude's proposals.
+Twelve places to start from (`map.gd` STARTS): the nave, the two stone guards in the lake, the aqueduct, the field of pillars, the drowned street (the best walls to run
+on), the fallen giant, the great gate, the bell, the bones of a dragon (a way leads through the ribs), the hill of swords, the great stair out of the lake (one can climb
+it, 30 m), the belfry. Between them meadow, water and paths, and everything can be walked. The names and figures are Claude's proposals.
 
 - **How far things are drawn** was planned first: full stones only near the lens, whole squares of far stones as one mesh each, grass in rings that travel with the
   lens, ground in rings that get coarser, the horizon as three pictures. So the cost stays about the same wherever one stands.
 - **The floor travels too**: nine pieces of 32 m round the player, shaped from the land. Craters are kept in a window of 192 m round the fight.
 - **Walls** are solid for fighters and blasts, and they carry a wall run. Blasts and landing blows leave cracks in them (`world.chip`).
 - **A rival left more than 62 m behind** comes down from the sky ahead of the player.
-- **Herons** go up in a wave when somebody comes near, and now and then something very large rolls through the far lake.
+- **Herons and crows** are drawn feather by feather (`bird_mesh.gd`, `bird.gdshader`); herons go up in a wave when somebody comes near.
+- **The dragon of the lake** (`beast.gd`, `beast_mesh.gd`) rises from the deep water beside the great stair or passes far away, every 35 to 90 seconds. It looks at the
+  player, roars, and drags a ring and three torn chains. A giant spell near the deep calls it. `rise()`, `pass_by(degrees)`, `call_out()`.
+- **Every chain ends at something**: towers, yokes, stones, rings. Bells hang on a yoke under a stone crown and carry a cast relief (`bell.gdshaderinc`).
 
 ## The light version for phones
 
 On by itself on a phone. No light and no shadow pass: the moon's shadows are baked once into `art/shade.res`, the lake mirrors by calculation instead of reading the
-screen, squares of stones are smaller, grass is thinner. In numbers: 0.24 to 0.51 million triangles and 99 to 339 draw calls (the first arena: 3.1 to 4.6 million, drawn
-again for the shadows). If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
+screen, squares of stones are smaller, grass is thinner. In numbers: 0.25 to 0.63 million triangles in the old places, 0.57 at the bones, 0.73 at the swords (the first arena: 3.1 to 4.6 million, drawn
+again for the shadows). The dragon, birds, bells and joints made a picture 6 to 20 % dearer on the cloud's software renderer; not measured on a phone. If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
 
 What was too slow on the iQOO 12 (build 16a6fe1-7: 49 pictures a second at full sharpness, 16 ms on the graphics chip) and what was done, measured in the cloud only:
 - Two sheets of the TARGET look copied the finished picture in every frame. `guest.gd` now shows them only for the drawing of a heavy hit and the flash of a
   great blast; the ink lines (`rush.gdshader`) and dark corners (`corners.gdshader`) are drawn without a copy. Both ways are shown once at the start.
-- Sky, city, ground, water and stone skip work that cannot be seen; the rings of the city are cut along their drawing (`city_tops.gd`: bake again after
-  `bake_city.gd`). `shots.gd only=pixels views=fight,guards,street` tells what each kind of drawing costs, part per picture and part per pixel.
+- Sky, city, ground, water and stone skip work that cannot be seen; the rings of the city are cut along their drawing (`city_tops.gd`: run `count_tops.py`
+  after `bake_city.gd`). `shots.gd only=pixels views=fight,guards,street` tells what each kind of drawing costs, part per picture and part per pixel.
 - The floor of a crater took 50 ms in one picture, now 3 (`field.fine`). Looking for the old stage took 20 ms every 0.4 s, now under 1.
 - `guest.warm_both()` runs the game's warm-up twice, with and without the screen copy, so that nothing is built at the first blow. Call it after `move_in()`.
 - `samples=1` (or 0) as an option of `play.sh` smooths the edges with 2 instead of 4 looks per pixel. Not the default: nobody has judged it on a phone.
@@ -82,7 +86,7 @@ What `guest.gd` adds to the running game, without touching its files:
 
 `world.gd` puts it together · `kit.gd`, `ink_mesh.gd` stones and their lines · `field.gd` height, grass, scars · `leaf_mesh.gd`, `plants.gd` · `life.gd` animals ·
 `broken.gd` what breaks · `sound.gd`, `build_sound.py`, `AUDIO.md` sound and licences · `bake_city.gd` the horizon · `map.gd`, `places.gd` where
-everything stands · `yard.gd` near and far stones · `flock.gd` herons and the great beast · `guest.gd`, `bridge.gd` put the running game
+everything stands · `yard.gd` near and far stones · `flock.gd`, `bird_mesh.gd` birds · `beast.gd`, `beast_mesh.gd` the dragon · `guest.gd`, `bridge.gd` put the running game
 into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd` stills and films (reel=1) · `soak.gd` a long fight nobody watches.
 
 ## Known limits

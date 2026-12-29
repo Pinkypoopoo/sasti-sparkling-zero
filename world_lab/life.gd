@@ -5,6 +5,8 @@ extends Node3D
 # the water. Pictures only: each device plays its own.
 const Ink := preload("res://world_lab/ink_mesh.gd")
 const Map := preload("res://world_lab/map.gd")
+const Birds := preload("res://world_lab/bird_mesh.gd")
+const NOWHERE := Transform3D(Basis(Vector3(0.0001, 0, 0), Vector3(0, 0.0001, 0), Vector3(0, 0, 0.0001)), Vector3(0, -50, 0))
 const CROWS: int = 26
 const HARES: int = 5
 const SIT: int = 0
@@ -24,6 +26,8 @@ class Crow extends RefCounted:
 	var open: float = 0.0     # 0 folded, 1 spread
 	var seed_n: float
 	var hop: float = 0.0
+	var hard: float = 0.0     # how hard it beats; 0 = it glides
+	var turned: float = 0.0
 	var home := Vector3.ZERO  # over which place it draws its rounds
 
 class Hare extends RefCounted:
@@ -47,7 +51,7 @@ var stag: Dictionary = {}
 var lens := Vector3.ZERO              # who looks: life goes on round him, wherever he walks
 var calm: float = 60.0               # seconds since the last loud thing
 var _rng := RandomNumberGenerator.new()
-var _parts: Array[MultiMesh] = []    # body, left wing, right wing
+var _parts: Array[MultiMesh] = []    # sitting, flying
 var small: Dictionary = {} # moth, fish -> their node
 var _nodes: Array[Node3D] = []
 
@@ -73,36 +77,9 @@ func _find_perches() -> void:
 		perches.append({"at": p, "taken": false, "low": false})
 
 func _make_crows() -> void:
-	var b := Ink.new()
-	var rings: Array = []
-	for p in [[-0.30, 0.02, 0.035, 0.012], [-0.17, 0.02, 0.05, 0.03], [-0.08, 0.03, 0.075, 0.07], [0.03, 0.045, 0.085, 0.085], [0.12, 0.075, 0.062, 0.066], [0.17, 0.115, 0.045, 0.05], [0.22, 0.13, 0.038, 0.040], [0.255, 0.125, 0.016, 0.018], [0.34, 0.105, 0.003, 0.004]]:
-		var ring: Array[Vector3] = []
-		for i in range(7):
-			var a: float = -TAU * float(i) / 7.0
-			ring.append(Vector3(cos(a) * float(p[2]), float(p[1]) + sin(a) * float(p[3]), float(p[0])))
-		rings.append(ring)
-	b.loft(rings, true, true)
-	var meshes: Array = [b.commit()["faces"]]
-	for s in [-1.0, 1.0]: # a wing with fingers; root at 0, spread along x
-		var w := Ink.new()
-		var line := PackedVector2Array([Vector2(0, 0.09), Vector2(0.18, 0.13), Vector2(0.36, 0.08), Vector2(0.60, -0.02), Vector2(0.52, -0.05), Vector2(0.57, -0.11), Vector2(0.45, -0.09), Vector2(0.48, -0.17), Vector2(0.35, -0.12), Vector2(0.33, -0.20), Vector2(0.20, -0.13), Vector2(0.0, -0.12)])
-		for i in range(line.size()):
-			line[i].x *= s
-		w.slab(Transform3D(Basis(Vector3.RIGHT, Vector3(0, 0, 1), Vector3.UP), Vector3.ZERO), line, 0.012)
-		meshes.append(w.commit()["faces"])
-	for m in meshes:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = m
-		mm.instance_count = CROWS
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = world.void_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-600, -5, -600), Vector3(1200, 160, 1200))
-		add_child(mi)
-		_parts.append(mm)
-		_nodes.append(mi)
+	for flying in [false, true]:
+		Birds.plain = world.phone
+		_parts.append(birds_of(Birds.crow(flying), CROWS, Vector3(0.045, 0.055, 0.075), self, _nodes))
 	for i in range(CROWS):
 		var c := Crow.new()
 		c.seed_n = _rng.randf()
@@ -226,24 +203,50 @@ func _fly(c: Crow, dt: float) -> void:
 	c.bank = lerpf(c.bank, clampf(wrapf(now - before, -PI, PI) / maxf(dt, 0.001) * 0.45, -0.9, 0.9), dt * 5.0)
 	c.yaw = now
 	var works: float = 1.0 if c.state != ROUND or sin(world.clock * 0.7 + c.seed_n * 30.0) > 0.1 else 0.0 # beats, then glides
-	c.beat += dt * (15.0 if c.state == RISE else 10.0) * works
+	c.hard = lerpf(c.hard, works * (1.15 if c.state == RISE else (1.0 if c.state == LAND else 0.75)), clampf(dt * 4.0, 0.0, 1.0))
+	c.beat += dt * (17.0 if c.state == RISE else 11.0) * maxf(works, (1.0 if c.hard > 0.05 else 0.0) * 0.5)
+
+# One kind of bird in one posture, all of them in one go (bird_mesh.gd, bird.gdshader).
+func birds_of(mesh: ArrayMesh, many: int, shoulder: Vector3, on: Node3D, nodes: Array[Node3D]) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = many
+	for i in range(many):
+		mm.set_instance_transform(i, NOWHERE)
+	var m: ShaderMaterial = world.mat("bird")
+	m.set_shader_parameter("shoulder", shoulder)
+	m.set_shader_parameter("moon_way", world.light_way)
+	m.set_shader_parameter("disc_way", world.moon_way)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-600, -5, -600), Vector3(1200, 160, 1200))
+	on.add_child(mi)
+	nodes.append(mi)
+	return mm
 
 func _draw_crows() -> void:
-	for i in range(crows.size()):
-		var c: Crow = crows[i]
-		var pitch: float = clampf(-c.vel.y * 0.07, -0.8, 0.5) if c.state != SIT else 0.12
+	const S: float = 1.7
+	var many: Array[int] = [0, 0]
+	for c: Crow in crows:
+		var sits: bool = c.state == SIT
+		var i: int = many[0 if sits else 1]
+		many[0 if sits else 1] += 1
+		if sits: # it looks about in small jerks and hops when it is startled
+			var look: float = c.yaw + 0.35 * roundf(sin(world.clock * 0.9 + c.seed_n * 50.0) * 1.6)
+			c.turned = lerp_angle(c.turned, look, 0.25)
+			_parts[0].set_instance_transform(i, Transform3D(Basis(Vector3.UP, c.turned).scaled_local(Vector3.ONE * S), c.at + Vector3.UP * maxf(0.0, sin(c.hop * PI)) * 0.12))
+			continue
+		c.turned = c.yaw
+		var pitch: float = clampf(-c.vel.y * 0.07, -0.8, 0.5)
 		var b := Basis(Vector3.UP, c.yaw) * Basis(Vector3(0, 0, 1), -c.bank) * Basis(Vector3(1, 0, 0), pitch)
-		var s: float = 1.7
-		var lift: Vector3 = Vector3.UP * (0.11 * s + maxf(0.0, sin(c.hop * PI)) * 0.10 if c.state == SIT else 0.0)
-		var t := Transform3D(b.scaled_local(Vector3.ONE * s), c.at + lift)
-		_parts[0].set_instance_transform(i, t)
-		var flap: float = sin(c.beat) * 0.95 + 0.15
-		for k in range(2):
-			var side: float = -1.0 if k == 0 else 1.0
-			var spread := Basis(Vector3(0, 0, 1), side * flap)
-			var shut := Basis(Vector3.UP, side * 1.45) * Basis(Vector3(0, 0, 1), side * -1.25)
-			var w: Basis = Basis(shut.get_rotation_quaternion().slerp(spread.get_rotation_quaternion(), c.open))
-			_parts[k + 1].set_instance_transform(i, t * Transform3D(w, Vector3(side * lerpf(0.055, 0.05, c.open), 0.085, 0.05)))
+		_parts[1].set_instance_transform(i, Transform3D(b.scaled_local(Vector3.ONE * S), c.at + Vector3.UP * 0.2))
+		_parts[1].set_instance_custom_data(i, Color(fposmod(c.beat, TAU), c.hard, c.open, 0.0))
+	for k in range(2): # only as many as there are
+		_parts[k].visible_instance_count = many[k]
 
 # --- hares ------------------------------------------------------------------------------------------------------------------------------------------
 

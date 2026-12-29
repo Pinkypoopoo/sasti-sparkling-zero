@@ -58,6 +58,7 @@ var stone: ShaderMaterial
 var line: ShaderMaterial
 var iron: ShaderMaterial
 var void_mat: ShaderMaterial
+var carved: ShaderMaterial           # figures, rock, bones: one piece, no joints
 var ground: MeshInstance3D = null
 var solids: Array[Dictionary] = []   # what can be brought down: {"at", "r", "high", "id" (yard.gd), "swap" (what is left), "kind"}
 var bodies: Array[Dictionary] = []   # walls one runs into or along: {"t": middle and turn, "box": size}
@@ -100,7 +101,7 @@ var _shade_all: Image = null
 var _shade_now: Image = null
 
 # On a phone what hides much is drawn first, and what is mostly hidden (the ground under the grass, the city, the sky) last.
-const PHONE_ORDER: Dictionary = {"stone": -2, "grass": -1, "ground": 1, "water": 2, "city": 3, "sky": 6}
+const PHONE_ORDER: Dictionary = {"stone": -2, "bell": -2, "grass": -1, "ground": 1, "water": 2, "city": 3, "sky": 6}
 var shade: ImageTexture = null          # the moonlight worked out beforehand (bake_shade.gd)
 
 func mat(path: String, meadow: bool = false) -> ShaderMaterial:
@@ -109,7 +110,7 @@ func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	m.shader = load(light if phone and ResourceLoader.exists(light) else "res://world_lab/%s.gdshader" % path)
 	m.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
 	_mats.append(m)
-	if path in ["stone", "grass", "plant", "ground"]:
+	if path in ["stone", "grass", "plant", "ground", "bell"]:
 		_lamp_mats.append(m)
 	if phone:
 		m.set_shader_parameter("shade_tex", shade)
@@ -146,8 +147,12 @@ func _ready() -> void:
 	iron.set_shader_parameter("lit_tone", 3.3)
 	iron.set_shader_parameter("moss", 0.35)
 	iron.set_shader_parameter("wet_y", 0.6)
+	iron.set_shader_parameter("courses", 0.0)
+	carved = mat("stone")
+	carved.set_shader_parameter("wet_y", 0.10)
+	carved.set_shader_parameter("courses", 0.0)
 	void_mat = mat("stone")
-	for key in ["lit_tone", "dark_tone", "moss"]:
+	for key in ["lit_tone", "dark_tone", "moss", "courses", "back_light"]:
 		void_mat.set_shader_parameter(key, 0.0)
 	_sky()
 	_light()
@@ -788,17 +793,16 @@ func _ruin() -> void:
 		var lip: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * -9.15)
 		var other: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * 9.15)
 		bell_top.append(bell_at.origin + (lip if lip.y > other.y else other) + Vector3.UP * 0.1)
-	yard.define("bell", kit.bell(9.0), kit.far_bell(9.0), "big", iron)
-	yard.put("bell", bell_at)
+	bell(9.0, bell_at)
 	var worn: ShaderMaterial = mat("stone") # its lip and its tongue, rubbed pale: that is what makes the black mouth a bell from afar
-	for kv in [["lit_tone", 4.6], ["dark_tone", 2.5], ["moss", 0.0], ["wet_y", 0.25]]:
+	for kv in [["lit_tone", 4.6], ["dark_tone", 2.5], ["moss", 0.0], ["wet_y", 0.25], ["courses", 0.0], ["back_light", 0.0]]:
 		worn.set_shader_parameter(kv[0], kv[1])
 	var mouth: Ink = kit.bell_mouth(9.0, bell_at.basis.inverse() * Vector3.DOWN)
 	yard.define("bell_mouth", mouth, mouth, "big", worn)
 	yard.put("bell_mouth", bell_at)
 	yard.define("link", kit.link(3.4, 1.9, 0.52), kit.far_link(3.4, 1.9, 0.52), "small", iron)
 	var links: Array = []
-	for c in [[bell_at * Vector3(0, 13.2, 0), Vector3(-60, 120, -150), 24.0], [bell_top[0] + Vector3(0.6, -0.6, -0.8), Vector3(16, 0.4, -34), 1.2]]:
+	for c in [[bell_at * Vector3(0, 13.4, 0), Places.belfry_eye(self), 9.0], [bell_top[0] + Vector3(0.6, -0.6, -0.8), Vector3(16, 0.4, -34), 1.2]]:
 		_chain(links, c[0], c[1], c[2])
 	for t in links:
 		yard.put("link", t)
@@ -821,7 +825,7 @@ func _ruin() -> void:
 			last = p
 	# the guard on the hill behind the fighters, and two smaller ones at the shore
 	var guard: Array = kit.figure(24.0, true)
-	yard.define("nave_guard", guard[0], kit.figure(24.0, true, 18)[0], "big")
+	yard.define("nave_guard", guard[0], kit.figure(24.0, true, 18)[0], "big", carved)
 	yard.define("nave_hood", guard[1], guard[1], "big", void_mat, false)
 	for f in [[Vector3(-7.0, 0, 62.0), PI + 0.1, 1.0], [Vector3(34.0, 0, -31.0), -0.75, 0.36], [Vector3(-36.0, 0, -22.0), 0.8, 0.36]]:
 		var at: Vector3 = f[0]
@@ -841,12 +845,12 @@ func _ruin() -> void:
 		var t := Transform3D(Basis.from_euler(Vector3(kit.rng.randf_range(-0.16, 0.16), PI + kit.rng.randf_range(-0.5, 0.5), kit.rng.randf_range(-0.22, 0.22))).scaled_local(Vector3.ONE * kit.rng.randf_range(0.85, 1.35)), at)
 		kinds[[0, 0, 1, 1, 2, 3][kit.rng.randi() % 6]].append(t)
 	for k in range(4):
-		yard.define("nave_grave%d" % k, kit.grave(k), null, "tiny")
+		yard.define("nave_grave%d" % k, kit.grave(k), null, "tiny", carved)
 		for t in kinds[k]:
 			solid({"at": t.origin, "r": 0.8, "high": 2.4 + maxf(t.origin.y, 0.0), "id": yard.put("nave_grave%d" % k, t), "swap": "", "kind": "grave"})
 	# fallen blocks that were there before
 	for k in range(4):
-		yard.define("nave_rock%d" % k, kit.rock(Vector3(1.0, 0.7, 0.8)), null, "tiny")
+		yard.define("nave_rock%d" % k, kit.rock(Vector3(1.0, 0.7, 0.8)), null, "tiny", carved)
 		for i in range(26):
 			var side: float = -1.0 if kit.rng.randf() < 0.5 else 1.0
 			var at := Vector3(side * (kit.rng.randf_range(9.0, 30.0)), 0.0, kit.rng.randf_range(-46.0, 40.0))
@@ -873,8 +877,25 @@ func _hang(id: int, t: Transform3D, way: Array, on: Array) -> void:
 				who.append(i)
 	hang(id, t, way, who)
 
-func _chain(out: Array, a: Vector3, b: Vector3, sag: float) -> void:
-	var n: int = int(a.distance_to(b) * 1.03 / 2.36)
+# A bell of its own, with everything cast on it and the tongue in it. It is never joined with the stones, because its drawing lies in its own space.
+var _bell_mats: Dictionary = {}
+
+func bell(r: float, at: Transform3D, tongue: bool = false) -> Node3D:
+	var key: float = snappedf(r, 0.01)
+	if not _bell_mats.has(key):
+		var m: ShaderMaterial = mat("bell")
+		m.set_shader_parameter("r", r)
+		_bell_mats[key] = [m, kit.bell(r).commit(), kit.bell_mouth(r, Vector3.ZERO).commit()]
+	var set_of: Array = _bell_mats[key]
+	var n: Node3D = dressed(set_of[1], at, set_of[0])
+	(n.get_child(1) as MeshInstance3D).visibility_range_end = r * (14.0 if phone else 34.0)
+	if tongue:
+		var t: Node3D = dressed(set_of[2], Transform3D.IDENTITY, iron, n)
+		(t.get_child(1) as MeshInstance3D).visibility_range_end = r * 24.0
+	return n
+
+func _chain(out: Array, a: Vector3, b: Vector3, sag: float, size: float = 1.0) -> void:
+	var n: int = maxi(1, int(a.distance_to(b) * 1.03 / (2.36 * size)))
 	for i in range(n):
 		var t: float = (float(i) + 0.5) / float(n)
 		var p: Vector3 = a.lerp(b, t) - Vector3.UP * sag * 4.0 * t * (1.0 - t)
@@ -883,7 +904,7 @@ func _chain(out: Array, a: Vector3, b: Vector3, sag: float) -> void:
 		var basis_now := Basis(side, go, side.cross(go))
 		if i % 2 == 1:
 			basis_now = basis_now * Basis(Vector3.UP, PI * 0.5)
-		out.append(Transform3D(basis_now, p))
+		out.append(Transform3D(basis_now.scaled_local(Vector3.ONE * size), p))
 
 func _buttress() -> Ink:
 	var m := Ink.new()
