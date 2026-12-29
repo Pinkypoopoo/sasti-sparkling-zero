@@ -2958,6 +2958,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch and not event.pressed and event.index == right_look_touch_id:
 			right_look_touch_id = -1
 		return
+	if combat != null and combat.signs.takes(event):
+		return
 	var vp_size := get_viewport().get_visible_rect().size
 
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -3906,6 +3908,11 @@ func _do_physics(delta: float) -> void:
 		mv_vec = Vector2(0.0, -1.0)
 		is_sprint_drag = true
 
+	if combat != null and combat.signs.holds_still(): # the price of a sign
+		mv_vec = Vector2.ZERO
+		is_sprint_drag = false
+		steps.running = false # and he does not run on when it is over
+		left_flick_times.clear()
 	_move_wish = mv_vec.length() > 0.05
 	_tick_wall_run(delta, mv_vec, is_sprint_drag)
 

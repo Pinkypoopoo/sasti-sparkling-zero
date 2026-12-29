@@ -11,6 +11,7 @@ func _main() -> void:
 	await _flicks()
 	await _runs_on()
 	await _turns()
+	await _signs()
 	await _levels()
 	await _aloft()
 	await _dives()
@@ -123,6 +124,25 @@ func _runs_on() -> void:
 	_left([Vector2(260.0, 460.0), Vector2(262.0, 460.0)], 0.5)
 	await _ticks(2)
 	check(not player.steps.running, "a touch of the left half ends it")
+
+# Hand signs ask for both thumbs: no step, no turn and no running on out of them.
+func _signs() -> void:
+	await _marks(12.0)
+	_flick(Vector2.UP)
+	await _ticks(20)
+	var ran: bool = player.steps.running
+	while not player.is_on_floor() or player.state == player.MoveState.DASH:
+		await _ticks(1)
+	var began: bool = combat.signs.begin(combat)
+	await _ticks(30)
+	var at: Vector3 = player.global_position
+	for way: Vector2 in [Vector2.DOWN, Vector2.DOWN, Vector2.UP]:
+		_flick(way)
+		await _ticks(4)
+	var still: bool = (player.global_position - at).length() < 0.3 and player.state != player.MoveState.DASH and player.steps.turning == 0.0
+	combat.signs.toggle(combat)
+	await _ticks(20)
+	check(ran and began and still and not player.steps.running and (player.global_position - at).length() < 0.4, "while he signs the left thumb makes no step, and he does not run on afterwards")
 
 func _turns() -> void:
 	await _marks(4.0)

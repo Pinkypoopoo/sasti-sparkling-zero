@@ -12,7 +12,7 @@ const ACTIONS: Array = [
 	["feint", "FEINT", [KEY_N], ""], ["grab", "GRAB, THROW", [KEY_Z], ""],
 	["guard", "GUARD, PARRY", [KEY_F, KEY_L], ""], ["weave_a", "WEAVE, LEFT HAND", [KEY_Q], ""], ["weave_b", "WEAVE, RIGHT HAND", [KEY_E], ""],
 	["weave_wide", "WEAVE WIDER", [KEY_R], ""], ["art", "ART", [KEY_V], ""], ["aura", "AURA", [KEY_U], ""],
-	["weapon", "DRAW, SHEATH", [KEY_X], ""], ["gate", "ENTER A GATE", [KEY_G], ""], ["view", "FIRST, THIRD PERSON", [KEY_C], ""]]
+	["weapon", "DRAW, SHEATH", [KEY_X], ""], ["sign", "HAND SIGNS", [KEY_CTRL], ""], ["gate", "ENTER A GATE", [KEY_G], ""], ["view", "FIRST, THIRD PERSON", [KEY_C], ""]]
 const FIXED: Array[int] = [KEY_ESCAPE, KEY_F1, KEY_F11, KEY_H, KEY_T, KEY_META, KEY_PRINT] # back, developer panel, full screen, clean picture, sliders, what the system wants
 
 static func ids() -> Array[String]:

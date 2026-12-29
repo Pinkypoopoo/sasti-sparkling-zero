@@ -533,6 +533,9 @@ func act(id: String) -> void:
 		"set_fighters": # as they are today, drawn (sprite_lab/look4.gd)
 			ds.tuning["look4"] = not ds.tuning_bool("look4", false)
 			_setting_changed()
+		"set_signs": # the casting mode (hand_signs.gd)
+			ds.tuning["hand_signs"] = not ds.tuning_bool("hand_signs", true)
+			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
 			_setting_changed()
@@ -868,6 +871,7 @@ func _layout() -> void:
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
 				["moves", "NEW MOVES", "ON" if new_moves(ds) else "OFF"],
 				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
+				["set_signs", "HAND SIGNS", "ON" if ds.tuning_bool("hand_signs", true) else "OFF"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if ds.quality_tier_index() != ds.TARGET_TIER: # drawn fighters exist on TARGET only
