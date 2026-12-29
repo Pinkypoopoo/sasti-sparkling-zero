@@ -194,8 +194,9 @@ func fell(i: int, away: Vector3, strength: float) -> void:
 	var foot: Vector3 = s["at"]
 	var out: Vector3 = away.normalized() if away.length() > 0.01 else Vector3(1, 0, 0)
 	world.yard.take(s["id"])
-	if s.has("ivy"):
-		world.yard.take(s["ivy"])
+	for with in ["ivy", "pool"]: # what grew on it, the light it gave
+		if s.has(with):
+			world.yard.take(s[with])
 	if s.has("wall"):
 		(s["wall"] as CollisionShape3D).set_deferred("disabled", true)
 	world.life.lost(foot, float(s["r"]) + 1.5)
@@ -316,8 +317,9 @@ func clear() -> void:
 		if s.get("gone", false):
 			s["gone"] = false
 			world.yard.give(s["id"])
-			if s.has("ivy"):
-				world.yard.give(s["ivy"])
+			for with in ["ivy", "pool"]:
+				if s.has(with):
+					world.yard.give(s[with])
 			if s.has("wall"):
 				(s["wall"] as CollisionShape3D).set_deferred("disabled", false)
 			if s.get("stump") != null:

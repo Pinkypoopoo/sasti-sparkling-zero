@@ -105,11 +105,22 @@ func _go() -> void:
 			way.append(Basis(Vector3(0.3, 1.0, 0.2).normalized(), float(j) * 1.05) * (Vector3(cos(a), sin(a), 0) * (10.0 - 1.4 * float(j))))
 		wheel.sweep([Vector2(-0.9, -0.35), Vector2(-0.9, 0.35), Vector2(0.9, 0.35), Vector2(0.9, -0.35)], way, Basis(Vector3(0.3, 1.0, 0.2).normalized(), float(j) * 1.05) * Vector3(0, 0, 1))
 	_part("wheel", wheel)
+	var halo := Ink.new() # a plain ring with rays, as over the head of a saint
+	var way_h: Array = []
+	for i in range(49):
+		var a: float = TAU * float(i) / 48.0
+		way_h.append(Vector3(cos(a), sin(a), 0) * 10.0)
+	halo.sweep([Vector2(-0.35, -0.3), Vector2(-0.35, 0.3), Vector2(0.35, 0.3), Vector2(0.35, -0.3)], way_h, Vector3(0, 0, 1))
+	for i in range(24):
+		var a: float = TAU * float(i) / 24.0
+		var far: float = 3.4 if i % 2 == 0 else 1.7
+		halo.box(Transform3D(Basis(Vector3(0, 0, 1), a), Vector3(cos(a), sin(a), 0) * (10.9 + far * 0.5)), Vector3(far, 0.22, 0.22))
+	_part("halo", halo)
 	print("parts ready")
 	for layer in str(opt["only"]).split(","):
 		put.clear()
 		for m in [stone, carved, dark]:
-			m.set_shader_parameter("grain", {"far": 16.0, "mid": 9.0, "near": 3.0}[layer])
+			m.set_shader_parameter("grain", {"far": 16.0, "mid": 9.0, "near": 3.0}[layer.get_slice("_", layer.get_slice_count("_") - 1)])
 		call("_" + layer)
 		await _photograph(layer)
 	quit()
@@ -365,6 +376,104 @@ func _near() -> void:
 	for a in [-52.0, -24.0, 20.0, 29.0]:
 		_put("stump", Transform3D(Basis(Vector3(0, 0, 1), rng.randf_range(-0.2, 0.2)).scaled_local(Vector3.ONE * 0.8), polar(a, 170.0) - Vector3.UP * 3.0))
 
+# --- the two other worlds (planets.gd). Planet of Light: the same towers again and again, ruled with a ruler, a ring over each. Nothing is broken, nothing differs.
+func _light_far() -> void:
+	rng.seed = 3
+	for i in range(48):
+		var az: float = float(i) * 7.5 + 3.75
+		var off: float = absf(fposmod(az + 180.0, 360.0) - 180.0)
+		var high: float = 250.0 if off < 20.0 else (760.0 if i % 6 == 1 else 430.0)
+		_put_light(az, 1050.0, 70.0 if i % 6 != 1 else 104.0, high, i % 2 == 1)
+	for i in range(72):
+		hall(_turned(polar(float(i) * 5.0, 850.0), 0.0), 58.0, 92.0, 60.0)
+
+func _put_light(az: float, r: float, w: float, high: float, ringed: bool) -> void:
+	rng.seed = 3 # every tower is the same tower
+	tower(_turned(polar(az, r), 0.0), w, high, 4, "spire")
+	if ringed:
+		var t: Transform3D = _turned(polar(az, r) + Vector3.UP * high * 0.97, 0.0)
+		_put("halo", t.scaled_local(Vector3.ONE * w * 0.062))
+
+func _light_mid() -> void:
+	for i in range(30):
+		var az: float = float(i) * 12.0 + 6.0
+		var off: float = absf(fposmod(az + 180.0, 360.0) - 180.0)
+		if off < 12.0:
+			continue
+		if i % 5 == 2: # a watcher with a ring behind the head
+			var at: Transform3D = _turned(polar(az, 470.0), 0.0)
+			_put("figure", at.scaled_local(Vector3.ONE * 2.0))
+			_put("dark_hood", at.scaled_local(Vector3.ONE * 2.0))
+			_put("halo", at * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 4.4), Vector3(0, 176.0, -14.0)))
+		else:
+			_put_light(az, 560.0, 34.0, 236.0, i % 2 == 0)
+	for i in range(60):
+		if absf(fposmod(float(i) * 6.0 + 180.0, 360.0) - 180.0) > 8.0:
+			bridge(polar(float(i) * 6.0, 430.0) + Vector3.UP * 40.0, polar(float(i + 1) * 6.0, 430.0) + Vector3.UP * 40.0, 9.0)
+
+# Planet of Dark: no city but one thing that was never finished: walls without a top, shelves, shafts, ways that hang between them, and small lamps everywhere.
+func block(at: Transform3D, w: float, high: float, deep: float) -> void:
+	_put("dark", at * Transform3D(Basis.IDENTITY.scaled(Vector3(w * 0.96, high, deep)), Vector3(0, 0, -deep * 0.5)))
+	var y: float = 0.0
+	while y < high:
+		var h: float = minf(rng.randf_range(22.0, 84.0), high - y + 1.0)
+		var x: float = -w * 0.5
+		while x < w * 0.5 - 1.0:
+			var wide: float = minf(rng.randf_range(10.0, 46.0), w * 0.5 - x)
+			var out: float = rng.randf_range(0.0, 16.0)
+			var kind: int = rng.randi() % 7
+			if kind < 3:
+				_put("cube", at * Transform3D(Basis.IDENTITY.scaled(Vector3(wide * 0.97, h * 0.97, 10.0 + out)), Vector3(x + wide * 0.5, y, 0)))
+				if rng.randf() < 0.5:
+					_put("lamp", at * Transform3D(Basis.IDENTITY.scaled(Vector3(wide * 0.4, 1.6, 0.6)), Vector3(x + wide * 0.5, y + h * rng.randf_range(0.2, 0.8), 5.2 + out * 0.5)))
+			elif kind < 5:
+				_face(at * Transform3D(Basis.IDENTITY, Vector3(x + wide * 0.5, 0, 4.0)), wide, y, h, "slit", 1.0)
+			else: # ribs of pipes, floor to ceiling
+				var n: int = maxi(2, int(wide / 5.0))
+				for k in range(n):
+					_put("cube", at * Transform3D(Basis.IDENTITY.scaled(Vector3(wide / float(n) * 0.55, h, 6.0)), Vector3(x + wide * (float(k) + 0.5) / float(n), y, 3.0)))
+			x += wide
+		_put("cube", at * Transform3D(Basis.IDENTITY.scaled(Vector3(w * 1.02, 2.4, 22.0 + rng.randf_range(0.0, 14.0))), Vector3(0, y + h - 1.2, 0)))
+		y += h
+
+func _dark_far() -> void:
+	rng.seed = 41
+	for i in range(44):
+		var az: float = float(i) * 8.2 + rng.randf_range(-1.5, 1.5)
+		var off: float = absf(fposmod(az + 180.0, 360.0) - 180.0)
+		var high: float = rng.randf_range(50.0, 120.0) if off < 22.0 else (1300.0 if i % 3 != 1 else rng.randf_range(380.0, 700.0))
+		block(_turned(polar(az, rng.randf_range(880.0, 1150.0)), rng.randf_range(-0.2, 0.2)), rng.randf_range(120.0, 220.0), high, 90.0)
+	for i in range(16):
+		var az: float = 26.0 + float(i) * 19.0
+		var y: float = rng.randf_range(160.0, 520.0)
+		shelf(polar(az, 850.0), polar(az + rng.randf_range(9.0, 16.0), 850.0), y, rng.randf_range(14.0, 34.0))
+
+# A way as thick as a house between two walls, hollow, with pillars under its roof.
+func shelf(a: Vector3, b: Vector3, y: float, thick: float) -> void:
+	var run: Vector3 = b - a
+	var t := Transform3D(Basis(Vector3.UP, atan2(-run.z, run.x)), (a + b) * 0.5)
+	for k in [0.0, 1.0]:
+		_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(run.length(), thick * 0.22, thick)), Vector3(0, y + thick * 0.78 * float(k), 0)))
+	_put("dark", t * Transform3D(Basis.IDENTITY.scaled(Vector3(run.length(), thick * 0.8, thick * 0.5)), Vector3(0, y + 1.0, 0)))
+	var n: int = maxi(3, int(run.length() / (thick * 0.7)))
+	for i in range(n):
+		var x: float = ((float(i) + 0.5) / float(n) - 0.5) * run.length()
+		_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(thick * 0.10, thick * 0.6, thick * 0.9)), Vector3(x, y + thick * 0.2, 0)))
+		if i % 4 == 1:
+			_put("lamp", t * Transform3D(Basis.IDENTITY.scaled(Vector3(thick * 0.16, thick * 0.12, thick * 0.55)), Vector3(x + thick * 0.35, y + thick * 0.5, 0)))
+			_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(thick * 0.05, thick * rng.randf_range(1.0, 5.0), thick * 0.05)), Vector3(x, y - thick * 0.9, 0)))
+
+func _dark_mid() -> void:
+	rng.seed = 17
+	var spots: Array[float] = []
+	for i in range(19):
+		var az: float = 27.0 + float(i) * 17.0 + rng.randf_range(-3.0, 3.0)
+		spots.append(az)
+		block(_turned(polar(az, 540.0), rng.randf_range(-0.3, 0.3)), rng.randf_range(50.0, 104.0), rng.randf_range(150.0, 460.0) if i % 4 != 0 else 900.0, 50.0)
+	for i in range(18): # they hang from wall to wall
+		for k in range(rng.randi_range(1, 3)):
+			shelf(polar(spots[i], 520.0), polar(spots[i + 1], 520.0), rng.randf_range(34.0, 150.0) + 70.0 * float(k), rng.randf_range(7.0, 15.0))
+
 func _photograph(layer: String) -> void:
 	var k: float = float(opt["scale"])
 	var size := Vector2i(int(float(FULL.x) * k), int(float(FULL.y) * k))
@@ -397,7 +506,7 @@ func _photograph(layer: String) -> void:
 					mm.set_instance_transform(i, sectors[sec][i])
 				var mi := MultiMeshInstance3D.new()
 				mi.multimesh = mm
-				mi.material_override = line if kind == "lines" else (dark if key in ["dark", "dark_hood"] else (lamp if key == "lamp" else (carved if key in ["figure", "link", "bell", "wheel", "yoke"] else stone)))
+				mi.material_override = line if kind == "lines" else (dark if key in ["dark", "dark_hood"] else (lamp if key == "lamp" else (carved if key in ["figure", "link", "bell", "wheel", "yoke", "halo"] else stone)))
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				vp.add_child(mi)
 				@warning_ignore("integer_division")

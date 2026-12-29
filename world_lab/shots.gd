@@ -53,6 +53,7 @@ func _initialize() -> void:
 
 func _main() -> void:
 	world = World.new()
+	world.plan = opt.get("plan", "middle") # plan=light, plan=dark: the other worlds, with only=planet
 	world.phone = opt.get("phone", "0") == "1"
 	root.add_child(world)
 	var env := WorldEnvironment.new()
@@ -446,3 +447,23 @@ func _do_wade() -> void:
 		else:
 			await process_frame
 	world.set_process(true)
+
+func _do_planet() -> void: # the two other worlds
+	var eyes: Array = [
+		["start", Vector3(0.9, 1.8, 128.0), Vector3(0.0, 9.0, 60.0), 66.0], ["side", Vector3(-9.0, 1.7, 40.0), Vector3(-70.0, 8.0, -20.0), 66.0],
+		["far", Vector3(3.0, 1.8, -150.0), Vector3(0.0, 26.0, -330.0), 70.0], ["back", Vector3(3.0, 1.7, 90.0), Vector3(0.0, 7.0, 140.0), 62.0],
+		["above", Vector3(-40.0, 60.0, 150.0), Vector3(0.0, 0.0, -60.0), 66.0], ["out", Vector3(150.0, 2.0, -60.0) if world.plan == "light" else Vector3(8.0, 1.6, 20.0), Vector3(190.0, 4.0, -120.0) if world.plan == "light" else Vector3(-20.0, 10.0, -20.0), 66.0]]
+	for e in eyes:
+		if opt.has("eye") and not str(e[0]) in str(opt["eye"]).split(","):
+			continue
+		_eye(e[1], e[2], e[3])
+		world.travel(cam.global_position, true)
+		_pass(0.2)
+		await _save("%s_%s" % [world.plan, e[0]])
+
+func _do_rings() -> void: # the two gates beside the nave
+	for e in [["light", Vector3(97.0, 1.9, -36.0), Vector3(118.0, 5.6, -43.0), 62.0], ["dark", Vector3(-82.0, 1.9, 11.0), Vector3(-104.0, 5.6, 15.0), 62.0], ["nave", Vector3(0.0, 2.2, 8.0), Vector3(-60.0, 9.0, 10.0), 66.0], ["nave2", Vector3(0.0, 2.2, 8.0), Vector3(60.0, 9.0, -16.0), 66.0]]:
+		_eye(e[1], e[2], e[3])
+		world.travel(cam.global_position, true)
+		_pass(0.2)
+		await _save("rings_" + str(e[0]))

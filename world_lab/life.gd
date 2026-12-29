@@ -57,10 +57,11 @@ var _nodes: Array[Node3D] = []
 
 func _ready() -> void:
 	_rng.seed = 31
-	_find_perches()
-	_make_crows()
-	_make_hares()
-	_make_stag()
+	if world.plan == "middle": # the other worlds are empty
+		_find_perches()
+		_make_crows()
+		_make_hares()
+		_make_stag()
 	_make_small()
 
 func _find_perches() -> void:

@@ -22,7 +22,10 @@ const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does 
 
 var phone: bool = OS.has_feature("mobile") # the light way of drawing; play.gd phone=1 asks for it on any machine
 var samples: int = -1         # how finely edges are smoothed: -1 as the game has it (4 looks a pixel), 1 = two looks, 0 = none (play.gd samples=1, to measure)
-var world: World = null
+var world: World = null       # the one he is in now
+var worlds: Dictionary = {}   # "middle", "light", "dark" -> World
+var more: bool = true         # with the two other worlds (play.gd worlds=0: only the living country, it is up sooner)
+var crossing: bool = false    # on the way through a gate
 var boss: Boss = null         # the dragon, once somebody steps on what it keeps
 var alone: bool = false       # the usual rival is away: the dragon has you to itself
 var studio: Control = null
@@ -59,13 +62,23 @@ func move_in(p_studio: Control) -> void:
 	combat = studio.combat
 	main = player.get_parent()
 	process_priority = 2000 # after the game has written its light and its sky for this picture
-	world = World.new()
-	world.name = "DrownedNave"
-	world.phone = phone
-	main.add_child(world)
-	_stand_walls()
+	for plan in (["middle", "light", "dark"] if more else ["middle"]):
+		world = World.new()
+		world.plan = plan
+		world.name = {"middle": "DrownedNave", "light": "PlanetOfLight", "dark": "PlanetOfDark"}[plan]
+		world.phone = phone
+		world.set_meta("own_colours", true) # fight_director.gd: nothing in it is graded, so it need not be searched
+		main.add_child(world)
+		worlds[plan] = world
+		_stand_walls()
+		world.ground_torn.connect(_shape_floor)
+		if plan != "middle":
+			main.remove_child(walls)
+			world.wake(false)
+	world = worlds["middle"]
+	walls = world.get_meta("walls")
+	studio.set("guest_place", Map.CALLED["middle"])
 	_lay_floor()
-	world.ground_torn.connect(_shape_floor)
 	boss = Boss.new(self)
 	main.add_child(boss)
 	combat.blow_landed.connect(_on_blow)
@@ -177,8 +190,9 @@ func _rival_at() -> Vector3:
 # body, so that one falling does not make the physics rebuild all of them.
 func _stand_walls() -> void:
 	walls = Node3D.new()
-	walls.name = "NaveWalls"
+	walls.name = "NaveWalls_" + world.plan
 	main.add_child(walls)
+	world.set_meta("walls", walls)
 	for s in world.solids:
 		if s["kind"] != "pier":
 			continue
@@ -266,7 +280,101 @@ func _shape_piece(k: Vector2i) -> void:
 # The duel moves to another place of the country: both stand facing each other there, and every new round begins there again.
 func go_to(n: int) -> void:
 	place = posmod(n, Map.STARTS.size())
+	if not worlds.has(Map.world_of(place)):
+		place = 0
+	_change_to(Map.world_of(place))
 	_seat_both()
+
+# --- from one world into another -------------------------------------------------------------------------------------------------------------------------
+
+func _change_to(plan: String) -> void:
+	if world.plan == plan:
+		return
+	world.wake(false)
+	main.remove_child(walls)
+	world = worlds[plan]
+	walls = world.get_meta("walls")
+	main.add_child(walls)
+	world.wake(true)
+	studio.set("guest_place", Map.CALLED[plan])
+	if _bridge != null and is_instance_valid(_bridge):
+		_bridge.world = world
+	for k in _floor.keys(): # the ground is another one
+		(_floor[k] as Node).queue_free()
+	_floor.clear()
+	world.field.changed.clear()
+	_flying.clear()
+
+func _gates(delta: float) -> void:
+	if crossing or alone:
+		return
+	var at: Vector3 = player.global_position
+	var was: Vector3 = _gate_at if _gate_at.distance_to(at) < 12.0 else at
+	_gate_at = at
+	for g in world.gates:
+		var d: float = at.distance_to(g.global_position)
+		if d < 26.0 and _named != g:
+			_named = g
+			player.shortcut_banner = "THROUGH THE RING: " + str(Map.CALLED[g.to])
+			player.shortcut_banner_timer = 2.6
+		elif d > 60.0 and _named == g:
+			_named = null
+		if worlds.has(g.to) and g.passed(was, at):
+			_cross(Map.start(g.goal))
+			return
+	_veil_k = move_toward(_veil_k, 0.0, delta * 2.4)
+	_show_veil()
+
+var _gate_at := Vector3.INF
+var _named: Node3D = null
+var _veil: ColorRect = null
+var _veil_mat: ShaderMaterial = null
+var _veil_k: float = 0.0          # 0 = open, 1 = all ink
+
+func _show_veil() -> void:
+	if _veil == null:
+		var over := CanvasLayer.new()
+		over.layer = 0
+		add_child(over)
+		_veil = ColorRect.new()
+		_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_veil_mat = ShaderMaterial.new()
+		_veil_mat.shader = preload("res://world_lab/veil.gdshader")
+		_veil_mat.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
+		_veil.material = _veil_mat
+		over.add_child(_veil)
+	_veil.visible = _veil_k > 0.0 or _warm > 0 # once while everything is warmed up
+	_veil_mat.set_shader_parameter("k", _veil_k)
+
+# He walks through the ring: ink closes from the rim of the picture, the worlds change behind it, and it opens again over there. His rival comes along.
+func _cross(n: int) -> void:
+	crossing = true
+	var to: String = Map.world_of(n)
+	var six := PackedColorArray()
+	for c in World.PALETTES["moonlit" if to == "middle" else to]["pal"]:
+		six.append(Color(c))
+	_show_veil()
+	_veil_mat.set_shader_parameter("pal2", six)
+	world.sound.one("bell", player.global_position, -4.0, 30.0, 1.7)
+	while _veil_k < 1.0:
+		_veil_k = minf(1.0, _veil_k + get_process_delta_time() / 0.22)
+		_show_veil()
+		await get_tree().process_frame
+	var speed: float = Vector2(player.velocity.x, player.velocity.z).length()
+	go_to(n)
+	var way: Vector2 = Map.STARTS[n][2]
+	if world.plan == "middle": # back in the living country he comes out of the ring, not into it
+		way = -way
+	player.velocity = Vector3(way.x, 0, way.y) * minf(speed, 9.0)
+	player.is_locked_on = false
+	player.cam_rot_y = rad_to_deg(atan2(-way.x, -way.y))
+	for i in range(3):
+		await get_tree().process_frame
+	_gate_at = player.global_position
+	player.shortcut_banner = str(Map.CALLED[to])
+	player.shortcut_banner_timer = 3.4
+	crossing = false
 
 func _seat_both(gap: float = 5.0) -> void:
 	var at: Vector2 = Map.STARTS[place][1]
@@ -294,6 +402,7 @@ func _physics_process(delta: float) -> void:
 	if player == null or world == null:
 		return
 	var at: Vector3 = player.global_position
+	_gates(delta)
 	if place != 0 and Vector2(at.x, at.z).length() < 6.0 and _was.has(player) and (_was[player] as Vector3).distance_to(at) > 40.0:
 		_seat_both() # a new round: the game puts him back to its own middle
 		at = player.global_position
@@ -444,7 +553,7 @@ func _lamps() -> void:
 # fighters and the new country: those are 9000 of the 9400 nodes, and searching them too was a hitch of 20 ms, two and a half times a second.
 func _clear_stage(under: Node) -> void:
 	for n in under.get_children():
-		if (n is Control and n != studio) or n == world or n == walls or n == player or n == self:
+		if (n is Control and n != studio) or n in worlds.values() or n == walls or n == player or n == self:
 			continue
 		var called: String = str(n.name)
 		if n is Node3D and called in OLD_STAGE:

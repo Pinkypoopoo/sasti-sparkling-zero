@@ -196,11 +196,11 @@ func rise(angry: float = 0.0) -> void:
 	t = 0.0
 	anger = angry
 
-func _lay(plan: Array, mid: Vector3, along: Vector3, out: Vector3, big: float) -> void:
+func _lay(plan: Array, mid: Vector3, down: Vector3, out: Vector3, big: float) -> void:
 	_line.clear_points()
 	var p: Array[Vector3] = []
 	for q in plan:
-		p.append(mid + (along * float(q[0]) + out * float(q[2]) + Vector3.UP * float(q[1])) * big)
+		p.append(mid + (down * float(q[0]) + out * float(q[2]) + Vector3.UP * float(q[1])) * big)
 	for i in range(p.size()):
 		var go: Vector3 = (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]) * 0.5
 		_line.add_point(p[i], -go / 3.0, go / 3.0)

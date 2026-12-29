@@ -66,7 +66,6 @@ var _bell_links: Array[MultiMesh] = []
 var _bell_up: float = 0.0           # 0 in the deep .. 1 under the crane
 var _bell_rung: int = 0
 var _low: float = 0.0               # s in which its head lies on the stone and can be struck
-var _posture: float = 0.0
 
 func _init(p_guest: Node) -> void:
 	guest = p_guest
@@ -209,6 +208,8 @@ func _angry() -> bool:
 # --- the fight, once a physics tick -------------------------------------------------------------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	if guest.world != world: # he is in another world
+		return
 	if world == null or player == null:
 		return
 	_tend_bell(dt)

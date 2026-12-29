@@ -32,9 +32,10 @@ func _ready() -> void:
 		_parts.append(world.life.birds_of(Birds.heron(flying), MANY, Vector3(0.055, 0.060, 0.120), self, _nodes))
 	for i in range(MANY):
 		birds.append({"at": Vector3(0, -40, 0), "vel": Vector3.ZERO, "yaw": 0.0, "wait": 0.0, "seed": _rng.randf(), "beat": 0.0, "up": false, "bow": 0.0, "open": 0.0, "hard": 1.0, "size": _rng.randf_range(0.95, 1.25)})
-	dragon = Dragon.new()
-	dragon.world = world
-	add_child(dragon)
+	if world.plan == "middle":
+		dragon = Dragon.new()
+		dragon.world = world
+		add_child(dragon)
 
 func _shallow(p: Vector3) -> bool:
 	var h: float = world.field.at(p.x, p.z)
@@ -66,7 +67,7 @@ func settle(at: Vector3 = Vector3.INF) -> bool: # find them water to stand in
 	return false
 
 func scare(at: Vector3, strength: float) -> void:
-	if strength >= 1.4 and Vector2(at.x, at.z).distance_to(Map.DEEP) < 430.0: # a giant spell is heard down there
+	if dragon != null and strength >= 1.4 and Vector2(at.x, at.z).distance_to(Map.DEEP) < 430.0: # a giant spell is heard down there
 		dragon.call_out()
 	if not up and spot != Vector3.INF and strength > 0.3 and at.distance_to(spot) < 26.0 + 40.0 * strength:
 		_rise(at)
@@ -95,7 +96,8 @@ func step(dt: float) -> void:
 			_bird(b, dt)
 		for k in range(2): # only as many as there are
 			_parts[k].visible_instance_count = _now[k]
-	dragon.step(dt)
+	if dragon != null:
+		dragon.step(dt)
 
 func _bird(b: Dictionary, dt: float) -> void:
 	var size := Vector3.ONE * float(b["size"])

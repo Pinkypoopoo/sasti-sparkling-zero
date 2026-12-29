@@ -433,3 +433,36 @@ func _do_calm() -> void: # for the film (tall picture): two in high grass under 
 		await _frames(1)
 		if not _rolling and i in [0, 1, 2, 120, 121, 214, 330, 431]:
 			await _shot("calm_%03d" % i)
+
+func _do_cross() -> void: # through the ring to the Planet of Light, back, and to the Planet of Dark: he walks, nothing is put there
+	for goal in str(opt.get("way", "light,dark")).split(","):
+		await _marks(3.0)
+		guest.go_to(guest.Map.start(goal + " gate"))
+		await _frames(20)
+		var g: Node3D = guest.world.gates[0 if goal == "light" else 1]
+		player.is_locked_on = false
+		player.lock_target = null
+		var to: Vector3 = (g.global_position - player.global_position) * Vector3(1, 0, 1)
+		player.cam_rot_y = rad_to_deg(atan2(-to.x, -to.z))
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+		guest._rival().global_position = player.global_position - to.normalized() * 9.0
+		await _frames(10)
+		await _shot("cross_%s_before" % goal)
+		for i in range(260):
+			_push((g.global_position - player.global_position) * Vector3(1, 0, 1) if guest.world.plan == "middle" else Vector3.ZERO)
+			await _frames(1)
+			if i % 40 == 0:
+				print("  ", guest.world.plan, " ", player.global_position.snappedf(0.1), " veil ", snappedf(guest._veil_k, 0.01))
+			if guest.crossing and guest._veil_k > 0.4 and guest._veil_k < 0.75:
+				await _shot("cross_%s_veil" % goal)
+			if guest.world.plan != "middle" and not guest.crossing and guest._veil_k <= 0.0:
+				break
+		_push(Vector3.ZERO)
+		print("CROSSED to ", guest.world.plan, " at ", player.global_position.snappedf(0.1), " rival ", guest._rival_at().snappedf(0.1), " floor ", guest._floor.size(), " place ", guest.place)
+		await _frames(30)
+		await _shot("cross_%s_there" % goal)
+		await _frames(60)
+		guest._cross(guest.Map.start(guest.world.gates[0].goal))
+		await _frames(60)
+		print("BACK in ", guest.world.plan, " at ", player.global_position.snappedf(0.1))
+		await _shot("cross_%s_back" % goal)

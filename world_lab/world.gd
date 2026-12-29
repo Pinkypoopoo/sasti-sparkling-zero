@@ -18,13 +18,17 @@ const Tops := preload("res://world_lab/city_tops.gd")
 const Ripples := preload("res://world_lab/ripples.gd")
 const Yard := preload("res://world_lab/yard.gd")
 const Places := preload("res://world_lab/places.gd")
+const Planets := preload("res://world_lab/planets.gd")
+const Gate := preload("res://world_lab/gate.gd")
 const WATER_Y: float = -0.03
 
 signal ground_torn # a crater, or a new round: the height of the land is another one
 
 # Seven colours are the whole arena. (Another hour of the story = another row, nothing else.)
 const PALETTES: Dictionary = {
-	"moonlit": {"pal": ["#05090c", "#0c2429", "#1b4a4e", "#4f8f88", "#a9cfbd", "#f3f0dc"], "accent": "#d2321c"}}
+	"moonlit": {"pal": ["#05090c", "#0c2429", "#1b4a4e", "#4f8f88", "#a9cfbd", "#f3f0dc"], "accent": "#d2321c"},
+	"light": {"pal": ["#22100c", "#5c3420", "#ad8052", "#dcbf8e", "#f4e7cb", "#fffdf4"], "accent": "#a80f22"},
+	"dark": {"pal": ["#040308", "#100c1e", "#231b3d", "#443867", "#7f70ad", "#ffe0a0"], "accent": "#e08a2a"}}
 
 # name -> [now, least, most, what it costs]
 var look: Dictionary = {
@@ -46,7 +50,9 @@ var look: Dictionary = {
 	"page": 1.0,         # 1 = the first giant spell of a round turns the arena into an inked page for a moment
 	"sound": 1.0}
 
-var field := Field.new()
+var plan: String = "middle"           # which of the three worlds this is (map.gd GATES); set before it goes into the tree
+var field: Field = null
+var gates: Array[Node3D] = []
 var kit := Kit.new()
 var life: Life = null
 var broken: Broken = null
@@ -135,6 +141,13 @@ func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 func _ready() -> void:
 	var t0: int = Time.get_ticks_msec()
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	field = Field.new(plan)
+	if plan != "middle":
+		moon_way = (Planets.LOOKS[plan]["moon"] as Vector3).normalized()
+		light_way = (Planets.LOOKS[plan]["light"] as Vector3).normalized()
+		look["mist"] = Planets.LOOKS[plan]["mist"]
+		look["animals"] = 0.0 # nothing lives there (Light), nobody shows himself (Dark)
+		bells.clear()
 	kit.rng.seed = 77
 	_lines.resize(10)
 	_hows.resize(10)
@@ -145,7 +158,7 @@ func _ready() -> void:
 	_lamp_edge.resize(4)
 	field.follow(Vector3.ZERO)
 	if phone:
-		_shade_all = load("res://world_lab/art/shade.res") as Image
+		_shade_all = (load(_shade_pic()) if ResourceLoader.exists(_shade_pic()) else Image.create_empty(2048, 2048, false, Image.FORMAT_RG8)) as Image
 		shade = ImageTexture.create_from_image(_shade_all)
 	stone = mat("stone")
 	stone.set_shader_parameter("wet_y", 0.10)
@@ -171,9 +184,13 @@ func _ready() -> void:
 		yard.reach = 0.62
 		yard.detail = 0.36
 	add_child(yard)
-	_ruin()
-	Places.new(self).build()
-	_ivy()
+	if plan == "middle":
+		_ruin()
+		Places.new(self).build()
+		_ivy()
+		_gates()
+	else:
+		Planets.new(self).build()
 	yard.build()
 	_grow()
 	broken = Broken.new()
@@ -192,9 +209,36 @@ func _ready() -> void:
 	sound = Sound.new()
 	sound.world = self
 	add_child(sound)
-	paint("moonlit")
+	paint("moonlit" if plan == "middle" else plan)
 	_apply()
 	print("WORLD built in %d ms" % (Time.get_ticks_msec() - t0))
+
+func _shade_pic() -> String:
+	return Field.pic("shade", plan)
+
+func _gates() -> void: # the rings that lead to the other worlds
+	Gate.define(self)
+	for row in Map.GATES[plan]:
+		var there: String = row[2]
+		var six := PackedColorArray()
+		for c in PALETTES["moonlit" if there == "middle" else there]["pal"]:
+			six.append(Color(c))
+		var seen: Dictionary = {"pal2": six}
+		if there == "middle":
+			seen.merge({"disc_way": Vector3(-0.250, 0.292, -0.923).normalized(), "disc": 0.150, "kind": 0, "city": load("res://world_lab/art/city_mid.png"), "city_back": load("res://world_lab/art/city_far.png")})
+		else:
+			var l: Dictionary = Planets.LOOKS[there]
+			seen.merge({"disc_way": (l["moon"] as Vector3).normalized(), "disc": l["size"], "kind": l["kind"], "air_way": l["air"], "city": load("res://world_lab/art/city_%s.png" % l["rings"][1][0]), "city_back": load("res://world_lab/art/city_%s.png" % l["rings"][0][0])})
+		var g: Node3D = Gate.new(self, row, seen)
+		add_child(g)
+		gates.append(g)
+
+# Only one of the worlds is awake. The others are neither drawn nor worked out.
+func wake(on: bool) -> void:
+	visible = on
+	process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	for w in waves:
+		w.still()
 
 var _painted: String = "moonlit"
 
@@ -231,7 +275,7 @@ func _turn_page(delta: float) -> void:
 	if back == _page_at:
 		return
 	_page_at = back
-	var usual: Array = PALETTES["moonlit"]["pal"]
+	var usual: Array = PALETTES[_painted]["pal"]
 	var six := PackedColorArray()
 	for i in range(6):
 		six.append(Color(usual[i] if i <= [-1, 1, 2, 3, 5][back] else PAGE[i]))
@@ -455,6 +499,8 @@ func step(delta: float) -> void:
 			m.set_shader_parameter("blow_how", _hows)
 		if walk > 0:
 			m.set_shader_parameter("feet", _feet)
+	for g in gates:
+		g.step(delta)
 	_turn_page(delta)
 	_light_lamps()
 	_seep(delta)
@@ -607,15 +653,27 @@ func _sky() -> void:
 	_meadow_clock.append(m)
 	# The three pictures were taken from the nave. Hung three to five times as far out as they were drawn they look the same from there, and are three to five
 	# times as large: what was a cathedral is a mountain, and it hardly moves when one walks a kilometre.
-	for r in [["far", 3000.0, 0.68, 2.85, 0.13], ["mid", 1650.0, 0.50, 2.55, 0.11], ["near", 1010.0, 0.38, 2.35, 0.055]]:
+	var rings: Array = [["far", 3000.0, 0.68, 2.85, 0.13], ["mid", 1650.0, 0.50, 2.55, 0.11], ["near", 1010.0, 0.38, 2.35, 0.055]]
+	if plan != "middle":
+		var l: Dictionary = Planets.LOOKS[plan]
+		rings = l["rings"]
+		m.set_shader_parameter("moon_b", (l["home"] as Vector3).normalized())
+		m.set_shader_parameter("size_a", l["size"])
+		m.set_shader_parameter("size_b", 0.085)
+		m.set_shader_parameter("kind", l["kind"])
+		m.set_shader_parameter("air_way", l["air"])
+		m.set_shader_parameter("home", PackedColorArray([Color("#0c2429"), Color("#4f8f88"), Color("#a9cfbd")]))
+		look["clouds"] = l["clouds"]
+	for r in rings:
+		var sort: String = (r[0] as String).get_slice("_", (r[0] as String).get_slice_count("_") - 1)
 		var c: ShaderMaterial = mat("city")
 		c.set_shader_parameter("city", load("res://world_lab/art/city_%s.png" % r[0]))
 		c.set_shader_parameter("haze", r[2])
 		c.set_shader_parameter("haze_tone", r[3])
 		c.set_shader_parameter("foot", r[4])
 		if phone:
-			c.render_priority = {"far": 5, "mid": 4, "near": 3}[r[0]]
-		c.set_shader_parameter("order", {"far": 1.0, "mid": 2.0, "near": 3.0}[r[0]])
+			c.render_priority = {"far": 5, "mid": 4, "near": 3}[sort]
+		c.set_shader_parameter("order", {"far": 1.0, "mid": 2.0, "near": 3.0}[sort])
 		_meadow_clock.append(c)
 		var ring: MeshInstance3D = _plain(_ring_mesh(Tops.TOPS[r[0]]), c, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(r[1])), Vector3(0, 2.0, 0)))
 		ring.name = "City_%s" % r[0]
@@ -664,7 +722,7 @@ func _land() -> void:
 	w.set_shader_parameter("moon_way", moon_way)
 	if phone:
 		for near in ["near", "mid"]:
-			w.set_shader_parameter("city_" + near, load("res://world_lab/art/city_%s.png" % near))
+			w.set_shader_parameter("city_" + near, load("res://world_lab/art/city_%s.png" % (near if plan == "middle" else plan + "_mid")))
 	sheet_mat = w
 	var water: MeshInstance3D = _plain(_net(true), w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
@@ -673,7 +731,7 @@ func _land() -> void:
 		var r := Ripples.new([48.0, 384.0][i], [3.2, 10.0][i], [0.50, 0.22][i], [2.6, 7.0][i])
 		r.name = ["Ripples", "Tide"][i]
 		add_child(r)
-		r.land(field.tex, Field.SPAN, shade if shade != null else ImageTexture.create_from_image(load("res://world_lab/art/shade.res") as Image))
+		r.land(field.tex, Field.SPAN, shade if shade != null else ImageTexture.create_from_image(load(_shade_pic()) as Image) if ResourceLoader.exists(_shade_pic()) else null)
 		waves.append(r)
 	_tell_waves()
 	sheet_node = water
@@ -684,7 +742,15 @@ func _land() -> void:
 
 # The net the ground is drawn on: rings of squares, each ring twice as coarse as the one inside it. It travels with the lens in steps of 8 m. UV = the way to
 # the two neighbours a seam point lies between, UV2 = half the size of its squares.
+static var _nets: Dictionary = {}
+
 func _net(wide: bool = false) -> ArrayMesh: # wide = with one great square round it, to the horizon
+	var key := Vector2i(int(wide), int(phone))
+	if not _nets.has(key):
+		_nets[key] = _weave(wide)
+	return _nets[key]
+
+func _weave(wide: bool) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
@@ -846,8 +912,8 @@ func _ruin() -> void:
 	for i in range(3):
 		var h: float = [3.2, 6.5, 10.5][i]
 		yard.define("nave_stump%d" % i, kit.pier(h, 1.05, true), kit.far_stump(h, 1.05), "small")
-	var plan: Array = [[-1, 30, 9], [1, 30, 1], [-1, 20, 9], [1, 20, 9], [-1, 10, 9], [1, 10, 2], [-1, 0, 9], [1, 0, 9], [-1, -10, 9], [1, -10, 9], [-1, -20, 0], [1, -20, 9], [-1, -30, 1], [1, -30, 9], [-1, -40, 1], [1, -40, 1], [-1, -50, 2], [1, -50, 9]]
-	for p in plan:
+	var row: Array = [[-1, 30, 9], [1, 30, 1], [-1, 20, 9], [1, 20, 9], [-1, 10, 9], [1, 10, 2], [-1, 0, 9], [1, 0, 9], [-1, -10, 9], [1, -10, 9], [-1, -20, 0], [1, -20, 9], [-1, -30, 1], [1, -30, 9], [-1, -40, 1], [1, -40, 1], [-1, -50, 2], [1, -50, 9]]
+	for p in row:
 		var at := Vector3(float(p[0]) * X, 0.0, float(p[1]))
 		at.y = minf(0.0, field.at(at.x, at.z)) - 0.1
 		var t := Transform3D(Basis(Vector3.UP, kit.rng.randf() * 0.4), at)
