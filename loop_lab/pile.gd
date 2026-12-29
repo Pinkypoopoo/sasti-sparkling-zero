@@ -320,9 +320,12 @@ func _physics_process(delta: float) -> void:
 			if p.distance_to(lab.keeper.pos + Vector3.UP * 1.7) < 1.35:
 				b["flying"] = 0.0
 				lab.on_thrown_at_him(p)
-		elif p.distance_to(you) < 0.95:
-			b["flying"] = 0.0
-			lab.on_thrown_at_you(p, (bodies[i]["rb"] as RigidBody3D).linear_velocity)
+		else: # head, feet or middle: whatever of it comes first
+			var long: Vector3 = (b["rb"] as RigidBody3D).global_basis.z * 0.70
+			var met: PackedVector3Array = Geometry3D.get_closest_points_between_segments(p - long, p + long, you - Vector3.UP * 0.5, you + Vector3.UP * 0.5)
+			if met[0].distance_to(met[1]) < 0.85:
+				b["flying"] = 0.0
+				lab.on_thrown_at_you(met[0], (b["rb"] as RigidBody3D).linear_velocity)
 	if falling_s >= 0.0:
 		falling_s += delta
 		for i in range(bodies.size()):

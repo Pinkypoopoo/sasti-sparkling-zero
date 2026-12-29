@@ -26,9 +26,22 @@ Lore reason (a proposal, not decided): he collects tolls. Who dies to him is run
 - `keeper.gd` his mind and weight, `keeper_moves.gd` his moves as drawings, `keeper_body.gd` his mesh and skeleton
 - `pile.gd` the bodies, `old_body.gd` the newest one in full detail, `bodies_varkhen*.res` the light ones (made by `bake_bodies.gd`)
 - `hud.gd` lids, tally, F2 list; `bell.gd` the bell, made from tones, no recording
-- `loop_test.gd` plays it without a screen (`mode=stand|fight|ideas|reach|cost`), `loop_film.gd` pictures, film, cost of drawing
+- `loop_jank.gd` measures how he moves, every picture: jerks, limbs too short, blade in the ground or in himself
+- `loop_test.gd` plays it without a screen (`mode=stand|fight|ideas|reach|cost`), `loop_film.gd` pictures (`mode=strip` one sheet per move), film (`mode=show` all moves in a row), cost of drawing
 
 He sits on the game's own rival (`combat.primary_rival()`), so your blows, posture, parry and dash are the real ones. No file outside this folder is changed.
+
+## How he moves
+A move is a row of drawings with seconds, but he never stops at one: every part runs through its drawings on a smooth line and starts with the speed it already had, so one move flows into the next.
+- `LEAD`: hips first, then chest, hands, sword last. A parry or a stagger runs the other way, from the blade into him.
+- `feet`: his own steps in a move. Otherwise a sole stays where it stands until he must step; he sinks into a wide step and his heel comes up behind. A foot in the air stays within reach of his hip, also in the 3.4 m lunge.
+- Walking has no clip: the pelvis, the shoulders and the free arm follow from where his feet are, and the bell looks at you before he turns.
+- The ground stops the blade (`dig` lets it in), an elbow can't flip over, blows bend the chest first and the bell later.
+- `smear` is the flat crescent a fast blade leaves, only in a blow.
+
+Measured with `loop_jank.gd only=fight seed=1`, `2` and `3` (25 s of a test fight each): 178, 77 and 179 jerks before; 45, 12 and 49 now. Most of the rest are 8 to 9 cm where a foot lands while he runs; the biggest are inside a blow
+(the slam stopping in the ground 44 cm, the arms in the lunge 47 cm). Before: elbows flipped by up to 139 cm in one picture, the point went 181 cm under the floor, the feet came 144 cm off his legs in the lunge. Now 0, 0 and, in the one
+of the fights measured where he turns fastest, 14 cm for a moment. One seed is not enough: the first one tried hid the worst lunge. Hit times, reach and damage are as before, except that the back of his hand also reaches somebody 2 m away.
 
 ## What the pile costs (cloud, 1280x720; counts are exact, milliseconds are from the cloud's processor)
 Triangles the bodies add to the picture, before and after the third mesh and leaving out what the lens cannot see:

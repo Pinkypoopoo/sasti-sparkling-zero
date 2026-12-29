@@ -65,7 +65,7 @@ func _stand(lives: int) -> void:
 				check(lab.pile.count() == lab.deaths, "  %d bodies for %d deaths" % [lab.pile.count(), lab.deaths])
 				check(lab.player.hp > lab.player.max_hp * 0.98, "  with full health")
 			last = lab.part
-		elif lab.part in ["kill", "wake", "back"] and lab.part_s > 0.3:
+		elif lab.part in ["kill", "wake", "back"] and lab.part_s > (0.5 if lab.part == "kill" else 0.3): # the one cut of the scene falls on the stab
 			worst_jump = maxf(worst_jump, lab.lens.global_position.distance_to(was.origin))
 		was = lab.lens.global_transform
 	check(lab.deaths == lives, "died %d times in %.0f s" % [lab.deaths, clock])
