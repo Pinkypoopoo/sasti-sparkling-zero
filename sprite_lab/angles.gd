@@ -37,6 +37,12 @@ const ABOVE: Dictionary = {"nose": [0.0, 0.35, -0.60, 0.0], "mouth": [0.0, 0.10,
 	"v": {"lid_n": 0.22, "lid_f": 0.22, "brow_in_n": 0.30, "brow_in_f": 0.30, "brow_out_n": 0.25, "brow_out_f": 0.25}}
 const BELOW: Dictionary = {"nose": [0.0, 0.10, -0.25, 0.0], "chin": [0.0, 0.35, -0.30, 0.0], "mouth": [0.0, 0.15, 0.0, 0.0], "brow": [0.0, 0.0, 0.20, 0.0], "v": {"lid_n": 0.05, "lid_f": 0.05}}
 
+const GOOD: float = 6.4              # degrees; see _favour()
+var favour: float = 1.0              # 0 = the head stands exactly as the clip has it
+var push: float = 0.0                # how much the expression is overdrawn now (shapes.gd)
+var _calm := PackedFloat32Array()
+var _least := PackedFloat32Array()
+var _most := PackedFloat32Array()
 var amount: float = 1.0              # one slider for all of it
 var turned: float = 0.0              # radians the whole drawing is turned towards the lens (card.gd)
 var face: Node = null                # target_face.gd
@@ -71,6 +77,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var from: Vector3 = ((skel.global_transform.basis.orthonormalized() * turn).inverse() * (cam.global_position - skel.global_transform * pose.origin).rotated(Vector3.UP, -turned)).normalized()
 	yaw = rad_to_deg(atan2(from.x, from.z))
 	pitch = rad_to_deg(asin(clampf(from.y, -1.0, 1.0)))
+	if favour > 0.0 and absf(pitch) < 60.0: # front, three-quarter, profile, back: the angles an illustrator would choose
+		var by_deg: float = GOOD * favour * sin(deg_to_rad(yaw) * 8.0) * (1.0 - smoothstep(35.0, 60.0, absf(pitch)))
+		turn = turn * Basis(Vector3.UP, deg_to_rad(by_deg))
+		skel.set_bone_global_pose(_head, Transform3D((turn * _rest.inverse()).scaled_local(pose.basis.get_scale()), pose.origin))
+		yaw -= by_deg # he stays near them while the lens walks by and passes quickly from one to the next: a drawing that bends, then the next drawing
 	var side: float = 1.0 if yaw >= 0.0 else -1.0
 	var sum: Dictionary = {}
 	var nums: Dictionary = {}
@@ -106,13 +117,26 @@ static func _add(sum: Dictionary, nums: Dictionary, row: Dictionary, w: float) -
 			var r: Array = row[key]
 			sum[key] = (sum.get(key, Vector4.ZERO) as Vector4) + Vector4(r[0], r[1], r[2], r[3]) * w
 
+func _limits() -> void:
+	_calm = face.pack(face.face("calm"))
+	for p in face.PARAMS:
+		for _k in range(2 if bool(p[4]) else 1):
+			_least.append(float(p[1]))
+			_most.append(float(p[2]) * 1.15)
+	_calm.resize(mini(_calm.size(), 45)) # what comes after has other places in the shader
+
 # The drawn face has just been written by target_face.gd; the same list again with the corrections on it.
 func _numbers(nums: Dictionary, side: float) -> void:
-	if face == null or face.material == null or nums.is_empty():
+	if face == null or face.material == null or nums.is_empty() and push <= 0.0:
 		return
 	var v: PackedFloat32Array = face.material.get_shader_parameter("v")
 	if v.size() < 46 or v[46] > 0.5: # a comic face is one flat drawing already
 		return
+	if push > 0.0: # the drawing of the blow: the same expression, further from a calm face than any face could go
+		if _calm.is_empty():
+			_limits()
+		for i in range(_calm.size()):
+			v[i] = clampf(v[i] + (v[i] - _calm[i]) * push, _least[i], _most[i])
 	for n in nums:
 		var key: String = n
 		var i: int = 0

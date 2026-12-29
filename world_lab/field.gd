@@ -100,6 +100,37 @@ func _h(i: int, j: int) -> float:
 	var key := Vector2i(i >> 6, j >> 6)
 	return (hurt_at[key] as PackedFloat32Array)[((j & 63) * SN + (i & 63)) * 4] if hurt_at.has(key) else 0.0
 
+# The height of one square every half metre (66 x 66, first one a quarter metre inside), doubled, because the shape it is for is shrunk to half. These points are
+# the ones the damage is kept at, so nothing has to be looked up between them: a crater used to cost 50 ms here, all in one picture.
+func fine(k: Vector2i, least: float) -> PackedFloat32Array:
+	@warning_ignore("integer_division")
+	var from: Vector2i = k * int(SQUARE) + Vector2i.ONE * (N / 2 - 1)
+	var h: PackedFloat32Array
+	if from.x < 0 or from.y < 0 or from.x + 36 > N or from.y + 36 > N: # the rim of the country
+		h.resize(66 * 66)
+		for j in range(66):
+			for i in range(66):
+				h[j * 66 + i] = maxf(at(float(k.x) * SQUARE + 0.25 + 0.5 * float(i), float(k.y) * SQUARE + 0.25 + 0.5 * float(j)), least) * 2.0
+		return h
+	var land: Image = heights.get_region(Rect2i(from, Vector2i(36, 36)))
+	land.resize(72, 72, Image.INTERPOLATE_BILINEAR)
+	h = land.get_region(Rect2i(2, 2, 66, 66)).get_data().to_float32_array()
+	for sj in range(2):
+		for si in range(2):
+			var key: Vector2i = k + Vector2i(si, sj)
+			if not hurt_at.has(key):
+				continue
+			var a: PackedFloat32Array = hurt_at[key]
+			var wide: int = SN if si == 0 else 2
+			for j in range(SN if sj == 0 else 2):
+				var to: int = (sj * SN + j) * 66 + si * SN
+				var of: int = j * SN * 4
+				for i in range(wide):
+					h[to + i] += a[of + i * 4]
+	for i in range(h.size()):
+		h[i] = maxf(h[i], least) * 2.0
+	return h
+
 # Grass that is mown or burnt; `torn` = the earth itself is open.
 func hurt(p: Vector3, r: float, cut: float, torn: float) -> void:
 	_around(p, r, func(a: PackedFloat32Array, k: int, d: float, ang: float, _x: float, _z: float) -> void:

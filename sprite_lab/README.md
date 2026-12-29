@@ -9,13 +9,15 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 | `sheet.gdshader` | **How he is coloured (29 Dec):** one light and one shadow colour per material, both chosen (`SHEET` in `gear.gd`), no texture, drawn folds and chest lines, two brush marks on the plate, a thin ribbon of light from behind |
 | `sheet_ink.gdshader` | The pen: thin inner line, thick outer line; as wide as on paper, never under 1.5 pixels |
 | `card.gd` | Stands him in the world like a drawing: near parts no longer swell (`look4_flat`), and the same drawing may be held while the lens walks round (`look4_hold`, degrees) |
-| `hair.gd` | 14 loose locks on soft joints, 8 of them dark phantoms behind the head; other shapes for standing, running, dash, strike, hurt. One draw |
-| `shapes.gd` | The other model for a few drawings of a blow: bigger fist or foot, and a smear in the colours of his arm. Picture only, bones and reach stay |
+| `hair.gd` | **His hair as drawn tufts (29 Dec, afternoon):** 39 flat strips on soft joints, one draw. Every tuft is laid out anew for the angle he is seen from and is never foreshortened (`LIE`): a crown from the front, swept back from the side, and one drawing bends into the next. The solid hair is pressed onto the skull as the dark ground. `look4_tufts` 0 = solid hair with 14 loose locks. The same strips are the coat's long torn tails for dash, heavy blows and throws (`TAILS`) |
+| `shapes.gd` | Another shape for a move, there at once and gone at once (`MOVES`): claws for a grab, big head and helpless hands when he is struck, bigger fist or boot in a blow and bigger still when it comes at the lens, a smear in the colours of his arm, the expression overdrawn. Picture only: the bones the fight measures with stay |
 | `gear.gd`, `gear.gdshader` | `gear`: the 3D body with smoothed normals, chosen shadow colours, its own key light, hero build, drawn chest lines. `dress(model)`, `light(eye, model)` every frame, `undress()` |
 | `look4.gd` | **The switch in the game** (`look4`, Settings, FIGHTERS: TODAY / DRAWN, TARGET only). Dresses both fighters, plain build in first person, drawn blades and gore stains included; `look4_timing` 0 to 1. Off gives everything back |
-| `angles.gd` | The face that changes shape with the lens: 8 places of the head and some numbers of the drawn face, mixed from the front, 45, 90 degrees, above and below |
+| `angles.gd` | The face that changes shape with the lens: 8 places of the head and some numbers of the drawn face, mixed from the front, 45, 90 degrees, above and below. `look4_favour`: the head lingers at front, three-quarter and profile and passes quickly in between |
 | `timing.gd` | Takes frozen holds out of the clips: a little past the pose, back, slowly on. Never before the contact, never the feet |
 | `look4_test.gd` | 9 seconds without a window: on, off, first person, blades, another rival, another tier, nothing left behind |
+| `warm.gd` | All the look puts on later (other view, blades, hair, smear), drawn once behind the loading curtain. A new shader of this folder that is not on the stage from the start belongs in here |
+| `first_use.gd` | Proof of that, about a minute with a picture: counts what is still built for the first time in a fight. Right is 0 (without `warm.gd`: 6) |
 | `rubber.gd` | Stretch and squash in the vertex shader; the skeleton stays as it is. `play("heavy", place, way)`, `tick(delta)` |
 | `sprite_body.gd` | Shows any fighter as SOLID (3D), SPRITE (fixed set of pictures) or DRAWN (hidden 3D body, photographed once per drawing, redrawn as ink) |
 | `draw_look.gdshader` | The redrawing: flat brush shapes, uneven ink, living line, a blow that bends the drawing |

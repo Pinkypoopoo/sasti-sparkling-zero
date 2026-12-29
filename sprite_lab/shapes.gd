@@ -8,6 +8,22 @@ const Card := preload("res://sprite_lab/card.gd")
 const BIG: Array = [[-3.0, 1.0], [-1.0, 1.22], [0.0, 1.62], [1.6, 1.55], [3.0, 1.22], [5.5, 1.0]]
 const FIST: Array[String] = ["2a2540", "6f6a88", "a7a2ba", "d9c39c", "a97a54", "433955"] # the lanes of the stroke, from the outer side in
 const BOOT: Array[String] = ["9691a6", "9691a6", "8c4f2c", "4f4869", "34305a", "14112a"]
+# Other shapes for other moves, for as long as the move lasts: clip (how it begins) -> [first drawing, last drawing, {bone (begins with): size}, fingers].
+# fingers = [longer, further apart in degrees]. The first row that fits counts.
+const MOVES: Array = [
+	["seize", 0, 14, {"Hand_L": 1.42, "Hand_R": 1.42, "Elbow_L": 1.06, "Elbow_R": 1.06}, [1.22, 9.0]],      # the claw
+	["got_him", 0, 8, {"Hand_L": 1.30, "Hand_R": 1.30}, [1.15, 5.0]],
+	["has_him", 0, 99, {"Hand_L": 1.22, "Hand_R": 1.22}, [1.10, 3.0]],
+	["throw", 0, 9, {"Hand_L": 1.30, "Hand_R": 1.30, "Head": 1.05}, [1.12, 6.0]],
+	["hurt_heavy", 0, 7, {"Head": 1.16, "Hand_L": 1.20, "Hand_R": 1.20}, [1.15, 10.0]],                      # a struck man is all face and helpless hands
+	["hurt", 0, 5, {"Head": 1.10, "Hand_L": 1.10, "Hand_R": 1.10}, [1.08, 6.0]],
+	["thrown", 0, 12, {"Head": 1.10, "Hand_L": 1.22, "Hand_R": 1.22, "Foot_L": 1.12, "Foot_R": 1.12}, [1.15, 10.0]],
+	["flung", 0, 12, {"Head": 1.10, "Hand_L": 1.22, "Hand_R": 1.22, "Foot_L": 1.12, "Foot_R": 1.12}, [1.15, 10.0]],
+	["parry", 0, 6, {"Hand_L": 1.25, "Hand_R": 1.25}, [1.0, 0.0]],
+	["awaken", 3, 20, {"Head": 1.08, "Hand_L": 1.28, "Hand_R": 1.28}, [1.15, 10.0]],
+	["cast_", 0, 99, {"Hand_L": 1.22, "Hand_R": 1.22}, [1.12, 6.0]], ["ki_", 0, 99, {"Hand_L": 1.22, "Hand_R": 1.22}, [1.12, 6.0]],
+	["heavy", 0, 6, {"Head": 1.06}, [1.0, 0.0]], ["slam", 0, 10, {"Head": 1.06}, [1.0, 0.0]]]
+const LENS: float = 0.50              # a fist that comes at the lens is drawn that much bigger still
 const SHADER: String = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
@@ -47,6 +63,8 @@ void fragment() {
 static var _shader: Shader = null
 var amount: float = 1.0
 var player: AnimationPlayer = null
+var after: Callable = Callable()
+var push: float = 0.0                 # how much his face is overdrawn now, for angles.gd
 var bare: bool = true                 # fists; with drawn blades the blade has a trail of its own
 var smear := MeshInstance3D.new()
 var mat := ShaderMaterial.new()
@@ -56,19 +74,8 @@ var _limb: String = ""
 func setup(skel: Skeleton3D, p_player: AnimationPlayer) -> void:
 	name = "MoveShapes"
 	player = p_player
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
-	mat.shader = _shader
-	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(14):
-		for c in [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]:
-			strip.set_uv(Vector2(float(i + c[0]) / 14.0, c[1]))
-			strip.set_normal(Vector3.UP)
-			strip.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
-			strip.add_vertex(Vector3(float(i), float(c[1]), 0.0) * 0.01)
-	smear.mesh = strip.commit()
+	mat.shader = _drawing()
+	smear.mesh = _strip()
 	smear.material_override = mat
 	smear.name = "MoveSmear"
 	smear.top_level = true
@@ -82,16 +89,48 @@ func off() -> void:
 	if is_instance_valid(smear):
 		smear.free()
 
+static func _drawing() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
+	return _shader
+
+static func _strip() -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(14):
+		for c in [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]:
+			strip.set_uv(Vector2(float(i + c[0]) / 14.0, c[1]))
+			strip.set_normal(Vector3.UP)
+			strip.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
+			strip.add_vertex(Vector3(float(i), float(c[1]), 0.0) * 0.01)
+	return strip.commit()
+
+# For the warm-up behind the curtain (warm.gd).
+static func sample() -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _strip()
+	out.material_override = ShaderMaterial.new()
+	(out.material_override as ShaderMaterial).shader = _drawing()
+	return out
+
 static func close() -> void:
 	_shader = null
 
-func _process_modification_with_delta(_delta: float) -> void:
+func _process_modification_with_delta(delta: float) -> void:
+	_shape()
+	if after.is_valid(): # hair and coat tails grow on the body as it is drawn now; outside of here the bones are the fight's again
+		after.call(delta)
+
+func _shape() -> void:
 	var skel: Skeleton3D = get_skeleton()
 	smear.visible = false
-	if skel == null or player == null or amount <= 0.0 or player.current_animation == "":
+	push = 0.0
+	if skel == null or player == null or amount <= 0.0 or player.assigned_animation == "" or not player.has_animation(player.assigned_animation):
 		_trail.clear()
 		return
-	var a: Animation = player.get_animation(player.current_animation)
+	var a: Animation = player.get_animation(player.assigned_animation)
+	_move(skel, player.assigned_animation, player.current_animation_position * 24.0)
 	if not a.has_meta("contact") or not a.has_meta("limb"):
 		_trail.clear()
 		return
@@ -104,9 +143,17 @@ func _process_modification_with_delta(_delta: float) -> void:
 		_trail.clear()
 	var now: float = player.current_animation_position * 24.0 - float(a.get_meta("contact"))
 	var big: float = _curve(now)
+	push = maxf(push, 0.55 * amount * smoothstep(-3.0, 0.0, now) * (1.0 - smoothstep(3.0, 7.0, now)))
 	var fist: bool = limb.begins_with("Hand")
-	skel.set_bone_pose_scale(bone, Vector3.ONE * (1.0 + (big - 1.0) * amount * (1.0 if fist else 0.6)))
 	var body: Transform3D = skel.get_global_transform_interpolated()
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null and big > 1.0: # towards the lens the fist grows, away from it it does not
+		var at: Vector3 = body * skel.get_bone_global_pose(bone).origin
+		var from: Vector3 = body * skel.get_bone_global_pose(skel.get_bone_parent(bone)).origin
+		big *= 1.0 + LENS * (big - 1.0) * smoothstep(0.15, 0.85, (at - from).normalized().dot((cam.global_position - at).normalized()))
+	var much: float = (big - 1.0) * amount * (1.0 if fist else 0.6)
+	skel.set_bone_pose_scale(bone, skel.get_bone_pose_scale(bone) * (1.0 + much))
+	_thick(skel, skel.get_bone_parent(bone), 1.0 + much * 0.30) # the forearm or the shin leads over to it
 	_trail.append(body * skel.get_bone_global_pose(bone).origin)
 	if _trail.size() > 7:
 		_trail.pop_front()
@@ -134,6 +181,44 @@ func _process_modification_with_delta(_delta: float) -> void:
 		lanes.append(Vector4(col.r, col.g, col.b, 1.0))
 	mat.set_shader_parameter("lane", lanes)
 	smear.visible = true
+
+# Fat, not longer, and what hangs on it keeps its size and place.
+func _thick(skel: Skeleton3D, bone: int, much: float) -> void:
+	var kids: Array = []
+	for k in skel.get_bone_children(bone):
+		kids.append([k, skel.get_bone_global_pose(k)])
+	skel.set_bone_pose_scale(bone, skel.get_bone_pose_scale(bone) * much)
+	for k in kids:
+		skel.set_bone_global_pose(k[0], k[1])
+
+func _move(skel: Skeleton3D, clip: String, t: float) -> void:
+	for row in MOVES:
+		if not clip.begins_with(row[0]):
+			continue
+		var on: float = smoothstep(float(row[1]) - 0.5, float(row[1]) + 1.0, t) * (1.0 - smoothstep(float(row[2]) - 1.5, float(row[2]) + 1.0, t)) * amount
+		if on <= 0.0:
+			return
+		if row[3].has("Head"):
+			push = 0.55 * on
+		for bone in row[3]:
+			var i: int = skel.find_bone(bone)
+			if i >= 0:
+				skel.set_bone_pose_scale(i, skel.get_bone_pose_scale(i) * lerpf(1.0, row[3][bone], on))
+		if row[4][0] > 1.0:
+			_fingers(skel, float(row[4][0]), float(row[4][1]), on)
+		return
+
+func _fingers(skel: Skeleton3D, longer: float, apart: float, on: float) -> void:
+	for side in ["Left", "Right"]:
+		var k: int = -1
+		for finger in ["Index", "Middle", "Ring", "Little"]:
+			k += 1
+			var i: int = skel.find_bone(side + finger + "Proximal")
+			if i < 0:
+				return
+			skel.set_bone_pose_scale(i, Vector3.ONE * lerpf(1.0, longer, on))
+			var turn := Quaternion(Vector3.UP, deg_to_rad(apart * (1.5 - float(k)) * (1.0 if side == "Left" else -1.0)) * on)
+			skel.set_bone_pose_rotation(i, turn * skel.get_bone_pose_rotation(i))
 
 static func _v4(v: Vector3, w: float) -> Vector4:
 	return Vector4(v.x, v.y, v.z, w)

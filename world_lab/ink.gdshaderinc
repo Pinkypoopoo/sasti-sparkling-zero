@@ -2,7 +2,11 @@
 // All surfaces speak in TONES: 0 ink, 1 deep, 2 shade, 3 main, 4 light, 5 paper. Seven colours in all; changing them repaints the whole arena.
 uniform vec3 pal[6] : source_color;
 uniform vec3 accent : source_color = vec3(0.80, 0.16, 0.10);
+#ifdef LIGHT // a phone looks once, not up to four times along the ground
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+#else
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic; // r coarse, g fine, b streaks, a white; each with an even spread
+#endif
 uniform float mist = 1.0;       // 0 = clear air
 uniform float mist_from = 26.0;
 uniform float mist_to = 210.0;
@@ -41,6 +45,9 @@ float hatch(vec2 uv, float ink, float step_m, float dist) {
 // Air as cut paper: a few flat steps with a torn edge, never a soft fog. Near by it thickens as fast as it always did; a kilometre away it still lets the
 // great things through, and it lies low: what is tall stands out of it.
 float air(vec3 world, float dist) {
+#ifdef LIGHT
+	if (dist < mist_from) { return 0.0; } // the air begins there
+#endif
 	float low = exp(-max(world.y, 0.0) * 0.045);
 	float k = 0.62 * smoothstep(mist_from, mist_to, dist) + mix(0.16, 0.38, low) * smoothstep(150.0, 760.0, dist);
 	k *= mist * (1.0 + 0.45 * exp(-max(world.y, 0.0) * 0.14));
