@@ -1,4 +1,4 @@
-# New combat (test on branch `sprite-lab`, 2026-12-28)
+# New combat (in the game since 2026-12-29, still being tuned)
 
 Nothing here is decided: it is a test for the user to play. Solo fights only (linked matches keep the old rules), TARGET look, fighters with a movement library of their own. Built and tested in the cloud without a graphics chip: feel, sound and real speed are not judged.
 

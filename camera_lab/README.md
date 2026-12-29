@@ -1,6 +1,6 @@
 # camera_lab: first person near, third person far, without a cut
 
-A test on the branch `sprite-lab`. Only this folder is new; no file of the game is changed, nothing here is loaded by the game itself, nothing is saved.
+A test. Only this folder belongs to it; no file of the game is changed, nothing here is loaded by the game itself, nothing is saved.
 
 Play it (fish or bash):
 

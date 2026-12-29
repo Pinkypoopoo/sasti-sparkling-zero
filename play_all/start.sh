@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One start for every test on the branch sprite-lab: gets the newest version, prepares it, shows the list, starts what was picked, comes back to the list.
+# One start for every test: gets the newest version, prepares it, shows the list, starts what was picked, comes back to the list.
 # Only a folder called ssz-tests is ever moved to the newest version; every test has a save of its own, so the real save and the normal game stay as they are.
 main() {
 cd "$(dirname "$0")/.." || exit 1
@@ -9,7 +9,7 @@ mkdir -p "$STATE"
 if [ "$(basename "$HERE")" = ssz-tests ] && [ "$SSZ_UPDATED" != 1 ]; then
 	echo "Looking for a newer version ..."
 	WAS="$(git rev-parse HEAD)"
-	if timeout 600 git fetch -q --depth 1 origin sprite-lab && git checkout -qf --detach FETCH_HEAD; then
+	if timeout 600 git fetch -q --depth 1 origin Pinkypoopoo-patch-1 && git checkout -qf --detach FETCH_HEAD; then
 		[ "$WAS" = "$(git rev-parse HEAD)" ] || SSZ_UPDATED=1 exec bash play_all/start.sh "$@" # this file may be a newer one now
 	else
 		echo "Could not get the newest version. Starting the one that is here."
