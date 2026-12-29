@@ -76,6 +76,10 @@ func _main() -> void:
 		root.add_child(man)
 	world.stand(0, Vector3(0, 0, 2.2))
 	world.stand(1, Vector3(0.3, 0, -2.8))
+	await _takes()
+	quit()
+
+func _takes() -> void:
 	for key in str(opt["only"]).split(","):
 		if has_method("_do_" + key):
 			await call("_do_" + key)
@@ -84,7 +88,6 @@ func _main() -> void:
 		cam.fov = e[2]
 		cam.look_at_from_position(e[0], e[1])
 		await _save(key)
-	quit()
 
 func _save(shot: String, frames: int = 3) -> void:
 	for i in range(frames):
@@ -339,3 +342,107 @@ func _do_cpu() -> void: # what the arena asks of the processor in every picture
 	t0 = Time.get_ticks_usec()
 	world.hit(Vector3(0, 0.5, 60), Vector3.UP, 1.6)
 	print("CPU a crater   %.1f ms" % [(Time.get_ticks_usec() - t0) / 1000.0])
+
+# Somebody runs through the lake, turns, stands, and a heavy blow falls beside him: what the water does.
+# The dragon comes up, second by second, with the water worked out all the way: when it breaks through, how it looks and roars, how it goes down.
+func _do_rise() -> void:
+	world.set_process(false)
+	var deep := Vector3(world.Places.Map.DEEP.x, 0.0, world.Places.Map.DEEP.y)
+	_eye(Vector3(58.0, 2.4, -272.0), deep + Vector3(-8.0, 11.0, 0.0), 46.0)
+	world.travel(cam.global_position, true)
+	world.life.lens = cam.global_position
+	var dragon: Node3D = world.flock.dragon
+	dragon.rise()
+	var last: float = -50.0
+	var ups: int = 0
+	var due: Array = []
+	var roars: bool = false
+	while dragon.t < 34.0:
+		world.step(1.0 / 40.0)
+		var y: float = dragon._way[0].y
+		var at: float = dragon.t
+		if last < -6.0 and y >= -6.0 and at > 1.0:
+			ups += 1
+			for q in ([0.15, 0.55, 1.1] if ups == 1 else [0.0, 0.35, 0.8, 1.5]):
+				due.append([at + float(q), "up%d_%03d" % [ups, int(float(q) * 100.0)], 0])
+		if last > 0.0 and y <= 0.0:
+			due.append([at + 0.25, "down%d" % ups, 0])
+		if dragon.doing == "roar" and not roars:
+			roars = true
+			for q in [0.05, 0.9, 1.25, 2.2, 3.4]:
+				due.append([at + float(q), "roar_%03d" % int(float(q) * 100.0), 1])
+		last = y
+		var shot: bool = false
+		for d in due.duplicate():
+			if at >= float(d[0]):
+				due.erase(d)
+				shot = true
+				get_root().disable_3d = false
+				var was: Transform3D = cam.global_transform
+				if d[2] == 1:
+					var h: Transform3D = dragon.head.global_transform
+					_eye(h * Vector3(30.0, -4.0, -44.0), h * Vector3(0, -1.0, -10.0), 44.0)
+				await _save("rise_" + str(d[1]), 1)
+				cam.global_transform = was
+				cam.fov = 46.0
+				get_root().disable_3d = true
+		if not shot:
+			await process_frame
+	get_root().disable_3d = false
+	world.set_process(true)
+
+func _do_round() -> void: # the round in the deep and the way to it
+	for e in [["way", Vector3(82.0, 3.4, -262.0), Vector3(92.0, 6.0, -338.0), 62.0], ["on", Vector3(90.0, 2.2, -319.0), Vector3(93.0, 8.0, -366.0), 66.0], ["stair", Vector3(112.0, 33.0, -258.0), Vector3(92.0, 0.0, -338.0), 60.0], ["back", Vector3(104.0, 6.0, -352.0), Vector3(84.0, 1.0, -326.0), 66.0]]:
+		_eye(e[1], e[2], e[3])
+		world.travel(cam.global_position, true)
+		_pass(0.2)
+		await _save("round_" + str(e[0]))
+
+func _do_face() -> void: # its face from very near, as somebody sees it who stands before it
+	var dragon: Node3D = world.flock.dragon
+	var deep := Vector3(world.Places.Map.DEEP.x, 0.0, world.Places.Map.DEEP.y)
+	dragon.watched = deep + Vector3(-160.0, 0.0, 120.0)
+	world.life.lens = dragon.watched
+	dragon.rise()
+	dragon._said = 9
+	dragon.t = (dragon._hold - 40.0) / 24.0 + 3.33 + dragon._WAIT * 0.55
+	for a in ["", "roar"]:
+		if a != "":
+			dragon.act(a)
+		for q in range(50):
+			dragon._pose(0.03)
+		var h: Transform3D = dragon.head.global_transform
+		for e in [["front", Vector3(0.0, 2.0, -44.0), 44.0], ["low", Vector3(6.0, -3.0, -42.0), 50.0], ["near", Vector3(17.0, 2.0, -24.0), 50.0]]:
+			_eye(h * (e[1] as Vector3), h * Vector3(0, -0.5, -16.0), e[2])
+			await _save("face_%s_%s" % [e[0], a if a != "" else "calm"])
+
+func _do_wade() -> void:
+	world.set_process(false)
+	var from := Vector3(-30.0, -0.6, -150.0)
+	for n in range(150):
+		var k: float = float(n) / 60.0
+		var at: Vector3 = from + Vector3(minf(k, 1.6) * 6.5 - 5.0, 0.0, 1.6 * sin(minf(k, 1.6) * 2.2))
+		at.y = maxf(world.field.at(at.x, at.z), -0.85)
+		world.stand(0, at)
+		world.stand(1, from + Vector3(9.0, 0.0, -3.0))
+		cam.fov = 60.0
+		cam.look_at_from_position(from + Vector3(1.0, 2.3, 7.0), from + Vector3(0.0, 0.4, 0.0))
+		if n == 118:
+			world.hit(from + Vector3(1.0, 0.2, 0.5), Vector3.DOWN, 1.0)
+		world.step(1.0 / 60.0)
+		if OS.has_environment("WAVES") and n % 20 == 0:
+			await RenderingServer.frame_post_draw
+			var img: Image = world.waves[0].texture().get_image()
+			var lo := Color(9, 9, 9, 9)
+			var hi := Color(-9, -9, -9, -9)
+			for y in range(0, 256, 3):
+				for x in range(0, 256, 3):
+					var c: Color = img.get_pixel(x, y)
+					lo = Color(minf(lo.r, c.r), minf(lo.g, c.g), minf(lo.b, c.b), minf(lo.a, c.a))
+					hi = Color(maxf(hi.r, c.r), maxf(hi.g, c.g), maxf(hi.b, c.b), maxf(hi.a, c.a))
+			print("WAVES ", n, " format ", img.get_format(), " ", lo, " ", hi, " ", world.waves[0].window())
+		if n in [40, 80, 116, 124, 132, 148]:
+			await _save("wade_%d" % n, 1)
+		else:
+			await process_frame
+	world.set_process(true)

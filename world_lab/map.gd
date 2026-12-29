@@ -22,6 +22,10 @@ const WHEEL := Vector2(96.0, 112.0)
 const BELFRY := Vector2(-110.0, -104.0)      # the tower the great bell fell from
 const DEEP := Vector2(150.0, -306.0)         # the one deep place of the north lake; the dragon comes up there
 const DEEP_R: float = 92.0
+const ROUND := Vector2(92.0, -338.0)         # a round of stone in the deep; the dragon keeps what hangs under it (boss.gd)
+const ROUND_R: float = 22.0
+const ROUND_WAY: Array = [Vector2(84.0, -268.0), Vector2(94.0, -290.0), Vector2(92.0, -318.0)] # the broken way out to it
+const MOAT: float = 58.0                     # deep water goes round it so far
 const STAIR := Vector2(62.0, -198.0)         # the first step; it climbs toward the deep and ends in the air
 const BONES := Vector2(-84.0, 116.0)         # the middle of the breast of an older one
 const BONES_WAY := Vector2(-0.94, 0.34)      # from its skull to its tail
@@ -41,7 +45,8 @@ const STARTS: Array = [
 	["bones", Vector2(31.0, 98.0), Vector2(-0.99, -0.10)],
 	["swords", Vector2(-236.0, 232.0), Vector2(-0.74, 0.67)],
 	["stair", Vector2(20.0, -230.0), Vector2(0.87, -0.49)],
-	["belfry", Vector2(-58.0, -58.0), Vector2(-0.75, -0.66)]]
+	["belfry", Vector2(-58.0, -58.0), Vector2(-0.75, -0.66)],
+	["round", Vector2(88.0, -276.0), Vector2(0.15, -0.99)]]
 
 const HILLS: Array = [[-7.0, 66.0, 40.0, 5.2], [-338.0, 330.0, 150.0, 24.0], [430.0, 330.0, 120.0, 19.0], [-452.0, 96.0, 92.0, 13.0], [352.0, -356.0, 110.0, 12.0], [60.0, 474.0, 90.0, 9.0]]
 const WAYS: Array = [ # the old paved roads: width, then the places they join
@@ -89,6 +94,7 @@ static func spare(p: Vector2) -> float:
 static func later(p: Vector2) -> float:
 	var d: float = p.distance_to(BELFRY) - 24.0
 	d = minf(d, p.distance_to(DEEP) - DEEP_R)
+	d = minf(d, p.distance_to(ROUND) - MOAT - 8.0)
 	var go: Vector2 = (DEEP - STAIR).normalized()
 	d = minf(d, off_line(p, [STAIR - go * 6.0, STAIR + go * 84.0]) - 18.0)
 	d = minf(d, off_line(p, [BONES - BONES_WAY * 78.0, BONES + BONES_WAY * 88.0]) - 17.0)

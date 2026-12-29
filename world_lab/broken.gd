@@ -153,11 +153,7 @@ func _open(soil: Vector3, way: Vector3, strength: float, amount: float, wet: boo
 		if not wet: # in the lake it is full at once
 			world.seep(soil, r)
 		world.ground_torn.emit()
-	if wet:
-		for i in range(int(10.0 + 12.0 * strength)):
-			var a: float = TAU * float(i) / (10.0 + 12.0 * strength)
-			var o := Vector3(cos(a), 0, sin(a))
-			puff(Vector3(soil.x, 0.1, soil.z) + o * r * 0.5, o * 2.2 * strength + Vector3.UP * _rng.randf_range(4.0, 8.5) * strength, _rng.randf_range(0.4, 0.9) * strength, 0.9, 4.8)
+	if wet: # the water stands up instead (world._blow, spray.gd)
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var lens: Vector3 = ((cam.global_position - soil) * Vector3(1, 0, 1)).normalized() if cam != null else Vector3.ZERO

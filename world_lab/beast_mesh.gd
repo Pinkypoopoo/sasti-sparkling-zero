@@ -166,9 +166,9 @@ static func _track(s: float, keys: Array) -> float: # smooth between [place, val
 	return keys[-1][1]
 
 const HEAD: float = 27.0
-const WIDE: Array = [[0.0, 4.5], [0.17, 6.0], [0.34, 5.0], [0.52, 3.7], [0.70, 3.0], [0.87, 3.1], [0.96, 2.2], [1.0, 0.9]]
-const HIGH: Array = [[0.0, 4.6], [0.20, 5.6], [0.36, 5.4], [0.48, 4.0], [0.62, 3.1], [0.78, 2.5], [0.89, 2.9], [0.96, 2.1], [1.0, 0.9]]
-const LIP: Array = [[0.0, -3.4], [0.12, -2.6], [0.24, -1.3], [0.42, -0.7], [0.55, -1.25], [0.68, -0.7], [0.82, -1.35], [0.94, -0.9], [1.0, -0.2]]
+const WIDE: Array = [[0.0, 4.5], [0.17, 6.0], [0.34, 5.2], [0.52, 3.5], [0.70, 2.55], [0.87, 2.75], [0.96, 2.15], [1.0, 1.25]]
+const HIGH: Array = [[0.0, 4.6], [0.20, 5.6], [0.36, 5.4], [0.48, 4.0], [0.62, 3.1], [0.78, 2.5], [0.89, 2.9], [0.96, 2.2], [1.0, 1.1]]
+const LIP: Array = [[0.0, -3.4], [0.12, -2.6], [0.24, -1.3], [0.42, -0.7], [0.55, -1.25], [0.68, -0.7], [0.82, -1.35], [0.94, -1.25], [1.0, -1.05]]
 
 static func skin(s: float, a: float) -> Vector3: # s from the neck to the snout, a from the right lip (0) over the top to the left lip (PI)
 	var w: float = _track(s, WIDE)
@@ -195,6 +195,7 @@ func head() -> void:
 	tone = 2.0
 	jaw = 0.0
 	_grid(func(s: float, k: float) -> Vector3: return skin(s, k * PI), rows, cols, 9.0, 13.0, false)
+	_muzzle()
 	# palate
 	kind = KIND["mouth"]
 	tone = 0.6
@@ -212,7 +213,10 @@ func head() -> void:
 		var e: Vector3 = _jaw_skin(s, 0.0)
 		return Vector3(lerpf(e.x, -e.x, k) * 0.98, e.y - 0.7 * sin(PI * k), e.z), 20, 6, 4.0, 11.0, false)
 	tone = 2.4 # tongue
+	own = 50.0
 	_tube([Vector3(0, -2.6, -6.0), Vector3(0, -2.0, -10.0), Vector3(0.3, -1.7, -14.0), Vector3(-0.2, -1.4, -17.5), Vector3(0.2, -0.6, -20.0)], [1.5, 1.7, 1.4, 0.9, 0.1], 8, 0.45, 0.0)
+	own = 0.0
+	_cheeks()
 	# teeth
 	kind = KIND["bone"]
 	tone = 4.7
@@ -238,8 +242,8 @@ func head() -> void:
 	tone = 5.0
 	for s in [-1.0, 1.0]:
 		var at: Vector3 = skin(0.428, PI * (0.5 - 60.0 / 180.0))
-		var mid := Vector3(at.x * s * 0.93, at.y, at.z)
-		var look := Vector3(s * 0.86, 0.22, -0.46).normalized()
+		var mid := Vector3(at.x * s * 0.96, at.y + 0.25, at.z - 0.2)
+		var look := Vector3(s * 0.74, 0.26, -0.62).normalized()
 		var right: Vector3 = look.cross(Vector3.UP).normalized()
 		var up: Vector3 = right.cross(look)
 		for q in range(5):
@@ -249,15 +253,97 @@ func head() -> void:
 					var r: float = float(e[0]) / 5.0 * 1.35
 					var a: float = TAU * float(e[1]) / 12.0
 					var d: Vector3 = look * cos(r) + (right * cos(a) + up * sin(a)) * sin(r)
-					c.append([mid + d * 1.12, d, Vector2(cos(a), sin(a)) * sin(r), 0.0, 0.0])
+					c.append([mid + d * 1.36, d, Vector2(cos(a), sin(a)) * sin(r), 0.0, 0.0])
 				_quad(c[0], c[1], c[2], c[3])
 	_horns()
 	_mane()
 
+# The front of the snout, what somebody sees who stands before it: a blunt plate of skin with a ridge in the middle, two nostrils that open forward, the front teeth.
+func _muzzle() -> void:
+	var cols: int = 22 if fine else 14
+	for low in [false, true]:
+		kind = KIND["skin"]
+		tone = 2.0
+		jaw = 1.0 if low else 0.0
+		var tip := Vector3(0, -2.0, -26.75) if low else Vector3(0, -0.10, -27.75)
+		var rim: Array = []
+		for c in range(cols + 1):
+			rim.append(_jaw_skin(1.0, float(c) / float(cols)) if low else skin(1.0, float(c) / float(cols) * PI))
+		rim.append(rim[0]) # the lip itself
+		for c in range(rim.size() - 1):
+			var a: Vector3 = rim[c]
+			var b: Vector3 = rim[c + 1]
+			var ma: Vector3 = a.lerp(tip, 0.55) + Vector3(0, 0, -0.30)
+			var mb: Vector3 = b.lerp(tip, 0.55) + Vector3(0, 0, -0.30)
+			for q in [[a, b, mb], [a, mb, ma], [ma, mb, tip]]:
+				var n: Vector3 = ((q[1] as Vector3) - q[0]).cross((q[2] as Vector3) - q[0]).normalized()
+				if n.z > 0.0:
+					n = -n
+				for v: Vector3 in q:
+					_p(v, n, Vector2(v.x * 1.3 + 4.0, 13.0 + v.y * 0.5))
+	jaw = 0.0
+	kind = KIND["mouth"]
+	tone = 0.0
+	for s in [-1.0, 1.0]: # nostrils: a drop on its side, dark, with a rim
+		for e in [[1.30, KIND["skin"], 0.0], [1.0, KIND["mouth"], -0.10]]:
+			kind = e[1]
+			tone = 2.0 if e[2] == 0.0 else 0.0
+			var ring: Array = []
+			for i in range(11):
+				var a: float = TAU * float(i) / 10.0
+				var r: float = (0.62 + 0.28 * cos(a - 0.7)) * float(e[0])
+				ring.append(Vector3(s * (1.32 + cos(a) * r * 0.95), 0.72 + sin(a) * r * 0.62, -26.72 - 0.35 * (1.0 - cos(a)) * 0.5 + float(e[2]) - 0.20 * absf(sin(a))))
+			var c := Vector3(s * 1.32, 0.72, -26.95 + float(e[2]))
+			for i in range(10):
+				for v: Vector3 in [c, ring[i], ring[i + 1]]:
+					_p(v, Vector3(s * 0.4, 0.4, -0.8).normalized(), Vector2(v.x, v.y))
+	kind = KIND["bone"]
+	tone = 4.7
+	for i in range(5): # the front teeth, crooked
+		var x: float = (float(i) - 2.0) * 0.46
+		var long: float = [1.25, 0.75, 1.0, 0.65, 1.35][i]
+		jaw = 0.0
+		_tooth(Vector3(x, -0.95, -27.05 + 0.22 * absf(x)), Vector3(x * 1.08, -0.95 - long, -27.25 + 0.22 * absf(x)), 0.26)
+		if i < 4:
+			jaw = 1.0
+			var x2: float = x + 0.23
+			_tooth(Vector3(x2, -1.30, -26.0 + 0.2 * absf(x2)), Vector3(x2 * 1.05, -1.30 + long * 0.9, -26.35 + 0.2 * absf(x2)), 0.24)
+	jaw = 0.0
+	kind = KIND["skin"]
+	tone = 2.0
+
+# The skin between the jaws, from the hinge to the corner of the mouth: its upper edge stays, its lower edge goes with the jaw, folds run between them.
+func _cheeks() -> void:
+	var n: int = 9 if fine else 6
+	var rows: int = 5 if fine else 3
+	kind = KIND["mouth"]
+	tone = 1.5
+	for s in [-1.0, 1.0]:
+		var all: Array = []
+		for i in range(n + 1):
+			var k: float = float(i) / float(n)
+			var line: Array = []
+			for q in range(rows + 1):
+				var o: float = float(q) / float(rows)
+				var back: float = 0.10 * sin(PI * o) * k # its free edge hangs back in a bow
+				var at: float = lerpf(0.06, 0.40, k) - back
+				var a: Vector3 = skin(at, 0.0)
+				var b: Vector3 = _jaw_skin(at, 0.0)
+				var v: Vector3 = a.lerp(b, o)
+				line.append([Vector3(absf(v.x) * 0.95 * s, v.y, v.z), o])
+			all.append(line)
+		for i in range(n):
+			for q in range(rows):
+				for e in [[i, q], [i + 1, q], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i, q + 1]]:
+					var p: Array = all[e[0]][e[1]]
+					jaw = clampf(float(p[1]), 0.02, 0.98)
+					_p(p[0], Vector3(s, 0.0, -0.2).normalized(), Vector2(float(e[1]), float(e[0]) * 1.1))
+	jaw = 1.0
+
 func _jaw_skin(s: float, k: float) -> Vector3: # k 0 right lip, under the chin, 1 left lip
 	var w: float = _track(s, WIDE) * 0.90
 	var lip: float = _track(s, LIP) - 0.15
-	var deep: float = _track(s, [[0.0, 3.6], [0.16, 4.2], [0.35, 3.0], [0.6, 2.0], [0.85, 2.2], [0.95, 1.7], [1.0, 0.5]])
+	var deep: float = _track(s, [[0.0, 3.6], [0.16, 4.2], [0.35, 3.0], [0.6, 2.0], [0.85, 2.3], [0.95, 2.1], [1.0, 1.4]])
 	var a: float = PI * k
 	var c: float = cos(a)
 	return Vector3(signf(c) * pow(absf(c), 0.75) * w, lip - deep * pow(sin(a), 0.8), -s * HEAD * 0.965)

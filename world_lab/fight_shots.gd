@@ -233,6 +233,73 @@ func _do_places() -> void: # the game's own camera at every start place, and whe
 		await _shot("place_%d" % i)
 	opt["place"] = "0"
 
+# The fight on the round, played by nobody: every attack once, with the game's camera and from the side; then the end and the bell.
+func _do_boss() -> void:
+	await _marks(5.0)
+	player.data_store.tuning["immortal_mode"] = true
+	for i in range(guest.Map.STARTS.size()):
+		if guest.Map.STARTS[i][0] == "round":
+			guest.go_to(i)
+	var c: Vector3 = guest.Boss.mid()
+	var stand := func(at: Vector3) -> void:
+		player.global_position = at + Vector3.UP * 1.4
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+	stand.call(c + Vector3(0, 0, 6))
+	var b: Node = guest.boss
+	var parts: PackedStringArray = str(opt.get("acts", "rise,bite,sweep,jet,dive,leap,rage,end")).split(",")
+	for i in range(40):
+		await _frames(1)
+		if b.moves:
+			break
+	print("BOSS ", b.state, " rival ", combat.boss_display_name(), " ", combat.boss_hp_ratio())
+	var side := func(on: bool, from: Vector3 = Vector3(-22, 8, 25), to: Vector3 = Vector3(14, 6, 0)) -> void:
+		if not on:
+			_own_cam_off()
+			return
+		_look_from(c + from, c + to, 62.0, 0.0)
+	for what in parts:
+		if what == "bell":
+			b.beaten = true
+			b._bell_up = 0.96
+			await _frames(200)
+			for v in [[Vector3(4, 5, -12), 52.0, "near"], [Vector3(-3, 3, 10), 40.0, "far"]]:
+				_look_from(c + v[0], b._bell.position + Vector3.UP * 3.0, v[1], 0.0)
+				await _shot("bell_" + str(v[2]))
+			_own_cam_off()
+			continue
+		if what == "end":
+			b.hp = 5.0
+			b._write()
+			combat.apply_damage(b.td, 50.0, 0.0)
+		elif what != "rise":
+			stand.call(c + Vector3(2, 0, 4))
+			if what in ["bite", "sweep"]:
+				b.dragon.act("bite" if what == "bite" else "hiss")
+			elif what == "jet":
+				b.dragon.act("spit")
+			b._pause = 99.0
+			if what == "leap":
+				b._leap()
+			else:
+				b._go(what)
+		var at: float = 0.0
+		var due: Array = {"rise": [2.2, 3.0, 5.4, 7.5], "bite": [0.7, 1.0, 1.2, 2.4], "sweep": [0.9, 1.3, 1.7], "jet": [1.0, 1.6, 2.6], "dive": [0.7, 1.4], "leap": [0.6, 1.3, 2.2, 3.4, 5.6], "rage": [1.9, 2.8], "end": [4.2, 7.0]}[what]
+		for d in due:
+			while at < float(d):
+				b._pause = 99.0
+				await _frames(1)
+				at += 1.0 / 60.0
+			for v in [false, true]:
+				side.call(v)
+				await _shot("%s_%03d_%s" % [what, int(float(d) * 100.0), "side" if v else "game"])
+				at += 2.0 / 60.0
+			side.call(false)
+		print("ACT ", what, " state ", b.state, " did ", b.log_of.slice(-5), " hp ", snappedf(player.hp, 1.0))
+		while b.on and b.state != "watch" and at < 14.0:
+			await _frames(1)
+			at += 1.0 / 60.0
+
 func _do_dragon() -> void: # the duel at the stair, and who comes to look at it
 	opt["place"] = "10"
 	await _marks(5.0)

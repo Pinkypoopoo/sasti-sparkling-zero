@@ -11,9 +11,11 @@ const Plants := preload("res://world_lab/plants.gd")
 const Life := preload("res://world_lab/life.gd")
 const Broken := preload("res://world_lab/broken.gd")
 const Flock := preload("res://world_lab/flock.gd")
+const Spray := preload("res://world_lab/spray.gd")
 const Sound := preload("res://world_lab/sound.gd")
 const Map := preload("res://world_lab/map.gd")
 const Tops := preload("res://world_lab/city_tops.gd")
+const Ripples := preload("res://world_lab/ripples.gd")
 const Yard := preload("res://world_lab/yard.gd")
 const Places := preload("res://world_lab/places.gd")
 const WATER_Y: float = -0.03
@@ -50,6 +52,7 @@ var life: Life = null
 var broken: Broken = null
 var sound: Sound = null
 var flock: Flock = null
+var spray: Spray = null
 var sun: DirectionalLight3D = null
 var clock: float = 0.0
 var moon_way := Vector3(-0.250, 0.292, -0.923).normalized()
@@ -104,12 +107,16 @@ var _shade_now: Image = null
 const PHONE_ORDER: Dictionary = {"stone": -2, "bell": -2, "grass": -1, "ground": 1, "water": 2, "city": 3, "sky": 6}
 var shade: ImageTexture = null          # the moonlight worked out beforehand (bake_shade.gd)
 
+var _seas: Array[ShaderMaterial] = []   # whatever has to know how high the water stands
+
 func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var light: String = "res://world_lab/%s_light.gdshader" % path
 	m.shader = load(light if phone and ResourceLoader.exists(light) else "res://world_lab/%s.gdshader" % path)
 	m.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
 	_mats.append(m)
+	if path in ["water", "ground", "beast", "beast_under", "splash"]:
+		_seas.append(m)
 	if path in ["stone", "grass", "plant", "ground", "bell"]:
 		_lamp_mats.append(m)
 	if phone:
@@ -176,6 +183,9 @@ func _ready() -> void:
 	life = Life.new()
 	life.world = self
 	add_child(life)
+	spray = Spray.new()
+	spray.world = self
+	add_child(spray)
 	flock = Flock.new()
 	flock.world = self
 	add_child(flock)
@@ -186,7 +196,14 @@ func _ready() -> void:
 	_apply()
 	print("WORLD built in %d ms" % (Time.get_ticks_msec() - t0))
 
+var _painted: String = "moonlit"
+
+func repaint() -> void: # something new has come in
+	paint(_painted)
+	_apply()
+
 func paint(what: String) -> void:
+	_painted = what
 	var p: Dictionary = PALETTES[what]
 	var six := PackedColorArray()
 	for c in p["pal"]:
@@ -409,6 +426,10 @@ func seep(at: Vector3, r: float) -> void:
 
 func _blow(a: Vector2, b: Vector2, r: float, strength: float, kind: float) -> void:
 	_lines[_next] = Vector4(a.x, a.y, b.x, b.y)
+	if waves.size() > 0 and (wet(a) or wet(b)):
+		_splashes.append([a, b, clampf(r * 0.16, 0.5, 6.0) if kind < 0.5 else 0.7, clampf(strength, 0.2, 1.6), 0.0])
+		if kind < 0.5 and strength > 0.3 and spray != null:
+			spray.burst(Vector3(a.x, 0.0, a.y), clampf(strength * (0.6 + r * 0.06), 0.3, 3.0))
 	_hows[_next] = Vector4(0.0, r, strength, kind)
 	_next = (_next + 1) % 10
 
@@ -443,9 +464,71 @@ func step(delta: float) -> void:
 	if cam != null:
 		travel(cam.global_position)
 	broken.step(delta)
+	_wade(delta)
 	life.step(delta)
 	flock.step(delta)
+	spray.step(delta)
 	sound.step(delta)
+
+# --- the water -----------------------------------------------------------------------------------------------------------------------------------------
+
+# How high the water stands here at most (m); far below everything where there is none.
+func water_at(p: Vector3) -> float:
+	return WATER_Y + 0.05 if field.at(p.x, p.z) < WATER_Y else -99.0
+
+func wet(p: Vector2) -> bool:
+	return field.at(p.x, p.y) < WATER_Y - 0.04
+
+# Something falls into the water or comes out of it: reach in metres, strength 1 = a heavy blow.
+func splash(at: Vector3, reach: float, strength: float) -> void:
+	var p := Vector2(at.x, at.z)
+	if wet(p):
+		_splashes.append([p, p, reach, strength, 0.0])
+
+var waves: Array = []                    # the fine water round the lens and the wide one (ripples.gd)
+var _splashes: Array[Array] = []         # from, to, reach, strength, age
+var _waded: Array[Vector3] = [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
+
+func _wade(delta: float) -> void:
+	for i in range(4):
+		var f: Vector4 = _feet[i]
+		var at := Vector3(f.x, f.y, f.z)
+		if f.w <= 0.0 or f.y > 0.05 or not wet(Vector2(f.x, f.z)):
+			_waded[i] = at if f.w > 0.0 else Vector3.INF
+			continue
+		var last: Vector3 = _waded[i]
+		_waded[i] = at
+		if last == Vector3.INF or last.distance_to(at) > 6.0:
+			continue
+		if last.y > 0.05 and at.y <= 0.05: # he came down into it
+			_splashes.append([Vector2(at.x, at.z), Vector2(at.x, at.z), 0.55, 0.55, 0.0])
+			spray.burst(at, 0.4)
+		var fast: float = minf(last.distance_to(at) / maxf(delta, 0.001), 26.0)
+		if fast > 0.25:
+			waves[0].drop(Vector2(last.x, last.z), Vector2(at.x, at.z), 0.40, 16.0 + 7.0 * fast, 0.35 * maxf(fast - 1.5, 0.0))
+		else: # he breathes: a ring now and then
+			waves[0].drop(Vector2(at.x, at.z), Vector2(at.x, at.z), 0.36, 14.0 * maxf(sin(clock * 2.6 + float(i)) - 0.4, 0.0), 0.0)
+	for k in range(_splashes.size() - 1, -1, -1):
+		var s: Array = _splashes[k]
+		var push: float = 130.0 * float(s[3]) * (1.0 - float(s[4]) / 0.12)
+		waves[0].drop(s[0], s[1], s[2], push, 5.5 * float(s[3]))
+		if float(s[2]) > 2.0:
+			waves[1].drop(s[0], s[1], float(s[2]) * 1.6, push * 0.35, 6.0 * float(s[3]))
+		s[4] = float(s[4]) + delta
+		if s[4] >= 0.12:
+			_splashes.remove_at(k)
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null:
+		waves[0].step(delta, cam.global_position - cam.global_basis.z * Vector3(12, 0, 12))
+		waves[1].step(delta, cam.global_position)
+	_tell_waves()
+
+func _tell_waves() -> void:
+	for m in _seas:
+		m.set_shader_parameter("rip_tex", waves[0].texture())
+		m.set_shader_parameter("rip_at", waves[0].window())
+		m.set_shader_parameter("tide_tex", waves[1].texture())
+		m.set_shader_parameter("tide_at", waves[1].window())
 
 func _seep(delta: float) -> void:
 	var moved: bool = false
@@ -577,16 +660,22 @@ func _land() -> void:
 	ground = _plain(_net(), mat("ground", true))
 	ground.name = "Ground"
 	ground.custom_aabb = AABB(Vector3(-1100, -12, -1100), Vector3(2200, 80, 2200))
-	var sheet := PlaneMesh.new()
-	sheet.size = Vector2(9000, 9000)
 	var w: ShaderMaterial = mat("water", true)
 	w.set_shader_parameter("moon_way", moon_way)
 	if phone:
 		for near in ["near", "mid"]:
 			w.set_shader_parameter("city_" + near, load("res://world_lab/art/city_%s.png" % near))
 	sheet_mat = w
-	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
+	var water: MeshInstance3D = _plain(_net(true), w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
+	water.custom_aabb = AABB(Vector3(-4600, -4, -4600), Vector3(9200, 12, 9200))
+	for i in range(2):
+		var r := Ripples.new([48.0, 384.0][i], [3.2, 10.0][i], [0.50, 0.22][i], [2.6, 7.0][i])
+		r.name = ["Ripples", "Tide"][i]
+		add_child(r)
+		r.land(field.tex, Field.SPAN, shade if shade != null else ImageTexture.create_from_image(load("res://world_lab/art/shade.res") as Image))
+		waves.append(r)
+	_tell_waves()
 	sheet_node = water
 	for i in range(6): # the water of a fresh crater lies lower than all the other water until the hole is full
 		var pool: MeshInstance3D = _plain(PlaneMesh.new(), w)
@@ -595,7 +684,7 @@ func _land() -> void:
 
 # The net the ground is drawn on: rings of squares, each ring twice as coarse as the one inside it. It travels with the lens in steps of 8 m. UV = the way to
 # the two neighbours a seam point lies between, UV2 = half the size of its squares.
-func _net() -> ArrayMesh:
+func _net(wide: bool = false) -> ArrayMesh: # wide = with one great square round it, to the horizon
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
@@ -623,6 +712,17 @@ func _net() -> ArrayMesh:
 				var k: int = from + j * row + i
 				idx.append_array([k, k + 1, k + row, k + 1, k + row + 1, k + row])
 		size *= 2.0
+	if wide:
+		var from: int = v.size()
+		var rim: float = float(half) * size * 0.5
+		for r in [rim, 4500.0]:
+			for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				v.append(Vector3(c.x * r, 0.0, c.y * r))
+				uv.append(Vector2.ZERO)
+				uv2.append(Vector2(size, 0.0))
+		for i in range(4):
+			var k: int = (i + 1) % 4
+			idx.append_array([from + i, from + 4 + i, from + k, from + k, from + 4 + i, from + 4 + k])
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
@@ -686,6 +786,7 @@ func travel(lens: Vector3, all: bool = false) -> void:
 		for m in _meadow:
 			m.set_shader_parameter("scar_at", field.scar_mid)
 	ground.position = Vector3(roundf(lens.x / 8.0) * 8.0, 0.0, roundf(lens.z / 8.0) * 8.0)
+	sheet_node.position = Vector3(ground.position.x, WATER_Y, ground.position.z)
 	for c in _carpets:
 		_lay(c, lens)
 	yard.follow(lens, all)

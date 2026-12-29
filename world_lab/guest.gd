@@ -5,6 +5,7 @@ extends Node
 const World := preload("res://world_lab/world.gd")
 const Bridge := preload("res://world_lab/bridge.gd")
 const Map := preload("res://world_lab/map.gd")
+const Boss := preload("res://world_lab/boss.gd")
 const RADIUS: float = Map.RADIUS
 # The game's pictures that belong to its own arenas. Bodies under them lose their collision too.
 const OLD_STAGE: Array[String] = ["AbyssalSpire", "SpireSummitPlatform", "RuinedGreatArchLeft", "RuinedGreatArchRight", "SkySanctumLow", "SkySanctumHigh", "RegionLandmarks"]
@@ -15,12 +16,15 @@ const TUNING: Dictionary = {"target_grade": 0.0, "target_haze": 0.0, "target_sha
 const CORNERS: float = 0.22     # how dark the corners of the picture are
 const LIGHT_BLOWS: float = 0.30
 const FLOOR_M: int = 32          # m, one piece of the floor one can stand on; nine of them lie round him
+const LENS_OVER: float = 0.34   # m, the lens stays so far over water and ground
 const DEEPEST: float = -0.85   # m, how far one can wade in
 const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does where it ends, by how long it was held
 
 var phone: bool = OS.has_feature("mobile") # the light way of drawing; play.gd phone=1 asks for it on any machine
 var samples: int = -1         # how finely edges are smoothed: -1 as the game has it (4 looks a pixel), 1 = two looks, 0 = none (play.gd samples=1, to measure)
 var world: World = null
+var boss: Boss = null         # the dragon, once somebody steps on what it keeps
+var alone: bool = false       # the usual rival is away: the dragon has you to itself
 var studio: Control = null
 var player: Node3D = null
 var combat: Node = null
@@ -46,6 +50,7 @@ var _run_at := Vector3.ZERO
 var _stuck_s: float = 0.0
 var _over: bool = false
 var lifted: int = 0           # how often somebody had to be put back on the land
+var _away: bool = false
 var _sunk: float = 0.0        # m, how far the rival's picture stands above or below the height of his body
 
 func move_in(p_studio: Control) -> void:
@@ -61,6 +66,8 @@ func move_in(p_studio: Control) -> void:
 	_stand_walls()
 	_lay_floor()
 	world.ground_torn.connect(_shape_floor)
+	boss = Boss.new(self)
+	main.add_child(boss)
 	combat.blow_landed.connect(_on_blow)
 	player.heavy_taken.connect(func(at: Vector3) -> void: world.hit(at, player.global_position - _rival_at(), 0.75))
 	_strip()
@@ -305,6 +312,13 @@ func _seat_rival(delta: float) -> void:
 	var model: Node3D = r.get_node_or_null("BossVeilModel") as Node3D if r != null and is_instance_valid(r) else null
 	if model == null or not combat.target_stats.has(r):
 		return
+	if alone:
+		model.visible = false
+		_away = true
+		return
+	if _away:
+		_away = false
+		model.visible = true
 	if not model.has_meta("nave_rest"):
 		model.set_meta("nave_rest", model.position)
 	var land: float = maxf(world.field.at(r.global_position.x, r.global_position.z), DEEPEST)
@@ -325,7 +339,7 @@ func _seat_rival(delta: float) -> void:
 
 # The country is wide and he is fast: a rival who is left far behind comes after him, out of the sky.
 func _bring(r: Node3D, delta: float) -> void:
-	if r == null or not is_instance_valid(r) or not combat.target_stats.has(r) or player.pvp_rules or combat.ai_mode == combat.AIMode.STATIC_BAG:
+	if alone or r == null or not is_instance_valid(r) or not combat.target_stats.has(r) or player.pvp_rules or combat.ai_mode == combat.AIMode.STATIC_BAG:
 		return
 	var gap: Vector3 = r.global_position - player.global_position
 	if _drops and r.global_position.y < 1.6 + maxf(world.field.at(r.global_position.x, r.global_position.z), 0.0):
@@ -483,9 +497,21 @@ func _on_blow(_move: int) -> void: # every blow that lands: the heavy ones come 
 		return # drawing a weapon rings the same bell
 	world.hit(_rival_at(), _rival_at() - player.global_position, LIGHT_BLOWS)
 
+# Whoever looks up from low down puts his lens under the water or into the ground, and then there is neither water nor meadow, only black. (OnePlus, 12-29: in the
+# lake, looking up at the dragon.) It stays a hand above both.
+func _keep_lens_dry() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var at: Vector3 = cam.global_position
+	var low: float = maxf(world.field.at(at.x, at.z), world.water_at(at)) + LENS_OVER
+	if at.y < low:
+		cam.global_position.y = low
+
 func _process(delta: float) -> void:
 	if world == null or player == null:
 		return
+	_keep_lens_dry()
 	_due -= delta
 	if _due <= 0.0:
 		_due = 0.4
@@ -520,7 +546,7 @@ func _process(delta: float) -> void:
 	var all: Array = [player, _rival()]
 	for i in range(2):
 		var who: Node3D = all[i]
-		if who == null or not is_instance_valid(who) or not who.visible:
+		if who == null or not is_instance_valid(who) or not who.visible or (i == 1 and alone):
 			world.stand(i, Vector3.ZERO, 0.0)
 			continue
 		var at: Vector3 = who.get_global_transform_interpolated().origin

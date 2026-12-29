@@ -107,7 +107,15 @@ func land(x: float, z: float) -> Vector4:
 	var river: float = 1.0 - smoothstep(3.6, 8.5, Map.off_line(p, Map.RIVER) + a * 2.2)
 	h = lerpf(h, minf(h, -0.40), river)
 	h = maxf(h, lerpf(-9.0, 0.22, 1.0 - smoothstep(14.0, 26.0, p.distance_to(Map.BELL_ISLE) + a * 4.0)))
-	h = lerpf(h, minf(h, -0.95), 1.0 - smoothstep(Map.DEEP_R - 22.0, Map.DEEP_R, p.distance_to(Map.DEEP) + a * 12.0)) # the deep of the north lake
+	var pit: float = p.distance_to(Map.DEEP) + a * 12.0 # the deep of the north lake: a shelf one can stand on, then it falls away (nobody sinks: guest.gd DEEPEST)
+	h = lerpf(h, minf(h, -0.95), 1.0 - smoothstep(Map.DEEP_R - 22.0, Map.DEEP_R, pit))
+	h -= 15.0 * (1.0 - smoothstep(20.0, Map.DEEP_R - 14.0, pit + b * 9.0))
+	var off: float = p.distance_to(Map.ROUND) # and deep water all round the stone round in it
+	h = lerpf(h, minf(h, -0.95), 1.0 - smoothstep(Map.MOAT, Map.MOAT + 10.0, off + a * 6.0))
+	h = minf(h, lerpf(-15.0, h, smoothstep(Map.MOAT - 14.0, Map.MOAT, off + b * 6.0)))
+	var way: float = Map.off_line(p, Map.ROUND_WAY)
+	h = maxf(h, lerpf(-15.0, 0.26 - 0.55 * smoothstep(0.10, 0.34, fine.get_noise_2d(x * 2.6 + 40.0, z * 2.6)), 1.0 - smoothstep(2.4, 4.6, way + a * 1.2)))
+	h = maxf(h, lerpf(-15.0, 0.42 + 0.05 * a, 1.0 - smoothstep(Map.ROUND_R, Map.ROUND_R + 2.0, off)))
 	# the rim: the land sinks into deep water
 	var rim: float = smoothstep(436.0, 486.0, r + 26.0 * b)
 	h = lerpf(h, minf(h, 0.0) - 1.9, rim)
@@ -126,6 +134,8 @@ func land(x: float, z: float) -> Vector4:
 	var s: Vector2 = p - Map.STREET
 	paved = maxf(paved, (1.0 - smoothstep(0.0, 6.0, absf(s.dot(Map.STREET_WAY)) - 90.0 + a * 8.0)) * (1.0 - smoothstep(6.0, 9.0, absf(s.dot(Vector2(-Map.STREET_WAY.y, Map.STREET_WAY.x))) + a * 2.0)) * worn)
 	paved = maxf(paved, (1.0 - smoothstep(20.0, 34.0, p.distance_to(Map.GATE + Vector2(0, -22)) + a * 9.0)) * worn)
+	paved = maxf(paved, (1.0 - smoothstep(Map.ROUND_R - 1.0, Map.ROUND_R + 1.0, off)) * (0.35 + 0.65 * worn))
+	paved = maxf(paved, (1.0 - smoothstep(2.2, 3.4, way)) * worn)
 	paved *= smoothstep(-0.32, -0.05, h) * (1.0 - smoothstep(0.8, 3.0, h))
 	# --- red
 	var red: float = (1.0 - smoothstep(34.0, 88.0, p.distance_to(Map.GIANT) + 40.0 * b + 14.0 * a)) * smoothstep(0.02, 0.14, h)
