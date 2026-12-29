@@ -155,15 +155,26 @@ func setup(p_skel: Skeleton3D, p_heads: Array[ShaderMaterial] = []) -> void:
 	custom_aabb = AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
 	_head = skel.find_bone("Hips" if coat else "Head")
 	_rest = skel.get_bone_global_rest(_head).basis.orthonormalized().inverse()
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
-	mat.shader = _shader
+	mat.shader = _drawing()
 	material_override = mat
 	if coat:
 		for c in [["lit", "352b52"], ["dark", "120d20"], ["sheen", "4f4869"], ["hem", "f23a1e"]]:
 			mat.set_shader_parameter(c[0], Color(c[1]))
 		mat.set_shader_parameter("tail", 1.0)
+
+static func _drawing() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
+	return _shader
+
+# For the warm-up behind the curtain (warm.gd): hair and coat tails are the same strips with the same shader.
+static func sample() -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _strips(1)
+	out.material_override = ShaderMaterial.new()
+	(out.material_override as ShaderMaterial).shader = _drawing()
+	return out
 
 static func close() -> void:
 	_shader = null

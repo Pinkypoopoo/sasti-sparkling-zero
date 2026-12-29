@@ -16,6 +16,8 @@ A test on its own branch (`sprite-lab`, from `Pinkypoopoo-patch-1` d64e29f). Onl
 | `angles.gd` | The face that changes shape with the lens: 8 places of the head and some numbers of the drawn face, mixed from the front, 45, 90 degrees, above and below. `look4_favour`: the head lingers at front, three-quarter and profile and passes quickly in between |
 | `timing.gd` | Takes frozen holds out of the clips: a little past the pose, back, slowly on. Never before the contact, never the feet |
 | `look4_test.gd` | 9 seconds without a window: on, off, first person, blades, another rival, another tier, nothing left behind |
+| `warm.gd` | All the look puts on later (other view, blades, hair, smear), drawn once behind the loading curtain. A new shader of this folder that is not on the stage from the start belongs in here |
+| `first_use.gd` | Proof of that, about a minute with a picture: counts what is still built for the first time in a fight. Right is 0 (without `warm.gd`: 6) |
 | `rubber.gd` | Stretch and squash in the vertex shader; the skeleton stays as it is. `play("heavy", place, way)`, `tick(delta)` |
 | `sprite_body.gd` | Shows any fighter as SOLID (3D), SPRITE (fixed set of pictures) or DRAWN (hidden 3D body, photographed once per drawing, redrawn as ink) |
 | `draw_look.gdshader` | The redrawing: flat brush shapes, uneven ink, living line, a blow that bends the drawing |
