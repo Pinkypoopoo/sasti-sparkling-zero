@@ -2,6 +2,7 @@ shader_type spatial;
 // The lake for a phone. It asks nothing of the finished picture (that would make the phone draw everything into memory and read it back): the drawn city and
 // the moon are mirrored by looking them up, the stones near by as dark upright strokes, foam comes from the height of the land and the plan of the stones.
 render_mode unshaded, fog_disabled, shadows_disabled;
+#define LIGHT
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/field.gdshaderinc"
 #include "res://world_lab/phone.gdshaderinc"
@@ -21,9 +22,12 @@ void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
 	float bed = height_at(p);
+	bool pool = v_w.y < -0.0315; // the water of one crater on its way up, a small sheet of its own; the big sheet has a hole there as long
+	bool inside = false;
 	for (int i = 0; i < 6; i++) {
-		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && bed > holes[i].w) { discard; }
+		inside = inside || (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z);
 	}
+	if (inside != pool || (pool && bed > v_w.y)) { discard; }
 	if (bed > 0.05 && d < 300.0) { discard; }
 	float t = clock;
 	vec3 ray = normalize(v_w - CAMERA_POSITION_WORLD);
@@ -55,7 +59,7 @@ void fragment() {
 	t_c = mix(t_c, 4.9, cut(1.0 - road * 0.62, n2.r * 0.55 + n1.b * 0.45));
 	// foam along the shore and round the stones
 	float stone_m = textureLod(shade_tex, p / 1024.0 + 0.5, 0.0).g * 4.0;
-	float gap = min(-bed * 1.0, max(stone_m - 0.25, 0.0) * 0.30);
+	float gap = min(v_w.y + 0.03 - bed, max(stone_m - 0.25, 0.0) * 0.30);
 	float walk = 0.045 + 0.016 * sin(t * 1.5 + p.x * 0.8 + p.y * 0.6) + (n2.r - 0.5) * 0.04;
 	t_c = mix(t_c, 4.7, clamp((1.0 - cut(walk, gap)) + (1.0 - cut(0.012, abs(gap - walk * 2.2))) * step(0.45, n2.g), 0.0, 1.0) * step(d, 260.0));
 	for (int i = 0; i < 2; i++) { // rings from every foot in the water

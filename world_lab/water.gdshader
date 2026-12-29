@@ -24,9 +24,12 @@ float metres(vec2 uv, vec2 lin) {
 void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
-	for (int i = 0; i < 6; i++) { // the pool grows from the deepest place outward
-		if (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z && height_at(p) > holes[i].w) { discard; }
+	bool pool = v_w.y < -0.0315; // the water of one crater on its way up, a small sheet of its own; the big sheet has a hole there as long
+	bool inside = false;
+	for (int i = 0; i < 6; i++) {
+		inside = inside || (holes[i].z > 0.0 && distance(p, holes[i].xy) < holes[i].z);
 	}
+	if (inside != pool || (pool && height_at(p) > v_w.y)) { discard; }
 	vec2 lin = vec2(PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
 	float t = clock;
 	vec3 cam = CAMERA_POSITION_WORLD;

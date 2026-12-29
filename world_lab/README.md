@@ -28,6 +28,15 @@ On by itself on a phone. No light and no shadow pass: the moon's shadows are bak
 screen, squares of stones are smaller, grass is thinner. In numbers: 0.24 to 0.51 million triangles and 99 to 339 draw calls (the first arena: 3.1 to 4.6 million, drawn
 again for the shadows). If stones move, bake again: `bake_shade.gd`, then `bake_shade.py`. Each `*_light.gdshader` is the phone's twin of the shader with that name.
 
+What was too slow on the iQOO 12 (build 16a6fe1-7: 49 pictures a second at full sharpness, 16 ms on the graphics chip) and what was done, measured in the cloud only:
+- Two sheets of the TARGET look copied the finished picture in every frame. `guest.gd` now shows them only for the drawing of a heavy hit and the flash of a
+  great blast; the ink lines (`rush.gdshader`) and dark corners (`corners.gdshader`) are drawn without a copy. Both ways are shown once at the start.
+- Sky, city, ground, water and stone skip work that cannot be seen; the rings of the city are cut along their drawing (`city_tops.gd`: bake again after
+  `bake_city.gd`). `shots.gd only=pixels views=fight,guards,street` tells what each kind of drawing costs, part per picture and part per pixel.
+- The floor of a crater took 50 ms in one picture, now 3 (`field.fine`). Looking for the old stage took 20 ms every 0.4 s, now under 1.
+- `guest.warm_both()` runs the game's warm-up twice, with and without the screen copy, so that nothing is built at the first blow. Call it after `move_in()`.
+- `samples=1` (or 0) as an option of `play.sh` smooths the edges with 2 instead of 4 looks per pixel. Not the default: nobody has judged it on a phone.
+
 ## The film
 
 `film.gd` draws the calm film picture by picture, the shot with the fighters is `fight_shots.gd only=calm reel=1`, and `film_music.py` computes the music: no samples of
@@ -78,7 +87,7 @@ into it · `play.gd`, `play.sh` play and measure · `shots.gd`, `fight_shots.gd`
 
 ## Known limits
 
-- The first arena ran at only 6 to 10 pictures a second on an iQOO 12. The light version answers that, but nobody has measured it on a phone yet.
+- The first arena ran at only 6 to 10 pictures a second on an iQOO 12. The light version ran at 49 at full sharpness and at 59 at 75 % (12-29). What was changed after that is not measured on a phone yet.
 - Nobody has heard the sound. Movement was checked in films drawn picture by picture, not by playing.
 - The rival's body stays at its old height while his picture stands in the crater (at most 0.85 m apart).
 - One stands at most 0.85 m deep. Where many craters lie on each other the hole is deeper than that, and until the water is in, a fighter stands above its bottom.

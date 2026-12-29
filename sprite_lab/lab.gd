@@ -29,6 +29,9 @@ func _main() -> void:
 		ds.tuning[key] = 0.0
 	await _marks(5.0)
 	ds.tuning["look4"] = opt.get("look4", "0") == "1" # the switch of the game itself; use it with modes=0
+	for key in ["look4_tufts", "look4_favour", "look4_shapes", "look4_hair"]:
+		if opt.has(key):
+			ds.tuning[key] = float(opt[key])
 	ds.tuning["look4_hold"] = float(opt.get("hold", "0"))
 	ds.tuning["look4_flat"] = float(opt.get("flat", "1"))
 	ds.tuning["motion_fps"] = float(opt.get("fps", "60"))

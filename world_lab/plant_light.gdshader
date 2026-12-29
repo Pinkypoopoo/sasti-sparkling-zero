@@ -4,6 +4,7 @@ shader_type spatial;
 // whether it grows on that spot at all (reeds at the edge of the water, bell flowers in the red places, ...). Kind 0 = ivy: it hangs on a pillar.
 // The light version for a phone: colour and shade are decided at the corners, only the vein is drawn per pixel.
 render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled, skip_vertex_transform;
+#define LIGHT
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/field.gdshaderinc"
 #include "res://world_lab/phone.gdshaderinc"

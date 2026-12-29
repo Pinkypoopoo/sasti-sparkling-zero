@@ -1,6 +1,7 @@
 shader_type spatial;
 // Old stone and iron for a phone: the same drawing as stone.gdshader with a third of the looks into pictures, and the moonlight taken from shade.res.
 render_mode unshaded, fog_disabled, shadows_disabled;
+#define LIGHT
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/phone.gdshaderinc"
 uniform float lit_tone = 4.1;

@@ -13,6 +13,7 @@ const Broken := preload("res://world_lab/broken.gd")
 const Flock := preload("res://world_lab/flock.gd")
 const Sound := preload("res://world_lab/sound.gd")
 const Map := preload("res://world_lab/map.gd")
+const Tops := preload("res://world_lab/city_tops.gd")
 const Yard := preload("res://world_lab/yard.gd")
 const Places := preload("res://world_lab/places.gd")
 const WATER_Y: float = -0.03
@@ -76,12 +77,15 @@ var _hows := PackedVector4Array()
 var _next: int = 0
 var _feet := PackedVector4Array()
 var _holes := PackedVector4Array()
+var _pool_nodes: Array[MeshInstance3D] = []
 var _pools: Array[Dictionary] = []       # craters whose water still rises: {"slot", "from", "to", "t"}
 var sheet_node: Node3D = null # the water
 var drawn_over: bool = false:      # a drawing of a heavy hit stands: nothing that is drawn after the solid things may show
 	set(on):
 		drawn_over = on
 		sheet_node.visible = not on
+		for i in range(_pool_nodes.size()):
+			_pool_nodes[i].visible = not on and _holes[i].z > 0.0
 		life.small["fish"].visible = not on and float(look["animals"]) > 0.02
 var sheet_mat: ShaderMaterial
 var sky_mat: ShaderMaterial
@@ -334,6 +338,8 @@ func heal() -> void: # a new round
 	ground_torn.emit()
 	_pools.clear()
 	_holes.fill(Vector4.ZERO)
+	for n in _pool_nodes:
+		n.visible = false
 	sheet_mat.set_shader_parameter("holes", _holes)
 	sound.clear()
 
@@ -392,6 +398,9 @@ func seep(at: Vector3, r: float) -> void:
 	_pools.append({"slot": slot, "from": deep, "t": 0.0})
 	_holes[slot] = Vector4(at.x, at.z, r * 1.3, deep)
 	sheet_mat.set_shader_parameter("holes", _holes)
+	(_pool_nodes[slot].mesh as PlaneMesh).size = Vector2.ONE * r * 2.6
+	_pool_nodes[slot].position = Vector3(at.x, deep, at.z)
+	_pool_nodes[slot].visible = sheet_node.visible
 
 func _blow(a: Vector2, b: Vector2, r: float, strength: float, kind: float) -> void:
 	_lines[_next] = Vector4(a.x, a.y, b.x, b.y)
@@ -440,9 +449,11 @@ func _seep(delta: float) -> void:
 			p["t"] += delta
 			moved = true
 			var k: float = clampf((float(p["t"]) - 0.8) / 8.0, 0.0, 1.0)
-			_holes[p["slot"]].w = lerpf(p["from"], WATER_Y, 1.0 - (1.0 - k) * (1.0 - k))
+			_holes[p["slot"]].w = lerpf(p["from"], WATER_Y - 0.002, 1.0 - (1.0 - k) * (1.0 - k))
+			_pool_nodes[p["slot"]].position.y = _holes[p["slot"]].w
 			if p["t"] >= 9.0:
 				_holes[p["slot"]] = Vector4.ZERO
+				_pool_nodes[p["slot"]].visible = false
 	if moved:
 		sheet_mat.set_shader_parameter("holes", _holes)
 
@@ -518,16 +529,19 @@ func _sky() -> void:
 			c.render_priority = {"far": 5, "mid": 4, "near": 3}[r[0]]
 		c.set_shader_parameter("order", {"far": 1.0, "mid": 2.0, "near": 3.0}[r[0]])
 		_meadow_clock.append(c)
-		var ring: MeshInstance3D = _plain(_ring_mesh(), c, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(r[1])), Vector3(0, 2.0, 0)))
+		var ring: MeshInstance3D = _plain(_ring_mesh(Tops.TOPS[r[0]]), c, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(r[1])), Vector3(0, 2.0, 0)))
 		ring.name = "City_%s" % r[0]
 		ring.extra_cull_margin = 9000.0
 
-func _ring_mesh() -> ArrayMesh:
+func _ring_mesh(tops: String) -> ArrayMesh: # only as high as something is drawn there
 	var v := PackedVector3Array()
 	var idx := PackedInt32Array()
-	for i in range(97):
-		var a: float = TAU * float(i) / 96.0 + PI
-		for y in [-0.045, 0.76]:
+	@warning_ignore("integer_division")
+	var tall: int = tops.length() / 2
+	for i in range(tall + 1):
+		var a: float = TAU * float(i) / float(tall)
+		var high: int = maxi(tops.substr(i % tall * 2, 2).hex_to_int(), tops.substr((i + tall - 1) % tall * 2, 2).hex_to_int())
+		for y in [-0.045, -0.045 + 0.805 * float(high) / 255.0]:
 			v.append(Vector3(sin(a), y, -cos(a)))
 		if i > 0:
 			var k: int = i * 2
@@ -569,6 +583,10 @@ func _land() -> void:
 	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
 	sheet_node = water
+	for i in range(6): # the water of a fresh crater lies lower than all the other water until the hole is full
+		var pool: MeshInstance3D = _plain(PlaneMesh.new(), w)
+		pool.visible = false
+		_pool_nodes.append(pool)
 
 # The net the ground is drawn on: rings of squares, each ring twice as coarse as the one inside it. It travels with the lens in steps of 8 m. UV = the way to
 # the two neighbours a seam point lies between, UV2 = half the size of its squares.

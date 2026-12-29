@@ -11,13 +11,15 @@ const OLD_STAGE: Array[String] = ["AbyssalSpire", "SpireSummitPlatform", "Ruined
 const OLD_PICTURES: Array[String] = ["ArenaBatch", "ArenaUserBatch", "ArenaBounds", "TwinMoonPivot", "LightShafts", "A5Fx", "Skyline", "TargetLife", "EastGate", "CuratedProps"]
 # What the TARGET finish does to a picture that is already drawn in seven colours: nothing that repaints or blurs it.
 const TUNING: Dictionary = {"target_grade": 0.0, "target_haze": 0.0, "target_shafts": 0.0, "target_mirror": 0.0, "target_life": 0.0, "target_beams": 0.0, "target_glow": 0.0, "target_halo": 0.0, "target_grain": 0.0,
-	"target_vignette": 0.22, "target_part_0": 0.0, "target_part_1": 0.0, "target_part_2": 0.0, "target_pool": 0.0, "vfx_pillar_debris": false, "target_rush": 0.0, "target_edge": 0.0, "ic2_rim_break": 0.0, "target_dust": 0.0, "cam_show_fpp_ring": false, "a5_motes": 0.0, "a5_sky_paint": 0.0, "fx_blob_shadow_enabled": false, "lut_grading_enabled": false, "tonemap_linear": true, "ic2_skyline": false, "light_cam_follow": 0.45}
+	"target_vignette": 0.0, "target_part_0": 0.0, "target_part_1": 0.0, "target_part_2": 0.0, "target_pool": 0.0, "vfx_pillar_debris": false, "target_rush": 0.0, "target_edge": 0.0, "ic2_rim_break": 0.0, "target_dust": 0.0, "cam_show_fpp_ring": false, "a5_motes": 0.0, "a5_sky_paint": 0.0, "fx_blob_shadow_enabled": false, "lut_grading_enabled": false, "tonemap_linear": true, "ic2_skyline": false, "light_cam_follow": 0.45}
+const CORNERS: float = 0.22     # how dark the corners of the picture are
 const LIGHT_BLOWS: float = 0.30
 const FLOOR_M: int = 32          # m, one piece of the floor one can stand on; nine of them lie round him
 const DEEPEST: float = -0.85   # m, how far one can wade in
 const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does where it ends, by how long it was held
 
 var phone: bool = OS.has_feature("mobile") # the light way of drawing; play.gd phone=1 asks for it on any machine
+var samples: int = -1         # how finely edges are smoothed: -1 as the game has it (4 looks a pixel), 1 = two looks, 0 = none (play.gd samples=1, to measure)
 var world: World = null
 var studio: Control = null
 var player: Node3D = null
@@ -29,6 +31,10 @@ var _due: float = 0.0
 var _was: Dictionary = {}     # who -> place at the last picture
 var _bridge: Node3D = null
 var _casters: Array = []
+var _rush: MeshInstance3D = null
+var _rush_mat := ShaderMaterial.new()
+var _corners := ShaderMaterial.new()
+var _warm: int = 30           # pictures in which everything is shown once
 var _look: Node = null
 var _flying: Dictionary = {}  # number in the game's pool -> {"at", "stage", "wake"}
 var _floor: Dictionary = {}   # Vector2i -> CollisionShape3D
@@ -58,6 +64,92 @@ func move_in(p_studio: Control) -> void:
 	combat.blow_landed.connect(_on_blow)
 	player.heavy_taken.connect(func(at: Vector3) -> void: world.hit(at, player.global_position - _rival_at(), 0.75))
 	_strip()
+
+# Two sheets of the TARGET look read the finished picture back in every frame, although almost nothing of what they do is left here (TUNING). On a phone that
+# copying costs more than the whole meadow. So they are only there when they have something to say: the picture of a heavy hit and the flash of a great blast.
+# The dark corners, the heartbeat and the ink lines of a blow are drawn here without a copy. For the first moments everything is shown once, so that both ways of
+# putting the picture together are ready before the fight begins.
+func _full_screen() -> void:
+	if _look == null or not is_instance_valid(_look) or not _look.on or _look.sheet == null:
+		return
+	if _rush == null:
+		_rush = MeshInstance3D.new()
+		_rush.mesh = _look.sheet.mesh
+		_rush.extra_cull_margin = 16384.0
+		_rush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rush_mat.shader = preload("res://world_lab/rush.gdshader")
+		_rush_mat.render_priority = 119
+		_rush.material_override = _rush_mat
+		add_child(_rush)
+		var over := CanvasLayer.new()
+		over.layer = -1
+		add_child(over)
+		var rect := ColorRect.new()
+		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_corners.shader = preload("res://world_lab/corners.gdshader")
+		rect.material = _corners
+		over.add_child(rect)
+	var hit: Node = _look.impact
+	var finish: ShaderMaterial = _look._finish
+	var lines: float = float(hit.lines)
+	_warm -= 1
+	var warm: bool = _warm > 12
+	_look.sheet.visible = warm or int(hit.drawing) > 0
+	(_look.layer.get_child(0) as Control).visible = warm or float(finish.get_shader_parameter("flash")) > 0.0
+	_look.layer.visible = true
+	_rush.visible = _warm > 0 or (lines > 0.0 and int(hit.drawing) == 0)
+	if _rush.visible:
+		_rush_mat.set_shader_parameter("ink_rush", lines)
+		for key in ["impact_at", "impact_col", "impact_seed", "who"]:
+			_rush_mat.set_shader_parameter(key, _look._scene.get_shader_parameter(key))
+		_rush_mat.set_shader_parameter("floor_y", player.global_position.y - 1.0)
+	_corners.set_shader_parameter("vignette", 0.0 if int(hit.drawing) > 0 else CORNERS)
+	_corners.set_shader_parameter("beat", finish.get_shader_parameter("beat"))
+	if samples >= 0 and get_viewport().msaa_3d != samples:
+		get_viewport().msaa_3d = samples as Viewport.MSAA
+
+# Every pipeline belongs to one way of putting the picture together, and the light drawing has two: with a copy of the screen (heavy hit, flash) and without. The
+# game's own warm-up draws everything once, but one single thing that reads the screen forces the first way on the whole picture. So the first blow, rings, blood,
+# cracks and spell were each built in the middle of the fight. Here the warm-up runs behind its curtain once for each way. (Found and first written by the iQOO thread.)
+func warm_both() -> void:
+	var warmup: Control = studio.shader_warmup
+	var ds: Node = player.data_store
+	var sharp: float = ds.tuning_get("render_scale", 1.0)
+	ds.borrow({"render_scale": 1.0}) # only a picture at full sharpness has the second way; a smaller one is always put together like the first
+	player.apply_render_scale()
+	for left in ([30, 12] if world.phone else [30]): # above 12 with the copy, below without (_full_screen); the full drawing's water always reads the screen
+		_warm = left
+		for i in range(2):
+			await get_tree().process_frame
+		warmup._seen.clear()
+		warmup.request()
+		while warmup.busy():
+			if left == 12:
+				for proxy: GeometryInstance3D in warmup._proxies:
+					proxy.visible = not _reads_screen(proxy)
+			await get_tree().process_frame
+	ds.borrow({"render_scale": sharp})
+	player.apply_render_scale()
+
+func _reads_screen(node: GeometryInstance3D) -> bool:
+	var mats: Array[Material] = [node.material_override, node.material_overlay]
+	if node is MeshInstance3D:
+		for i in range((node as MeshInstance3D).get_surface_override_material_count()):
+			mats.append((node as MeshInstance3D).get_active_material(i))
+	elif node is MultiMeshInstance3D:
+		var mesh: Mesh = (node as MultiMeshInstance3D).multimesh.mesh
+		for i in range(mesh.get_surface_count()):
+			mats.append(mesh.surface_get_material(i))
+	for first in mats:
+		var m: Material = first
+		while m != null:
+			if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+				var code: String = (m as ShaderMaterial).shader.code
+				if code.contains("hint_screen_texture") or code.contains("hint_depth_texture"):
+					return true
+			m = m.next_pass
+	return false
 
 # Only lent: written into the tuning itself it landed in the save, and every later fight stood in an arena of 480 m without glow and shadows (Redmi, 12-29).
 func _set_tuning() -> void:
@@ -149,14 +241,11 @@ func _shape_piece(k: Vector2i) -> void:
 	var c: CollisionShape3D = _floor[k]
 	@warning_ignore("integer_division")
 	var from: Vector2i = k * FLOOR_M + Vector2i.ONE * (Map.N / 2)
-	if world.field.hurt_at.has(k) or from.x < 0 or from.y < 0 or from.x + 33 > Map.N or from.y + 33 > Map.N: # every half metre
-		h.resize(66 * 66)
-		for j in range(66):
-			for i in range(66):
-				h[j * 66 + i] = maxf(world.field.at(float(k.x * FLOOR_M) + 0.5 * float(i), float(k.y * FLOOR_M) + 0.5 * float(j)), DEEPEST) * 2.0
+	if world.field.hurt_at.has(k) or from.x < 1 or from.y < 1 or from.x + 34 > Map.N or from.y + 34 > Map.N: # every half metre
+		h = world.field.fine(k, DEEPEST)
 		shape.map_width = 66
 		shape.map_depth = 66
-		c.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.5), Vector3(float(k.x * FLOOR_M) + 16.25, 0.0, float(k.y * FLOOR_M) + 16.25))
+		c.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.5), Vector3(float(k.x * FLOOR_M) + 16.5, 0.0, float(k.y * FLOOR_M) + 16.5))
 	else:
 		h = world.field.heights.get_region(Rect2i(from, Vector2i(33, 33))).get_data().to_float32_array()
 		for i in range(h.size()):
@@ -337,20 +426,29 @@ func _lamps() -> void:
 	for i in range(slot, 4):
 		world.lamp(i, Vector3.ZERO, 0.0)
 
-func _strip() -> void:
-	_set_tuning()
-	if player.data_store.tuning_bool("reduce_flash", false):
-		world.look["page"] = 0.0
-	for n in main.find_children("*", "", true, false):
+# The game may put its old stage up again at any time (another region, a story scene), so this looks for it again and again. It does not go through the menus, the
+# fighters and the new country: those are 9000 of the 9400 nodes, and searching them too was a hitch of 20 ms, two and a half times a second.
+func _clear_stage(under: Node) -> void:
+	for n in under.get_children():
+		if (n is Control and n != studio) or n == world or n == walls or n == player or n == self:
+			continue
 		var called: String = str(n.name)
-		if called in OLD_STAGE:
+		if n is Node3D and called in OLD_STAGE:
 			(n as Node3D).visible = false
 			for b in ([n] as Array) + n.find_children("*", "CollisionObject3D", true, false):
 				if b is CollisionObject3D:
 					(b as CollisionObject3D).collision_layer = 0
 					(b as CollisionObject3D).collision_mask = 0
-		elif called in OLD_PICTURES and n is Node3D:
+		elif n is Node3D and called in OLD_PICTURES:
 			(n as Node3D).visible = false
+		else:
+			_clear_stage(n)
+
+func _strip() -> void:
+	_set_tuning()
+	if player.data_store.tuning_bool("reduce_flash", false):
+		world.look["page"] = 0.0
+	_clear_stage(main)
 	if studio.look_director.skyline != null and is_instance_valid(studio.look_director.skyline):
 		studio.look_director.skyline.visible = false
 	var floor_picture := main.get_node_or_null("Floor/MeshInstance3D") as Node3D
@@ -358,8 +456,9 @@ func _strip() -> void:
 		floor_picture.visible = false
 	if player.dash_vfx != null and not (player.dash_vfx.curated_region_props as Array).is_empty():
 		player.dash_vfx.clear_curated_region()
-	var look: Node = studio.find_child("TargetLook", true, false)
-	_look = look
+	if _look == null or not is_instance_valid(_look):
+		_look = studio.find_child("TargetLook", true, false)
+	var look: Node = _look
 	if look != null and look.get("debris") != null and look.debris != _bridge:
 		_bridge = Bridge.new()
 		_bridge.world = world
@@ -416,6 +515,7 @@ func _process(delta: float) -> void:
 	_blasts()
 	_lamps()
 	# the picture of a heavy hit is drawn over everything solid; what is drawn after it (water, fish) would stay in the old colours
+	_full_screen()
 	world.drawn_over = _look != null and is_instance_valid(_look) and _look.get("impact") != null and int(_look.impact.drawing) > 0
 	var all: Array = [player, _rival()]
 	for i in range(2):

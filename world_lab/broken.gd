@@ -150,7 +150,8 @@ func _open(soil: Vector3, way: Vector3, strength: float, amount: float, wet: boo
 		world.field.crater(soil, r, lerpf(0.55, 1.65, big))
 		world.field.hurt(soil, r * 1.9, 1.3, 1.25)
 		craters.append({"at": soil, "r": r})
-		world.seep(soil, r)
+		if not wet: # in the lake it is full at once
+			world.seep(soil, r)
 		world.ground_torn.emit()
 	if wet:
 		for i in range(int(10.0 + 12.0 * strength)):

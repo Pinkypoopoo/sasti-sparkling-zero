@@ -12,6 +12,7 @@ uniform float back = 0.012;         // metres behind him
 uniform float living = 0.55;        // how much the line swells and thins
 uniform vec3 ink : source_color = vec3(0.045, 0.028, 0.055);
 uniform float hull_cull = 0.4;
+uniform float hair_flat = 0.0;      // no thin lines on pressed hair
 uniform float head = 0.0;           // 1 = the head: its neck ends inside the collar and gets no line there
 varying float v_away;
 
@@ -33,6 +34,7 @@ void vertex() {
 		w *= mix(1.0, 1.0 + 0.7 * clamp(dot(n.xy / len, vec2(0.55, -0.83)), 0.0, 1.0), outer); // heavier below and on the side away from the light
 		w *= mix(clamp(COLOR.g, 0.0, 1.0), 1.0, outer * 0.7);
 		w *= head > 0.5 ? smoothstep(1.500, 1.520, r.y) : 1.0;
+		w *= hair_flat > 0.5 && outer < 0.5 && UV2.x > 3.5 && UV2.x < 7.5 ? 0.0 : 1.0;
 		clip.xy += way / len * w * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
 	clip.z = behind.z / behind.w * clip.w;
