@@ -1,6 +1,6 @@
 extends Node
 
-# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F8 giant spell, F9 heal, F7 how fast it runs with
+# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F3 the dragon, F8 giant spell, F9 heal, F7 how fast it runs with
 # and without the costly parts (the keys are pressed by phone_bar.gd).
 const Tests := preload("res://play_all/tests.gd")
 const Guest := preload("res://world_lab/guest.gd")
@@ -60,6 +60,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				await get_tree().create_timer(3.0).timeout
 				if not busy:
 					_text.text = ""
+		KEY_F3:
+			_dragon()
 		KEY_F7:
 			if not busy:
 				_measure()
@@ -68,6 +70,36 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			guest.world.hit(Vector3(at.x, 0.5, at.z), at - studio.player.global_position, 1.8, 18.0)
 		KEY_F9:
 			guest.world.heal()
+
+# The dragon comes up beside the great stair. Meanwhile the rival stands behind the player and waits, and the look is turned to the deep water.
+func _dragon() -> void:
+	var player: Node3D = studio.player
+	var combat: Node = studio.combat
+	var dragon: Node3D = guest.world.flock.dragon
+	for i in range(guest.Map.STARTS.size()):
+		if guest.Map.STARTS[i][0] == "stair":
+			guest.go_to(i)
+	var here: int = guest.place
+	var to := Vector2(guest.Map.DEEP.x - player.global_position.x, guest.Map.DEEP.y - player.global_position.z).normalized()
+	var near: Vector2 = guest.Map.DEEP - to * 104.0 # the last shallow water before the deep
+	player.global_position = Vector3(near.x, maxf(guest.world.field.at(near.x, near.y), guest.DEEPEST) + 1.0, near.y)
+	player.reset_physics_interpolation()
+	var rival: Node3D = guest._rival()
+	if rival != null:
+		rival.global_position = Vector3(near.x, player.global_position.y, near.y)
+		rival.global_position -= Vector3(to.x, 0.0, to.y) * 12.0
+		rival.reset_physics_interpolation()
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	player.is_locked_on = false
+	player.lock_target = null
+	player.cam_rot_y = rad_to_deg(atan2(-to.x, -to.y)) + 11.0 # beside the player, not behind them
+	player.cam_rot_x = 8.0
+	await _wait(3)
+	dragon.rise()
+	dragon.t = maxf(0.0, (dragon._hold - 40.0) / 24.0 - 3.0) # the first seconds it is still under the water
+	while guest.place == here and dragon.deep and dragon.t >= 0.0 and dragon.waits() < 1.3:
+		await get_tree().process_frame
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
 
 # Milliseconds from picture to picture, first with everything, then with one part taken out at a time. (Phones do not tell the time of their graphics chip.)
 func _measure() -> void:
