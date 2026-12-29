@@ -256,7 +256,7 @@ func _without(part: String) -> void:
 	if not has_meta("nave"):
 		set_meta("nave", nave.guest.world.look.duplicate())
 	var was: Dictionary = get_meta("nave")
-	for k in ["grass", "water_mirror", "lines"]:
+	for k in ["grass", "lines", "animals"]:
 		nave.guest.world.tune(k, 0.0 if k == part else was[k])
 
 # --- Playing ---------------------------------------------------------------------------------------------------------------
@@ -435,7 +435,7 @@ func _fill_page(before: Dictionary) -> void:
 	for r: Dictionary in before.get("rows", []):
 		was["%s/%s" % [r["test"], r["part"]]] = r
 	_page = [["SSZ ROBOT   build %s   %s   %s" % [run["build"], run["device"], run["screen"]], BONE]]
-	_page.append([["test", "fps", "1 % low", "slowest", "freezes", "against " + str(before.get("build", "-")) if not before.is_empty() else ""], Color(BONE, 0.6)])
+	_page.append([["test", "fps", "1 % low", "slowest", "chip ms", "freezes", "against " + str(before.get("build", "-")) if not before.is_empty() else ""], Color(BONE, 0.6)])
 	var hot: int = -1
 	var room: float = -1.0
 	for r: Dictionary in run["rows"]:
@@ -446,7 +446,7 @@ func _fill_page(before: Dictionary) -> void:
 			var gain: float = 100.0 * (float(r["avg_fps"]) / float(old["avg_fps"]) - 1.0)
 			tells = "%+d %%" % roundi(gain)
 			colour = GREEN if gain > 4.0 else (RED if gain < -4.0 else BONE)
-		_page.append([["%s, %s%s" % [r["test"], r["part"], " *" if r["disturbed"] else ""], "%d" % roundi(r["avg_fps"]), "%d" % roundi(r["low1_fps"]), "%d ms" % roundi(r["worst_ms"]), str(int(r["freezes"])), tells], colour])
+		_page.append([["%s, %s%s" % [r["test"], r["part"], " *" if r["disturbed"] else ""], "%d" % roundi(r["avg_fps"]), "%d" % roundi(r["low1_fps"]), "%d ms" % roundi(r["worst_ms"]), "%.1f" % float(r["gpu_ms"]), str(int(r["freezes"])), tells], colour])
 		hot = maxi(hot, int(r["heat"]["status"]))
 		room = maxf(room, float(r["heat"]["room"]))
 	var heat: String = "" if hot < 0 else "Heat: %s. " % ["cool", "a little warm", "warm", "hot, Android slowed it down", "very hot", "very hot", "very hot"][mini(hot, 6)]
@@ -490,8 +490,8 @@ func _draw_pad() -> void:
 	var y: float = 34.0 * u if table else size.y * 0.5 - high * float(_page.size()) * 0.4
 	for row: Array in _page:
 		if row[0] is Array:
-			var x: Array[float] = [0.05, 0.42, 0.56, 0.66, 0.76, 0.85]
-			for i in range(6):
+			var x: Array[float] = [0.05, 0.40, 0.48, 0.57, 0.67, 0.76, 0.85]
+			for i in range(x.size()):
 				_pad.draw_string(font, Vector2(size.x * x[i], y), str(row[0][i]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(high * 0.62), row[1])
 		else:
 			_pad.draw_string(font, Vector2(size.x * 0.05, y), str(row[0]), HORIZONTAL_ALIGNMENT_LEFT if table else HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.9, int(high * 0.62), row[1])

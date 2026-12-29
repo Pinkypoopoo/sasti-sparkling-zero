@@ -100,11 +100,11 @@ func _lay_out() -> void:
 	var gap: float = 14.0 * u
 	var wide: float = (page.size.x - 40.0 * u - 2.0 * gap) / 3.0
 	for i in range(rows.size()):
-		_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 3) * (wide + gap), 130.0 * u + float(i / 3) * 74.0 * u), Vector2(wide, 60.0 * u)), rows[i][0], rows[i][1]])
+		_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 3) * (wide + gap), 130.0 * u + floorf(i / 3.0) * 74.0 * u), Vector2(wide, 60.0 * u)), rows[i][0], rows[i][1]])
 	if _ideas() != null: # the eight lines of the boss's own list
 		for i in range(8):
 			var w: float = (page.size.x - 40.0 * u - 3.0 * gap) / 4.0
-			_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 4) * (w + gap), 306.0 * u + float(i / 4) * 54.0 * u), Vector2(w, 46.0 * u)), str(i + 1), str(i + 1)])
+			_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 4) * (w + gap), 306.0 * u + floorf(i / 4.0) * 54.0 * u), Vector2(w, 46.0 * u)), str(i + 1), str(i + 1)])
 	_spots.append([Rect2(page.position + Vector2(20.0 * u, page.size.y - 84.0 * u), Vector2(page.size.x - 40.0 * u, 64.0 * u)), "BACK TO THE LIST", "back"])
 
 func _ideas() -> Node:

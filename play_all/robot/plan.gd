@@ -11,8 +11,9 @@ const STEPS: Array[Dictionary] = [
 	{"id": "camera", "name": "FIRST / THIRD PERSON", "words": ["open=res://camera_lab/play.tscn", "tier=4"], "parts": [
 		["one enemy", 15, 1.0, "fight", "key:1"], ["two enemies", 15, 1.0, "fight", "key:2"], ["in and out", 12, 1.0, "look", "key:3"], ["backstab", 12, 1.0, "look", "key:4"]]},
 	{"id": "arena", "name": "LIVING ARENA", "words": ["open=res://play_all/nave_phone.gd"], "parts": [
-		["fight", 35, 1.0, "fight", ""], ["giant spells", 15, 1.0, "giant", ""], ["75 %", 15, 0.75, "fight", "key:F9"],
-		["no grass", 6, 1.0, "look", "off:grass"], ["no water mirror", 6, 1.0, "look", "off:water_mirror"], ["no lines", 6, 1.0, "look", "off:lines"], ["everything, standing", 6, 1.0, "look", "off:"]]},
+		["start, 100 %", 25, 1.0, "fight", ""], ["start, 75 %", 15, 0.75, "fight", ""], ["place 2, 100 %", 20, 1.0, "fight", "key:F5"], ["place 2, 75 %", 15, 0.75, "fight", ""],
+		["giant spells", 12, 1.0, "giant", ""], ["standing", 6, 1.0, "look", "key:F9"], ["no grass", 6, 1.0, "look", "off:grass"], ["no lines", 6, 1.0, "look", "off:lines"], ["no animals", 6, 1.0, "look", "off:animals"]]},
+	{"id": "arena_pc", "name": "LIVING ARENA, DRAWN AS ON THE LAPTOP", "words": ["open=res://play_all/nave_phone.gd", "drawing=pc"], "parts": [["start, 100 %", 12, 1.0, "fight", ""]]},
 	{"id": "boss", "name": "LOOP BOSS", "words": ["open=res://loop_lab/loop.tscn", "tier=4"], "parts": [["the loop", 45, 1.0, "fight", ""]]},
 	{"id": "look", "name": "DRAWN LOOK", "words": ["open=" + FIGHT, "look=1"], "parts": [
 		["drawn", 25, 1.0, "fight", ""], ["today", 25, 1.0, "fight", "key:F3"]]},

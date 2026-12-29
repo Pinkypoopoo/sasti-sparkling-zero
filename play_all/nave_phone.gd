@@ -1,7 +1,8 @@
 extends Node
 
-# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F8 giant spell, F9 heal, F7 how fast it runs with
+# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F8 giant spell, F9 heal, F7 how fast it runs with
 # and without the costly parts (the keys are pressed by phone_bar.gd).
+const Tests := preload("res://play_all/tests.gd")
 const Guest := preload("res://world_lab/guest.gd")
 const PARTS: Array[String] = ["grass", "plants", "water_mirror", "clouds", "lines", "shadows", "animals"]
 const FRAMES: int = 45
@@ -25,6 +26,8 @@ func _start() -> void:
 	studio.combat.practice = true
 	studio.combat.seat_rival_slot(-1)
 	guest = Guest.new()
+	if Tests.arg("drawing") == "pc": # the full drawing of the laptop, to see what the light one saves
+		guest.phone = false
 	add_child(guest)
 	guest.move_in(studio)
 	studio.combat.reset_duel()
@@ -46,6 +49,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if guest == null or not e.is_pressed() or e.is_echo():
 		return
 	match (e as InputEventKey).keycode:
+		KEY_F5:
+			guest.go_to(guest.place + 1)
+			if not busy:
+				_text.text = "%s   (%d of %d)" % [str(guest.Map.STARTS[guest.place][0]).to_upper(), guest.place + 1, guest.Map.STARTS.size()]
+				await get_tree().create_timer(3.0).timeout
+				if not busy:
+					_text.text = ""
 		KEY_F7:
 			if not busy:
 				_measure()
