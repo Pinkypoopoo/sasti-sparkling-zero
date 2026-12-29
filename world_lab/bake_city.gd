@@ -315,6 +315,7 @@ func _photograph(layer: String) -> void:
 	var k: float = float(opt["scale"])
 	var size := Vector2i(int(float(FULL.x) * k), int(float(FULL.y) * k))
 	var vp := SubViewport.new()
+	@warning_ignore("integer_division")
 	vp.size = Vector2i(size.x / STRIPS, size.y)
 	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_4X
@@ -345,6 +346,7 @@ func _photograph(layer: String) -> void:
 				mi.material_override = line if kind == "lines" else (dark if key in ["dark", "dark_hood"] else (lamp if key == "lamp" else stone))
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				vp.add_child(mi)
+				@warning_ignore("integer_division")
 				tris += (mm.mesh as ArrayMesh).surface_get_array_index_len(0) / 3 * mm.instance_count
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()

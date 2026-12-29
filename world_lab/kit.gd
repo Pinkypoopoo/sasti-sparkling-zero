@@ -312,23 +312,23 @@ func figure(h: float, broken_wing: bool = false) -> Array:
 	var rings: Array = []
 	var n: int = 64
 	for p in prof:
-		var ring: Array[Vector3] = []
+		var fold_ring: Array[Vector3] = []
 		for i in range(n):
 			var a: float = TAU * float(i) / float(n)
 			var fold: float = absf(sin(a * 5.5 + 0.9 * sin(a * 2.0) + float(p[0]) * 1.8))
 			var k: float = 1.0 + 0.20 * float(p[3]) * (pow(fold, 0.6) - 0.7)
-			ring.append(Vector3(cos(a) * float(p[1]) * k, p[0], sin(a) * float(p[2]) * k) * h)
-		rings.append(ring)
+			fold_ring.append(Vector3(cos(a) * float(p[1]) * k, p[0], sin(a) * float(p[2]) * k) * h)
+		rings.append(fold_ring)
 	m.loft(rings, true, true)
 	# hood: rings that lean forward and close to a point behind; the opening looks down at whoever stands before it
 	var hood: Array = []
 	for p in [[-0.095, 0.830, 0.012, 0.020], [-0.075, 0.850, 0.045, 0.060], [-0.035, 0.868, 0.068, 0.085], [0.015, 0.872, 0.074, 0.094], [0.055, 0.862, 0.066, 0.092], [0.085, 0.848, 0.050, 0.082]]:
-		var ring: Array[Vector3] = []
+		var hood_ring: Array[Vector3] = []
 		for i in range(20):
 			var a: float = TAU * float(i) / 20.0
 			var up: float = sin(a)
-			ring.append(Vector3(cos(a) * float(p[2]) * (1.0 - 0.25 * maxf(up, 0.0)), float(p[1]) + up * float(p[3]) * (1.25 if up > 0.0 else 0.85), p[0]) * h)
-		hood.append(ring)
+			hood_ring.append(Vector3(cos(a) * float(p[2]) * (1.0 - 0.25 * maxf(up, 0.0)), float(p[1]) + up * float(p[3]) * (1.25 if up > 0.0 else 0.85), p[0]) * h)
+		hood.append(hood_ring)
 	for i in range(hood.size()):
 		(hood[i] as Array).reverse()
 	m.loft(hood, true, false)

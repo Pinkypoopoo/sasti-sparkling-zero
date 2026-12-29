@@ -381,9 +381,9 @@ func _show(dt: float) -> void:
 	camera.fov = path.fov
 	if w > 0.0 and visual_root != null: # the body looks where the eyes do
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, first["yaw"], 1.0 if w >= 1.0 else 1.0 - exp(-60.0 * w * w * dt))
-	var hide: bool = in_head # all at once while the picture moves fastest: his shoulder fills it for a moment and is gone
-	camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not hide)
-	camera.set_cull_mask_value(TORSO_RENDER_LAYER, not hide)
+	var unseen: bool = in_head # all at once while the picture moves fastest: his shoulder fills it for a moment and is gone
+	camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, not unseen)
+	camera.set_cull_mask_value(TORSO_RENDER_LAYER, not unseen)
 	if w > 0.5 or not (is_locked_on and is_instance_valid(lock_target)):
 		cam_rot_y = rad_to_deg(path.yaw if w > 0.0 else _own_look.x * PI / 180.0)
 		cam_rot_x = rad_to_deg(path.pitch) if w > 0.0 else _own_look.y

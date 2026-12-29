@@ -47,7 +47,6 @@ var _rng := RandomNumberGenerator.new()
 var _parts: Array[MultiMesh] = []    # body, left wing, right wing
 var small: Dictionary = {} # moth, fish -> their node
 var _nodes: Array[Node3D] = []
-var _tick: float = 0.0
 
 func _ready() -> void:
 	_rng.seed = 31

@@ -275,6 +275,7 @@ func _spent(ticks: int) -> float: # without a screen every turn of the loop is o
 		await process_frame
 		each.append(float(Time.get_ticks_usec() - t0) / 1000.0)
 	each.sort()
+	@warning_ignore("integer_division")
 	return each[ticks / 2]
 
 func _reach() -> void:
