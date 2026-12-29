@@ -34,6 +34,7 @@ func start(i: int) -> void:
 	OS.low_processor_usage_mode = false # the list had it on
 	if _menu != null:
 		_menu.queue_free()
+	Tests.heal()
 	_say("LOADING\n%s" % test["name"])
 	for _i in range(3): # until the word is on the screen
 		await get_tree().process_frame

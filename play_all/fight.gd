@@ -37,6 +37,7 @@ func _start() -> void:
 	for key: String in OLD:
 		if tuning.has(key):
 			_new[key] = tuning[key]
+	player.data_store.borrow(_new) # so that "as it was" is never saved
 	player.data_store.borrow({"fighter_model": 1.0, "vrm_model": 1.0, "vrm_rival_model": float(Tests.arg("rival", "1")), "ink_v2": true, "auto_quality": false, "quality_tier": float(Tests.arg("tier", "4")), "render_scale": 1.0,
 		"perf_auto_bench": false, "immortal_mode": true, "rival_hp_mult": 3.0, "teach_seen": true, "boss_phase2_enabled": false, "look4": look})
 	player.apply_quality_tier()

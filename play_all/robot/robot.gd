@@ -158,6 +158,9 @@ func _step(step: Dictionary) -> void:
 	_pad.queue_redraw()
 	for _i in range(3):
 		await get_tree().process_frame
+	for left in ["user://dev_profile.json", "user://dev_profile.json.bak"]: # every test starts from the standard, whatever the one before has saved
+		if FileAccess.file_exists(left):
+			DirAccess.remove_absolute(left)
 	var t0: int = Time.get_ticks_msec()
 	Tests.given = PackedStringArray(step["words"])
 	OS.low_processor_usage_mode = false
@@ -216,6 +219,8 @@ func _with(what: String) -> Node:
 func _calm() -> void:
 	_lend({"perf_governor_enabled": false, "auto_quality": false, "thermal_guard_enabled": false, "perf_auto_bench": false, "haptics_enabled": false, "teach_seen": true, "quality_tier": 4.0})
 	_studio.governor.release()
+	if _studio.menu.page == _studio.menu.Page.WELCOME: # a phone that never had the game would show "First fight?" instead of the menu
+		_studio.menu.open(_studio.menu.Page.MAIN)
 	for one: Node in get_tree().root.get_children():
 		if one.get("_help") is Label:
 			(one.get("_help") as Label).visible = false
@@ -509,8 +514,8 @@ func _draw_pad() -> void:
 	var font: Font = ThemeDB.fallback_font
 	if _page.is_empty():
 		if _line != "":
-			_pad.draw_rect(Rect2(size.x * 0.5 - 330.0 * u, size.y - 30.0 * u, 660.0 * u, 26.0 * u), Color(NIGHT, 0.7))
-			_pad.draw_string(font, Vector2(size.x * 0.5 - 320.0 * u, size.y - 11.0 * u), "%s   %d fps   touch is off, volume key twice = stop" % [_line, Engine.get_frames_per_second()], HORIZONTAL_ALIGNMENT_CENTER, 640.0 * u, int(14.0 * u), BONE)
+			_pad.draw_rect(Rect2(0.0, size.y - 30.0 * u, size.x, 26.0 * u), Color(NIGHT, 0.7))
+			_pad.draw_string(font, Vector2(0.0, size.y - 11.0 * u), "%s   %d fps   touch is off, volume key twice = stop" % [_line, Engine.get_frames_per_second()], HORIZONTAL_ALIGNMENT_CENTER, size.x, int(14.0 * u), BONE)
 		return
 	_pad.draw_rect(Rect2(Vector2.ZERO, size), NIGHT)
 	var table: bool = _page.size() > 7
