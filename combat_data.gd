@@ -389,6 +389,9 @@ const TUNING_SPEC: Dictionary = {
 	"look4_hair":            [0.0,   1.5,  0.05,  "DRAWN fighters: the loose locks of hair"],
 	"look4_tufts":           [0.0,   1.0,  1.0,   "DRAWN fighters: all hair in drawn tufts (0 = solid hair with loose locks)"],
 	"look4_favour":          [0.0,   1.0,  0.1,   "DRAWN fighters: the head prefers the angles an illustrator would draw"],
+	"look4_flex":            [0.0,   1.5,  0.05,  "DRAWN fighters: how much muscles swell when an elbow or a knee closes (0 = not at all)"],
+	"look4_tear":            [0.0,   1.0,  0.05,  "DRAWN fighters: how far their clothes tear as their health goes (0 = whole; nothing tears at gore CLEAN either)"],
+	"look4_fit":             [0.0,   1.0,  0.05,  "DRAWN fighters: in the drawn country they take its colours and its pen (0 = their own colours)"],
 	"look4_shapes":          [0.0,   1.5,  0.05,  "DRAWN fighters: bigger fist and drawn smear on a blow"],
 	"gore":                  [0.0,   1.0,  0.05,  "GORE: 0 clean, 0.35 ink drops, 0.65 red blood that stays, 1 broken bones too"],
 	"gore_bone_s":           [0.2,   4.0,  0.1,   "GORE: he sets a broken bone again after (s)"],
@@ -778,6 +781,7 @@ const TUNING_SPEC: Dictionary = {
 
 const TUNING_BOOLS: Dictionary = {
 	"look4":                      "DRAWN fighters (sprite_lab/look4.gd, TARGET only): chosen shadows, a face that follows the lens, stretch on big moves",
+	"look4_land":                "DRAWN fighters in the living drawn map, whatever look4 says: there the old ones look pasted in",
 	"new_hits":                  "New hits: blows land on the face and bend it (off = the old fight; linked matches always the old one)",
 	"close_fight":               "Hand to hand: catch his arm, hold him, throw him, and he does it too",
 	"swipe_steps":               "Flicks back: step, dash, leap; ahead and straight back in one stroke: turn round",
@@ -957,7 +961,7 @@ const TUNING_DEFAULTS: Dictionary = {
 	"magic_water_mana": 12.0, "magic_air_size": 0.7, "magic_air_size_max": 1.8, "magic_air_speed": 64.0, "magic_air_speed_max": 100.0,
 	"magic_air_dmg": 80.0, "magic_air_mana": 10.0, "magic_stone_size": 1.0, "magic_stone_size_max": 3.2, "magic_stone_speed": 28.0,
 	"magic_stone_speed_max": 46.0, "magic_stone_dmg": 140.0, "magic_stone_mana": 18.0,
-	"gore": 0.35, "gore_bone_s": 1.2, "look4": false, "look4_timing": 1.0, "look4_hold": 0.0, "look4_flat": 1.0, "look4_hair": 1.0, "look4_tufts": 1.0, "look4_favour": 1.0, "look4_shapes": 1.0,
+	"gore": 0.35, "gore_bone_s": 1.2, "look4": false, "look4_land": true, "look4_timing": 1.0, "look4_hold": 0.0, "look4_flat": 1.0, "look4_hair": 1.0, "look4_tufts": 1.0, "look4_favour": 1.0, "look4_fit": 1.0, "look4_flex": 1.0, "look4_tear": 1.0, "look4_shapes": 1.0,
 	"fx_blood_level": 1.0, "fx_blood_crimson": false, "fx_blood_pool_s": 14.0,
 	"fx_slam_speed": 7.0, "fx_slam_hold": 0.4, "fx_slam_crack_s": 10.0, "fx_slam_crack_size": 4.0, "fx_slam_chunks": 8.0,
 	"cam_drama": 0.8, "cam_shot_gap": 2.0, "punch_dash_ghosts": 2.0,

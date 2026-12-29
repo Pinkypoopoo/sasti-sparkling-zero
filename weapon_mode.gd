@@ -163,6 +163,8 @@ func _take_apart(skel: Skeleton3D) -> bool:
 	rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, kept, [], {}, _flags(kept))
 	rest.surface_set_material(0, _whole.surface_get_material(0))
 	_worn.mesh = rest
+	if _worn.has_meta("vrm_high_mesh"): # a change of tier or slider gives him this mesh again (vrm_fighter.gd apply_lod): with the whole one he had every blade twice
+		_worn.set_meta("vrm_high_mesh", rest)
 	skel.skeleton_updated.connect(_place)
 	_place()
 	return true

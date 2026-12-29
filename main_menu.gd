@@ -530,8 +530,11 @@ func act(id: String) -> void:
 			for key in NEW_MOVES:
 				ds.tuning[key] = fresh
 			_setting_changed()
-		"set_fighters": # as they are today, drawn (sprite_lab/look4.gd)
-			ds.tuning["look4"] = not ds.tuning_bool("look4", false)
+		"set_fighters": # drawn in the drawn country only, drawn everywhere, nowhere (sprite_lab/look4.gd)
+			var all: bool = ds.tuning_bool("look4", false)
+			var there: bool = ds.tuning_bool("look4_land", true)
+			ds.tuning["look4"] = there and not all
+			ds.tuning["look4_land"] = not all
 			_setting_changed()
 		"set_signs": # the casting mode (hand_signs.gd)
 			ds.tuning["hand_signs"] = not ds.tuning_bool("hand_signs", true)
@@ -870,7 +873,7 @@ func _layout() -> void:
 				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "HELD"],
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
 				["moves", "NEW MOVES", "ON" if new_moves(ds) else "OFF"],
-				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
+				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else ("DRAWN (MAP)" if ds.tuning_bool("look4_land", true) else "TODAY")],
 				["set_signs", "HAND SIGNS", "ON" if ds.tuning_bool("hand_signs", true) else "OFF"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
