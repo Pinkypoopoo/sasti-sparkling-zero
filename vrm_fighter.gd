@@ -899,6 +899,7 @@ static func _borrowed_body(player: Node, root: Node3D, skel: Skeleton3D) -> void
 		var body: SkeletonModifier3D = (load("res://target_body.gd") as GDScript).new()
 		body.setup(skel, player.data_store, root.get_node("AnimationPlayer"), _hand_rig(skel))
 		body.accent = player.own_accent()
+		body.springs = root.get_node_or_null("secondary")
 		skel.add_child(body)
 		skel.move_child(body, 0) # before the springs
 	elif not borrows(root) and there != null:
