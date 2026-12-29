@@ -14,9 +14,11 @@ const STEPS: Array[Dictionary] = [
 		["start, 100 %", 25, 1.0, "fight", ""], ["start, 75 %", 15, 0.75, "fight", ""], ["place 2, 100 %", 20, 1.0, "fight", "key:F5"], ["place 2, 75 %", 15, 0.75, "fight", ""],
 		["giant spells", 12, 1.0, "giant", ""], ["standing", 6, 1.0, "look", "key:F9"], ["no grass", 6, 1.0, "look", "off:grass"], ["no lines", 6, 1.0, "look", "off:lines"], ["no animals", 6, 1.0, "look", "off:animals"]]},
 	{"id": "arena_pc", "name": "LIVING ARENA, DRAWN AS ON THE LAPTOP", "words": ["open=res://play_all/nave_phone.gd", "drawing=pc"], "parts": [["start, 100 %", 12, 1.0, "fight", ""]]},
+	{"id": "arena_2x", "name": "LIVING ARENA, EDGES HALF AS SMOOTH", "words": ["open=res://play_all/nave_phone.gd", "samples=1"], "parts": [["start, 100 %", 15, 1.0, "fight", ""], ["standing", 6, 1.0, "look", "key:F9"]]},
 	{"id": "boss", "name": "LOOP BOSS", "words": ["open=res://loop_lab/loop.tscn", "tier=4"], "parts": [["the loop", 45, 1.0, "fight", ""]]},
 	{"id": "look", "name": "DRAWN LOOK", "words": ["open=" + FIGHT, "look=1"], "parts": [
-		["drawn", 25, 1.0, "fight", ""], ["today", 25, 1.0, "fight", "key:F3"], ["drawn again", 12, 1.0, "fight", "key:F3"]]}, # again: is it the look or the warm phone?
+		["drawn", 25, 1.0, "fight", ""], ["today", 25, 1.0, "fight", "key:F3"], ["drawn again", 12, 1.0, "fight", "key:F3"],
+		["drawn, solid hair", 12, 1.0, "fight", "tune:look4_tufts=0"], ["drawn, no shapes", 12, 1.0, "fight", "tune:look4_tufts=1,look4_shapes=0"]]}, # again: is it the look or the warm phone?
 	{"id": "look_ismere", "name": "DRAWN LOOK, AGAINST ISMERE", "words": ["open=" + FIGHT, "look=1", "rival=15"], "parts": [["drawn", 15, 1.0, "fight", ""], ["today", 15, 1.0, "fight", "key:F3"]]},
 	{"id": "arenas", "name": "THE THREE ARENAS", "words": ["open=" + FIGHT], "parts": [
 		["ink cathedral", 40, 1.0, "bench", "arena:0"], ["megastructure", 25, 1.0, "bench", "arena:1"], ["gothic eclipse", 25, 1.0, "bench", "arena:2"],

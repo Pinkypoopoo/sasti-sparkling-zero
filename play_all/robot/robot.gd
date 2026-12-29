@@ -248,6 +248,9 @@ func _part(step: Dictionary, part: Array, load_ms: int) -> void:
 		row["load_ms"] = Time.get_ticks_msec() - at
 	elif set_it.begins_with("cap:"):
 		Engine.max_fps = int(set_it.substr(4))
+	elif set_it.begins_with("tune:"):
+		for pair: String in set_it.substr(5).split(","):
+			_lend({pair.get_slice("=", 0): float(pair.get_slice("=", 1))})
 	elif set_it.begins_with("off:"):
 		_without(set_it.substr(4))
 	_lend({"render_scale": float(part[2])})
@@ -369,10 +372,30 @@ func _pictures(step: Dictionary) -> void:
 		await RenderingServer.frame_post_draw
 		if _ending or _paused:
 			return
-		var img: Image = get_viewport().get_texture().get_image()
-		img.resize(1400, roundi(1400.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
-		img.save_jpg("%s/%s_%d.jpg" % [_out(), step["id"], i + 1], 0.85)
+		_shoot("%s_%d" % [step["id"], i + 1])
 	_playing = false
+	if str(step["id"]).begins_with("arena") and step["id"] != "arenas":
+		await _heavy_picture(step["id"])
+
+func _shoot(called: String) -> void:
+	var img: Image = get_viewport().get_texture().get_image()
+	img.resize(1400, roundi(1400.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
+	img.save_jpg("%s/%s.jpg" % [_out(), called], 0.85)
+
+# The black and white drawing of a heavy hit stands for two or three pictures only: struck by hand, caught while it stands.
+func _heavy_picture(called: String) -> void:
+	var impact: Node = _studio.find_child("TargetImpact", true, false)
+	if impact == null:
+		return
+	impact.strike(_studio.combat.primary_rival().global_position + Vector3.UP, 1.0)
+	for _i in range(40):
+		await RenderingServer.frame_post_draw
+		if _ending or _paused:
+			return
+		if impact.drawing > 0:
+			_shoot(called + "_hit")
+			return
+	_note("%s: the drawing of a heavy hit did not come" % called)
 
 # --- From test to test, and the end ----------------------------------------------------------------------------------------
 

@@ -28,8 +28,10 @@ func _start() -> void:
 	guest = Guest.new()
 	if Tests.arg("drawing") == "pc": # the full drawing of the laptop, to see what the light one saves
 		guest.phone = false
+	guest.samples = int(Tests.arg("samples", "-1"))
 	add_child(guest)
 	guest.move_in(studio)
+	await _warm_both()
 	studio.combat.reset_duel()
 	player.revive(Vector3(0.0, 1.0, 5.0))
 	var on := CanvasLayer.new()
@@ -40,6 +42,44 @@ func _start() -> void:
 	_text.add_theme_constant_override("outline_size", 8)
 	_text.position = Vector2(60.0, 130.0)
 	on.add_child(_text)
+
+# Every pipeline belongs to one way of putting the picture together, and this arena has two: with the copy of the screen (heavy hit, flash) and without.
+# guest.gd shows both for a moment; here everything that comes later in the fight is drawn once in each, behind the loading curtain.
+func _warm_both() -> void:
+	var warmup: Control = studio.shader_warmup
+	var ds: Node = studio.player.data_store
+	var sharp: float = ds.tuning_get("render_scale", 1.0)
+	ds.borrow({"render_scale": 1.0}) # only a picture at full sharpness has the second way; a smaller one is always put together like the first
+	studio.player.apply_render_scale()
+	for left in [30, 12]: # guest.gd: above 12 with the copy, below without
+		guest._warm = left
+		await _wait(2)
+		warmup._seen.clear()
+		warmup.request()
+		while warmup.busy():
+			if left == 12: # one single thing that reads the screen forces the first way on the whole picture
+				for proxy: GeometryInstance3D in warmup._proxies:
+					proxy.visible = not _reads_screen(proxy)
+			await get_tree().process_frame
+	ds.borrow({"render_scale": sharp})
+	studio.player.apply_render_scale()
+
+func _reads_screen(node: GeometryInstance3D) -> bool:
+	var mats: Array[Material] = [node.material_override, node.material_overlay]
+	if node is MeshInstance3D:
+		for i in range((node as MeshInstance3D).get_surface_override_material_count()):
+			mats.append((node as MeshInstance3D).get_active_material(i))
+	elif node is MultiMeshInstance3D:
+		for i in range((node as MultiMeshInstance3D).multimesh.mesh.get_surface_count()):
+			mats.append((node as MultiMeshInstance3D).multimesh.mesh.surface_get_material(i))
+	for mat: Material in mats:
+		while mat != null:
+			if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null:
+				var code: String = (mat as ShaderMaterial).shader.code
+				if code.contains("hint_screen_texture") or code.contains("hint_depth_texture"):
+					return true
+			mat = mat.next_pass
+	return false
 
 func _wait(n: int) -> void:
 	for _i in range(n):
