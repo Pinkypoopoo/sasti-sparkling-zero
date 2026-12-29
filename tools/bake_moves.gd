@@ -8,6 +8,7 @@ extends SceneTree
 const Moves := preload("res://varkhen_moves.gd")
 const Blasts := preload("res://varkhen_blasts.gd")
 const Blades := preload("res://varkhen_blades.gd")
+const Signs := preload("res://varkhen_signs.gd")
 const Solver := preload("res://pose_solver.gd")
 const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
 const OUT: String = "res://models/moves/target_varkhen.res"
@@ -31,6 +32,7 @@ func _main() -> void:
 	var clips: Dictionary = Moves.clips()
 	clips.merge(Blasts.clips())
 	clips.merge(Blades.clips())
+	clips.merge(Signs.clips())
 	var wrong: int = 0
 	var drawings: int = 0
 	for name in clips:
@@ -56,7 +58,11 @@ func _main() -> void:
 				if eyes and clip.has("eyes_own"):
 					pose = _still_trunk(pose)
 				elif eyes:
-					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
+					if clip.has("eyes_down"): # hands that would stand above the picture
+						pose = pose.duplicate()
+						for hand: String in ["al", "ar"]:
+							pose[hand] = (pose[hand] as Vector3) - Vector3(0.0, 0.0, float(clip["eyes_down"]))
+					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("sign_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
 				if not eyes:

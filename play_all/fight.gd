@@ -8,7 +8,7 @@ const Tests := preload("res://play_all/tests.gd")
 const Keys := preload("res://keys.gd")
 const ARENA: int = 2 # Gothic Eclipse
 # What the fight was before the branch (a switch the game does not know yet is passed over).
-const OLD: Dictionary = {"new_hits": false, "close_fight": false, "trick_director": false, "fx_sparkle": 1.0, "motion_fps": 24.0, "big_hold_s": 0.0, "gore": 0.35}
+const OLD: Dictionary = {"new_hits": false, "close_fight": false, "hand_signs": false, "trick_director": false, "fx_sparkle": 1.0, "motion_fps": 24.0, "big_hold_s": 0.0, "gore": 0.35}
 const GORE: Array = [[0.0, "GORE: CLEAN"], [0.35, "GORE: BLACK INK"], [0.65, "GORE: RED BLOOD"], [1.0, "GORE: EVERYTHING"]]
 
 var studio: Control = null

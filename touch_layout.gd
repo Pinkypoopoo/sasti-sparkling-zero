@@ -17,6 +17,7 @@ const SPEC: Dictionary = {
 	"jump": ["JUMP", "disc", Vector2(62.0, 62.0)],
 	"view": ["VIEW", "disc", Vector2(60.0, 60.0)],
 	"weapon": ["WEAPON", "disc", Vector2(60.0, 60.0)],
+	"sign": ["HAND SIGNS", "disc", Vector2(60.0, 60.0)],
 	"art": ["ART", "box", Vector2(124.0, 44.0)],
 	"cleave": ["CLEAVE", "box", Vector2(124.0, 44.0)],
 	"awaken": ["AWAKEN", "box", Vector2(124.0, 44.0)],
@@ -98,6 +99,8 @@ func update(view_size: Vector2, facts: Dictionary, tune: Callable, options: Dict
 		off["pierce"] = true
 	if not bool(options.get("weapon", false)):
 		off["weapon"] = true
+	if not bool(options.get("sign", false)):
+		off["sign"] = true
 	if not bool(options.get("radar", true)):
 		off["radar"] = true
 	if not bool(options.get("teach", false)):
@@ -163,6 +166,8 @@ func default_centre(id: String) -> Vector2:
 			return atk - Vector2.ONE * (base_size("atk").x * 0.5 + half.x + gap)
 		"weapon": # the same arc, down and left of ATK
 			return atk + Vector2(-1.0, 1.0) * (base_size("atk").x * 0.5 + half.x + gap)
+		"sign": # the left thumb's arc: up and right of WEAVE
+			return weave + Vector2(1.0, -1.0) * (base_size("weave").x * 0.5 + half.x + gap)
 		"view":
 			return weave + Vector2(0.0, base_size("weave").y * 0.5 + half.y + gap)
 		"menu":

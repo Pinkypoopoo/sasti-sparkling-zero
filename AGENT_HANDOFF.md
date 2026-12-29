@@ -1013,3 +1013,7 @@ VERIFY_PASSED (docs only): `docs/N1_PLAN.md` (N1 = extend the existing `flame_p5
 - LOW, 40 s an arena against the live rival: 50.6 / 49.4 / 60.2 fps, 1 % low 25.2 / 26.1 / 30.7, worst frame 46 ms. TARGET, measurement only: 5.1 / 5.5 / 6.7 fps, worst frame 231 ms.
 - It was the benchmark, where nobody dies, not a round to the knock-out. The iQOO was not connected.
 - Gate: full `verify.sh` before the commit.
+### 2026-12-30 · Claude Code (Opus 5.6) — hand signs, first version to try
+- New mode behind `hand_signs` (solo only, SETTINGS > HAND SIGNS): button SIGNS / Left CTRL, both thumbs flick together, he stands still. INK BURST, INK FANG, BLACK EDGE (own blows x 1.35), TOLLKEEPER (summon). A proposal, not a decision. All of it in `docs/HAND_SIGNS.md`.
+- Touches in old files: one early line in `gesture_combat.gd` `_input` and `_unhandled_input`, tick and reset, a factor in `apply_damage`; `character_body_3d.gd` no steering and no camera while he signs; new button in `touch_layout.gd`, new key in `keys.gd`.
+- Gate: new [48] `signs_test.gd`.
