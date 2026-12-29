@@ -404,7 +404,8 @@ func _recolour(grade: Dictionary) -> void:
 
 # Every StandardMaterial3D the scene draws with. Walking the whole tree costs a frame (50 ms on the Redmi, at a clash or a
 # parry), so a beat only ever reads the list: it is rebuilt a slice per frame between beats, and at once only when there is none.
-const WALK_PER_FRAME: int = 24
+# What stands under a node with the meta "own_colours" is never graded and never searched: listing the drowned country at an ultimate took 8 to 10 ms on a computer, and nothing in it is graded.
+const WALK_PER_FRAME: int = 120
 var _walk: Array = []
 var _walk_at: int = -1
 var _walk_seen: Dictionary = {}
@@ -413,10 +414,19 @@ func _engine_materials(scene: Node) -> Array:
 	if _mat_cache.is_empty():
 		_mat_cache_at = Time.get_ticks_msec()
 		var seen: Dictionary = {}
-		for node in scene.find_children("*", "GeometryInstance3D", true, false):
-			_collect_materials(node as GeometryInstance3D, seen)
+		var left: Array = [scene]
+		while not left.is_empty():
+			_walk_one(left, seen)
 		_mat_cache = seen.keys()
 	return _mat_cache.filter(func(m: Variant) -> bool: return is_instance_valid(m))
+
+func _walk_one(left: Array, seen: Dictionary) -> void:
+	var node: Variant = left.pop_back()
+	if not is_instance_valid(node) or (node as Node).has_meta("own_colours"):
+		return
+	if node is GeometryInstance3D:
+		_collect_materials(node as GeometryInstance3D, seen)
+	left.append_array((node as Node).get_children())
 
 func _collect_materials(geo: GeometryInstance3D, seen: Dictionary) -> void:
 	var list: Array = [geo.material_override]
@@ -439,16 +449,15 @@ func _advance_material_walk() -> void:
 			return
 		if studio.has_method("arena_loading") and studio.arena_loading():
 			return
-		_walk = studio.get_parent().find_children("*", "GeometryInstance3D", true, false)
+		_walk = [studio.get_parent()]
 		_walk_seen = {}
 		_walk_at = 0
 		return
-	var last: int = mini(_walk_at + WALK_PER_FRAME, _walk.size())
-	for i in range(_walk_at, last):
-		if is_instance_valid(_walk[i]):
-			_collect_materials(_walk[i] as GeometryInstance3D, _walk_seen)
-	_walk_at = last
-	if _walk_at >= _walk.size():
+	for _i in range(WALK_PER_FRAME):
+		if _walk.is_empty():
+			break
+		_walk_one(_walk, _walk_seen)
+	if _walk.is_empty():
 		_mat_cache = _walk_seen.keys()
 		_mat_cache_at = Time.get_ticks_msec()
 		_walk = []
