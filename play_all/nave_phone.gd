@@ -24,6 +24,7 @@ func _start() -> void:
 		"perf_auto_bench": false, "teach_seen": true})
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
+	studio.guest_place = "DROWNED COUNTRY"
 	studio.combat.practice = true
 	studio.combat.seat_rival_slot(-1)
 	guest = Guest.new()
