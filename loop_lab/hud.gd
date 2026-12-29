@@ -95,6 +95,7 @@ func _lids() -> void:
 func _tally(n: int, y: float, unit: float, a: float) -> void:
 	var c := Color(0.97, 0.88, 0.74, a)
 	var step: float = 13.0 * unit
+	@warning_ignore("integer_division")
 	var wide: float = float(n) * step + float((n - 1) / 5) * step
 	var x: float = size.x * 0.5 - wide * 0.5
 	for i in range(n):

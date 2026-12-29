@@ -38,6 +38,7 @@ func _frames(n: int) -> void:
 		await super._frames(1)
 		if kept:
 			await RenderingServer.frame_post_draw
+			@warning_ignore("integer_division")
 			root.get_texture().get_image().save_jpg("%s/r_%05d.jpg" % [out, _reel_n / int(opt["reel"])], 0.93)
 
 func _marks(gap: float) -> void:
@@ -47,6 +48,7 @@ func _marks(gap: float) -> void:
 
 func _shot(what: String) -> void:
 	if _rolling:
+		@warning_ignore("integer_division")
 		print("CUT %s %d" % [what, _reel_n / int(opt["reel"])])
 		return
 	root.disable_3d = false

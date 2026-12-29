@@ -49,7 +49,6 @@ var _id: Dictionary = {}
 var _rest: Dictionary = {}
 var _g: Dictionary = {}              # bone -> its transform now, in this node
 var _swing: Dictionary = {}          # bone -> [direction it hangs in, in the world; its speed]
-var _was := Vector3.ZERO
 var _st: SurfaceTool = null
 
 func build(player: Node) -> void:
@@ -393,6 +392,7 @@ func _tally_node() -> void:
 	mm.mesh = stroke
 	mm.instance_count = TALLY_MAX
 	for i in range(TALLY_MAX):
+		@warning_ignore("integer_division")
 		var five: int = i / 5
 		var k: int = i % 5
 		var at := Vector3(-0.054 + 0.036 * float(k), 0.42 + 0.155 * float(five), 0.0)
@@ -588,6 +588,7 @@ func shatter() -> void:
 	for i in range(SHARDS):
 		var a: float = TAU * float(i) / 9.0
 		var out := Vector3(sin(a), rng.randf_range(-0.2, 0.9), cos(a))
+		@warning_ignore("integer_division")
 		var at := Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, rng.randf_range(-0.5, 0.5)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.6, 1.5)), head.origin + out * Vector3(0.24, 0.0, 0.24) + Vector3.UP * (float(i / 9) * 0.22))
 		_flying.append([at, out * rng.randf_range(2.0, 5.5) + Vector3.UP * 1.8, Vector3(rng.randf_range(-9, 9), rng.randf_range(-9, 9), rng.randf_range(-9, 9))])
 	_fall_apart(0.0)
