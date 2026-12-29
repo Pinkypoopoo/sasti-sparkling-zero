@@ -6,6 +6,7 @@ extends SceneTree
 #   godot --headless --path . -s res://tools/bake_arenas.gd
 # Add "-- --check" to fail when a committed bake is out of date.
 
+const Court := preload("res://arena_court.gd")
 const ArenaBatch := preload("res://arena_batch.gd")
 const WATCHDOG_MS: int = 90000
 
@@ -55,18 +56,27 @@ func _main() -> void:
 	var arena: Node = studio.arena_batch
 	DirAccess.make_dir_recursive_absolute("res://data/baked")
 	var stale: PackedStringArray = PackedStringArray()
-	for region in range(3):
+	for one in [[0, false], [1, false], [2, false], [Court.REGION, true]]:
+		var region: int = one[0]
+		# On TARGET one block of the wall gives way to the gate: a mesh of its own.
+		studio.player.data_store.tuning["quality_tier"] = 4.0 if one[1] else 1.0
+		studio.player.apply_quality_tier()
+		await _frames(6)
 		studio.travel_to_region(region)
 		await _frames(6)
-		var path: String = ArenaBatch.BAKED_PATH % region
+		var path: String = (ArenaBatch.GATE_PATH if one[1] else ArenaBatch.BAKED_PATH) % region
+		if studio.arena_bounds.with_gate != one[1]:
+			stale.append("%s (the gate is not as it should be)" % path)
+			continue
 		var key: String = str(arena.current_key())
 		if check_only:
 			var found: ArrayMesh = load(path) as ArrayMesh if ResourceLoader.exists(path) else null
-			if found == null or str(found.get_meta("bake_key", "")) != key:
+			if found == null or str(found.get_meta("bake_key", "")) != key or (found.get_meta("bake_nums", PackedInt64Array()) as PackedInt64Array).is_empty():
 				stale.append(path)
 			continue
 		var mesh: ArrayMesh = arena.batch.mesh.duplicate()
 		mesh.set_meta("bake_key", key)
+		mesh.set_meta("bake_nums", arena.content_mm())
 		mesh.set_meta("shadow_count", arena.shadow_count)
 		var err: int = ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS)
 		if err != OK:

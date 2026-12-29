@@ -296,7 +296,7 @@ func go_back() -> void:
 		fp_mod.call("toggle_p5_pause")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready() and not Engine.has_meta("ssz_robot"): # the robot app plays alone
 		go_back()
 
 # Which hand plays. A key of the game or a real mouse button takes the touch buttons off the picture, a finger brings them back at once (and that
@@ -1335,9 +1335,9 @@ func _cycle_quality_tier() -> void:
 func _step_render_scale() -> void:
 	if not (player and player.data_store): return
 	var ds = player.data_store
-	var s: float = ds.tuning_get("render_scale", 0.92) + 0.05
-	if s > 0.995: s = 0.5
-	ds.tuning["render_scale"] = clampf(s, 0.5, 1.0)
+	var was: float = ds.tuning_get("render_scale", 0.92)
+	# 0.95 goes to 1.0 first and only from there round to 0.5.
+	ds.tuning["render_scale"] = 0.5 if was > 0.995 else clampf(snappedf(was + 0.05, 0.01), 0.5, 1.0)
 	ds.tuning["auto_quality"] = false
 	_sync_dash_quality()
 	_rebuild_combat_feel()
