@@ -96,6 +96,21 @@ func _main() -> void:
 		var t: int = Time.get_ticks_msec()
 		stack.build(model, opt["stack"])
 		print("SLOT stack %s: %d slices, %d triangles, cut in %d ms" % [opt["stack"], stack.layers, stack.rings * 2, Time.get_ticks_msec() - t])
+	if gear != null: # health=0.3 strain=1 wounds=x:y:z:w/... aged=0..1 blood=1
+		var many := PackedVector4Array()
+		for w in str(opt.get("wounds", "")).split("/", false):
+			var n: PackedFloat64Array = w.split_floats(":")
+			many.append(Vector4(n[0], n[1], n[2], n[3]))
+		many.resize(6)
+		gear.opened(many, Color(0.40, 0.006, 0.022, float(opt.get("blood", "1"))))
+		if opt.has("fit"): # the living map's colours
+			gear.paint(Gear.Fit.ramp(load("res://world_lab/world.gd").PALETTES["moonlit"]["pal"]), 1.0)
+		var flesh: RefCounted = (load("res://sprite_lab/flesh.gd") as GDScript).new()
+		flesh.setup(skel, gear)
+		flesh.amount = float(opt.get("flex", "1"))
+		await process_frame
+		flesh.tick(0.016, "heavy" if opt.get("strain", "0") == "1" else str(opt["pose"]), 0.0, float(opt.get("health", "1")), 1.0, true)
+		flesh.aged(float(opt.get("aged", "0")))
 	var cells: Array[Image] = []
 	for _i in range(12): # the expression takes a moment
 		await process_frame

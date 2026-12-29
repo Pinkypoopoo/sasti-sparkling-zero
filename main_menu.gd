@@ -523,8 +523,11 @@ func act(id: String) -> void:
 			var gore: RefCounted = player.fight_director.gore
 			ds.tuning["gore"] = gore.STEPS[(gore.step_of(ds.tuning_get("gore", 0.35)) + 1) % gore.STEPS.size()]
 			_setting_changed()
-		"set_fighters": # as they are today, drawn (sprite_lab/look4.gd)
-			ds.tuning["look4"] = not ds.tuning_bool("look4", false)
+		"set_fighters": # drawn in the drawn country only, drawn everywhere, nowhere (sprite_lab/look4.gd)
+			var all: bool = ds.tuning_bool("look4", false)
+			var there: bool = ds.tuning_bool("look4_land", true)
+			ds.tuning["look4"] = there and not all
+			ds.tuning["look4_land"] = not all
 			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
@@ -841,7 +844,7 @@ func _layout() -> void:
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
 				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "HELD"],
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
-				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
+				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else ("DRAWN IN DRAWN MAP" if ds.tuning_bool("look4_land", true) else "TODAY")],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if ds.quality_tier_index() != ds.TARGET_TIER: # drawn fighters exist on TARGET only

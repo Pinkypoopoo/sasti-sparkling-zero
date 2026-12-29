@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_front, unshaded;
 #include "res://grade.gdshaderinc"
+#include "res://sprite_lab/flesh.gdshaderinc"
 // The pen. Two shells of the same mesh: `outer` = 1 lies half a metre behind him, so only the edge of the whole figure (and of a limb far before the body)
 // gets the thick line; `outer` = 0 lies close and draws the thin lines inside. Both are as wide as a pen on the figure, so he keeps his look near and far.
 instance uniform vec4 hit_flash : instance_index(3);
@@ -15,8 +16,13 @@ uniform float hull_cull = 0.4;
 uniform float hair_flat = 0.0;      // no thin lines on pressed hair
 uniform float head = 0.0;           // 1 = the head: its neck ends inside the collar and gets no line there
 varying float v_away;
+varying vec3 v_rest;
+varying float v_hang;
 
 void vertex() {
+	v_rest = CUSTOM0.xyz;
+	v_hang = step(1.5, CUSTOM0.w);
+	VERTEX += TANGENT * swell(CUSTOM0.xyz, UV2.x);
 	vec4 at = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec3 n = normalize(mat3(MODELVIEW_MATRIX) * TANGENT);
 	v_away = dot(n, normalize(-at.xyz));
@@ -42,6 +48,6 @@ void vertex() {
 }
 
 void fragment() {
-	if (v_away < -hull_cull) { discard; }
+	if (v_away < -hull_cull || rip(v_rest, v_hang) > 0.0) { discard; }
 	ALBEDO = GRADE_VIEW(mix(ink, hit_flash.rgb, hit_flash.a > 0.001 && hit_flash.a < 1.5 ? hit_flash.a : 0.0));
 }

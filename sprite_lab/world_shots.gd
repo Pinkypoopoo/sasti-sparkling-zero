@@ -10,6 +10,7 @@ func _main() -> void:
 	var look: String = str(opt.get("look", "drawn"))
 	var ds: Node = root.find_child("DevStudio", true, false).player.data_store
 	ds.tuning["look4"] = look != "today"
+	ds.tuning["look4_land"] = false
 	if look in ["coarse", "middle", "fine"]:
 		for key in ["look4_hair", "look4_tufts", "look4_shapes"]:
 			ds.tuning[key] = 0.0
@@ -33,6 +34,14 @@ func _marks(gap: float) -> void:
 			process_frame.connect(stack.follow)
 			print("STACK %s: %d slices, %d triangles" % [opt["look"], stack.layers, stack.rings * 2])
 		_rolling = rolled
+
+		if opt.has("health"): # after a fight: torn, cut (gore=0.35 no blood, 1 = red), aged=1 the cuts are scars
+			player.data_store.tuning["gore"] = float(opt.get("gore", "0.65"))
+			player.hp = player.max_hp * float(opt["health"])
+			var gore: RefCounted = player.fight_director.gore
+			gore.wipe()
+			gore._of[player.custom_model_root] = {"face": Vector4(0.6, 0.0, 0.0, 0.8) if gore.red() else Vector4.ZERO, "n": 3, "at": PackedVector4Array([Vector4(0.06, 1.36, 0.15, 0.13), Vector4(-0.10, 0.76, 0.07, 0.10), Vector4(-0.20, 1.46, 0.05, 0.07), Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])}
+			gore._paint(player.custom_model_root)
 
 func _calm() -> void:
 	player.active_anim_player.play("idle")

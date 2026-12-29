@@ -69,7 +69,9 @@ static func _fresh() -> Dictionary:
 
 # A blow landed on `body` (the model with the skeleton) at `point`. face: +1 his own left cheek, -1 the right one, 0 the chin, 9 = not on the face.
 func struck(body: Node3D, point: Vector3, heavy: bool, face: int = 9) -> void:
-	if not red() or not player.target_on or body == null or (not heavy and _rng.randf() > 0.4):
+	if much() < CLEAN or not player.target_on or body == null or (not heavy and _rng.randf() > 0.4):
+		return
+	if face != 9 and not red():
 		return
 	if not _of.has(body):
 		_of[body] = _fresh()
@@ -133,7 +135,14 @@ func _paint(body: Node3D) -> void:
 	if skin.has_meta("body"):
 		var cloth: ShaderMaterial = skin.get_meta("body")
 		cloth.set_shader_parameter("tg_wound", have["at"])
-		cloth.set_shader_parameter("tg_blood", Color(BLOOD, 1.0 if int(have["n"]) > 0 else 0.0))
+		cloth.set_shader_parameter("tg_blood", blood_of(body))
+
+# Where blows have opened him, in his rest pose, w = how wide. In INK his clothes are cut (the DRAWN look shows it), only the blood is missing.
+func cuts_of(body: Node3D) -> PackedVector4Array:
+	return _of[body]["at"] if _of.has(body) else PackedVector4Array()
+
+func blood_of(body: Node3D) -> Color:
+	return Color(BLOOD, 1.0 if red() and _of.has(body) and int(_of[body]["n"]) > 0 else 0.0)
 
 # --- Bones ---------------------------------------------------------------------------------------------------------------------------
 

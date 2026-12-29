@@ -1,6 +1,6 @@
 extends Node
 
-# Look 4 in the running game: the switch "look4" (off by default) dresses both fighters the drawn way (gear.gd), lets the face follow the lens (angles.gd),
+# Look 4 in the running game: the switch "look4" (off by default; "look4_land" = always in the living drawn map, on) dresses both fighters the drawn way (gear.gd), lets the face follow the lens (angles.gd),
 # takes the frozen drawings out of the clips (timing.gd, slider "look4_timing") and lets big moves stretch (rubber.gd). Off = the game exactly as it was.
 # Picture only: no reach, no damage and nothing that goes over the wire is changed by it. Only on TARGET. Varkhen gets all of it; the other fighters, who have
 # no TARGET model yet, get the drawn light on the body they have.
@@ -12,6 +12,7 @@ const Card := preload("res://sprite_lab/card.gd")
 const Hair := preload("res://sprite_lab/hair.gd")
 const Shapes := preload("res://sprite_lab/shapes.gd")
 const Fit := preload("res://sprite_lab/fit.gd")
+const Flesh := preload("res://sprite_lab/flesh.gd")
 const Warm := preload("res://sprite_lab/warm.gd")
 const TIER: int = 4
 const EDGE: float = 0.0              # the pale line the arena puts round everybody: he has his own black one now
@@ -19,6 +20,7 @@ const CALM: Array[String] = ["idle", "walk", "run", "guard", "tired", "stand", "
 const GRADE: float = 0.28            # the arena's one colour lies thinner over him: his own colours are chosen already
 var player: Node3D = null
 var worn: Dictionary = {}            # model's id -> {model, gear, bend, rubber, own_eyes}
+var _bodies: Dictionary = {}         # model's id -> flesh.gd
 var timing: RefCounted = Timing.new()
 var _timed: Array = []               # [libraries, how much]
 var _studio: Node = null
@@ -46,7 +48,10 @@ func warm_meshes() -> Array[MeshInstance3D]:
 
 func on() -> bool:
 	var ds: Node = player.data_store
-	return ds != null and ds.tuning_bool("look4", false) and ds.quality_tier_index() == TIER
+	return ds != null and (ds.tuning_bool("look4", false) or ds.tuning_bool("look4_land", true) and _land() != null) and ds.quality_tier_index() == TIER
+
+func _land() -> Node: # the living drawn country (world_lab/guest.gd)
+	return player.get_parent().get_node_or_null("DrownedNave") if player.get_parent() != null else null
 
 func _process(delta: float) -> void:
 	if not on():
@@ -74,6 +79,7 @@ func _process(delta: float) -> void:
 			worn[id]["hair"].drawn = player.tune_f("look4_tufts", 1.0) > 0.5
 			if worn[id]["shapes"] == null:
 				_grow(delta, id)
+		_wear(delta, id)
 	_fit()
 	_time()
 	_stretch()
@@ -85,9 +91,26 @@ func _process(delta: float) -> void:
 		if line is Color:
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, minf(line.a, EDGE)))
 
+# Muscles, torn clothes, cuts and scars (flesh.gd): out of his pose, his health and the places where blows have opened him.
+func _wear(delta: float, id: int) -> void:
+	var one: Dictionary = worn[id]
+	var gore: RefCounted = player.fight_director.gore if player.fight_director != null else null
+	if gore != null:
+		one["gear"].opened(gore.cuts_of(one["model"]), gore.blood_of(one["model"]))
+	one["flesh"].amount = player.tune_f("look4_flex", 1.0)
+	one["flesh"].tear = player.tune_f("look4_tear", 1.0)
+	one["flesh"].tick(delta, _clip_of(one["model"]), one["shapes"].push if one["shapes"] != null else 0.0, _health(one["model"]), gore.much() if gore != null else 0.0)
+
+func _health(model: Node3D) -> float:
+	if model == player.custom_model_root:
+		return player.hp / maxf(1.0, player.max_hp)
+	var combat: Node = _studio.get("combat") if _studio != null else null
+	var stats: Dictionary = combat.target_stats.get(model.get_parent(), {}) if combat != null else {}
+	return float(stats.get("hp", 1.0)) / maxf(1.0, float(stats.get("max_hp", 1.0)))
+
 # In an arena that is printed in a few colours (world_lab) he takes his colours from there.
 func _fit() -> void:
-	var land: Node = player.get_parent().get_node_or_null("DrownedNave")
+	var land: Node = _land()
 	var much: float = player.tune_f("look4_fit", 1.0)
 	var want: Array = [land.get_instance_id() if land != null else 0, much]
 	for id in worn:
@@ -215,7 +238,14 @@ func _keep(model: Node3D) -> void:
 			shapes.after = _grow.bind(id)
 		skel.add_child(shapes)
 		worn_mats.append(shapes.mat)
-	worn[id] = {"model": model, "hair": hair, "tails": tails, "shapes": shapes, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes, "card": Card.new(), "mats": worn_mats}
+	for old in _bodies.keys():
+		if not is_instance_id_valid(old):
+			_bodies.erase(old)
+	if not _bodies.has(id):
+		_bodies[id] = Flesh.new()
+	var flesh: RefCounted = _bodies[id] # stays his when he changes clothes or view: his cuts are as old as they are
+	flesh.setup(skel, gear)
+	worn[id] = {"model": model, "flesh": flesh, "hair": hair, "tails": tails, "shapes": shapes, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes, "card": Card.new(), "mats": worn_mats}
 
 func _off(id: int) -> void:
 	var one: Dictionary = worn[id]

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "res://grade.gdshaderinc"
+#include "res://sprite_lab/flesh.gdshaderinc"
 // A fighter coloured the way a colour sheet for an animated film lists him: every material has one light colour and one shadow colour, both chosen, and
 // nothing else. No texture, no gradient, no mirror. Shadows are few and large, folds and chest are drawn lines, metal takes one brush mark of light.
 instance uniform vec4 hit_flash : instance_index(3);
@@ -28,8 +29,10 @@ uniform float hair_flat = 0.0;       // his hair is drawn in tufts (hair.gd): wh
 uniform vec3 skin_lit = vec3(0.861, 0.749, 0.522);
 uniform vec3 skin_dark = vec3(0.518, 0.312, 0.293);
 uniform vec3 skin_own = vec3(-1.0);
-uniform vec4 tg_wound[6];
-uniform vec4 tg_blood = vec4(0.0);
+uniform vec4 tg_wound[6];              // gore.gd: where a blow opened him, in the rest pose, w = how wide (m)
+uniform vec4 tg_blood = vec4(0.0);     // its colour, a = 1 when there is any
+uniform float closed[6];               // how far each of them has healed (flesh.gd): 0 fresh .. 1 a scar
+uniform int wounds = 0;                // how many of them count
 const vec3 INK = vec3(0.006, 0.004, 0.009);
 varying vec4 v_col;
 varying flat float v_slot;            // one material a triangle: in between two numbers lie the colours of others
@@ -43,6 +46,7 @@ void vertex() {
 	v_hand = UV2.y;
 	v_rest = CUSTOM0.xyz;
 	v_hang = step(1.5, CUSTOM0.w);
+	VERTEX += TANGENT * swell(CUSTOM0.xyz, UV2.x);
 }
 
 float hard(float x) { return clamp(x / max(fwidth(x) * soft, 0.0001) + 0.5, 0.0, 1.0); }
@@ -109,6 +113,106 @@ vec2 fold(vec3 p) {
 	return vec2(ink, dark);
 }
 
+
+// What a hard muscle draws on sleeve, trousers and skin: x = ink, y = shadow.
+vec2 sinew(vec3 r) {
+	float ink = 0.0;
+	float dark = 0.0;
+	if (on_arm(r)) {
+		vec2 a = arm_at(r);
+		float f = clamp(r.x < 0.0 ? flex.x : flex.y, 0.0, 1.2);
+		float s = clamp((a.x - 0.22) / 0.72, 0.0, 1.0);
+		float belly = sin(s * 3.14159);
+		float under = (a.y - 1.45 - (0.45 + 0.55 * f) * belly) * 0.050;    // the lower edge of the biceps
+		ink = pen(under, 0.0030 * f * belly);
+		dark = step(0.0, under) * step(under, 0.020 * f * belly);
+		float over = (a.y - 1.15 + 0.80 * belly) * 0.050;                  // where it slips under the shoulder
+		ink = max(ink, pen(over, 0.0024 * f * belly * (1.0 - smoothstep(0.35, 0.60, s))));
+		for (int i = 0; i < 3; i++) {                                      // the cloth is pinched in the bend of the elbow
+			float k = float(i) - 1.0;
+			float d = (a.x - 1.0 - 0.075 * k - 0.05 * k * abs(a.y - 1.3)) * 0.226;
+			ink = max(ink, pen(d, 0.0026 * smoothstep(0.30, 0.80, f) * (1.0 - smoothstep(0.35, 0.95 - 0.15 * abs(k), abs(a.y - 1.3)))));
+		}
+	} else if (on_leg(r) && r.y > 0.60) {
+		float a = leg_round(r);
+		float f = clamp(r.x < 0.0 ? flex.z : flex.w, 0.0, 1.2);
+		float s = clamp((0.93 - r.y) / 0.28, 0.0, 1.0);
+		float d = (a - 0.75 + 0.95 * s * s) * 0.070;                       // the long line of the thigh, from the hip down to the knee
+		ink = pen(d, 0.0032 * f * sin(s * 3.14159));
+		dark = step(0.0, d) * step(d, 0.016 * f * sin(s * 3.14159));
+		float drop = (a + 0.55 - 0.75 * sin(clamp((0.76 - r.y) / 0.13, 0.0, 1.0) * 3.14159) * 0.6) * 0.065; // the drop beside the knee
+		ink = max(ink, pen(drop, 0.0026 * f * smoothstep(0.775, 0.73, r.y) * smoothstep(0.625, 0.66, r.y)));
+	}
+	return vec2(ink, dark);
+}
+
+// A cut that has healed: skin that grew together stands up as a ridge. It has a light side, a shadow beside it, and it pulls the skin into short creases.
+// q: x across it, y along it, l = half its length. x = the light of the ridge, y = its shadow, z = ink.
+vec3 healed(vec2 q, float l, float seed) {
+	float s = q.y / l;
+	if (abs(s) > 1.0) { return vec3(0.0); }
+	float run = sqrt(max(1.0 - s * s, 0.0));
+	float x = q.x + l * (0.10 * s * s + 0.022 * sin(s * 5.0 + seed));      // a little bent, as a blade leaves it
+	float w = l * 0.085 * run * (0.85 + 0.25 * sin(s * 7.0 + seed * 2.0));
+	float ridge = step(abs(x), w);
+	float shade = step(w, x) * step(x, w * 1.9);
+	float ink = pen(x - w, 0.0012 * smoothstep(0.35, 0.75, run));
+	for (int i = 0; i < 3; i++) {                                          // where the stitches were: three short creases across it
+		float at = (float(i) - 1.0) * 0.48 + 0.10 * (h1(float(i) + seed) - 0.5);
+		float reach = w + l * (0.10 + 0.05 * h1(float(i) + seed * 3.0));
+		ink = max(ink, pen((s - at) * l - x * 0.30, 0.0013 * step(w * 0.7, abs(x)) * (1.0 - smoothstep(reach * 0.6, reach, abs(x)))));
+	}
+	return vec3(ridge, shade, ink);
+}
+
+// Where the sleeve and the trousers have given way: > 0 = bare skin, in metres from the edge.
+float bared(vec3 r) {
+	if (torn <= 0.0) { return -1.0; }
+	if (on_arm(r) && r.x < 0.0) {
+		vec2 a = arm_at(r);
+		vec2 q = vec2((a.x - 0.64) * 0.226, (a.y - 1.25) * 0.050);
+		float round_at = atan(q.y, q.x);
+		float edge = 1.0 - length(q / vec2(0.070, 0.062) / mix(0.55, 1.35, torn));
+		float hole = edge * 0.055 - 0.014 * tri(round_at * 1.75) - 0.005 * tri(round_at * 4.3 + 0.3);
+		float thread = abs(q.x + 0.030 - 0.35 * q.y) - 0.0055 * (1.0 + 0.4 * sin(q.y * 90.0));    // one strip still holds
+		return min(hole, torn < 0.9 ? thread : 1.0);
+	}
+	if (on_leg(r) && r.x > 0.0 && r.y > 0.62) { // three rips over the thigh
+		vec2 q = vec2((leg_round(r) - 0.45) * 0.072, r.y - 0.79);
+		q = vec2(q.x * 0.82 + q.y * 0.57, q.y * 0.82 - q.x * 0.57);
+		float hole = -1.0;
+		for (int i = 0; i < 3; i++) {
+			float k = float(i) - 1.0;
+			float l = (0.075 - 0.018 * abs(k)) * mix(0.6, 1.1, torn);
+			float s = (q.y - 0.012 * k) / l;
+			hole = max(hole, 0.0125 * torn * (1.0 - s * s) * (1.0 - 0.25 * abs(k)) - abs(q.x - 0.031 * k) - 0.0025 * tri(q.y * 70.0 + k * 0.3));
+		}
+		return hole;
+	}
+	return -1.0;
+}
+
+// Seen from a wound: metres round the body and up (on an arm: towards the shoulder, because it hangs).
+vec2 seen_from(vec3 r, vec3 w) {
+	float here;
+	float there;
+	float rad;
+	float up = r.y - w.y;
+	if (on_arm(w)) {
+		here = atan(r.z + 0.003, r.y - 1.457);
+		there = atan(w.z + 0.003, w.y - 1.457);
+		rad = 0.055;
+		up = abs(w.x) - abs(r.x);
+	} else {
+		vec2 mid = w.y < 0.95 ? vec2(sign(w.x) * 0.066, 0.0) : vec2(0.0);
+		here = atan(r.x - mid.x, r.z);
+		there = atan(w.x - mid.x, w.z);
+		rad = clamp(length(w.xz - mid), 0.06, 0.16);
+	}
+	float d = here - there;
+	return vec2((d - 6.2831853 * floor(d / 6.2831853 + 0.5)) * rad, up);
+}
+
 // Where his hair begins on the skin of the head, in the rest pose: + = under the hair. A peak in front, corners, a sideburn, round the ear, the nape.
 float scalp(vec3 p) {
 	float a = atan(abs(p.x), p.z + 0.018);
@@ -134,15 +238,64 @@ void fragment() {
 	vec3 v = normalize(VIEW);
 	vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
 	bool hangs = v_hang > 0.5;
+	float gone = rip(v_rest, v_hang);
+	if (gone > 0.0) { discard; }
+	bool cloth = !skin && !hair && !metal && (slot == 8 || hangs);
+	float hole = slot == 8 ? bared(v_rest) : -1.0;               // the sleeve is open here
+	float slit = -1.0;                                            // ... or a blow has cut it open
+	vec4 cut_c = vec4(0.0);                                       // a cut in plate, flesh or skin: its colour lies over everything
+	vec2 sore = vec2(1.0, 0.0);                                   // blood: metres to its edge, how fresh
+	vec3 old = vec3(0.0);
+	for (int i = 0; i < wounds; i++) {
+		vec4 w = tg_wound[i];
+		if (w.w <= 0.0 || distance(v_rest, w.xyz) > w.w * 3.2 || on_arm(w.xyz) != on_arm(v_rest)) { continue; }
+		float dice = h1(floor(w.x * 311.0) + floor(w.y * 173.0) * 3.0);
+		vec2 q = seen_from(v_rest, w.xyz);
+		float lean = (0.35 + 0.65 * dice) * (dice > 0.5 ? 1.0 : -1.0);
+		vec2 p = vec2(q.x * cos(lean) - q.y * sin(lean), q.y * cos(lean) + q.x * sin(lean)); // x across the cut, y along it
+		float l = w.w * 0.85;
+		float s = p.y / l;
+		float open = max(1.0 - s * s, 0.0);
+		float gash = l * 0.085 * open * (1.0 - closed[i]);
+		if (metal) {                                              // plate is dented, not opened: a dark groove with one bright lip
+			cut_c = mix(cut_c, vec4(INK, 1.0), pen(p.x, l * 0.040 * open));
+			cut_c = mix(cut_c, vec4(vec3(0.80, 0.86, 0.84), 1.0), pen(p.x + l * 0.075, l * 0.022 * max(open - 0.25, 0.0)) * (1.0 - cut_c.a));
+		} else {
+			if (cloth && !hangs) { slit = max(slit, l * 0.24 * open - abs(p.x) - 0.0035 * tri(p.y * 60.0 + dice)); }
+			vec3 h = healed(p, l * 0.92, dice * 9.0) * step(0.55, closed[i]);
+			old = max(old, h);
+			if (closed[i] < 0.55 && tg_blood.a > 0.0) { cut_c = mix(cut_c, vec4(tg_blood.rgb * 0.30, 1.0), step(abs(p.x), gash)); }
+		}
+		if (tg_blood.a > 0.0) {                                   // one spot with a few big lobes, and it runs down in three threads
+			float round_at = atan(q.y, q.x);
+			float blot = length(q * vec2(1.0, 0.85)) - w.w * (0.40 + 0.10 * sin(round_at * 3.0 + dice * 20.0) + 0.05 * sin(round_at * 5.0 + dice * 50.0));
+			for (int k = 0; k < 3; k++) {
+				float r1 = h1(dice * 71.0 + float(k));
+				float x = q.x - w.w * (0.30 * (float(k) - 1.0) + 0.12 * (r1 - 0.5)) - 0.003 * sin(q.y * 45.0 + r1 * 6.0);
+				float len = w.w * (0.75 + 1.10 * r1);
+				float down = clamp(-q.y / len, 0.0, 1.0);
+				float thick = w.w * mix(0.075, 0.035, down) + w.w * 0.030 * smoothstep(0.86, 0.95, down);
+				blot = min(blot, q.y > 0.0 ? 1.0 : length(vec2(x, max(-q.y - len, 0.0))) - thick);
+			}
+			sore = blot < sore.x ? vec2(blot, 1.0 - closed[i]) : sore;
+		}
+	}
+	hole = max(hole, slit);
+	bool bare = hole > 0.0;
+	if (bare) {
+		skin = true;
+		metal = false;
+	}
 	if (hangs) { body = fold(v_rest); }
-	vec3 base = texture(albedo_tex, UV).rgb;
+	vec3 base = bare && skin_own.x >= 0.0 ? skin_own : texture(albedo_tex, UV).rgb;
+	if (cloth && !hangs) { body = max(body, sinew(v_rest)); }
 	bool by_ear = false;
 	if (head > 0.5 && skin) {
 		body = ear(v_rest) * drawn;
 		by_ear = abs(v_rest.x) > 0.050 && length(v_rest.zy - vec2(-0.0195, 1.636)) < 0.046;
 		if (skin_own.x >= 0.0) { base = skin_own; }
 	}
-	bool neck = skin && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14; // under the chin it is always dark, and that hides where head and collar meet
+	bool neck = skin && !bare && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14; // under the chin it is always dark, and that hides where head and collar meet
 	bool collar = v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14;
 	if (neck && head < 0.5) { discard; }                         // slivers of skin on the coat's and sleeves' own meshes: the head brings the neck
 	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
@@ -170,6 +323,19 @@ void fragment() {
 		shade_c = light_c * vec3(0.30, 0.20, 0.32);
 	}
 	vec3 c = mix(shade_c, light_c, lit);
+	if (bare) {
+		c = mix(c, shade_c * 0.80, step(hole, 0.0065) * lit);        // the cloth stands off and throws a shadow on him
+		if (v_rest.x < 0.0 && on_arm(v_rest)) {                     // what he brought from older fights
+			vec2 a = vec2((arm_at(v_rest).x - 0.60) * 0.226, (arm_at(v_rest).y - 1.20) * 0.050);
+			old = max(old, healed(vec2(a.y * 0.88 + a.x * 0.47, a.x * 0.88 - a.y * 0.47), 0.046, 1.0));
+			old = max(old, healed(vec2(a.y * 0.80 - a.x * 0.60 - 0.020, a.x * 0.80 + a.y * 0.60 - 0.012), 0.024, 4.0));
+		}
+	}
+	if (skin) {
+		c = mix(c, shade_c, old.y);
+		c = mix(c, mix(shade_c * 1.45, min(light_c * 1.20 + vec3(0.05, 0.03, 0.03), vec3(1.0)), lit), old.x);
+		c = mix(c, vec3(0.10, 0.022, 0.026), old.z);
+	}
 	if (hatch > 0.0 && !skin && !hair) { // laid down on the paper, not on the plate: slanting strokes that run out into the light
 		vec2 q = VERTEX.xy - (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).xy;
 		float y = (q.y * 0.80 + q.x * 0.60) / 0.017;
@@ -200,20 +366,14 @@ void fragment() {
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
 	float rim = hard(away - (1.0 - ribbon)) * step(0.55, turned) * (skin || slot == 11 ? 0.0 : 1.0) * hard(side - 0.45) * (by_ear || hangs || collar ? 0.0 : 1.0) * (FRONT_FACING ? 1.0 : 0.0);
 	c = mix(c, rim_col * (metal ? 1.0 : 0.62), rim * (1.0 - lit));
-	if (tg_blood.a > 0.0) {
-		float wet = 0.0;
-		float dice = fract(sin(dot(floor(v_rest * 46.0), vec3(12.99, 78.23, 37.72))) * 43758.55);
-		vec3 spot = fract(v_rest * 46.0) - 0.5 - (fract(vec3(dice * 91.7, dice * 57.3, dice * 23.9)) - 0.5) * 0.5;
-		float drop = 0.62 * (dice - 0.55) - length(spot * vec3(1.0, 0.6, 1.0));
-		float torn = sin(v_rest.x * 61.0 + sin(v_rest.y * 43.0) * 2.0) * sin(v_rest.y * 37.0 + v_rest.z * 71.0) * 0.30 + sin(v_rest.x * 139.0 + v_rest.z * 97.0) * 0.12;
-		for (int i = 0; i < 6; i++) {
-			vec3 off = v_rest - tg_wound[i].xyz;
-			off.y *= off.y < 0.0 ? 0.42 + 0.5 * abs(sin(v_rest.x * 83.0 + v_rest.z * 59.0)) : 1.15;
-			float far = length(off) / max(tg_wound[i].w, 0.0001);
-			wet = max(wet, max(step(far, 0.80 + torn), step(far, 1.6) * step(0.0, drop)));
-		}
-		c = mix(c, tg_blood.rgb * mix(0.42, 1.0, lit), wet);
+	c = mix(c, INK, max(pen(hole, slot == 8 ? 0.0022 : 0.0), pen(gone, hangs ? 0.0026 : 0.0)));
+	if (sore.y > 0.0 && !hair) {                                 // as it closes, the spot shrinks and dries
+		float edge = sore.x + (1.0 - sore.y) * 0.05;
+		vec3 red = tg_blood.rgb * mix(0.42, 1.0, lit) * mix(0.45, 1.0, sore.y);
+		c = mix(c, red, hard(-edge));
+		c = mix(c, tg_blood.rgb * 0.22, pen(edge, 0.0013));
 	}
+	c = mix(c, cut_c.rgb, cut_c.a);
 	if (hit_flash.a > 1.5) {
 		c = vec3(step(0.3, lum(c)));
 	} else if (hit_flash.a > 0.001) {

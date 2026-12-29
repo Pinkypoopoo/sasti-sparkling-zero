@@ -7,6 +7,7 @@ const Hair := preload("res://sprite_lab/hair.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
 const Card := preload("res://sprite_lab/card.gd")
 const Fit := preload("res://sprite_lab/fit.gd")
+const Flesh := preload("res://sprite_lab/flesh.gd")
 const COAT: float = 0.080           # the same for the hanging coat: folds as wide as a hand, no patches
 const PLATE: float = 0.050          # the breastplate is one big form
 const CELL: float = 0.030           # metres: details smaller than about two of these no longer throw a shadow
@@ -22,6 +23,8 @@ var _inks: Array = []                # [the head's ink, the shared one it was co
 var _lit: Array = []                 # his meshes
 var _skel: Skeleton3D = null
 var _model: Node3D = null
+var cuts := PackedVector4Array()     # where blows have opened him (gore.gd)
+var _blood := Color(0.0, 0.0, 0.0, 0.0)
 var _own_colours: Array = []         # his colour sheet as it was chosen
 var _steps: Array = []               # the arena's colours, [] = he wears his own
 var _much: float = 0.0
@@ -184,7 +187,7 @@ static func taught(from: Shader, is_head: bool) -> Shader:
 		var made := Shader.new()
 		var text: String = Card.teach(from.code)
 		if is_head:
-			text = Hair.teach(Angles.teach(text))
+			text = Flesh.teach_face(Hair.teach(Angles.teach(text)))
 		made.code = Rubber.teach_text(text)
 		_taught[key] = [made, from.code, from]
 	return _taught[key][0]
@@ -238,6 +241,7 @@ func undress() -> void:
 	_face = null
 	_matched = false
 	_stale = false
+	cuts = PackedVector4Array()
 
 # His own light, held a little to the left above the lens in every view: one clear light side, one shadow side, and a face that can be read from anywhere.
 # Turns in steps of 15 degrees, so the shadow shapes stand still while the lens drifts.
@@ -295,11 +299,6 @@ func _follow_ink() -> void:
 func _match_skin() -> void:
 	if _face == null or not (_skel.get_node_or_null("TargetFace") is Node):
 		return
-	if _face.has_meta("body"): # his wounds (gore.gd) are written on the game's own cloth
-		for key in ["tg_wound", "tg_blood"]:
-			var value: Variant = (_face.get_meta("body") as ShaderMaterial).get_shader_parameter(key)
-			if value != null:
-				tune(key, value)
 	_paint_skin()
 	var own: Vector3 = _linear(_face.get_shader_parameter("skin"), Color(0.8, 0.64, 0.56))
 	var earth: Vector3 = _linear(_face.get_shader_parameter("ic2_earth"), Color(0.82, 0.72, 0.58))
@@ -314,6 +313,23 @@ func _match_skin() -> void:
 static func _linear(got: Variant, fallback: Color) -> Vector3:
 	var c: Color = (got if got is Color else fallback).srgb_to_linear()
 	return Vector3(c.r, c.g, c.b)
+
+# Where blows have opened him (gore.gd).
+func opened(at: PackedVector4Array, blood: Color) -> void:
+	if at == cuts and blood == _blood:
+		return
+	cuts = at.duplicate()
+	_blood = blood
+	tune("tg_wound", at)
+	tune("tg_blood", blood)
+
+# Everything that swells and tears with him (flesh.gd): his clothes and their pens, not the head.
+func flesh() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	for m in _mats + _inks.map(func(pair: Array) -> ShaderMaterial: return pair[0]):
+		if not head_mats.has(m):
+			out.append(m)
+	return out
 
 func tune(key: String, value: Variant) -> void:
 	for m in _mats:
