@@ -81,7 +81,7 @@ func _main() -> void:
 
 # Whole arms before the lens only while he does something with them. Else the hands rest low at both sides, where they hide nobody; a guard is held
 # a little higher, the rival between the fists. What the clip does with the hands is still felt, a third of it.
-const OWN_ARMS: Array = ["parry", "riposte", "cleave", "slam", "feint", "cast", "awaken", "win", "seize", "has_him", "knee_him", "throw_side", "throw_side_b", "throw_down", "throw_up", "caught", "break_free"]
+const OWN_ARMS: Array = ["parry", "riposte", "cleave", "slam", "feint", "cast", "awaken", "win", "seize", "got_him", "pushed_off", "has_him", "knee_him", "throw_side", "throw_side_b", "throw_down", "throw_up", "caught", "break_free"]
 
 func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 	var out: Dictionary = _for_eyes(pose)
@@ -93,7 +93,7 @@ func _at_the_sides(pose: Dictionary, name: String) -> Dictionary:
 		if name.begins_with("w_"): # blades stand up at both edges of the picture
 			rest = Vector3(way * 0.76, 0.52, -0.42)
 		var own: Vector3 = (pose.get("a" + s, calm["a" + s]) as Vector3) - (calm["a" + s] as Vector3)
-		out["a" + s] = (rest + own * (0.12 if guard or name.begins_with("w_") or name in ["fly", "down", "getup"] else 0.30)).limit_length(1.0)
+		out["a" + s] = (rest + own * (0.12 if guard or name.begins_with("w_") or name in ["fly", "down", "getup"] or name.begins_with("flung") or name.begins_with("thrown") or name == "seized" else 0.30)).limit_length(1.0)
 		out["e" + s] = Vector3(way * 0.8, -0.3, -0.8)
 		out["p" + s] = Vector3(-way, 0.0, -0.2)
 		if name.begins_with("w_"):

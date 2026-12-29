@@ -38,10 +38,12 @@ float hatch(vec2 uv, float ink, float step_m, float dist) {
 	return 1.0 - smoothstep(w - a, w + a, d);
 }
 
-// Air as cut paper: a few flat steps with a torn edge, never a soft fog.
+// Air as cut paper: a few flat steps with a torn edge, never a soft fog. Near by it thickens as fast as it always did; a kilometre away it still lets the
+// great things through, and it lies low: what is tall stands out of it.
 float air(vec3 world, float dist) {
-	float k = smoothstep(mist_from, mist_to, dist) * mist;
-	k *= 1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.14);
+	float low = exp(-max(world.y, 0.0) * 0.045);
+	float k = 0.62 * smoothstep(mist_from, mist_to, dist) + mix(0.16, 0.38, low) * smoothstep(150.0, 760.0, dist);
+	k *= mist * (1.0 + 0.45 * exp(-max(world.y, 0.0) * 0.14));
 	float n = texture(noise_tex, vec2(world.x + world.z, world.y * 2.6) * 0.0035).r;
 	float s = clamp(k, 0.0, 1.0) * 6.0 + (n - 0.5) * 0.9;
 	return clamp((floor(s) + cut(0.5, fract(s))) / 6.0, 0.0, 1.0);

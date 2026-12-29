@@ -34,6 +34,22 @@ Start it on the laptop: `play_all/README.md`, entry "New combat" (F3 = the fight
 
 Gates [45] `hits_test.gd` and [46] `close_test.gd`. Pictures: `tools/blow_film.gd`, `tools/gore_shots.gd`; movie with sound: `tools/blow_clip.gd` in a copy made by `tools/clip_copy.sh`.
 
+## Round 3: no more jumps (2026-12-29)
+
+Pumpkin on the phone: the hits feel landed, the grab and the other new moves look janky. Measured picture by picture (`tools/jank.gd`):
+
+| What was wrong | Before | Now |
+| --- | --- | --- |
+| Moves of the rival changed without any blend (`target_body.gd` measured the way between two moves before the new one was on the bones) | every change | fixed for all his moves |
+| Side throw: his head jumps from one picture to the next | 136 cm | 30 cm |
+| Slam into the floor | 81 cm | 34 cm |
+| Knee | 75 cm | 22 cm |
+| Lying: tipped over like a plank, up to 45 cm of him under the floor | 86 to 100 degrees | drawn, nothing under the floor |
+
+New drawings: `got_him` / `seized` (contact, his head stays behind, one yank), `kneed`, `flung_*` (carried), `thrown_*` (in the air), `pushed_off`, `break_free`; the rival now also uses `down` and `getup`, after every fall and when he is beaten. The thrower steps round instead of sliding, his hands are on the body until he lets go, and stay there while the picture stands. A parried arm or leg goes over six pictures, not in one.
+The damage, the stops, the sounds and the shake of a hit are the same as before. A thrown rival lies 0.36 s and is up 0.72 s later (before 0.50 and 0.80); after the throw up he now comes down on his back.
+`close_test.gd` fails if a body jumps more than 55 cm between two pictures, sinks into the floor or is tipped as a whole.
+
 ## Rig names
 
 `Arm_L` of the rig is the fighter's true right arm; the bones of the face are named truly. In a pose a positive pelvis or chest turns him to his true left.

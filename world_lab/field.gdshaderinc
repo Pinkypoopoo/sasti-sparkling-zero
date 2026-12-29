@@ -1,8 +1,12 @@
 // The meadow: what grows where (field_tex), the wind, and what the fight does to it. Ground, grass, plants, water and animals all read this one file, so
 // a gust or a blow crosses all of them together.
-uniform sampler2D field_tex : repeat_disable, filter_linear; // r height of the ground (m), g how high grass grows 0..1, b old paving 0..1, a which plants
-uniform sampler2D scar_tex : repeat_disable, filter_linear;  // r cut grass 0..1, g torn earth 0..1; stays until the round ends
-uniform float field_m = 192.0;
+uniform sampler2D field_tex : repeat_disable, filter_linear; // the whole country: r height (m), g how high grass grows 0..1.4, b old paving 0..1, a red flowers 0..1
+uniform sampler2D scar_tex : repeat_disable, filter_linear;  // the damage round the lens: r ground raised or sunk (m), g cut grass, b torn earth, a paving gone; stays until the round ends
+uniform float field_m = 1024.0;
+uniform float scar_m = 192.0;
+uniform vec2 scar_at = vec2(0.0);
+uniform int blows = 10;       // how many of the ten are still felt
+uniform int walkers = 4;
 uniform vec4 blow_line[10];   // from.xz, to.xz of everything that pushed the air lately (a blow is a point, a dash a line)
 uniform vec4 blow_how[10];    // age s, reach m, strength, 0 = outward ring / 1 = wake along the line
 uniform vec4 feet[4];         // who stands where: world position, w = reach (0 = nobody)
@@ -10,7 +14,17 @@ uniform float wind = 1.0;
 uniform vec2 wind_way = vec2(0.80, 0.60);
 uniform float clock = 0.0;    // seconds, set by world.gd (so a freeze freezes the grass as well)
 
-vec2 field_uv(vec2 p) { return p / field_m + 0.5; }
+vec4 scars(vec2 p) {
+	vec2 u = (p - scar_at) / scar_m;
+	return max(abs(u.x), abs(u.y)) < 0.497 ? textureLod(scar_tex, u + 0.5, 0.0) : vec4(0.0);
+}
+vec4 land(vec2 p, vec4 scar) { // the land as it is now
+	vec4 f = textureLod(field_tex, p / field_m + 0.5, 0.0);
+	f.r += scar.r;
+	f.b *= 1.0 - scar.a;
+	return f;
+}
+float height_at(vec2 p) { return textureLod(field_tex, p / field_m + 0.5, 0.0).r + scars(p).r; }
 
 // 0..1, long fronts that run over the field.
 float gust(vec2 p) {
@@ -23,7 +37,7 @@ float gust(vec2 p) {
 // Where the fight pushes a point of the field: xz = way and how far, z = how flat it is pressed (0..1).
 vec3 pushed(vec2 p) {
 	vec3 sum = vec3(0.0);
-	for (int i = 0; i < 10; i++) {
+	for (int i = 0; i < blows; i++) {
 		vec4 h = blow_how[i];
 		if (h.z > 0.0 && h.x < 2.6) {
 			vec2 a = blow_line[i].xy;
@@ -50,7 +64,7 @@ vec3 pushed(vec2 p) {
 			}
 		}
 	}
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < walkers; i++) {
 		if (feet[i].w > 0.0) {
 			vec2 off = p - feet[i].xz;
 			float d = length(off) + 0.001;

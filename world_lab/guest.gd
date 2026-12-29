@@ -4,7 +4,8 @@ extends Node
 # fight does. Nothing in the game's own files is changed; take this node away and the old arena is back after the next region change.
 const World := preload("res://world_lab/world.gd")
 const Bridge := preload("res://world_lab/bridge.gd")
-const RADIUS: float = 37.0
+const Map := preload("res://world_lab/map.gd")
+const RADIUS: float = Map.RADIUS
 # The game's pictures that belong to its own arenas. Bodies under them lose their collision too.
 const OLD_STAGE: Array[String] = ["AbyssalSpire", "SpireSummitPlatform", "RuinedGreatArchLeft", "RuinedGreatArchRight", "SkySanctumLow", "SkySanctumHigh", "RegionLandmarks"]
 const OLD_PICTURES: Array[String] = ["ArenaBatch", "ArenaUserBatch", "ArenaBounds", "TwinMoonPivot", "LightShafts", "A5Fx", "Skyline", "TargetLife", "EastGate", "CuratedProps"]
@@ -12,23 +13,30 @@ const OLD_PICTURES: Array[String] = ["ArenaBatch", "ArenaUserBatch", "ArenaBound
 const TUNING: Dictionary = {"target_grade": 0.0, "target_haze": 0.0, "target_shafts": 0.0, "target_mirror": 0.0, "target_life": 0.0, "target_beams": 0.0, "target_glow": 0.0, "target_halo": 0.0, "target_grain": 0.0,
 	"target_vignette": 0.22, "target_part_0": 0.0, "target_part_1": 0.0, "target_part_2": 0.0, "target_pool": 0.0, "vfx_pillar_debris": false, "target_rush": 0.0, "target_edge": 0.0, "ic2_rim_break": 0.0, "target_dust": 0.0, "cam_show_fpp_ring": false, "a5_motes": 0.0, "a5_sky_paint": 0.0, "fx_blob_shadow_enabled": false, "lut_grading_enabled": false, "tonemap_linear": true, "ic2_skyline": false, "light_cam_follow": 0.45}
 const LIGHT_BLOWS: float = 0.30
-const FLOOR_N: int = 129       # points along one side of the floor one can stand on
-const FLOOR_CELL: float = 0.6  # m between two of them
+const FLOOR_M: int = 32          # m, one piece of the floor one can stand on; nine of them lie round him
 const DEEPEST: float = -0.85   # m, how far one can wade in
 const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does where it ends, by how long it was held
 
+var phone: bool = OS.has_feature("mobile") # the light way of drawing; play.gd phone=1 asks for it on any machine
 var world: World = null
 var studio: Control = null
 var player: Node3D = null
 var combat: Node = null
 var main: Node3D = null
-var walls: StaticBody3D = null
+var walls: Node3D = null
+var place: int = 0            # where the duel is held (map.gd STARTS)
 var _due: float = 0.0
 var _was: Dictionary = {}     # who -> place at the last picture
 var _bridge: Node3D = null
 var _look: Node = null
 var _flying: Dictionary = {}  # number in the game's pool -> {"at", "stage", "wake"}
-var _floor := HeightMapShape3D.new()
+var _floor: Dictionary = {}   # Vector2i -> CollisionShape3D
+var _ground: StaticBody3D = null
+var _far_s: float = 0.0       # s, how long the rival has been left behind
+var _drops: bool = false
+var _run_s: float = 0.0
+var _run_at := Vector3.ZERO
+var _stuck_s: float = 0.0
 var _over: bool = false
 var lifted: int = 0           # how often somebody had to be put back on the land
 var _sunk: float = 0.0        # m, how far the rival's picture stands above or below the height of his body
@@ -41,6 +49,7 @@ func move_in(p_studio: Control) -> void:
 	process_priority = 2000 # after the game has written its light and its sky for this picture
 	world = World.new()
 	world.name = "DrownedNave"
+	world.phone = phone
 	main.add_child(world)
 	_stand_walls()
 	_lay_floor()
@@ -53,6 +62,7 @@ func _set_tuning() -> void:
 	var t: Dictionary = player.data_store.tuning
 	for k in TUNING:
 		t[k] = TUNING[k]
+	t["ai_leash_radius"] = 2000.0
 	for r in range(3):
 		t["world_arena_radius_%d" % r] = RADIUS
 
@@ -63,61 +73,135 @@ func _rival_at() -> Vector3:
 	var r: Node3D = _rival()
 	return r.global_position if r != null and is_instance_valid(r) else player.global_position - player.global_basis.z
 
-# Pillars, graves and side walls one can run into, run along or be thrown against. A pillar that falls takes its body with it (broken.gd).
+# Pillars and walls one can run into, run along or be thrown against. A pillar that falls takes its body with it (broken.gd). Every pillar has its own
+# body, so that one falling does not make the physics rebuild all of them.
 func _stand_walls() -> void:
-	walls = StaticBody3D.new()
+	walls = Node3D.new()
 	walls.name = "NaveWalls"
-	walls.add_to_group("arena_boundary")
 	main.add_child(walls)
 	for s in world.solids:
 		if s["kind"] != "pier":
 			continue
-		var c := CollisionShape3D.new()
 		var tube := CylinderShape3D.new()
-		tube.radius = 1.25
+		tube.radius = float(s["r"]) - 0.35 if float(s["r"]) > 1.0 else float(s["r"])
 		tube.height = float(s["high"])
-		c.shape = tube
-		c.position = s["at"] + Vector3.UP * tube.height * 0.5
-		walls.add_child(c)
-		s["wall"] = c
-	for b in world.bays:
-		var c := CollisionShape3D.new()
+		s["wall"] = _body(tube, Transform3D(Basis.IDENTITY, s["at"] + Vector3.UP * tube.height * 0.5))
+	var shapes: Dictionary = {}
+	for b in world.bodies:
+		if b.has("mesh"):
+			if not shapes.has(b["key"]):
+				var hull := ConcavePolygonShape3D.new()
+				hull.set_faces((b["mesh"].commit()["faces"] as Mesh).get_faces())
+				shapes[b["key"]] = hull
+			var c: CollisionShape3D = _body(shapes[b["key"]], b["t"])
+			c.transform = Transform3D(Basis.from_scale(Vector3.ONE * float(b["scale"])), Vector3.ZERO)
+			continue
 		var box := BoxShape3D.new()
-		box.size = Vector3(1.6, b["high"], 10.0)
-		c.shape = box
-		c.position = b["at"] + Vector3.UP * float(b["high"]) * 0.5
-		walls.add_child(c)
+		box.size = b["box"]
+		_body(box, b["t"])
 
-# The game's floor is a flat box. Here it is the land itself, so one steps down into a crater, stands on its lip and wades into the water. The box stays
-# far below as a net.
+func _body(shape: Shape3D, t: Transform3D) -> CollisionShape3D:
+	var body := StaticBody3D.new()
+	body.add_to_group("arena_boundary")
+	var c := CollisionShape3D.new()
+	c.shape = shape
+	body.add_child(c)
+	body.transform = t
+	walls.add_child(body)
+	return c
+
+# The game's floor is a flat box. Here it is the land itself, so one steps down into a crater, stands on its lip and wades into the water. Pieces of it lie
+# only round him and go along; the box stays far below as a net.
 func _lay_floor() -> void:
 	var box := main.get_node_or_null("Floor/CollisionShape3D") as CollisionShape3D
-	if box == null:
-		return
-	_floor.map_width = FLOOR_N
-	_floor.map_depth = FLOOR_N
-	_shape_floor()
-	var c := CollisionShape3D.new()
-	c.name = "NaveFloor"
-	c.shape = _floor
-	box.get_parent().add_child(c)
-	c.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * FLOOR_CELL), Vector3.ZERO)
-	box.position.y -= 6.0
+	if box != null:
+		box.position.y -= 6.0
+	_ground = StaticBody3D.new()
+	_ground.name = "NaveFloor"
+	main.add_child(_ground)
+	_keep_floor()
 
-func _shape_floor() -> void:
-	var h := PackedFloat32Array()
-	h.resize(FLOOR_N * FLOOR_N)
-	var half: float = float(FLOOR_N - 1) * 0.5
-	for j in range(FLOOR_N):
-		for i in range(FLOOR_N):
-			h[j * FLOOR_N + i] = maxf(world.field.at((float(i) - half) * FLOOR_CELL, (float(j) - half) * FLOOR_CELL), DEEPEST) / FLOOR_CELL
-	_floor.map_data = h
+func _keep_floor() -> void:
+	var mid := Vector2i(floori(player.global_position.x / FLOOR_M), floori(player.global_position.z / FLOOR_M))
+	for k in _floor.keys():
+		if maxi(absi(k.x - mid.x), absi(k.y - mid.y)) > 2:
+			(_floor[k] as Node).queue_free()
+			_floor.erase(k)
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			var k: Vector2i = mid + Vector2i(i, j)
+			if not _floor.has(k):
+				var c := CollisionShape3D.new()
+				_ground.add_child(c)
+				_floor[k] = c
+				_shape_piece(k)
+
+func _shape_floor() -> void: # after a crater, or when the land is whole again
+	for k in world.field.changed:
+		if _floor.has(k):
+			_shape_piece(k)
+	world.field.changed.clear()
+
+func _shape_piece(k: Vector2i) -> void:
+	var shape := HeightMapShape3D.new()
+	var h: PackedFloat32Array
+	var c: CollisionShape3D = _floor[k]
+	@warning_ignore("integer_division")
+	var from: Vector2i = k * FLOOR_M + Vector2i.ONE * (Map.N / 2)
+	if world.field.hurt_at.has(k) or from.x < 0 or from.y < 0 or from.x + 33 > Map.N or from.y + 33 > Map.N: # every half metre
+		h.resize(66 * 66)
+		for j in range(66):
+			for i in range(66):
+				h[j * 66 + i] = maxf(world.field.at(float(k.x * FLOOR_M) + 0.5 * float(i), float(k.y * FLOOR_M) + 0.5 * float(j)), DEEPEST) * 2.0
+		shape.map_width = 66
+		shape.map_depth = 66
+		c.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.5), Vector3(float(k.x * FLOOR_M) + 16.25, 0.0, float(k.y * FLOOR_M) + 16.25))
+	else:
+		h = world.field.heights.get_region(Rect2i(from, Vector2i(33, 33))).get_data().to_float32_array()
+		for i in range(h.size()):
+			h[i] = maxf(h[i], DEEPEST)
+		shape.map_width = 33
+		shape.map_depth = 33
+		c.transform = Transform3D(Basis.IDENTITY, Vector3(float(k.x * FLOOR_M) + 16.5, 0.0, float(k.y * FLOOR_M) + 16.5))
+	shape.map_data = h
+	c.shape = shape
+
+# The duel moves to another place of the country: both stand facing each other there, and every new round begins there again.
+func go_to(n: int) -> void:
+	place = posmod(n, Map.STARTS.size())
+	_seat_both()
+
+func _seat_both(gap: float = 5.0) -> void:
+	var at: Vector2 = Map.STARTS[place][1]
+	var way: Vector2 = Map.STARTS[place][2]
+	var his: Vector2 = at - way * gap * 0.5
+	var other: Vector2 = at + way * gap * 0.5
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(his.x, maxf(world.field.at(his.x, his.y), DEEPEST) + 1.0, his.y)
+	player.reset_physics_interpolation()
+	_keep_floor()
+	var r: Node3D = _rival()
+	if r != null and is_instance_valid(r):
+		r.global_position = Vector3(other.x, 1.0, other.y)
+		r.reset_physics_interpolation()
+		if combat.target_stats.has(r):
+			combat.target_stats[r]["home_pos"] = r.global_position
+			combat.target_stats[r]["vel"] = Vector3.ZERO
+		player.is_locked_on = true
+		player.lock_target = r
+	_was.clear()
+	world.travel(player.global_position + Vector3(-way.x, 1.0, -way.y) * 4.0, true)
 
 # A crater can throw up its lip under somebody's feet, and then he is below the land: a height map stops nobody from there. He is put on top of it.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if player == null or world == null:
 		return
 	var at: Vector3 = player.global_position
+	if place != 0 and Vector2(at.x, at.z).length() < 6.0 and _was.has(player) and (_was[player] as Vector3).distance_to(at) > 40.0:
+		_seat_both() # a new round: the game puts him back to its own middle
+		at = player.global_position
+	_keep_floor()
+	_wall_dust(delta)
 	var land: float = maxf(world.field.at(at.x, at.z), DEEPEST)
 	if at.y < land + 0.45:
 		lifted += 1
@@ -127,12 +211,20 @@ func _physics_process(_delta: float) -> void:
 # The game keeps the rival's body at one height (gesture_combat.gd holds it at 1.0). His picture is seated on the land instead, so he too stands in a hole.
 func _seat_rival(delta: float) -> void:
 	var r: Node3D = _rival()
+	_bring(r, delta)
 	var model: Node3D = r.get_node_or_null("BossVeilModel") as Node3D if r != null and is_instance_valid(r) else null
 	if model == null or not combat.target_stats.has(r):
 		return
 	if not model.has_meta("nave_rest"):
 		model.set_meta("nave_rest", model.position)
 	var land: float = maxf(world.field.at(r.global_position.x, r.global_position.z), DEEPEST)
+	if land > 0.12: # on a hill his body goes up with the land; only a hole is left to the picture
+		var st: Dictionary = combat.target_stats[r]
+		if r.global_position.y < 1.0 + land:
+			r.global_position.y = 1.0 + land
+			var v: Vector3 = st.get("vel", Vector3.ZERO)
+			st["vel"] = Vector3(v.x, maxf(v.y, 0.0), v.z)
+		land = 0.0
 	_sunk = lerpf(_sunk, land * (1.0 - smoothstep(0.3, 2.5, r.global_position.y - 1.0)), 1.0 - exp(-14.0 * delta))
 	var seat: Vector3 = (model.get_meta("nave_rest") as Vector3) + Vector3.UP * _sunk
 	var s: Dictionary = combat.target_stats[r]
@@ -140,6 +232,49 @@ func _seat_rival(delta: float) -> void:
 		s["model_at"] = seat
 	else:
 		model.position = seat
+
+# The country is wide and he is fast: a rival who is left far behind comes after him, out of the sky.
+func _bring(r: Node3D, delta: float) -> void:
+	if r == null or not is_instance_valid(r) or not combat.target_stats.has(r) or player.pvp_rules or combat.ai_mode == combat.AIMode.STATIC_BAG:
+		return
+	var gap: Vector3 = r.global_position - player.global_position
+	if _drops and r.global_position.y < 1.6 + maxf(world.field.at(r.global_position.x, r.global_position.z), 0.0):
+		_drops = false
+		world.hit(r.global_position + Vector3.DOWN * 0.8, Vector3.UP, 0.95)
+	_far_s = _far_s + delta if Vector2(gap.x, gap.z).length() > 62.0 and str(combat.result_state).is_empty() else 0.0
+	if _far_s < 1.2:
+		return
+	_far_s = 0.0
+	var ahead: Vector3 = player.velocity * Vector3(1, 0, 1)
+	ahead = ahead.normalized() if ahead.length() > 2.0 else (gap * Vector3(1, 0, 1)).normalized()
+	for i in range(12): # the first free spot before him
+		@warning_ignore("integer_division")
+		var p: Vector3 = player.global_position + ahead.rotated(Vector3.UP, 0.35 * float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)) * 17.0
+		if Vector2(p.x, p.z).length() < RADIUS - 4.0 and not world.built_on(p, 1.2):
+			r.global_position = Vector3(p.x, 15.0, p.z)
+			r.reset_physics_interpolation()
+			combat.target_stats[r]["vel"] = Vector3(0, -26.0, 0)
+			_was.erase(r)
+			_drops = true
+			return
+
+func _wall_dust(delta: float) -> void: # his soles break grains out of the wall he runs on
+	if not player.is_wall_running:
+		_run_s = 0.05
+		return
+	var flat: float = Vector2(player.velocity.x, player.velocity.z).length()
+	var gone: float = player.global_position.distance_to(_run_at) / maxf(delta, 0.001)
+	_run_at = player.global_position
+	_stuck_s = _stuck_s + delta if gone < 1.5 and flat > 3.0 else 0.0
+	if _stuck_s > 0.12: # a corner: nobody runs on the spot
+		_stuck_s = 0.0
+		player.wall.end(player, "a corner", 0.3)
+		return
+	_run_s -= delta
+	if _run_s <= 0.0:
+		_run_s = 0.1
+		var n: Vector3 = player.wall_run_normal
+		world.chip(player.global_position - n * 0.68 + Vector3.DOWN * 0.7, n, 0.10, player.velocity)
 
 # A blast that is still under way: it mows a lane where it flies low, breaks on the first pillar, and if it hits nobody it ends in the ground.
 func _blasts() -> void:
@@ -172,15 +307,12 @@ func _blasts() -> void:
 				world.dash(f["wake"], at, 0.5 + 0.25 * float(stage))
 				f["wake"] = at
 		var stop: bool = at.y < ground + 0.2 or Vector2(at.x, at.z).length() > RADIUS + 1.0
-		for s in world.solids:
-			var foot: Vector3 = s["at"]
-			if s.get("gone", false) or at.y > float(s["high"]):
-				continue
-			var near: Vector2 = Geometry2D.get_closest_point_to_segment(Vector2(foot.x, foot.z), Vector2(from.x, from.z), Vector2(at.x, at.z))
-			if near.distance_to(Vector2(foot.x, foot.z)) < float(s["r"]) * 0.8 + 0.2 * float(stage):
-				at = Vector3(near.x, at.y, near.y)
-				stop = true
-				break
+		var q := PhysicsRayQueryParameters3D.create(from, at + way * 0.5) # a wall or a pillar in its way
+		var met: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q) if from.distance_to(at) > 0.01 else {}
+		if not met.is_empty() and (met["collider"] as Node).is_in_group("arena_boundary"):
+			at = met["position"]
+			stop = true
+			world.chip(at, met["normal"], 0.5 + 0.4 * float(stage), -way * 4.0)
 		if stop:
 			mesh.global_position = at
 			mesh.visible = false

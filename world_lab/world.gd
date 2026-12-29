@@ -10,9 +10,12 @@ const Meadow := preload("res://world_lab/leaf_mesh.gd")
 const Plants := preload("res://world_lab/plants.gd")
 const Life := preload("res://world_lab/life.gd")
 const Broken := preload("res://world_lab/broken.gd")
+const Flock := preload("res://world_lab/flock.gd")
 const Sound := preload("res://world_lab/sound.gd")
+const Map := preload("res://world_lab/map.gd")
+const Yard := preload("res://world_lab/yard.gd")
+const Places := preload("res://world_lab/places.gd")
 const WATER_Y: float = -0.03
-const EDGE: float = 38.4         # where the fallen chain lies: the fight ends just inside it (guest.gd, RADIUS)
 
 signal ground_torn # a crater, or a new round: the height of the land is another one
 
@@ -45,6 +48,7 @@ var kit := Kit.new()
 var life: Life = null
 var broken: Broken = null
 var sound: Sound = null
+var flock: Flock = null
 var sun: DirectionalLight3D = null
 var clock: float = 0.0
 var moon_way := Vector3(-0.250, 0.292, -0.923).normalized()
@@ -54,14 +58,19 @@ var line: ShaderMaterial
 var iron: ShaderMaterial
 var void_mat: ShaderMaterial
 var ground: MeshInstance3D = null
-var solids: Array[Dictionary] = []   # what can be struck or run into: {"at", "r", "high", "body", "swap"}
+var solids: Array[Dictionary] = []   # what can be brought down: {"at", "r", "high", "id" (yard.gd), "swap" (what is left), "kind"}
+var bodies: Array[Dictionary] = []   # walls one runs into or along: {"t": middle and turn, "box": size}
+var perch: Array[Vector3] = []       # high places for the crows
+var bells: Array[Vector3] = [Vector3(-1.5, 3.0, -56.0)]
+var yard: Yard = null
+var phone: bool = false              # the light drawing: shaders without the finest strokes, fewer blades, shorter reach
+var _by_place: Dictionary = {}       # 16 m squares -> numbers of solids
 var _mats: Array[ShaderMaterial] = []
 var _meadow: Array[ShaderMaterial] = []  # those that read the wind and the blows
 var _meadow_clock: Array[ShaderMaterial] = [] # sky and city: only the time
-var _cells: Array[Array] = [[], [], []]
 var _fields: Array[MultiMesh] = []
 var _full: PackedInt32Array = []
-var _growth: Array[MultiMeshInstance3D] = []
+var plant_mat: ShaderMaterial = null
 var _lines := PackedVector4Array()
 var _hows := PackedVector4Array()
 var _next: int = 0
@@ -81,18 +90,33 @@ var _lamp_core := PackedColorArray()
 var _lamp_edge := PackedColorArray()
 var _lamps_on: int = 0
 var _lamp_mats: Array[ShaderMaterial] = []
+var _wounds := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
+var _wound_next: int = 0
+var _shade_all: Image = null
+var _shade_now: Image = null
+
+# On a phone what hides much is drawn first, and what is mostly hidden (the ground under the grass, the city, the sky) last.
+const PHONE_ORDER: Dictionary = {"stone": -2, "grass": -1, "ground": 1, "water": 2, "city": 3, "sky": 6}
+var shade: ImageTexture = null          # the moonlight worked out beforehand (bake_shade.gd)
 
 func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://world_lab/%s.gdshader" % path)
+	var light: String = "res://world_lab/%s_light.gdshader" % path
+	m.shader = load(light if phone and ResourceLoader.exists(light) else "res://world_lab/%s.gdshader" % path)
 	m.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
 	_mats.append(m)
 	if path in ["stone", "grass", "plant", "ground"]:
 		_lamp_mats.append(m)
+	if phone:
+		m.set_shader_parameter("shade_tex", shade)
+		m.set_shader_parameter("light_way", light_way)
+		m.render_priority = PHONE_ORDER.get(path, 0)
 	if meadow:
 		m.set_shader_parameter("field_tex", field.tex)
 		m.set_shader_parameter("scar_tex", field.scar_tex)
 		m.set_shader_parameter("field_m", Field.SPAN)
+		m.set_shader_parameter("scar_m", Field.WIN_M)
+		m.set_shader_parameter("scar_at", field.scar_mid)
 		_meadow.append(m)
 	return m
 
@@ -107,7 +131,10 @@ func _ready() -> void:
 	_lamp.resize(4)
 	_lamp_core.resize(4)
 	_lamp_edge.resize(4)
-	field.build()
+	field.follow(Vector3.ZERO)
+	if phone:
+		_shade_all = load("res://world_lab/art/shade.res") as Image
+		shade = ImageTexture.create_from_image(_shade_all)
 	stone = mat("stone")
 	stone.set_shader_parameter("wet_y", 0.10)
 	line = mat("line")
@@ -122,7 +149,16 @@ func _ready() -> void:
 	_light()
 	_land()
 	_grass()
+	yard = Yard.new()
+	yard.world = self
+	if phone:
+		yard.reach = 0.62
+		yard.detail = 0.36
+	add_child(yard)
 	_ruin()
+	Places.new(self).build()
+	_ivy()
+	yard.build()
 	_grow()
 	broken = Broken.new()
 	broken.world = self
@@ -131,6 +167,9 @@ func _ready() -> void:
 	life = Life.new()
 	life.world = self
 	add_child(life)
+	flock = Flock.new()
+	flock.world = self
+	add_child(flock)
 	sound = Sound.new()
 	sound.world = self
 	add_child(sound)
@@ -189,11 +228,13 @@ func _apply() -> void:
 	line.set_shader_parameter("line_gain", look["lines"])
 	for i in range(3):
 		_fields[i].visible_instance_count = clampi(int(float(_full[i]) * look["grass"]), 0, _full[i])
-		(_cells[i][0].material_override as ShaderMaterial).set_shader_parameter("height", 0.74 * look["grass_high"])
-	for g in _growth:
-		g.multimesh.visible_instance_count = int(float(g.multimesh.instance_count) * clampf(look["plants"], 0.0, 1.0))
-	sun.shadow_enabled = look["shadows"] > 0.5
-	RenderingServer.directional_shadow_atlas_set_size(4096 if look["shadows"] > 1.5 else 2048, true)
+		_grass_mats[i].set_shader_parameter("height", 0.74 * look["grass_high"])
+	for m in [plant_mat, _plant_far]:
+		m.set_shader_parameter("share", look["plants"])
+	_line_far_gain()
+	sun.shadow_enabled = look["shadows"] > 0.5 and not phone
+	sun.visible = not phone
+	RenderingServer.directional_shadow_atlas_set_size(4096 if look["shadows"] > 1.5 else (1024 if phone else 2048), true)
 
 # --- what the fight tells the arena --------------------------------------------------------------------------------------------------------------
 
@@ -210,6 +251,46 @@ func hit(at: Vector3, push: Vector3, strength: float, radius: float = 0.0) -> vo
 	broken.struck(at, push, strength, r, low)
 	life.scare(at, strength, r)
 	sound.struck(at, strength)
+
+# Something meets a wall: grains and stones fall out of it, and what was hard enough leaves a wound of cracks there.
+func chip(at: Vector3, normal: Vector3, strength: float, way: Vector3 = Vector3.ZERO) -> void:
+	broken.chipped(at, normal, strength, way)
+	if strength < 0.45:
+		return
+	sound.crumble(at, 0.35 * strength)
+	_wounds[_wound_next] = Vector4(at.x, at.y, at.z, 0.9 + 2.2 * strength)
+	_wound_next = (_wound_next + 1) % _wounds.size()
+	_tell_wounds()
+
+func _tell_wounds() -> void:
+	var on: int = 0
+	for i in range(_wounds.size()):
+		if _wounds[i].w > 0.0:
+			on = i + 1
+	for m in _lamp_mats:
+		if m.shader.resource_path.ends_with("stone.gdshader"):
+			m.set_shader_parameter("wounds_on", on)
+			m.set_shader_parameter("wounds", _wounds)
+
+# A pillar that fell throws no shade any more (only where it is worked out beforehand); null = all of them stand again.
+func unshade(s: Dictionary) -> void:
+	if shade == null:
+		return
+	if s.is_empty():
+		if _shade_now != null:
+			_shade_now = null
+			shade.update(_shade_all)
+		return
+	if _shade_now == null:
+		_shade_now = _shade_all.duplicate()
+	var foot: Vector3 = s["at"]
+	var away: Vector2 = -Vector2(light_way.x, light_way.z) / light_way.y
+	var steps: int = int(float(s["high"]) * 2.0)
+	for k in range(4, steps + 5): # from the stump on, along its shadow
+		var p: Vector2 = (Vector2(foot.x, foot.z) + away * 0.5 * float(k) + Vector2(512.0, 512.0)) * 2.0
+		var r: int = int(ceilf(float(s["r"]) * 2.0)) + 1
+		_shade_now.fill_rect(Rect2i(int(p.x) - r, int(p.y) - r, r * 2 + 1, r * 2 + 1).intersection(Rect2i(0, 0, 2048, 2048)), Color(0, 1, 0))
+	shade.update(_shade_now)
 
 # A dash or anything fast: the grass opens along the way.
 func dash(from: Vector3, to: Vector3, strength: float = 1.0) -> void:
@@ -244,10 +325,9 @@ func _light_lamps() -> void:
 
 func heal() -> void: # a new round
 	_page_used = false
-	field.build()
-	for m in _meadow:
-		m.set_shader_parameter("field_tex", field.tex)
-		m.set_shader_parameter("scar_tex", field.scar_tex)
+	_wounds.fill(Vector4.ZERO)
+	_tell_wounds()
+	field.heal()
 	broken.clear()
 	for i in range(10):
 		_hows[i] = Vector4.ZERO
@@ -256,6 +336,42 @@ func heal() -> void: # a new round
 	_holes.fill(Vector4.ZERO)
 	sheet_mat.set_shader_parameter("holes", _holes)
 	sound.clear()
+
+func solid(d: Dictionary) -> void:
+	solids.append(d)
+	var k := Vector2i(floori(d["at"].x / 16.0), floori(d["at"].z / 16.0))
+	if not _by_place.has(k):
+		_by_place[k] = PackedInt32Array()
+	_by_place[k].append(solids.size() - 1)
+
+# The numbers of the pillars and graves within r of this spot (and a few more).
+func solids_near(p: Vector3, r: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for j in range(floori((p.z - r) / 16.0), floori((p.z + r) / 16.0) + 1):
+		for i in range(floori((p.x - r) / 16.0), floori((p.x + r) / 16.0) + 1):
+			if _by_place.has(Vector2i(i, j)):
+				out.append_array(_by_place[Vector2i(i, j)])
+	return out
+
+# Does a wall, a statue or a pillar stand on this spot?
+func built_on(p: Vector3, room: float = 0.5) -> bool:
+	for b in bodies:
+		var t: Transform3D = b["t"]
+		if absf(t.origin.x - p.x) + absf(t.origin.z - p.z) < 90.0:
+			var at: Vector3 = t.orthonormalized().affine_inverse() * (Vector3(p.x, t.origin.y, p.z))
+			var half: Vector3 = b["box"] * 0.5 + Vector3.ONE * room
+			if absf(at.x) < half.x and absf(at.z) < half.z:
+				return true
+	for i in solids_near(p, 3.0 + room):
+		if not solids[i].get("gone", false) and Vector2(solids[i]["at"].x - p.x, solids[i]["at"].z - p.z).length() < float(solids[i]["r"]) + room:
+			return true
+	return false
+
+func hang(id: int, t: Transform3D, way: Array, on: Array) -> void: # a rib that rests on these solids
+	var pts: Array = []
+	for p in way:
+		pts.append(t * (p as Vector3))
+	hangs.append({"id": id, "on": on, "way": pts})
 
 # broken.gd: a crater was torn open. The ground is full of water here: it seeps in from the deepest place.
 func seep(at: Vector3, r: float) -> void:
@@ -277,11 +393,23 @@ func step(delta: float) -> void:
 	for i in range(10):
 		if _hows[i].z > 0.0:
 			_hows[i].x += delta
+	var felt: int = 0
+	var walk: int = 0
+	for i in range(10):
+		if _hows[i].z > 0.0 and _hows[i].x < 2.6:
+			felt = i + 1
+	for i in range(4):
+		if _feet[i].w > 0.0:
+			walk = i + 1
 	for m in _meadow:
 		m.set_shader_parameter("clock", clock)
-		m.set_shader_parameter("blow_line", _lines)
-		m.set_shader_parameter("blow_how", _hows)
-		m.set_shader_parameter("feet", _feet)
+		m.set_shader_parameter("blows", felt)
+		m.set_shader_parameter("walkers", walk)
+		if felt > 0:
+			m.set_shader_parameter("blow_line", _lines)
+			m.set_shader_parameter("blow_how", _hows)
+		if walk > 0:
+			m.set_shader_parameter("feet", _feet)
 	_turn_page(delta)
 	_light_lamps()
 	_seep(delta)
@@ -289,9 +417,10 @@ func step(delta: float) -> void:
 		m.set_shader_parameter("clock", clock)
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam != null:
-		_near_cells(cam.global_position)
+		travel(cam.global_position)
 	broken.step(delta)
 	life.step(delta)
+	flock.step(delta)
 	sound.step(delta)
 
 func _seep(delta: float) -> void:
@@ -367,16 +496,21 @@ func _sky() -> void:
 	dome.extra_cull_margin = 16384.0
 	dome.name = "Night"
 	_meadow_clock.append(m)
-	for r in [["far", 900.0, 0.68, 2.85, 0.13], ["mid", 460.0, 0.50, 2.55, 0.11], ["near", 210.0, 0.28, 2.15, 0.055]]:
+	# The three pictures were taken from the nave. Hung three to five times as far out as they were drawn they look the same from there, and are three to five
+	# times as large: what was a cathedral is a mountain, and it hardly moves when one walks a kilometre.
+	for r in [["far", 3000.0, 0.68, 2.85, 0.13], ["mid", 1650.0, 0.50, 2.55, 0.11], ["near", 1010.0, 0.38, 2.35, 0.055]]:
 		var c: ShaderMaterial = mat("city")
 		c.set_shader_parameter("city", load("res://world_lab/art/city_%s.png" % r[0]))
 		c.set_shader_parameter("haze", r[2])
 		c.set_shader_parameter("haze_tone", r[3])
 		c.set_shader_parameter("foot", r[4])
+		if phone:
+			c.render_priority = {"far": 5, "mid": 4, "near": 3}[r[0]]
+		c.set_shader_parameter("order", {"far": 1.0, "mid": 2.0, "near": 3.0}[r[0]])
 		_meadow_clock.append(c)
 		var ring: MeshInstance3D = _plain(_ring_mesh(), c, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(r[1])), Vector3(0, 2.0, 0)))
 		ring.name = "City_%s" % r[0]
-		ring.extra_cull_margin = 2000.0
+		ring.extra_cull_margin = 9000.0
 
 func _ring_mesh() -> ArrayMesh:
 	var v := PackedVector3Array()
@@ -411,119 +545,214 @@ func _light() -> void:
 	sun.look_at_from_position(light_way * 50.0, Vector3.ZERO)
 
 func _land() -> void:
-	# fine where the fight is (it can be torn open), coarse outside; the height comes from the field picture in the shader
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var xs: Array[float] = []
-	var x: float = -95.0
-	while x < 95.01:
-		xs.append(x)
-		x += 0.5 if x >= -30.0 and x < 30.0 else 2.5
-	var n: int = xs.size()
-	for z in xs:
-		for q in xs:
-			st.add_vertex(Vector3(q, 0.0, z))
-	for j in range(n - 1):
-		for i in range(n - 1):
-			var k: int = j * n + i
-			for t in [k, k + 1, k + n, k + 1, k + n + 1, k + n]:
-				st.add_index(t)
-	ground = _plain(st.commit(), mat("ground", true))
+	ground = _plain(_net(), mat("ground", true))
 	ground.name = "Ground"
-	ground.custom_aabb = AABB(Vector3(-96, -6, -96), Vector3(192, 40, 192))
+	ground.custom_aabb = AABB(Vector3(-1100, -12, -1100), Vector3(2200, 80, 2200))
 	var sheet := PlaneMesh.new()
-	sheet.size = Vector2(2400, 2400)
+	sheet.size = Vector2(9000, 9000)
 	var w: ShaderMaterial = mat("water", true)
 	w.set_shader_parameter("moon_way", moon_way)
+	if phone:
+		for near in ["near", "mid"]:
+			w.set_shader_parameter("city_" + near, load("res://world_lab/art/city_%s.png" % near))
 	sheet_mat = w
 	var water: MeshInstance3D = _plain(sheet, w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
 	sheet_node = water
 
+# The net the ground is drawn on: rings of squares, each ring twice as coarse as the one inside it. It travels with the lens in steps of 8 m. UV = the way to
+# the two neighbours a seam point lies between, UV2 = half the size of its squares.
+func _net() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var half: int = 32 if phone else 64           # squares from the middle to the rim of a ring
+	var size: float = 1.0 if phone else 0.5
+	for ring in range(6 if phone else 6):
+		var row: int = half * 2 + 1
+		var from: int = v.size()
+		for j in range(-half, half + 1):
+			for i in range(-half, half + 1):
+				v.append(Vector3(float(i), 0.0, float(j)) * size)
+				var seam := Vector2.ZERO
+				if absi(i) == half and posmod(j, 2) == 1:
+					seam = Vector2(0.0, size)
+				elif absi(j) == half and posmod(i, 2) == 1:
+					seam = Vector2(size, 0.0)
+				uv.append(seam)
+				uv2.append(Vector2(size * 0.5, 0.0))
+		for j in range(row - 1):
+			for i in range(row - 1):
+				@warning_ignore("integer_division")
+				if ring > 0 and i >= half / 2 and i < half / 2 * 3 and j >= half / 2 and j < half / 2 * 3:
+					continue
+				var k: int = from + j * row + i
+				idx.append_array([k, k + 1, k + row, k + 1, k + row + 1, k + row])
+		size *= 2.0
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+# --- what travels with the lens -------------------------------------------------------------------------------------------------------------------------
+# Grass and plants are not planted all over the country: a few hundred squares go along with whoever looks and are laid down again in front of him. What
+# grows in a square is read from the land by the shaders, so the same spot always carries the same meadow.
+class Carpet extends RefCounted:
+	var nodes: Array[MultiMeshInstance3D] = []
+	var plain: Array[MeshInstance3D] = []
+	var side: float
+	var half: int          # squares to each side
+	var spec: Dictionary
+	var at := Vector2i(99999, 0)
+	var held: Dictionary = {}
+
+var _carpets: Array[Carpet] = []
+var _mixes: Array[Array] = []     # plants: [meadow, water, red] near, the same far
+
 func _grass() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
+	var rings: Array = Meadow.LIGHT_RINGS if phone else Meadow.RINGS
 	for r in range(3):
-		var spec: Dictionary = Meadow.RINGS[r]
-		_fields.append(Meadow.field(r, rng))
+		var spec: Dictionary = rings[r]
+		_fields.append(Meadow.field(spec, rng))
 		_full.append(_fields[r].instance_count)
 		var m: ShaderMaterial = mat("grass", true)
 		for kv in [["far_from", "from"], ["far_to", "to"], ["near_from", "in0"], ["near_to", "in1"], ["blade_w", "w"]]:
 			m.set_shader_parameter(kv[0], spec[kv[1]])
 		if r > 0:
 			m.set_shader_parameter("edge_ink", 0.0 if r == 2 else 0.8)
-		for j in range(-Meadow.HALF, Meadow.HALF + 1):
-			for i in range(-Meadow.HALF, Meadow.HALF + 1):
-				var c := Vector3(float(i) * Meadow.CELL, 0.0, float(j) * Meadow.CELL)
-				if c.length() > 92.0 or c.z < Field.shore(c.x) - 8.0:
-					continue
-				var mi := MultiMeshInstance3D.new()
-				mi.multimesh = _fields[r]
-				mi.material_override = m
-				mi.transform = Transform3D(Basis(Vector3.UP, PI * 0.5 * float(absi(i * 7 + j * 3) % 4)), c)
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.custom_aabb = AABB(Vector3(-5, -4, -5), Vector3(10, 26, 10))
-				add_child(mi)
-				_cells[r].append(mi)
+		if r == 2:
+			ground.material_override.set_shader_parameter("grass_from", float(spec["from"]) - 14.0)
+			ground.material_override.set_shader_parameter("grass_to", float(spec["to"]) - 6.0)
+		_grass_mats.append(m)
+		var c := Carpet.new()
+		c.side = spec["cell"]
+		c.spec = spec
+		c.half = ceili((float(spec["to"]) + c.side * 0.5) / c.side)
+		for i in range((c.half * 2 + 1) * (c.half * 2 + 1)):
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = _fields[r]
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			add_child(mi)
+			c.nodes.append(mi)
+		_carpets.append(c)
 
-func _near_cells(lens: Vector3) -> void: # only the cells of the ring that can hold a blade
-	for r in range(3):
-		var spec: Dictionary = Meadow.RINGS[r]
-		var most: float = float(spec["to"]) + 5.7
-		var least: float = float(spec["in0"]) - 5.7
-		for c in _cells[r]:
-			var d: float = Vector2(c.position.x - lens.x, c.position.z - lens.z).length()
-			c.visible = d < most and d > least
+var _grass_mats: Array[ShaderMaterial] = []
+
+func travel(lens: Vector3, all: bool = false) -> void:
+	if field.follow(lens):
+		for m in _meadow:
+			m.set_shader_parameter("scar_at", field.scar_mid)
+	ground.position = Vector3(roundf(lens.x / 8.0) * 8.0, 0.0, roundf(lens.z / 8.0) * 8.0)
+	for c in _carpets:
+		_lay(c, lens)
+	yard.follow(lens, all)
+
+func _lay(c: Carpet, lens: Vector3) -> void:
+	var mid := Vector2i(floori(lens.x / c.side + 0.5), floori(lens.z / c.side + 0.5))
+	if mid == c.at:
+		return
+	c.at = mid
+	var n: int = c.half * 2 + 1
+	var most: float = float(c.spec["to"]) + c.side * 1.42
+	var least: float = float(c.spec["in0"]) - c.side * 1.42
+	for j in range(mid.y - c.half, mid.y + c.half + 1):
+		for i in range(mid.x - c.half, mid.x + c.half + 1):
+			var slot: int = posmod(j, n) * n + posmod(i, n)
+			@warning_ignore("incompatible_ternary")
+			var node: GeometryInstance3D = c.nodes[slot] if c.plain.is_empty() else c.plain[slot]
+			var key := Vector2i(i, j)
+			if c.held.get(slot) != key:
+				c.held[slot] = key
+				_dress(c, node, key)
+			var d: float = Vector2(float(i - mid.x), float(j - mid.y)).length() * c.side
+			node.visible = node.get_meta("grows", false) and d < most and d > least
+
+func _dress(c: Carpet, node: GeometryInstance3D, key: Vector2i) -> void: # a square is laid on new ground
+	var low: float = 99.0
+	var high: float = -99.0
+	var grass: float = 0.0
+	var red: float = 0.0
+	var parts: int = int(c.side / Map.CELL)
+	for q in range(parts + 1 if parts > 1 else 1):
+		for p in range(parts + 1 if parts > 1 else 1):
+			var s: Vector4 = field.cell(floori((float(key.x) - 0.5) * c.side / Map.CELL + float(p)), floori((float(key.y) - 0.5) * c.side / Map.CELL + float(q)))
+			if parts == 1: # a square of 8 m round a whole number of eights lies on four of the summary's
+				for o in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+					var s2: Vector4 = field.cell(key.x - 1 + o.x, key.y - 1 + o.y)
+					s = Vector4(minf(s.x, s2.x), maxf(s.y, s2.y), maxf(s.z, s2.z), maxf(s.w, s2.w))
+			low = minf(low, s.x)
+			high = maxf(high, s.y)
+			grass = maxf(grass, s.z)
+			red = maxf(red, s.w)
+	node.transform = Transform3D(Basis(Vector3.UP, PI * 0.5 * float(posmod(key.x * 7 + key.y * 3, 4))), Vector3(float(key.x), 0.0, float(key.y)) * c.side)
+	node.custom_aabb = AABB(Vector3(-c.side * 0.5 - 1.0, low - 1.5, -c.side * 0.5 - 1.0), Vector3(c.side + 2.0, high - low + 4.5, c.side + 2.0))
+	if c.plain.is_empty():
+		node.set_meta("grows", grass > 0.06)
+	else:
+		var mix: int = 2 if red > 0.3 else (1 if low < -0.08 and high < 0.25 else 0)
+		node.set_meta("grows", high > -0.38 and (grass > 0.06 or low > -0.6))
+		(node as MeshInstance3D).mesh = _mixes[int(c.spec["far"])][mix]
 
 # The nave: two rows of pillars that run into the water, ribs between them, some whole, some broken off in the air; the side walls with their windows;
 # the bell that fell; the guard on the hill; graves.
 func _ruin() -> void:
 	const X: float = 13.0
 	var high: float = 17.0
-	var whole: Dictionary = kit.pier(high, 1.05, false).commit()
-	var stumps: Array[Dictionary] = []
-	for h in [3.2, 6.5, 10.5]:
-		stumps.append(kit.pier(h, 1.05, true).commit())
+	yard.define("nave_pier", kit.pier(high, 1.05, false), kit.far_pier(high, 1.05), "small")
+	for i in range(3):
+		var h: float = [3.2, 6.5, 10.5][i]
+		yard.define("nave_stump%d" % i, kit.pier(h, 1.05, true), kit.far_stump(h, 1.05), "small")
 	var plan: Array = [[-1, 30, 9], [1, 30, 1], [-1, 20, 9], [1, 20, 9], [-1, 10, 9], [1, 10, 2], [-1, 0, 9], [1, 0, 9], [-1, -10, 9], [1, -10, 9], [-1, -20, 0], [1, -20, 9], [-1, -30, 1], [1, -30, 9], [-1, -40, 1], [1, -40, 1], [-1, -50, 2], [1, -50, 9]]
 	for p in plan:
 		var at := Vector3(float(p[0]) * X, 0.0, float(p[1]))
 		at.y = minf(0.0, field.at(at.x, at.z)) - 0.1
 		var t := Transform3D(Basis(Vector3.UP, kit.rng.randf() * 0.4), at)
 		var stands: bool = p[2] == 9
-		var body: Node3D = dressed(whole if stands else stumps[p[2]], t)
-		solids.append({"at": at, "r": 1.6, "high": high if stands else [3.2, 6.5, 10.5][p[2]], "body": body, "swap": stumps[kit.rng.randi() % 2] if stands else {}, "kind": "pier"})
+		solid({"at": at, "r": 1.6, "high": high if stands else [3.2, 6.5, 10.5][p[2]], "id": yard.put("nave_pier" if stands else "nave_stump%d" % p[2], t), "swap": "nave_stump%d" % (kit.rng.randi() % 2) if stands else "", "kind": "pier"})
 	# across the nave and along the arcades
-	var across: Dictionary = kit.rib(X * 2.0, 17.0, 1.0, 1.25).commit()
-	var torn: Array[Dictionary] = [kit.rib(X * 2.0, 17.0, 0.55, 1.25).commit(), kit.rib(X * 2.0, 17.0, 0.30, 1.25).commit(), kit.rib(X * 2.0, 17.0, 0.78, 1.25).commit()]
-	var arcade: Dictionary = kit.rib(10.0, 6.5, 1.0, 1.0).commit()
+	for i in range(4):
+		var until: float = [0.55, 0.30, 0.78, 1.0][i]
+		yard.define("nave_rib%d" % i, kit.rib(X * 2.0, 17.0, until, 1.25), kit.far_rib(X * 2.0, 17.0, until, 1.25), "small")
+	yard.define("nave_arch", kit.rib(10.0, 6.5, 1.0, 1.0), kit.far_rib(10.0, 6.5, 1.0, 1.0), "small")
 	for a in [[-10, -1, 9], [-10, 1, 9], [-30, 1, 1], [0, -1, 1], [0, 1, 2], [20, -1, 0], [20, 1, 1], [-20, 1, 0], [-50, 1, 1], [30, -1, 1]]:
 		var s: float = float(a[1])
 		var b := Basis.IDENTITY if s < 0.0 else Basis(Vector3.UP, PI)
-		var rb: Node3D = dressed(across if a[2] == 9 else torn[a[2]], Transform3D(b, Vector3(s * X, high - 0.1, float(a[0]))))
-		_hang(rb, Kit.rib_way(X * 2.0, 17.0, 1.0 if a[2] == 9 else [0.55, 0.30, 0.78][a[2]], 9), [Vector3(s * X, 0, float(a[0])), Vector3((-s if a[2] == 9 else s) * X, 0, float(a[0]))])
+		var rt := Transform3D(b, Vector3(s * X, high - 0.1, float(a[0])))
+		_hang(yard.put("nave_rib%d" % (3 if a[2] == 9 else a[2]), rt), rt, Kit.rib_way(X * 2.0, 17.0, 1.0 if a[2] == 9 else [0.55, 0.30, 0.78][a[2]], 9), [Vector3(s * X, 0, float(a[0])), Vector3((-s if a[2] == 9 else s) * X, 0, float(a[0]))])
 	for a in [[-1, 20], [-1, 10], [1, 0], [-1, 0], [1, -10], [1, -20]]: # from this pillar to the next one back
 		var z0: float = float(a[1])
 		for s in [1.0, -1.0]:
 			var from: float = z0 if s > 0.0 else z0 - 10.0
-			var rb: Node3D = dressed(arcade, Transform3D(Basis(Vector3.UP, PI * 0.5 * s), Vector3(float(a[0]) * X, high - 0.1, from)))
-			_hang(rb, Kit.rib_way(10.0, 6.5, 1.0, 4), [Vector3(float(a[0]) * X, 0, z0), Vector3(float(a[0]) * X, 0, z0 - 10.0)])
+			var rt := Transform3D(Basis(Vector3.UP, PI * 0.5 * s), Vector3(float(a[0]) * X, high - 0.1, from))
+			_hang(yard.put("nave_arch", rt), rt, Kit.rib_way(10.0, 6.5, 1.0, 4), [Vector3(float(a[0]) * X, 0, z0), Vector3(float(a[0]) * X, 0, z0 - 10.0)])
 	# side walls
-	var window: Dictionary = kit.bay(10.0, 19.0, 1.5, 4.6, 2.6, 7.0, 5.2, 3).commit()
-	var low: Dictionary = kit.bay(10.0, 13.0, 1.5, 4.6, 2.6, 5.4, 3.6, 1).commit()
+	yard.define("nave_window", kit.bay(10.0, 19.0, 1.5, 4.6, 2.6, 7.0, 5.2, 3), kit.far_bay(10.0, 19.0, 1.5, 4.6, 2.6, 7.0, 5.2, 3), "small")
+	yard.define("nave_low", kit.bay(10.0, 13.0, 1.5, 4.6, 2.6, 5.4, 3.6, 1), kit.far_bay(10.0, 13.0, 1.5, 4.6, 2.6, 5.4, 3.6), "small")
 	for a in [[-1, 25, 0], [-1, 15, 1], [-1, -5, 1], [-1, -15, 0], [-1, -35, 0], [1, 15, 1], [1, 5, 0], [1, -25, 1], [1, -45, 0], [1, -15, 0]]:
 		var at := Vector3(float(a[0]) * 25.5, 0.0, float(a[1]))
 		at.y = minf(field.at(at.x, at.z), 0.0) - 0.4
-		dressed(window if a[2] == 0 else low, Transform3D(Basis(Vector3.UP, PI * 0.5), at))
-		bays.append({"at": at, "high": 19.0 if a[2] == 0 else 13.0})
-	var pins: Dictionary = kit.pinnacle(9.0, 1.7).commit()
-	var butt: Dictionary = _buttress().commit()
+		yard.put("nave_window" if a[2] == 0 else "nave_low", Transform3D(Basis(Vector3.UP, PI * 0.5), at))
+		var tall_wall: float = 19.0 if a[2] == 0 else 13.0
+		bodies.append({"t": Transform3D(Basis.IDENTITY, at + Vector3.UP * tall_wall * 0.5), "box": Vector3(1.6, tall_wall, 10.0)})
+	yard.define("nave_pin", kit.pinnacle(9.0, 1.7), kit.far_pinnacle(9.0, 1.7), "small")
+	yard.define("nave_butt", _buttress(), _far_buttress(), "small")
 	for a in [[-1, 30], [-1, 20], [-1, 10], [-1, 0], [-1, -10], [-1, -20], [-1, -30], [-1, -40], [1, 20], [1, 10], [1, 0], [1, -10], [1, -20], [1, -30], [1, -40], [1, -50]]:
 		var at := Vector3(float(a[0]) * 26.6, 0.0, float(a[1]))
 		at.y = minf(field.at(at.x, at.z), 0.0) - 0.4
 		var tall: float = kit.rng.randf_range(0.7, 1.05)
-		dressed(butt, Transform3D(Basis(Vector3.UP, 0.0 if a[0] > 0 else PI).scaled_local(Vector3(1, tall, 1)), at))
+		yard.put("nave_butt", Transform3D(Basis(Vector3.UP, 0.0 if a[0] > 0 else PI).scaled_local(Vector3(1, tall, 1)), at))
 		if tall > 0.86:
-			dressed(pins, Transform3D(Basis.IDENTITY, at + Vector3(0, 18.6 * tall, 0)))
+			yard.put("nave_pin", Transform3D(Basis.IDENTITY, at + Vector3(0, 18.6 * tall, 0)))
 	# the bell
 	var bell_at := Transform3D(Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Basis(Vector3.UP, 1.1), Vector3(-1.5, 2.2, -56.0)) # its mouth toward the fight
 	for i in range(5):
@@ -531,49 +760,47 @@ func _ruin() -> void:
 		var lip: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * -9.15)
 		var other: Vector3 = Basis(Vector3.UP, 0.42) * Basis(Vector3(0, 0, 1), 0.10) * Basis(Vector3.RIGHT, -1.08) * Vector3(cos(a) * 9.15, 0.6, sin(a) * 9.15)
 		bell_top.append(bell_at.origin + (lip if lip.y > other.y else other) + Vector3.UP * 0.1)
-	inked(kit.bell(9.0), bell_at, iron).name = "Bell"
+	yard.define("bell", kit.bell(9.0), kit.far_bell(9.0), "big", iron)
+	yard.put("bell", bell_at)
 	var worn: ShaderMaterial = mat("stone") # its lip and its tongue, rubbed pale: that is what makes the black mouth a bell from afar
 	for kv in [["lit_tone", 4.6], ["dark_tone", 2.5], ["moss", 0.0], ["wet_y", 0.25]]:
 		worn.set_shader_parameter(kv[0], kv[1])
-	inked(kit.bell_mouth(9.0, bell_at.basis.inverse() * Vector3.DOWN), bell_at, worn).name = "BellMouth"
-	var loop: Dictionary = kit.link(3.4, 1.9, 0.52).commit()
+	var mouth: Ink = kit.bell_mouth(9.0, bell_at.basis.inverse() * Vector3.DOWN)
+	yard.define("bell_mouth", mouth, mouth, "big", worn)
+	yard.put("bell_mouth", bell_at)
+	yard.define("link", kit.link(3.4, 1.9, 0.52), kit.far_link(3.4, 1.9, 0.52), "small", iron)
 	var links: Array = []
 	for c in [[bell_at * Vector3(0, 13.2, 0), Vector3(-60, 120, -150), 24.0], [bell_top[0] + Vector3(0.6, -0.6, -0.8), Vector3(16, 0.4, -34), 1.2]]:
 		_chain(links, c[0], c[1], c[2])
-	many(loop, links, iron)
-	# the rest of the bell's chain came down in a ring round the meadow, half sunk: this far and no farther
-	var ring: Array = []
-	var dice := RandomNumberGenerator.new() # its own, so the stones after it lie where they lay
+	for t in links:
+		yard.put("link", t)
+	# the rest of the bell's chain came down in the grass: two long pieces of it, half sunk. (The chain that ends the country lies far out: places.gd)
+	var dice := RandomNumberGenerator.new()
 	dice.seed = 5
-	var count: int = 2 * int(PI * EDGE / 2.36)
-	for i in range(count):
-		var a: float = TAU * float(i) / float(count)
-		var r: float = EDGE + 0.55 * sin(a * 5.0 + 1.0) + 0.35 * sin(a * 13.0)
-		var at := Vector3(sin(a) * r, 0.0, cos(a) * r)
-		var into: bool = false
-		for s in solids:
-			into = into or Vector2(s["at"].x - at.x, s["at"].z - at.z).length() < 3.4
-		for b in bays:
-			into = into or (absf(b["at"].x - at.x) < 2.2 and absf(b["at"].z - at.z) < 6.4)
-		if into:
-			continue
-		var along := Vector3(cos(a), 0.0, -sin(a))
-		along = (along + Vector3.UP * (field.at(at.x + along.x, at.z + along.z) - field.at(at.x - along.x, at.z - along.z)) * 0.5 + Vector3(dice.randf_range(-0.06, 0.06), dice.randf_range(-0.05, 0.05), dice.randf_range(-0.06, 0.06))).normalized()
-		var flat: Vector3 = along.cross(Vector3.UP).normalized().rotated(along, (0.0 if i % 2 == 0 else 1.25) + dice.randf_range(-0.22, 0.22))
-		at.y = field.at(at.x, at.z) + (0.40 if i % 2 == 0 else 0.46) + dice.randf_range(-0.10, 0.06)
-		ring.append(Transform3D(Basis(flat, along, flat.cross(along)), at))
-	for n in many(loop, ring, iron):
-		n.name = "Ring"
+	for run in [[Vector2(30.0, -20.0), Vector2(40.0, 26.0), 7.0], [Vector2(-34.0, 28.0), Vector2(-12.0, 44.0), -4.0]]:
+		var from: Vector2 = run[0]
+		var to: Vector2 = run[1]
+		var many_n: int = int(from.distance_to(to) * 1.12 / 2.36)
+		var last := from
+		for i in range(1, many_n + 1):
+			var k: float = float(i) / float(many_n)
+			var p: Vector2 = from.lerp(to, k) + (to - from).normalized().orthogonal() * sin(k * PI * 1.6) * float(run[2])
+			var way := Vector3(p.x - last.x, field.at(p.x, p.y) - field.at(last.x, last.y), p.y - last.y)
+			var along: Vector3 = (way.normalized() + Vector3(dice.randf_range(-0.06, 0.06), dice.randf_range(-0.05, 0.05), dice.randf_range(-0.06, 0.06))).normalized()
+			var flat: Vector3 = along.cross(Vector3.UP).normalized().rotated(along, (0.0 if i % 2 == 0 else 1.25) + dice.randf_range(-0.22, 0.22))
+			var mid: Vector2 = (p + last) * 0.5
+			yard.put("link", Transform3D(Basis(flat, along, flat.cross(along)), Vector3(mid.x, field.at(mid.x, mid.y) + (0.40 if i % 2 == 0 else 0.46) + dice.randf_range(-0.10, 0.06), mid.y)))
+			last = p
 	# the guard on the hill behind the fighters, and two smaller ones at the shore
 	var guard: Array = kit.figure(24.0, true)
-	var g: Dictionary = guard[0].commit()
-	var gd: Dictionary = guard[1].commit()
+	yard.define("nave_guard", guard[0], kit.figure(24.0, true, 18)[0], "big")
+	yard.define("nave_hood", guard[1], guard[1], "big", void_mat, false)
 	for f in [[Vector3(-7.0, 0, 62.0), PI + 0.1, 1.0], [Vector3(34.0, 0, -31.0), -0.75, 0.36], [Vector3(-36.0, 0, -22.0), 0.8, 0.36]]:
 		var at: Vector3 = f[0]
 		at.y = field.at(at.x, at.z) - 0.5
 		var t := Transform3D(Basis(Vector3.UP, f[1]).scaled_local(Vector3.ONE * float(f[2])), at)
-		dressed(g, t)
-		_plain(gd["faces"], void_mat, t)
+		yard.put("nave_guard", t)
+		yard.put("nave_hood", t)
 	# graves on both sides and up the hill, leaning
 	var kinds: Array[Array] = [[], [], [], []]
 	for i in range(74):
@@ -586,44 +813,37 @@ func _ruin() -> void:
 		var t := Transform3D(Basis.from_euler(Vector3(kit.rng.randf_range(-0.16, 0.16), PI + kit.rng.randf_range(-0.5, 0.5), kit.rng.randf_range(-0.22, 0.22))).scaled_local(Vector3.ONE * kit.rng.randf_range(0.85, 1.35)), at)
 		kinds[[0, 0, 1, 1, 2, 3][kit.rng.randi() % 6]].append(t)
 	for k in range(4):
-		var d: Dictionary = kit.grave(k).commit()
+		yard.define("nave_grave%d" % k, kit.grave(k), null, "tiny")
 		for t in kinds[k]:
-			if (t as Transform3D).origin.length() < 34.0: # near the fight each is its own, so it can be broken
-				solids.append({"at": t.origin, "r": 0.8, "high": 2.4, "body": dressed(d, t), "swap": {}, "kind": "grave"})
-		many(d, (kinds[k] as Array).filter(func(t: Transform3D) -> bool: return t.origin.length() >= 34.0))
+			solid({"at": t.origin, "r": 0.8, "high": 2.4 + maxf(t.origin.y, 0.0), "id": yard.put("nave_grave%d" % k, t), "swap": "", "kind": "grave"})
 	# fallen blocks that were there before
 	for k in range(4):
-		var d: Dictionary = kit.rock(Vector3(1.0, 0.7, 0.8)).commit()
-		var spots: Array = []
+		yard.define("nave_rock%d" % k, kit.rock(Vector3(1.0, 0.7, 0.8)), null, "tiny")
 		for i in range(26):
 			var side: float = -1.0 if kit.rng.randf() < 0.5 else 1.0
 			var at := Vector3(side * (kit.rng.randf_range(9.0, 30.0)), 0.0, kit.rng.randf_range(-46.0, 40.0))
 			at.y = field.at(at.x, at.z)
 			var s: float = pow(kit.rng.randf(), 2.0) * 2.0 + 0.35
-			spots.append(Transform3D(Basis.from_euler(Vector3(kit.rng.randf() * 0.7, kit.rng.randf() * TAU, kit.rng.randf() * 0.7)).scaled_local(Vector3.ONE * s), at + Vector3.UP * 0.18 * s))
-		many(d, spots)
+			yard.put("nave_rock%d" % k, Transform3D(Basis.from_euler(Vector3(kit.rng.randf() * 0.7, kit.rng.randf() * TAU, kit.rng.randf() * 0.7)).scaled_local(Vector3.ONE * s), at + Vector3.UP * 0.18 * s))
 	# dead trees, black against the mist
 	for dead in [[Vector3(-19.5, 0, 4.5), 11.0], [Vector3(31.0, 0, -8.0), 15.0], [Vector3(19.0, 0, 27.0), 13.0], [Vector3(-33.0, 0, 33.0), 16.0], [Vector3(-41.0, 0, -12.0), 14.0]]:
 		var at: Vector3 = dead[0]
 		at.y = field.at(at.x, at.z)
-		inked(kit.tree(dead[1]), Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU), at), void_mat)
+		yard.define("nave_tree%d" % int(dead[1]), kit.tree(dead[1]), kit.tree(dead[1], 2), "small", void_mat)
+		yard.put("nave_tree%d" % int(dead[1]), Transform3D(Basis(Vector3.UP, kit.rng.randf() * TAU), at))
 		trees.append(at + Vector3.UP * float(dead[1]) * 0.55)
 
 var bell_top: Array[Vector3] = []        # its upper lip, where crows sit
 var trees: Array[Vector3] = []
-var bays: Array[Dictionary] = []         # the pieces of the side walls
 var hangs: Array[Dictionary] = []
 
-func _hang(rb: Node3D, way: Array, on: Array) -> void:
-	var pts: Array = []
-	for p in way:
-		pts.append(rb.transform * (p as Vector3))
+func _hang(id: int, t: Transform3D, way: Array, on: Array) -> void:
 	var who: Array = []
 	for i in range(solids.size()):
 		for o in on:
 			if Vector2(solids[i]["at"].x - o.x, solids[i]["at"].z - o.z).length() < 1.0:
 				who.append(i)
-	hangs.append({"body": rb, "on": who, "way": pts})
+	hang(id, t, way, who)
 
 func _chain(out: Array, a: Vector3, b: Vector3, sag: float) -> void:
 	var n: int = int(a.distance_to(b) * 1.03 / 2.36)
@@ -644,51 +864,59 @@ func _buttress() -> Ink:
 		m.slab(Transform3D.IDENTITY, PackedVector2Array([Vector2(s[0], s[1]), Vector2(s[0], s[1] + 0.35), Vector2(s[2], s[3] + 0.2), Vector2(s[2], s[3] - 0.25)]), 1.75)
 	return m
 
+func _far_buttress() -> Ink:
+	var m := Ink.new()
+	m.slab(Transform3D.IDENTITY, PackedVector2Array([Vector2(3.6, 0), Vector2(3.6, 4.5), Vector2(2.7, 6.0), Vector2(2.7, 10.5), Vector2(1.6, 12.4), Vector2(1.6, 17.2), Vector2(0.9, 18.4), Vector2(-0.7, 18.4), Vector2(-0.7, 0)]), 1.5)
+	return m
+
+func _line_far_gain() -> void:
+	yard._line_far.set_shader_parameter("line_gain", look["lines"])
+
 func _grow() -> void:
 	var p := Plants.new()
 	p.rng.seed = 12
-	var m: ShaderMaterial = mat("plant", true)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 40
-	var spec: Array = [
-		["reed", 3, 420, func(x: float, z: float) -> bool: return absf(z - Field.shore(x) + 0.6) < 2.6 and absf(x) > 3.0],
-		["fern", 2, 300, func(x: float, z: float) -> bool: return z > Field.shore(x) + 3.0 and (absf(absf(x) - 13.0) < 3.4 or absf(x) > 22.0)],
-		["bellflower", 3, 520, func(x: float, z: float) -> bool: return z > Field.shore(x) + 2.0 and absf(x) > 4.0 and sin(x * 0.42 + 1.0) * sin(z * 0.37 + 2.0) > 0.42],
-		["thistle", 2, 170, func(x: float, z: float) -> bool: return z > Field.shore(x) + 4.0 and absf(x) > 9.0 and sin(x * 0.23) * sin(z * 0.31 + 0.5) > 0.2],
-		["bramble", 2, 130, func(x: float, z: float) -> bool: return z > Field.shore(x) + 3.0 and (absf(absf(x) - 25.5) < 2.6 or absf(absf(x) - 13.0) < 2.2)]]
-	for s in spec:
-		var spots: Array[Array] = []
-		for k in range(s[1]):
-			spots.append([])
-		var tries: int = 0
-		var put: int = 0
-		while put < int(s[2]) and tries < 9000:
-			tries += 1
-			var x: float = rng.randf_range(-46.0, 46.0)
-			var z: float = rng.randf_range(-40.0, 52.0)
-			if x * x + z * z < 30.0 or not s[3].call(x, z):
-				continue
-			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled_local(Vector3.ONE * rng.randf_range(0.75, 1.3)), Vector3(x, field.at(x, z) - 0.02, z))
-			(spots[put % int(s[1])] as Array).append(t)
-			put += 1
-		for k in range(s[1]):
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = p.call(s[0])
-			mm.instance_count = (spots[k] as Array).size()
-			for i in range(mm.instance_count):
-				mm.set_instance_transform(i, spots[k][i])
-			var mi := MultiMeshInstance3D.new()
-			mi.name = "%s_%d" % [s[0], k]
-			mi.multimesh = mm
+	plant_mat = mat("plant", true)
+	var thin: float = 0.5 if phone else 1.0
+	for far in range(2):
+		var pre: String = "far_" if far == 1 or phone else ""
+		_mixes.append([
+			p.square([[pre + "fern", 2, int(14 * thin)], [pre + "bellflower", 3, int(20 * thin)], [pre + "thistle", 4, int(9 * thin)], [pre + "bramble", 5, int(6 * thin)]], 16.0),
+			p.square([[pre + "reed", 1, int(56 * thin)], [pre + "bellflower", 3, int(6 * thin)]], 16.0),
+			p.square([[pre + "bellflower", 3, int(64 * thin)], [pre + "fern", 2, int(5 * thin)]], 16.0)])
+	for far in range(2):
+		var c := Carpet.new()
+		c.side = 16.0
+		c.spec = {"to": 26.0, "in0": 0.0, "far": 0} if far == 0 else {"to": 45.0 if phone else 84.0, "in0": 26.0, "far": 1}
+		c.half = ceili((float(c.spec["to"]) + 8.0) / 16.0)
+		var m: ShaderMaterial = plant_mat
+		if far == 1:
+			m = mat("plant", true)
+			_plant_far = m
+		m.set_shader_parameter("see_from", c.spec["in0"])
+		m.set_shader_parameter("see_to", c.spec["to"])
+		for i in range((c.half * 2 + 1) * (c.half * 2 + 1)):
+			var mi := MeshInstance3D.new()
 			mi.material_override = m
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
 			add_child(mi)
-			_growth.append(mi)
+			c.plain.append(mi)
+		_carpets.append(c)
+
+var _plant_far: ShaderMaterial = null
+
+func _ivy() -> void: # on three pillars of four
+	var p := Plants.new()
+	p.rng.seed = 12
 	var still: ShaderMaterial = mat("plant", true)
 	still.set_shader_parameter("still", 1.0)
 	still.set_shader_parameter("see_to", 60.0)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 40
+	for r in [1.05, 1.25]:
+		for i in range(3):
+			yard.define_mesh("ivy%d_%d" % [int(r * 100.0), i], p.ivy(r, [3.0, 7.0, 12.0][i]), still, "small")
 	for s in solids:
-		if s["kind"] == "pier" and rng.randf() < 0.75 and (s["at"] as Vector3).z > -28.0:
-			var iv: MeshInstance3D = _plain(p.ivy(1.05, minf(float(s["high"]), 12.0)), still, Transform3D(Basis.IDENTITY, s["at"] + Vector3.UP * 1.2))
-			iv.reparent(s["body"])
+		if s["kind"] == "pier" and dice.randf() < 0.6 and (s["at"] as Vector3).y > -0.3:
+			var tall: int = 0 if phone else 2 if float(s["high"]) > 11.0 else (1 if float(s["high"]) > 7.0 else 0)
+			s["ivy"] = yard.put("ivy%d_%d" % [105 if Vector2(s["at"].x, s["at"].z).length() < 60.0 else 125, tall], Transform3D(Basis(Vector3.UP, dice.randf() * TAU), s["at"] + Vector3.UP * 1.2))
