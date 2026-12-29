@@ -406,8 +406,24 @@ static func _take(mi: MeshInstance3D, src: ArrayMesh) -> Array: # [[arrays, is t
 			hang.append(1 if bone.begins_with("CoatSkirt") or bone.begins_with("Flap") else 0)
 	var parts: Array = []
 	for s in range(src.get_surface_count()):
-		parts.append([src.surface_get_arrays(s), src.surface_get_name(s) == "VrmFace", hang])
+		var face: bool = src.surface_get_name(s) == "VrmFace"
+		parts.append([_trimmed(src.surface_get_arrays(s)) if face else src.surface_get_arrays(s), face, hang])
 	return parts
+
+# Where the sheet the face is drawn on found no jaw under it, its rim was left standing in the air: two splinters of skin beside the chin.
+static func _trimmed(a: Array) -> Array:
+	var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for i in range(0, ix.size(), 3):
+		var loose: bool = false
+		for k in range(3):
+			var v: Vector3 = p[ix[i + k]]
+			loose = loose or absf(v.x) > 0.052 and v.z > 0.050 and v.y < 1.60 - (0.0595 - absf(v.x)) * 4.0
+		if not loose:
+			keep.append_array([ix[i], ix[i + 1], ix[i + 2]])
+	a[Mesh.ARRAY_INDEX] = keep
+	return a
 
 static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
@@ -530,16 +546,16 @@ static func _hulls(parts: Array) -> void:
 	for part in parts:
 		var p: PackedVector3Array = part[0][Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = part[0][Mesh.ARRAY_NORMAL]
-		var tan := PackedFloat32Array()
-		tan.resize(p.size() * 4)
+		var pen_way := PackedFloat32Array()
+		pen_way.resize(p.size() * 4)
 		for i in range(p.size()):
 			var way: Vector3 = sums.get(Vector3i((p[i] * 20000.0).round()), Vector3.ZERO)
 			way = way.normalized() if way.length_squared() > 1e-6 else nn[i]
-			tan[i * 4] = way.x
-			tan[i * 4 + 1] = way.y
-			tan[i * 4 + 2] = way.z
-			tan[i * 4 + 3] = 1.0
-		part[0][Mesh.ARRAY_TANGENT] = tan
+			pen_way[i * 4] = way.x
+			pen_way[i * 4 + 1] = way.y
+			pen_way[i * 4 + 2] = way.z
+			pen_way[i * 4 + 3] = 1.0
+		part[0][Mesh.ARRAY_TANGENT] = pen_way
 
 # Which points hang on the coat's own bones.
 static func _hanging(a: Array, cloth: PackedByteArray) -> PackedByteArray:
@@ -549,6 +565,7 @@ static func _hanging(a: Array, cloth: PackedByteArray) -> PackedByteArray:
 	out.resize(n)
 	if bones == null or not cloth.has(1):
 		return out
+	@warning_ignore("integer_division")
 	var per: int = (bones as PackedInt32Array).size() / n
 	for i in range(n):
 		var much: float = 0.0

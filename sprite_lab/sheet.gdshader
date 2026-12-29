@@ -30,7 +30,7 @@ uniform vec4 tg_wound[6];
 uniform vec4 tg_blood = vec4(0.0);
 const vec3 INK = vec3(0.006, 0.004, 0.009);
 varying vec4 v_col;
-varying float v_slot;
+varying flat float v_slot;            // one material a triangle: in between two numbers lie the colours of others
 varying float v_hand;
 varying vec3 v_rest;
 varying float v_hang;               // the coat: gear.gd marks what hangs on its bones
@@ -127,6 +127,9 @@ void fragment() {
 		by_ear = abs(v_rest.x) > 0.050 && length(v_rest.zy - vec2(-0.0195, 1.636)) < 0.046;
 		if (skin_own.x >= 0.0) { base = skin_own; }
 	}
+	bool neck = skin && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14; // under the chin it is always dark, and that hides where head and collar meet
+	bool collar = v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14;
+	if (neck && head < 0.5) { discard; }                         // slivers of skin on the coat's and sleeves' own meshes: the head brings the neck
 	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
 	vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
 	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
@@ -137,6 +140,7 @@ void fragment() {
 		nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
 	}
 	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING ? 1.0 : 0.0);
+	if (neck) { lit = 0.0; }
 	vec3 light_c;
 	vec3 shade_c;
 	if (skin) {
@@ -167,7 +171,7 @@ void fragment() {
 	// The light from behind: one thin ribbon on the shadow side.
 	float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
 	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
-	float rim = hard(away - (1.0 - ribbon)) * step(0.55, turned) * (skin || slot == 11 ? 0.0 : 1.0) * hard(side - 0.45) * (by_ear || hangs ? 0.0 : 1.0) * (FRONT_FACING ? 1.0 : 0.0);
+	float rim = hard(away - (1.0 - ribbon)) * step(0.55, turned) * (skin || slot == 11 ? 0.0 : 1.0) * hard(side - 0.45) * (by_ear || hangs || collar ? 0.0 : 1.0) * (FRONT_FACING ? 1.0 : 0.0);
 	c = mix(c, rim_col * (metal ? 1.0 : 0.62), rim * (1.0 - lit));
 	if (tg_blood.a > 0.0) {
 		float wet = 0.0;
