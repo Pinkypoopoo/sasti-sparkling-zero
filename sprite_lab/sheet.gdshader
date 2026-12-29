@@ -18,6 +18,7 @@ uniform float ribbon = 0.13;        // the light from behind: how wide
 uniform vec3 rim_col : source_color = vec3(1.0, 0.36, 0.14);
 uniform float shine = 0.85;         // the drawn gleam on the breastplate
 uniform float folds = 1.0;
+uniform float hatch = 0.0;           // pen strokes where light turns into shadow: a drawn arena is hatched, so he is too (gear.gd paint)
 uniform vec4 chest_at = vec4(0.0);  // his chest in the world, w = strength: a limb that is further from the lens falls into shadow, from any side
 uniform float torso = 0.0;
 uniform float drawn = 1.0;
@@ -169,6 +170,18 @@ void fragment() {
 		shade_c = light_c * vec3(0.30, 0.20, 0.32);
 	}
 	vec3 c = mix(shade_c, light_c, lit);
+	if (hatch > 0.0 && !skin && !hair) { // laid down on the paper, not on the plate: slanting strokes that run out into the light
+		vec2 q = VERTEX.xy - (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).xy;
+		float y = (q.y * 0.80 + q.x * 0.60) / 0.017;
+		float along = (q.x * 0.80 - q.y * 0.60) / 0.017;
+		float id = floor(y + 0.10 * sin(along * 0.55));
+		y += 0.10 * sin(along * 0.55);
+		float edge = 0.05 + 0.24 * h1(id + 2.0);                 // how far into the light this stroke runs
+		float w = clamp(1.0 - nl / edge, 0.0, 1.0) * 0.62;
+		float px = max(fwidth(y) * 2.0, 0.0001);
+		float stroke = clamp((w - abs(fract(y) - 0.5) * 2.0) / px + 0.5, 0.0, 1.0) * step(0.001, w) * (1.0 - smoothstep(0.5, 1.1, px));
+		c = mix(c, shade_c, stroke * hatch * lit);
+	}
 	vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); // the plate as it stands, not as it is shaded
 	float turned = 1.0 - abs(dot(flat_n, v));
 	if (torso > 0.5 && slot == 9 && v_rest.z > 0.0) { // the gleam on the breastplate: two slanting strokes, always at the same place

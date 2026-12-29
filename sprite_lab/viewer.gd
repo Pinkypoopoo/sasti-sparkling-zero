@@ -88,12 +88,22 @@ func _main() -> void:
 	cam.fov = float(opt["fov"])
 	cam.make_current()
 	root.msaa_3d = Viewport.MSAA_4X
+	var stack: RefCounted = null
+	if opt.has("stack"): # coarse, middle, fine: cut into slices (stack.gd)
+		await process_frame
+		gear.light(cam, model)
+		stack = (load("res://sprite_lab/stack.gd") as GDScript).new()
+		var t: int = Time.get_ticks_msec()
+		stack.build(model, opt["stack"])
+		print("SLOT stack %s: %d slices, %d triangles, cut in %d ms" % [opt["stack"], stack.layers, stack.rings * 2, Time.get_ticks_msec() - t])
 	var cells: Array[Image] = []
 	for _i in range(12): # the expression takes a moment
 		await process_frame
 	for a in str(opt["views"]).split(",", false):
 		var y: float = float(opt["at"])
 		cam.position = Vector3(0.0, y + 0.1, 0.0) + Vector3(sin(deg_to_rad(float(a))), 0.0, cos(deg_to_rad(float(a)))) * float(opt["dist"])
+		if opt.has("up"): # the lens looks down on him, degrees
+			cam.position = Vector3(0.0, y, 0.0) + Vector3(0.0, 0.0, float(opt["dist"])).rotated(Vector3.RIGHT, -deg_to_rad(float(opt["up"]))).rotated(Vector3.UP, deg_to_rad(float(a)))
 		cam.look_at(Vector3(0.0, y, 0.0))
 		if opt.has("head"): # the lens on his head, whatever he does; views are counted from the way his face looks
 			var h: Transform3D = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Head"))

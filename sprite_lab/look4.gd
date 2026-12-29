@@ -11,6 +11,7 @@ const Rubber := preload("res://sprite_lab/rubber.gd")
 const Card := preload("res://sprite_lab/card.gd")
 const Hair := preload("res://sprite_lab/hair.gd")
 const Shapes := preload("res://sprite_lab/shapes.gd")
+const Fit := preload("res://sprite_lab/fit.gd")
 const Warm := preload("res://sprite_lab/warm.gd")
 const TIER: int = 4
 const EDGE: float = 0.0              # the pale line the arena puts round everybody: he has his own black one now
@@ -73,6 +74,7 @@ func _process(delta: float) -> void:
 			worn[id]["hair"].drawn = player.tune_f("look4_tufts", 1.0) > 0.5
 			if worn[id]["shapes"] == null:
 				_grow(delta, id)
+	_fit()
 	_time()
 	_stretch()
 	var look: Node = _studio.get("target_tier") if _studio != null else null
@@ -82,6 +84,21 @@ func _process(delta: float) -> void:
 		var line: Variant = (look.get("_scene") as ShaderMaterial).get_shader_parameter("edge_col")
 		if line is Color:
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, minf(line.a, EDGE)))
+
+# In an arena that is printed in a few colours (world_lab) he takes his colours from there.
+func _fit() -> void:
+	var land: Node = player.get_parent().get_node_or_null("DrownedNave")
+	var much: float = player.tune_f("look4_fit", 1.0)
+	var want: Array = [land.get_instance_id() if land != null else 0, much]
+	for id in worn:
+		if worn[id].get("fit", [0, 0.0]) == want or land == null and not worn[id].has("fit"):
+			continue
+		worn[id]["fit"] = want
+		var steps: Array = Fit.ramp(land.PALETTES["moonlit"]["pal"]) if land != null and much > 0.0 else []
+		worn[id]["gear"].paint(steps, much)
+		for part in ["hair", "tails"]:
+			if worn[id][part] != null:
+				worn[id][part].fit(steps, much)
 
 # Hair, at the end of the skeleton's own work in a picture (shapes.gd "after").
 func _grow(delta: float, id: int) -> void:
