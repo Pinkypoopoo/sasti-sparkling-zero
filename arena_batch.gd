@@ -17,6 +17,7 @@ const ArenaPaint := preload("res://arena_paint.gd")
 # Bump when the baking code changes what a mesh contains.
 const BAKE_VERSION: int = 2
 const BAKED_PATH: String = "res://data/baked/arena_%d.res"
+const GATE_PATH: String = "res://data/baked/arena_%d_gate.res" # the same arena with the gate in its wall (TARGET)
 const USER_PATH: String = "user://baked_arena_%d_%d.res"
 const MAX_PIECES: int = 64
 const CACHE_MAX: int = 8
@@ -50,6 +51,7 @@ var _user_key: int = 0
 var _pieces: Array[Node3D] = []
 var _gone := PackedFloat32Array()
 var _dirty: bool = true
+var _was_shown: bool = true
 var _seen: Vector3i = Vector3i(-1, -1, -1)
 var _key: int = 0
 var _shown_region: int = -1
@@ -75,6 +77,7 @@ func setup(p_player: Node, p_story: Node) -> void:
 	# Loaded up front: a region change must not wait on the disk.
 	for r in range(3):
 		_load_mesh(BAKED_PATH % r)
+		_load_mesh(GATE_PATH % r)
 
 func set_region(idx: int) -> void:
 	region = clampi(idx, 0, 2)
@@ -111,6 +114,10 @@ func refresh() -> void:
 	if now != _seen:
 		_seen = now
 		_dirty = true
+	var shown: bool = batch.is_visible_in_tree()
+	if shown and not _was_shown:
+		_dirty = true
+	_was_shown = shown
 	if _dirty:
 		_dirty = false
 		_collect()
@@ -134,12 +141,14 @@ func _resolve() -> void:
 		_show(_cache[key], key, "memory")
 		return
 	if use_files:
-		for entry in [[BAKED_PATH % region, "file"], [USER_PATH % [region, key], "user"]]:
+		for entry in [[BAKED_PATH % region, "file"], [GATE_PATH % region, "file"], [USER_PATH % [region, key], "user"]]:
 			var found: ArrayMesh = _load_mesh(entry[0])
-			if found != null and str(found.get_meta("bake_key", "")) == str(key):
+			if found != null and (str(found.get_meta("bake_key", "")) == str(key) or _same(found)):
 				_remember(key, found)
 				_show(found, key, entry[1])
 				return
+	if not batch.is_visible_in_tree() and batch.mesh != null: # nobody sees it (the living arena hides it): merged when it is shown again
+		return
 	_start_job(key)
 	if not sliced:
 		_run_job(0)
@@ -233,20 +242,42 @@ func _radius() -> float:
 # Everything the merged mesh depends on. Rounded to centimetres so the PC that
 # bakes and the phone that loads agree. Visibility is deliberately not part of it.
 func _content_key() -> int:
-	var nums := PackedInt64Array([BAKE_VERSION, floor_pattern, _q(_radius()), _q(to_sun.x), _q(to_sun.y), _q(to_sun.z)])
+	return hash(_content(100.0))
+
+# A phone's chip rounds the last digit of a sine or a sum otherwise than the PC that baked, so 27.5 cm is 27 here and 28 there and the key above differs
+# although the arena is the same. The committed bakes therefore also carry the numbers themselves, in millimetres, and 2 mm more or less is the same arena.
+# (Without it the iQOO 12 merged every arena itself: 11.7 s of loading for the Megastructure.)
+func _same(baked: ArrayMesh) -> bool:
+	var other: PackedInt64Array = baked.get_meta("bake_nums", PackedInt64Array())
+	if other.is_empty():
+		return false
+	var mine: PackedInt64Array = content_mm()
+	if other.size() != mine.size():
+		return false
+	for i in range(mine.size()):
+		if absi(other[i] - mine[i]) > 2:
+			return false
+	return true
+
+func content_mm() -> PackedInt64Array:
+	return _content(1000.0)
+
+func _content(unit: float) -> PackedInt64Array:
+	var whole: int = 1 if unit < 1000.0 else 1000 # numbers that have to be equal, not near
+	var nums := PackedInt64Array([BAKE_VERSION * whole, floor_pattern * whole, _q(_radius(), unit), _q(to_sun.x, unit), _q(to_sun.y, unit), _q(to_sun.z, unit)])
 	for rec in _records:
 		var box: AABB = (rec["mesh"] as Mesh).get_aabb()
 		var xf: Transform3D = rec["xf"]
 		var tint: Color = rec["tint"]
 		nums.append(hash((rec["mesh"] as Mesh).get_class()))
-		nums.append(int(rec["piece"]))
+		nums.append(int(rec["piece"]) * whole)
 		for v in [box.position, box.size, xf.origin, xf.basis.x, xf.basis.y, xf.basis.z]:
-			nums.append_array(PackedInt64Array([_q(v.x), _q(v.y), _q(v.z)]))
-		nums.append_array(PackedInt64Array([_q(tint.r), _q(tint.g), _q(tint.b)]))
-	return hash(nums)
+			nums.append_array(PackedInt64Array([_q(v.x, unit), _q(v.y, unit), _q(v.z, unit)]))
+		nums.append_array(PackedInt64Array([_q(tint.r, unit), _q(tint.g, unit), _q(tint.b, unit)]))
+	return nums
 
-static func _q(value: float) -> int:
-	return roundi(value * 100.0)
+static func _q(value: float, unit: float) -> int:
+	return roundi(value * unit)
 
 func _collect() -> void:
 	walk_count += 1

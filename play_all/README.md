@@ -28,3 +28,14 @@ If Godot 4.7 is not found: `env GODOT=/path/to/godot bash ~/ssz-tests/play_all/s
 `KEY=<ssz-tests.keystore> bash play_all/build_phone.sh` builds `build/ssz-tests.apk`, the app "SSZ Tests": the same list and the same tests, beside the normal game,
 with a save of its own and without update checks. `phone.gd` is the list, `phone_bar.gd` the TEST button with what the laptop has on keys (`touch` and `taps` in
 `tests.gd`), `nave_phone.gd` the living arena as a node. BACK TO THE LIST starts the app again, so every test begins clean. The key is not in the repo.
+
+## SSZ Robot: the phone tests itself
+
+`ROBOT=1 KEY=... bash play_all/build_phone.sh` makes a second app. It takes no finger from the glass, plays every test by itself (about 10 minutes), measures it and
+shows this build beside the last one. A volume key twice = stop. Files: `robot/` (`plan.gd` = what is played and measured, `meter.gd` = the measuring and the search for
+what makes a picture hang). Results: `Documents/ssz_robot/<build>_<time>/` on the phone.
+
+`bash play_all/robot_phone.sh --serial <name from adb devices> --apk build/ssz-robot.apk` runs it from the laptop, films the screen and fetches the results. It starts only when
+the phone is on the charger and its screen is off.
+
+On a PC: `godot --path . res://play_all/robot/robot.tscn -- only=combat,boss quick=0.2`

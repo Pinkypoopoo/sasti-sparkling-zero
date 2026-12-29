@@ -1,0 +1,526 @@
+extends CanvasLayer
+
+# The app "SSZ Robot": it opens, takes no finger from the glass, plays every test by itself, measures it, and at the end shows this build beside the last one.
+#   one test per start of the app; where it stands is in user://robot/run.json, so after a crash or a phone call it goes on with the next one
+#   stop without touching: a volume key twice within three seconds. The power button lets it sleep, on waking up the test begins again.
+#   results: user://robot/ and Documents/ssz_robot/ (a page as a picture, the numbers, two pictures of every test)
+# On a PC (for trying it): words after `--`: only=combat,boss  quick=0.2 (all times x 0.2)
+const Plan := preload("res://play_all/robot/plan.gd")
+const Meter := preload("res://play_all/robot/meter.gd")
+const PhoneSide := preload("res://play_all/robot/phone_side.gd")
+const Tests := preload("res://play_all/tests.gd")
+const Keys := preload("res://keys.gd")
+const DIR: String = "user://robot"
+const RUN: String = DIR + "/run.json"
+const HISTORY: String = DIR + "/history.json"
+const BONE := Color(0.96, 0.94, 0.88)
+const NIGHT := Color(0.04, 0.03, 0.05)
+const RED := Color(0.9, 0.2, 0.2)
+const GREEN := Color(0.45, 0.85, 0.5)
+const COUNTDOWN_S: float = 5.0
+const LOAD_LIMIT_S: float = 90.0
+const OLD_RUN_S: int = 3 * 3600
+const STOP_WITHIN_MS: int = 3000
+
+var run: Dictionary = {}
+var blocked: int = 0            # fingers, real or not, that were turned away in this start
+var quick: float = 1.0
+var _own: Dictionary = {}       # words of the command line
+var _meter: Meter = null
+var _studio: Control = null
+var _scene: Node = null
+var _pad := Control.new()
+var _line: String = ""
+var _page: Array = []           # [text, colour, column x 0..1] rows of the end page
+var _playing: bool = false
+var _hurt: bool = false         # something of Android lay over the game while it was measured
+var _paused: bool = false
+var _ending: bool = false
+var _volume: int = -1
+var _volume_at: int = -100000
+var _tick: float = 0.0
+var _move: int = 0
+
+func _ready() -> void:
+	name = "Robot"
+	layer = 126
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = 500
+	Engine.set_meta("ssz_robot", true) # dev_studio.gd: Android's back gesture does nothing
+	Input.emulate_mouse_from_touch = false
+	get_tree().quit_on_go_back = false
+	for a in OS.get_cmdline_user_args():
+		_own[a.get_slice("=", 0)] = a.substr(a.find("=") + 1)
+	quick = float(_own.get("quick", "1"))
+	_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pad.draw.connect(_draw_pad)
+	add_child(_pad)
+	DirAccess.make_dir_recursive_absolute(DIR)
+	_volume = PhoneSide.volume()
+	_begin.call_deferred()
+
+# --- The run ---------------------------------------------------------------------------------------------------------------
+
+static func build() -> String:
+	var b: Variant = _read("res://build_id.json")
+	return str(b.get("hash", "?")) if b is Dictionary else "pc"
+
+static func _read(path: String) -> Variant:
+	return JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+
+static func _write(path: String, what: Variant) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(what, "\t") if path.get_extension() == "json" else str(what))
+		f.close()
+
+func _steps() -> Array:
+	var only: PackedStringArray = str(_own.get("only", "")).split(",", false)
+	return Plan.STEPS.filter(func(s: Dictionary) -> bool: return only.is_empty() or only.has(s["id"]))
+
+func _begin() -> void:
+	var old: Variant = _read(RUN)
+	var now: int = int(Time.get_unix_time_from_system())
+	if old is Dictionary and str(old.get("build", "")) == build() and now - int(old.get("began", 0)) < OLD_RUN_S and not bool(old.get("done", true)):
+		run = old
+		for k in ["step", "tries", "began"]:
+			run[k] = int(run[k])
+		if bool(run["open"]): # the last start did not come to its end
+			run["tries"] += 1
+			_note("%s stopped in the middle (%s)" % [_steps()[run["step"]]["name"], "the app was closed, or closed by itself"])
+			if run["tries"] >= 2:
+				run["step"] += 1
+				run["tries"] = 0
+	else:
+		run = {"build": build(), "device": OS.get_model_name(), "android": OS.get_version(), "began": now, "step": 0, "tries": 0, "open": false, "done": false, "rows": [], "notes": [],
+			"screen": "%d x %d" % [get_window().size.x, get_window().size.y], "panel_hz": roundi(DisplayServer.screen_get_refresh_rate()), "blocked": 0}
+		var left: float = COUNTDOWN_S * quick
+		while left > 0.0:
+			_page = [["SSZ ROBOT", BONE], ["", BONE], ["Touch is off. It plays every test by itself, about %d minutes." % _minutes(), BONE], ["Stop: press a volume key twice.", RED],
+				["", BONE], ["Best on the charger. It starts in %d" % ceili(left), BONE]]
+			_pad.queue_redraw()
+			await get_tree().process_frame
+			if _ending: # stopped already, the end page stands
+				return
+			left -= get_process_delta_time()
+		_page = []
+	if _ending:
+		return
+	if run["step"] >= _steps().size():
+		_finish()
+	else:
+		_step(_steps()[run["step"]])
+
+func _minutes() -> int:
+	var s: float = 0.0
+	for one in _steps():
+		s += 12.0
+		for p in one["parts"]:
+			s += float(p[1]) + 3.0
+	return ceili(s / 60.0)
+
+func _note(what: String) -> void:
+	run["notes"].append(what)
+	print("ROBOT_NOTE ", what)
+
+func _step(step: Dictionary) -> void:
+	run["open"] = true
+	_write(RUN, run)
+	_page = [["LOADING  " + step["name"], BONE]]
+	_pad.queue_redraw()
+	for _i in range(3):
+		await get_tree().process_frame
+	var t0: int = Time.get_ticks_msec()
+	Tests.given = PackedStringArray(step["words"])
+	OS.low_processor_usage_mode = false
+	var what: String = Tests.arg("open")
+	if what.ends_with(".gd"):
+		_scene = (load(what) as GDScript).new()
+		get_tree().root.add_child(_scene)
+	else:
+		get_tree().change_scene_to_file(what)
+	if not await _standing(t0):
+		if not _ending:
+			_note("%s did not start within %d s" % [step["name"], LOAD_LIMIT_S])
+			_next()
+		return
+	var load_ms: int = Time.get_ticks_msec() - t0
+	_calm()
+	_page = []
+	_meter = Meter.new()
+	add_child(_meter)
+	_meter.studio = _studio
+	for part: Array in step["parts"]:
+		await _part(step, part, load_ms)
+		if _ending or _paused:
+			return
+		load_ms = 0
+	await _pictures(step)
+	if not _ending:
+		_next()
+
+# The test stands: the game is there, its arena drawn, its shaders made, and the test says it is ready.
+func _standing(t0: int) -> bool:
+	while Time.get_ticks_msec() - t0 < int(LOAD_LIMIT_S * 1000.0):
+		await get_tree().process_frame
+		if _ending:
+			return false
+		if _studio == null:
+			_studio = get_tree().root.find_child("DevStudio", true, false)
+			continue
+		if not _studio.is_node_ready() or _studio.arena_loading():
+			continue
+		_studio.perf_hud.calib_pending = false
+		var lab: Node = _with("ready_now")
+		if (lab == null or lab.get("ready_now")) and (_with("begun") == null or _with("begun").get("begun")) and (_with("guest") == null or _with("guest").get("guest") != null):
+			for _i in range(30):
+				await get_tree().process_frame
+			return true
+	return false
+
+func _with(what: String) -> Node:
+	for one: Node in get_tree().root.get_children():
+		if one != self and what in one:
+			return one
+	return null
+
+# Nothing may change the picture's cost while it is measured, and the phone does not shake for ten minutes.
+func _calm() -> void:
+	_lend({"perf_governor_enabled": false, "auto_quality": false, "thermal_guard_enabled": false, "perf_auto_bench": false, "haptics_enabled": false, "teach_seen": true, "quality_tier": 4.0})
+	_studio.governor.release()
+	for one: Node in get_tree().root.get_children():
+		if one.get("_help") is Label:
+			(one.get("_help") as Label).visible = false
+		if one.get("help") is bool:
+			one.set("help", false)
+
+func _lend(what: Dictionary) -> void:
+	_studio.player.data_store.borrow(what)
+
+func _part(step: Dictionary, part: Array, load_ms: int) -> void:
+	var row: Dictionary = {"test": step["id"], "part": part[0], "scale": part[2]}
+	if load_ms > 0:
+		row["load_ms"] = load_ms
+	Engine.max_fps = _studio.paced(_studio.panel_hz_cached)
+	var set_it: String = part[4]
+	if set_it.begins_with("key:"):
+		_tap(OS.find_keycode_from_string(set_it.substr(4)))
+	elif set_it.begins_with("arena:"):
+		var at: int = Time.get_ticks_msec()
+		_studio.travel_to_region(int(set_it.substr(6)))
+		_studio.combat.reset_duel()
+		await get_tree().process_frame
+		while (_studio.arena_loading() or not _studio.perf_hud._loaded()) and Time.get_ticks_msec() - at < 40000:
+			await get_tree().process_frame
+		row["load_ms"] = Time.get_ticks_msec() - at
+	elif set_it.begins_with("cap:"):
+		Engine.max_fps = int(set_it.substr(4))
+	elif set_it.begins_with("off:"):
+		_without(set_it.substr(4))
+	_lend({"render_scale": float(part[2])})
+	_studio.player.apply_render_scale()
+	seed(7000)
+	_move = 0
+	_hurt = false
+	_line = "%d / %d   %s: %s" % [run["step"] + 1, _steps().size(), step["name"], part[0]]
+	_playing = true
+	_play(part[3])
+	await _real(1.5 * quick) # what is new on the picture is made in the first second; it is not measured
+	_meter.begin()
+	var secs: float = float(part[1]) * quick
+	await _real(secs)
+	if _ending or _paused:
+		return
+	row.merge(_meter.row())
+	_playing = false
+	row["sharp"] = snappedf(get_viewport().scaling_3d_scale, 0.01)
+	row["arena_from"] = _studio.arena_batch.bake_origin
+	row["hz"] = roundi(DisplayServer.screen_get_refresh_rate())
+	row["heat"] = PhoneSide.heat()
+	row["disturbed"] = _hurt
+	run["rows"].append(row)
+	print("ROBOT_ROW ", JSON.stringify(row))
+	_write(RUN, run)
+	await _real(0.3 * quick)
+
+func _real(secs: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(secs * 1000.0)
+	while Time.get_ticks_msec() < until and not _ending and not _paused:
+		await get_tree().process_frame
+
+func _without(part: String) -> void:
+	var nave: Node = _with("guest")
+	if nave == null:
+		return
+	if not has_meta("nave"):
+		set_meta("nave", nave.guest.world.look.duplicate())
+	var was: Dictionary = get_meta("nave")
+	for k in ["grass", "water_mirror", "lines"]:
+		nave.guest.world.tune(k, 0.0 if k == part else was[k])
+
+# --- Playing ---------------------------------------------------------------------------------------------------------------
+
+func _play(how: String) -> void:
+	var next_reset: int = 0
+	while _playing and not _ending and not _paused:
+		var combat: Node = _studio.combat
+		var player: Node3D = _studio.player
+		if run["step"] < _steps().size() and _steps()[run["step"]]["id"] not in ["boss", "game"]:
+			player.hp = player.max_hp
+			if str(combat.result_state) != "" and Time.get_ticks_msec() > next_reset:
+				combat.reset_duel()
+				next_reset = Time.get_ticks_msec() + 1000
+		player.mana = player.max_mana
+		match how:
+			"fight":
+				var move: Array = Plan.MOVES[_move % Plan.MOVES.size()]
+				_move += 1
+				_meter.doing = move[0]
+				await _do(move[0], move[1])
+			"bench":
+				var hud: Node = _studio.perf_hud
+				var act: String = hud.BOT_ACTIONS[_move % hud.BOT_ACTIONS.size()]
+				hud._bot_step = _move
+				_move += 1
+				_meter.doing = act
+				hud._bot_act(act)
+				await _real(hud.BOT_STEP_SEC)
+			"giant":
+				_meter.doing = "giant spell"
+				_tap(KEY_F8)
+				await _real(2.5)
+			_:
+				_meter.doing = "standing"
+				await _real(0.25)
+
+func _do(what: String, secs: float) -> void:
+	var binds: Dictionary = _studio.player.data_store.key_binds
+	match what:
+		"spell":
+			var slots: Dictionary = _studio.player.data_store.spell_slots
+			var slot: Dictionary = slots[slots.keys()[_move % slots.size()]]
+			_studio.combat._cast_matched_spell(str(slot.get("sequence", "")).to_upper().replace(" ", ""))
+		"awaken":
+			_studio.combat.trigger_eclipse_awakening()
+		_:
+			if what.begins_with("hold "):
+				var code: int = Keys.key_of(binds, what.substr(5))
+				_key(code, true)
+				await _real(secs)
+				_key(code, false)
+				return
+			_tap(Keys.key_of(binds, what))
+	await _real(secs)
+
+func _tap(code: int) -> void:
+	_key(code, true)
+	for _i in range(2):
+		await get_tree().process_frame
+	_key(code, false)
+
+func _key(code: int, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code as Key
+	e.physical_keycode = code as Key
+	e.pressed = down
+	Input.parse_input_event(e)
+
+# Two pictures of the test while the fight goes on; they are taken after the measuring because taking one costs a moment.
+func _pictures(step: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_playing = true
+	_play("look" if step["id"] == "game" else "fight")
+	for i in range(2):
+		await _real(1.3 * quick)
+		await RenderingServer.frame_post_draw
+		if _ending or _paused:
+			return
+		var img: Image = get_viewport().get_texture().get_image()
+		img.resize(1400, roundi(1400.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
+		img.save_jpg("%s/%s_%d.jpg" % [_out(), step["id"], i + 1], 0.85)
+	_playing = false
+
+# --- From test to test, and the end ----------------------------------------------------------------------------------------
+
+func _next() -> void:
+	run["blocked"] = int(run["blocked"]) + blocked
+	blocked = 0
+	run["step"] += 1
+	run["tries"] = 0
+	run["open"] = false
+	_write(RUN, run)
+	_again()
+
+# Every test gets a fresh start of the app. Where Android does not do that, the next one is opened in the same start.
+func _again() -> void:
+	_playing = false
+	print("ROBOT_AGAIN step ", run["step"])
+	_page = [["NEXT TEST", BONE]]
+	_line = ""
+	_pad.queue_redraw()
+	await get_tree().process_frame
+	if PhoneSide.start_again():
+		await get_tree().create_timer(5.0, true, false, true).timeout
+		_note("Android did not start the app again, the next test ran in the same start")
+	for one: Node in get_tree().root.get_children():
+		if one != self:
+			one.queue_free()
+	if _meter != null:
+		_meter.queue_free()
+	_meter = null
+	_studio = null
+	_scene = null
+	_paused = false
+	remove_meta("nave")
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	for _i in range(5):
+		await get_tree().process_frame
+	_begin()
+
+func _out() -> String:
+	var base: String = "/storage/emulated/0/Documents" if OS.get_name() == "Android" else ProjectSettings.globalize_path("user://")
+	var stamp: String = Time.get_datetime_string_from_unix_time(int(run["began"])).replace(":", "").replace("T", "_")
+	var dir: String = "%s/ssz_robot/%s_%s" % [base, run["build"], stamp]
+	if DirAccess.make_dir_recursive_absolute(dir) != OK and not DirAccess.dir_exists_absolute(dir):
+		dir = ProjectSettings.globalize_path("%s/%s_%s" % [DIR, run["build"], stamp])
+		DirAccess.make_dir_recursive_absolute(dir)
+	return dir
+
+func _finish(why: String = "") -> void:
+	_playing = false
+	_ending = true
+	if why != "":
+		_note(why)
+	run["done"] = true
+	run["open"] = false
+	run["blocked"] = int(run["blocked"]) + blocked
+	_write(RUN, run)
+	var past: Variant = _read(HISTORY)
+	var history: Array = past if past is Array else []
+	var before: Dictionary = {}
+	for one: Dictionary in history: # the newest run of another build, else the newest of this one
+		if before.is_empty() or str(one["build"]) != run["build"] or str(before["build"]) == run["build"]:
+			before = one
+	_fill_page(before)
+	if not (run["rows"] as Array).is_empty():
+		var short: Array = []
+		for r: Dictionary in run["rows"]:
+			short.append({"test": r["test"], "part": r["part"], "avg_fps": r["avg_fps"], "low1_fps": r["low1_fps"], "worst_ms": r["worst_ms"], "gpu_ms": r["gpu_ms"], "freezes": r["freezes"]})
+		history.append({"build": run["build"], "began": run["began"], "rows": short})
+		_write(HISTORY, history.slice(-30))
+	var dir: String = _out()
+	_write(dir + "/robot.json", run)
+	get_tree().paused = true
+	AudioServer.set_bus_mute(0, true)
+	_pad.queue_redraw()
+	for _i in range(4):
+		await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir + "/result.png")
+	for one: Node in get_tree().root.get_children(): # nothing left to warm the phone with
+		if one != self:
+			one.queue_free()
+	DisplayServer.screen_set_keep_on(false)
+	OS.low_processor_usage_mode = true
+	print("ROBOT_DONE ", dir)
+	if _own.has("quit"):
+		get_tree().quit()
+
+func _fill_page(before: Dictionary) -> void:
+	var was: Dictionary = {}
+	for r: Dictionary in before.get("rows", []):
+		was["%s/%s" % [r["test"], r["part"]]] = r
+	_page = [["SSZ ROBOT   build %s   %s   %s" % [run["build"], run["device"], run["screen"]], BONE]]
+	_page.append([["test", "fps", "1 % low", "slowest", "freezes", "against " + str(before.get("build", "-")) if not before.is_empty() else ""], Color(BONE, 0.6)])
+	var hot: int = -1
+	var room: float = -1.0
+	for r: Dictionary in run["rows"]:
+		var tells: String = ""
+		var colour: Color = BONE
+		var old: Variant = was.get("%s/%s" % [r["test"], r["part"]])
+		if old is Dictionary and float(old["avg_fps"]) > 0.0:
+			var gain: float = 100.0 * (float(r["avg_fps"]) / float(old["avg_fps"]) - 1.0)
+			tells = "%+d %%" % roundi(gain)
+			colour = GREEN if gain > 4.0 else (RED if gain < -4.0 else BONE)
+		_page.append([["%s, %s%s" % [r["test"], r["part"], " *" if r["disturbed"] else ""], "%d" % roundi(r["avg_fps"]), "%d" % roundi(r["low1_fps"]), "%d ms" % roundi(r["worst_ms"]), str(int(r["freezes"])), tells], colour])
+		hot = maxi(hot, int(r["heat"]["status"]))
+		room = maxf(room, float(r["heat"]["room"]))
+	var heat: String = "" if hot < 0 else "Heat: %s. " % ["cool", "a little warm", "warm", "hot, Android slowed it down", "very hot", "very hot", "very hot"][mini(hot, 6)]
+	_page.append(["%sTouches turned away: %d. Everything is saved in Documents/ssz_robot." % [heat, int(run["blocked"])], Color(BONE, 0.8)])
+	for n: String in (run["notes"] as Array).slice(-3):
+		_page.append([n, RED])
+	print("ROBOT_PAGE ", JSON.stringify(_page.map(func(x: Array) -> Variant: return x[0])))
+
+# --- The picture on top ----------------------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var home: Node = get_parent()
+	if get_index() != home.get_child_count() - 1: # the last child is the first to be asked about a finger
+		home.move_child.call_deferred(self, -1)
+	_tick += delta
+	if _tick < 0.25:
+		return
+	_tick = 0.0
+	if _line != "":
+		_pad.queue_redraw()
+	var now: int = PhoneSide.volume()
+	if now != _volume and not _ending:
+		var at: int = Time.get_ticks_msec()
+		_volume = now
+		if at - _volume_at < STOP_WITHIN_MS:
+			_finish("stopped with the volume key")
+		_volume_at = at
+
+func _draw_pad() -> void:
+	var size: Vector2 = _pad.size
+	var u: float = size.y / 648.0
+	var font: Font = ThemeDB.fallback_font
+	if _page.is_empty():
+		if _line != "":
+			_pad.draw_rect(Rect2(size.x * 0.5 - 330.0 * u, size.y - 30.0 * u, 660.0 * u, 26.0 * u), Color(NIGHT, 0.7))
+			_pad.draw_string(font, Vector2(size.x * 0.5 - 320.0 * u, size.y - 11.0 * u), "%s   %d fps   touch is off, volume key twice = stop" % [_line, Engine.get_frames_per_second()], HORIZONTAL_ALIGNMENT_CENTER, 640.0 * u, int(14.0 * u), BONE)
+		return
+	_pad.draw_rect(Rect2(Vector2.ZERO, size), NIGHT)
+	var table: bool = _page.size() > 7
+	var high: float = minf(30.0, 600.0 / float(_page.size())) * u if table else 44.0 * u
+	var y: float = 34.0 * u if table else size.y * 0.5 - high * float(_page.size()) * 0.4
+	for row: Array in _page:
+		if row[0] is Array:
+			var x: Array[float] = [0.05, 0.42, 0.56, 0.66, 0.76, 0.85]
+			for i in range(6):
+				_pad.draw_string(font, Vector2(size.x * x[i], y), str(row[0][i]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(high * 0.62), row[1])
+		else:
+			_pad.draw_string(font, Vector2(size.x * 0.05, y), str(row[0]), HORIZONTAL_ALIGNMENT_LEFT if table else HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.9, int(high * 0.62), row[1])
+		y += high
+
+# --- No finger gets through ------------------------------------------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse or event is InputEventGesture or event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		if event is InputEventScreenTouch and event.is_pressed():
+			blocked += 1
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_hurt = true
+		NOTIFICATION_APPLICATION_PAUSED: # power button, home, a call: Android stops the game here
+			_hurt = true
+			_paused = true
+		NOTIFICATION_APPLICATION_RESUMED:
+			if _paused and not _ending and _studio != null:
+				_back_again.call_deferred()
+			_paused = false
+
+# Asleep in the middle of a test: that test is measured again from its beginning (twice at most, _begin counts).
+func _back_again() -> void:
+	var id: String = _steps()[run["step"]]["id"]
+	run["rows"] = (run["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["test"] != id)
+	_write(RUN, run)
+	_paused = true
+	_again()
