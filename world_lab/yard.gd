@@ -16,7 +16,7 @@ var _line_far: ShaderMaterial = null
 var _at := Vector3(1.0e6, 0, 0)
 
 func define(key: String, near: Ink, far: Ink, sort: String, mat: ShaderMaterial = null, casts: bool = true) -> void:
-	if world.phone and far != null and (near.pts.size() > 5000 or key.begins_with("link") or key.ends_with("pin") or key.begins_with("pin")): # one drawing for all distances
+	if world.phone and far != null and (near.pts.size() > 5000 and key != "skull" or key.begins_with("link") or key.begins_with("bone") or key in ["blade", "yoke"] or key.ends_with("pin") or key.begins_with("pin")): # one drawing for all distances
 		near = far
 	var drawn: Dictionary = near.commit()
 	var plain: Dictionary = _bare(far)

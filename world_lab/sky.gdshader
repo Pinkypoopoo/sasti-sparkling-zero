@@ -11,6 +11,16 @@ uniform float clouds = 1.0;
 uniform float clock = 0.0;
 varying vec3 v_d;
 
+// The noise seen very large: softened between its points, or a cloud's edge would show the corners of the picture it comes from.
+vec4 soft(vec2 uv, float level) {
+	vec2 n = vec2(256.0 / exp2(level));
+	vec2 p = uv * n + 0.5;
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	p = i + f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return textureLod(noise_tex, (p - 0.5) / n, level);
+}
+
 void vertex() {
 	v_d = VERTEX;
 	POSITION = PROJECTION_MATRIX * vec4(mat3(VIEW_MATRIX) * VERTEX * 50.0, 1.0);
@@ -98,8 +108,8 @@ void fragment() {
 	for (int i = 0; i < 3; i++) {
 		float fi = float(i);
 		vec2 uv = vec2(az * 0.31831 * (2.0 + fi) + t * (1.0 + fi * 0.6) + fi * 0.31, (h - 0.06 - 0.10 * fi) * (1.5 + 0.5 * fi));
-		float a = textureLod(noise_tex, uv * vec2(0.5, 1.0), 2.6).r;
-		float b = textureLod(noise_tex, uv * vec2(1.0, 2.6), 2.4).g;
+		float a = soft(uv * vec2(0.5, 1.0), 3.0).r;
+		float b = soft(uv * vec2(1.0, 2.6), 3.0).g;
 		float shape = a * 0.80 + b * 0.20;
 		float band = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.22 + 0.13 * fi, 0.40 + 0.16 * fi, h));
 		float cover = shape * band * clouds * (1.0 - 0.24 * smoothstep(0.950, 0.985, near_a)); // the great moon stays free
@@ -108,7 +118,7 @@ void fragment() {
 			vec2 to = vec2(dot(ma, normalize(vec3(-d.z, 0.0, d.x))), ma.y - h);
 			to = normalize(to * vec2(-1.0, 1.0) + 0.0001) * 0.030;
 			vec2 uv2 = uv + to * vec2(-1.0, 1.6);
-			float shape2 = textureLod(noise_tex, uv2 * vec2(0.5, 1.0), 2.6).r * 0.80 + textureLod(noise_tex, uv2 * vec2(1.0, 2.6), 2.4).g * 0.20;
+			float shape2 = soft(uv2 * vec2(0.5, 1.0), 3.0).r * 0.80 + soft(uv2 * vec2(1.0, 2.6), 3.0).g * 0.20;
 			float lit = cut(0.030, shape - shape2 + 0.05 * (0.62 - cover));
 			float belly = cut(0.10, shape2 - shape + 0.03);
 			float tc = 2.55 - 0.35 * fi;

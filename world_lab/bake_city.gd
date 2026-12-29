@@ -16,6 +16,7 @@ var parts: Dictionary = {}          # name -> {faces, lines}
 var put: Dictionary = {}            # name -> Array[Transform3D]
 var opt: Dictionary = {"scale": "1.0", "only": "far,mid,near"}
 var stone: ShaderMaterial
+var carved: ShaderMaterial          # figures, chains, bells
 var line: ShaderMaterial
 var dark: ShaderMaterial
 var lamp: ShaderMaterial
@@ -48,18 +49,22 @@ func _go() -> void:
 	rng = kit.rng
 	stone = grey("res://world_lab/stone.gdshader")
 	stone.set_shader_parameter("moss", 0.0)
+	carved = grey("res://world_lab/stone.gdshader")
+	for kv in [["moss", 0.0], ["courses", 0.0]]:
+		carved.set_shader_parameter(kv[0], kv[1])
 	line = grey("res://world_lab/line.gdshader")
 	line.set_shader_parameter("px_min", 1.0)
 	line.set_shader_parameter("width_m", 0.30)
 	line.set_shader_parameter("px_max", 2.6)
 	dark = grey("res://world_lab/stone.gdshader")
-	for m in [stone, dark]:
+	for m in [stone, carved, dark]:
 		m.set_shader_parameter("round_light", 1.0)
-	for key in ["lit_tone", "half_tone", "dark_tone"]:
+	for key in ["lit_tone", "half_tone", "dark_tone", "courses", "back_light"]:
 		dark.set_shader_parameter(key, 0.0)
 	lamp = grey("res://world_lab/stone.gdshader")
 	lamp.set_shader_parameter("lit_tone", 5.0)
 	lamp.set_shader_parameter("dark_tone", 5.0)
+	lamp.set_shader_parameter("courses", 0.0)
 	lamp.set_shader_parameter("round_light", 1.0)
 	rng.seed = 11
 	_part("bay2", kit.bay(10, 22, 2.4, 5.4, 3.0, 8.0, 6.4, 2, true))
@@ -91,6 +96,7 @@ func _go() -> void:
 	_part("roof", roof)
 	_part("link", kit.link(16, 8, 2.2))
 	_part("bell", kit.bell(10.0))
+	_part("yoke", kit.yoke(10.0))
 	var wheel := Ink.new() # a wheel of rings within rings, as in the old visions, standing still in the sky between two towers
 	for j in range(3):
 		var way: Array = []
@@ -102,7 +108,7 @@ func _go() -> void:
 	print("parts ready")
 	for layer in str(opt["only"]).split(","):
 		put.clear()
-		for m in [stone, dark]:
+		for m in [stone, carved, dark]:
 			m.set_shader_parameter("grain", {"far": 16.0, "mid": 9.0, "near": 3.0}[layer])
 		call("_" + layer)
 		await _photograph(layer)
@@ -188,20 +194,45 @@ func bridge(a: Vector3, b: Vector3, thick: float) -> void:
 		_put("rib", Transform3D(Basis(Vector3.UP, turn).scaled_local(Vector3(s, s * 0.62, s * 1.4)), from - Vector3.UP * (span * 0.47)))
 		_put("rib", Transform3D(Basis(Vector3.UP, turn + PI).scaled_local(Vector3(s, s * 0.62, s * 1.4)), to - Vector3.UP * (span * 0.47)))
 		_put("cube", Transform3D(Basis(Vector3.UP, turn).scaled_local(Vector3(span * 1.01, thick * 0.35, thick * 0.7)), (from + to) * 0.5))
-		if i > 0:
-			_put("cube", Transform3D(Basis(Vector3.UP, turn).scaled_local(Vector3(thick * 0.5, from.y + thick * 0.2, thick * 0.6)), Vector3(from.x, 0, from.z)))
+		for foot in ([from, to] if i == n - 1 else [from]): # it stands on both its ends too
+			_put("cube", Transform3D(Basis(Vector3.UP, turn).scaled_local(Vector3(thick * 0.5, foot.y + thick * 0.2, thick * 0.6)), Vector3(foot.x, 0, foot.z)))
 
-func chain(a: Vector3, b: Vector3, sag: float, size: float) -> void:
-	var n: int = int(a.distance_to(b) * 1.06 / (11.6 * size))
+func chain(a: Vector3, b: Vector3, sag: float, size: float, first: int = 0) -> void:
+	var n: int = maxi(1, int(a.distance_to(b) * 1.06 / (11.6 * size)))
 	for i in range(n):
 		var t: float = (float(i) + 0.5) / float(n)
 		var p: Vector3 = a.lerp(b, t) - Vector3.UP * sag * 4.0 * t * (1.0 - t)
 		var go: Vector3 = ((b - a) - Vector3.UP * sag * 4.0 * (1.0 - 2.0 * t)).normalized()
 		var side: Vector3 = go.cross(Vector3.UP).normalized()
 		var basis := Basis(side, go, side.cross(go))
-		if i % 2 == 1:
+		if (i + first) % 2 == 1:
 			basis = basis * Basis(Vector3.UP, PI * 0.5)
 		_put("link", Transform3D(basis.scaled_local(Vector3.ONE * size), p))
+
+# What a chain ends in: a tower with an iron band round it at that height and a block where the last link goes into the wall. -> the place on its axis
+func anchor(at: Vector3, w: float, high: float, y: float, size: float, crown: String = "torn") -> Vector3:
+	var t: Transform3D = _turned(at, 0.35)
+	tower(t, w, high, 3, crown)
+	for s in [0.0, 1.0]:
+		_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(w * 1.02, size * 4.0, w * 1.02)), Vector3(0, y - size * (13.0 - 22.0 * s), 0)))
+	_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(w * 1.16, size * 13.0, w * 0.42)), Vector3(0, y - size * 6.5, 0)))
+	_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(w * 0.42, size * 13.0, w * 1.16)), Vector3(0, y - size * 6.5, 0)))
+	return at + Vector3.UP * y
+
+# A bell in its own house: two towers, a pointed arch between them, a cross-beam, a short chain, the yoke, the bell.
+func belfry(az: float, r: float, turn: float, size: float) -> void:
+	var t: Transform3D = _turned(polar(az, r), turn)
+	for s in [-1.0, 1.0]:
+		tower(t * Transform3D(Basis.IDENTITY, Vector3(s * 44.0 * size, 0, 0)), 24.0 * size, 215.0 * size, 3, "spire" if s > 0.0 else "torn")
+		var side := Basis(Vector3.UP, 0.0 if s < 0.0 else PI)
+		for z in [-7.0, 7.0]:
+			_put("rib", t * Transform3D(side.scaled_local(Vector3(2.0, 1.35, 1.9) * size), Vector3(-s * -40.0, 118.0, z) * size))
+	_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(84.0, 9.0, 20.0) * size), Vector3(0, 156.0 * size, 0)))
+	_put("cube", t * Transform3D(Basis.IDENTITY.scaled(Vector3(20.0, 16.0, 24.0) * size), Vector3(0, 146.0 * size, 0)))
+	var b: Transform3D = t * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.75 * size), Vector3(0, 86.0 * size, 0))
+	_put("bell", b)
+	_put("yoke", b)
+	chain(b * Vector3(0, 22.6, 0), t * (Vector3(0, 148.0, 0) * size), 0.0, 0.62 * size)
 
 static func polar(az_deg: float, r: float) -> Vector3: # 0 = straight ahead (-z), + to the right
 	var a: float = deg_to_rad(az_deg)
@@ -232,8 +263,8 @@ func _far() -> void:
 		var az: float = float(i) * 51.0 + 14.0
 		var y: float = rng.randf_range(90.0, 260.0)
 		bridge(polar(az, 1000.0) + Vector3.UP * y, polar(az + rng.randf_range(16.0, 26.0), 1080.0) + Vector3.UP * (y + rng.randf_range(-20.0, 20.0)), 26.0)
-	chain(polar(-46.0, 900.0) + Vector3.UP * 640.0, polar(-20.0, 1000.0) + Vector3.UP * 300.0, 90.0, 2.6)
-	chain(polar(34.0, 900.0) + Vector3.UP * 420.0, polar(66.0, 950.0) + Vector3.UP * 660.0, 80.0, 2.6)
+	chain(anchor(polar(-61.0, 900.0), 92.0, 900.0, 610.0, 2.6), anchor(polar(-36.0, 960.0), 74.0, 470.0, 300.0, 2.6), 90.0, 2.6)
+	chain(anchor(polar(35.0, 900.0), 76.0, 640.0, 420.0, 2.6), anchor(polar(66.0, 950.0), 96.0, 960.0, 660.0, 2.6), 80.0, 2.6)
 
 # The city itself: one cathedral as big as a mountain straight ahead, and round the field what grew out of it.
 func _mid() -> void:
@@ -266,14 +297,37 @@ func _mid() -> void:
 		at.basis = at.basis.scaled_local(Vector3.ONE * float(s[2]))
 		_put("figure", at)
 		_put("dark_hood", at)
-	for s in [[41.0, 460.0, 190.0, 4.2], [168.0, 470.0, 150.0, 3.4]]:
-		_put("wheel", _turned(polar(s[0], s[1]) + Vector3.UP * s[2], 0.5).scaled_local(Vector3.ONE * float(s[3])))
-	for s in [[72.0, 500.0, 120.0], [283.0, 480.0, 105.0]]: # bells that still hang
-		var p: Vector3 = polar(s[0], s[1]) + Vector3.UP * s[2]
-		_put("bell", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.9), p))
-		chain(p + Vector3.UP * 30.0, p + Vector3(rng.randf_range(-20, 20), 330.0, 0), 0.0, 0.8)
-	chain(polar(-31.0, 470.0) + Vector3.UP * 170.0, polar(-4.0, 540.0) + Vector3.UP * 250.0, 60.0, 1.3)
-	chain(polar(8.0, 540.0) + Vector3.UP * 260.0, polar(41.0, 460.0) + Vector3.UP * 200.0, 70.0, 1.3)
+	# the great chain: from the cathedral to the first guard, twice round his breast; he was bound here, not posted
+	var heart: Vector3 = c * Vector3(0, 226.0, 0)
+	for y in [212.0, 240.0]:
+		_put("cube", c * Transform3D(Basis.IDENTITY.scaled(Vector3(66.0, 5.0, 66.0)), Vector3(0, y, 0)))
+	var g: Transform3D = _turned(polar(-31.0, 470.0), 0.25)
+	for turn_no in range(2):
+		var way: Array[Vector3] = []
+		for i in range(41):
+			var a: float = TAU * float(i) / 40.0
+			way.append(g * Vector3(cos(a) * 41.0, 128.0 + 21.0 * float(turn_no) + sin(a + 0.6) * 9.0 * (1.0 if turn_no == 0 else -1.0), sin(a) * 31.0 + 2.0))
+		for i in range(40):
+			chain(way[i], way[i + 1], 0.0, way[i].distance_to(way[i + 1]) / 11.7, i)
+	chain(g * Vector3(39.0, 146.0, -6.0), heart, 46.0, 1.3)
+	# the wheels hang between towers, a chain on either side
+	for s in [[41.0, 460.0, 182.0, 4.2, 64.0, 190.0], [168.0, 470.0, 150.0, 3.4, 147.0, 189.0]]:
+		var hub: Transform3D = _turned(polar(s[0], s[1]) + Vector3.UP * float(s[2]), 0.5).scaled_local(Vector3.ONE * float(s[3]))
+		_put("wheel", hub)
+		var right: Vector3 = hub * Vector3(-9.6, 1.5, 0) # _turned looks back at the field
+		var left: Vector3 = hub * Vector3(9.6, 1.5, 0)
+		if right.cross(left).y < 0.0:
+			var swap: Vector3 = right
+			right = left
+			left = swap
+		if s[0] < 100.0:
+			chain(left, heart, 26.0, 1.3)
+			chain(right, anchor(polar(s[4], 500.0), 46.0, 330.0, 232.0, 1.3), 22.0, 1.3)
+		else:
+			chain(left, anchor(polar(s[4], 500.0), 42.0, 300.0, 205.0, 1.1), 18.0, 1.1)
+			chain(right, anchor(polar(s[5], 500.0), 42.0, 270.0, 190.0, 1.1), 18.0, 1.1)
+	belfry(72.0, 470.0, 0.35, 1.0)
+	belfry(283.0, 450.0, -0.3, 0.92)
 
 # Near by: what fell long ago. Walls with empty windows, stumps, an aqueduct, one broken spire that leans.
 func _near() -> void:
@@ -343,7 +397,7 @@ func _photograph(layer: String) -> void:
 					mm.set_instance_transform(i, sectors[sec][i])
 				var mi := MultiMeshInstance3D.new()
 				mi.multimesh = mm
-				mi.material_override = line if kind == "lines" else (dark if key in ["dark", "dark_hood"] else (lamp if key == "lamp" else stone))
+				mi.material_override = line if kind == "lines" else (dark if key in ["dark", "dark_hood"] else (lamp if key == "lamp" else (carved if key in ["figure", "link", "bell", "wheel", "yoke"] else stone)))
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				vp.add_child(mi)
 				@warning_ignore("integer_division")

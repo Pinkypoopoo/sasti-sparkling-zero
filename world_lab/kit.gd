@@ -367,7 +367,7 @@ func figure(h: float, broken_wing: bool = false, n: int = 64) -> Array:
 						leaf[k].x *= -1.0
 				var root := Vector3(s * (0.055 + 0.13 * t), 0.70 - 0.22 * t, -0.115 - 0.004 * float(i) + 0.022 * float(row)) * h
 				var b := Basis(Vector3(0, 0, 1), -s * turn) * Basis(Vector3(0, 1, 0), s * (0.20 - 0.10 * t))
-				m.slab(Transform3D(b, root), leaf, 0.012 * h)
+				_feather(m, Transform3D(b, root), leaf, long, 0.013 * h)
 	# a ring behind the head, broken
 	var ring: Array = []
 	for i in range(27):
@@ -375,6 +375,153 @@ func figure(h: float, broken_wing: bool = false, n: int = 64) -> Array:
 		ring.append(Vector3(cos(a) * 0.17, 0.905 + sin(a) * 0.17, -0.075) * h)
 	m.sweep([Vector2(-0.008, -0.010) * h, Vector2(-0.008, 0.010) * h, Vector2(0.008, 0.010) * h, Vector2(0.008, -0.010) * h], ring, Vector3(0, 0, 1))
 	return [m, dark]
+
+# A leaf of stone with a crest along its middle: one half always looks another way than the other, so moon and ink divide it.
+func _feather(m: Ink, at: Transform3D, leaf: PackedVector2Array, long: float, high: float) -> void:
+	var tip := Vector3(leaf[4].x, leaf[4].y, 0.0)
+	for side in [1.0, -1.0]: # front, back
+		var crest: Array[Vector3] = []
+		for k in [0.0, 0.36, 0.72]:
+			crest.append(Vector3(lerpf(0.0, tip.x * 0.8, k), long * k, high * side * (1.0 - 0.45 * k)))
+		crest.append(tip)
+		for half in [[0, 1, 2, 3], [7, 6, 5, 5]]:
+			for i in range(3):
+				var a := Vector3(leaf[half[i]].x, leaf[half[i]].y, 0.0)
+				var b := Vector3(leaf[half[i + 1]].x, leaf[half[i + 1]].y, 0.0)
+				_out(m, at, a, b, crest[i], side)
+				_out(m, at, b, crest[i + 1], crest[i], side)
+			_out(m, at, Vector3(leaf[half[3]].x, leaf[half[3]].y, 0.0), tip, crest[2], side)
+
+func _out(m: Ink, at: Transform3D, a: Vector3, b: Vector3, c: Vector3, side: float) -> void: # whichever way round, its front looks to +z * side
+	if (c - a).cross(b - a).z * side >= 0.0:
+		m.tri(at * a, at * b, at * c)
+	else:
+		m.tri(at * a, at * c, at * b)
+
+# What a bell hangs from: a beam with iron straps that hold its crown, two pins, an eye on top for the chain. Same middle and radius as the bell.
+func yoke(r: float) -> Ink:
+	var m := Ink.new()
+	var beam := PackedVector2Array([Vector2(1.25, 0.10), Vector2(1.10, 0.24), Vector2(0.42, 0.30), Vector2(-0.42, 0.30), Vector2(-1.10, 0.24), Vector2(-1.25, 0.10), Vector2(-1.25, -0.10), Vector2(-0.95, -0.17), Vector2(0.95, -0.17), Vector2(1.25, -0.10)])
+	for i in range(beam.size()):
+		beam[i] = beam[i] * r
+	m.slab(_at(Vector3(0, r * 1.72, 0)), beam, r * 0.36)
+	for x in [-0.34, 0.0, 0.34]: # straps down to the loops of the crown
+		for z in [-0.195, 0.195]:
+			m.box(_at(Vector3(x * r, r * 1.70, z * r)), Vector3(0.11, 0.70, 0.045) * r)
+		m.box(_at(Vector3(x * r, r * 1.38, 0)), Vector3(0.13, 0.08, 0.44) * r)
+		m.box(_at(Vector3(x * r, r * 2.03, 0)), Vector3(0.13, 0.05, 0.44) * r)
+	for s in [-1.0, 1.0]:
+		m.lathe(Transform3D(Basis(Vector3(0, 0, 1), -s * PI * 0.5), Vector3(s * 1.22 * r, 1.72 * r, 0)), [Vector2(0.085, 0.0) * r, Vector2(0.085, 0.16) * r, Vector2(0.13, 0.17) * r, Vector2(0.13, 0.22) * r], 10)
+	var eye: Array = []
+	for i in range(15):
+		var a: float = TAU * float(i) / 14.0
+		eye.append(Vector3(cos(a) * 0.17, 2.17 + sin(a) * 0.17, 0.0) * r)
+	m.sweep([Vector2(-0.045, -0.05) * r, Vector2(-0.045, 0.05) * r, Vector2(0.045, 0.05) * r, Vector2(0.045, -0.05) * r], eye, Vector3(0, 0, 1))
+	return m
+
+# --- bones of something that was as long as the nave
+func _half(m: Ink, way: Array, r: float, n: int, flat: float, thin: float = 0.25) -> void: # a bone along a way: thick at the root, thinner to the end, a knob where it begins
+	var sec: Array = []
+	for i in range(n):
+		var a: float = -TAU * float(i) / float(n)
+		sec.append(Vector2(cos(a) * flat, sin(a)) * r)
+	m.sweep(sec, way, Vector3(0, 0, 1), func(t: float) -> float: return lerpf(1.0, thin, pow(t, 1.3)) * (1.35 if t < 0.04 else 1.0))
+
+# One rib of the right side, 15 m high; the middle of the back is at x = 0. whole < 1: it broke off there.
+func bone_rib(whole: float, n: int) -> Ink:
+	var m := Ink.new()
+	m.smooth_deg = 50.0
+	m.crease_deg = 46.0
+	var way: Array = []
+	for i in range(n + 1):
+		way.append(Vector3(0.5, 15.0, 0).bezier_interpolate(Vector3(9.5, 16.4, 0), Vector3(13.5, 5.0, 0), Vector3(5.6, -1.2, 0), whole * float(i) / float(n)))
+	_half(m, way, 0.78, 9 if n > 10 else 5, 0.62, 0.34 if whole > 0.99 else 0.7)
+	return m
+
+# One joint of the back: a drum, a high thorn, two short wings. Looks along z.
+func bone_back(fine: bool) -> Ink:
+	var m := Ink.new()
+	m.smooth_deg = 50.0
+	m.lathe(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -1.7)), [Vector2(1.55, 0.0), Vector2(1.62, 0.35), Vector2(1.16, 1.0), Vector2(1.10, 1.9), Vector2(1.16, 2.5), Vector2(1.62, 3.05), Vector2(1.55, 3.4)] if fine else [Vector2(1.6, 0.0), Vector2(1.6, 3.4)], 14 if fine else 7)
+	m.slab(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0.8, 0)), PackedVector2Array([Vector2(1.2, 0), Vector2(0.75, 2.6), Vector2(-0.6, 5.0), Vector2(-1.35, 5.3), Vector2(-1.0, 3.0), Vector2(-1.2, 0)]), 0.55)
+	for s in [-1.0, 1.0]:
+		_half(m, [Vector3(s * 0.9, 0.3, 0), Vector3(s * 2.4, 0.9, -0.2), Vector3(s * 3.9, 0.9, -0.7)], 0.62, 7 if fine else 4, 0.8, 0.35)
+	return m
+
+# The skull: the head of the living one without its skin (beast_mesh.gd). -> [bone, the dark in its eyes and its nose]
+func skull(fine: bool) -> Array:
+	const Beast := preload("res://world_lab/beast_mesh.gd")
+	var m := Ink.new()
+	m.smooth_deg = 40.0
+	m.crease_deg = 34.0
+	var rows: int = 30 if fine else 12
+	var cols: int = 20 if fine else 10
+	for part in range(2): # above, jaw
+		var rings: Array = []
+		for r in range(rows + 1):
+			var s: float = float(r) / float(rows)
+			var ring: Array[Vector3] = []
+			for c in range(cols + 1):
+				var a: float = PI * float(c) / float(cols)
+				var v: Vector3 = Beast.skin(s, a)
+				if part == 0: # sunk in between the ridges
+					var hollow: float = exp(-pow((absf(rad_to_deg(PI * 0.5 - a)) - 62.0) / 14.0, 2.0) - pow((s - 0.66) / 0.10, 2.0)) + exp(-pow((absf(rad_to_deg(PI * 0.5 - a)) - 58.0) / 16.0, 2.0) - pow((s - 0.17) / 0.08, 2.0))
+					v.x *= 0.92 - 0.26 * hollow
+				else:
+					var lip: float = Beast._track(s, Beast.LIP) - 0.4
+					v = Vector3(v.x * 0.84, lip - 2.3 * pow(sin(a), 0.8) * (1.15 - 0.4 * s), v.z * 0.95)
+				ring.append(v)
+			rings.append(ring)
+		if part == 1: # it hangs open and has sunk into the ground on one side
+			for ring in rings:
+				for i in range(ring.size()):
+					ring[i] = Basis(Vector3.RIGHT, -0.24) * (ring[i] - Vector3(0, -2.6, -3.4)) + Vector3(0.7, -3.2, -3.4)
+		for r in range(rows):
+			for c in range(cols):
+				if part == 0:
+					m.quad(rings[r][c], rings[r][c + 1], rings[r + 1][c + 1], rings[r + 1][c])
+				else:
+					m.quad(rings[r][c], rings[r + 1][c], rings[r + 1][c + 1], rings[r][c + 1])
+			if part == 0:
+				m.quad(rings[r][0], rings[r + 1][0], rings[r + 1][cols], rings[r][cols])
+			else:
+				m.quad(rings[r][0], rings[r][cols], rings[r + 1][cols], rings[r + 1][0])
+	for s in [-1.0, 1.0]:
+		for h in [[Vector3(s * 2.7, 4.6, -6.0), Vector3(s * 4.4, 9.5, -2.0), Vector3(s * 9.0, 11.5, 6.0), Vector3(s * 7.0, 17.5, 15.0), 1.2], [Vector3(s * 4.0, 3.2, -4.4), Vector3(s * 7.2, 5.6, -1.0), Vector3(s * 9.8, 4.6, 5.0), Vector3(s * 9.4, 7.4, 11.0), 0.8]]:
+			var way: Array = []
+			var n: int = 12 if fine else 5
+			for i in range(n + 1 - (4 if s > 0.0 and h[4] > 1.0 and fine else 0)): # one horn is broken
+				way.append((h[0] as Vector3).bezier_interpolate(h[1], h[2], h[3], float(i) / float(n)))
+			_half(m, way, h[4], 8 if fine else 5, 1.0, 0.5 if way.size() < n else 0.06)
+		if fine:
+			for i in range(13):
+				var k: float = lerpf(0.34, 0.97, float(i) / 12.0)
+				var at: Vector3 = Beast.skin(k, 0.0)
+				var big: float = 0.9 + 0.6 * absf(sin(float(i) * 2.1)) + (1.9 if i in [5, 10] else 0.0)
+				if i != 7:
+					_half(m, [Vector3(at.x * s * 0.86, at.y + 0.3, at.z), Vector3(at.x * s * 0.87, at.y - big * 0.5, at.z - 0.1 * big), Vector3(at.x * s * 0.85, at.y - big, at.z + 0.2 * big)], 0.22 + 0.12 * big, 5, 1.0, 0.05)
+	var dark := Ink.new()
+	dark.smooth_deg = 60.0
+	for s in [-1.0, 1.0]:
+		for e in [[0.425, 60.0, Vector3(1.0, 1.25, 1.75)], [0.925, 48.0, Vector3(0.7, 0.5, 0.75)], [0.62, 66.0, Vector3(0.8, 0.55, 1.7)]]:
+			var at: Vector3 = Beast.skin(e[0], PI * (0.5 - float(e[1]) / 180.0))
+			var big: Vector3 = e[2]
+			dark.lathe(Transform3D(Basis.from_scale(big), Vector3(at.x * s * 0.84, at.y, at.z)), [Vector2(0.05, -1.0), Vector2(0.7, -0.7), Vector2(1.0, 0.0), Vector2(0.7, 0.7), Vector2(0.05, 1.0)], 10)
+	return [m, dark]
+
+# Twenty steps of the great stair, 10 m up and 16 m on; under them a pointed passage.
+func stair(wide: float, fine: bool) -> Ink:
+	var m := Ink.new()
+	var side := PackedVector2Array([Vector2(16.0, 10.0), Vector2(16.0, 8.4), Vector2(0.0, -1.6), Vector2(-0.4, -1.6), Vector2(-0.4, 0.0)])
+	var n: int = 20 if fine else 5
+	for i in range(n):
+		side.append(Vector2(16.0 * float(i) / float(n), 10.0 * float(i + 1) / float(n)))
+		side.append(Vector2(16.0 * float(i + 1) / float(n), 10.0 * float(i + 1) / float(n)))
+	side.remove_at(side.size() - 1)
+	m.slab(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO), side, wide)
+	for s in [-1.0, 1.0]: # a sloping wall on each side
+		m.slab(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(s * (wide * 0.5 + 0.6), 0, 0)), PackedVector2Array([Vector2(-0.6, -1.8), Vector2(-0.6, 1.5), Vector2(16.0, 11.5), Vector2(16.0, 8.2)]), 1.2)
+	return m
 
 # A dead tree: every branch a bent, tapering limb that forks, twigs like cracks in the sky.
 func tree(high: float, forks_to: int = 4) -> Ink:

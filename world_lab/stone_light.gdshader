@@ -9,6 +9,8 @@ uniform float dark_tone = 0.35;
 uniform float hatch_m = 0.055;
 uniform float moss = 0.5;
 uniform float back_light = 1.0;
+uniform vec2 block = vec2(1.7, 0.78);
+uniform float courses = 1.0;
 uniform float wet_y = -99.0;
 uniform float moves = 0.0; // 1 = an animal or a piece that flies: it carries no shade of its own place
 varying vec3 v_w;
@@ -40,9 +42,10 @@ void fragment() {
 	float stroke = 1.0 - smoothstep(w - aa, w + aa, abs(fract(y) - 0.5) * 2.0);
 	float brush = (big.r - 0.5) * 0.30 + (fine.b - 0.5) * 0.22;
 	float ar = air(v_w, d);
-	float back = stroke * cut(0.66, fine.r) * clamp(1.0 - v_w.y * 0.08, 0.15, 1.0) * back_light;
-	vec3 dark = tone(mix(dark_tone + back * 1.3, 3.1, ar));
-	vec3 light_c = tone(mix(lit, 3.95, ar));
+	float seam = courses > 0.0 ? joints(uv, block, d) * step(0.34, big.b) * courses : 0.0;
+	float back = cut(0.34, dot(n, vec3(0.50, -0.38, 0.62)) + brush * 1.4) * back_light;
+	vec3 dark = tone(mix(dark_tone + max(back * 0.55, seam * 1.05), 3.1, ar));
+	vec3 light_c = tone(mix(mix(lit, 1.3, seam * 0.85), 3.95, ar));
 	float nl = dot(n, light_way) + brush;
 	float open_sky = mix(cut(0.0, v_w.y - shade_top(v_w.xz + n.xz * 0.75) + brush * 0.8), 1.0, moves);
 	float part = cut(0.02, nl) * (1.0 - stroke);

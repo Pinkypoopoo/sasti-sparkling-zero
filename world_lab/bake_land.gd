@@ -107,6 +107,7 @@ func land(x: float, z: float) -> Vector4:
 	var river: float = 1.0 - smoothstep(3.6, 8.5, Map.off_line(p, Map.RIVER) + a * 2.2)
 	h = lerpf(h, minf(h, -0.40), river)
 	h = maxf(h, lerpf(-9.0, 0.22, 1.0 - smoothstep(14.0, 26.0, p.distance_to(Map.BELL_ISLE) + a * 4.0)))
+	h = lerpf(h, minf(h, -0.95), 1.0 - smoothstep(Map.DEEP_R - 22.0, Map.DEEP_R, p.distance_to(Map.DEEP) + a * 12.0)) # the deep of the north lake
 	# the rim: the land sinks into deep water
 	var rim: float = smoothstep(436.0, 486.0, r + 26.0 * b)
 	h = lerpf(h, minf(h, 0.0) - 1.9, rim)
@@ -118,7 +119,7 @@ func land(x: float, z: float) -> Vector4:
 	var worn: float = 0.45 + 0.75 * clampf(fine.get_noise_2d(x * 2.2 + 90.0, z * 2.2) + 0.55, 0.0, 1.0)
 	var aisle: float = 1.0 - smoothstep(2.2, 4.2, absf(x) + a * 3.0)
 	var paved: float = aisle * smoothstep(-1.0, 3.0, inland) * (1.0 - smoothstep(30.0, 40.0, z)) * worn
-	for w in Map.WAYS:
+	for w in Map.WAYS + Map.PATHS:
 		paved = maxf(paved, (1.0 - smoothstep(float(w[0]) - 0.4, float(w[0]) + 1.8, Map.off_line(p, w[1]) + a * 2.6)) * worn)
 	var f: Vector2 = (p - Map.FOREST).abs() - Vector2(60.0, 48.0)
 	paved = maxf(paved, (1.0 - smoothstep(-6.0, 3.0, maxf(f.x, f.y) + a * 8.0)) * worn * 0.92)
@@ -128,6 +129,7 @@ func land(x: float, z: float) -> Vector4:
 	paved *= smoothstep(-0.32, -0.05, h) * (1.0 - smoothstep(0.8, 3.0, h))
 	# --- red
 	var red: float = (1.0 - smoothstep(34.0, 88.0, p.distance_to(Map.GIANT) + 40.0 * b + 14.0 * a)) * smoothstep(0.02, 0.14, h)
+	red = maxf(red, (1.0 - smoothstep(26.0, 84.0, p.distance_to(Map.SWORDS + Vector2(-26.0, 30.0)) + 40.0 * b + 14.0 * a)) * smoothstep(0.02, 0.14, h))
 	var spots: float = smoothstep(0.30, 0.46, wide.get_noise_2d(x * 1.7 - 400.0, z * 1.7 + 150.0)) * out * smoothstep(0.02, 0.14, h) * 0.8
 	red = maxf(red, spots) * (1.0 - paved)
 	return Vector4(h, clampf(grass, 0.0, 1.4), clampf(paved, 0.0, 1.0), clampf(red, 0.0, 1.0))
