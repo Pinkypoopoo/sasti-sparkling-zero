@@ -338,7 +338,7 @@ func _do_calm() -> void: # for the film (tall picture): two in high grass under 
 	var side := Vector3(-go.z, 0.0, go.x)
 	await _marks(9.0)
 	_rolling = false
-	player.global_position = spot + Vector3.UP
+	player.global_position = spot + Vector3.UP + side * 0.4
 	rival.global_position = Vector3(spot.x, 1.0, spot.z) + go * 8.5 + side * 0.9
 	for who in [player, rival]:
 		who.reset_physics_interpolation()
@@ -349,9 +349,9 @@ func _do_calm() -> void: # for the film (tall picture): two in high grass under 
 	_rolling = opt.has("reel")
 	for i in range(int(2.0 * 3.6 * 60.0)):
 		var k: float = float(i) / 431.0
-		_look_from(spot - go * lerpf(4.6, 3.6, k) + side * lerpf(0.95, 1.25, k) + Vector3.UP * lerpf(0.75, 0.95, k), spot + go * 6.0 + side * 0.7 + Vector3.UP * lerpf(2.9, 3.4, k), 58.0, 0.0)
+		_look_from(spot - go * lerpf(4.8, 4.2, k) + side * lerpf(0.95, 0.80, k) + Vector3.UP * lerpf(0.75, 0.95, k), spot + go * 6.0 + side * 0.7 + Vector3.UP * lerpf(2.9, 3.4, k), 58.0, 0.0)
 		if i == 200:
 			player.toggle_weapon() # he pulls the blades from his back
 		await _frames(1)
-		if not _rolling and i in [0, 120, 206, 214, 222, 240, 330, 431]:
+		if not _rolling and i in [0, 1, 2, 120, 121, 214, 330, 431]:
 			await _shot("calm_%03d" % i)

@@ -28,6 +28,7 @@ var place: int = 0            # where the duel is held (map.gd STARTS)
 var _due: float = 0.0
 var _was: Dictionary = {}     # who -> place at the last picture
 var _bridge: Node3D = null
+var _casters: Array = []
 var _look: Node = null
 var _flying: Dictionary = {}  # number in the game's pool -> {"at", "stage", "wake"}
 var _floor: Dictionary = {}   # Vector2i -> CollisionShape3D
@@ -369,13 +370,14 @@ func _strip() -> void:
 			look.ki.debris = _bridge
 		if look.impact != null:
 			look.impact.debris = _bridge
+	_casters.clear()
 	for who in [player, _rival()]: # the moon throws their real shadow
 		if who == null or not is_instance_valid(who):
 			continue
 		for m in who.find_children("*", "MeshInstance3D", true, false):
 			var mi := m as MeshInstance3D
-			if mi.is_visible_in_tree() and mi.mesh != null and mi.skin != null and mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if mi.is_visible_in_tree() and mi.mesh != null and mi.skin != null and not world.phone:
+				_casters.append(mi)
 
 func _on_blow(_move: int) -> void: # every blow that lands: the heavy ones come louder through the bridge
 	if _rival_at().distance_to(player.global_position) > 5.0:
@@ -389,6 +391,9 @@ func _process(delta: float) -> void:
 	if _due <= 0.0:
 		_due = 0.4
 		_strip()
+	for mi in _casters: # the game switches their shadow off again in every picture
+		if is_instance_valid(mi):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var we := main.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if we != null and we.environment != null:
 		var env: Environment = we.environment
