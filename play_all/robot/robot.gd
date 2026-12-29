@@ -21,6 +21,7 @@ const COUNTDOWN_S: float = 5.0
 const LOAD_LIMIT_S: float = 90.0
 const OLD_RUN_S: int = 3 * 3600
 const STOP_WITHIN_MS: int = 3000
+const HANG_S: float = 60.0      # no picture for so long: the app starts again by itself and goes on (_guard)
 
 var run: Dictionary = {}
 var blocked: int = 0            # fingers, real or not, that were turned away in this start
@@ -40,6 +41,9 @@ var _volume: int = -1
 var _volume_at: int = -100000
 var _tick: float = 0.0
 var _move: int = 0
+var _alive_ms: int = 0          # written by the game's thread, read by the guard's
+var _guard_thread: Thread = null
+var _leave: bool = false
 
 func _ready() -> void:
 	name = "Robot"
@@ -58,7 +62,28 @@ func _ready() -> void:
 	add_child(_pad)
 	DirAccess.make_dir_recursive_absolute(DIR)
 	_volume = PhoneSide.volume()
+	_alive_ms = Time.get_ticks_msec()
+	_guard_thread = Thread.new()
+	_guard_thread.start(_guard.bind(float(_own.get("hang", HANG_S))))
 	_begin.call_deferred()
+
+func _exit_tree() -> void:
+	_leave = true
+	if _guard_thread != null and _guard_thread.is_started():
+		_guard_thread.wait_to_finish()
+
+# Nobody watches: when the game stands still for a minute, Android is asked to start the app again, and this start ends. The next one counts it as stopped in
+# the middle (_begin). While the phone sleeps the game stands still too; that is no hang.
+func _guard(limit_s: float) -> void:
+	while not _leave:
+		OS.delay_msec(500)
+		if _paused or _ending:
+			_alive_ms = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _alive_ms > int(limit_s * 1000.0):
+			print("ROBOT_HANG, starting again")
+			PhoneSide.start_again()
+			OS.delay_msec(3000)
+			OS.kill(OS.get_process_id())
 
 # --- The run ---------------------------------------------------------------------------------------------------------------
 
@@ -88,10 +113,12 @@ func _begin() -> void:
 			run[k] = int(run[k])
 		if bool(run["open"]): # the last start did not come to its end
 			run["tries"] += 1
-			_note("%s stopped in the middle (%s)" % [_steps()[run["step"]]["name"], "the app was closed, or closed by itself"])
+			_note("%s stopped in the middle (%s)" % [_steps()[run["step"]]["name"], "the app was closed, closed by itself or hung"])
 			if run["tries"] >= 2:
 				run["step"] += 1
 				run["tries"] = 0
+			else: # measured again from its beginning
+				_forget(_steps()[run["step"]]["id"])
 	else:
 		run = {"build": build(), "device": OS.get_model_name(), "android": OS.get_version(), "began": now, "step": 0, "tries": 0, "open": false, "done": false, "rows": [], "notes": [],
 			"screen": "%d x %d" % [get_window().size.x, get_window().size.y], "panel_hz": roundi(DisplayServer.screen_get_refresh_rate()), "blocked": 0}
@@ -458,6 +485,7 @@ func _fill_page(before: Dictionary) -> void:
 # --- The picture on top ----------------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_alive_ms = Time.get_ticks_msec()
 	var home: Node = get_parent()
 	if get_index() != home.get_child_count() - 1: # the last child is the first to be asked about a finger
 		home.move_child.call_deferred(self, -1)
@@ -517,10 +545,12 @@ func _notification(what: int) -> void:
 				_back_again.call_deferred()
 			_paused = false
 
+func _forget(id: String) -> void:
+	run["rows"] = (run["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["test"] != id)
+
 # Asleep in the middle of a test: that test is measured again from its beginning (twice at most, _begin counts).
 func _back_again() -> void:
-	var id: String = _steps()[run["step"]]["id"]
-	run["rows"] = (run["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["test"] != id)
+	_forget(_steps()[run["step"]]["id"])
 	_write(RUN, run)
 	_paused = true
 	_again()
