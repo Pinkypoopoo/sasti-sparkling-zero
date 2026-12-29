@@ -4318,10 +4318,10 @@ func _log_view(lock: int) -> void:
 	print("VIEW: lock=%s zones=%d %s -> %s (%s)" % [VIEW_LOCK_LABELS[lock], zone_count,
 		"no rival" if view_rival_dist < 0.0 else "rival=%.1f m" % view_rival_dist, "FPP" if fpp_view_active else "TPP", view_source])
 
-# True while the lens is still mostly in the head (the same 0.5 the cull mask switches at), so the
-# near-cut materials stay on until the camera has left the body, not the moment the view flips.
+# True while the lens is in his head: the very moment the cull mask hides head and torso, so the near-cut materials never cut a body
+# that is already (or still) seen from outside. By the blend alone the lens was 1.5 m away and a face and two blades flew without a body.
 func fpp_lens_active() -> bool:
-	return fpp_view_active or fpp_blend >= 0.5
+	return _fpp_body_hidden
 
 func _shows_torso() -> bool:
 	return tune_bool("fpp_show_torso", false)
@@ -4411,6 +4411,7 @@ func _reset_fpp_view() -> void:
 	_view_saved = [fpp_view_active, fpp_blend]
 	fpp_blend = 0.0
 	whip_timer = 0.0
+	_fpp_body_hidden = false
 	if camera:
 		camera.set_cull_mask_value(HEAD_MASK_RENDER_LAYER, true)
 		camera.set_cull_mask_value(TORSO_RENDER_LAYER, true)

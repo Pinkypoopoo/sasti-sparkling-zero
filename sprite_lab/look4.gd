@@ -8,7 +8,12 @@ const Gear := preload("res://sprite_lab/gear.gd")
 const Angles := preload("res://sprite_lab/angles.gd")
 const Timing := preload("res://sprite_lab/timing.gd")
 const Rubber := preload("res://sprite_lab/rubber.gd")
+const Card := preload("res://sprite_lab/card.gd")
+const Hair := preload("res://sprite_lab/hair.gd")
+const Shapes := preload("res://sprite_lab/shapes.gd")
 const TIER: int = 4
+const EDGE: float = 0.0              # the pale line the arena puts round everybody: he has his own black one now
+const CALM: Array[String] = ["idle", "walk", "run", "guard", "tired", "stand", "taunt", "strafe", "back"] # clips in which one drawing may stand while the lens moves
 const GRADE: float = 0.28            # the arena's one colour lies thinner over him: his own colours are chosen already
 var player: Node3D = null
 var worn: Dictionary = {}            # model's id -> {model, gear, bend, rubber, own_eyes}
@@ -41,14 +46,63 @@ func _process(delta: float) -> void:
 	var eye: Camera3D = get_viewport().get_camera_3d()
 	if eye == null:
 		return
+	_stand(eye)
 	for id in worn:
-		worn[id]["gear"].light(eye, worn[id]["model"])
+		worn[id]["gear"].light(eye, worn[id]["model"], worn[id]["card"].step > 0.0)
 		worn[id]["rubber"].tick(delta)
+		if worn[id]["shapes"] != null:
+			worn[id]["shapes"].amount = player.tune_f("look4_shapes", 1.0)
+			worn[id]["shapes"].bare = worn[id]["model"] != player.custom_model_root or not _armed()
+		if worn[id]["hair"] != null:
+			worn[id]["hair"].amount = player.tune_f("look4_hair", 1.0)
+			worn[id]["hair"].follow(_clip_of(worn[id]["model"]), worn[id]["model"] == player.custom_model_root and player.state == player.MoveState.DASH, delta)
 	_time()
 	_stretch()
 	var look: Node = _studio.get("target_tier") if _studio != null else null
 	if look != null and look.get("_finish") is ShaderMaterial:
 		(look.get("_finish") as ShaderMaterial).set_shader_parameter("grade", minf(GRADE, player.tune_f("target_grade", 0.6)))
+	if look != null and look.get("_scene") is ShaderMaterial and not worn.is_empty():
+		var line: Variant = (look.get("_scene") as ShaderMaterial).get_shader_parameter("edge_col")
+		if line is Color:
+			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, minf(line.a, EDGE)))
+
+# Each of them as a drawing that faces the lens (card.gd). Two who are close together share one distance, so a fist meets the face it was aimed at.
+func _stand(eye: Camera3D) -> void:
+	var where: Dictionary = {}
+	for id in worn:
+		var card: RefCounted = worn[id]["card"]
+		var at: Transform3D = (worn[id]["model"] as Node3D).get_global_transform_interpolated()
+		var clip: String = _clip_of(worn[id]["model"])
+		card.step = player.tune_f("look4_hold", 0.0)
+		card.flat = Vector2(0.85, 0.45) * player.tune_f("look4_flat", 1.0) * (0.0 if worn[id]["own_eyes"] else 1.0)
+		card.aim(eye, at.origin, atan2(at.basis.z.x, at.basis.z.z), worn[id]["own_eyes"] or not _calm(clip))
+		where[id] = at.origin
+	for id in worn:
+		var card: RefCounted = worn[id]["card"]
+		var true_at: float = card.depth
+		for other in worn:
+			if other != id and worn[other]["card"].depth > 0.3:
+				var close: float = 1.0 - smoothstep(1.6, 3.2, (where[id] as Vector3).distance_to(where[other]))
+				true_at = lerpf(true_at, (card.depth + worn[other]["card"].depth) * 0.5, close)
+		card.write(worn[id]["mats"], eye, where[id], true_at)
+		if worn[id]["bend"] != null:
+			worn[id]["bend"].turned = card.turned
+
+func _armed() -> bool:
+	var weapon: Node = player.WeaponMode.of(player.custom_model_root)
+	return weapon != null and weapon.armed
+
+func _clip_of(model: Node3D) -> String:
+	if model == player.custom_model_root:
+		return str(player.current_anim_clip)
+	var ap := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	return str(ap.current_animation) if ap != null else ""
+
+static func _calm(clip: String) -> bool:
+	for c in CALM:
+		if clip.begins_with(c):
+			return true
+	return false
 
 # Everybody on the stage who has a drawn face: him, his rivals.
 func _models() -> Array[Node3D]:
@@ -84,6 +138,7 @@ func _keep(model: Node3D) -> void:
 		player.set_near_cut(model, own_eyes) # the game's own ink for this view first, the new clothes over it
 	var gear: RefCounted = Gear.new()
 	gear.hero = 0.0 if own_eyes else 1.0
+	gear.eyes = own_eyes
 	gear.dress(model)
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var bend: SkeletonModifier3D = null
@@ -93,7 +148,20 @@ func _keep(model: Node3D) -> void:
 		skel.add_child(bend)
 	var rubber: RefCounted = Rubber.new()
 	rubber.model = model # no setup(): what he wears knows how to bend already
-	worn[id] = {"model": model, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes}
+	var hair: MeshInstance3D = null
+	var worn_mats: Array = gear.mats()
+	if bend != null and not own_eyes:
+		hair = Hair.new()
+		hair.setup(skel)
+		skel.add_child(hair)
+		worn_mats.append(hair.mat)
+	var shapes: SkeletonModifier3D = null
+	if model.get_node_or_null("AnimationPlayer") is AnimationPlayer and not own_eyes:
+		shapes = Shapes.new()
+		shapes.setup(skel, model.get_node("AnimationPlayer"))
+		skel.add_child(shapes)
+		worn_mats.append(shapes.mat)
+	worn[id] = {"model": model, "hair": hair, "shapes": shapes, "gear": gear, "bend": bend, "rubber": rubber, "own_eyes": own_eyes, "card": Card.new(), "mats": worn_mats}
 
 func _off(id: int) -> void:
 	var one: Dictionary = worn[id]
@@ -101,6 +169,12 @@ func _off(id: int) -> void:
 	if one["bend"] != null and is_instance_valid(one["bend"]):
 		one["bend"].off()
 		one["bend"].free()
+	one["card"].off(one["mats"])
+	if one["hair"] != null and is_instance_valid(one["hair"]):
+		one["hair"].free()
+	if one["shapes"] != null and is_instance_valid(one["shapes"]):
+		one["shapes"].off()
+		one["shapes"].free()
 	if is_instance_valid(one["model"]):
 		one["rubber"].stop()
 	one["gear"].undress()
@@ -118,6 +192,8 @@ func clear() -> void:
 func _exit_tree() -> void:
 	timing.undo() # the clips are shared
 	Gear.close()
+	Hair.close()
+	Shapes.close()
 
 func _time() -> void:
 	var libs: Array = []
