@@ -11,6 +11,7 @@ const Rubber := preload("res://sprite_lab/rubber.gd")
 const Card := preload("res://sprite_lab/card.gd")
 const Hair := preload("res://sprite_lab/hair.gd")
 const Shapes := preload("res://sprite_lab/shapes.gd")
+const Warm := preload("res://sprite_lab/warm.gd")
 const TIER: int = 4
 const EDGE: float = 0.0              # the pale line the arena puts round everybody: he has his own black one now
 const CALM: Array[String] = ["idle", "walk", "run", "guard", "tired", "stand", "taunt", "strafe", "back"] # clips in which one drawing may stand while the lens moves
@@ -27,6 +28,20 @@ func _ready() -> void:
 	process_priority = 1100 # after the light rig: his light is his own
 	if player == null:
 		player = get_parent() as Node3D
+	add_to_group("made_late")
+
+# For the warm-up behind the curtain (shader_warmup.gd): all that is worn, grown and drawn later in the fight, in both views.
+func warm_meshes() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if not on():
+		return out
+	for model in _models():
+		var id: int = model.get_instance_id()
+		if model == player.custom_model_root and not worn.has(id) and player.WeaponMode.offered(player):
+			player.WeaponMode.of(model, true) # as in _keep()
+		out.append_array(Warm.samples(model, player, worn[id]["gear"] if worn.has(id) else null))
+	out.append_array([Hair.sample(), Shapes.sample()])
+	return out
 
 func on() -> bool:
 	var ds: Node = player.data_store
@@ -219,6 +234,7 @@ func _exit_tree() -> void:
 	Gear.close()
 	Hair.close()
 	Shapes.close()
+	Warm.close()
 
 func _time() -> void:
 	var libs: Array = []

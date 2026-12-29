@@ -52,7 +52,7 @@ func dress(model: Node3D) -> void:
 	widen(skel, shoulders * hero)
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
+		if not dresses(mi):
 			continue
 		var part: String = _part(mi.name)
 		var old: Array = _worn(mi)
@@ -84,6 +84,13 @@ func dress(model: Node3D) -> void:
 					head_mats.append(own)
 				mi.set_surface_override_material(s, own)
 				_dressed.append([mi, s, own])
+
+static func dresses(mi: MeshInstance3D) -> bool:
+	return mi.mesh is ArrayMesh and (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_"))
+
+# [shader, ink] the drawn face had before it was dressed.
+func face_before(face: ShaderMaterial) -> Array:
+	return [_face_was[1], _face_was[2]] if not _face_was.is_empty() and _face_was[0] == face else [face.shader, face.next_pass]
 
 # By hand for Varkhen, for the others from sheets.json (make_sheets.gd). JSON has no whole numbers for keys, so the slots are read as text.
 static func _sheet_of(who: String) -> Dictionary:
@@ -378,7 +385,7 @@ static func prepare(model: Node3D, build: float) -> bool:
 	var done: bool = true
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if not (mi.mesh is ArrayMesh) or not (str(mi.mesh.surface_get_name(0)).begins_with("Vrm") or str(mi.name).begins_with("Prop_")):
+		if not dresses(mi):
 			continue
 		var part: String = _part(mi.name)
 		var key: String = _key(mi.mesh, part, much)
@@ -448,6 +455,21 @@ static func _give(src: ArrayMesh, parts: Array) -> ArrayMesh:
 		out.surface_set_name(s, src.surface_get_name(s))
 		out.surface_set_material(s, src.surface_get_material(s))
 	return out
+
+# One triangle of every surface, stored exactly as _give() stores the whole (warm.gd).
+static func first_triangles(src: ArrayMesh) -> ArrayMesh:
+	var parts: Array = []
+	for s in range(src.get_surface_count()):
+		var a: Array = src.surface_get_arrays(s)
+		var many: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		for k in range(Mesh.ARRAY_MAX):
+			if k != Mesh.ARRAY_INDEX and a[k] != null:
+				@warning_ignore("integer_division")
+				a[k] = a[k].slice(0, a[k].size() / many * 3)
+		a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+		a[Mesh.ARRAY_TANGENT] = PackedFloat32Array([1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0])
+		parts.append([a])
+	return _give(src, parts)
 
 static func _smooth(parts: Array, head: Vector3, part: String, much: float) -> void:
 	var is_head: bool = part == "head"

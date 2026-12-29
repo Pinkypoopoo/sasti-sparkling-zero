@@ -74,19 +74,8 @@ var _limb: String = ""
 func setup(skel: Skeleton3D, p_player: AnimationPlayer) -> void:
 	name = "MoveShapes"
 	player = p_player
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
-	mat.shader = _shader
-	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(14):
-		for c in [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]:
-			strip.set_uv(Vector2(float(i + c[0]) / 14.0, c[1]))
-			strip.set_normal(Vector3.UP)
-			strip.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
-			strip.add_vertex(Vector3(float(i), float(c[1]), 0.0) * 0.01)
-	smear.mesh = strip.commit()
+	mat.shader = _drawing()
+	smear.mesh = _strip()
 	smear.material_override = mat
 	smear.name = "MoveSmear"
 	smear.top_level = true
@@ -99,6 +88,31 @@ func setup(skel: Skeleton3D, p_player: AnimationPlayer) -> void:
 func off() -> void:
 	if is_instance_valid(smear):
 		smear.free()
+
+static func _drawing() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER.replace("//CARD", Card.BODY).replace("void vertex() {", Card.HEAD + "\nvoid vertex() {")
+	return _shader
+
+static func _strip() -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(14):
+		for c in [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]:
+			strip.set_uv(Vector2(float(i + c[0]) / 14.0, c[1]))
+			strip.set_normal(Vector3.UP)
+			strip.set_tangent(Plane(1.0, 0.0, 0.0, 1.0))
+			strip.add_vertex(Vector3(float(i), float(c[1]), 0.0) * 0.01)
+	return strip.commit()
+
+# For the warm-up behind the curtain (warm.gd).
+static func sample() -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = _strip()
+	out.material_override = ShaderMaterial.new()
+	(out.material_override as ShaderMaterial).shader = _drawing()
+	return out
 
 static func close() -> void:
 	_shader = null
