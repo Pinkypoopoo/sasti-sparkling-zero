@@ -546,7 +546,7 @@ func build_lines() -> PackedStringArray:
 			doing = "cooling %.0f s" % maxf(0.0, _cooldown_sec - _bench_time)
 		var title: String = "SUSTAINED min" if mode == "sustained" else "BENCH"
 		out.append("%s %d/%d  %s%s  %s  (3-finger tap cancels)" % [title, _segment + 1, _segments.size(),
-			studio.REGION_NAMES[seg[0]], what, doing])
+			_place_name(int(seg[0])), what, doing])
 		if mode == "sustained":
 			out.append("fps %.0f  %s" % [_recent_fps(1000.0), studio.governor.overlay_text()])
 		return out
@@ -783,6 +783,10 @@ func _begin(segments: Array, seconds: float, warmup: float, run_mode: String) ->
 	var pvp: Node = studio.fp_mod
 	if pvp != null and bool(pvp.get("is_p2p_connected")):
 		return false
+	if studio.guest_place != "": # travelling would stand the three arenas into it, and all three rows would measure the same place
+		var first: int = int(segments[0][0])
+		segments = segments.filter(func(s: Array) -> bool: return int(s[0]) == first and str(s[1]) != "cooldown") \
+			.map(func(s: Array) -> Array: return [studio.region_idx, s[1]])
 	mode = run_mode
 	ab_mode = run_mode == "ab"
 	_segments = segments
@@ -848,13 +852,17 @@ func _enter_segment(idx: int) -> void:
 	if load_region:
 		_load_frames = 0
 		_load_usec = Time.get_ticks_usec()
-		studio.travel_to_region(_bench_region)
+		if studio.guest_place == "":
+			studio.travel_to_region(_bench_region)
 		_load_parts = studio.load_parts.duplicate()
 	combat.clear_story_override()
 	combat.reset_duel()
 	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL
 	if not _loading:
 		_apply_feature()
+
+func _place_name(region: int) -> String:
+	return studio.guest_place if studio.guest_place != "" else str(studio.REGION_NAMES[region])
 
 # The arena drawn, nothing left to bake and the shader curtain gone.
 func _loaded() -> bool:
@@ -896,7 +904,7 @@ func _tick_benchmark(ms: float) -> void:
 		_fpp_frames += 1 if player.fpp_view_active else 0
 	if mode == "bench" and (_spikes.size() < SPIKE_KEEP or ms > float(_spikes[-1]["ms"])):
 		keep_spike(_spikes, {
-			"ms": ms, "t": t, "region": studio.REGION_NAMES[_bench_region],
+			"ms": ms, "t": t, "region": _place_name(_bench_region),
 			"doing": "%s / %s / %d vfx / %d compiles%s" % [_bot_label, str(combat.last_combat_action), active_vfx_count(), new_compiles, (" [" + stall_context(ms) + "]") if ms > STALL_LOG_MS else ""]})
 	if mode == "bench":
 		_keep_worst(ms, t)
@@ -905,7 +913,7 @@ func _tick_benchmark(ms: float) -> void:
 
 func _close_segment() -> void:
 	var row: Dictionary = summarize(_bench_ms, _bench_count)
-	row["region"] = studio.REGION_NAMES[_bench_region]
+	row["region"] = _place_name(_bench_region)
 	row["feature"] = str(_segments[_segment][1])
 	row["cpu_ms"] = _cpu_sum / maxf(1.0, float(_bench_count))
 	row["gpu_ms"] = _gpu_sum / maxf(1.0, float(_bench_count))
@@ -916,7 +924,7 @@ func _close_segment() -> void:
 	row["render_scale"] = snappedf(get_viewport().scaling_3d_scale, 0.01) # Gothic Eclipse has its own on LOW
 	# The draw breakdown is taken here, after the window, never inside it.
 	if mode == "bench":
-		row["pass"] = 1 + int(float(_segment) / float(BENCH_REGIONS))
+		row["pass"] = 1 + int(float(_segment) / float(BENCH_REGIONS if studio.guest_place == "" else 1))
 		row.merge(_worst_row())
 		row.merge(_region_passes())
 	if mode == "sustained":
@@ -1101,7 +1109,8 @@ func _restore_after_benchmark() -> void:
 	var ds: Node = player.data_store
 	ds.tuning = _tuning_backup
 	combat.ai_mode = _ai_mode_backup
-	studio.travel_to_region(_region_backup)
+	if studio.guest_place == "":
+		studio.travel_to_region(_region_backup)
 	combat.reset_duel()
 	if _had_profile:
 		var file := FileAccess.open(CombatData.SAVE_PATH, FileAccess.WRITE)
