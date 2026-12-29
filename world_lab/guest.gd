@@ -28,6 +28,7 @@ var more: bool = true         # with the two other worlds (play.gd worlds=0: onl
 var crossing: bool = false    # on the way through a gate
 var boss: Boss = null         # the dragon, once somebody steps on what it keeps
 var fierce: bool = true       # the dragon fights whoever steps on what it keeps (play.gd dragon=0: it only shows itself, as before)
+var _lies: float = 0.0        # m his picture is over his body while he lies on a hill
 var alone: bool = false       # the usual rival is away: the dragon has you to itself
 var studio: Control = null
 var player: Node3D = null
@@ -417,6 +418,7 @@ func _physics_process(delta: float) -> void:
 
 # The game keeps the rival's body at one height (gesture_combat.gd holds it at 1.0). His picture is seated on the land instead, so he too stands in a hole.
 func _seat_rival(delta: float) -> void:
+	_lies = 0.0
 	var r: Node3D = _rival()
 	_bring(r, delta)
 	var model: Node3D = r.get_node_or_null("BossVeilModel") as Node3D if r != null and is_instance_valid(r) else null
@@ -434,13 +436,18 @@ func _seat_rival(delta: float) -> void:
 	var land: float = maxf(world.field.at(r.global_position.x, r.global_position.z), DEEPEST)
 	if land > 0.12: # on a hill his body goes up with the land; only a hole is left to the picture
 		var st: Dictionary = combat.target_stats[r]
-		if r.global_position.y < 1.0 + land:
+		if st.has("drop_s"): # knocked down he falls to the game's own floor, or it would wait for ever for him to land; his picture stays on the hill
+			if r.global_position.y < 1.15 + land:
+				r.global_position.y = 1.0
+				st["vel"] = (st.get("vel", Vector3.ZERO) as Vector3) * Vector3(1, 0, 1)
+			_lies = maxf(1.0 + land - r.global_position.y, 0.0)
+		elif r.global_position.y < 1.0 + land:
 			r.global_position.y = 1.0 + land
 			var v: Vector3 = st.get("vel", Vector3.ZERO)
 			st["vel"] = Vector3(v.x, maxf(v.y, 0.0), v.z)
 		land = 0.0
 	_sunk = lerpf(_sunk, land * (1.0 - smoothstep(0.3, 2.5, r.global_position.y - 1.0)), 1.0 - exp(-14.0 * delta))
-	var seat: Vector3 = (model.get_meta("nave_rest") as Vector3) + Vector3.UP * _sunk
+	var seat: Vector3 = (model.get_meta("nave_rest") as Vector3) + Vector3.UP * (_sunk + _lies)
 	var s: Dictionary = combat.target_stats[r]
 	if s.has("model_at"): # he lies or gets up: the game moves the picture itself, from here
 		s["model_at"] = seat

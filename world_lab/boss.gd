@@ -10,7 +10,7 @@ extends Node
 const Map := preload("res://world_lab/map.gd")
 const NAME: String = "VAURETH, THE CHAINED DEEP"
 const RING: float = 53.0            # m from the middle of the round to where its neck comes out of the water
-const HEALTH: float = 6000.0
+const HEALTH: float = 9000.0
 const LAND: float = 0.42            # the stone lies so high
 const FROM: Array[float] = [0.35, 2.35, 3.05, -0.35, 1.05] # where it may come up, rad; never behind the crane
 var guest: Node = null
@@ -125,18 +125,8 @@ func begin() -> void:
 	if td == null or not combat.target_stats.has(td) or player.pvp_rules:
 		return
 	guest.alone = true
-	var st: Dictionary = combat.target_stats[td]
-	_was = {}
-	for k in ["hp", "max_hp", "boss_name", "max_posture", "stats", "posture"]:
-		_was[k] = st.get(k)
 	_was_ai = combat.ai_mode
-	combat.ai_mode = combat.AIMode.STATIC_BAG
-	var numbers: Dictionary = combat.FighterStats.of(8).duplicate(true)
-	numbers["trait"] = "last_ember" # the game itself never kills it: its last blow leaves it at 1, and what follows is told here
-	st["stats"] = numbers
-	st["boss_name"] = NAME
-	st["max_posture"] = 520.0
-	st["max_hp"] = HEALTH
+	_dress()
 	hp = HEALTH
 	_write()
 	for i in range(Map.STARTS.size()): # who falls begins here again
@@ -160,6 +150,20 @@ func begin() -> void:
 	dragon._chain.clear()
 	dragon._under = true
 	_go("rise")
+
+# The rival gets the dragon's numbers; his own are kept for afterwards.
+func _dress() -> void:
+	var st: Dictionary = combat.target_stats[td]
+	_was = {}
+	for k in ["hp", "max_hp", "boss_name", "max_posture", "stats", "posture"]:
+		_was[k] = st.get(k)
+	combat.ai_mode = combat.AIMode.STATIC_BAG
+	var numbers: Dictionary = combat.FighterStats.of(8).duplicate(true)
+	numbers["trait"] = "last_ember" # the game itself never kills it: its last blow leaves it at 1, and what follows is told here
+	st["stats"] = numbers
+	st["boss_name"] = NAME
+	st["max_posture"] = 520.0
+	st["max_hp"] = HEALTH
 
 func _write() -> void:
 	var st: Dictionary = combat.target_stats[td]
@@ -299,7 +303,7 @@ func _choose() -> void:
 	if _angry():
 		bag = ["bite", "bite", "sweep", "jet", "leap", "leap"]
 	if absf(angle_difference(atan2(off.z, off.x), _theta)) > 2.2 and off.length() > 9.0: # you keep behind the middle: it comes round or spits
-		bag = ["jet", "dive", "dive"] if not _angry() else ["jet", "leap", "dive"]
+		bag = ["jet", "dive", "leap" if _angry() else "dive"]
 	var pick: String = _last
 	while pick == _last:
 		pick = bag[_rng.randi() % bag.size()]
@@ -321,7 +325,7 @@ func _do_bite(dt: float) -> void:
 		if u < 0.62:
 			_spot = _chest() + player.velocity * Vector3(1, 0, 1) * 0.12
 			var off: Vector3 = (_spot - mid()) * Vector3(1, 0, 1)
-			_spot = mid() + off.limit_length(Map.ROUND_R - 1.5) + Vector3.UP * LAND
+			_spot = mid() + off.limit_length(33.0) + Vector3.UP * LAND
 		_show_mark(_spot, 4.2, u / 1.06)
 		_seek(mid() + _out(_theta) * 44.0 + Vector3.UP * 18.0, _spot - _at, 4.6, dt)
 		return
@@ -609,6 +613,9 @@ func _read_blows() -> void:
 		_finish(false)
 		return
 	var st: Dictionary = combat.target_stats[td]
+	if str(st.get("boss_name", "")) != NAME or absf(float(st["max_hp"]) - HEALTH) > 1.0: # the game has seated its rival anew under it: that is no blow
+		_dress()
+		_write()
 	var now: float = float(st["hp"])
 	if now < hp - 0.01:
 		var hurt: float = hp - now
