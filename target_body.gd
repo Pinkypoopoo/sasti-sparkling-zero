@@ -10,7 +10,7 @@ extends SkeletonModifier3D
 const Motion := preload("res://motion.gd")
 const DRAW: float = 1.0 / 24.0
 const SHAPES: Dictionary = { # thumb, index, middle, ring, little: 0 open .. 1 shut
-	"fist": [1.0, 1.0, 1.0, 1.0, 1.0], "open": [0.1, 0.16, 0.12, 0.16, 0.24], "claw": [0.45, 0.42, 0.38, 0.42, 0.5], "grip": [0.9, 0.82, 0.8, 0.82, 0.86], "call": [0.8, 0.12, 0.18, 1.0, 1.0], "cup": [0.25, 0.28, 0.24, 0.28, 0.34],
+	"fist": [1.0, 1.0, 1.0, 1.0, 1.0], "open": [0.1, 0.16, 0.12, 0.16, 0.24], "claw": [0.45, 0.42, 0.38, 0.42, 0.5], "grip": [0.9, 0.82, 0.8, 0.82, 0.86], "call": [0.8, 0.12, 0.18, 1.0, 1.0], "cup": [0.25, 0.28, 0.24, 0.28, 0.34], "two": [0.85, 0.02, 0.04, 1.0, 1.0],
 }
 const Limits := preload("res://pose_limits.gd")
 const Touch := preload("res://body_touch.gd")
