@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the app "SSZ Robot" on a phone from the laptop, films the screen and fetches the results. USB or Wi-Fi debugging, whichever is connected.
-#   bash play_all/robot_phone.sh --serial <name from adb devices> [--apk build/ssz-robot.apk] [--no-film] [--force]
+# Runs the robot of the phone app (MEASURE THE SPEED) from the laptop, films the screen and fetches the results. USB or Wi-Fi debugging, whichever is connected.
+#   bash play_all/robot_phone.sh --serial <name from adb devices> [--apk build/ssz.apk] [--no-film] [--force]
 # It starts only when the phone is on the charger and its screen is off, so nobody is using it (--force = the owner said so and is looking).
 # It touches only this one app: installs it, wakes the screen, opens it, films, closes it and lets the screen sleep.
 # No setting of the phone is changed. If a false touch swipes the app away, it is opened again and goes on.
@@ -8,7 +8,7 @@
 #   -> build/robot/<time>/  film_01.mp4 ..., robot.json, result.png, pictures, heat.txt, log.txt
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-PKG=com.pinkypoopoo.sastisparklingzero.robot
+PKG=com.pinkypoopoo.sastisparklingzero.tests
 ADB="${ADB:-adb}"; SERIAL=""; APK=""; FILM=1; FORCE=0; LIMIT_S="${LIMIT_S:-1500}"; PIECE_S="${PIECE_S:-170}"
 while [ $# -gt 0 ]; do case "$1" in
 	--serial) SERIAL="$2"; shift 2;; --apk) APK="$2"; shift 2;; --no-film) FILM=0; shift;; --force) FORCE=1; shift;;
@@ -24,9 +24,14 @@ if [ "$FORCE" = 0 ]; then
 fi
 OUT="build/robot/$(date +%Y-%m-%d_%H%M%S)"; mkdir -p "$OUT"
 [ -z "$APK" ] || "$ADB" -s "$SERIAL" install -r "$APK" >"$OUT/log.txt" 2>&1 || die "the app could not be installed, see $OUT/log.txt"
-sh_ pm path "$PKG" | grep -q package: || die "SSZ Robot is not on the phone, give --apk"
+sh_ pm path "$PKG" | grep -q package: || die "the app is not on the phone, give --apk"
 
 FILMER=""; DONE=0
+# The app opens its start page, unless this file says that the robot goes on (robot.gd, GO_ON).
+open_robot() {
+	sh_ run-as "$PKG" sh -c "'mkdir -p files/robot; echo 1 >files/robot/go_on'"
+	sh_ monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+}
 restore() {
 	[ "$DONE" = 1 ] && return; DONE=1
 	[ -n "$FILMER" ] && { touch "$OUT/.stop"; sh_ pkill -INT screenrecord; wait "$FILMER" 2>/dev/null; rm -f "$OUT/.stop"; }
@@ -42,7 +47,7 @@ sleep "${NAP:-2}"
 sh_ dumpsys window | grep -Eq 'mDreamingLockscreen=true|isKeyguardShowing=true' && die "the phone is locked with a code: unlock it once and start again with --force"
 sh_ am force-stop "$PKG"
 since="$(sh_ date "'+%m-%d %H:%M:%S.000'")"
-sh_ monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+open_robot
 sleep "${NAP:-2}"
 [ -n "$(sh_ pidof "$PKG")" ] || die "the app did not start"
 
@@ -66,7 +71,7 @@ while :; do
 	[ -n "$where" ] && break
 	echo "$(date +%T) $(sh_ dumpsys battery | awk '/temperature:/ {printf "battery %.1f C", $2 / 10}') $(sh_ dumpsys thermalservice | grep -m1 'Thermal Status')" >>"$OUT/heat.txt"
 	if sh_ dumpsys activity activities | grep -i resumedactivity | grep -q "$PKG"; then gone=0; else gone=$((gone + 1)); fi # between two tests it is away for a moment
-	[ "$gone" -ge 4 ] && { sh_ monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; gone=0; echo "opened again" >>"$OUT/heat.txt"; }
+	[ "$gone" -ge 4 ] && { open_robot; gone=0; echo "opened again" >>"$OUT/heat.txt"; }
 	[ $(($(date +%s) - began)) -gt "$LIMIT_S" ] && { printf '%s\n' "$log" >"$OUT/log.txt"; die "not finished after $LIMIT_S s, see $OUT"; }
 done
 printf '%s\n' "$log" >"$OUT/log.txt"

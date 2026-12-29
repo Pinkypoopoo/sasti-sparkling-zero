@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds the phone app "SSZ Tests": every test of the start menu in one APK for Android. A separate app with a save of its own (package ...sastisparklingzero.tests),
-# so the normal game on the phone stays as it is. It never asks for game updates.
-#   KEY=/path/ssz-tests.keystore bash play_all/build_phone.sh      -> build/ssz-tests.apk
-#   ROBOT=1 KEY=... bash play_all/build_phone.sh             -> build/ssz-robot.apk, the app "SSZ Robot" (robot/), which plays and measures every test by itself
+# Builds the one phone app: the game, the test arenas and the robot that measures the speed, in one APK for Android (first scene: phone.tscn).
+#   KEY=/path/ssz-tests.keystore bash play_all/build_phone.sh      -> build/ssz.apk
+# Its package is ...sastisparklingzero.tests, the name of the older app "SSZ Tests", so it is installed over that one and keeps its save. It never asks for game
+# updates: a new version is installed from the same link (download/ssz.apk).
 # KEY has the alias ssztests and the password ssztests. Always the same key, or the phone refuses to put a new version over the old one.
 # Needs the Godot 4.7 Android export templates, and Java and the Android SDK set in Godot's editor settings.
 # The project is copied and only the copy is changed.
@@ -11,9 +11,8 @@ cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
 GODOT="${GODOT:-godot}"
 PRESET="Android 144Hz Standalone"
-ID=tests; TITLE="SSZ Tests"; FIRST=play_all/phone.tscn
-[ -n "${ROBOT:-}" ] && { ID=robot; TITLE="SSZ Robot"; FIRST=play_all/robot/robot.tscn; }
-OUT="$ROOT/build/ssz-$ID.apk"
+ID=tests; TITLE="Sasti Sparkling Zero"; FIRST=play_all/phone.tscn
+OUT="$ROOT/build/ssz.apk"
 WORK="${WORK:-$(mktemp -d)}"
 LOG="$WORK.log"
 fail() { grep -E 'ERROR|error' "$LOG" 2>/dev/null | head -20; echo "PHONE_BUILD_FAILED: $*"; exit 1; }

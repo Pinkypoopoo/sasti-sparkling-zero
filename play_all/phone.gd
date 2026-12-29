@@ -1,15 +1,20 @@
 extends Control
 
-# First scene of the phone app "SSZ Tests" (build_phone.sh). A phone cannot start Godot again with other words as start.sh does, so the list and the
-# picked test share one start: the test takes the place of the list, and TEST > BACK TO THE LIST starts the whole app afresh (phone_bar.gd).
+# First scene of the phone app (build_phone.sh): the game, the test arenas and the robot (robot/robot.gd) in one. A phone cannot start Godot again with other words
+# as start.sh does, so the start page and what is picked share one start: it takes the page's place, and the way back starts the whole app afresh (phone_bar.gd).
 const Tests := preload("res://play_all/tests.gd")
 const Menu := preload("res://play_all/menu.gd")
 const Bar := preload("res://play_all/phone_bar.gd")
+const Robot := preload("res://play_all/robot/robot.gd")
 const LAST: String = "user://ssz_last_test"
 var _menu: Menu = null
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if Robot.goes_on(): # the robot starts the app again before every test
+		measure.call_deferred()
+		return
+	Robot.give_save_back() # it was closed in the middle of its work
 	var pick: String = Tests.arg("phone_pick") # only for trying the app on a PC
 	if pick != "":
 		start.call_deferred(int(pick) - 1)
@@ -23,7 +28,14 @@ func last() -> String:
 
 func version() -> String:
 	var build: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://build_id.json")) if FileAccess.file_exists("res://build_id.json") else null
-	return "SSZ Tests, version %s, %s" % [build.get("hash", "?"), build.get("made", "")] if build is Dictionary else ""
+	return "Version %s, %s" % [build.get("hash", "?"), build.get("made", "")] if build is Dictionary else ""
+
+# The robot plays and measures everything by itself; no finger gets through until it has finished.
+func measure() -> void:
+	if _menu != null:
+		_menu.queue_free()
+	get_tree().root.add_child(Robot.new())
+	queue_free()
 
 func start(i: int) -> void:
 	var test: Dictionary = Tests.LIST[i]

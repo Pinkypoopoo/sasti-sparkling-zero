@@ -18,6 +18,7 @@ var _held: Dictionary = {}      # fingers that belong to this layer
 var _hot: String = ""
 var _hot_s: float = 0.0
 var _going: bool = false
+var _shown: bool = true         # over the whole game only while its main menu is open, never in a fight
 var _slow: float = 0.0          # ms, the slowest picture of the last second
 var _slow_was: float = 0.0
 var _tick: float = 0.0
@@ -39,6 +40,11 @@ func _process(delta: float) -> void:
 		_studio = home.find_child("DevStudio", true, false)
 		if _studio != null:
 			_settle()
+	if test["id"] == "game":
+		var now: bool = _studio != null and _studio.menu != null and _studio.menu.page == _studio.menu.Page.MAIN
+		if now != _shown:
+			_shown = now
+			_pad.queue_redraw()
 	_slow = maxf(_slow, delta * 1000.0)
 	_tick += delta
 	_hot_s = maxf(0.0, _hot_s - delta)
@@ -63,6 +69,9 @@ func _settle() -> void:
 		_studio.player.data_store.save_to_disk(_studio.player, _studio.combat)
 		FileAccess.open("user://best_look", FileAccess.WRITE).store_string("1")
 	elif test["id"] != "game":
+		for one: Node in get_tree().root.get_children():
+			while one.get("warm") is bool and not one.get("warm"):
+				await get_tree().process_frame
 		_sharpen()
 	for one: Node in get_tree().root.get_children():
 		if one.get("_help") is Label:
@@ -92,7 +101,7 @@ func _unit() -> float:
 
 func _tab() -> Rect2:
 	var u: float = _unit()
-	return Rect2(_pad.size.x * 0.5 + 236.0 * u, 8.0 * u, 92.0 * u, 48.0 * u)
+	return Rect2(_pad.size.x * 0.5 + 236.0 * u, 8.0 * u, (92.0 if test["id"] != "game" else 130.0) * u, 48.0 * u)
 
 func _page() -> Rect2:
 	var u: float = _unit()
@@ -101,7 +110,7 @@ func _page() -> Rect2:
 	return Rect2(_pad.size.x * 0.5 - 420.0 * u, 92.0 * u, 840.0 * u, 470.0 * u)
 
 func _lay_out() -> void:
-	_spots = [[_tab(), "CLOSE" if open else "TEST", "tab"]]
+	_spots = [[_tab(), "CLOSE" if open else "TEST", "tab"]] if test["id"] != "game" else ([[_tab(), "START PAGE", "back"]] if _shown else [])
 	if not open:
 		return
 	var u: float = _unit()
@@ -118,7 +127,7 @@ func _lay_out() -> void:
 		for i in range(8):
 			var w: float = (page.size.x - 40.0 * u - 3.0 * gap) / 4.0
 			_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 4) * (w + gap), 306.0 * u + floorf(i / 4.0) * 54.0 * u), Vector2(w, 46.0 * u)), str(i + 1), str(i + 1)])
-	_spots.append([Rect2(page.position + Vector2(20.0 * u, page.size.y - 84.0 * u), Vector2(page.size.x - 40.0 * u, 64.0 * u)), "BACK TO THE LIST", "back"])
+	_spots.append([Rect2(page.position + Vector2(20.0 * u, page.size.y - 84.0 * u), Vector2(page.size.x - 40.0 * u, 64.0 * u)), "BACK TO THE START PAGE", "back"])
 
 func _ideas() -> Node:
 	var lab: Node = _with("begin_fight")
@@ -182,7 +191,7 @@ func _input(event: InputEvent) -> void:
 		_back()
 
 func _mine(at: Vector2) -> bool:
-	return _tab().grow(6.0 * _unit()).has_point(at) or (open and _page().has_point(at))
+	return (_shown and _tab().grow(6.0 * _unit()).has_point(at)) or (open and _page().has_point(at))
 
 func _do(what: String) -> void:
 	match what:

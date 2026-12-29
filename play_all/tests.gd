@@ -3,6 +3,7 @@ extends RefCounted
 # Everything the start menu offers. One entry = one test: "run" is what Godot gets on its command line.
 # For the phone app (phone.gd): "touch" says how it is played with fingers, "taps" are its extra buttons, [what it says, the key it presses or a word phone_bar.gd knows].
 const OPEN: String = "res://play_all/open.gd"
+const LARGE: Array[String] = ["game", "arena"] # the large cards of the phone's start page
 const LIST: Array[Dictionary] = [
 	{"id": "combat", "name": "NEW COMBAT", "line": "Hits on the face, feints, parries, grabs, gore.",
 		"keys": "J K hit   N feint   F parry   Z grab   F3 old / new",
@@ -14,7 +15,7 @@ const LIST: Array[Dictionary] = [
 		"touch": "Let him come close and push him away. The view changes by itself.",
 		"taps": [["OLD / NEW", "F3"], ["ONE ENEMY", "1"], ["TWO ENEMIES", "2"], ["IN AND OUT", "3"], ["BACKSTAB", "4"], ["SHOW THE CIRCLE", "F4"]],
 		"run": ["-s", OPEN, "--", "open=res://camera_lab/play.tscn", "tier=4"]},
-	{"id": "arena", "name": "LIVING ARENA", "line": "A wide drowned country, eight places to fight in.",
+	{"id": "arena", "name": "LIVING ARENA", "title": "THE NEW MAP", "line": "A wide drowned country, eight places to fight in.",
 		"keys": "F5 next place   F6 sliders   F8 giant spell   F9 heal",
 		"touch": "Fight, run through grass and water, blast the ground. NEXT PLACE: eight in all.",
 		"taps": [["NEXT PLACE", "F5"], ["GIANT SPELL", "F8"], ["HEAL THE ARENA", "F9"], ["MEASURE SPEED", "F7"]],
@@ -29,7 +30,7 @@ const LIST: Array[Dictionary] = [
 		"touch": "The same fight. TODAY / DRAWN changes the look while you play.",
 		"taps": [["TODAY / DRAWN", "F3"], ["HE STANDS STILL", "2"], ["HE FIGHTS", "1"]],
 		"run": ["-s", OPEN, "--", "open=res://play_all/fight.gd", "look=1"]},
-	{"id": "game", "name": "THE WHOLE GAME", "line": "The normal game with the new combat in it.",
+	{"id": "game", "name": "THE WHOLE GAME", "title": "PLAY THE GAME", "line": "The normal game with the new combat in it.",
 		"keys": "Its own menu, all fighters and arenas",
 		"touch": "Its own menu. The drawn look is in SETTINGS, FIGHTERS.",
 		"taps": [],

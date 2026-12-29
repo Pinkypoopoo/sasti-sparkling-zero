@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-# The app "SSZ Robot": it opens, takes no finger from the glass, plays every test by itself, measures it, and at the end shows this build beside the last one.
+# The robot of the phone app (MEASURE THE SPEED on its start page, phone.gd): it takes no finger from the glass, plays every test by itself, measures it, and at the end shows this build beside the last one.
 #   one test per start of the app; where it stands is in user://robot/run.json, so after a crash or a phone call it goes on with the next one
 #   stop without touching: a volume key twice within three seconds. The power button lets it sleep, on waking up the test begins again.
 #   results: user://robot/ and Documents/ssz_robot/ (a page as a picture, the numbers, two pictures of every test)
@@ -13,6 +13,9 @@ const Keys := preload("res://keys.gd")
 const DIR: String = "user://robot"
 const RUN: String = DIR + "/run.json"
 const HISTORY: String = DIR + "/history.json"
+const GO_ON: String = DIR + "/go_on"    # it stands when the next start of the app belongs to the robot (robot_phone.sh writes it too)
+const OWN_SAVE: String = DIR + "/own_save" # the player's save waits here while the tests start from the standard
+const SAVES: Array[String] = ["dev_profile.json", "dev_profile.json.bak"]
 const BONE := Color(0.96, 0.94, 0.88)
 const NIGHT := Color(0.04, 0.03, 0.05)
 const RED := Color(0.9, 0.2, 0.2)
@@ -37,6 +40,7 @@ var _playing: bool = false
 var _hurt: bool = false         # something of Android lay over the game while it was measured
 var _paused: bool = false
 var _ending: bool = false
+var _over: bool = false         # the end page stands and takes fingers again
 var _volume: int = -1
 var _volume_at: int = -100000
 var _tick: float = 0.0
@@ -81,9 +85,36 @@ func _guard(limit_s: float) -> void:
 			_alive_ms = Time.get_ticks_msec()
 		elif Time.get_ticks_msec() - _alive_ms > int(limit_s * 1000.0):
 			print("ROBOT_HANG, starting again")
+			_write(GO_ON, "1")
 			PhoneSide.start_again()
 			OS.delay_msec(3000)
 			OS.kill(OS.get_process_id())
+
+# --- The player's own things ------------------------------------------------------------------------------------------------
+
+static func goes_on() -> bool:
+	if not FileAccess.file_exists(GO_ON):
+		return false
+	DirAccess.remove_absolute(GO_ON)
+	return true
+
+static func _keep_save() -> void:
+	if DirAccess.dir_exists_absolute(OWN_SAVE):
+		return
+	DirAccess.make_dir_recursive_absolute(OWN_SAVE)
+	for one in SAVES:
+		if FileAccess.file_exists("user://" + one):
+			DirAccess.rename_absolute("user://" + one, OWN_SAVE + "/" + one)
+
+static func give_save_back() -> void:
+	if not DirAccess.dir_exists_absolute(OWN_SAVE):
+		return
+	for one in SAVES:
+		if FileAccess.file_exists("user://" + one):
+			DirAccess.remove_absolute("user://" + one)
+		if FileAccess.file_exists(OWN_SAVE + "/" + one):
+			DirAccess.rename_absolute(OWN_SAVE + "/" + one, "user://" + one)
+	DirAccess.remove_absolute(OWN_SAVE)
 
 # --- The run ---------------------------------------------------------------------------------------------------------------
 
@@ -105,6 +136,7 @@ func _steps() -> Array:
 	return Plan.STEPS.filter(func(s: Dictionary) -> bool: return only.is_empty() or only.has(s["id"]))
 
 func _begin() -> void:
+	_keep_save()
 	var old: Variant = _read(RUN)
 	var now: int = int(Time.get_unix_time_from_system())
 	if old is Dictionary and str(old.get("build", "")) == build() and now - int(old.get("began", 0)) < OLD_RUN_S and not bool(old.get("done", true)):
@@ -124,7 +156,7 @@ func _begin() -> void:
 			"screen": "%d x %d" % [get_window().size.x, get_window().size.y], "panel_hz": roundi(DisplayServer.screen_get_refresh_rate()), "blocked": 0}
 		var left: float = COUNTDOWN_S * quick
 		while left > 0.0:
-			_page = [["SSZ ROBOT", BONE], ["", BONE], ["Touch is off. It plays every test by itself, about %d minutes." % _minutes(), BONE], ["Stop: press a volume key twice.", RED],
+			_page = [["SSZ ROBOT", BONE], ["", BONE], ["Touch is off. It plays every test by itself, about %d minutes." % minutes(_steps(), quick), BONE], ["Stop: press a volume key twice.", RED],
 				["", BONE], ["Best on the charger. It starts in %d" % ceili(left), BONE]]
 			_pad.queue_redraw()
 			await get_tree().process_frame
@@ -139,12 +171,12 @@ func _begin() -> void:
 	else:
 		_step(_steps()[run["step"]])
 
-func _minutes() -> int:
+static func minutes(steps: Array = Plan.STEPS, times: float = 1.0) -> int:
 	var s: float = 0.0
-	for one in _steps():
+	for one: Dictionary in steps:
 		s += 12.0
 		for p in one["parts"]:
-			s += float(p[1]) + 3.0
+			s += float(p[1]) * times + 3.0
 	return ceili(s / 60.0)
 
 func _note(what: String) -> void:
@@ -203,7 +235,7 @@ func _standing(t0: int) -> bool:
 			continue
 		_studio.perf_hud.calib_pending = false
 		var lab: Node = _with("ready_now")
-		if (lab == null or lab.get("ready_now")) and (_with("begun") == null or _with("begun").get("begun")) and (_with("guest") == null or _with("guest").get("guest") != null):
+		if (lab == null or lab.get("ready_now")) and (_with("begun") == null or _with("begun").get("begun")) and (_with("warm") == null or _with("warm").get("warm")):
 			for _i in range(30):
 				await get_tree().process_frame
 			return true
@@ -416,9 +448,11 @@ func _again() -> void:
 	_line = ""
 	_pad.queue_redraw()
 	await get_tree().process_frame
+	_write(GO_ON, "1")
 	if PhoneSide.start_again():
 		await get_tree().create_timer(5.0, true, false, true).timeout
 		_note("Android did not start the app again, the next test ran in the same start")
+	DirAccess.remove_absolute(GO_ON)
 	for one: Node in get_tree().root.get_children():
 		if one != self:
 			one.queue_free()
@@ -479,6 +513,11 @@ func _finish(why: String = "") -> void:
 	for one: Node in get_tree().root.get_children(): # nothing left to warm the phone with
 		if one != self:
 			one.queue_free()
+	for _i in range(3):
+		await get_tree().process_frame
+	give_save_back()
+	_over = true
+	_pad.queue_redraw()
 	DisplayServer.screen_set_keep_on(false)
 	OS.low_processor_usage_mode = true
 	print("ROBOT_DONE ", dir)
@@ -542,7 +581,7 @@ func _draw_pad() -> void:
 		return
 	_pad.draw_rect(Rect2(Vector2.ZERO, size), NIGHT)
 	var table: bool = _page.size() > 7
-	var high: float = minf(30.0, 600.0 / float(_page.size())) * u if table else 44.0 * u
+	var high: float = minf(30.0, 560.0 / float(_page.size())) * u if table else 44.0 * u
 	var y: float = 34.0 * u if table else size.y * 0.5 - high * float(_page.size()) * 0.4
 	for row: Array in _page:
 		if row[0] is Array:
@@ -552,6 +591,21 @@ func _draw_pad() -> void:
 		else:
 			_pad.draw_string(font, Vector2(size.x * 0.05, y), str(row[0]), HORIZONTAL_ALIGNMENT_LEFT if table else HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.9, int(high * 0.62), row[1])
 		y += high
+	if _over:
+		var r: Rect2 = _way_back()
+		_pad.draw_rect(r, RED)
+		_pad.draw_string(font, Vector2(r.position.x, r.get_center().y + 6.0 * u), "BACK TO THE START PAGE", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(16.0 * u), BONE)
+
+func _way_back() -> Rect2:
+	var u: float = _pad.size.y / 648.0
+	return Rect2(_pad.size.x * 0.5 - 150.0 * u, 594.0 * u, 300.0 * u, 48.0 * u)
+
+func _go_back() -> void:
+	_over = false
+	print("ROBOT_BACK")
+	if PhoneSide.start_again():
+		await get_tree().create_timer(2.0, true, false, true).timeout
+	get_tree().quit()
 
 # --- No finger gets through ------------------------------------------------------------------------------------------------
 
@@ -559,10 +613,15 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse or event is InputEventGesture or event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
 		if event is InputEventScreenTouch and event.is_pressed():
+			if _over and _way_back().has_point((event as InputEventScreenTouch).position):
+				_go_back()
 			blocked += 1
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if _over:
+				_go_back()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_hurt = true
 		NOTIFICATION_APPLICATION_PAUSED: # power button, home, a call: Android stops the game here
