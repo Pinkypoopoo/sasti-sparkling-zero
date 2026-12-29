@@ -128,7 +128,7 @@ func chase(c: Node) -> bool:
 	p.launch_speed(13.5) # the ceiling of a launcher, not that of a jump
 	_aim(c, td)
 	if p.dash_vfx != null:
-		p.dash_vfx.play_sfx("dash")
+		p.dash_vfx.play_sfx("vanish")
 		p.dash_vfx.spawn_cel_smoke(p.global_position - Vector3.UP * 0.75, 6, Vector3.DOWN, 1.0)
 	said = "chase"
 	return true

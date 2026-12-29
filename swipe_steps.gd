@@ -98,7 +98,7 @@ func _leap(p: Node, away: Vector3) -> void:
 	p.velocity = _way + Vector3.UP * p.tune_f("leap_up_ms", 9.0)
 	p.dash_cd_timer = p.tune_f("dash_cd_s", 0.25)
 	if p.dash_vfx != null:
-		p.dash_vfx.play_sfx("dash")
+		p.dash_vfx.play_sfx("vanish")
 		p.dash_vfx.spawn_cel_smoke(p.global_position - Vector3.UP * 0.75, 5, -away, 0.9)
 
 # The first part of the leap slips a blow like the first part of a dash.
