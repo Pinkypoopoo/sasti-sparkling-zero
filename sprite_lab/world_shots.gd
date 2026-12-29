@@ -78,6 +78,21 @@ func _do_coat() -> void:
 		await _frames(10)
 		await _shot("coat_%03d" % deg)
 
+func _do_rivals() -> void: # the others, one picture each: rivals=1,2,...
+	for n in str(opt.get("rivals", "1")).split(",", false):
+		player.data_store.tuning["vrm_rival_model"] = float(n)
+		combat.seat_rival_slot(-1)
+		await _marks(9.0)
+		var model: Node3D = guest._rival().get_node("BossVeilModel")
+		while player.data_store.tuning_bool("look4", false) and not player.get_node("Look4").worn.has(model.get_instance_id()):
+			await _frames(5)
+		if opt.has("health"):
+			combat.target_stats[guest._rival()]["hp"] = float(combat.target_stats[guest._rival()]["max_hp"]) * float(opt["health"])
+		var at: Vector3 = guest._rival_at()
+		_look_from(at + (player.global_position - at).normalized().rotated(Vector3.UP, 0.45) * 3.4 + Vector3(0.0, 0.4, 0.0), at + Vector3(0.0, 0.05, 0.0), 38.0, 0.0)
+		await _frames(10)
+		await _shot("rival_%s_%s" % [n, str(model.get_meta("vrm_fighter", {}).get("name", "x"))])
+
 func _do_turn() -> void: # once round him
 	await _marks(14.0)
 	_calm()

@@ -134,8 +134,10 @@ func paint(steps: Array, much: float) -> void:
 	for k in range(2):
 		for v: Vector4 in _own_colours[k]:
 			var c := Vector3(v.x, v.y, v.z)
-			if Fit.hot(c) > 0.5:
-				out[k].append(v)
+			if Fit.hot(c) > 0.5: # a colour he is known by stays; only the arena's own one, red, may shine at full strength
+				if not (c.x > c.y and c.x > c.z):
+					c = c.lerp(Fit.fitted(c, _steps, 1.0, false), 0.40 * much if not _steps.is_empty() else 0.0)
+				out[k].append(Vector4(c.x, c.y, c.z, v.w))
 				continue
 			if not _steps.is_empty(): # and as much light and dark as the arena has: steel up towards the paper, shadows down towards the ink
 				c *= lerpf(1.0, lerpf(0.75, 1.75, smoothstep(0.03, 0.22, Fit.lum(c))) if k == 0 else 0.55, much)

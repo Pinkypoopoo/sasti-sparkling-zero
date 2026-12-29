@@ -13,7 +13,7 @@ static func lum(c: Vector3) -> float:
 	return c.dot(Vector3(0.299, 0.587, 0.114))
 
 # c = linear. much 0 = as it was, 1 = wholly the arena's.
-static func fitted(c: Vector3, steps: Array, much: float) -> Vector3:
+static func fitted(c: Vector3, steps: Array, much: float, glow: bool = true) -> Vector3: # glow = strong colours keep out of it
 	if steps.is_empty():
 		return c
 	var l: float = lum(c)
@@ -25,7 +25,7 @@ static func fitted(c: Vector3, steps: Array, much: float) -> Vector3:
 			if l <= steps[i][1]:
 				there = (steps[i - 1][0] as Vector3).lerp(steps[i][0], (l - steps[i - 1][1]) / maxf(steps[i][1] - steps[i - 1][1], 0.0001))
 				break
-	return c.lerp(there, much * (1.0 - hot(c)))
+	return c.lerp(there, much * (1.0 - hot(c) if glow else 1.0))
 
 # 1 = a strong colour of its own.
 static func hot(c: Vector3) -> float:
