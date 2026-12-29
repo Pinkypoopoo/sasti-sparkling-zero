@@ -70,6 +70,17 @@ func _settle() -> void:
 		if one.get("help") is bool:
 			one.set("help", false)
 
+func _smooth() -> bool:
+	return float(_studio.player.data_store.tuning_get("motion_fps", 60.0)) > 24.0
+
+# The same as SETTINGS, MOTION in the game (main_menu.gd, "set_motion"). In a test it is only lent, in the whole game it is the player's own setting.
+func _change_motion() -> void:
+	if test["id"] == "game":
+		_studio.menu.act("set_motion")
+		return
+	var held: bool = _smooth()
+	_studio.player.data_store.borrow({"motion_fps": 24.0 if held else 60.0, "look4_hold": 15.0 if held else 0.0, "look4_timing": 0.0 if held else 1.0})
+
 func _sharpen() -> void:
 	_studio.player.data_store.borrow({"render_scale": SHARP[_sharp]})
 	_studio.player.apply_render_scale()
@@ -96,6 +107,8 @@ func _lay_out() -> void:
 	var u: float = _unit()
 	var page: Rect2 = _page()
 	var rows: Array = (test["taps"] as Array).duplicate()
+	if _studio != null:
+		rows.append(["MOTION: " + ("SMOOTH" if _smooth() else "HELD"), "motion"])
 	rows.append(["PICTURE %d %%" % roundi(SHARP[_sharp] * 100.0), "sharp"])
 	var gap: float = 14.0 * u
 	var wide: float = (page.size.x - 40.0 * u - 2.0 * gap) / 3.0
@@ -180,6 +193,8 @@ func _do(what: String) -> void:
 		"sharp":
 			_sharp = (_sharp + 1) % SHARP.size()
 			_sharpen()
+		"motion":
+			_change_motion()
 		"begin_fight":
 			var lab: Node = _with(what)
 			if lab != null and lab.get("ready_now"):
