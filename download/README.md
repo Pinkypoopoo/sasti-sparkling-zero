@@ -1,6 +1,6 @@
-# The phone apps
+# The phone app
 
-Android, 176 MB each. Both stand beside the normal game and have a save of their own. Built with `play_all/build_phone.sh` from this branch. The signing key is not in the repository.
+`ssz.apk` is the one app for Android: the game, the test arenas and the speed test (see `play_all/README.md`). It is stored with Git LFS and `.lfsconfig` leaves it out of
+every clone, so here it is only a small text file. The real file: https://github.com/Pinkypoopoo/sasti-sparkling-zero/raw/Pinkypoopoo-patch-1/download/ssz.apk
 
-- [ssz-robot.apk](https://github.com/Pinkypoopoo/sasti-sparkling-zero/raw/claude/project-thread-fl48cw/download/ssz-robot.apk): SSZ Robot. Takes no touch, plays every test by itself for about 10 minutes and measures the speed. A volume key twice = stop.
-- [ssz-tests.apk](https://github.com/Pinkypoopoo/sasti-sparkling-zero/raw/claude/project-thread-fl48cw/download/ssz-tests.apk): SSZ Tests. All tests of `play_all` to play by hand.
+Every upload counts for ever against GitHub's free 10 GB, so upload only versions that are meant to be installed.
