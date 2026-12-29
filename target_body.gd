@@ -31,6 +31,8 @@ var shapes: Array = []             # overrides the clip's hands: [left, right] n
 var _bones: PackedInt32Array = []
 var _id: Dictionary = {}
 var _raw: Array[Quaternion] = []
+var _old_raw: Array[Quaternion] = [] # what stood on the bones when the clip changed
+var _old_hips := Vector3.ZERO
 var _out: Array[Quaternion] = []
 var _gap: Array[Quaternion] = []
 var _hips_out := Vector3.ZERO
@@ -120,6 +122,13 @@ func _meta(key: String, fallback: Variant) -> Variant:
 		return fallback
 	return ap.get_animation(_clip).get_meta(key, fallback)
 
+# More than one drawing of the same move can be apart.
+static func _far_apart(a: Array[Quaternion], b: Array[Quaternion]) -> bool:
+	for i in range(a.size()):
+		if a[i].angle_to(b[i]) > 0.2:
+			return true
+	return false
+
 func _process_modification_with_delta(delta: float) -> void:
 	var skel: Skeleton3D = get_skeleton()
 	if skel == null or ap == null or not is_instance_valid(ap):
@@ -141,6 +150,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	_at = at
 	if fresh:
 		_dur = float(_meta("in", 0.12)) * _tune("target_blend", 1.0) if _started else 0.0
+		_old_raw = _raw.duplicate()
+		_old_hips = hips
+	# Who only says play() still has the last drawing of the old clip on the bones for a picture or two: the way from one move into the next is
+	# measured when the first drawing of the new one is really there. Without this the rival jumped from move to move.
+	var arrived: bool = false
+	if not fresh and not _old_raw.is_empty() and _raw != _old_raw:
+		arrived = hips.distance_to(_old_hips) > 0.04 or _far_apart(_raw, _old_raw)
+		_old_raw = []
+	if fresh or arrived:
 		_clock = 0.0
 		for i in range(_bones.size()):
 			_gap[i] = (_out[i] * _raw[i].inverse()).normalized()
@@ -170,7 +188,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
 	_catch(skel)
-	_hold_on(skel, delta)
+	_hold_on(skel, 0.0 if held and not _grips_on else delta) # nobody lets go while the picture stands
 	_touch(skel)
 	if not eyes:
 		_stand(skel, delta if not held else 0.0)

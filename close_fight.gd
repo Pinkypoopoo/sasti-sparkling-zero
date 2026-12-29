@@ -18,6 +18,12 @@ const WAYS: Dictionary = {
 	"down": [[0.0, 0.0, 0.84, 0.0, 0.0, 0.0], [0.2, 0.0, 0.85, 0.05, 0.0, 0.0], [0.55, 0.0, 0.76, 1.0, 58.0, 0.55], [0.74, 0.0, 0.8, 1.55, 90.0, 1.3], [1.0, 0.0, 1.1, 0.0, 86.0, 0.0]],
 	"up": [[0.0, 0.0, 0.84, 0.0, 0.0], [0.5, 0.0, 0.85, 0.0, 0.0], [1.0, 0.0, 0.8, 0.75, -14.0]],
 }
+# The same ways for whoever has drawings of his own for being thrown ("flung_*"): how he lies in the air is in the drawing, only the place is here.
+const OWN_WAYS: Dictionary = {
+	"side": [[0.0, 0.0, 0.84, 0.0], [0.25, 8.0, 0.80, 0.0], [0.5, 34.0, 0.92, 0.10], [0.75, 74.0, 1.04, 0.24], [1.0, 104.0, 1.18, 0.34]],
+	"down": [[0.0, 0.0, 0.84, 0.0], [0.18, 0.0, 0.74, 0.0], [0.36, 0.0, 0.52, 0.62], [0.55, 0.0, 0.16, 1.18], [0.73, 0.0, 0.06, 1.26], [0.87, 0.0, 0.62, 1.0], [1.0, 0.0, 1.10, 0.0]],
+	"up": [[0.0, 0.0, 0.84, 0.0], [0.5, 0.0, 0.72, -0.04], [0.83, 0.0, 0.66, 0.42], [1.0, 0.0, 0.70, 0.75]],
+}
 const TIMES: Dictionary = {"side": 8.0 / 24.0, "down": 11.0 / 24.0, "up": 6.0 / 24.0}
 
 var phase: Phase = Phase.NONE
@@ -36,6 +42,8 @@ var _his_wait: float = 4.0
 var _guarded: float = 0.0         # how long the player has been hiding
 var _pulled_from := Vector2.ZERO
 var _body: CharacterBody3D = null  # the player
+var _higher: float = 0.0          # the two do not stand at the same height of their bodies: so much the held one is above the holder
+var _early: bool = false          # the hands go for him before they arrive
 
 static func on(p: Node) -> bool:
 	return FaceHits.on(p) and p.has_own_library() and p.tune_bool("close_fight", true)
@@ -82,6 +90,7 @@ func reach(c: Node) -> bool:
 	p.state = p.MoveState.GROUND
 	_begin(Phase.REACH)
 	_wait = c.tune("grab_cooldown_s", 0.6)
+	_early = false
 	_play(c, "seize", 0.6)
 	p.dash_vfx.play_sfx("slash")
 	c.last_combat_action = "REACHES FOR HIM"
@@ -109,8 +118,9 @@ func _have(c: Node, limb: String = "") -> void:
 	s["telegraph_kind"] = c.BOSS_TELEGRAPH_NONE
 	s["combo_left"] = 0
 	c._stand_up(him, s)
-	_play(c, "has_him", 0.5)
-	_he_plays(s, "caught")
+	_higher = him.global_position.y - p.global_position.y
+	_play(c, "got_him", 0.5)
+	_he_plays(s, "seized")
 	_feels_held(c, him, _ahead, true)
 	_take_hold(p.active_skeleton, FaceHits.skeleton_of(c._rival_model_root(him)), limb)
 	p.dash_vfx.play_sfx("guard")
@@ -156,7 +166,9 @@ func _throw(c: Node, pull: Vector2) -> void:
 	side = signf((to_right * signf(pull.x)).dot(_ahead.rotated(Vector3.UP, PI * 0.5))) if kind == "side" else 1.0
 	side = side if side != 0.0 else 1.0
 	_play(c, "throw_" + kind + ("_b" if side < 0.0 else ""), 0.7, true)
-	_he_plays(s, "caught")
+	_he_plays(s, _flung())
+	_feels_held(c, him, _ahead, false)
+	_carry_hold(p.active_skeleton, FaceHits.skeleton_of(c._rival_model_root(him)))
 	p.dash_vfx.play_sfx("slash_heavy")
 
 func _thrown(c: Node) -> void:
@@ -188,20 +200,23 @@ func _thrown(c: Node) -> void:
 		_begin(Phase.LOOSE)
 		return
 	s.erase("face_then")
-	s["react_t"] = 0.0
+	c.straighten(td, s)
 	if kind == "down":
 		_lies(c, td, s)
 		s["vel"] = _ahead * 1.5
 		if int(s["ai_state"]) != c.AIState.STAGGERED: # not when that broke his posture
 			s["ai_state"] = c.AIState.LAUNCHED
-			s["state_timer"] = 1.15
+			s["state_timer"] = 1.15 if not _own(s, "getup") else 1.28
 	else:
 		_upright(c, td)
+		if _own(s, "thrown_up"):
+			_he_plays(s, "thrown_up" if kind == "up" else _flung().replace("flung", "thrown"))
 		s["react_way"] = out
-		for part in p.get_tree().get_nodes_in_group("target_ki"):
-			part.struck(td, "hook_heavy", out, side > 0.0)
-		if kind == "side" and int(s["ai_state"]) == c.AIState.LAUNCHED:
-			s["state_timer"] = 1.5
+		if not _own(s, "thrown_up"):
+			for part in p.get_tree().get_nodes_in_group("target_ki"):
+				part.struck(td, "hook_heavy", out, side > 0.0)
+		if int(s["ai_state"]) == c.AIState.LAUNCHED and (kind == "side" or _own(s, "getup")):
+			s["state_timer"] = (1.5 if not _own(s, "getup") else 1.7) if kind == "side" else 1.2
 			s["drop_s"] = 0.0 # he comes down on his back and has to get up
 	_begin(Phase.LOOSE)
 
@@ -264,8 +279,9 @@ func his_hands(c: Node, td: Node3D, s: Dictionary) -> void:
 	c.pc_guard_held = false
 	c.sonic_sway_holding = false
 	_stuck(p)
-	_play(c, "caught", 0.6)
-	_he_plays(s, "has_him")
+	_higher = p.global_position.y - td.global_position.y
+	_play(c, "seized", 0.6)
+	_he_plays(s, "got_him")
 	_take_hold(FaceHits.skeleton_of(c._rival_model_root(td)), p.active_skeleton, "")
 	p.dash_vfx.play_sfx("guard")
 	p.hit_feel("light", -_ahead)
@@ -283,7 +299,7 @@ func _burst(c: Node) -> void: # out of his hands
 	s["vel"] = -_ahead * 7.0
 	s["ai_state"] = c.AIState.STAGGERED
 	s["state_timer"] = 0.55
-	c._boss_anim(s, "hit_recoil")
+	_he_plays(s, "pushed_off")
 	p.mana = minf(p.max_mana, p.mana + 10.0)
 	p.dash_vfx.play_sfx(DashVFX.SFX_PARRY)
 	p.hit_feel("light", -_ahead)
@@ -297,6 +313,8 @@ func _toss(c: Node) -> void: # not out in time
 	kind = "down" if int(s.get("telegraph_seq", 0)) % 2 == 0 else "side"
 	side = 1.0 if int(s.get("telegraph_seq", 0)) % 4 < 2 else -1.0
 	_he_plays(s, "throw_" + kind + ("_b" if side < 0.0 and kind == "side" else ""))
+	_play(c, _flung(), 0.7, true)
+	_carry_hold(FaceHits.skeleton_of(c._rival_model_root(him)), c.player.active_skeleton)
 	c.player.dash_vfx.play_sfx("slash_heavy")
 
 func _tossed(c: Node) -> void:
@@ -312,6 +330,8 @@ func _tossed(c: Node) -> void:
 	s["combo_step"] = 0
 	if kind == "down":
 		p.fight_director.impacts.ground_crack(p.global_position)
+	if p.own_moves != null:
+		p.own_moves.flight = "thrown_down" if kind == "down" else _flung().replace("flung", "thrown")
 	c.hurt_by_throw(c.tune("enemy_damage", 55.0) * c.tune("rival_grab_damage", 1.7) * p.FighterStats.power(s.get("stats", {})), out * (4.0 if kind == "down" else 13.0) + Vector3.UP * (4.5 if kind == "down" else 6.0))
 	p.hit_feel("heavy", out)
 	c.last_combat_action = "THROWN!" if c.result_state.is_empty() else c.last_combat_action
@@ -366,16 +386,20 @@ func _tick_reach(c: Node) -> void:
 		drop()
 		return
 	var s: Dictionary = c.target_stats[him]
-	if t < c.tune("grab_reach_f", 10.0) / 60.0 - 0.001:
-		return
 	var gap: Vector3 = him.global_position - p.global_position
+	var left: float = c.tune("grab_reach_f", 10.0) / 60.0 - t
+	if not _early and left < 0.07 and Vector2(gap.x, gap.z).length() < c.tune("grab_reach_m", 1.6): # they close on the collar, not on the air beside it
+		_early = true
+		_take_hold(p.active_skeleton, FaceHits.skeleton_of(c._rival_model_root(him)), "")
+	if left > 0.001:
+		return
 	if Vector2(gap.x, gap.z).length() > c.tune("grab_reach_m", 1.6) or absf(gap.y) > 0.6 or int(s["ai_state"]) == c.AIState.LAUNCHED or s.has("lie_down"):
-		_misses("missed")
+		_misses(c, "missed")
 		c.last_combat_action = "HANDS CLOSE ON NOTHING"
 		return
 	var free: bool = int(s["ai_state"]) in [c.AIState.IDLE, c.AIState.PURSUIT] and float(s.get("guard_timer", 0.0)) <= 0.0 and c.ai_mode == c.AIMode.ADAPTIVE_RIVAL
 	if free and (luck if luck >= 0.0 else randf()) < c.tune("grab_slip", 0.12) * float(s.get("threat_tier", 1)): # whoever hides behind a guard cannot slip away
-		_misses("slipped")
+		_misses(c, "slipped")
 		s["vel"] = _flat(gap) * 11.0
 		s["state_timer"] = 0.3
 		c._boss_anim(s, "dash_lunge")
@@ -383,8 +407,9 @@ func _tick_reach(c: Node) -> void:
 		return
 	_have(c)
 
-func _misses(what: String) -> void:
+func _misses(c: Node, what: String) -> void:
 	said = what
+	_open_hands(c)
 	_begin(Phase.LOOSE)
 	t = -0.1
 
@@ -393,8 +418,9 @@ func _tick_hold(c: Node, delta: float) -> void:
 	var s: Dictionary = c.target_stats[him]
 	p.slash_anim_lock = maxf(p.slash_anim_lock, 0.12)
 	_still(s, c)
-	var goal: Vector3 = p.global_position + _ahead * (HOLD_M - (KNEE_PULL_M if _knee_t >= 0.0 and _knee_t < 0.25 else 0.0)) # he is pulled onto the knee
-	him.global_position = him.global_position.lerp(Vector3(goal.x, p.global_position.y, goal.z), 1.0 - exp(-18.0 * delta))
+	var yank: float = smoothstep(0.08, 0.17, t) * (1.0 - smoothstep(0.24, 0.46, t)) * 0.04 if knees == 0 else 0.0
+	var goal: Vector3 = p.global_position + _ahead * (HOLD_M - yank - (KNEE_PULL_M if _knee_t >= 0.0 and _knee_t < 0.25 else 0.0)) # he is pulled onto the knee
+	him.global_position = him.global_position.lerp(Vector3(goal.x, p.global_position.y + _higher, goal.z), 1.0 - exp(-18.0 * delta))
 	him.rotation = Vector3(0.0, atan2(_ahead.x, _ahead.z), 0.0)
 	if _knee_t >= 0.0:
 		var was: float = _knee_t
@@ -413,6 +439,7 @@ func _tick_hold(c: Node, delta: float) -> void:
 		s["state_timer"] = 0.45
 		s["vel"] = _ahead * 6.0
 		p.velocity = -_ahead * 5.0
+		_play(c, "pushed_off", 0.3, true)
 		p.dash_vfx.play_sfx("guard")
 		p.hit_feel("light", -_ahead)
 		c.last_combat_action = "HE BURSTS LOOSE"
@@ -426,11 +453,12 @@ func _knee_lands(c: Node, s: Dictionary) -> void:
 		return
 	t = maxf(0.0, t - 0.25)
 	s.erase("face_then")
-	s["react_t"] = 0.0
-	_he_plays(s, "caught")
+	c.straighten(him, s)
+	_he_plays(s, "kneed" if _own(s, "kneed") else "caught")
 	_feels_held(c, him, _ahead, true)
-	for part in c.get_tree().get_nodes_in_group("target_ki"):
-		part.kneed(him)
+	if not _own(s, "kneed"):
+		for part in c.get_tree().get_nodes_in_group("target_ki"):
+			part.kneed(him)
 
 # Held or thrown he does nothing of his own.
 func _still(s: Dictionary, c: Node) -> void:
@@ -459,7 +487,8 @@ func drive(c: Node) -> void:
 
 # Along the way of the throw, `who` round the other.
 func _carry(c: Node, who: Node3D, u: float) -> void:
-	var row: Array = WAYS[kind]
+	var drawn: bool = who == c.player or _own(c.target_stats[who], "flung_up")
+	var row: Array = OWN_WAYS[kind] if drawn else WAYS[kind]
 	var now: Array = row[-1]
 	for i in range(1, row.size()):
 		if u <= float(row[i][0]):
@@ -470,10 +499,12 @@ func _carry(c: Node, who: Node3D, u: float) -> void:
 			break
 	var dir: Vector3 = _ahead.rotated(Vector3.UP, deg_to_rad(float(now[1]) * side))
 	var at: Vector3 = c.player.keep_inside_arena(_foot + dir * float(now[2]))
-	who.global_position = Vector3(at.x, _foot.y + float(now[3]), at.z)
+	who.global_position = Vector3(at.x, _foot.y + _higher + float(now[3]), at.z)
 	if who == c.player:
 		return
 	who.rotation = Vector3(0.0, atan2(dir.x, dir.z), 0.0)
+	if drawn:
+		return
 	var model: Node3D = c._rival_model_root(who)
 	var s: Dictionary = c.target_stats[who]
 	if model == who:
@@ -489,6 +520,11 @@ func _carry(c: Node, who: Node3D, u: float) -> void:
 
 # On his back where the slam left him; gesture_combat.gd lets him lie and get up.
 func _lies(c: Node, td: Node3D, s: Dictionary) -> void:
+	if _own(s, "down"):
+		s["react_way"] = _ahead
+		s["drop_s"] = 0.0
+		c.hits_the_floor(td, s)
+		return
 	var model: Node3D = c._rival_model_root(td)
 	if s.has("carry_at"):
 		model.position = s["carry_at"]
@@ -535,13 +571,22 @@ func _play(c: Node, clip: String, lock: float, again: bool = false) -> void:
 	p.slash_anim_lock = 0.0
 	c._play_player_combat_clip(clip, "guard_sway", lock)
 
+func _flung() -> String:
+	return "flung_" + kind + ("_b" if side < 0.0 and kind == "side" else "")
+
+static func _own(s: Dictionary, clip: String) -> bool:
+	var ap: Variant = s.get("anim", null)
+	return is_instance_valid(ap) and ap is AnimationPlayer and (ap as AnimationPlayer).has_animation(clip)
+
 func _he_plays(s: Dictionary, clip: String) -> void:
 	var ap: Variant = s.get("anim", null)
 	if not is_instance_valid(ap) or not (ap is AnimationPlayer):
 		return
 	var a: AnimationPlayer = ap
 	a.remove_meta("swing")
-	var name: String = clip if a.has_animation(clip) else ("hit_recoil" if clip == "caught" else "guard_sway")
+	var name: String = clip if a.has_animation(clip) else str({"got_him": "has_him", "seized": "hit_recoil", "caught": "hit_recoil", "pushed_off": "hit_recoil"}.get(clip, "hit_recoil" if clip.begins_with("flung") else "guard_sway"))
+	if not a.has_animation(name):
+		name = "guard_sway"
 	if a.has_animation(name):
 		a.stop(true)
 		a.play(name)
@@ -566,6 +611,17 @@ func _take_hold(mine: Skeleton3D, his: Skeleton3D, limb: String) -> void:
 				return null
 			var at: Vector3 = his.global_transform * his.get_bone_global_pose(neck).origin
 			return at + _flat(mine.global_position - at) * 0.09 + Vector3.DOWN * 0.05})
+
+# Carried: one hand stays at the collar, the other goes under him.
+func _carry_hold(mine: Skeleton3D, his: Skeleton3D) -> void:
+	var body: Node = mine.get_node_or_null("TargetBody") if mine != null else null
+	if body == null or his == null or kind == "side":
+		return
+	var under: Callable = func(bone: int) -> Variant:
+		if not is_instance_valid(his) or bone < 0:
+			return null
+		return his.global_transform * his.get_bone_global_pose(bone).origin + Vector3.DOWN * 0.10
+	body.grip({"R": under.bind(his.find_bone("Hips")), "L": under.bind(his.find_bone("Chest"))})
 
 func _open_hands(c: Node) -> void:
 	for skel in [c.player.active_skeleton, FaceHits.skeleton_of(c._rival_model_root(him)) if is_instance_valid(him) else null]:

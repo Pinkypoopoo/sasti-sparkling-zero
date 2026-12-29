@@ -99,6 +99,8 @@ func strength() -> float:
 	if kind == RISE:
 		return smoothstep(0.0, 0.30, x) * (1.0 - smoothstep(0.62, 1.0, x))
 	var hit: float = 1.0 - pow(1.0 - minf(t / 0.05, 1.0), 2.0) # there within three frames
+	if kind == SWEPT or kind == LEG: # a whole limb goes with the hand that pushes it: over a few pictures, never in one
+		hit = smoothstep(0.0, 0.10, t)
 	var hold: float = [0.18, 0.30, 0.48, 0.22, 0.34, 0.36, 0.40, 0.55, 0.45, 0.40, 0.30, 0.55, 0.30, 0.45][kind]
 	var back: float = 1.0 - smoothstep(hold, 1.0, x)
 	return hit * back * (1.0 + 0.08 * sin(t * 38.0) * (1.0 - x))
@@ -113,7 +115,7 @@ func _process_modification_with_delta(delta: float) -> void:
 func _give_way(delta: float) -> void:
 	if t >= LIFE[kind]:
 		return
-	t += delta
+	t += delta * (4.0 if kind == HELD and not held else 1.0) # let go, his arms are his own again at once
 	if held and kind == HELD:
 		t = minf(t, 0.2)
 		_sway += delta

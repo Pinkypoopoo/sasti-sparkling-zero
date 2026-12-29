@@ -1,10 +1,11 @@
 extends "res://tools/move_film.gd"
 
 # One blow on the rival, picture by picture round the drawing that lands: does the fist meet the face, how does the face bend. A lens stands beside the two.
-#   XDG_DATA_HOME=$(mktemp -d) godot --path . --resolution 640x480 --fixed-fps 60 --audio-driver Dummy -s res://tools/blow_film.gd -- <dir> [blow=heavy] [views=side,quarter,face0,face40] [at=-3,0,4,8,14] [close=1] [rival=1] [set=new_hits:0]
+#   XDG_DATA_HOME=$(mktemp -d) godot --path . --resolution 640x480 --fixed-fps 60 --audio-driver Dummy -s res://tools/blow_film.gd -- <dir> [blow=heavy] [views=side,quarter,face0,face40,game,eyes] [at=-3,0,4,8,14] [close=1] [wide=70] [rival=1] [set=new_hits:0]
 # blow: answer, answer_b (his blow parried and answered, 0 = the touch), light1, light2, light3, swipe, heavy, feint, parry, taken (the rival's blow on him), taken_heavy. at: frames of 60 round the contact (parry: from the parry).
 # Writes <blow>_<view>_<nn>.png.
 var _landed: int = -1
+var _wide := Vector3.ZERO
 
 func _go(blow: String) -> void:
 	var s: Dictionary = combat.target_stats[rival]
@@ -14,6 +15,9 @@ func _go(blow: String) -> void:
 			combat.tap_combo_last_ms = Time.get_ticks_msec()
 			combat.trigger_tap_attack()
 		"swipe": combat.trigger_fast_swipe(Vector2.RIGHT, 500.0)
+		"ko":
+			s["hp"] = 1.0
+			combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
 		"heavy": combat.trigger_fast_swipe(Vector2.DOWN, 500.0)
 		"feint": combat.trigger_feint_break(Vector2.RIGHT, Vector2.LEFT)
 		"spin": combat.half.key(combat, -1)
@@ -38,6 +42,16 @@ func _go(blow: String) -> void:
 			combat._rival_windup(s, str(s["swing_clip"]), 0.3)
 
 func _lens(view_now: String) -> void:
+	if view_now in ["game", "eyes"]: # the game's own camera, behind him or out of his eyes
+		player.data_store.tuning["cam_view_lock"] = 2.0 if view_now == "eyes" else 1.0
+		_own_cam_off()
+		player.camera.make_current()
+		return
+	if opt.get("wide", "0") != "0": # both of them whole, from one place: throws
+		var ahead: Vector3 = -player.visual_root.global_basis.z if _wide == Vector3.ZERO else _wide
+		_wide = (ahead * Vector3(1.0, 0.0, 1.0)).normalized()
+		_look_from(player.global_position + _wide.rotated(Vector3.UP, deg_to_rad(float(opt["wide"]))) * 5.2 + _wide * 0.6 + Vector3.UP * 0.5, player.global_position + _wide * 0.6 + Vector3.UP * 0.15, 40.0, 0.0)
+		return
 	var head: Vector3 = _head_of(rival if not str(opt["blow"]).begins_with("taken") else player)
 	var way: Vector3 = (player.global_position - rival.global_position) * Vector3(1.0, 0.0, 1.0)
 	way = way.normalized() if not str(opt["blow"]).begins_with("taken") else -way.normalized()
@@ -71,6 +85,7 @@ func _main() -> void:
 		opt["blow"] = blow
 		for v in str(opt.get("views", "side,quarter")).split(","):
 			combat.ai_mode = combat.AIMode.STATIC_BAG
+			_lens(v if v in ["game", "eyes"] else "side") # his eyes need a moment to open
 			await _marks(2.2 if not blow in ["parry", "grabbed"] else (1.6 if blow == "parry" else 1.0))
 			var log_was: int = 0
 			combat.contact_log.clear()
@@ -78,7 +93,7 @@ func _main() -> void:
 			var early: int = 0
 			for m in moments:
 				early = mini(early, int(m))
-			var lands: int = 0 if blow == "parry" else (60 if blow.begins_with("grab_") else 18 if blow.begins_with("taken") or blow.begins_with("answer") else (22 if blow.begins_with("spin") else int(round(combat.windup_s(blow in ["heavy", "light3"]) * 60.0))))
+			var lands: int = 0 if blow == "parry" else (60 if blow.begins_with("grab_") else 18 if blow.begins_with("taken") or blow.begins_with("answer") else (22 if blow.begins_with("spin") else int(round(combat.windup_s(blow in ["heavy", "light3", "ko"]) * 60.0))))
 			var began: int = Engine.get_process_frames()
 			_landed = 0 if blow in ["parry", "grabbed"] else -1
 			var i: int = 0
