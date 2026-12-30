@@ -34,12 +34,13 @@ void vertex() {
 	bool crease = CREASE > 0.5;
 	bool gone = !outline && (!crease || (fa < 0.0 && fb < 0.0)) || a.z > -0.06 || b.z > -0.06;
 	v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	if (gone) {
+	float thin = mix(1.0, 0.85 * (1.0 - smoothstep(13.0, 28.0, -a.z)), hush);
+	if (gone || thin < 0.01) {
 		POSITION = vec4(0.0, 0.0, -10.0, 1.0);
 	} else {
 		float press = textureLod(noise_tex, v_w.xz * 0.21 + v_w.yy * vec2(0.17, 0.29), 0.0).g;
 		float px = width_m * PROJECTION_MATRIX[1][1] * 540.0 / -a.z;
-		px = clamp(px, px_min, px_max) * line_gain * mix(0.30, 1.55, press) * (outline ? 1.45 : 0.85);
+		px = clamp(px, px_min, px_max) * line_gain * mix(0.30, 1.55, press) * (outline ? 1.45 : 0.85) * thin;
 		vec4 ca = PROJECTION_MATRIX * vec4(a * 0.9965 , 1.0);
 		vec4 cb = PROJECTION_MATRIX * vec4(b * 0.9965, 1.0);
 		vec2 way = cb.xy / cb.w - ca.xy / ca.w;

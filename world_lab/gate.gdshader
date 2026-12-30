@@ -11,6 +11,7 @@ uniform float disc = 0.12;
 uniform int kind = 1;            // whose disc: 0 a moon, 1 the ringed sun, 2 the eclipse
 uniform vec2 air_way = vec2(3.55, 2.75);
 uniform float turn = 0.0;
+uniform float hush = 0.0;         // as in ink.gdshaderinc; its rim stays hard
 uniform vec3 mid = vec3(0.0);     // of the ring, in the world
 uniform float clock = 0.0;
 varying vec3 v_w;
@@ -85,6 +86,7 @@ void fragment() {
 		float g = air_way.x * 0.95 - 1.0 * cut(0.55, texture(noise_tex, vec2(o.x, o.z) / max(-o.y, 0.02) * 0.05).r) - 0.6 * smoothstep(0.0, 4.0, down);
 		t = mix(t, g, step(h, 0.0));
 		t = mix(t, 4.6, (1.0 - cut(0.20, abs(ring + 0.55))) * smoothstep(0.55, 1.0, r) * 0.8);
+		t = mix(clamp(t, 0.0, 5.0), 2.75, 0.42 * hush);
 		// the torn rim: first a pale line, then ink
 		float torn = r + (n - 0.5) * 0.16;
 		t = mix(t, 5.0, cut(0.90, torn));

@@ -75,6 +75,8 @@ anybody's music, only our own notes and the CC0 sounds of `AUDIO.md`, so it may 
 - **Water** (`water.gdshaderinc`): what lies under it is seen near the shore and sinks into dark tones where it is deep; drawn lines of light move over the ground, foam lies in broken
   lines at stones and shores, and two wave fields on the graphics card (one round the player, one for the lake) carry every ring, wake and splash. What rises out of it drags water up and lets it run off.
 - **Far city**: built from the same kit, 20 million triangles, photographed once into three round tone pictures. At run time it costs three cylinders.
+- **Softer world** (slider `soft`, 1 = Pumpkin's choice of 12-30, 0 = the heavy ink of before): pen lines end between 13 and 28 m, less hatching, tones closer together, a paler far city.
+  The fighter keeps his full range (`colours()` is not touched), so he stands out. In the shaders it is called `hush`; the inked page stays hard, the Planet of Dark gets 0.6 of it and keeps its lamps lit.
 - **Meadow**: tufts in 8 m cells, three rings of detail, moving smoothly (slider wind_fps holds the drawings instead). One wind, one list of blows. Grass, plants, water rings, animals and
   sound all read that same list, so everything answers to one hit, and nothing has to be sent online.
 
