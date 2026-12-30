@@ -11,6 +11,7 @@ const Map := preload("res://world_lab/map.gd")
 const NAME: String = "VAURETH, THE CHAINED DEEP"
 const RING: float = 53.0            # m from the middle of the round to where its neck comes out of the water
 const HEALTH: float = 9000.0
+const NEAR_LENS: float = 1.7        # m, nearer than this the lens looks for another side
 const LAND: float = 0.42            # the stone lies so high
 const FROM: Array[float] = [0.35, 2.35, 3.05, -0.35, 1.05] # where it may come up, rad; never behind the crane
 var guest: Node = null
@@ -65,6 +66,8 @@ var _bell: Node3D
 var _bell_links: Array[MultiMesh] = []
 var _bell_up: float = 0.0           # 0 in the deep .. 1 under the crane
 var _bell_rung: int = 0
+var _near: PackedInt32Array = []     # pieces of its body near the lens
+var _view: float = -1.0              # the view the player had chosen, < 0 = not changed
 var _low: float = 0.0               # s in which its head lies on the stone and can be struck
 
 func _init(p_guest: Node) -> void:
@@ -126,6 +129,8 @@ func begin() -> void:
 		return
 	guest.alone = true
 	_was_ai = combat.ai_mode
+	_view = float(player.data_store.tuning_get("cam_view_lock", 0.0)) # this fight is seen from outside: with 27 m of head against his face there is nothing to see
+	player.data_store.borrow({"cam_view_lock": 1.0})
 	_dress()
 	hp = HEALTH
 	_write()
@@ -196,6 +201,9 @@ func _finish(won: bool) -> void:
 	_mark.visible = false
 	_wave_r = -1.0
 	_give_back()
+	if _view >= 0.0 and player.view_lock() == 1: # unless he has chosen anew meanwhile
+		player.data_store.borrow({"cam_view_lock": _view})
+	_view = -1.0
 	if won:
 		beaten = true
 		_go("yield")
@@ -348,7 +356,7 @@ func _do_bite(dt: float) -> void:
 		_low = 2.4
 		var gap: Vector3 = player.global_position - _spot
 		if Vector2(gap.x, gap.z).length() < 3.9 and gap.y < 7.0:
-			if _strike(300.0, flat, true):
+			if _strike(240.0, flat, true):
 				_go("stuck")
 				return
 	_seek(lie + Vector3.UP * 0.25 * sin(s * 5.0), flat + Vector3.DOWN * 0.12, 7.0, dt)
@@ -376,7 +384,7 @@ func _do_sweep(dt: float) -> void: # its head goes flat over the stone from one 
 		var p: Vector3 = player.global_position
 		var near: Vector3 = Geometry3D.get_closest_point_to_segment(Vector3(p.x, 0, p.z), Vector3(_at.x, 0, _at.z), Vector3(tip.x, 0, tip.z))
 		if near.distance_to(Vector3(p.x, 0, p.z)) < 3.4 and p.y < 9.5:
-			if _strike(230.0, inward.rotated(Vector3.UP, (turn + 1.4) * _side), true):
+			if _strike(185.0, inward.rotated(Vector3.UP, (turn + 1.4) * _side), true):
 				_go("stuck")
 				return
 		if fmod(s, 0.12) < dt:
@@ -425,7 +433,7 @@ func _do_jet(dt: float) -> void:
 			world.field.hurt(to, 1.3, 0.5, 0.2)
 	var chest: Vector3 = _chest()
 	if chest.distance_to(Geometry3D.get_closest_point_to_segment(chest, from, to)) < 1.7:
-		_strike(125.0, (_look * Vector3(1, 0, 1)).normalized(), false)
+		_strike(100.0, (_look * Vector3(1, 0, 1)).normalized(), false)
 
 func _do_dive(dt: float) -> void:
 	_arch_goal = 0.0
@@ -520,7 +528,7 @@ func _tick_wave(dt: float) -> void:
 		world.waves[1].drop(p, p, 9.0, 60.0, 4.0)
 	var off: Vector3 = (player.global_position - _wave) * Vector3(1, 0, 1)
 	if on and absf(off.length() - _wave_r) < 1.3 and player.global_position.y < LAND + 2.2: # one jumps over it
-		_strike(190.0, off.normalized(), false)
+		_strike(150.0, off.normalized(), false)
 	if _wave_r > 72.0:
 		_wave_r = -1.0
 
@@ -678,7 +686,7 @@ func _push_td() -> void:
 	var b: Vector3 = _at + _look * 25.0
 	var skin: Vector3 = Geometry3D.get_closest_point_to_segment(p, a, b)
 	var to: Vector3 = p - skin
-	skin += to.normalized() * minf(3.0, maxf(to.length() - 0.9, 0.0))
+	skin += to.normalized() * minf(_wide(skin) - 0.2, maxf(to.length() - 0.9, 0.0))
 	if state == "leap":
 		skin = dragon.head.global_position + (p - dragon.head.global_position).limit_length(4.0)
 	td.global_position = Vector3(skin.x, maxf(skin.y - 1.0, 1.0), skin.z)
@@ -689,13 +697,60 @@ func _push_td() -> void:
 	for key in ["drop_s", "lie_down", "rise_s", "slam_hold"]:
 		st.erase(key)
 
+# Half its width at a place on the axis of its head.
+func _wide(on_axis: Vector3) -> float:
+	return dragon.Mesh_of._track(clampf(on_axis.distance_to(_at) / dragon.Mesh_of.HEAD, 0.0, 1.0), dragon.Mesh_of.WIDE)
+
+# How deep a point is inside it (> 0), with a hand's breadth round it: head, then neck and rings.
+func _inside(p: Vector3) -> float:
+	var axis: Vector3 = Geometry3D.get_closest_point_to_segment(p, _at, _at + _look * 26.0)
+	var deep: float = _wide(axis) + 0.7 - p.distance_to(axis)
+	for i in _near:
+		var at: Vector3 = Geometry3D.get_closest_point_to_segment(p, dragon._way[i], dragon._way[i + 1])
+		deep = maxf(deep, dragon.Mesh_of.thick(float(i) / 63.0) + 0.7 - p.distance_to(at))
+	return deep
+
+# The game's lens knows walls, but not this body. Before it would stand in it, or behind it, it comes nearer to him; if he himself is in its mouth, it goes up out of it.
+func clear_lens(lens: Vector3) -> Vector3:
+	if not moves:
+		return lens
+	var him: Vector3 = player.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+	var way: Vector3 = lens - him
+	var long: float = way.length()
+	if long < 0.2:
+		return lens
+	_near.clear()
+	for i in range(dragon._way.size() - 1):
+		if dragon._way[i].distance_to(him) < long + 14.0:
+			_near.append(i)
+	var steps: int = 14
+	var free: float = long
+	for i in range(1, steps + 1):
+		var d: float = long * float(i) / float(steps)
+		if d > 0.8 and _inside(him + way / long * d) > 0.0:
+			free = maxf(long * float(i - 1) / float(steps), 0.0)
+			break
+	if free >= NEAR_LENS:
+		return him + way / long * free
+	var best: Vector3 = lens # so close there is no room on this side: another one, round him and from above
+	var least: float = INF
+	for tilt in [0.25, 0.8]:
+		for k in range(12):
+			var a: float = atan2(way.z, way.x) + TAU * float(k) / 12.0
+			var at: Vector3 = him + Vector3(cos(a) * cos(tilt), sin(tilt), sin(a) * cos(tilt)) * maxf(long, NEAR_LENS)
+			var bad: float = maxf(_inside(at), 0.0) * 4.0 + maxf(_inside(him.lerp(at, 0.55)), 0.0) * 2.0 + absf(wrapf(float(k), -6.0, 6.0)) * 0.08 + tilt * 0.3
+			if bad < least:
+				least = bad
+				best = at
+	return best
+
 func _solid() -> void: # nobody stands inside its head
 	if _at.y > 12.0 or state == "leap" or _run >= 0.0:
 		return
 	var p: Vector3 = player.global_position
 	var skin: Vector3 = Geometry3D.get_closest_point_to_segment(p, _at, _at + _look * 25.0)
 	var off: Vector3 = (p - skin) * Vector3(1, 0, 1)
-	var need: float = 3.3
+	var need: float = _wide(skin) + 0.5
 	if off.length() < need and p.y < skin.y + 3.6 and player.state != player.MoveState.DASH:
 		var way: Vector3 = off.normalized() if off.length() > 0.1 else _look.cross(Vector3.UP).normalized()
 		player.global_position += way * minf(need - off.length(), 0.22)
