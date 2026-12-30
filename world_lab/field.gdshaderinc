@@ -24,6 +24,14 @@ vec4 land(vec2 p, vec4 scar) { // the land as it is now
 	f.b *= 1.0 - scar.a;
 	return f;
 }
+const float EDGE = 480.0;        // m from the middle: there the country ends (map.gd RADIUS) and the sea falls into the abyss
+// Everything beyond the edge is bent down: x = how far the fall stands out from the rock (m), and how deep a point has fallen is in w.
+vec4 over_edge(vec3 w, float out_m) {
+	float x = length(w.xz) - EDGE;
+	if (x <= 0.0) { return vec4(w, 0.0); }
+	float fall = min(x * x / (x + 2.5), 300.0);
+	return vec4(normalize(w.xz) * (EDGE + out_m * (1.0 - exp(-x / (out_m * 1.6)))), w.y - fall, fall).xzyw;
+}
 float height_at(vec2 p) { return textureLod(field_tex, p / field_m + 0.5, 0.0).r + scars(p).r; }
 
 // 0..1, long fronts that run over the field.

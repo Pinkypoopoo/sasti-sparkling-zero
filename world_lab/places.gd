@@ -242,7 +242,7 @@ func _giant() -> void:
 	yard.define("sword", kit.sword(74.0, true), kit.sword(74.0, false), "big", world.iron)
 	var st := Transform3D(Basis(Vector3.UP, -0.55) * Basis(Vector3(0, 0, 1), 0.075) * Basis(Vector3.RIGHT, 0.05), on(c + Vector2(-60.0, 6.0), 7.0))
 	yard.put("sword", st)
-	box(st * Transform3D(Basis.IDENTITY, Vector3(0, 28.0, 0)), Vector3(6.4, 56.0, 1.6))
+	world.bodies.append({"t": (st * Transform3D(Basis.IDENTITY, Vector3(0, 28.0, 0))).orthonormalized(), "box": Vector3(6.4, 56.0, 1.6), "of": ["sword"], "of_at": [st]})
 	world.perch.append(st * Vector3(9.0, 60.5, 0))
 	world.perch.append(st * Vector3(-9.0, 60.5, 0))
 	for i in range(26): # what he threw up when he hit the ground
@@ -290,7 +290,10 @@ func _tower(p: Vector2, w: float, high: float, turn: float, torn: bool) -> void:
 			var k: float = minf(wide * 0.16, 2.2)
 			yard.put("cube", Transform3D(q.scaled_local(Vector3(k, h * 1.02, k)), foot + q * corner + Vector3.UP * up))
 			yard.put("pin_big", Transform3D(q.scaled_local(Vector3.ONE * k * 0.42), foot + q * corner + Vector3.UP * (up + h * 1.02)))
+			box(Transform3D(q, foot + q * corner + Vector3.UP * (up + h * 0.51)), Vector3(k, h * 1.02, k))
+		box(Transform3D(b, foot + Vector3.UP * (up + h * 0.5)), Vector3(wide * 0.92, h, wide * 0.92)) # as deep as its windows
 		up += h
+		box(Transform3D(b, foot + Vector3.UP * up), Vector3(wide * 1.12, 1.2, wide * 1.12))
 		yard.put("cube", Transform3D(b.scaled_local(Vector3(wide * 1.12, 1.2, wide * 1.12)), foot + Vector3.UP * (up - 0.6)))
 		wide *= 0.84
 	if torn:
@@ -299,7 +302,6 @@ func _tower(p: Vector2, w: float, high: float, turn: float, torn: bool) -> void:
 			yard.put("cube", Transform3D(Basis(Vector3.UP, -a).scaled_local(Vector3(wide * 0.14, (high - up) * rng.randf_range(0.25, 0.9), wide * 0.44)), foot + Vector3(cos(a) * wide * 0.44, up - 1.0, sin(a) * wide * 0.44)))
 	else:
 		yard.put("spire", Transform3D(b.scaled_local(Vector3(wide * 1.15, high - up, wide * 1.15)), foot + Vector3.UP * up))
-	box(Transform3D(b, foot + Vector3.UP * 20.0), Vector3(w + 2.1, 40.0, w + 2.1))
 	world.perch.append(foot + Vector3(0, up + 1.0, wide * 0.5))
 
 func _towers() -> void:
@@ -348,12 +350,17 @@ func _belfry() -> void:
 			yard.put("cube", Transform3D(q.scaled_local(Vector3(4.4, 30.6, 4.4)), foot + q * Vector3(wide * 0.5, up, wide * 0.5)))
 			for k in range(2):
 				yard.put("cube", Transform3D(q.scaled_local(Vector3(3.0, 21.0 - 5.0 * float(k), 3.0 + 2.6 * float(1 - k))), foot + q * Vector3(wide * 0.5 - 0.8, up, wide * 0.5 + 2.6 + 1.6 * float(k))))
+				box(Transform3D(q, foot + q * Vector3(wide * 0.5 - 0.8, up + 10.5 - 2.5 * float(k), wide * 0.5 + 2.6 + 1.6 * float(k))), Vector3(3.0, 21.0 - 5.0 * float(k), 3.0 + 2.6 * float(1 - k)))
+			box(Transform3D(q, foot + q * Vector3(wide * 0.5, up + 15.3, wide * 0.5)), Vector3(4.4, 30.6, 4.4))
 		yard.put("cube", Transform3D(b.scaled_local(Vector3(wide * 1.12, 1.6, wide * 1.12)), foot + Vector3.UP * (up + 29.4)))
+		box(Transform3D(b, foot + Vector3.UP * (up + 15.0)), Vector3(wide * 0.94, 30.0, wide * 0.94))
+		box(Transform3D(b, foot + Vector3.UP * (up + 30.2)), Vector3(wide * 1.12, 1.6, wide * 1.12))
 	var floor_at: Vector3 = foot + Vector3.UP * BELFRY_UP
 	for f in range(4): # the open storey: four corners, an arch on every side, one corner has gone
 		var q := Basis(Vector3.UP, turn + PI * 0.5 * float(f))
 		var gone: bool = f == 2
 		yard.put("cube", Transform3D(q.scaled_local(Vector3(5.0, 13.0 if gone else 34.0, 5.0)), floor_at + q * Vector3(w * 0.5 - 1.6, 0, w * 0.5 - 1.6)))
+		box(Transform3D(q, floor_at + q * Vector3(w * 0.5 - 1.6, 6.5 if gone else 17.0, w * 0.5 - 1.6)), Vector3(5.0, 13.0 if gone else 34.0, 5.0))
 		if not gone:
 			yard.put("pin_big", Transform3D(q.scaled_local(Vector3(1.5, 1.6, 1.5)), floor_at + q * Vector3(w * 0.5 - 1.6, 34.0, w * 0.5 - 1.6)))
 			yard.put("spire", Transform3D(q.scaled_local(Vector3(4.6, 20.0, 4.6)), floor_at + q * Vector3(w * 0.5 - 1.6, 34.0, w * 0.5 - 1.6)))
@@ -372,7 +379,6 @@ func _belfry() -> void:
 		yard.put("cube", Transform3D((b * Basis(Vector3(0, 0, 1), s * 0.62)).scaled_local(Vector3(1.5, 15.0, 1.5)), floor_at + b * Vector3(s * (w * 0.5 - 2.4), 8.6, 0)))
 	hang_chain(eye + b * Vector3(0, 4.4, -2.6), eye + b * Vector3(0, -0.4, 1.0), 0.0, 1.0)
 	hang_chain(eye + b * Vector3(-5.0, 2.0, 1.4), floor_at + b * Vector3(-5.4, 0.6, 1.8), 0.0, 0.7) # a loose end
-	box(Transform3D(b, foot + Vector3.UP * 30.0), Vector3(w + 6.4, 60.0, w + 6.4))
 	world.perch.append(eye + Vector3.UP * 5.9)
 	world.perch.append(eye + b * Vector3(6.0, 3.7, 0))
 
@@ -389,19 +395,20 @@ func _wheel() -> void:
 	stone(t, kit.wheel(19.0, false), "wheel")
 	world.perch.append(t.origin + Vector3.UP * 19.6)
 
-# So far and no farther: the great chain lies round the whole country, half sunk.
+# The great chain hangs round the whole country, just outside the edge, where the sea falls into the abyss. It holds nobody back: solid, one got caught in its links.
 func _rim() -> void:
 	var r: float = Map.RADIUS + 7.0
 	var n: int = 2 * int(PI * r / 9.4)
 	for i in range(n):
 		var a: float = TAU * float(i) / float(n)
-		var at := Vector3(sin(a) * r, 0.0, cos(a) * r)
+		var at := Vector3(sin(a), 0.0, cos(a)) * (Map.RADIUS + 4.2)
 		if sin(a * 7.0 + 0.6) > 0.86: # here and there it has sunk altogether
 			continue
 		var along := Vector3(cos(a), rng.randf_range(-0.07, 0.07), -sin(a)).normalized()
 		var flat: Vector3 = along.cross(Vector3.UP).normalized().rotated(along, (0.1 if i % 2 == 0 else 1.2) + rng.randf_range(-0.2, 0.2))
-		at.y = 0.4 + 1.1 * sin(a * 19.0) + rng.randf_range(-0.3, 0.3)
-		yard.put("link_big", Transform3D(Basis(flat, along, flat.cross(along)), at))
+		at.y = -0.7 + 1.1 * sin(a * 19.0) + rng.randf_range(-0.3, 0.3)
+		var t := Transform3D(Basis(flat, along, flat.cross(along)), at)
+		yard.put("link_big", t)
 
 # Everything between: graves in families, single trees and groves, walls, stumps, stones. Never where something big stands, never on a road.
 func _strewn() -> void:

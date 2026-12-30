@@ -6,7 +6,7 @@ extends RefCounted
 # rim or behind things.
 const SPAN: float = 1024.0       # one side of the land picture
 const N: int = 1024              # one number per metre
-const RADIUS: float = 480.0      # so far one can go
+const RADIUS: float = 480.0      # the edge of the country: the sea falls into the abyss there (field.gdshaderinc EDGE)
 const CELL: float = 8.0          # the summary per grass cell: least and most height, most grass, most red
 
 const MOON_WAY := Vector2(-0.2614, -0.9652) # flat way to the great moon

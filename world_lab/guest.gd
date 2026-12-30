@@ -17,6 +17,7 @@ const CORNERS: float = 0.22     # how dark the corners of the picture are
 const LIGHT_BLOWS: float = 0.30
 const FLOOR_M: int = 32          # m, one piece of the floor one can stand on; nine of them lie round him
 const LENS_OVER: float = 0.34   # m, the lens stays so far over water and ground
+const VOID: float = -60.0      # m, the floor beyond the edge of the country
 const DEEPEST: float = -0.85   # m, how far one can wade in
 const BLAST: Array[float] = [0.35, 0.62, 0.95, 1.55] # what a missed blast does where it ends, by how long it was held
 
@@ -56,6 +57,7 @@ var _run_at := Vector3.ZERO
 var _stuck_s: float = 0.0
 var _over: bool = false
 var lifted: int = 0           # how often somebody had to be put back on the land
+var fallen: int = 0        # how often he went over the edge of the country
 var _away: bool = false
 var _sunk: float = 0.0        # m, how far the rival's picture stands above or below the height of his body
 
@@ -206,17 +208,34 @@ func _stand_walls() -> void:
 		s["wall"] = _body(tube, Transform3D(Basis.IDENTITY, s["at"] + Vector3.UP * tube.height * 0.5))
 	var shapes: Dictionary = {}
 	for b in world.bodies:
+		if b.has("of"): # he meets the very thing that is drawn, so he can go through every window he sees through
+			for k in range(b["of"].size()):
+				_body(_as_drawn(shapes, b["of"][k], null), b["of_at"][k])
+			continue
 		if b.has("mesh"):
-			if not shapes.has(b["key"]):
-				var hull := ConcavePolygonShape3D.new()
-				hull.set_faces((b["mesh"].commit()["faces"] as Mesh).get_faces())
-				shapes[b["key"]] = hull
-			var c: CollisionShape3D = _body(shapes[b["key"]], b["t"])
-			c.transform = Transform3D(Basis.from_scale(Vector3.ONE * float(b["scale"])), Vector3.ZERO)
+			var t: Transform3D = b["t"]
+			var shape: ConcavePolygonShape3D = _as_drawn(shapes, b["key"], b["mesh"])
+			if t.basis.determinant() < 0.0: # drawn as in a mirror (the skull); a body can't be mirrored, so its shape is
+				t = t * Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO)
+				var turned: PackedVector3Array = shape.get_faces()
+				turned = Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO) * turned
+				turned.reverse()
+				shape = ConcavePolygonShape3D.new()
+				shape.set_faces(turned)
+			var c: CollisionShape3D = _body(shape, t)
+			c.transform = Transform3D(Basis.from_scale(Vector3.ONE * absf(float(b["scale"]))), Vector3.ZERO)
 			continue
 		var box := BoxShape3D.new()
 		box.size = b["box"]
 		_body(box, b["t"])
+
+func _as_drawn(shapes: Dictionary, key: String, else_as: Variant) -> Shape3D: # a phone draws some things with fewer faces; then they are met like that too
+	if not shapes.has(key):
+		var hull := ConcavePolygonShape3D.new()
+		var kind: Dictionary = world.yard.kinds.get(key, {})
+		hull.set_faces(((kind["near"]["faces"] if not kind.is_empty() else else_as.commit()["faces"]) as Mesh).get_faces())
+		shapes[key] = hull
+	return shapes[key]
 
 func _body(shape: Shape3D, t: Transform3D) -> CollisionShape3D:
 	var body := StaticBody3D.new()
@@ -278,6 +297,14 @@ func _shape_piece(k: Vector2i) -> void:
 		shape.map_width = 33
 		shape.map_depth = 33
 		c.transform = Transform3D(Basis.IDENTITY, Vector3(float(k.x * FLOOR_M) + 16.5, 0.0, float(k.y * FLOOR_M) + 16.5))
+	if (Vector2(k).abs() + Vector2.ONE * 0.5).length() * FLOOR_M > RADIUS - 24.0: # beyond the edge of the country there is no ground
+		var wide: int = shape.map_width
+		var each: float = 1.0 if wide == 33 else 0.5
+		for i in range(h.size()):
+			@warning_ignore("integer_division")
+			var p := Vector2(k * FLOOR_M) + Vector2.ONE * each * 0.5 + Vector2(i % wide, i / wide) * each
+			if p.length() > RADIUS:
+				h[i] = VOID / each
 	shape.map_data = h
 	c.shape = shape
 
@@ -414,11 +441,39 @@ func _physics_process(delta: float) -> void:
 		at = player.global_position
 	_keep_floor()
 	_wall_dust(delta)
-	var land: float = maxf(world.field.at(at.x, at.z), DEEPEST)
+	_edge(at)
+	var land: float = _land(at)
 	if at.y < land + 0.45:
 		lifted += 1
 		player.global_position.y = land + 0.96
 		player.velocity.y = maxf(player.velocity.y, 0.0)
+
+func _land(at: Vector3) -> float: # what he can stand on here; beyond the edge of the country nothing
+	return maxf(world.field.at(at.x, at.z), DEEPEST) if Vector2(at.x, at.z).length() < RADIUS + 0.5 else VOID
+
+# No wall keeps him in. Where the country ends the sea falls into the abyss, and he may go over with it: ink closes, and he stands in the shallows before the edge.
+func _edge(at: Vector3) -> void:
+	if crossing or at.y > -1.7 or Vector2(at.x, at.z).length() < RADIUS:
+		return
+	crossing = true
+	while _veil_k < 1.0:
+		_veil_k = minf(1.0, _veil_k + get_process_delta_time() / 0.22)
+		_show_veil()
+		await get_tree().process_frame
+	var way := Vector2(player.global_position.x, player.global_position.z).normalized()
+	var back := Vector3(way.x, 0.0, way.y) * (RADIUS - 12.0)
+	while world.built_on(back, 1.2) and back.length() > RADIUS - 60.0:
+		back -= Vector3(way.x, 0.0, way.y) * 3.0
+	player.velocity = Vector3.ZERO
+	player.global_position = back + Vector3.UP * (_land(back) + 1.0)
+	player.reset_physics_interpolation()
+	player.cam_rot_y = rad_to_deg(atan2(way.x, way.y))
+	_keep_floor()
+	for i in range(3):
+		await get_tree().process_frame
+	_gate_at = player.global_position
+	fallen += 1
+	crossing = false
 
 # The game keeps the rival's body at one height (gesture_combat.gd holds it at 1.0). His picture is seated on the land instead, so he too stands in a hole.
 func _seat_rival(delta: float) -> void:
@@ -531,7 +586,7 @@ func _blasts() -> void:
 			if at.distance_to(f["wake"]) > 3.0:
 				world.dash(f["wake"], at, 0.5 + 0.25 * float(stage))
 				f["wake"] = at
-		var stop: bool = at.y < ground + 0.2 or Vector2(at.x, at.z).length() > RADIUS + 1.0
+		var stop: bool = at.y < ground + 0.2 or Vector2(at.x, at.z).length() > RADIUS + 160.0
 		var q := PhysicsRayQueryParameters3D.create(from, at + way * 0.5) # a wall or a pillar in its way
 		var met: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q) if from.distance_to(at) > 0.01 else {}
 		if not met.is_empty() and (met["collider"] as Node).is_in_group("arena_boundary"):
@@ -576,6 +631,10 @@ func _clear_stage(under: Node) -> void:
 					(b as CollisionObject3D).collision_mask = 0
 		elif n is Node3D and called in OLD_PICTURES:
 			(n as Node3D).visible = false
+			if called == "ArenaBounds": # its ring stood out here as a wall nobody could see
+				for b in n.find_children("*", "CollisionObject3D", true, false):
+					(b as CollisionObject3D).collision_layer = 0
+					(b as CollisionObject3D).collision_mask = 0
 		else:
 			_clear_stage(n)
 
