@@ -4,7 +4,7 @@ extends SceneTree
 #   F6 sliders   F7 measure what every part costs   F8 a giant spell where the rival stands   F9 heal the arena   F5 on to the next place (eight places; place=N starts there, phone=1 = the light way of drawing)
 const Guest := preload("res://world_lab/guest.gd")
 const LIMITS: Dictionary = {"grass": [0.0, 1.0, 0.05], "grass_high": [0.3, 1.6, 0.05], "plants": [0.0, 1.0, 0.05], "wind": [0.0, 2.0, 0.05], "wind_fps": [0.0, 60.0, 6.0], "water_mirror": [0.0, 1.0, 0.1], "ripples": [0.0, 2.0, 0.1],
-	"clouds": [0.0, 1.1, 0.05], "mist": [0.0, 1.5, 0.05], "lines": [0.0, 2.0, 0.1], "shadows": [0.0, 2.0, 1.0], "animals": [0.0, 1.0, 1.0], "debris": [0.0, 1.0, 0.1], "craters": [0.0, 1.0, 1.0], "dust": [0.0, 1.0, 0.1], "page": [0.0, 1.0, 1.0], "sound": [0.0, 1.0, 0.05]}
+	"clouds": [0.0, 1.1, 0.05], "mist": [0.0, 1.5, 0.05], "lines": [0.0, 2.0, 0.1], "soft": [0.0, 1.0, 0.1], "shadows": [0.0, 2.0, 1.0], "animals": [0.0, 1.0, 1.0], "debris": [0.0, 1.0, 0.1], "craters": [0.0, 1.0, 1.0], "dust": [0.0, 1.0, 0.1], "page": [0.0, 1.0, 1.0], "sound": [0.0, 1.0, 0.05]}
 const COSTLY: Array[String] = ["grass", "plants", "water_mirror", "clouds", "lines", "shadows", "animals"]
 var opt: Dictionary = {"worlds": "1", "dragon": "1", "rival": "15", "bench": "0", "frames": "80", "stand_still": "0", "place": "0", "phone": "", "samples": "-1", "warm": "1"}
 var guest: Guest = null

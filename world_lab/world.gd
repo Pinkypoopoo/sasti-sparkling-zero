@@ -42,6 +42,7 @@ var look: Dictionary = {
 	"clouds": 1.0,
 	"mist": 1.0,
 	"lines": 1.0,        # 0.5..2 strength of the pen
+	"soft": 1.0,         # 1 = the softer world (Pumpkin chose it, 12-30), 0 = the heavy ink of before
 	"shadows": 2.0,      # 0 none, 1 small map, 2 large map
 	"animals": 1.0,      # 0..1
 	"debris": 1.0,       # 0..1 how many stones a blow may leave
@@ -121,6 +122,8 @@ func mat(path: String, meadow: bool = false) -> ShaderMaterial:
 	var light: String = "res://world_lab/%s_light.gdshader" % path
 	m.shader = load(light if phone and ResourceLoader.exists(light) else "res://world_lab/%s.gdshader" % path)
 	m.set_shader_parameter("noise_tex", preload("res://world_lab/noise.png"))
+	m.set_shader_parameter("hush", _hush())
+	m.set_shader_parameter("keep_lit", 1.0 if plan == "dark" else 0.0)
 	_mats.append(m)
 	if path in ["water", "ground", "beast", "beast_under", "splash"]:
 		_seas.append(m)
@@ -286,17 +289,24 @@ func _turn_page(delta: float) -> void:
 		six.append(Color(usual[i] if i <= [-1, 1, 2, 3, 5][back] else PAGE[i]))
 	for m in _mats:
 		m.set_shader_parameter("pal", six)
+		m.set_shader_parameter("hush", _hush() * float(back) / 4.0) # the page itself stays hard black on paper
 
 func tune(key: String, to: float) -> void:
 	look[key] = to
 	_apply()
 
+func _hush() -> float: # the Planet of Dark has little between its tones as it is, so it is softened less
+	return look["soft"] * (0.6 if plan == "dark" else 1.0)
+
 func _apply() -> void:
 	for m in _mats:
 		m.set_shader_parameter("mist", look["mist"])
+		m.set_shader_parameter("hush", _hush())
 	for m in _meadow:
 		m.set_shader_parameter("wind", look["wind"])
 		m.set_shader_parameter("step_fps", look["wind_fps"] if look["wind_fps"] > 0.5 else 1000.0)
+	for g in gates:
+		g.glass.set_shader_parameter("hush", look["soft"])
 	sheet_mat.set_shader_parameter("mirror", look["water_mirror"])
 	sheet_mat.set_shader_parameter("ripples", look["ripples"])
 	sky_mat.set_shader_parameter("clouds", look["clouds"])

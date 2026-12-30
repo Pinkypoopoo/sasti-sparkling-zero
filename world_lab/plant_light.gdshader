@@ -76,5 +76,5 @@ void fragment() {
 	float half_side = step(0.0, UV.x) * step(0.5, v_vein);
 	float edge = (1.0 - abs(UV.x)) * v_px;
 	float ink = (1.0 - smoothstep(0.6, 1.8, edge)) * smoothstep(3.0, 6.0, v_px);
-	ALBEDO = mix(mix(c_lit, c_dark, half_side), pal[0], ink * 0.8);
+	ALBEDO = mix(mix(c_lit, c_dark, half_side), tone(0.0), ink * 0.8);
 }

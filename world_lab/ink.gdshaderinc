@@ -7,6 +7,9 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 #else
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic; // r coarse, g fine, b streaks, a white; each with an even spread
 #endif
+// 1 = the softer world: its tones lie closer together, strokes and joints go sooner, so whoever fights in it stands out. 0 = the heavy ink of before.
+uniform float hush = 0.0;
+uniform float keep_lit = 0.0;       // 1 = what is lit up keeps its full light all the same (the lamps of the Planet of Dark)
 uniform float mist = 1.0;       // 0 = clear air
 uniform float mist_from = 26.0;
 uniform float mist_to = 210.0;
@@ -21,6 +24,7 @@ float cut(float edge, float v) {
 }
 vec3 tone(float t) {
 	t = clamp(t, 0.0, 5.0);
+	t = mix(t, 2.75, 0.42 * hush * (1.0 - keep_lit * smoothstep(4.2, 4.8, t)));
 	int i = int(floor(t));
 	return mix(pal[i], pal[min(i + 1, 5)], t - float(i));
 }
@@ -39,13 +43,13 @@ float hatch(vec2 uv, float ink, float step_m, float dist) {
 	float w = ink * mix(1.0, 1.0 - f, odd) * smoothstep(0.02, 0.45, along * 0.9 + ink * 0.55 - 0.12);
 	float d = abs(fract(y) - 0.5) * 2.0;
 	float a = fwidth(y) * 2.0;
-	return 1.0 - smoothstep(w - a, w + a, d);
+	return (1.0 - smoothstep(w - a, w + a, d)) * mix(1.0, 0.45 * (1.0 - smoothstep(9.0, 24.0, dist)), hush);
 }
 
 // Courses of cut stone: thin joints, many of them worn away, that end before they come too close together. p = metres on the wall, p.y upward.
 float joints(vec2 p, vec2 block, float dist) {
 	float px = dist * 0.0011;
-	float show = 1.0 - smoothstep(block.y * 0.05, block.y * 0.13, px);
+	float show = (1.0 - smoothstep(block.y * 0.05, block.y * 0.13, px)) * mix(1.0, 0.7 * (1.0 - smoothstep(12.0, 28.0, dist)), hush);
 	if (show <= 0.0) { return 0.0; }
 	float row = p.y / block.y;
 	float r = floor(row);

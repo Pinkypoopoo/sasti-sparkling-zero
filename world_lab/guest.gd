@@ -629,9 +629,24 @@ func _keep_lens_dry() -> void:
 	if at.y < low:
 		cam.global_position.y = low
 
+# In the fight with the dragon the lens never stands in it. When it has to swing to another side it still looks at him.
+func _keep_lens_out() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null or boss == null or not boss.moves or cam != player.camera or player.fpp_blend > 0.5:
+		return
+	var at: Vector3 = boss.clear_lens(cam.global_position)
+	if at.distance_to(cam.global_position) < 0.01:
+		return
+	var him: Vector3 = player.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+	var turned: bool = (at - him).normalized().dot((cam.global_position - him).normalized()) < 0.98
+	cam.global_position = at
+	if turned:
+		cam.look_at(him, Vector3.UP)
+
 func _process(delta: float) -> void:
 	if world == null or player == null:
 		return
+	_keep_lens_out()
 	_keep_lens_dry()
 	_due -= delta
 	if _due <= 0.0:

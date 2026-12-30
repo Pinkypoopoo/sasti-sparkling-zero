@@ -36,5 +36,5 @@ void fragment() {
 	float n = texture(noise_tex, vec2(az * 6.0 + clock * 0.0010, v_p.y * 2.0)).b;
 	float m = 1.0 - smoothstep(0.0, foot, v_p.y - v_foot - (n - 0.5) * foot * 0.55);
 	float k = clamp(haze + (1.0 - haze) * floor(m * 5.0 + 0.5) / 5.0, 0.0, 1.0);
-	ALBEDO = tone(mix(t * 0.92, haze_tone + 1.0 * floor(m * 5.0 + 0.5) / 5.0, k));
+	ALBEDO = tone(mix(mix(t * 0.92, haze_tone, 0.35 * hush), haze_tone + 1.0 * floor(m * 5.0 + 0.5) / 5.0, k));
 }
