@@ -35,6 +35,7 @@ var player: Node3D = null
 var combat: Node = null
 var main: Node3D = null
 var walls: Node3D = null
+var _all_walls: Array[Node3D] = [] # of all worlds; those of the sleeping ones hang on nothing
 var place: int = 0            # where the duel is held (map.gd STARTS)
 var _due: float = 0.0
 var _was: Dictionary = {}     # who -> place at the last picture
@@ -195,6 +196,7 @@ func _stand_walls() -> void:
 	walls.name = "NaveWalls_" + world.plan
 	main.add_child(walls)
 	world.set_meta("walls", walls)
+	_all_walls.append(walls)
 	for s in world.solids:
 		if s["kind"] != "pier":
 			continue
@@ -702,3 +704,10 @@ func _called() -> void:
 	_landed = down
 
 var _landed: bool = false
+
+# The player leaves the map: the walls of the sleeping worlds stand outside the tree, so nobody else frees them.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for w in _all_walls:
+			if is_instance_valid(w) and w.get_parent() == null:
+				w.free()
