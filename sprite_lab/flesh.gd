@@ -23,29 +23,34 @@ var _cuts := PackedVector4Array()
 var _age := PackedFloat32Array()
 
 # The old cut on his face, in the copy of the face's shader he wears (gear.gd taught): a ridge that has its own shadow and three creases where the stitches were.
-const FACE: String = """// the old cut, healed
-	float pale = 0.0;
-	float line = 0.0;
-	if (p.x < -2.0) {
-		float off = -lit_side * 0.30;
-		pale = max(stroke(p, vec2(-2.50, 4.15), vec2(-3.30, 2.60), vec2(-4.05, 1.20), 0.50, 0.35, 0.35, 0.0, px), stroke(p, vec2(-4.75, -0.70), vec2(-4.85, -2.4), vec2(-3.45, -4.55), 0.56, 0.30, 0.15, 0.0, px));
-		float low = max(stroke(p, vec2(-2.50 + off, 4.05), vec2(-3.30 + off, 2.55), vec2(-4.05 + off, 1.20), 0.46, 0.35, 0.35, 0.0, px), stroke(p, vec2(-4.75 + off, -0.75), vec2(-4.85 + off, -2.45), vec2(-3.45 + off, -4.60), 0.52, 0.30, 0.15, 0.0, px));
-		shade = mix(shade, 1.0, low * (1.0 - pale));
-		off *= 0.86;
-		line = stroke(p, vec2(-4.77 + off, -1.15), vec2(-4.86 + off, -2.5), vec2(-3.62 + off, -4.25), 0.10 * lines, 0.4, 0.2, 5.0, px);
-		for (int i = 0; i < 3; i++) {
-			vec2 at = vec2[3](vec2(-4.72, -1.55), vec2(-4.55, -2.55), vec2(-4.10, -3.55))[i];
-			line = max(line, stroke(p, at + vec2(-0.62, 0.10), at + vec2(-0.40, 0.05), at + vec2(-0.20, 0.0), 0.085 * ln, 0.3, 0.9, 0.0, px));
-			line = max(line, stroke(p, at + vec2(0.22, -0.04), at + vec2(0.42, -0.08), at + vec2(0.62, -0.16), 0.085 * ln, 0.9, 0.3, 0.0, px));
-		}
-	}
-
-	"""
+# They stand in the list of all strokes (target_face.gdshader pens).
+const FACE_END: int = 41
+const FACE: String = """// the old cut, healed: the ridge, its shadow (deep), the line under it, the creases
+			case 30: at = p; a = vec2(-2.50, 4.15); c = vec2(-3.30, 2.60); b = vec2(-4.05, 1.20); w = 0.50; ends = vec2(0.35); into = vec4(0.0, 1.0, 0.0, 0.0); break;
+			case 31: at = p; a = vec2(-4.75, -0.70); c = vec2(-4.85, -2.4); b = vec2(-3.45, -4.55); w = 0.56; ends = vec2(0.30, 0.15); into = vec4(0.0, 1.0, 0.0, 0.0); break;
+			case 32: at = p; a = vec2(-2.50 + off, 4.05); c = vec2(-3.30 + off, 2.55); b = vec2(-4.05 + off, 1.20); w = 0.46; ends = vec2(0.35); into = vec4(0.0); deep = 1.0; break;
+			case 33: at = p; a = vec2(-4.75 + off, -0.75); c = vec2(-4.85 + off, -2.45); b = vec2(-3.45 + off, -4.60); w = 0.52; ends = vec2(0.30, 0.15); into = vec4(0.0); deep = 1.0; break;
+			case 34: at = p; a = vec2(-4.77 + off * 0.86, -1.15); c = vec2(-4.86 + off * 0.86, -2.5); b = vec2(-3.62 + off * 0.86, -4.25); w = 0.10 * lines; ends = vec2(0.4, 0.2); seed = 5.0; break;
+			case 35:
+			case 36:
+			case 37: {
+				vec2 e = k == 35 ? vec2(-4.72, -1.55) : (k == 36 ? vec2(-4.55, -2.55) : vec2(-4.10, -3.55));
+				at = p; a = e + vec2(-0.62, 0.10); c = e + vec2(-0.40, 0.05); b = e + vec2(-0.20, 0.0); w = 0.085 * ln; ends = vec2(0.3, 0.9);
+				break;
+			}
+			case 38:
+			case 39:
+			case 40: {
+				vec2 e = k == 38 ? vec2(-4.72, -1.55) : (k == 39 ? vec2(-4.55, -2.55) : vec2(-4.10, -3.55));
+				at = p; a = e + vec2(0.22, -0.04); c = e + vec2(0.42, -0.08); b = e + vec2(0.62, -0.16); w = 0.085 * ln; ends = vec2(0.9, 0.3);
+				break;
+			}
+			"""
 
 static func teach_face(text: String) -> String:
 	var a: int = text.find("// the old cut:")
-	var b: int = text.find("// brows:", a)
-	return text if a < 0 or b < 0 else text.substr(0, a) + FACE + text.substr(b)
+	var b: int = text.find("// Blood runs", a)
+	return text if a < 0 or b < 0 else (text.substr(0, a) + FACE + text.substr(b)).replace("const int SCAR_END = 34;", "const int SCAR_END = %d;" % FACE_END)
 
 func setup(skel: Skeleton3D, gear: RefCounted) -> void:
 	_skel = skel
