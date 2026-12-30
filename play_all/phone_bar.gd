@@ -3,6 +3,7 @@ extends CanvasLayer
 # The one button the phone app lays over a test: TEST. It opens a small page with what the laptop has on keys, how the test is played with fingers,
 # how sharp the picture is, and the way back to the list. The page stands over the game, the game goes on.
 const Tests := preload("res://play_all/tests.gd")
+const PhoneSide := preload("res://play_all/robot/phone_side.gd")
 const GameMenu := preload("res://main_menu.gd")
 const BONE := Color(0.96, 0.94, 0.88)
 const INK := Color(0.04, 0.03, 0.05)
@@ -24,6 +25,7 @@ var _shown: bool = true         # over the whole game only while its main menu i
 var _slow: float = 0.0          # ms, the slowest picture of the last second
 var _slow_was: float = 0.0
 var _tick: float = 0.0
+var _memory: int = 0           # MB
 
 func _ready() -> void:
 	name = "PhoneBar"
@@ -53,6 +55,8 @@ func _process(delta: float) -> void:
 	if _tick >= 1.0:
 		_tick = 0.0
 		_slow_was = _slow
+		if open:
+			_memory = PhoneSide.memory()["app"]
 		_slow = 0.0
 	if open or _hot_s > 0.0:
 		_pad.queue_redraw()
@@ -162,7 +166,7 @@ func _draw_pad() -> void:
 		_pad.draw_rect(page, Color(INK, 0.96 if _reads else 0.9))
 		_pad.draw_rect(page, Color(BONE, 0.5), false, 1.5 * u)
 		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, str(test["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * u), BONE)
-		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, "%d pictures a second, slowest one %d ms" % [Engine.get_frames_per_second(), roundi(_slow_was)], HORIZONTAL_ALIGNMENT_RIGHT, page.size.x - 40.0 * u, int(15.0 * u), Color(BONE, 0.8))
+		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, "%d pictures a second, slowest one %d ms, memory %d MB" % [Engine.get_frames_per_second(), roundi(_slow_was), _memory], HORIZONTAL_ALIGNMENT_RIGHT, page.size.x - 40.0 * u, int(15.0 * u), Color(BONE, 0.8))
 		var y: float = 62.0
 		if _reads:
 			var tall: float = (page.size.y / u - 150.0) / float(GameMenu.MOVE_LIST.size())
@@ -217,6 +221,7 @@ func _do(what: String) -> void:
 	match what:
 		"tab":
 			open = not open
+			_memory = PhoneSide.memory()["app"]
 			_reads = false
 		"moves":
 			_reads = not _reads
@@ -239,7 +244,7 @@ func _do(what: String) -> void:
 				open = false
 		_:
 			_press(what)
-			if what != "F2" and what != "F4" and _ideas() == null:
+			if (test["id"] == "arena" or not what in ["F2", "F4"]) and _ideas() == null:
 				open = false # so that one sees what it did
 
 func _press(key: String) -> void:

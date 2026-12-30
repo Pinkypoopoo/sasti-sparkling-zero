@@ -45,6 +45,22 @@ static func heat() -> Dictionary:
 		out["charging"] = 1 if bool(_battery.call("isCharging")) else 0
 	return out
 
+# MB: what the whole app takes of the phone's memory (graphics that belong to it included, on most phones), and what the phone still has free. -1 = not known.
+static func memory() -> Dictionary:
+	var out: Dictionary = {"app": -1, "free": -1}
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	while f != null and not f.eof_reached():
+		var line: String = f.get_line()
+		if line.begins_with("VmRSS:"):
+			out["app"] = roundi(float(line.trim_prefix("VmRSS:").strip_edges().get_slice(" ", 0)) / 1024.0)
+			break
+		if line.is_empty():
+			break
+	var free: int = int(OS.get_memory_info().get("available", -1))
+	if free > 0:
+		out["free"] = roundi(free / 1048576.0)
+	return out
+
 # True when Android was asked; the app is gone a moment later.
 static func start_again() -> bool:
 	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):

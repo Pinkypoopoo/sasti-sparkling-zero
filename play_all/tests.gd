@@ -18,7 +18,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "arena", "name": "LIVING ARENA", "title": "THE NEW MAP", "line": "Three worlds joined by gates, and a dragon to fight.",
 		"keys": "F5 next place   F6 sliders   F8 giant spell   F9 heal",
 		"touch": "Fight, run through grass and water, blast the ground. The great rings are gates to the two planets.\nFIGHT THE DRAGON: run ahead onto the round of stone, then it comes.",
-		"taps": [["FIGHT THE DRAGON", "F2"], ["PLANET OF LIGHT", "F11"], ["PLANET OF DARK", "F12"], ["NEXT PLACE", "F5"], ["SEE THE DRAGON", "F3"], ["GIANT SPELL", "F8"],
+		"taps": [["FIGHT THE DRAGON", "F2"], ["PLANET OF LIGHT", "F4"], ["PLANET OF DARK", "F12"], ["NEXT PLACE", "F5"], ["SEE THE DRAGON", "F3"], ["GIANT SPELL", "F8"],
 			["HEAL THE ARENA", "F9"], ["HOW: THE NEW MOVES", "moves"], ["FIGHTERS", "fighters"], ["MEASURE SPEED", "F7"]],
 		"run": ["-s", "res://play_all/nave.gd"]},
 	{"id": "boss", "name": "LOOP BOSS", "line": "He kills you, you wake, your body stays.",

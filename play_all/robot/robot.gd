@@ -21,10 +21,10 @@ const NIGHT := Color(0.04, 0.03, 0.05)
 const RED := Color(0.9, 0.2, 0.2)
 const GREEN := Color(0.45, 0.85, 0.5)
 const COUNTDOWN_S: float = 5.0
-const LOAD_LIMIT_S: float = 90.0
+const LOAD_LIMIT_S: float = 150.0
 const OLD_RUN_S: int = 3 * 3600
 const STOP_WITHIN_MS: int = 3000
-const HANG_S: float = 60.0      # no picture for so long: the app starts again by itself and goes on (_guard)
+const HANG_S: float = 120.0     # no picture for so long: the app starts again by itself and goes on (_guard)
 
 var run: Dictionary = {}
 var blocked: int = 0            # fingers, real or not, that were turned away in this start
@@ -37,6 +37,7 @@ var _pad := Control.new()
 var _line: String = ""
 var _page: Array = []           # [text, colour, column x 0..1] rows of the end page
 var _playing: bool = false
+var _turn: int = 0 # which part is played: a long move of the part before must not go on playing in this one
 var _hurt: bool = false         # something of Android lay over the game while it was measured
 var _paused: bool = false
 var _ending: bool = false
@@ -76,7 +77,7 @@ func _exit_tree() -> void:
 	if _guard_thread != null and _guard_thread.is_started():
 		_guard_thread.wait_to_finish()
 
-# Nobody watches: when the game stands still for a minute, Android is asked to start the app again, and this start ends. The next one counts it as stopped in
+# Nobody watches: when the game stands still for two minutes, Android is asked to start the app again, and this start ends. The next one counts it as stopped in
 # the middle (_begin). While the phone sleeps the game stands still too; that is no hang.
 func _guard(limit_s: float) -> void:
 	while not _leave:
@@ -296,6 +297,8 @@ func _part(step: Dictionary, part: Array, load_ms: int) -> void:
 		_tap(KEY_F3)
 	elif set_it == "boss":
 		await _with("guest").on_the_round()
+	elif set_it.begins_with("world:"):
+		_with("guest").in_world(set_it.substr(6))
 	elif set_it.begins_with("off:"):
 		_without(set_it.substr(4))
 	_lend({"render_scale": float(part[2])})
@@ -319,6 +322,7 @@ func _part(step: Dictionary, part: Array, load_ms: int) -> void:
 	row["hz"] = roundi(DisplayServer.screen_get_refresh_rate())
 	row["heat"] = PhoneSide.heat()
 	row["disturbed"] = _hurt
+	row["memory"] = PhoneSide.memory()
 	run["rows"].append(row)
 	print("ROBOT_ROW ", JSON.stringify(row))
 	_write(RUN, run)
@@ -343,7 +347,9 @@ func _without(part: String) -> void:
 
 func _play(how: String) -> void:
 	var next_reset: int = 0
-	while _playing and not _ending and not _paused:
+	_turn += 1
+	var mine: int = _turn
+	while _playing and mine == _turn and not _ending and not _paused:
 		var combat: Node = _studio.combat
 		var player: Node3D = _studio.player
 		if run["step"] < _steps().size() and _steps()[run["step"]]["id"] not in ["boss", "game"]:
@@ -380,6 +386,9 @@ func _play(how: String) -> void:
 func _signs(row: Array) -> void:
 	var c: Node = _studio.combat
 	_meter.doing = "hand signs " + " ".join(PackedStringArray(row))
+	var until: int = Time.get_ticks_msec() + 1500
+	while not c.signs.can_begin(c) and Time.get_ticks_msec() < until and not _ending: # he lands first
+		await get_tree().process_frame
 	_studio.player.mana = _studio.player.max_mana
 	c.signs.rest_s = 0.0
 	if c.signs.begin(c):
@@ -560,6 +569,7 @@ func _fill_page(before: Dictionary) -> void:
 	_page.append([["test", "fps", "1 % low", "slowest", "chip ms", "freezes", "against " + str(before.get("build", "-")) if not before.is_empty() else ""], Color(BONE, 0.6)])
 	var hot: int = -1
 	var room: float = -1.0
+	var most: Dictionary = {}
 	for r: Dictionary in run["rows"]:
 		var tells: String = ""
 		var colour: Color = BONE
@@ -571,7 +581,11 @@ func _fill_page(before: Dictionary) -> void:
 		_page.append([["%s, %s%s" % [r["test"], r["part"], " *" if r["disturbed"] else ""], "%d" % roundi(r["avg_fps"]), "%d" % roundi(r["low1_fps"]), "%d ms" % roundi(r["worst_ms"]), "%.1f" % float(r["gpu_ms"]), str(int(r["freezes"])), tells], colour])
 		hot = maxi(hot, int(r["heat"]["status"]))
 		room = maxf(room, float(r["heat"]["room"]))
+		if r.has("memory") and (most.is_empty() or r["memory"]["app"] > most["memory"]["app"]):
+			most = r
 	var heat: String = "" if hot < 0 else "Heat: %s. " % ["cool", "a little warm", "warm", "hot, Android slowed it down", "very hot", "very hot", "very hot"][mini(hot, 6)]
+	if not most.is_empty() and most["memory"]["app"] > 0:
+		_page.append(["Most memory: %d MB in %s, %s (graphics %d MB). The phone had %d MB left." % [most["memory"]["app"], most["test"], most["part"], most["video_mb"], most["memory"]["free"]], Color(BONE, 0.8)])
 	_page.append(["%sTouches turned away: %d. Everything is saved in Documents/ssz_robot." % [heat, int(run["blocked"])], Color(BONE, 0.8)])
 	for n: String in (run["notes"] as Array).slice(-3):
 		_page.append([n, RED])

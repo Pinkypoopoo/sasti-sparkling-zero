@@ -1,6 +1,6 @@
 extends Node
 
-# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F2 the dragon as a boss, F11 F12 the two planets, F3 the dragon looks up, F8 giant spell, F9 heal, F7 how fast it runs with
+# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F2 the dragon as a boss, F4 F12 the two planets, F3 the dragon looks up, F8 giant spell, F9 heal, F7 how fast it runs with
 # and without the costly parts (the keys are pressed by phone_bar.gd).
 const Tests := preload("res://play_all/tests.gd")
 const Guest := preload("res://world_lab/guest.gd")
@@ -58,7 +58,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			_go(guest.place + 1)
 		KEY_F2:
 			_go(guest.Map.start("round"))
-		KEY_F11:
+		KEY_F4:
 			_go(guest.Map.start("planet of light"))
 		KEY_F12:
 			_go(guest.Map.start("planet of dark"))
@@ -82,10 +82,22 @@ func _go(n: int) -> void:
 
 # For the speed robot: he does not walk there, he stands on the round at once and the dragon comes.
 func on_the_round() -> void:
+	guest.crossing = false
 	guest.go_to(guest.Map.start("round"))
 	await _wait(3)
-	studio.player.global_position = guest.Boss.mid() + Vector3.UP * (guest.Boss.LAND + 1.0)
-	studio.player.reset_physics_interpolation()
+	for _i in range(120): # it may still be out on a walk of its own; that ends here
+		if guest.boss.on:
+			break
+		if guest.boss.dragon.t >= 0.0:
+			guest.boss.dragon.t = -1.0
+		studio.player.global_position = guest.Boss.mid() + Vector3.UP * (guest.Boss.LAND + 1.0)
+		studio.player.reset_physics_interpolation()
+		await get_tree().process_frame
+
+# And his own fighter must not run back through the gate while a planet is measured.
+func in_world(called: String) -> void:
+	guest.go_to(guest.Map.start(called))
+	guest.crossing = true # guest.gd: no gate opens meanwhile
 
 func _say(words: String) -> void:
 	if busy:
