@@ -13,6 +13,8 @@ uniform float lids = 0.0;         // 0 wide open, 1 shut
 uniform float lick = 0.0;         // the tongue: 0 lies flat, 1 arches up
 uniform float slit = 0.5;         // how narrow its eyes are, 0..1
 uniform float anger = 0.0;        // its eyes take the strong colour of the place
+uniform float soak = 1.0;         // 1 = it has just come out of the water .. 0 = it has run off
+uniform vec3 dry_round = vec3(92.0, -338.0, 22.6); // the round of stone (map.gd): no foam and no wet edge there
 uniform float loose_k = 1.0;
 uniform vec3 moon_way = vec3(-0.3, 0.45, -0.85);
 varying vec3 v_w;
@@ -200,12 +202,16 @@ void fragment() {
 	// water runs off it where it has just come up
 	float high = v_w.y + (grit.r - 0.5) * 6.0;
 	if (what < 0.45) {
-		float run = texture(noise_tex, vec2((v_w.x + v_w.z) * 0.19, v_w.y * 0.012 + clock * 0.11)).b;
-		float runs = cut(0.66 + 0.016 * max(high, 0.0), run);
-		t = mix(t, 4.6, runs * step(high, 24.0));
+		// single runnels that break off, never whole lines: they would make a net with the edges of the scales
+		vec2 rn = vec2((v_w.x + v_w.z) * 0.31, v_w.y * 0.05 + clock * 0.13);
+		float run = texture(noise_tex, rn).b;
+		float gap = texture(noise_tex, vec2(rn.x * 0.8 + 0.37, v_w.y * 0.16 + clock * 0.30)).r;
+		float runs = cut(0.83 - 0.12 * soak + 0.010 * max(high, 0.0), run) * cut(0.46, gap);
+		t = mix(t, 4.4, runs * step(high, 24.0) * step(0.02, soak));
 	}
-	t = mix(t, 5.0, step(-0.25, v_w.y - top) * (1.0 - cut(0.25 + 1.1 * texture(noise_tex, vec2(v_w.x + v_w.z, v_w.y * 0.3) * 0.07 + clock * 0.05).r, v_w.y - top))); // foam where it goes through the surface
-	float wet = (1.0 - cut(2.2 + 2.0 * grit.r, v_w.y - top)) * step(top, v_w.y); // and dark and shining right above it
+	float lake = step(dry_round.z, distance(v_w.xz, dry_round.xy));
+	t = mix(t, 5.0, lake * step(-0.25, v_w.y - top) * (1.0 - cut(0.25 + 1.1 * texture(noise_tex, vec2(v_w.x + v_w.z, v_w.y * 0.3) * 0.07 + clock * 0.05).r, v_w.y - top))); // foam where it goes through the surface
+	float wet = lake * (1.0 - cut(2.2 + 2.0 * grit.r, v_w.y - top)) * step(top, v_w.y); // and dark and shining right above it
 	if (what < 0.45) { t = mix(t, t * 0.62, wet * step(t, 4.5)); }
 	#ifdef UNDER
 	t = mix(t, 1.4, 0.55 + 0.25 * step(0.5, fract(under * 0.4)));
