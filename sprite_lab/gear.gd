@@ -160,7 +160,7 @@ func _paint_skin() -> void:
 			now = _skin_was[key][0]
 		var want: Color = now
 		if not _steps.is_empty():
-			want = (now as Color).lerp(Color(0.95, 0.97, 0.90) if key == "tg_key" else Color(0.36, 0.40, 0.44), _much * 0.7)
+			want = (now as Color).lerp(Color(0.95, 0.97, 0.90) if key == "tg_key" else Fit.shade(_steps), _much * 0.7)
 		_skin_was[key] = [now, want]
 		_face.set_shader_parameter(key, want)
 
