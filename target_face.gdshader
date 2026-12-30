@@ -44,9 +44,6 @@ const float MOUTH_Y = -6.88;
 float cov(float d, float px) { // 1 inside, one soft pixel
 	return clamp(d / px + 0.5, 0.0, 1.0);
 }
-float pair(int i, float x) { // left for x > 0, right for x < 0, a soft change over the middle
-	return mix(v[i + 1], v[i], smoothstep(-0.35, 0.35, x));
-}
 float hash1(float n) {
 	return fract(sin(n * 91.345) * 47453.5453);
 }
@@ -78,15 +75,19 @@ float stroke(vec2 p, vec2 a, vec2 c, vec2 b, float w, float head, float tail, fl
 	}
 	return cov(half_w - best, px) * step(px * 0.12, half_w + 0.0001);
 }
-float lid_at(bool top, float ax) {
+// The eye opening at a place of it: x = the upper lid, y = the lower one.
+vec2 lids_at(float ax) {
 	float t = clamp((ax - lid_x.x) / (lid_x.y - lid_x.x), 0.0, 1.0) * 7.0;
-	int i = int(min(t, 6.0));
-	return top ? mix(lid_top[i], lid_top[i + 1], t - float(i)) : mix(lid_low[i], lid_low[i + 1], t - float(i));
+	vec4 near = clamp(vec4(t, t - 1.0, t - 2.0, t - 3.0), vec4(0.0), vec4(1.0));
+	vec3 far = clamp(vec3(t - 4.0, t - 5.0, t - 6.0), vec3(0.0), vec3(1.0));
+	float top = lid_top[0] + dot(near, vec4(lid_top[1] - lid_top[0], lid_top[2] - lid_top[1], lid_top[3] - lid_top[2], lid_top[4] - lid_top[3])) + dot(far, vec3(lid_top[5] - lid_top[4], lid_top[6] - lid_top[5], lid_top[7] - lid_top[6]));
+	float low = lid_low[0] + dot(near, vec4(lid_low[1] - lid_low[0], lid_low[2] - lid_low[1], lid_low[3] - lid_low[2], lid_low[4] - lid_low[3])) + dot(far, vec3(lid_low[5] - lid_low[4], lid_low[6] - lid_low[5], lid_low[7] - lid_low[6]));
+	return vec2(top, low);
 }
 
 // How open an eye is at a place of it: 0 the lower lid, 1 the drawn upper one. Slant: + = the inner end is pulled down (anger), - = the outer (grief).
-float upper_lid(int side, float px_out) {
-	return clamp(v[8 + side] + v[10 + side] * clamp(px_out / 1.8, -1.0, 1.0), 0.0, 1.35);
+float upper_lid(bool his_left, float px_out) {
+	return clamp((his_left ? v[8] : v[9]) + (his_left ? v[10] : v[11]) * clamp(px_out / 1.8, -1.0, 1.0), 0.0, 1.35);
 }
 
 void vertex() {
@@ -100,46 +101,146 @@ void vertex() {
 		VERTEX += (vec4(normalize(cross(face_left, face_up)), 0.0) * MODEL_MATRIX).xyz * 0.007;
 	}
 	if (v_feat > 10.5 && v_feat < 12.5) {
-		int side = v_feat < 11.5 ? 0 : 1;
-		VERTEX.y -= UV2.y * (1.0 - min(upper_lid(side, mix(-1.9, 2.1, UV.x)), 1.22)) * 0.95;
+		VERTEX.y -= UV2.y * (1.0 - min(upper_lid(v_feat < 11.5, mix(-1.9, 2.1, UV.x)), 1.22)) * 0.95;
 		if (v[46] > 0.5) {
 			VERTEX -= (vec4(normalize(cross(face_left, face_up)), 0.0) * MODEL_MATRIX).xyz * 0.05; // a comic face has no lashes
 		}
 	}
 }
 
+// ---- every pen stroke of the face ----------------------------------------------------------------------------------------------------------
+// One list and one place that draws. Written out one by one, some forty strokes make a shader so long that the driver of an older phone (Adreno 618) gives up
+// on it ("PSEUDOIMUL32 must not be seen here") and he has no face there. For the same reason nothing here is read from v[] with an index that is worked out.
+// 0..5 the comic faces, 6..14 mouth, chin and wings of the nose, 15..22 bridge of the nose and the eyes, 23..29 the forehead, 30..SCAR_END the old cut, from 41 on
+// blood. A place of the face only asks for the strokes that can reach it: run.x of them from "first" on, then run.y of the cut, then run.z of blood.
+const int SCAR_END = 34;
+vec4 pens(vec2 p, float px, int first, ivec3 run, float fine, float lit_side, vec4 hook, out float low) { // x lines, y the pale edge of the cut, z the corners of the mouth, w blood
+	vec4 got = vec4(0.0);
+	low = 0.0;
+	bool his_left = p.x > 0.0;
+	float s = his_left ? 1.0 : -1.0;
+	float ln = lines * fine;
+	float e_line = his_left ? v[24] : v[25];
+	float bag = v[44];
+	float laugh = smoothstep(0.35, 1.0, his_left ? v[18] : v[19]); // crow's feet of a real grin
+	float fr = v[38];
+	float in_y = 0.55 + (his_left ? v[0] : v[1]) * 0.6;
+	float cl = his_left ? v[22] : v[23];
+	float jaw = v[30] * (1.0 - v[31]);
+	vec2 corner = vec2(2.12 * v[36] + (his_left ? v[16] : v[17]), MOUTH_Y + (his_left ? v[14] : v[15]));
+	vec2 split = vec2(-2.12 * v[36] - v[17], MOUTH_Y + v[15]);
+	float off = -lit_side * 0.30;
+	for (int i = 0; i < run.x + run.y + run.z; i++) {
+		int k = i < run.x ? first + i : (i < run.x + run.y ? 30 + i - run.x : 41 + i - run.x - run.y);
+		vec2 at = vec2(abs(p.x), p.y); // most of them stand on both sides
+		vec2 a = vec2(0.0);
+		vec2 c = vec2(0.0);
+		vec2 b = vec2(0.0);
+		float w = 0.0;
+		vec2 ends = vec2(0.2);
+		float seed = 0.0;
+		vec4 into = vec4(1.0, 0.0, 0.0, 0.0);
+		float deep = 0.0;
+		switch (k) {
+			case 0: at = p; a = vec2(-0.7, -6.7); c = vec2(0.0, -6.45); b = vec2(0.7, -6.8); w = 0.16; ends = vec2(0.8); break; // two dots
+			case 1: a = vec2(1.9, 2.5); c = vec2(2.8, 3.0); b = vec2(3.9, 2.8); w = 0.20; ends = vec2(0.7, 0.5); break;
+			case 2: a = vec2(1.7, 3.0); c = vec2(2.8, 3.6); b = vec2(4.2, 3.2); w = 0.17; ends = vec2(0.7, 0.5); break; // the blank stare
+			case 3: a = vec2(4.6, 1.1); c = vec2(3.2, 0.7); b = vec2(1.7, 0.1); w = 0.26; ends = vec2(0.8); break; // the huge shout
+			case 4: a = vec2(4.6, -0.95); c = vec2(3.2, -0.45); b = vec2(1.7, 0.1); w = 0.26; ends = vec2(0.8); break;
+			case 5: a = vec2(1.2, 1.7); c = vec2(2.8, 2.6); b = vec2(4.8, 3.2); w = 0.42; ends = vec2(0.9, 0.3); break;
+			case 6: // the corners of the mouth: a short hook, down for a frown, up for a grin
+			case 7: {
+				float d = k == 6 ? 1.0 : -1.0;
+				float turn = clamp((k == 6 ? hook.z : hook.w) * 0.55 - 0.10, -0.32, 0.34);
+				vec2 end = k == 6 ? hook.xz : hook.yw;
+				at = vec2(p.x, p.y - MOUTH_Y);
+				a = end - vec2(d * 0.10, 0.0);
+				c = end + vec2(d * 0.12, turn * 0.3);
+				b = end + vec2(d * 0.24, turn);
+				w = 0.15 * lines;
+				ends = vec2(1.0, 0.25);
+				into = vec4(0.0, 0.0, 1.0, 0.0);
+				break;
+			}
+			case 8: a = vec2(1.42, -4.05); c = vec2(corner.x + 0.55, -5.0 + 0.3 * (corner.y - MOUTH_Y)); b = vec2(corner.x + 0.62, corner.y + 0.10); w = 0.100 * ln * cl; ends = vec2(0.25, 0.10); seed = 23.0 + s; break; // from the wing of the nose round the mouth
+			case 9: a = vec2(4.9, -4.3); c = vec2(4.55, -5.6); b = vec2(3.95, -6.9); w = 0.052 * ln * (0.55 + 0.45 * cl); ends = vec2(0.1); seed = 29.0 + s; break; // the hollow of a lean cheek
+			case 10: at = p; a = vec2(-0.85, MOUTH_Y - jaw - 1.12); c = vec2(0.0, MOUTH_Y - jaw - 1.34); b = vec2(0.95, MOUTH_Y - jaw - 1.10); w = 0.085 * lines; seed = 31.0; break; // under the lower lip, the chin
+			case 11: at = p; a = vec2(-0.32, -9.05 - jaw); c = vec2(0.0, -8.85 - jaw); b = vec2(0.40, -9.02 - jaw); w = 0.05 * ln; break;
+			case 12: a = vec2(1.02, -3.30); c = vec2(1.36, -3.72); b = vec2(1.02, -4.22); w = 0.085 * ln; ends = vec2(0.1, 0.5); break;
+			case 13: a = vec2(0.36, -4.34); c = vec2(0.62, -4.16); b = vec2(0.98, -4.30); w = 0.165 * lines * mix(0.7, 1.0, fine); ends = vec2(0.35, 0.5); break;
+			case 14: at = p; a = vec2(-0.24, -4.42); c = vec2(0.0, -4.54); b = vec2(0.26, -4.42); w = 0.06 * ln; break;
+			case 15: at.x = p.x * -lit_side; a = vec2(0.62, 0.40); c = vec2(0.40, -1.1); b = vec2(0.66, -2.35); w = 0.055 * ln; ends = vec2(0.9, 0.1); seed = 21.0; break; // the nose: one side of the ridge, the wings, the nostrils
+			case 16: // wrinkled when he bares his teeth
+			case 17:
+			case 18: {
+				float n = float(k) - 16.0;
+				float y0 = 0.15 - 0.55 * n;
+				a = vec2(0.18 + 0.08 * n, y0 - 0.12);
+				c = vec2(0.62, y0 + 0.14);
+				b = vec2(1.02 + 0.12 * n, y0 - 0.22);
+				w = 0.065 * ln * clamp(v[39] * 1.6 - 0.3 * n, 0.0, 1.2);
+				ends = vec2(0.15, 0.2);
+				break;
+			}
+			case 19: a = vec2(1.75, -0.92); c = vec2(2.7, -1.42 - 0.10 * bag); b = vec2(3.9, -1.30); w = 0.072 * ln * max(e_line, bag); ends = vec2(0.2, 0.15); seed = 7.0 + s; break; // under the eye
+			case 20: a = vec2(2.0, -1.38); c = vec2(2.8, -1.86 - 0.18 * bag); b = vec2(3.6, -1.74); w = 0.052 * ln * max(e_line - 0.35, bag); ends = vec2(0.2, 0.1); seed = 9.0 + s; break;
+			case 21: a = vec2(5.35, 0.10); c = vec2(5.75, -0.05); b = vec2(6.0, -0.40); w = 0.060 * ln * laugh; ends = vec2(0.6, 0.1); break;
+			case 22: a = vec2(5.30, 0.35); c = vec2(5.75, 0.45); b = vec2(6.05, 0.35); w = 0.055 * ln * laugh; ends = vec2(0.6, 0.1); break;
+			case 23: a = vec2(0.52, in_y); c = vec2(0.66, in_y + 0.75); b = vec2(0.40, in_y + 1.55); w = 0.105 * ln * fr; ends = vec2(0.25, 0.2); break; // between the brows, on the forehead
+			case 24: a = vec2(0.98, in_y + 0.75); c = vec2(1.10, in_y + 1.35); b = vec2(0.86, in_y + 2.0); w = 0.070 * ln * smoothstep(0.55, 1.2, fr); seed = 13.0; break;
+			case 25: at = p; a = vec2(-0.16, in_y - 0.15); c = vec2(-0.05, in_y + 0.4); b = vec2(-0.20, in_y + 0.95); w = 0.06 * ln * smoothstep(0.8, 1.4, fr); break;
+			case 26: at = p; a = vec2(5.0, 1.9); c = vec2(4.55, 2.9); b = vec2(5.05, 3.7); w = 0.085 * ln * v[43]; ends = vec2(0.4, 0.3); break; // a vein at the temple
+			case 27: at = p; a = vec2(4.75, 2.8); c = vec2(4.2, 3.2); b = vec2(4.15, 3.9); w = 0.070 * ln * v[43]; ends = vec2(0.5, 0.2); break;
+			case 28: at = p; a = vec2(-2.7, 4.05); c = vec2(-0.6, 4.65); b = vec2(2.4, 4.20); w = 0.060 * ln * v[40]; ends = vec2(0.15); seed = 17.0; break;
+			case 29: at = p; a = vec2(-1.9, 4.95); c = vec2(0.4, 5.45); b = vec2(2.7, 5.05); w = 0.050 * ln * v[40]; ends = vec2(0.15); seed = 19.0; break;
+			// the old cut: a pale raised edge, a thin line on the side the light does not reach
+			case 30: at = p; a = vec2(-2.55, 4.0); c = vec2(-3.30, 2.55); b = vec2(-4.0, 1.35); w = 0.34; ends = vec2(0.4, 0.6); into = vec4(0.0, 1.0, 0.0, 0.0); break;
+			case 31: at = p; a = vec2(-4.75, -0.75); c = vec2(-4.75, -2.3); b = vec2(-3.55, -4.15); w = 0.34; ends = vec2(0.6, 0.3); into = vec4(0.0, 1.0, 0.0, 0.0); break;
+			case 32: at = p; a = vec2(-2.60, 4.0); c = vec2(-3.36, 2.55); b = vec2(-4.06, 1.35); w = 0.085 * lines; ends = vec2(0.3, 0.6); seed = 3.0; break;
+			case 33: at = p; a = vec2(-4.81, -0.75); c = vec2(-4.81, -2.3); b = vec2(-3.60, -4.15); w = 0.085 * lines; ends = vec2(0.6, 0.2); seed = 5.0; break;
+			// Blood runs from the nose over the lip, out of the corner of the mouth to the chin, out of a brow past the eye; wide at first, then a thread and a drop.
+			case 41: at = p; a = vec2(0.58, -4.30); c = vec2(0.95, -5.2); b = vec2(mix(0.8, 1.0, bleed.x), mix(-5.0, -6.75, bleed.x)); w = 0.62 * bleed.x; ends = vec2(1.0, 0.45); break;
+			case 42: at = p; a = vec2(-0.55, -4.32); c = vec2(-0.75, -4.9); b = vec2(-0.66, mix(-4.6, -5.9, bleed.x)); w = 0.40 * bleed.x; ends = vec2(1.0, 0.3); break;
+			case 43: at = p; a = split + vec2(0.25, 0.0); c = split + vec2(-0.45, -1.1); b = split + vec2(-0.10, mix(-0.9, -3.4, bleed.y)); w = 0.50 * bleed.y; ends = vec2(0.8, 0.5); break;
+			case 44: at = p; a = vec2(-0.9, MOUTH_Y - 0.10); c = vec2(0.1, MOUTH_Y - 0.32); b = vec2(1.1, MOUTH_Y - 0.08); w = 0.34 * bleed.y; ends = vec2(0.5, 0.4); break; // the split lip
+			case 45: // the cut in the brow, left and right
+			case 46: at.x = k == 45 ? p.x : -p.x; a = vec2(3.1, 2.75); c = vec2(4.0, 3.0); b = vec2(4.9, 2.55); w = 0.62 * (k == 45 ? bleed.z : bleed.w); ends = vec2(0.4, 0.5); break;
+			case 47:
+			case 48: at.x = k == 47 ? p.x : -p.x; a = vec2(4.6, 2.7); c = vec2(5.7, 0.9); b = vec2(5.35, mix(1.2, -4.4, k == 47 ? bleed.z : bleed.w)); w = 0.66 * (k == 47 ? bleed.z : bleed.w); ends = vec2(0.9, 0.35); break;
+			case 49:
+			case 50: at.x = k == 49 ? p.x : -p.x; a = vec2(3.7, 2.6); c = vec2(3.5, 1.9); b = vec2(3.65, mix(2.3, 0.7, k == 49 ? bleed.z : bleed.w)); w = 0.36 * (k == 49 ? bleed.z : bleed.w); ends = vec2(0.9, 0.3); break;
+			default: break;
+		}
+		if (k > 40) {
+			into = vec4(0.0, 0.0, 0.0, 1.0);
+		}
+		float one = stroke(at, a, c, b, w, ends.x, ends.y, seed, px);
+		got = max(got, one * into);
+		low = max(low, one * deep);
+	}
+	return got;
+}
+
 // ---- comic faces: a few simple shapes over the same head ---------------------------------------------------------------------------------
-vec4 comic(vec2 p, float px, int kind) {
+vec4 comic(vec2 p, float px, int kind, float line) { // line = the pen strokes
 	vec2 e = vec2(abs(p.x) - 3.0, p.y - 0.1);
-	vec2 q = vec2(abs(p.x), p.y);
-	float line = 0.0;
 	float white = 0.0;
 	if (kind == 1) { // two dots, a small flat mouth
-		line = cov(0.60 - length(e * vec2(1.15, 0.80)), px);
-		line = max(line, stroke(p, vec2(-0.7, -6.7), vec2(0.0, -6.45), vec2(0.7, -6.8), 0.16, 0.8, 0.8, 0.0, px));
-		line = max(line, stroke(q, vec2(1.9, 2.5), vec2(2.8, 3.0), vec2(3.9, 2.8), 0.20, 0.7, 0.5, 0.0, px));
+		line = max(line, cov(0.60 - length(e * vec2(1.15, 0.80)), px));
 	} else if (kind == 2) { // the blank stare
 		float r = length(e * vec2(0.86, 1.0));
 		white = cov(0.90 - r, px);
-		line = max(cov(0.08 - abs(r - 0.90), px), cov(0.13 - r, px));
+		line = max(line, max(cov(0.08 - abs(r - 0.90), px), cov(0.13 - r, px)));
 		vec2 m = vec2(p.x, p.y + 7.0);
 		line = max(line, cov(0.08 - abs(length(m * vec2(1.0, 0.8)) - 0.42), px));
-		line = max(line, stroke(q, vec2(1.7, 3.0), vec2(2.8, 3.6), vec2(4.2, 3.2), 0.17, 0.7, 0.5, 0.0, px));
-	} else { // the huge shout: eyes shut to two arrows
-		line = max(stroke(q, vec2(4.6, 1.1), vec2(3.2, 0.7), vec2(1.7, 0.1), 0.26, 0.8, 0.8, 0.0, px), stroke(q, vec2(4.6, -0.95), vec2(3.2, -0.45), vec2(1.7, 0.1), 0.26, 0.8, 0.8, 0.0, px));
-		line = max(line, stroke(q, vec2(1.2, 1.7), vec2(2.8, 2.6), vec2(4.8, 3.2), 0.42, 0.9, 0.3, 0.0, px));
-	}
+	} // the huge shout: eyes shut to two arrows
 	return vec4(mix(vec3(0.96, 0.93, 0.88), ink.rgb, line), max(line, white));
 }
 
-vec3 eyeball(vec2 p, int side, float up, float px, vec3 lid_col) {
-	float s = side == 0 ? 1.0 : -1.0;
-	if (v[46] > 0.5) {
-		vec4 k = comic(vec2(s * (p.x + 3.3), p.y + 0.03), px, int(v[46] + 0.5));
-		return mix(lid_col, k.rgb, k.a);
-	}
-	float hi = upper_lid(side, p.x);
-	float lo = v[12 + side] * 0.42 * (1.0 - 0.25 * p.x * p.x / 3.2);
+vec3 eyeball(vec2 p, bool his_left, float up, float px, vec3 lid_col) {
+	float s = his_left ? 1.0 : -1.0;
+	float hi = upper_lid(his_left, p.x);
+	float lo = (his_left ? v[12] : v[13]) * 0.42 * (1.0 - 0.25 * p.x * p.x / 3.2);
 	float fu = max(fwidth(up), 0.0005);
 	float r0 = 0.47 * v[26];
 	vec2 centre = vec2(0.02, 0.05) + vec2(v[28] * s, v[29]) * vec2(0.62, 0.26);
@@ -165,7 +266,7 @@ vec3 eyeball(vec2 p, int side, float up, float px, vec3 lid_col) {
 
 // ---- the mouth -------------------------------------------------------------------------------------------------------------------------------
 // Two lines between two corners that go where they like. rgb + coverage.
-vec4 mouth(vec2 p, float px, float fine) {
+vec4 mouth(vec2 p, float px, float fine, float hooks) { // hooks = the strokes in its corners
 	float w = 2.12 * v[36];
 	float xl = v[37] + w + v[16];
 	float xr = v[37] - w - v[17];
@@ -178,7 +279,7 @@ vec4 mouth(vec2 p, float px, float fine) {
 	float y = p.y - MOUTH_Y;
 	float open = v[30];
 	float mid = mix(v[15], v[14], clamp(u * 0.5 + 0.5, 0.0, 1.0)) * pow(uu, 1.7) + 0.07 * (1.0 - uu * uu) - 0.10 * (1.0 - smoothstep(0.0, 0.16, au)) * step(open, 0.4);
-	float sneer = pair(20, p.x) * (1.0 - smoothstep(0.45, 1.0, uu)) * smoothstep(0.0, 0.5, uu);
+	float sneer = mix(v[21], v[20], smoothstep(-0.35, 0.35, p.x)) * (1.0 - smoothstep(0.45, 1.0, uu)) * smoothstep(0.0, 0.5, uu);
 	float hi = mid + open * v[31] * pow(1.0 - uu * uu, 0.48) + sneer * 0.42 * step(0.05, open);
 	float lo = mid - open * (1.0 - v[31]) * pow(max(1.0 - pow(uu, 2.5), 0.0), 0.72);
 	float in_x = step(au, 1.0);
@@ -217,48 +318,19 @@ vec4 mouth(vec2 p, float px, float fine) {
 	float rest = 1.0 - (1.0 - smoothstep(0.02, 0.06, abs(u - 0.31))) * step(open, 0.05); // the pen lifts once along a closed mouth
 	float line = cov(wide * rest - abs(y - hi), px);
 	line = max(line, cov(lines * mix(0.035, 0.17, heavy) * in_x - abs(y - lo), px) * step(0.05, open));
-	// the corners themselves: a short hook, down for a frown, up for a grin
-	for (int s = 0; s < 2; s++) {
-		vec2 at = vec2(s == 0 ? xl : xr, v[14 + s]);
-		float d = s == 0 ? 1.0 : -1.0;
-		float turn = clamp(v[14 + s] * 0.55 - 0.10, -0.32, 0.34);
-		line = max(line, stroke(vec2(p.x, y), at - vec2(d * 0.10, 0.0), at + vec2(d * 0.12, turn * 0.3), at + vec2(d * 0.24, turn), 0.15 * lines, 1.0, 0.25, 0.0, px));
-	}
+	line = max(line, hooks);
 	return vec4(mix(c, ink.rgb, line), max(line, hole));
 }
 
-// Blood runs from the nose over the lip, out of the corner of the mouth to the chin, out of a brow past the eye; wide at first, then a thread and a drop.
-float runs(vec2 p, float px) {
-	float red = 0.0;
-	if (bleed.x > 0.0) {
-		red = max(red, stroke(p, vec2(0.58, -4.30), vec2(0.95, -5.2), vec2(mix(0.8, 1.0, bleed.x), mix(-5.0, -6.75, bleed.x)), 0.62 * bleed.x, 1.0, 0.45, 0.0, px));
-		red = max(red, stroke(p, vec2(-0.55, -4.32), vec2(-0.75, -4.9), vec2(-0.66, mix(-4.6, -5.9, bleed.x)), 0.40 * bleed.x, 1.0, 0.3, 0.0, px));
-	}
-	if (bleed.y > 0.0) {
-		vec2 from = vec2(-2.12 * v[36] - v[17], MOUTH_Y + v[15]);
-		red = max(red, stroke(p, from + vec2(0.25, 0.0), from + vec2(-0.45, -1.1), from + vec2(-0.10, mix(-0.9, -3.4, bleed.y)), 0.50 * bleed.y, 0.8, 0.5, 0.0, px));
-		red = max(red, stroke(p, vec2(-0.9, MOUTH_Y - 0.10), vec2(0.1, MOUTH_Y - 0.32), vec2(1.1, MOUTH_Y - 0.08), 0.34 * bleed.y, 0.5, 0.4, 0.0, px)); // the split lip
-	}
-	for (int i = 0; i < 2; i++) {
-		float much = i == 0 ? bleed.z : bleed.w;
-		if (much > 0.0) {
-			vec2 q = vec2(i == 0 ? p.x : -p.x, p.y);
-			red = max(red, stroke(q, vec2(3.1, 2.75), vec2(4.0, 3.0), vec2(4.9, 2.55), 0.62 * much, 0.4, 0.5, 0.0, px)); // the cut in the brow
-			red = max(red, stroke(q, vec2(4.6, 2.7), vec2(5.7, 0.9), vec2(5.35, mix(1.2, -4.4, much)), 0.66 * much, 0.9, 0.35, 0.0, px));
-			red = max(red, stroke(q, vec2(3.7, 2.6), vec2(3.5, 1.9), vec2(3.65, mix(2.3, 0.7, much)), 0.36 * much, 0.9, 0.3, 0.0, px));
-		}
-	}
-	return red;
-}
-
 // ---- everything on the sheet ------------------------------------------------------------------------------------------------------------------
-void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, inout float shade, out vec4 drawn) {
+void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, float fine, vec4 pen, float low, vec4 m, inout float shade, out vec4 drawn) {
 	float ax = abs(p.x);
-	float s = p.x > 0.0 ? 1.0 : -1.0;
-	int side = p.x > 0.0 ? 0 : 1;
-	vec2 q = vec2(ax, p.y);
-	float fine = (1.0 - smoothstep(line_far * 0.45, line_far, px)) * min(lines, 1.0);
+	bool his_left = p.x > 0.0;
 	float ln = lines * fine;
+	vec2 lids = lids_at(ax);
+	float brow_a = his_left ? v[0] : v[1];
+	float brow_b = his_left ? v[2] : v[3];
+	float brow_w = his_left ? v[6] : v[7];
 	float dark = 0.0;
 	drawn = vec4(ink.rgb, 0.0);
 
@@ -275,9 +347,9 @@ void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, in
 	float cheekbone = cov(p.y - (0.4 - 1.55 * smoothstep(1.0, 4.6, ax)), px) * step(1.0, ax) * step(0.55, depth);
 	dark = max(dark, max(fringe, cheekbone));
 	// the hollow under the brow, the side of the nose that has no light, under the nose, under the lip
-	float brow_mid = mix(0.62 + v[0 + side], 2.35 + v[2 + side], smoothstep(1.0, 5.6, ax));
+	float brow_mid = mix(0.62 + brow_a, 2.35 + brow_b, smoothstep(1.0, 5.6, ax));
 	float in_eye = step(lid_x.x - 0.45, ax) * step(ax, lid_x.y + 0.45);
-	float hollow = cov(brow_mid + 0.1 - p.y, px) * cov(p.y - lid_at(true, ax) + 0.25, px) * in_eye * cov(5.3 - ax - max(p.y - 1.1, 0.0) * 0.5, px);
+	float hollow = cov(brow_mid + 0.1 - p.y, px) * cov(p.y - lids.x + 0.25, px) * in_eye * cov(5.3 - ax - max(p.y - 1.1, 0.0) * 0.5, px);
 	dark = max(dark, hollow);
 	float away = p.x * -lit_side;                                                        // > 0 on the side without light
 	float wing = 0.24 + 0.66 * (1.0 - smoothstep(-3.6, -1.4, p.y));
@@ -296,23 +368,15 @@ void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, in
 	// the light keeps the ridge and the tip of the nose
 	float ridge = cov(0.36 - abs(p.x - lit_side * 0.20) - 0.10 * smoothstep(-1.0, 1.2, p.y), px) * cov(p.y + 3.55, px) * cov(1.0 - p.y, px);
 	shade *= 1.0 - ridge * shadow_shapes * (1.0 - 0.7 * step(0.8, depth));
-
-	// the old cut: a pale raised edge, a thin line on the side the light does not reach
-	float pale = 0.0;
-	float line = 0.0;
-	if (p.x < -2.0) {
-		float a = stroke(p, vec2(-2.55, 4.0), vec2(-3.30, 2.55), vec2(-4.0, 1.35), 0.34, 0.4, 0.6, 0.0, px);
-		float b = stroke(p, vec2(-4.75, -0.75), vec2(-4.75, -2.3), vec2(-3.55, -4.15), 0.34, 0.6, 0.3, 0.0, px);
-		pale = max(a, b);
-		line = max(stroke(p, vec2(-2.60, 4.0), vec2(-3.36, 2.55), vec2(-4.06, 1.35), 0.085 * lines, 0.3, 0.6, 3.0, px), stroke(p, vec2(-4.81, -0.75), vec2(-4.81, -2.3), vec2(-3.60, -4.15), 0.085 * lines, 0.6, 0.2, 5.0, px));
-	}
+	shade = mix(shade, 1.0, low * (1.0 - pen.y)); // a healed cut stands up (sprite_lab/flesh.gd)
+	float line = pen.x;
 
 	// brows: a wedge with torn upper edge; the right one keeps the gap the cut left
 	float t = clamp((ax - 0.95) / 5.0, 0.0, 1.0);
-	float by = mix(0.92 + v[0 + side], 2.34 + v[2 + side], t) + (0.34 + v[4 + side]) * 4.0 * t * (1.0 - t);
-	float thick = v[6 + side] * mix(0.34, 0.43, smoothstep(0.0, 0.18, t)) * mix(1.0, 0.10, smoothstep(0.30, 1.0, t));
+	float by = mix(0.92 + brow_a, 2.34 + brow_b, t) + (0.34 + (his_left ? v[4] : v[5])) * 4.0 * t * (1.0 - t);
+	float thick = brow_w * mix(0.34, 0.43, smoothstep(0.0, 0.18, t)) * mix(1.0, 0.10, smoothstep(0.30, 1.0, t));
 	float place = ax * 2.3 + (p.y - by) * 1.1;
-	float hairs = v[6 + side] * fine * ((abs(fract(place) - 0.5) * 2.0 - 0.5) * 0.10 * hash1(floor(place)) + (abs(fract(place * 2.7 + 0.3) - 0.5) - 0.25) * 0.05);
+	float hairs = brow_w * fine * ((abs(fract(place) - 0.5) * 2.0 - 0.5) * 0.10 * hash1(floor(place)) + (abs(fract(place * 2.7 + 0.3) - 0.5) - 0.25) * 0.05);
 	float brow = cov(thick + hairs - (p.y - by), px) * cov(thick * 0.86 - (by - p.y), px) * cov(ax - 0.92 - (p.y - by) * 0.35, px) * cov(5.95 - ax, px);
 	if (p.x < 0.0) {
 		brow *= cov(abs(ax - 3.72 + (p.y - 1.8) * 0.45) - 0.17, px);
@@ -321,67 +385,24 @@ void sheet(vec2 p, float px, float lit_side, float view_side, float view_low, in
 
 	// eyes: the fold over the lid, two short creases under it, bags when he is worn out
 	float px_out = ax - 3.3;
-	float open_here = clamp(upper_lid(side, px_out), 0.0, 1.25);
-	float fold_y = mix(lid_at(false, ax), lid_at(true, ax), open_here) + 0.30 + 0.12 * sin(clamp((ax - 1.6) / 3.4, 0.0, 1.0) * PI);
+	float open_here = clamp(upper_lid(his_left, px_out), 0.0, 1.25);
+	float fold_y = mix(lids.y, lids.x, open_here) + 0.30 + 0.12 * sin(clamp((ax - 1.6) / 3.4, 0.0, 1.0) * PI);
 	line = max(line, cov(0.036 * ln * smoothstep(1.8, 2.6, ax) * (1.0 - smoothstep(4.6, 5.5, ax)) * smoothstep(0.02, 0.06, abs(ax - 2.95)) - abs(p.y - fold_y), px) * step(1.9, ax) * step(ax, 5.4));
 	// the lower lid: a thin edge that thickens outward, and leaves the paper once
-	float low_y = lid_at(false, ax) - 0.035;
+	float low_y = lids.y - 0.035;
 	line = max(line, cov((0.030 + 0.055 * smoothstep(2.6, 4.8, ax)) * lines * smoothstep(0.02, 0.09, abs(ax - 2.55)) - abs(p.y - low_y), px) * step(lid_x.x + 0.15, ax) * step(ax, lid_x.y + 0.05));
-	float e_line = v[24 + side];
-	float bag = v[44];
-	line = max(line, stroke(q, vec2(1.75, -0.92), vec2(2.7, -1.42 - 0.10 * bag), vec2(3.9, -1.30), 0.072 * ln * max(e_line, bag), 0.2, 0.15, 7.0 + s, px));
-	line = max(line, stroke(q, vec2(2.0, -1.38), vec2(2.8, -1.86 - 0.18 * bag), vec2(3.6, -1.74), 0.052 * ln * max(e_line - 0.35, bag), 0.2, 0.1, 9.0 + s, px));
-	float laugh = smoothstep(0.35, 1.0, v[18 + side]); // crow's feet of a real grin
-	line = max(line, stroke(q, vec2(5.35, 0.10), vec2(5.75, -0.05), vec2(6.0, -0.40), 0.060 * ln * laugh, 0.6, 0.1, 0.0, px));
-	line = max(line, stroke(q, vec2(5.30, 0.35), vec2(5.75, 0.45), vec2(6.05, 0.35), 0.055 * ln * laugh, 0.6, 0.1, 0.0, px));
-
-	// between the brows, on the forehead
-	float fr = v[38];
-	float in_y = 0.55 + v[0 + side] * 0.6;
-	line = max(line, stroke(q, vec2(0.52, in_y), vec2(0.66, in_y + 0.75), vec2(0.40, in_y + 1.55), 0.105 * ln * fr, 0.25, 0.2, 0.0, px));
-	line = max(line, stroke(q, vec2(0.98, in_y + 0.75), vec2(1.10, in_y + 1.35), vec2(0.86, in_y + 2.0), 0.070 * ln * smoothstep(0.55, 1.2, fr), 0.2, 0.2, 13.0, px));
-	line = max(line, stroke(p, vec2(-0.16, in_y - 0.15), vec2(-0.05, in_y + 0.4), vec2(-0.20, in_y + 0.95), 0.06 * ln * smoothstep(0.8, 1.4, fr), 0.2, 0.2, 0.0, px));
-	line = max(line, stroke(p, vec2(-2.7, 4.05), vec2(-0.6, 4.65), vec2(2.4, 4.20), 0.060 * ln * v[40], 0.15, 0.15, 17.0, px));
-	line = max(line, stroke(p, vec2(-1.9, 4.95), vec2(0.4, 5.45), vec2(2.7, 5.05), 0.050 * ln * v[40], 0.15, 0.15, 19.0, px));
-
-	// the nose: one side of the ridge, the wings, the nostrils; wrinkled when he bares his teeth
-	line = max(line, stroke(vec2(p.x * -lit_side, p.y), vec2(0.62, 0.40), vec2(0.40, -1.1), vec2(0.66, -2.35), 0.055 * ln, 0.9, 0.1, 21.0, px));
-	line = max(line, stroke(q, vec2(1.02, -3.30), vec2(1.36, -3.72), vec2(1.02, -4.22), 0.085 * ln, 0.1, 0.5, 0.0, px));
-	line = max(line, stroke(q, vec2(0.36, -4.34), vec2(0.62, -4.16), vec2(0.98, -4.30), 0.165 * lines * mix(0.7, 1.0, fine), 0.35, 0.5, 0.0, px));
-	line = max(line, stroke(p, vec2(-0.24, -4.42), vec2(0.0, -4.54), vec2(0.26, -4.42), 0.06 * ln, 0.2, 0.2, 0.0, px));
-	for (int i = 0; i < 3; i++) {
-		float y0 = 0.15 - 0.55 * float(i);
-		line = max(line, stroke(q, vec2(0.18 + 0.08 * float(i), y0 - 0.12), vec2(0.62, y0 + 0.14), vec2(1.02 + 0.12 * float(i), y0 - 0.22), 0.065 * ln * clamp(v[39] * 1.6 - 0.3 * float(i), 0.0, 1.2), 0.15, 0.2, 0.0, px));
-	}
-
-	// from the wing of the nose round the mouth, and the hollow of a lean cheek
-	float cl = v[22 + side];
-	vec2 corner = vec2(2.12 * v[36] + v[16 + side], MOUTH_Y + v[14 + side]);
-	line = max(line, stroke(q, vec2(1.42, -4.05), vec2(corner.x + 0.55, -5.0 + 0.3 * v[14 + side]), vec2(corner.x + 0.62, corner.y + 0.10), 0.100 * ln * cl, 0.25, 0.10, 23.0 + s, px));
-	line = max(line, stroke(q, vec2(4.9, -4.3), vec2(4.55, -5.6), vec2(3.95, -6.9), 0.052 * ln * (0.55 + 0.45 * cl), 0.1, 0.1, 29.0 + s, px));
-	// under the lower lip, the chin
-	line = max(line, stroke(p, vec2(-0.85, MOUTH_Y - jaw - 1.12), vec2(0.0, MOUTH_Y - jaw - 1.34), vec2(0.95, MOUTH_Y - jaw - 1.10), 0.085 * lines, 0.2, 0.2, 31.0, px));
-	line = max(line, stroke(p, vec2(-0.32, -9.05 - jaw), vec2(0.0, -8.85 - jaw), vec2(0.40, -9.02 - jaw), 0.05 * ln, 0.2, 0.2, 0.0, px));
-
-	// a vein at the temple, a drop of sweat
-	line = max(line, stroke(p, vec2(5.0, 1.9), vec2(4.55, 2.9), vec2(5.05, 3.7), 0.085 * ln * v[43], 0.4, 0.3, 0.0, px));
-	line = max(line, stroke(p, vec2(4.75, 2.8), vec2(4.2, 3.2), vec2(4.15, 3.9), 0.070 * ln * v[43], 0.5, 0.2, 0.0, px));
 	drawn = vec4(ink.rgb, line);
-	if (pale > 0.0 && line < 0.99) {
-		drawn = vec4(mix(skin.rgb * 1.25 + 0.03, ink.rgb, line), max(pale * mix(1.0, 0.45, shade), line));
+	if (pen.y > 0.0 && line < 0.99) {
+		drawn = vec4(mix(skin.rgb * 1.25 + 0.03, ink.rgb, line), max(pen.y * mix(1.0, 0.45, shade), line));
 	}
-	if (v[42] > 0.0) {
+	if (v[42] > 0.0) { // a drop of sweat
 		vec2 d = vec2(p.x + 5.0, p.y - 2.1 + v[48] * 3.2);
 		float r = length(vec2(d.x, d.y * (d.y > 0.0 ? 0.55 : 1.0)));
 		float drop = cov(0.30 * v[42] - r, px);
 		drawn = mix(drawn, vec4(mix(ink.rgb, vec3(0.92, 0.95, 1.0), cov(0.22 * v[42] - r, px)), 1.0), drop);
 	}
-	vec4 m = mouth(p, px, fine);
 	drawn = mix(drawn, vec4(m.rgb, 1.0), m.a);
-	if (dot(bleed, vec4(1.0)) > 0.0) {
-		float red = runs(p, px);
-		drawn = mix(drawn, vec4(blood * mix(1.0, 0.45, shade), 1.0), red * (1.0 - 0.75 * line));
-	}
+	drawn = mix(drawn, vec4(blood * mix(1.0, 0.45, shade), 1.0), pen.w * (1.0 - 0.75 * line));
 }
 
 // The skin's two tones: the same sums as the body's shader (character_body_3d.gd IC2_FRAG and TARGET_FRAG).
@@ -408,31 +429,53 @@ void fragment() {
 	float cut = npr_strive.x + grade_shadow_crush * 1.5 + ic2_tone.w + tg_light.w;
 	float shade = 1.0 - smoothstep(-0.012, 0.012, dot(n, l2) - cut);
 	vec3 c = ink.rgb;
-	if (v_feat < 10.5) {
-		vec2 p = (UV - vec2(0.5)) * 10.0;
-		c = eyeball(p, v_feat > 9.5 ? 0 : 1, v_up, max(fwidth(p.y), 0.002), v[46] > 0.5 ? lit : mix(lit, dark, 0.6));
-	} else if (v_feat > 12.5) {
-		vec2 p = (UV - vec2(0.5)) * 40.0;
-		p.y -= v_up * v[45]; // the jaw has carried this point down
-		float px = max(max(fwidth(p.y), fwidth(p.x)), 0.002);
-		vec3 light_w = normalize((INV_VIEW_MATRIX * vec4(l2, 0.0)).xyz);
-		vec3 eye_w = normalize(INV_VIEW_MATRIX[3].xyz - NODE_POSITION_WORLD - vec3(0.0, 1.6, 0.0));
-		float lit_side = dot(face_left, light_w) > 0.0 ? 1.0 : -1.0;
-		float view_side = dot(face_left, eye_w);
-		float view_low = smoothstep(0.10, 0.40, -dot(face_up, eye_w));
-		if (v[46] > 0.5) {
-			vec4 k = comic(p, px, int(v[46] + 0.5));
-			shade *= max(smoothstep(3.0, 3.6, length(vec2((abs(p.x) - 3.0) * 0.8, p.y - 0.4))), smoothstep(-0.9, -1.5, p.y)); // no brow, no lid: nothing there throws a shadow
-			c = mix(mix(lit, dark, shade), k.rgb, k.a);
-			if (v[46] > 2.5) {
-				vec4 m = mouth(p, px, 0.0);
-				c = mix(c, m.rgb, m.a);
-			}
-		} else {
-			vec4 d;
-			sheet(p, px, lit_side, view_side, view_low, shade, d);
-			c = mix(mix(lit, dark, shade), d.rgb * mix(vec3(1.0), tg_key.rgb, step(0.2, d.r)), d.a);
+	bool ball = v_feat < 10.5;
+	bool paper = v_feat > 12.5;
+	bool his_left = ball ? v_feat > 9.5 : UV.x > 0.5;
+	int kind = int(v[46] + 0.5); // a comic face, 0 = none
+	vec2 p = (UV - vec2(0.5)) * (ball ? 10.0 : 40.0);
+	p.y -= ball ? 0.0 : v_up * v[45]; // the jaw has carried this point down
+	float px = max(ball ? fwidth(p.y) : max(fwidth(p.y), fwidth(p.x)), 0.002);
+	vec3 light_w = normalize((INV_VIEW_MATRIX * vec4(l2, 0.0)).xyz);
+	vec3 eye_w = normalize(INV_VIEW_MATRIX[3].xyz - NODE_POSITION_WORLD - vec3(0.0, 1.6, 0.0));
+	float lit_side = dot(face_left, light_w) > 0.0 ? 1.0 : -1.0;
+	float view_side = dot(face_left, eye_w);
+	float view_low = smoothstep(0.10, 0.40, -dot(face_up, eye_w));
+	float fine = kind > 0 ? 0.0 : (1.0 - smoothstep(line_far * 0.45, line_far, px)) * min(lines, 1.0);
+	int first = 0;
+	ivec3 run = ivec3(0);
+	if (kind > 0 && (ball || paper)) {
+		first = kind == 1 ? 0 : (kind == 2 ? 2 : 3);
+		run.x = kind == 1 ? 2 : (kind == 2 ? 1 : (ball ? 3 : 5));
+	} else if (paper) {
+		float near = 0.2 * max(lines, 1.0) + 2.5 * px;
+		first = p.y > 0.45 + near ? 23 : (p.y > near - 3.30 ? 15 : 6);
+		int end = p.y < -2.35 - near ? 15 : (p.y < min(0.40 + (p.x > 0.0 ? v[0] : v[1]) * 0.6, 1.8) - near ? 23 : 30);
+		run = ivec3(max(end - first, 0), p.x < -2.0 ? SCAR_END - 30 : 0, dot(bleed, vec4(1.0)) > 0.0 ? 10 : 0);
+	}
+	vec2 at = kind > 0 && ball ? vec2((his_left ? 1.0 : -1.0) * (p.x + 3.3), p.y + 0.03) : p; // a comic eye is one drawing on the whole face
+	float wide = 2.12 * v[36];
+	float low;
+	vec4 pen = pens(at, px, first, run, fine, lit_side, vec4(v[37] + wide + v[16], v[37] - wide - v[17], v[14], v[15]), low);
+	vec4 m = vec4(0.0);
+	if (paper && (kind == 0 || kind > 2)) {
+		m = mouth(p, px, fine, pen.z);
+	}
+	if (kind > 0 && (ball || paper)) {
+		vec4 k = comic(at, px, kind, pen.x);
+		if (ball) {
+			shade = 0.0;
+		} else { // no brow, no lid: nothing there throws a shadow
+			shade *= max(smoothstep(3.0, 3.6, length(vec2((abs(p.x) - 3.0) * 0.8, p.y - 0.4))), smoothstep(-0.9, -1.5, p.y));
 		}
+		c = mix(mix(lit, dark, shade), k.rgb, k.a);
+		c = mix(c, m.rgb, m.a);
+	} else if (ball) {
+		c = eyeball(p, his_left, v_up, px, mix(lit, dark, 0.6));
+	} else if (paper) {
+		vec4 d;
+		sheet(p, px, lit_side, view_side, view_low, fine, pen, low, m, shade, d);
+		c = mix(mix(lit, dark, shade), d.rgb * mix(vec3(1.0), tg_key.rgb, step(0.2, d.r)), d.a);
 	}
 	if (hit_flash.a > 1.5) {
 		c = vec3(step(0.3, dot(c, vec3(0.299, 0.587, 0.114))));

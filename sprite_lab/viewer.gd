@@ -46,6 +46,7 @@ func _main() -> void:
 	var drawn: SkeletonModifier3D = (load("res://target_face.gd") as GDScript).new()
 	drawn.setup(skel, null)
 	drawn.material = face
+	face.set_shader_parameter("bleed", Vector4.ONE * float(opt.get("bleed", "0")))
 	drawn.forced = str(opt.get("face", "calm"))
 	skel.add_child(drawn)
 	var gear: RefCounted = null
@@ -131,6 +132,14 @@ func _main() -> void:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		cells.append(root.get_texture().get_image())
+		if opt.has("time"): # what one picture costs the graphics chip, to compare two ways of drawing the same
+			RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+			var ms: PackedFloat32Array = []
+			for _i in range(80):
+				await process_frame
+				ms.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+			ms.sort()
+			print("SLOT time at %s: %.2f ms" % [a, ms[40]])
 	var w: int = cells[0].get_width()
 	var sheet := Image.create(w * cells.size(), cells[0].get_height(), false, cells[0].get_format())
 	for i in range(cells.size()):
