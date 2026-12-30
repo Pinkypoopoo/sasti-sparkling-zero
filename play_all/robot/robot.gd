@@ -7,6 +7,7 @@ extends CanvasLayer
 # On a PC (for trying it): words after `--`: only=combat,boss  quick=0.2 (all times x 0.2)
 const Plan := preload("res://play_all/robot/plan.gd")
 const Meter := preload("res://play_all/robot/meter.gd")
+const Search := preload("res://play_all/robot/search.gd")
 const PhoneSide := preload("res://play_all/robot/phone_side.gd")
 const Tests := preload("res://play_all/tests.gd")
 const Keys := preload("res://keys.gd")
@@ -31,6 +32,7 @@ var blocked: int = 0            # fingers, real or not, that were turned away in
 var quick: float = 1.0
 var _own: Dictionary = {}       # words of the command line
 var _meter: Meter = null
+var _search: Search = null      # it listens from the first moment on
 var _studio: Control = null
 var _scene: Node = null
 var _pad := Control.new()
@@ -66,6 +68,8 @@ func _ready() -> void:
 	_pad.draw.connect(_draw_pad)
 	add_child(_pad)
 	DirAccess.make_dir_recursive_absolute(DIR)
+	_search = Search.new()
+	add_child(_search)
 	_volume = PhoneSide.volume()
 	_alive_ms = Time.get_ticks_msec()
 	_guard_thread = Thread.new()
@@ -230,6 +234,7 @@ func _step(step: Dictionary) -> void:
 			return
 		load_ms = 0
 	await _pictures(step)
+	await _refusals(step)
 	if not _ending:
 		_next()
 
@@ -448,6 +453,22 @@ func _pictures(step: Dictionary) -> void:
 	if str(step["id"]).begins_with("arena") and step["id"] != "arenas":
 		await _heavy_picture(step["id"])
 
+# Did the phone refuse a shader in this test? Then find out which one (search.gd). On a phone that takes them all this costs nothing.
+func _refusals(step: Dictionary) -> void:
+	var heard: int = _search.ear.count()
+	if (heard == 0 and not _own.has("pretend")) or _ending or _paused:
+		return
+	_meter.doing = "looking for the refused shader"
+	_line = "%s: this phone refuses a shader, looking for its name" % step["name"]
+	var found: Array[Dictionary] = await _search.find(_studio, str(_own.get("pretend", "")))
+	if _ending or _paused:
+		return
+	if not run.has("refused"):
+		run["refused"] = []
+	run["refused"].append({"test": step["id"], "while_loading": heard, "tried": _search.tried, "engine_made": _search.engine_made, "found": found})
+	print("ROBOT_REFUSED ", JSON.stringify(run["refused"][-1]))
+	_write(RUN, run)
+
 func _shoot(called: String) -> void:
 	var img: Image = get_viewport().get_texture().get_image()
 	img.resize(1400, roundi(1400.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
@@ -589,6 +610,14 @@ func _fill_page(before: Dictionary) -> void:
 	if not most.is_empty() and most["memory"]["app"] > 0:
 		_page.append(["Most memory: %d MB in %s, %s (graphics %d MB). The phone had %d MB left." % [most["memory"]["app"], most["test"], most["part"], most["video_mb"], most["memory"]["free"]], Color(BONE, 0.8)])
 	_page.append(["%sTouches turned away: %d. Everything is saved in Documents/ssz_robot." % [heat, int(run["blocked"])], Color(BONE, 0.8)])
+	var refused: Dictionary = {} # name and place -> the tests
+	for one: Dictionary in run.get("refused", []):
+		if (one["found"] as Array).is_empty():
+			refused["a shader, not found among %d" % int(one["tried"])] = true
+		for f: Dictionary in one["found"]:
+			refused["%s (%s)" % [f["shader"], f["on"]]] = true
+	for n: String in refused.keys().slice(0, 4):
+		_page.append(["Refused by this phone: " + n, RED])
 	for n: String in (run["notes"] as Array).slice(-3):
 		_page.append([n, RED])
 	print("ROBOT_PAGE ", JSON.stringify(_page.map(func(x: Array) -> Variant: return x[0])))
