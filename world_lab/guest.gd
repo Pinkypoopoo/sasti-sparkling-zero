@@ -294,7 +294,9 @@ func _change_to(plan: String) -> void:
 		return
 	world.wake(false)
 	main.remove_child(walls)
+	world.name = "Asleep_" + world.plan
 	world = worlds[plan]
+	world.name = "DrownedNave" # whoever looks for the arena by this name (sprite_lab/look4.gd) finds the world he is in
 	walls = world.get_meta("walls")
 	main.add_child(walls)
 	world.wake(true)

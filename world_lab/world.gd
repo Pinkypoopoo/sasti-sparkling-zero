@@ -28,7 +28,7 @@ signal ground_torn # a crater, or a new round: the height of the land is another
 const PALETTES: Dictionary = {
 	"moonlit": {"pal": ["#05090c", "#0c2429", "#1b4a4e", "#4f8f88", "#a9cfbd", "#f3f0dc"], "accent": "#d2321c"},
 	"light": {"pal": ["#22100c", "#5c3420", "#ad8052", "#dcbf8e", "#f4e7cb", "#fffdf4"], "accent": "#a80f22"},
-	"dark": {"pal": ["#040308", "#100c1e", "#231b3d", "#443867", "#7f70ad", "#ffe0a0"], "accent": "#e08a2a"}}
+	"dark": {"pal": ["#050409", "#191231", "#322656", "#574884", "#8f80c0", "#ffe0a0"], "accent": "#e08a2a"}}
 
 # name -> [now, least, most, what it costs]
 var look: Dictionary = {
@@ -242,6 +242,10 @@ func wake(on: bool) -> void:
 		w.still()
 
 var _painted: String = "moonlit"
+
+func colours() -> Array: # the six colours it is printed in now, ink to paper
+	return PALETTES[_painted]["pal"]
+
 
 func repaint() -> void: # something new has come in
 	paint(_painted)
