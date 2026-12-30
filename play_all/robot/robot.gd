@@ -223,6 +223,8 @@ func _step(step: Dictionary) -> void:
 	add_child(_meter)
 	_meter.studio = _studio
 	for part: Array in step["parts"]:
+		if str(part[4]).begins_with("world:") and not _with("guest").guest.more: # a phone with little memory has only the first world
+			continue
 		await _part(step, part, load_ms)
 		if _ending or _paused:
 			return

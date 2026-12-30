@@ -6,6 +6,7 @@ const Tests := preload("res://play_all/tests.gd")
 const Guest := preload("res://world_lab/guest.gd")
 const PARTS: Array[String] = ["grass", "plants", "water_mirror", "clouds", "lines", "shadows", "animals"]
 const FRAMES: int = 45
+const ALL_WORLDS_MB: int = 7000 # a phone with less memory gets only the drowned country: the three worlds take about 1 GB of graphics memory
 var guest: Guest = null
 var studio: Control = null
 var busy: bool = false
@@ -31,6 +32,8 @@ func _start() -> void:
 	if Tests.arg("drawing") == "pc": # the full drawing of the laptop, to see what the light one saves
 		guest.phone = false
 	guest.samples = int(Tests.arg("samples", "-1"))
+	var has: int = int(OS.get_memory_info().get("physical", -1))
+	guest.more = Tests.arg("more") != "0" and (has <= 0 or has / 1048576.0 > ALL_WORLDS_MB)
 	add_child(guest)
 	guest.move_in(studio)
 	await guest.warm_both()
@@ -75,7 +78,12 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _go(n: int) -> void:
 	if guest.alone or guest.crossing: # the boss fight and the way through a gate end by themselves
-		_say("NOT WHILE THE DRAGON FIGHTS" if guest.alone else "")
+		_say("THE DRAGON FIGHTS YOU. RUN FAR AWAY TO END IT." if guest.alone else "")
+		return
+	if not guest.worlds.has(guest.Map.world_of(posmod(n, guest.Map.STARTS.size()))):
+		_say("THIS PHONE HAS TOO LITTLE MEMORY FOR THE OTHER PLANETS")
+		if n == guest.place + 1: # NEXT PLACE goes round without them
+			guest.go_to(0)
 		return
 	guest.go_to(n)
 	_say("%s   (%d of %d)" % [str(guest.Map.STARTS[guest.place][0]).to_upper(), guest.place + 1, guest.Map.STARTS.size()])
