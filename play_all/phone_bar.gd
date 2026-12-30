@@ -3,6 +3,8 @@ extends CanvasLayer
 # The one button the phone app lays over a test: TEST. It opens a small page with what the laptop has on keys, how the test is played with fingers,
 # how sharp the picture is, and the way back to the list. The page stands over the game, the game goes on.
 const Tests := preload("res://play_all/tests.gd")
+const PhoneSide := preload("res://play_all/robot/phone_side.gd")
+const GameMenu := preload("res://main_menu.gd")
 const BONE := Color(0.96, 0.94, 0.88)
 const INK := Color(0.04, 0.03, 0.05)
 const RED := Color(0.82, 0.09, 0.13)
@@ -10,6 +12,7 @@ const SHARP: Array[float] = [1.0, 0.75, 0.6]
 const FIRST_SHARP: int = 1
 var test: Dictionary = {}
 var open: bool = false
+var _reads: bool = false         # the list of the new moves lies over the page
 var _pad := Control.new()
 var _studio: Control = null
 var _sharp: int = FIRST_SHARP
@@ -22,6 +25,7 @@ var _shown: bool = true         # over the whole game only while its main menu i
 var _slow: float = 0.0          # ms, the slowest picture of the last second
 var _slow_was: float = 0.0
 var _tick: float = 0.0
+var _memory: int = 0           # MB
 
 func _ready() -> void:
 	name = "PhoneBar"
@@ -51,6 +55,8 @@ func _process(delta: float) -> void:
 	if _tick >= 1.0:
 		_tick = 0.0
 		_slow_was = _slow
+		if open:
+			_memory = PhoneSide.memory()["app"]
 		_slow = 0.0
 	if open or _hot_s > 0.0:
 		_pad.queue_redraw()
@@ -107,7 +113,7 @@ func _page() -> Rect2:
 	var u: float = _unit()
 	if _ideas() != null: # beside the boss's list, which fills the left half
 		return Rect2(692.0 * u, 92.0 * u, _pad.size.x - 722.0 * u, 500.0 * u)
-	return Rect2(_pad.size.x * 0.5 - 420.0 * u, 92.0 * u, 840.0 * u, 470.0 * u)
+	return Rect2(_pad.size.x * 0.5 - 420.0 * u, 92.0 * u, 840.0 * u, (minf(530.0, 230.0 + 74.0 * ceilf(_rows().size() / 3.0)) if not _reads else 530.0) * u)
 
 func _lay_out() -> void:
 	_spots = [[_tab(), "CLOSE" if open else "TEST", "tab"]] if test["id"] != "game" else ([[_tab(), "START PAGE", "back"]] if _shown else [])
@@ -115,10 +121,10 @@ func _lay_out() -> void:
 		return
 	var u: float = _unit()
 	var page: Rect2 = _page()
-	var rows: Array = (test["taps"] as Array).duplicate()
-	if _studio != null:
-		rows.append(["MOTION: " + ("SMOOTH" if _smooth() else "HELD"), "motion"])
-	rows.append(["PICTURE %d %%" % roundi(SHARP[_sharp] * 100.0), "sharp"])
+	if _reads:
+		_spots.append([Rect2(page.position + Vector2(20.0 * u, page.size.y - 72.0 * u), Vector2(page.size.x - 40.0 * u, 56.0 * u)), "BACK TO THE BUTTONS", "moves"])
+		return
+	var rows: Array = _rows()
 	var gap: float = 14.0 * u
 	var wide: float = (page.size.x - 40.0 * u - 2.0 * gap) / 3.0
 	for i in range(rows.size()):
@@ -128,6 +134,18 @@ func _lay_out() -> void:
 			var w: float = (page.size.x - 40.0 * u - 3.0 * gap) / 4.0
 			_spots.append([Rect2(page.position + Vector2(20.0 * u + float(i % 4) * (w + gap), 306.0 * u + floorf(i / 4.0) * 54.0 * u), Vector2(w, 46.0 * u)), str(i + 1), str(i + 1)])
 	_spots.append([Rect2(page.position + Vector2(20.0 * u, page.size.y - 84.0 * u), Vector2(page.size.x - 40.0 * u, 64.0 * u)), "BACK TO THE START PAGE", "back"])
+
+func _rows() -> Array:
+	var rows: Array = []
+	for one: Array in test["taps"]:
+		rows.append(["FIGHTERS: " + ("DRAWN" if _drawn() else "TODAY"), "fighters"] if one[1] == "fighters" else one)
+	if _studio != null:
+		rows.append(["MOTION: " + ("SMOOTH" if _smooth() else "HELD"), "motion"])
+	rows.append(["PICTURE %d %%" % roundi(SHARP[_sharp] * 100.0), "sharp"])
+	return rows
+
+func _drawn() -> bool: # in the new map they are drawn by themselves (sprite_lab/look4.gd)
+	return _studio == null or _studio.player.data_store.tuning_bool("look4_land", true)
 
 func _ideas() -> Node:
 	var lab: Node = _with("begin_fight")
@@ -145,12 +163,18 @@ func _draw_pad() -> void:
 	var font: Font = ThemeDB.fallback_font
 	if open:
 		var page: Rect2 = _page()
-		_pad.draw_rect(page, Color(INK, 0.9))
+		_pad.draw_rect(page, Color(INK, 0.96 if _reads else 0.9))
 		_pad.draw_rect(page, Color(BONE, 0.5), false, 1.5 * u)
 		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, str(test["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * u), BONE)
-		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, "%d pictures a second, slowest one %d ms" % [Engine.get_frames_per_second(), roundi(_slow_was)], HORIZONTAL_ALIGNMENT_RIGHT, page.size.x - 40.0 * u, int(15.0 * u), Color(BONE, 0.8))
+		_pad.draw_string(font, page.position + Vector2(20.0, 34.0) * u, "%d pictures a second, slowest one %d ms, memory %d MB" % [Engine.get_frames_per_second(), roundi(_slow_was), _memory], HORIZONTAL_ALIGNMENT_RIGHT, page.size.x - 40.0 * u, int(15.0 * u), Color(BONE, 0.8))
 		var y: float = 62.0
-		for line in ("Left thumb: run, flick = dash.  " + str(test["touch"])).split("\n"):
+		if _reads:
+			var tall: float = (page.size.y / u - 150.0) / float(GameMenu.MOVE_LIST.size())
+			for i in range(GameMenu.MOVE_LIST.size()):
+				var at: Vector2 = page.position + Vector2(20.0, 66.0 + tall * (float(i) + 0.4)) * u
+				_pad.draw_string(font, at, GameMenu.MOVE_LIST[i][0], HORIZONTAL_ALIGNMENT_LEFT, 250.0 * u, int(14.0 * u), Color(1.0, 0.45, 0.42))
+				_pad.draw_string(font, at + Vector2(262.0 * u, 0.0), GameMenu.MOVE_LIST[i][1], HORIZONTAL_ALIGNMENT_LEFT, page.size.x - 300.0 * u, int(14.0 * u), BONE)
+		for line in ("" if _reads else "Left thumb: run, flick = dash.  " + str(test["touch"])).split("\n"):
 			_pad.draw_string(font, page.position + Vector2(20.0, y) * u, line, HORIZONTAL_ALIGNMENT_LEFT, page.size.x - 40.0 * u, int(14.5 * u), Color(BONE, 0.85))
 			y += 22.0
 		if _ideas() != null:
@@ -197,6 +221,12 @@ func _do(what: String) -> void:
 	match what:
 		"tab":
 			open = not open
+			_memory = PhoneSide.memory()["app"]
+			_reads = false
+		"moves":
+			_reads = not _reads
+		"fighters":
+			_studio.player.data_store.borrow({"look4_land": not _drawn()})
 		"back":
 			_back()
 		"sharp":
@@ -214,7 +244,7 @@ func _do(what: String) -> void:
 				open = false
 		_:
 			_press(what)
-			if what != "F2" and what != "F4" and _ideas() == null:
+			if (test["id"] == "arena" or not what in ["F2", "F4"]) and _ideas() == null:
 				open = false # so that one sees what it did
 
 func _press(key: String) -> void:
