@@ -32,6 +32,7 @@ var _links: Array[MultiMesh] = []
 var _links_node: Array[MultiMeshInstance3D] = []
 var _chain: Array = []             # three chains of points: [now, before]
 var _under: bool = true
+var _soak: float = 1.0              # how much water still runs off it
 var _still: bool = true
 var _look := Vector3.FORWARD
 var _said: int = 0
@@ -299,8 +300,10 @@ func _pose(dt: float) -> void:
 		up = (up - go * up.dot(go))
 		_lift[i] = up.normalized() if up.length() > 0.02 else (_lift[i - 1] if i > 0 else Vector3.RIGHT)
 	_foam_mat.set_shader_parameter("clock", clock)
+	_soak = 1.0 if _under else maxf(_soak - dt / 7.0, 0.12)
 	for m in _skins():
 		m.set_shader_parameter("clock", clock)
+		m.set_shader_parameter("soak", _soak)
 	for m in ([skin] if _under_mat.is_empty() else [skin, _under_mat[0]]):
 		m.set_shader_parameter("way", _way)
 		m.set_shader_parameter("lift", _lift)
