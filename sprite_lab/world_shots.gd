@@ -1,8 +1,8 @@
 extends "res://world_lab/fight_shots.gd"
 
 # Varkhen in the drowned country, the same views in several looks, to lay side by side.
-#   XDG_DATA_HOME=$(mktemp -d) xvfb-run -a godot --path . --resolution 960x1080 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/world_shots.gd -- <dir> look=drawn [only=round,close,turn,moves] [place=0] [set=slider:value+...]
-#   look: today, drawn, and drawn cut into slices (stack.gd): coarse, middle, fine.   turn, moves: a film, reel=1
+#   XDG_DATA_HOME=$(mktemp -d) xvfb-run -a godot --path . --resolution 960x1080 --fixed-fps 60 --audio-driver Dummy -s res://sprite_lab/world_shots.gd -- <dir> look=drawn [only=round,close,turn,moves,air] [place=0] [set=slider:value+...]
+#   look: today, drawn, and drawn cut into slices (stack.gd): coarse, middle, fine.   turn, moves, air: a film, reel=1
 const Stack := preload("res://sprite_lab/stack.gd")
 var stack: Stack = null
 
@@ -121,3 +121,18 @@ func _do_moves() -> void: # his own camera: run, blows, dash
 			combat.trigger_heavy_attack()
 		await _frames(28)
 	await _frames(40)
+
+func _do_air() -> void: # a kick up, four blows up there
+	await _marks(1.9)
+	player.slash_anim_lock = 0.0
+	player.active_anim_player.play()
+	await _shot("air")
+	combat.trigger_fast_swipe(Vector2.UP, 700.0)
+	for i in range(30):
+		await _frames(1)
+		if combat.air.paired(combat):
+			break
+	for i in range(int(opt.get("pictures", "120"))):
+		if i % 16 == 0 and i < 60:
+			combat.trigger_tap_attack()
+		await _frames(1)
