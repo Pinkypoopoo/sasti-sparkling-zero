@@ -112,12 +112,15 @@ func _health(model: Node3D) -> float:
 func _fit() -> void:
 	var land: Node = _land()
 	var much: float = player.tune_f("look4_fit", 1.0)
-	var want: Array = [land.get_instance_id() if land != null else 0, much]
+	var six: Array = [] # each of the three worlds is printed in its own
+	if land != null:
+		six = Array(land.colours() if land.has_method("colours") else land.PALETTES["moonlit"]["pal"])
+	var want: Array = [six, much]
 	for id in worn:
-		if worn[id].get("fit", [0, 0.0]) == want or land == null and not worn[id].has("fit"):
+		if worn[id].get("fit", []) == want or land == null and not worn[id].has("fit"):
 			continue
 		worn[id]["fit"] = want
-		var steps: Array = Fit.ramp(land.PALETTES["moonlit"]["pal"]) if land != null and much > 0.0 else []
+		var steps: Array = Fit.ramp(six) if land != null and much > 0.0 else []
 		worn[id]["gear"].paint(steps, much)
 		for part in ["hair", "tails"]:
 			if worn[id][part] != null:
