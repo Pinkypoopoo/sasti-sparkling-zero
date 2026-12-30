@@ -12,7 +12,7 @@ const TILE: float = 256.0
 const WIDE: float = 460.0
 const PX: int = 3680
 const CODE: String = "shader_type spatial; render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled; varying float v; uniform vec3 way; void vertex() { v = dot((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, way) + 1000.0; } void fragment() { ALBEDO = vec3(floor(v / 4.0) / 1024.0, fract(v / 4.0), 1.0); }"
-var opt: Dictionary = {"step": "1", "dir": "/tmp/shade"}
+var opt: Dictionary = {"step": "1", "dir": "/tmp/shade", "plan": "middle"} # plan=light, plan=dark: the two other worlds
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -20,13 +20,14 @@ func _initialize() -> void:
 	if opt["step"] == "2":
 		var img := Image.load_from_file(str(opt["dir"]) + "/shade.png")
 		img.convert(Image.FORMAT_RG8)
-		print("SHADE saved ", ResourceSaver.save(img, "res://world_lab/art/shade.res", ResourceSaver.FLAG_COMPRESS), " ", img.get_size())
+		print("SHADE saved ", ResourceSaver.save(img, World.Field.pic("shade", str(opt["plan"])), ResourceSaver.FLAG_COMPRESS), " ", img.get_size())
 		quit()
 		return
 	_draw.call_deferred()
 
 func _draw() -> void:
 	var world := World.new()
+	world.plan = opt["plan"]
 	root.add_child(world)
 	world.set_process(false)
 	var m := ShaderMaterial.new()

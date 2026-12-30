@@ -19,6 +19,7 @@ var t: float = 0.0
 var brake_from: float = 0.45
 var gone: float = 0.0             # metres
 var super_dash: bool = false
+var short: bool = false           # one step back (swipe_steps.gd)
 var halted: bool = false          # a rival was in the way
 
 static func value(p: Node, key: String) -> float:
@@ -33,10 +34,11 @@ static func numbers(p: Node, big: bool = false) -> Array:
 	var race: float = 1.0 if p.pvp_rules else p.step_mult / 1.15 # the profile's own step, 1.15 being the usual one
 	return [(float(FIXED["dash_a_m"]) if p.pvp_rules else p.tune_f(row[0], row[1])) * own * race, float(FIXED["dash_a_s"]) if p.pvp_rules else p.tune_f(row[2], row[3])]
 
-func begin(p: Node, to: Vector3, big: bool = false) -> void:
+func begin(p: Node, to: Vector3, big: bool = false, step: bool = false) -> void:
 	dir = to.normalized()
 	super_dash = big
-	var n: Array = numbers(p, big)
+	short = step
+	var n: Array = numbers(p, big) if not step else [p.tune_f("step_back_m", 1.9), p.tune_f("step_back_s", 0.16)]
 	length = n[0]
 	time = n[1]
 	brake_from = clampf(value(p, "dash_brake_from"), 0.1, 0.9)

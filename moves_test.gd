@@ -138,6 +138,7 @@ func _face_free() -> void:
 	for move in ["idle", "guard", "light", "light, flowing"]:
 		var flowing: bool = move.ends_with("flowing")
 		player.data_store.tuning["motion_fps"] = 24.0 if move == "light" else 60.0
+		player.data_store.tuning["air_fight"] = false # this is about the string of the floor; up in the air he turns over
 		await _marks(2.2)
 		if move == "guard":
 			combat.set_pc_guard(true)
@@ -155,6 +156,7 @@ func _face_free() -> void:
 				if not move.begins_with("light") or not (player.current_anim_clip in ["jump", "fall"]):
 					hid[what] += 1
 		combat.set_pc_guard(false)
+		player.data_store.tuning["air_fight"] = true
 		check(hid["eye"] <= (2 if flowing else 0) and hid["mouth"] <= (14 if move.begins_with("light") else 0), "%s: his plates leave the face free from both sides (pictures with something covered: %s)" % [move, str(hid)])
 
 # A blow that stops against his guard drives him back; a parry freezes on its finished pose and flings the rival's arm open; left alone he does three

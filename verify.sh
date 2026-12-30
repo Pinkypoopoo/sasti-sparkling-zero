@@ -291,6 +291,8 @@ POOL=(   # log|arguments, the longest first
     "feel|--fixed-fps 60 --script res://feel_test.gd"
     "hits|--fixed-fps 60 --script res://hits_test.gd"
     "close|--fixed-fps 60 --script res://close_test.gd"
+    "steps|--fixed-fps 60 --script res://steps_test.gd"
+    "signs|--fixed-fps 60 --script res://signs_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
@@ -798,6 +800,15 @@ grep -q "CLOSE_TEST_PASS" "$TMP_DIR/close.log" \
     || fail "the test of the grabs did not reach CLOSE_TEST_PASS (exit $CLOSE_RC): $(grep -m3 'FAIL' "$TMP_DIR/close.log" | tr '\n' ' ')"
 ok "hands really hold him; the pull says which throw, a tap is the knee; the rival grabs too, with a warning, and a dash, a parry or a swipe gets out"
 
+# --- GUARDRAIL 47: steps, fakes up and down, the fight in the air ---------------------
+echo "[47] steps, fakes up and down, air"
+result steps
+STEPS_RC=$?
+scan "steps, fakes up and down, air" "$TMP_DIR/steps.log"
+grep -q "STEPS_TEST_PASS" "$TMP_DIR/steps.log" \
+    || fail "the test of the newer moves did not reach STEPS_TEST_PASS (exit $STEPS_RC): $(grep -m3 'FAIL' "$TMP_DIR/steps.log" | tr '\n' ' ')"
+ok "one flick is a step, two a dash, three a leap; he looks high and sweeps, looks low and rises; four blows in the air end in the floor; all fighters can"
+
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"
 bash -n tools/export_ios.sh || fail "tools/export_ios.sh has a syntax error"
@@ -845,6 +856,15 @@ rm -f override.cfg
 grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
     || { grep -A1 'SCRIPT ERROR' "$TMP_DIR/warn.log" | head -20; fail "a script reload reports GDScript warnings"; }
 ok "no script reports a warning on reload"
+
+# --- GUARDRAIL 48: hand signs --------------------------------------------------------
+echo "[48] hand signs"
+result signs
+SIGNS_RC=$?
+scan "hand signs" "$TMP_DIR/signs.log"
+grep -q "SIGNS_TEST_PASS" "$TMP_DIR/signs.log" \
+    || fail "the test of the hand signs did not reach SIGNS_TEST_PASS (exit $SIGNS_RC): $(grep -m3 'FAIL' "$TMP_DIR/signs.log" | tr '\n' ' ')"
+ok "two thumbs or two hands on the keys draw a sign, he stands still for it, a hit breaks it; four arts, the Tollkeeper strikes who stays and misses who runs"
 
 # Record this tree as verified, for the pre-push hook (tools/hooks/pre-push).
 if STAMP_TREE="$(TMP_IDX="$(mktemp -u)"; GIT_INDEX_FILE="$TMP_IDX" bash -c 'git read-tree HEAD 2>/dev/null; git add -A >/dev/null 2>&1; git write-tree; rm -f "$GIT_INDEX_FILE"' 2>/dev/null)"; then

@@ -1,4 +1,4 @@
-extends "res://close_test.gd"
+extends "res://steps_test.gd"
 
 # Why does a move look janky? Plays it as the game does and measures the poses that are really shown, both fighters, every picture:
 #   POP    a joint changes its speed by so many cm from one picture to the next (a clean blow does that once, on the drawing that lands)
@@ -8,7 +8,7 @@ extends "res://close_test.gd"
 #   STILL  pictures in which nothing moves although the game runs
 #   godot --headless --path . --fixed-fps 60 --script res://tools/jank.gd -- [only=side,knee] [line=1] [set=motion_fps:60]
 const JOINTS: Array[String] = ["Hips", "Chest", "Head", "Hand_L", "Hand_R", "Elbow_L", "Elbow_R", "Knee_L", "Knee_R", "Foot_L", "Foot_R"]
-const MOVES: Array[String] = ["loose", "knee", "side", "side_b", "down", "up", "caught", "tossed", "spin", "spin_b", "kick", "answer", "answer_leg", "heavy", "light"]
+const MOVES: Array[String] = ["loose", "knee", "side", "side_b", "down", "up", "caught", "tossed", "spin", "spin_b", "kick", "answer", "answer_leg", "heavy", "light", "step", "leap", "about", "sweep", "rise", "air", "higher", "away", "dive"]
 var _now: Dictionary = {}
 var _rows: Array[Dictionary] = []
 var opt: Dictionary = {}
@@ -54,7 +54,7 @@ func _go(m: String) -> void:
 	var s: Dictionary = combat.target_stats[rival]
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	combat.close.luck = 0.99
-	await _marks(1.0 if m in ["caught", "tossed"] else 1.9)
+	await _marks(1.0 if m in ["caught", "tossed"] else (4.6 if m == "dive" else 1.9))
 	combat.close.reset(combat)
 	if m in ["loose", "knee", "side", "side_b", "down", "up"]:
 		combat.close.reach(combat)
@@ -71,6 +71,31 @@ func _go(m: String) -> void:
 	elif m.begins_with("spin"):
 		combat.half.key(combat, 1 if m == "spin_b" else -1)
 		await _log(80)
+	elif m in ["step", "leap"]:
+		for _i in range(1 if m == "step" else 3):
+			_flick(Vector2.DOWN)
+			await _log(9)
+		await _log(60)
+	elif m == "about":
+		player.steps.turn(player)
+		await _log(40)
+	elif m in ["sweep", "rise"]:
+		combat.half.key_level(combat, -1 if m == "sweep" else 1)
+		await _log(100)
+	elif m in ["air", "higher", "away"]:
+		combat.trigger_fast_swipe(Vector2.UP, 700.0)
+		await _log(24)
+		if m != "air":
+			combat.trigger_fast_swipe(Vector2.UP if m == "higher" else Vector2.LEFT, 700.0)
+		for i in range(130):
+			if i % 14 == 0 and m == "air" and i < 50:
+				combat.trigger_tap_attack()
+			await _log(1)
+	elif m == "dive":
+		player._trigger_jump()
+		await _log(18)
+		combat.trigger_tap_attack()
+		await _log(60)
 	elif m in ["heavy", "light"]:
 		_do("heavy" if m == "heavy" else "light 1")
 		await _log(70)

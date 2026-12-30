@@ -68,6 +68,48 @@ func _keys() -> int:
 func _differs(a: Dictionary, b: Dictionary) -> Array:
 	return b.keys().filter(func(k: String) -> bool: return a.get(k) != b[k])
 
+# Muscles, torn clothes, cuts that close (flesh.gd).
+func _body(look: Node, his: Node3D) -> void:
+	var one: Dictionary = look.worn[his.get_instance_id()]
+	var body: RefCounted = one["flesh"]
+	var gore: RefCounted = player.fight_director.gore
+	var skel: Skeleton3D = his.find_children("*", "Skeleton3D", true, false)[0]
+	var least: float = 9.0
+	var most: float = 0.0
+	player.active_anim_player.play("heavy")
+	player.current_anim_clip = "heavy"
+	player.slash_anim_lock = 2.0
+	for i in range(50):
+		await _frames(1)
+		for k in range(4):
+			least = minf(least, body.flex[k])
+			most = maxf(most, body.flex[k])
+	check(most > 0.6 and least < 0.35 and most <= 1.25, "in a heavy blow his muscles swell and loosen (%.2f to %.2f)" % [least, most])
+	player.slash_anim_lock = 0.0
+	var cloth: ShaderMaterial = one["gear"].flesh()[0]
+	check(body.torn == 0.0 and float(cloth.get_shader_parameter("torn")) == 0.0, "his clothes are whole at the start")
+	var hp: float = player.hp
+	player.hp = player.max_hp * 0.4
+	await _frames(3)
+	var torn: float = body.torn
+	player.hp = player.max_hp * 0.6
+	await _frames(3)
+	check(torn == 0.75 and body.torn == 0.75 and float(cloth.get_shader_parameter("torn")) == 0.75, "at 40 % health they are torn, and they do not grow together while he fights")
+	tune["gore"] = 0.0
+	await _frames(3)
+	check(body.torn == 0.0, "gore CLEAN: nothing is torn")
+	tune["gore"] = 0.35
+	gore.struck(his, skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Arm_L")).origin, true)
+	await _frames(3)
+	check(int(cloth.get_shader_parameter("wounds")) == 1 and (cloth.get_shader_parameter("tg_blood") as Color).a == 0.0, "gore INK: a heavy blow cuts his clothes, without blood")
+	body._age[0] = 0.99
+	await _until(func() -> bool: return (cloth.get_shader_parameter("closed") as PackedFloat32Array)[0] == 1.0, 60)
+	check((cloth.get_shader_parameter("closed") as PackedFloat32Array)[0] == 1.0, "with time the cut is a scar")
+	player.hp = hp
+	gore.wipe()
+	await _frames(3)
+	check(int(cloth.get_shader_parameter("wounds")) == 0 and body.torn == 0.0, "the next round: whole again")
+
 func _main() -> void:
 	await _frames(20)
 	var studio: Node = root.find_child("DevStudio", true, false)
@@ -86,6 +128,12 @@ func _main() -> void:
 	var look: Node = player.get_node_or_null("Look4")
 	check(look != null, "the game carries the switch")
 	check(look != null and not player.data_store.tuning_bool("look4", false) and look.worn.is_empty(), "off by default, nobody is dressed")
+	var land := Node.new()
+	land.name = "DrownedNave"
+	player.get_parent().add_child(land)
+	check(look != null and look.on(), "in the living drawn map it is on by itself")
+	land.free()
+	check(look != null and not look.on(), "and only there")
 	if look == null:
 		quit(1)
 		return
@@ -116,6 +164,7 @@ func _main() -> void:
 	player.slash_anim_lock = 0.0
 	check(await _until(func() -> bool: return not tails.visible), "and the plain one again")
 	check(skel.get_bone_global_pose(skel.find_bone("Head")).basis.get_scale().is_equal_approx(plain.basis.get_scale()), "outside of the drawing his head is as big as ever")
+	await _body(look, his)
 	var hand: int = skel.find_bone("Hand_R")
 	var reach: Array = []
 	for much in [0.0, 1.0]: # the same punch without and with the bigger fist

@@ -1,7 +1,9 @@
 extends "res://loop_lab/loop_test.gd"
 
 # Pictures of the loop boss (needs a screen or a software renderer), and what the pile costs to draw.
+#   mode=strip only=reap,slam step=5: one sheet of small pictures per move, every so many ticks, to judge how it moves (loop_jank.gd measures the same)
 #   godot --path . --resolution 1600x900 --fixed-fps 60 -s res://loop_lab/loop_film.gd -- mode=moves|ideas|end|cost dir=<folder> [tier=4]
+#   mode=show is his moves one after the other for a film (add --write-movie), always the same, so an old and a new version can be laid side by side
 #   film: add --write-movie <file.avi> and mode=film part=a|b; CLIP_START and CLIP_END in the output are its first and last picture
 var full := Vector2i.ZERO
 var eye: Camera3D = null
@@ -49,6 +51,9 @@ func _main() -> void:
 	match opt["mode"]:
 		"moves":
 			await _moves()
+		"strip":
+			for m in str(opt["only"]).split(","):
+				await _strip(m)
 		"ideas":
 			await _show_ideas()
 		"end":
@@ -57,6 +62,8 @@ func _main() -> void:
 			await _draw_cost()
 		"film":
 			await _film()
+		"show":
+			await _show()
 	quit()
 
 const PLACE := Vector3(-6.0, 0.0, 9.0) # an open floor
@@ -79,6 +86,78 @@ func _moves() -> void:
 			_see(k.pos + Vector3(5.6, 1.7, 1.8), k.pos + Vector3(0.0, 1.5, 1.4))
 			await _shot("m_%s%d" % [row[0], n])
 			n += 1
+
+func _strip(what: String) -> void:
+	var k: Node = lab.keeper
+	k.on = false
+	k.stop_move()
+	k.place(PLACE, PI)
+	lab.studio.visible = false
+	lab.hud.visible = what == "death"
+	lab.player.revive(PLACE + k.ahead() * 3.4 + Vector3.UP * 0.9)
+	lab.player.p5_camera_override = true
+	for _i in range(40):
+		await physics_frame
+	if what == "walk":
+		k.on = true
+		k.pause_s = 99.0
+		lab.player.global_position = PLACE + k.ahead() * 9.0 + Vector3.UP * 0.9
+	elif what == "death":
+		lab.on_you_die()
+	else:
+		k.begin(what)
+	var small: Array[Image] = []
+	var wide: Vector2i = full
+	var step: int = int(opt.get("step", "5"))
+	root.size = wide
+	for n in range(int(opt.get("many", "24"))):
+		var side: float = 1.0 if opt.get("side", "r") == "r" else -1.0
+		if what != "death": # that one has its own lens
+			_see(PLACE + Vector3(7.6 * side, 1.9, 3.4), PLACE + Vector3(0.0, 1.8, 1.7), 50.0)
+		root.disable_3d = false
+		for _i in range(2): # the ticks go on while it draws, so these are part of the step
+			await process_frame
+		await RenderingServer.frame_post_draw
+		small.append(root.get_texture().get_image())
+		root.disable_3d = true
+		for _i in range(step - 2):
+			await process_frame
+	var across: int = int(opt.get("across", "8"))
+	@warning_ignore("integer_division")
+	var sheet := Image.create(wide.x * across, wide.y * ((small.size() + across - 1) / across), false, Image.FORMAT_RGB8)
+	for n in range(small.size()):
+		small[n].convert(Image.FORMAT_RGB8)
+		@warning_ignore("integer_division")
+		sheet.blit_rect(small[n], Rect2i(Vector2i.ZERO, wide), Vector2i(wide.x * (n % across), wide.y * (n / across)))
+	sheet.save_png("%s/strip_%s.png" % [opt.get("dir", "user:/"), what])
+	print("SHOT strip_" + what)
+
+func _show() -> void:
+	var k: Node = lab.keeper
+	var p: CharacterBody3D = lab.player
+	lab.studio.visible = false
+	lab.hud.visible = false
+	p.p5_camera_override = true
+	k.on = true
+	k.pause_s = 99.0
+	k.place(PLACE + Vector3(0, 0, -7.0), PI)
+	p.revive(PLACE + Vector3(0, 0.9, 3.4))
+	var at: Vector3 = k.pos
+	root.size = full
+	root.disable_3d = false
+	print("CLIP_START %d" % Engine.get_process_frames())
+	for row: Array in [["", 2.3], ["reap", 2.2], ["slam", 2.5], ["thrust", 2.0], ["", 0.9], ["whirl", 2.1], ["parried", 1.4], ["kneel", 2.8]]:
+		if row[0] != "":
+			k.begin(row[0])
+			k.struck = true
+			k.chain = false
+		for _i in range(int(float(row[1]) * 60.0)):
+			k.pause_s = 99.0
+			p.velocity = Vector3.ZERO
+			at = at.lerp(k.pos, 0.05)
+			_see(at + Vector3(6.6, 1.5, 3.6), at + Vector3(0.0, 1.75, 1.2), 50.0)
+			await physics_frame
+	print("CLIP_END %d" % Engine.get_process_frames())
 
 func _die(times: int) -> void:
 	lab.rules["first_scene_s"] = 1.0

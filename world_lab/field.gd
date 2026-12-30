@@ -28,14 +28,17 @@ var _dirty: bool = true
 static func shore(x: float) -> float: # south of this line is land
 	return Map.shore(x)
 
-func _init() -> void:
-	var img: Image = (load("res://world_lab/art/land.res") as Image).duplicate()
+static func pic(what: String, plan: String) -> String: # each world has its own pictures (bake_land.gd, bake_shade.gd)
+	return "res://world_lab/art/%s%s.res" % [what, "" if plan == "middle" else "_" + plan]
+
+func _init(plan: String = "middle") -> void:
+	var img: Image = (load(pic("land", plan)) as Image).duplicate()
 	tex = ImageTexture.create_from_image(img)
 	img.convert(Image.FORMAT_RGBAF)
 	data = img.get_data().to_float32_array()
 	img.convert(Image.FORMAT_RF)
 	heights = img
-	cells = (load("res://world_lab/art/land_cells.res") as Image).get_data().to_float32_array()
+	cells = (load(pic("land_cells", plan)) as Image).get_data().to_float32_array()
 	_win = Image.create_empty(SN * WIN, SN * WIN, false, Image.FORMAT_RGBAH)
 	scar_tex = ImageTexture.create_from_image(_win)
 

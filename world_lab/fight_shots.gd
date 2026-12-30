@@ -233,6 +233,73 @@ func _do_places() -> void: # the game's own camera at every start place, and whe
 		await _shot("place_%d" % i)
 	opt["place"] = "0"
 
+# The fight on the round, played by nobody: every attack once, with the game's camera and from the side; then the end and the bell.
+func _do_boss() -> void:
+	await _marks(5.0)
+	player.data_store.tuning["immortal_mode"] = true
+	for i in range(guest.Map.STARTS.size()):
+		if guest.Map.STARTS[i][0] == "round":
+			guest.go_to(i)
+	var c: Vector3 = guest.Boss.mid()
+	var stand := func(at: Vector3) -> void:
+		player.global_position = at + Vector3.UP * 1.4
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+	stand.call(c + Vector3(0, 0, 6))
+	var b: Node = guest.boss
+	var parts: PackedStringArray = str(opt.get("acts", "rise,bite,sweep,jet,dive,leap,rage,end")).split(",")
+	for i in range(40):
+		await _frames(1)
+		if b.moves:
+			break
+	print("BOSS ", b.state, " rival ", combat.boss_display_name(), " ", combat.boss_hp_ratio())
+	var side := func(on: bool, from: Vector3 = Vector3(-22, 8, 25), to: Vector3 = Vector3(14, 6, 0)) -> void:
+		if not on:
+			_own_cam_off()
+			return
+		_look_from(c + from, c + to, 62.0, 0.0)
+	for what in parts:
+		if what == "bell":
+			b.beaten = true
+			b._bell_up = 0.96
+			await _frames(200)
+			for v in [[Vector3(4, 5, -12), 52.0, "near"], [Vector3(-3, 3, 10), 40.0, "far"]]:
+				_look_from(c + v[0], b._bell.position + Vector3.UP * 3.0, v[1], 0.0)
+				await _shot("bell_" + str(v[2]))
+			_own_cam_off()
+			continue
+		if what == "end":
+			b.hp = 5.0
+			b._write()
+			combat.apply_damage(b.td, 50.0, 0.0)
+		elif what != "rise":
+			stand.call(c + Vector3(2, 0, 4))
+			if what in ["bite", "sweep"]:
+				b.dragon.act("bite" if what == "bite" else "hiss")
+			elif what == "jet":
+				b.dragon.act("spit")
+			b._pause = 99.0
+			if what == "leap":
+				b._leap()
+			else:
+				b._go(what)
+		var at: float = 0.0
+		var due: Array = {"rise": [2.2, 3.0, 5.4, 7.5], "bite": [0.7, 1.0, 1.2, 2.4], "sweep": [0.9, 1.3, 1.7], "jet": [1.0, 1.6, 2.6], "dive": [0.7, 1.4], "leap": [0.6, 1.3, 2.2, 3.4, 5.6], "rage": [1.9, 2.8], "end": [4.2, 7.0]}[what]
+		for d in due:
+			while at < float(d):
+				b._pause = 99.0
+				await _frames(1)
+				at += 1.0 / 60.0
+			for v in [false, true]:
+				side.call(v)
+				await _shot("%s_%03d_%s" % [what, int(float(d) * 100.0), "side" if v else "game"])
+				at += 2.0 / 60.0
+			side.call(false)
+		print("ACT ", what, " state ", b.state, " did ", b.log_of.slice(-5), " hp ", snappedf(player.hp, 1.0))
+		while b.on and b.state != "watch" and at < 14.0:
+			await _frames(1)
+			at += 1.0 / 60.0
+
 func _do_dragon() -> void: # the duel at the stair, and who comes to look at it
 	opt["place"] = "10"
 	await _marks(5.0)
@@ -366,3 +433,61 @@ func _do_calm() -> void: # for the film (tall picture): two in high grass under 
 		await _frames(1)
 		if not _rolling and i in [0, 1, 2, 120, 121, 214, 330, 431]:
 			await _shot("calm_%03d" % i)
+
+func _do_called() -> void: # the one who is called stands on the land and in the water
+	for where in str(opt.get("at", "nave,round_shallow,planet of light")).split(","):
+		await _marks(3.0)
+		if where == "round_shallow":
+			player.global_position = Vector3(-20.0, 1.0, -120.0)
+			guest._rival().global_position = Vector3(-24.0, 1.0, -126.0)
+			player.reset_physics_interpolation()
+			guest._keep_floor()
+		else:
+			guest.go_to(guest.Map.start(where))
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+		await _frames(20)
+		var one: Node3D = combat.signs.fx.keeper
+		var to: Vector3 = combat.signs._place_for(combat)
+		one.call_up(combat, to, 0.7)
+		await _frames(44)
+		one.set_free(12.0)
+		for i in range(240):
+			await _frames(1)
+			if i % 60 == 0 or one.stage == one.STAYS and i % 6 == 0:
+				print("  CALLED ", where, " stage ", one.stage, " at ", one.global_position.snappedf(0.01), " land ", snappedf(guest.world.field.at(one.global_position.x, one.global_position.z), 0.01), " deep ", snappedf(one._deep, 0.01), " blows ", one.blows, " landed ", one.landed)
+			if i == 60 or one.stage == one.STAYS and one.t < 0.03:
+				await _shot("called_%s_%d" % [where.replace(" ", "_"), i])
+		one.vanish()
+
+func _do_cross() -> void: # through the ring to the Planet of Light, back, and to the Planet of Dark: he walks, nothing is put there
+	for goal in str(opt.get("way", "light,dark")).split(","):
+		await _marks(3.0)
+		guest.go_to(guest.Map.start(goal + " gate"))
+		await _frames(20)
+		var g: Node3D = guest.world.gates[0 if goal == "light" else 1]
+		player.is_locked_on = false
+		player.lock_target = null
+		var to: Vector3 = (g.global_position - player.global_position) * Vector3(1, 0, 1)
+		player.cam_rot_y = rad_to_deg(atan2(-to.x, -to.z))
+		combat.ai_mode = combat.AIMode.STATIC_BAG
+		guest._rival().global_position = player.global_position - to.normalized() * 9.0
+		await _frames(10)
+		await _shot("cross_%s_before" % goal)
+		for i in range(260):
+			_push((g.global_position - player.global_position) * Vector3(1, 0, 1) if guest.world.plan == "middle" else Vector3.ZERO)
+			await _frames(1)
+			if i % 40 == 0:
+				print("  ", guest.world.plan, " ", player.global_position.snappedf(0.1), " veil ", snappedf(guest._veil_k, 0.01))
+			if guest.crossing and guest._veil_k > 0.4 and guest._veil_k < 0.75:
+				await _shot("cross_%s_veil" % goal)
+			if guest.world.plan != "middle" and not guest.crossing and guest._veil_k <= 0.0:
+				break
+		_push(Vector3.ZERO)
+		print("CROSSED to ", guest.world.plan, " at ", player.global_position.snappedf(0.1), " rival ", guest._rival_at().snappedf(0.1), " floor ", guest._floor.size(), " place ", guest.place)
+		await _frames(30)
+		await _shot("cross_%s_there" % goal)
+		await _frames(60)
+		guest._cross(guest.Map.start(guest.world.gates[0].goal))
+		await _frames(60)
+		print("BACK in ", guest.world.plan, " at ", player.global_position.snappedf(0.1))
+		await _shot("cross_%s_back" % goal)

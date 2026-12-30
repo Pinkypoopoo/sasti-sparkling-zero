@@ -11,6 +11,9 @@ uniform float size_a = 0.150;                    // radius, radians
 uniform float size_b = 0.062;
 uniform float clouds = 1.0;
 uniform float clock = 0.0;
+uniform int kind = 0;            // 0 the living country, 1 the Planet of Light, 2 the Planet of Dark
+uniform vec2 air_way = vec2(3.55, 2.75); // tone of the air at the horizon, and how much darker it is overhead
+uniform vec3 home[3];            // the colours of the living country: from the other worlds it hangs in the sky as a small disc
 varying vec3 v_d;
 
 // The noise seen very large: softened between its points, or a cloud's edge would show the corners of the picture it comes from.
@@ -64,6 +67,32 @@ vec3 moon(vec2 p, float px, float seed, float paper, out float inside) {
 	return tone(t);
 }
 
+// The sun of the Planet of Light: a blank disc, rings round it drawn with a compass, rays drawn with a ruler. And the eclipse that never ends over the Planet
+// of Dark: a hole, a thin warm rim, threads of light. p = place, 1 = the rim of the disc. -> tone, how much of it
+vec2 great(vec2 p, float px) {
+	float r = length(p);
+	float an = atan(p.y, p.x) / 6.2831853;
+	if (kind == 1) {
+		vec2 c = vec2(5.0, 1.0 - smoothstep(1.0 - px, 1.0 + px, r));
+		for (int i = 0; i < 4; i++) {
+			float at = float[](1.16, 1.42, 1.86, 2.52)[i];
+			c.y = max(c.y, 1.0 - smoothstep(float[](0.030, 0.016, 0.034, 0.016)[i], float[](0.030, 0.016, 0.034, 0.016)[i] + px, abs(r - at)));
+		}
+		float n = floor(an * 48.0 + 0.5);
+		float off = abs(an * 48.0 - n) / 48.0 * 6.2831853 * r;
+		float even = mod(n, 2.0);
+		float ray = (1.0 - smoothstep(0.016, 0.016 + px, off)) * step(1.86, r) * step(r, mix(2.52, 3.3, even));
+		c.y = max(c.y, ray);
+		return c;
+	}
+	vec2 q = vec2(an * 6.0, 0.37);
+	float n = texture(noise_tex, vec2(abs(an + 0.07) * 4.0, 0.2)).r * 0.45 + texture(noise_tex, vec2(abs(an - 0.11) * 13.0, 0.7)).g * 0.55;
+	float far = 1.05 + 1.9 * pow(max(n - 0.38, 0.0) * 1.9, 2.0) + 0.02 * sin(clock * 0.7 + an * 40.0);
+	float rim = (1.0 - smoothstep(far - px, far + px, r));
+	float hole = 1.0 - smoothstep(1.0 - px, 1.0 + px, r);
+	return vec2(mix(r < 1.05 ? 5.0 : 4.3, 0.0, hole), max(rim, hole));
+}
+
 void fragment() {
 	vec3 d = normalize(v_d);
 	float h = d.y;
@@ -76,7 +105,7 @@ void fragment() {
 	vec2 sheet = vec2(az * 1.2732, h * 1.6);          // a whole number of repeats round the circle
 	float n = texture(noise_tex, sheet * vec2(0.25, 1.9)).r;
 	float glow = 0.80 * exp((near_a - 1.0) * 7.0);
-	float v = 3.55 - 2.75 * pow(clamp(h, 0.0, 1.0), 0.52) + glow * 1.5 + (n - 0.5) * 0.30;
+	float v = air_way.x - air_way.y * pow(clamp(h, 0.0, 1.0), 0.52) + glow * (kind == 2 ? 0.5 : 1.5) + (n - 0.5) * 0.30;
 	float steps = v * 3.0;
 	float fw = max(fwidth(steps), 0.0001);
 	float f = fract(steps);
@@ -87,18 +116,37 @@ void fragment() {
 	vec3 cell = floor(g);
 	float pick = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 	float star = length(fract(g) - 0.5);
-	col = mix(col, tone(4.6), (1.0 - smoothstep(0.05, 0.05 + 70.0 * px, star)) * step(0.962, pick) * smoothstep(0.30, 0.6, h) * step(near_a, 0.90));
+	col = mix(col, tone(4.6), (1.0 - smoothstep(0.05, 0.05 + 70.0 * px, star)) * step(0.962, pick) * smoothstep(0.30, 0.6, h) * step(near_a, 0.90) * (kind == 1 ? 0.0 : 1.0));
 	}
 	// the moons
 	float in_a = 0.0;
 	float in_b = 0.0;
+	if (kind > 0) {
+		if (near_a > 0.86) {
+			vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), ma));
+			vec2 q = vec2(-dot(d, side), dot(d, cross(ma, side))) / sin(size_a);
+			vec2 g2 = great(q, max(fwidth(q.x), fwidth(q.y)));
+			col = mix(col, tone(g2.x), g2.y);
+		}
+		if (dot(d, mb) > 0.97) { // the living country, seen from here
+			vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), mb));
+			vec2 q = vec2(-dot(d, side), dot(d, cross(mb, side))) / sin(size_b);
+			float r = length(q);
+			float w = max(fwidth(q.x), fwidth(q.y));
+			float seas = texture(noise_tex, q * 0.12 + 0.3).r * 0.7 + texture(noise_tex, q * 0.4).g * 0.3;
+			vec3 c = mix(home[0], home[1], cut(0.52, seas));
+			c = mix(c, home[2], cut(0.68, seas));
+			c = mix(home[0] * 0.4, c, cut(0.10, dot(vec3(q, sqrt(max(0.0, 1.0 - r * r))), normalize(vec3(-0.6, 0.5, 0.7))) + (seas - 0.5) * 0.2));
+			col = mix(col, c, 1.0 - smoothstep(1.0 - w, 1.0 + w, r));
+		}
+	}
 	vec3 xa = normalize(cross(vec3(0.0, 1.0, 0.0), ma));
 	vec3 xb = normalize(cross(vec3(0.0, 1.0, 0.0), mb));
 	vec2 pa = vec2(-dot(d, xa), dot(d, cross(ma, xa))) / sin(size_a);
 	vec2 pb = vec2(-dot(d, xb), dot(d, cross(mb, xb))) / sin(size_b);
 	float px_a = fwidth(pa.x) + fwidth(pa.y);
 	float px_b = fwidth(pb.x) + fwidth(pb.y);
-	if (near_a > 0.976) {
+	if (kind == 0 && near_a > 0.976) {
 		float ra = length(pa);
 		vec3 c = vec3(0.0);
 		if (ra < 1.06) { c = moon(pa, px_a, 0.13, 4.95, in_a); }
@@ -106,7 +154,7 @@ void fragment() {
 		col = mix(col, tone(4.4), clamp(halo, 0.0, 1.0) * 0.7);
 		col = mix(col, c, in_a);
 	}
-	if (dot(d, mb) > 0.9976) {
+	if (kind == 0 && dot(d, mb) > 0.9976) {
 		vec3 c = moon(pb, px_b, 0.57, 4.35, in_b);
 		col = mix(col, c, in_b);
 	}

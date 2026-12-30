@@ -1478,6 +1478,7 @@ func revive(at_pos: Vector3 = Vector3.ZERO) -> void:
 	global_position = at_pos
 	_reset_dash_visuals()
 	own_moves.reset()
+	steps.reset()
 	slide_s = 0.0
 	play_character_anim("idle")
 
@@ -2957,6 +2958,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch and not event.pressed and event.index == right_look_touch_id:
 			right_look_touch_id = -1
 		return
+	if combat != null and combat.signs.takes(event):
+		return
 	var vp_size := get_viewport().get_visible_rect().size
 
 	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -2978,6 +2981,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					left_touch_start = event.position
 					left_touch_current = event.position
 					left_touch_start_time = Time.get_ticks_msec() / 1000.0
+					steps.press(event.position)
 					is_left_dragging = false
 			else:
 				if right_look_touch_id == -1:
@@ -2995,6 +2999,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		if event.index == left_touch_id:
 			left_touch_current = event.position
+			steps.move(event.position)
 			if left_touch_current.distance_to(left_touch_start) > 16.0:
 				is_left_dragging = true
 			left_flick_peak_dist = maxf(left_flick_peak_dist, left_touch_current.distance_to(left_touch_start))
@@ -3013,8 +3018,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("jump"):
 		request_jump()
+	if event.is_action_pressed("turn"):
+		steps.turn(self)
 	if event.is_action_pressed("dash"):
 		var in_v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if in_v.y > 0.75 and SwipeSteps.on(self):
+			steps.back(self)
+			return
 		var cf: Vector3 = stick_ahead()
 		var cr: Vector3 = cf.cross(Vector3.UP)
 		var d := (cr * in_v.x + cf * -in_v.y).normalized()
@@ -3028,6 +3038,10 @@ func _handle_left_release(pos: Vector2) -> void:
 	var dir := delta.normalized()
 	var duration := now - left_touch_start_time
 
+	if steps.lift(self, pos, duration, LEFT_FLICK_MIN_PX, LEFT_FLICK_MAX_PX):
+		left_flick_times.clear()
+		return
+
 	# A flick is a quick, short travel: clear the pixel floor, stay inside the
 	# quick window, and have peaked early so a held drag never fires.
 	var peaked_quick: bool = (left_flick_peak_time - left_touch_start_time) <= LEFT_FLICK_PEAK_WINDOW
@@ -3037,6 +3051,8 @@ func _handle_left_release(pos: Vector2) -> void:
 		else:
 			_note_left_flick(now)
 			_dash_from_flick(pos, dir)
+			if dir.y < -0.75:
+				steps.ahead(self)
 		return
 
 	# Preserve the original short-tap jump (under 28 px) and its sub-quarter-second
@@ -3094,6 +3110,8 @@ func _note_left_flick(now: float) -> void:
 		left_flick_times.clear()
 
 func _trigger_jump() -> void:
+	if combat != null and is_on_floor() and combat.air.chase(combat): # he hangs up there: after him
+		return
 	if state == MoveState.HITSTUN: return
 	if is_wall_running and WallRun.mine(self):
 		wall.jump(self)
@@ -3211,17 +3229,26 @@ func trigger_dash(dir: Vector3) -> void:
 		if to.dot(flat) > 0.45:
 			to = flat if absf(line.y) < 1.2 else line.normalized()
 	_start_dash(to)
+	if step_next: # a step leaves no streak
+		if dash_vfx:
+			dash_vfx.play_sfx(DashVFX.SFX_SWING)
+			dash_vfx.spawn_cel_smoke(global_position - Vector3.UP * 0.75, 2, -to, 0.5)
+		return
 
 	if dash_vfx:
 		dash_vfx.dash_accent = own_accent()
 		dash_vfx.trigger_style_fx(dash_style, dash_start_pos, global_position + dash_dir * 6.0, visual_root, afterimage_enabled)
 		dash_vfx.check_destruction(global_position, 3.2, dash_dir, false)
 
+const SwipeSteps := preload("res://swipe_steps.gd")
+var steps := SwipeSteps.new()   # flicks back, running on, turning round
+var step_next: bool = false     # the dash that begins now is only a step back
+
 func _start_dash(to: Vector3, big: bool = false) -> void:
 	state = MoveState.DASH
 	dash_start_pos = global_position
 	dash_dir = to.normalized()
-	dash.begin(self, dash_dir, big)
+	dash.begin(self, dash_dir, big, step_next)
 	dash_timer = dash.time
 	dash_cd_timer = dash.time + DashRules.value(self, "dash_cd_s")
 	velocity = dash_dir * dash.length / maxf(dash.time, 0.05)
@@ -3230,7 +3257,7 @@ func _start_dash(to: Vector3, big: bool = false) -> void:
 
 # Only the first part of a dash slips a blow, however long the dash is.
 func dash_evades() -> bool:
-	return state == MoveState.DASH and dash.t <= DashRules.value(self, "dash_evade_s")
+	return (state == MoveState.DASH and dash.t <= DashRules.value(self, "dash_evade_s")) or steps.slips(self)
 
 func end_dash() -> void:
 	_reset_dash_visuals()
@@ -3874,7 +3901,18 @@ func _do_physics(delta: float) -> void:
 	else:
 		mv_vec = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		is_sprint_drag = Input.is_action_pressed("dash")
+	steps.tick(self, delta)
+	if mv_vec != Vector2.ZERO:
+		steps.running = false
+	elif steps.runs(self): # straight ahead, wherever the view turns
+		mv_vec = Vector2(0.0, -1.0)
+		is_sprint_drag = true
 
+	if combat != null and combat.signs.holds_still(): # the price of a sign
+		mv_vec = Vector2.ZERO
+		is_sprint_drag = false
+		steps.running = false # and he does not run on when it is over
+		left_flick_times.clear()
 	_move_wish = mv_vec.length() > 0.05
 	_tick_wall_run(delta, mv_vec, is_sprint_drag)
 
@@ -3936,7 +3974,7 @@ func _do_physics(delta: float) -> void:
 				_air_dashes = 0
 			if state == MoveState.GUARD:
 				spd *= 0.35
-			var hold: float = 14.0 * delta * wall.grip() # thrown off a wall he flies on
+			var hold: float = 14.0 * delta * wall.grip() * steps.grip() * (combat.air.grip() if combat != null else 1.0) # thrown off a wall he flies on, leaping back too
 			if slide_s > 0.0: # driven back behind his guard: the feet do not grip at once
 				slide_s -= delta
 				hold *= 0.45
@@ -4018,8 +4056,8 @@ func _update_stepped_animation(delta: float) -> void:
 	var step_interval: float = 1.0 / maxf(1.0, anim_step_fps)
 	anim_step_accum += delta
 	if anim_step_accum >= step_interval:
-		var steps: int = int(anim_step_accum / step_interval)
-		var advance_time: float = float(steps) * step_interval
+		var passed: int = int(anim_step_accum / step_interval)
+		var advance_time: float = float(passed) * step_interval
 		anim_step_accum -= advance_time
 		stepped_time += advance_time
 		if offhand_halo:
@@ -4499,6 +4537,7 @@ func _do_process(delta: float) -> void:
 		_reset_fpp_view()
 		return
 	_restore_view()
+	steps.look(self, delta)
 	_tick_vfx_assert(delta)
 	tick_camera_mode(delta / maxf(0.05, Engine.time_scale))
 	var fpp_w: float = smoothstep(0.0, 1.0, fpp_blend)
@@ -4754,7 +4793,7 @@ func is_demo_fighter_active() -> bool:
 func _sync_demo_fighter() -> void:
 	if data_store == null or custom_model_root == null:
 		return
-	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true), tune_bool("fighter_stats", true)]
+	var sig: Array = [data_store.tuning_get("fighter_model", 0.0), data_store.tuning_get("vrm_spring_joints", 24.0), data_store.tuning_get("vrm_hair_rim", 1.8), data_store.tuning_get("vrm_black_floor", 0.07), data_store.tuning_get("vrm_hull_cull", 0.4), data_store.tuning_get("vrm_face_mode", 0.0), data_store.tuning_get("vrm_albedo", 0.0), data_store.tuning_get("vrm_hand_outline", 1.4), data_store.tuning_get("vrm_fist_curl", 1.0), data_store.tuning_get("vrm_fpp_arm_drop", 28.0), data_store.tuning_get("vrm_fpp_arm_spread", 14.0), tune_bool("use_demo_fighter", true), tune_bool("demo_maskless_head", false), tune_bool("demo_unarmed_gauntlets", true), data_store.tuning_get("vrm_model", 0.0), tune_bool("fighter_back_blades", true), tune_bool("fighter_back_blades_low", false), data_store.tuning_get("fighter_blade_thick_cm", 4.0), data_store.tuning_get("roster_face_rim", 0.15), tune_bool("own_moves", true), tune_bool("moves_for_all", true), tune_bool("fighter_stats", true)]
 	for morph in DEMO_MORPHS:
 		sig.append(data_store.tuning_get(morph, 0.0))
 	if sig == _demo_signature:

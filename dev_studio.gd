@@ -169,6 +169,10 @@ func _ready() -> void:
 	teach.setup(self)
 	add_child(teach)
 	move_child(teach, 0)
+	signs_hud = SignsHud.new()
+	signs_hud.setup(self)
+	add_child(signs_hud)
+	move_child(signs_hud, 0)
 	get_tree().quit_on_go_back = false # Android back walks the screens (go_back), it never drops the player out
 	apply_frame_cap()
 	if OS.has_feature("template") and DisplayServer.get_name() != "headless" and _tune_bool("pc_fullscreen", true):
@@ -3577,9 +3581,12 @@ func _draw_all() -> void:
 	var hud := get_hud_snapshot()
 	# A finished duel has nothing to steer, and the pads would crowd the card.
 	var duel_live: bool = combat.result_state == ""
-	if duel_live:
+	var signing: bool = combat.signs.holds_still() # both halves of the screen are his hands then
+	if duel_live and not signing:
 		_draw_gesture_pads()
 		_draw_view_button()
+	elif duel_live:
+		_draw_sign_button()
 
 	# The old bottom-left HP/TOUKI strip only draws while the cinematic HUD is
 	# off, so the same numbers never appear twice on screen.
@@ -3687,7 +3694,7 @@ func _draw_all() -> void:
 		var v_strength: float = combat.tune("hurt_vignette", 0.55) * clampf(combat.hurt_vignette_timer / 0.5, 0.0, 1.0)
 		_draw_hurt_frame(v_strength)
 
-	if duel_live:
+	if duel_live and not signing:
 		_draw_mobile_controls()
 		_draw_gate_prompt()
 
@@ -4391,6 +4398,8 @@ func _ink_cut_mouse_released() -> void:
 # --- The touch controls: place, size and opacity come from touch_layout.gd (Settings > BUTTONS changes them) -----------------------------
 const TouchLayout := preload("res://touch_layout.gd")
 var touch: TouchLayout = TouchLayout.new()
+const SignsHud := preload("res://signs_hud.gd")
+var signs_hud: SignsHud = null
 var _jump_flash_until_ms: int = 0
 
 # Ten times a second and when the window changes: works the layout out again only when the screen, an option, a slider or the player's own
@@ -4400,7 +4409,7 @@ func sync_touch() -> void:
 		return
 	touch.user = player.data_store.touch_layout
 	if not touch.update(get_viewport_rect().size, TouchLayout.screen_facts(), player.data_store.tuning_get, {"split": _tune_bool("ab_art_split_buttons", false),
-			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching(), "weapon": player.WeaponMode.offered(player)}):
+			"pierce": _tune_bool("ab_superdash_dedicated_btn", false), "clustered": _tune_bool("ab_hud_lock_clustered", false), "radar": _tune_bool("hud_minimap_enabled", true), "teach": teaching(), "weapon": player.WeaponMode.offered(player), "sign": combat.HandSigns.allowed(player) and not teaching()}):
 		return
 	place_touch()
 
@@ -4471,6 +4480,11 @@ func _draw_view_button() -> void:
 		_draw_disc("view", "FPP" if player.fpp_view_active else "TPP", "LOCKED" if locked else "AUTO", locked)
 	if touch.has("weapon"):
 		_draw_disc("weapon", "SHEATH" if player.weapon_armed() else "DRAW", str(player.stats.get("weapon", {}).get("word", "")), player.weapon_armed())
+	_draw_sign_button()
+
+func _draw_sign_button() -> void:
+	if pads_shown() and touch.has("sign"):
+		_draw_disc("sign", "SIGNS", "LEAVE" if combat.signs.on else "TWO HANDS", combat.signs.holds_still())
 
 # A round control: ink disc, bone rim, one word, a small second line.
 func _draw_disc(id: String, word: String, under: String, hot: bool) -> void:
@@ -4618,6 +4632,8 @@ func _draw_minimap(_snap: Dictionary) -> void:
 func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 	if player == null or combat == null or combat.is_point_in_tuner(pos):
 		return
+	if combat.signs.holds_still() and touch.button_at(pos) != "sign":
+		return
 	match touch.button_at(pos):
 		"skip":
 			teach.skip()
@@ -4632,6 +4648,9 @@ func _handle_mobile_touch_pressed(pos: Vector2) -> void:
 			player.request_jump()
 		"weapon":
 			player.toggle_weapon()
+			queue_redraw()
+		"sign":
+			combat.signs.toggle(combat)
 			queue_redraw()
 		"lock":
 			var now: int = Time.get_ticks_msec()

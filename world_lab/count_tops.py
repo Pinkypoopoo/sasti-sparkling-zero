@@ -6,7 +6,7 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 here = os.path.dirname(os.path.abspath(__file__))
 src = open(f"{here}/city_tops.gd").read()
-for ring in ("near", "mid", "far"):
+for ring in ("near", "mid", "far", "light_far", "light_mid", "dark_far", "dark_mid"):
     a = np.array(Image.open(f"{here}/art/city_{ring}.png")) > 12
     high, wide = a.shape
     text = ""

@@ -60,6 +60,7 @@ func build() -> void:
 	_bones()
 	_swords()
 	_stair()
+	_round()
 
 func _parts() -> void:
 	for h in [15.0, 22.0]:
@@ -629,3 +630,43 @@ func _stair() -> void:
 	hang_chain(bell * Vector3(0, 2.4 * 2.28, 0), gate + Vector3.UP * 23.2, 0.0, 0.34)
 	world.bells.append(gate + Vector3.UP * 14.0)
 	world.perch.append(gate + Vector3.UP * 24.4)
+
+# The round in the deep (boss.gd): a floor of stone a hand over the water, a ring of blocks, pillars one can hide behind until they are broken, and at its north
+# side a crane of two posts with arms far out over the water. What hangs from its chains lies in the deep.
+const CRANE_OUT: float = 29.0      # m from the middle to the beam the chains run over
+const CRANE_UP: float = 19.0
+
+func _round() -> void:
+	var c: Vector2 = Map.ROUND
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 88
+	var n: int = 38
+	for i in range(n):
+		var a: float = TAU * float(i) / float(n)
+		var out := Vector2(cos(a), sin(a))
+		if absf(angle_difference(a, PI * 0.5)) < 0.16: # the way in
+			continue
+		var worn: float = dice.randf()
+		if worn < 0.10 and absf(angle_difference(a, -PI * 0.5)) > 0.5:
+			continue
+		var q: Vector2 = c + out * (Map.ROUND_R + 0.2 + 0.35 * dice.randf())
+		var size := Vector3(TAU * Map.ROUND_R / float(n) * 0.97, 3.4 + 0.5 * worn, 1.9)
+		var t := Transform3D(Basis(Vector3.UP, facing(out)) * Basis(Vector3(0, 0, 1), dice.randf_range(-0.03, 0.03)) * Basis(Vector3.RIGHT, dice.randf_range(0.0, 0.05)), Vector3(q.x, -2.55 - 0.25 * dice.randf(), q.y))
+		yard.put("cube", t.scaled_local(size))
+	for e in [[0.10, "pier15", 15.0], [0.62, "stump8", 8.0], [1.10, "pier15", 15.0], [2.04, "stump12", 12.0], [2.55, "pier15", 15.0], [3.05, "stump8", 8.0], [3.62, "stump12", 12.0], [5.80, "pier15", 15.0]]:
+		var out := Vector2(cos(float(e[0])), sin(float(e[0])))
+		pillar(e[1], c + out * 16.6, e[2], 1.25, float(e[0]), "stump4" if e[1] in ["pier15", "stump12"] else "")
+	# the crane
+	var foot := Vector3(c.x, 0.2, c.y)
+	for s: float in [-1.0, 1.0]:
+		var p: Vector3 = foot + Vector3(s * 6.2, 0, -18.6)
+		yard.put("cube", Transform3D(Basis.IDENTITY.scaled(Vector3(4.2, 3.6, 4.2)), p - Vector3.UP * 0.6))
+		yard.put("cube", Transform3D(Basis.IDENTITY.scaled(Vector3(2.8, CRANE_UP + 1.4, 2.8)), p))
+		box(Transform3D(Basis.IDENTITY, p + Vector3.UP * 10.0), Vector3(3.4, 20.0, 3.4))
+		yard.put("cube", Transform3D(Basis.IDENTITY.scaled(Vector3(2.2, 2.4, 20.0)), p + Vector3(0, CRANE_UP - 0.2, -4.6)))
+		yard.put("cube", Transform3D((Basis(Vector3.RIGHT, -0.86)).scaled_local(Vector3(1.6, 13.0, 1.5)), p + Vector3(0, 9.6, -0.4)))
+		yard.put("pin_big", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.8), p + Vector3(0, CRANE_UP + 2.1, 0)))
+		hang_chain(p + Vector3(0, CRANE_UP + 1.6, 4.8), p + Vector3(-s * 1.4, 0.4, 5.6), 0.0, 0.42) # what holds the arms down
+	yard.put("cube", Transform3D(Basis.IDENTITY.scaled(Vector3(16.0, 2.2, 2.4)), foot + Vector3(0, CRANE_UP + 2.0, -CRANE_OUT)))
+	yard.put("cube", Transform3D(Basis.IDENTITY.scaled(Vector3(15.0, 1.8, 1.8)), foot + Vector3(0, CRANE_UP + 0.2, -18.6)))
+	world.perch.append(foot + Vector3(3.0, CRANE_UP + 4.3, -CRANE_OUT))

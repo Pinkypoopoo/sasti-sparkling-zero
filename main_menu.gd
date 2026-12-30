@@ -13,7 +13,7 @@ const RosterInfo := preload("res://roster_info.gd")
 const TouchEdit := preload("res://touch_edit.gd")
 const TouchLayout := preload("res://touch_layout.gd")
 
-enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK, LEVEL, BONUS, RUN_END, KEYS }
+enum Page { NONE, MAIN, PLAYER, RIVAL, ARENA, SETTINGS, ROOM, QUIT, COMPARE, LAYOUT, WELCOME, FEEDBACK, LEVEL, BONUS, RUN_END, KEYS, MOVES }
 
 const INK: Color = Color(0.028, 0.022, 0.034)
 const BONE: Color = Color(0.93, 0.90, 0.83)
@@ -311,7 +311,7 @@ func _place_camera() -> void:
 	var ahead: Vector3 = -player.tilt_pivot.global_basis.z
 	ahead.y = 0.0
 	ahead = ahead.normalized().rotated(Vector3.UP, deg_to_rad(_tune("menu_cam_yaw", 16.0)))
-	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME, Page.FEEDBACK, Page.KEYS]
+	var close_up: bool = page in [Page.MAIN, Page.QUIT, Page.SETTINGS, Page.WELCOME, Page.FEEDBACK, Page.KEYS, Page.MOVES]
 	var dist: float = _tune("menu_cam_dist", 3.6) if close_up else _tune("menu_select_dist", 4.6)
 	_cam.fov = 32.0
 	var aim_y: float = 1.12 if close_up else 0.98
@@ -373,7 +373,7 @@ func back() -> void:
 			if studio.fp_mod.is_p2p_connected:
 				studio.fp_mod.disconnect_p2p()
 			_go(Page.MAIN)
-		Page.LAYOUT, Page.FEEDBACK, Page.KEYS:
+		Page.LAYOUT, Page.FEEDBACK, Page.KEYS, Page.MOVES:
 			_waits_for = ""
 			_go(Page.SETTINGS)
 		Page.RIVAL, Page.COMPARE, Page.LEVEL:
@@ -523,8 +523,21 @@ func act(id: String) -> void:
 			var gore: RefCounted = player.fight_director.gore
 			ds.tuning["gore"] = gore.STEPS[(gore.step_of(ds.tuning_get("gore", 0.35)) + 1) % gore.STEPS.size()]
 			_setting_changed()
-		"set_fighters": # as they are today, drawn (sprite_lab/look4.gd)
-			ds.tuning["look4"] = not ds.tuning_bool("look4", false)
+		"moves":
+			_go(Page.MOVES)
+		"set_moves": # steps by swipes, fakes up and down, the fight in the air, and the drawn moves for all fighters
+			var fresh: bool = not new_moves(ds)
+			for key in NEW_MOVES:
+				ds.tuning[key] = fresh
+			_setting_changed()
+		"set_fighters": # drawn in the drawn country only, drawn everywhere, nowhere (sprite_lab/look4.gd)
+			var all: bool = ds.tuning_bool("look4", false)
+			var there: bool = ds.tuning_bool("look4_land", true)
+			ds.tuning["look4"] = there and not all
+			ds.tuning["look4_land"] = not all
+			_setting_changed()
+		"set_signs": # the casting mode (hand_signs.gd)
+			ds.tuning["hand_signs"] = not ds.tuning_bool("hand_signs", true)
 			_setting_changed()
 		"set_flash":
 			ds.tuning["reduce_flash"] = not ds.tuning_bool("reduce_flash", false)
@@ -589,6 +602,24 @@ func _tier_name() -> String:
 	return str(player.data_store.tier_label(player.data_store.quality_tier_index()))
 
 # Off, 25, 50, 75, 100 %, and round again.
+const NEW_MOVES: Array[String] = ["swipe_steps", "level_fakes", "air_fight", "moves_for_all"]
+
+# name, with the thumbs, at a keyboard
+const MOVE_LIST: Array = [
+	["STEP BACK", "left thumb flicks back: once a step, twice a dash, three times a leap", "{dash} + {move_back}: once a step, twice a dash, three times a leap"],
+	["RUN ON", "left thumb flicks ahead: he runs by himself up to the rival", "{dash} + {move_forward}"],
+	["TURN ROUND", "left thumb out and straight back again", "{turn}, once more: back to the rival"],
+	["FAKE HIGH, HIT LOW", "ATK: half a swipe up, then back down", "{move_forward} + {feint}"],
+	["FAKE LOW, HIT HIGH", "ATK: half a swipe down, then back up", "{move_back} + {feint}"],
+	["FAKE, THEN THE ELBOW", "ATK: half a swipe to a side, then back", "{feint}, or {move_left} / {move_right} + {feint}"],
+	["UP AFTER HIM", "he flies: jump, or tap ATK", "he flies: {jump} or {attack}"],
+	["FIGHT IN THE AIR", "tap ATK four times. Swipe down: into the floor, up: higher, aside: away", "{attack} four times. {heavy}: into the floor, with a run key: up, aside"],
+	["KICK OUT OF THE AIR", "jump, then tap ATK", "{jump}, then {attack}"],
+	["GRAB", "rest on ATK, push up. Then pull: throw, tap: knee", "{grab}, then {move_left} / {move_right} / {move_forward} + {grab}: throw, {attack}: knee"]]
+
+static func new_moves(ds: Node) -> bool:
+	return NEW_MOVES.all(func(key: String) -> bool: return ds.tuning_bool(key, true))
+
 static func next_volume(now: float) -> float:
 	return 0.0 if now > 0.99 else minf(1.0, (floorf(now * 4.0 + 0.01) + 1.0) * 0.25)
 
@@ -841,7 +872,9 @@ func _layout() -> void:
 				["set_sparkle", "HIT EFFECTS", "%d %%" % roundi(100.0 * ds.tuning_get("fx_sparkle", 0.35))],
 				["set_motion", "MOTION", "SMOOTH" if ds.tuning_get("motion_fps", 60.0) > 24.0 else "HELD"],
 				["set_gore", "GORE", player.fight_director.gore.NAMES[player.fight_director.gore.step_of(ds.tuning_get("gore", 0.35))]],
-				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else "TODAY"],
+				["moves", "NEW MOVES", "ON" if new_moves(ds) else "OFF"],
+				["set_fighters", "FIGHTERS", "DRAWN" if ds.tuning_bool("look4", false) else ("DRAWN (MAP)" if ds.tuning_bool("look4_land", true) else "TODAY")],
+				["set_signs", "HAND SIGNS", "ON" if ds.tuning_bool("hand_signs", true) else "OFF"],
 				["touch_edit", "BUTTONS", "MOVE" if studio.touch.user.is_empty() else "YOURS"],
 				["set_all", "ALL SLIDERS", "OPEN"]]
 			if ds.quality_tier_index() != ds.TARGET_TIER: # drawn fighters exist on TARGET only
@@ -875,6 +908,9 @@ func _layout() -> void:
 				_add("key:" + id, Rect2(a.position.x + (kw + gap * 2.0) * float(floori(float(i) / float(lines))), top + (kh + gap) * float(i % lines), kw, kh), Keys.ACTIONS[i][1], "button", id == _waits_for, shown)
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 			_add("keys_reset", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 270.0, h), "AS THEY WERE")
+		Page.MOVES:
+			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
+			_add("set_moves", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 380.0, h), "NEW MOVES", "button", false, "ON" if new_moves(player.data_store) else "OFF")
 		Page.FEEDBACK:
 			_add("back", Rect2(a.position.x, a.end.y - h, 190.0, h), "BACK")
 			_add("feedback_copy", Rect2(a.position.x + 190.0 + gap, a.end.y - h, 200.0, h), "COPIED" if _copied else "COPY", "button", studio.feedback.link() == "")
@@ -976,7 +1012,7 @@ func _draw() -> void:
 	var shade: float = _tune("menu_shade", 0.9)
 	_hb.begin()
 	# Near-black sheets: heavy under the text, light over the fighter, cut on a diagonal with one accent slash.
-	var top_x: float = v.x * (1.2 if page == Page.KEYS else 0.76 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
+	var top_x: float = v.x * (1.2 if page in [Page.KEYS, Page.MOVES] else 0.76 if page in [Page.SETTINGS, Page.FEEDBACK] else (0.64 if page in [Page.PLAYER, Page.RIVAL] else 0.5))
 	var low_x: float = top_x - v.y * 0.16
 	if page in [Page.COMPARE, Page.LAYOUT]:
 		shade = 0.0 # both fighters in full light, no sheets; in the edit mode the HUD node paints the background
@@ -1103,6 +1139,16 @@ func _titles(a: Rect2, acc: Color) -> void:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "KEYS", t * 1.2, BONE, 10.0)
 			var said: String = _key_note if _key_note != "" else ("Press the new key. Esc: leave it" if _waits_for != "" else "Click a line, then press the key you want. Mouse: left click attacks, right click is the heavy blow, middle click locks on.")
 			_text(Vector2(a.position.x + t * 4.2, a.position.y + t * 0.95), said, t * 0.5, acc if _key_note != "" else BONE_DIM, 6.0, a.size.x - t * 4.2)
+		Page.MOVES:
+			_text(Vector2(a.position.x, a.position.y + t * 1.05), "NEW MOVES", t * 1.2, BONE, 10.0)
+			_text(Vector2(a.position.x + t * 7.6, a.position.y + t * 0.95), "A test. OFF brings the old fight back. On the TARGET graphics only.", t * 0.5, BONE_DIM, 6.0, a.size.x - t * 7.6)
+			var many: float = float(MOVE_LIST.size())
+			var tall: float = minf(t * 1.25, (a.end.y - t * 2.6 - _title_px() * 2.0 - a.position.y) / many)
+			var names: Dictionary = Keys.names(player.data_store.key_binds)
+			for i in range(MOVE_LIST.size()):
+				var line_y: float = a.position.y + t * 2.6 + tall * float(i)
+				_text(Vector2(a.position.x, line_y), MOVE_LIST[i][0], tall * 0.62, acc, 7.0, a.size.x * 0.30)
+				_text(Vector2(a.position.x + a.size.x * 0.32, line_y), str(MOVE_LIST[i][2 if _has_keyboard() else 1]).format(names), tall * 0.58, BONE, 7.0, a.size.x * 0.68)
 		Page.FEEDBACK:
 			_text(Vector2(a.position.x, a.position.y + t * 1.05), "SEND FEEDBACK", t * 1.2, BONE, 10.0)
 			var y: float = a.position.y + t * 2.3

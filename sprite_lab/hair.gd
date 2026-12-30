@@ -9,6 +9,7 @@ extends MeshInstance3D
 # paper. So the part of a tuft's way that runs along the line of sight is taken out (LIE) and its length is kept: from the front the hair fans out like a
 # crown, from the side it sweeps back, and in between one drawing bends into the other.
 const Card := preload("res://sprite_lab/card.gd")
+const Fit := preload("res://sprite_lab/fit.gd")
 const SHADER: String = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
@@ -135,6 +136,8 @@ var coat: bool = false                # this is the coat's tails, not hair
 var _there: float = 0.0               # how much of them is there now
 var heads: Array[ShaderMaterial] = [] # what the head is drawn with (the solid hair is pressed flat there)
 var _rows: Array = []
+var steps: Array = []                 # the arena's colours, [] = none
+var much: float = 0.0
 var _from := Vector3.ZERO             # where the lens stood
 var _now: Array = [1.0, 1.0, 0.02, 0.1, 60.0]
 var _p := PackedVector3Array()
@@ -158,8 +161,6 @@ func setup(p_skel: Skeleton3D, p_heads: Array[ShaderMaterial] = []) -> void:
 	mat.shader = _drawing()
 	material_override = mat
 	if coat:
-		for c in [["lit", "352b52"], ["dark", "120d20"], ["sheen", "4f4869"], ["hem", "f23a1e"]]:
-			mat.set_shader_parameter(c[0], Color(c[1]))
 		mat.set_shader_parameter("tail", 1.0)
 
 static func _drawing() -> Shader:
@@ -209,12 +210,23 @@ func _choose() -> void:
 		_mesh[want.size()] = _strips(want.size())
 	mesh = _mesh[want.size()]
 	mat.set_shader_parameter("full", 0.0 if want == LOCKS else 1.0)
-	if not coat: # so much hair needs a lighter light, or it is one black hole in a dark arena
-		mat.set_shader_parameter("lit", Color("2a2140") if want == LOCKS else Color("342a55"))
-		mat.set_shader_parameter("sheen", Color("66558f") if want == LOCKS else Color("8674b8"))
+	_paint()
 	_p.resize(want.size() * 4)
 	_v.resize(want.size() * 4)
 	_was = Vector3.INF
+
+# His own colours, or moved towards those of a drawn arena (fit.gd).
+func fit(p_steps: Array, p_much: float) -> void:
+	steps = p_steps
+	much = p_much
+	_paint()
+
+func _paint() -> void:
+	var some: bool = _rows == LOCKS
+	var own: Dictionary = {"lit": "352b52", "dark": "120d20", "sheen": "4f4869", "hem": "f23a1e"} if coat else \
+		{"lit": "2a2140" if some else "342a55", "dark": "0a0711", "sheen": "66558f" if some else "8674b8"} # so much hair needs a lighter light, or it is one black hole in a dark arena
+	for key: String in own:
+		mat.set_shader_parameter(key, Fit.colour(Color(str(own[key])), steps, much * 0.75))
 
 static func _strips(count: int) -> ArrayMesh:
 	var st := SurfaceTool.new()

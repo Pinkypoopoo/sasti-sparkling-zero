@@ -10,6 +10,7 @@ extends RefCounted
 #   orb_t     how far the line between those hands is tipped (degrees, 90 = Arm_L above Arm_R)
 #   ll lr     ball of the foot (x, y, height over the floor); kl kr = where the knee points; tl tr = toes up (+) / heel up (-); yl yr = toes outward
 #   sl sr     arm stretch for a smear drawing (1 = none)
+#   roll      the finished body, turned over backwards round its own middle (degrees, - = over ahead); roll_x = over sideways (+ = the Arm_L side comes up)
 # Feet: the ball of the foot is what stands on the floor, so a lifted heel never slides. Arms: never quite straight, the shoulder blade goes with them,
 # and the turn of an upper arm is shared with the elbow. A hand that would lie in his own body is pushed out (pose_limits.gd).
 const Limits := preload("res://pose_limits.gd")
@@ -20,6 +21,7 @@ const BASE: Dictionary = {
 	"pl": Vector3.ZERO, "pr": Vector3.ZERO, "fl": Vector3.ZERO, "fr": Vector3.ZERO, "orb": Vector4.ZERO, "orb_t": 0.0,
 	"ll": Vector3(0.13, 0.10, 0.0), "lr": Vector3(-0.13, 0.04, 0.0), "kl": Vector3(0.2, 1.0, 0.0), "kr": Vector3(-0.2, 1.0, 0.0),
 	"tl": 0.0, "tr": 0.0, "yl": 8.0, "yr": 8.0, "sl": 1.0, "sr": 1.0,
+	"roll": 0.0, "roll_x": 0.0,
 }
 const REACH: float = 0.975      # of a straight arm: a drawn arm keeps a bend
 const LEG_REACH: float = 0.992
@@ -276,6 +278,17 @@ func _write(pose: Dictionary) -> void:
 		var long: float = float(get_or(pose, "s" + s.to_lower()))
 		for n in ["Elbow_" + s, "Hand_" + s]:
 			skel.set_bone_pose_position(_b[n], skel.get_bone_rest(_b[n]).origin * long)
+	var over_deg: float = float(get_or(pose, "roll"))
+	var side_deg: float = float(get_or(pose, "roll_x"))
+	if over_deg != 0.0 or side_deg != 0.0:
+		var hips: int = _b["Hips"]
+		var now: Transform3D = skel.get_bone_global_pose(hips)
+		var by := Basis(_axes.x, deg_to_rad(over_deg)) * Basis(_axes.y, deg_to_rad(-side_deg))
+		var middle: Vector3 = now.origin + Vector3.UP * 0.06
+		var turned := Transform3D(by * now.basis, middle + by * (now.origin - middle))
+		var local: Transform3D = above.affine_inverse() * turned
+		skel.set_bone_pose_rotation(hips, local.basis.get_rotation_quaternion().normalized())
+		skel.set_bone_pose_position(hips, local.origin)
 
 # ---- between two poses ----------------------------------------------------------------------------------------------------------------
 # Hands swing on an arc round the shoulder instead of cutting straight through the body; everything else goes in a line.

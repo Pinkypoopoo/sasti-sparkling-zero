@@ -57,10 +57,11 @@ var _nodes: Array[Node3D] = []
 
 func _ready() -> void:
 	_rng.seed = 31
-	_find_perches()
-	_make_crows()
-	_make_hares()
-	_make_stag()
+	if world.plan == "middle": # the other worlds are empty
+		_find_perches()
+		_make_crows()
+		_make_hares()
+		_make_stag()
 	_make_small()
 
 func _find_perches() -> void:
@@ -602,7 +603,7 @@ func step(dt: float) -> void:
 		_step_hare(hares[i], i, dt)
 		if hares[i].state == 2:
 			far.append(hares[i].at)
-	for k in range(2): # the grass gives way to whoever runs
+	for k in range(1 if world.called else 0, 2): # the grass gives way to whoever runs; the first place belongs to a summoned one while it is here
 		if k < far.size():
 			world.stand(2 + k, far[k], 0.7)
 		else:

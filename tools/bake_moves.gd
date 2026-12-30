@@ -8,6 +8,7 @@ extends SceneTree
 const Moves := preload("res://varkhen_moves.gd")
 const Blasts := preload("res://varkhen_blasts.gd")
 const Blades := preload("res://varkhen_blades.gd")
+const Signs := preload("res://varkhen_signs.gd")
 const Solver := preload("res://pose_solver.gd")
 const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
 const OUT: String = "res://models/moves/target_varkhen.res"
@@ -31,6 +32,7 @@ func _main() -> void:
 	var clips: Dictionary = Moves.clips()
 	clips.merge(Blasts.clips())
 	clips.merge(Blades.clips())
+	clips.merge(Signs.clips())
 	var wrong: int = 0
 	var drawings: int = 0
 	for name in clips:
@@ -56,7 +58,11 @@ func _main() -> void:
 				if eyes and clip.has("eyes_own"):
 					pose = _still_trunk(pose)
 				elif eyes:
-					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
+					if clip.has("eyes_down"): # hands that would stand above the picture
+						pose = pose.duplicate()
+						for hand: String in ["al", "ar"]:
+							pose[hand] = (pose[hand] as Vector3) - Vector3(0.0, 0.0, float(clip["eyes_down"]))
+					pose = _beside(_for_eyes(pose)) if String(name) == "parry" else _for_eyes(pose) if clip.has("limb") or String(name) in OWN_ARMS or String(name).begins_with("ki_") or String(name).begins_with("sign_") or String(name).begins_with("cast") else _at_the_sides(pose, String(name))
 				var bad: Array = solver.apply(pose)
 				drawings += 1
 				if not eyes:
@@ -72,6 +78,10 @@ func _main() -> void:
 				if key != "keys" and key != "eyes" and key != "eyes_limb" and key != "eyes_own":
 					anim.set_meta(key, clip["eyes_limb"] if key == "limb" and eyes and clip.has("eyes_limb") else clip[key])
 			lib.add_animation(name + ("_fpp" if eyes else ""), anim)
+	var rest: Dictionary = {} # for the others who borrow it (borrowed_moves.gd)
+	for b in solver.driven:
+		rest[skel.get_bone_name(b)] = [skel.get_bone_rest(b), skel.get_bone_global_rest(b)]
+	lib.set_meta("rest", rest)
 	print("MOVES %d clips, %d drawings, %d limits broken" % [lib.get_animation_list().size(), drawings, wrong])
 	if not OS.get_cmdline_user_args().has("check"):
 		var err: int = ResourceSaver.save(lib, OUT, ResourceSaver.FLAG_COMPRESS)
@@ -126,6 +136,7 @@ func _for_eyes(pose: Dictionary) -> Dictionary:
 	out["pelvis"] = Vector3(clampf(pelvis.x, -10.0, 14.0), pelvis.y * 0.2, pelvis.z * 0.5)
 	out["chest"] = Vector3(clampf(chest.x, -8.0, 10.0), chest.y * 0.2, chest.z * 0.6)
 	out["look"] = Vector3.ZERO
+	out["roll"] = 0.0 # nobody turns his eyes over
 	# The chest turns less, so what was ahead of him is turned back by the difference; low hands are lifted, all of them pushed ahead.
 	var less: float = deg_to_rad(pelvis.z * 0.5 + chest.z * 0.4)
 	for s in ["l", "r"]:

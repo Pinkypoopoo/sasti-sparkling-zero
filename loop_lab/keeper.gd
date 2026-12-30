@@ -28,15 +28,25 @@ var walk := Vector3.ZERO
 var last: String = ""
 @warning_ignore("shadowed_global_identifier")
 var log: Array[String] = []        # what he did, for the test
-var _table: Array = []
+var _table: Dictionary = {}
 var _pose: Dictionary = {}
 var _pose_was: Dictionary = {}
 var _pos_was := Vector3.ZERO
 var _yaw_was: float = 0.0
 var _blade_was: Array[Vector3] = []
 var _feet: Array = []
+var _soles_was: Array = []
 var _nudge := Vector3.ZERO         # your blows bend him a little
 var _nudge_v := Vector3.ZERO
+var _nod := Vector3.ZERO           # the bell follows later
+var _nod_v := Vector3.ZERO
+var _sink: float = 0.0             # his weight on a landing foot
+var _sink_v: float = 0.0
+var _moving: Dictionary = {}       # how fast each part of the pose moves, so the next move takes it over
+var _yaw_v: float = 0.0
+var _faced: bool = false
+var _pull := Vector3.ZERO          # the way to a body he reaches for
+var _taken: Array = []             # [where that body lay, seconds since he has it]
 var _clock: float = 0.0
 var _in_a_row: int = 0
 var _rng := RandomNumberGenerator.new()
@@ -109,7 +119,11 @@ func place(at: Vector3, p_yaw: float) -> void:
 		f["at"] = _home(i)
 		f["yaw"] = yaw
 		f["t"] = 1.0
+	walk = Vector3.ZERO
+	_yaw_v = 0.0
+	_pull = Vector3.ZERO
 	_blade_was.clear()
+	_soles_was.clear()
 	_push_td()
 
 func ahead() -> Vector3:
@@ -125,7 +139,18 @@ func begin(move_name: String, p_speed: float = 1.0) -> void:
 	struck = false
 	_quaked = false
 	_warned = false
-	_table = Moves.rows(move_name, _pose.duplicate(), stance(), Body.BASE)
+	var fast: Dictionary = {}
+	for part: String in _moving:
+		fast[part] = _moving[part] / speed
+	_table = Moves.rows(move_name, _pose, fast, stance(), Body.BASE)
+	_pull = Vector3.ZERO
+	if held >= 0 and spec().has("grab"): # a step to where his hand reaches the body
+		var hand: Vector3 = pos + Basis(Vector3.UP, yaw) * Vector3(-0.56, 0.0, -0.88)
+		_pull = ((lab.pile.at(held) - hand) * Vector3(1, 0, 1)).limit_length(1.8)
+	if bool(spec().get("cut", false)):
+		_pose = Moves.at(_table, 0.0)
+		_pose_was = _pose
+		_moving = {}
 	_blade_was.clear()
 	log.append(move_name)
 
@@ -152,6 +177,7 @@ func _physics_process(delta: float) -> void:
 	_pos_was = pos
 	_yaw_was = yaw
 	_pose_was = _pose
+	_soles_was = [[_sole(0), float(_feet[0].get("heel", 0.0))], [_sole(1), float(_feet[1].get("heel", 0.0))]]
 	var frozen: bool = on and player.hitstop_timer > 0.0
 	if on:
 		_read_blows()
@@ -174,7 +200,11 @@ func _carry() -> void:
 	var sway: float = sin(_clock * 9.0) * 0.10
 	var turn := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), sway)
 	var down: Vector3 = turn.y
-	(lab.pile.bodies[held]["rb"] as RigidBody3D).global_transform = Transform3D(Basis(turn.x * up, turn.z * -1.0, down * up).orthonormalized(), hand - down * 0.62)
+	var hangs := Transform3D(Basis(turn.x * up, turn.z * -1.0, down * up).orthonormalized(), hand - down * 0.62)
+	if not _taken.is_empty() and float(_taken[1]) < 0.16: # off the ground into his fist, not from one picture to the next
+		_taken[1] = float(_taken[1]) + 1.0 / float(Engine.physics_ticks_per_second)
+		hangs = (_taken[0] as Transform3D).interpolate_with(hangs, smoothstep(0.0, 0.16, float(_taken[1])))
+	(lab.pile.bodies[held]["rb"] as RigidBody3D).global_transform = hangs
 	lab.pile.touch()
 
 func _push_td() -> void:
@@ -234,8 +264,8 @@ func _think(delta: float) -> void:
 	var m: Dictionary = spec()
 	if move != "":
 		if t < float(m.get("lock", 0.0)):
-			_face(to, delta, 6.0)
-		walk = Vector3.ZERO
+			_face(to if held < 0 or move != "hurl" or t > 0.5 else (lab.pile.at(held) - pos) * Vector3(1, 0, 1), delta, 6.0)
+		walk *= exp(-9.0 * delta) # a giant does not stop in one picture
 		if chain and t >= float(m.get("rest", 99.0)): # no pause between two blows
 			chain = false
 			if far < 5.5 and absf(ahead().signed_angle_to(to.normalized(), Vector3.UP)) < 1.1:
@@ -246,7 +276,7 @@ func _think(delta: float) -> void:
 				stats()["ai_state"] = combat.AIState.IDLE
 				stats()["posture"] = 0.0
 			move = ""
-			pause_s = _rng.randf_range(0.25, 0.6) * (0.6 if angry() else 1.0) * lab.rule("boss_pause")
+			pause_s = _rng.randf_range(0.08, 0.40) * (0.6 if angry() else 1.0) * lab.rule("boss_pause")
 		return
 	if fooled >= 0:
 		_look_for_you(delta)
@@ -303,8 +333,6 @@ func _choose(far: float) -> void:
 	last = pick
 	if pick == "hurl":
 		held = throw_at
-		var way: Vector3 = (lab.pile.at(throw_at) - pos) * Vector3(1, 0, 1)
-		yaw = lerp_angle(yaw, yaw_to(way if way.length() > 0.3 else _to_player()), 0.5)
 	begin(pick, quick)
 	chain = pick != "hurl" and not chained and _rng.randf() < (0.75 if angry() else 0.35)
 	chained = chain # at most two in a row
@@ -312,11 +340,18 @@ func _choose(far: float) -> void:
 func _face(way: Vector3, delta: float, rate: float) -> void:
 	if way.length() < 0.2:
 		return
-	var goal: float = yaw_to(way)
-	yaw = rotate_toward(yaw, goal, rate * delta)
+	var off: float = angle_difference(yaw, yaw_to(way))
+	_yaw_v = move_toward(_yaw_v, clampf(off * 9.0, -rate, rate), rate * 9.0 * delta) # he starts to turn and he stops turning
+	_faced = true
 
 func _advance(delta: float) -> void:
 	var m: Dictionary = spec()
+	var was: Dictionary = _pose
+	if not _faced:
+		_yaw_v = move_toward(_yaw_v, 0.0, 40.0 * delta)
+	_faced = false
+	yaw += _yaw_v * delta
+	pos += walk * delta
 	if move != "":
 		var before: float = t
 		t += delta * speed
@@ -327,7 +362,10 @@ func _advance(delta: float) -> void:
 			var g: Array = m["go"]
 			var room: float = maxf(0.0, _to_player().length() - 1.5) if on else 99.0
 			pos += ahead() * minf(_part(g, before) * float(g[2]), room)
-		_pose = Moves.at(_table, Body.BASE, t)
+		if _pull != Vector3.ZERO:
+			pos += _pull * _part([0.02, 0.42], before)
+		_pose = Moves.at(_table, t)
+		_moving = Moves.speeds(was, _pose, Body.BASE, delta)
 		var warn: float = float(m.get("warn", -1.0))
 		if warn >= 0.0 and t >= warn and not _warned:
 			_warned = true
@@ -336,22 +374,47 @@ func _advance(delta: float) -> void:
 		if on:
 			_strike(m, before)
 	else:
-		pos += walk * delta
-		var goal: Dictionary = stance()
-		var swing: float = sin(_clock * 1.5)
-		goal["hips"] = Vector3(0.0, -0.10 - 0.05 * minf(1.0, walk.length() / 3.0) + 0.012 * swing, 0.0)
-		goal["chest"] = Vector3(12.0 + 1.4 * swing, 2.0 * sin(_clock * 0.7), 3.0 * sin(_clock * 0.5))
-		goal["head"] = Vector3(8.0, 6.0 * sin(_clock * 0.9), 0.0)
-		_pose = Moves.between(_pose, goal, Body.BASE, 1.0 - exp(-7.0 * delta))
+		_pose = Moves.pulled(_pose, _moving, _at_ease(), Body.BASE, 11.0, delta)
 	_clock += delta
 	flare = maxf(0.0, flare - delta * 1.6)
 	pos = player.keep_inside_arena(pos + Vector3.UP, 1.6) * Vector3(1, 0, 1)
 	_nudge_v += (-_nudge * 90.0 - _nudge_v * 11.0) * delta
-	_nudge += _nudge_v * delta
+	_nudge = (_nudge + _nudge_v * delta).limit_length(0.45)
+	_nod_v += ((_nudge * 1.5 - _nod) * 150.0 - _nod_v * 9.0) * delta
+	_nod += _nod_v * delta
+	_sink_v += (-_sink * 130.0 - _sink_v * 15.0) * delta
+	_sink += _sink_v * delta
+
+# Standing and walking: everything follows from where his feet really are. The pelvis sinks between two far steps and hangs over the foot that carries him, the
+# shoulders turn against the hips, the free arm swings against the leg, and the bell looks at you before he turns.
+func _at_ease() -> Dictionary:
+	var goal: Dictionary = stance()
+	var fast: float = walk.length()
+	var home := Basis(Vector3.UP, -yaw)
+	var right: Vector3 = home * ((_feet[0]["at"] as Vector3) - pos)
+	var left: Vector3 = home * ((_feet[1]["at"] as Vector3) - pos)
+	var step: float = clampf(left.z - right.z + 0.30, -1.6, 1.6) * minf(1.0, fast / 1.5) # how far the right foot is ahead, more than in his stance
+	var over: float = 0.0
+	if float(_feet[0]["t"]) < 1.0:
+		over = -sin(float(_feet[0]["t"]) * PI)
+	elif float(_feet[1]["t"]) < 1.0:
+		over = sin(float(_feet[1]["t"]) * PI)
+	var breath: float = sin(_clock * 1.5)
+	var look: float = 0.0
+	if on and fooled < 0:
+		look = clampf(rad_to_deg(angle_difference(yaw, yaw_to(_to_player()))), -55.0, 55.0)
+	var lean: float = clampf(walk.dot(ahead()), -3.0, 7.0)
+	goal["hips"] = Vector3(0.09 * over, -0.10 - 0.10 * step * step - 0.012 * fast + 0.014 * breath, 0.02 * lean)
+	goal["lean"] = Vector3(5.0 + 1.6 * lean, -2.5 * over, 7.0 * step)
+	goal["chest"] = Vector3(11.0 + 0.8 * lean + 1.6 * breath, 3.0 * over + 1.5 * sin(_clock * 0.7), -19.0 * step + look * 0.25)
+	goal["head"] = Vector3(8.0 - 1.4 * lean - 1.0 * breath, 5.0 * sin(_clock * 0.9) - 2.0 * over, 12.0 * step + look * 0.65)
+	goal["hl"] = Vector3(-0.68 - 0.02 * fast, 1.30 + 0.10 * absf(step) + 0.012 * breath, 0.20 + 0.42 * step)
+	goal["hr"] = Vector3(0.74, 1.36 + 0.010 * breath, 0.16 - 0.14 * step)
+	return goal
 
 func _part(span: Array, before: float) -> float: # which share of [from, to] this tick covers
 	var wide: float = float(span[1]) - float(span[0])
-	return clampf((t - float(span[0])) / wide, 0.0, 1.0) - clampf((before - float(span[0])) / wide, 0.0, 1.0)
+	return smoothstep(0.0, 1.0, (t - float(span[0])) / wide) - smoothstep(0.0, 1.0, (before - float(span[0])) / wide)
 
 # Nobody stands inside him.
 func _solid() -> void:
@@ -363,6 +426,7 @@ func _solid() -> void:
 # While the blade is dangerous it is the blade itself that hits: where it was a tick ago and where it is now, not a circle round him.
 func _strike(m: Dictionary, before: float) -> void:
 	if m.has("grab") and before < float(m["grab"]) and t >= float(m["grab"]) and held >= 0:
+		_taken = [(lab.pile.bodies[held]["rb"] as RigidBody3D).global_transform, 0.0]
 		lab.pile.take(held)
 	if move == "inspect" and before < float(m["release"]) and t >= float(m["release"]) and held >= 0: # not this one
 		lab.pile.throw(held, body.bone_at("Hand_L").origin, pos + ahead().rotated(Vector3.UP, 1.4) * 5.0 + Vector3.UP * 0.3, 11.0)
@@ -462,60 +526,132 @@ func _land(m: Dictionary) -> void:
 
 # --- the picture ------------------------------------------------------------------------------------------------------------------------
 
-func _home(i: int) -> Vector3: # where a sole wants to stand
-	var local: Vector3 = Body.dir(_pose.get("fr" if i == 0 else "fl", Body.BASE["fr" if i == 0 else "fl"]))
-	return pos + Basis(Vector3.UP, yaw) * (local * Vector3(1, 0, 1)) + walk * 0.24
+func _home(i: int) -> Vector3: # where a sole belongs now
+	var part: String = "fr" if i == 0 else "fl"
+	return pos + Basis(Vector3.UP, yaw) * (Body.dir(_pose.get(part, Body.BASE[part])) * Vector3(1, 0, 1))
 
-# Planted feet: a sole stays where it stands until he has left it behind, then it steps; never both, unless he leaps.
+# Where a sole will belong when it lands, `left` seconds from now: he goes on meanwhile. Returns [place, his yaw then].
+func _landing(i: int, left: float, stride: float) -> Array:
+	var part: String = "fr" if i == 0 else "fl"
+	if move == "":
+		return [_home(i) + walk * (left + stride * 0.5), yaw + _yaw_v * left * 0.6]
+	var m: Dictionary = spec()
+	var then: float = t + left * speed
+	var turned: float = yaw
+	var at: Vector3 = pos + walk * minf(left, 0.1)
+	if m.has("spin"):
+		turned += _rest_of(m["spin"], then) * float(m["spin"][2])
+	if m.has("go"):
+		at += ahead() * minf(_rest_of(m["go"], then) * float(m["go"][2]), maxf(0.0, _to_player().length() - 1.5) if on else 99.0)
+	if _pull != Vector3.ZERO:
+		at += _pull * _rest_of([0.02, 0.42], then)
+	return [at + Basis(Vector3.UP, turned) * (Body.dir(Moves._on(_table[part], then)) * Vector3(1, 0, 1)), turned]
+
+func _rest_of(span: Array, then: float) -> float:
+	var wide: float = float(span[1]) - float(span[0])
+	return smoothstep(0.0, 1.0, (then - float(span[0])) / wide) - smoothstep(0.0, 1.0, (t - float(span[0])) / wide)
+
+func _lift(i: int, seconds: float) -> void:
+	var f: Dictionary = _feet[i]
+	f["from"] = f["at"]
+	f["from_yaw"] = f["yaw"]
+	f["t"] = 0.0
+	f["s"] = seconds
+	f["to"] = _landing(i, seconds, 0.0)[0]
+	f["goal"] = f["to"]
+	f["off"] = [Vector3.ZERO, 0.0]
+
+# A foot in the air flies with him: in a long lunge it cannot be two metres ahead of his hip.
+func _in_reach(at: Vector3) -> Vector3:
+	var hip: Vector3 = pos + Basis(Vector3.UP, yaw) * (Body.dir(_pose.get("hips", Body.BASE["hips"])) * Vector3(1, 0, 1))
+	var off: Vector3 = (at - hip) * Vector3(1, 0, 1)
+	var far: float = off.length()
+	var free: float = lerpf(0.58, 0.80, smoothstep(0.4, -0.4, off.dot(ahead()) / maxf(far, 0.01))) # behind him the heel comes up and gives more
+	if far < free:
+		return at
+	return hip + off / far * free * (1.0 + 0.6 * (1.0 - exp(-(far - free) / (0.6 * free)))) + Vector3.UP * at.y
+
+# Planted feet: a sole stays where it stands until its step comes; never both, unless he leaps.
 func _steps(delta: float) -> void:
+	var fast: float = walk.length()
+	var stride: float = clampf(0.50 - 0.040 * fast, 0.27, 0.46)
+	var own: Array = spec().get("feet", [])
+	for step: Array in own: # the steps drawn into this move
+		if t >= float(step[1]) and t - delta * speed < float(step[1]):
+			_lift(int(step[0]), (float(step[2]) - float(step[1])) / speed)
 	var worst: int = -1
 	var most: float = 0.0
 	for i in range(2):
 		var f: Dictionary = _feet[i]
 		if float(f["t"]) < 1.0:
 			f["t"] = minf(1.0, float(f["t"]) + delta / float(f["s"]))
-			f["to"] = _home(i) if float(f["t"]) < 0.75 else f["to"]
 			var x: float = float(f["t"])
+			var goal: Array = _landing(i, (1.0 - x) * float(f["s"]), stride if move == "" else 0.0)
+			if (goal[0] as Vector3).distance_to(f["goal"]) > 0.12: # another move has begun: the foot bends its way there, it does not jump
+				f["off"] = [(f["to"] as Vector3) - (goal[0] as Vector3), x]
+			f["goal"] = goal[0]
+			f["to"] = (goal[0] as Vector3) + (f["off"][0] as Vector3) * (1.0 - smoothstep(float(f["off"][1]), 1.0, x)) if x < 0.8 else f["to"]
 			var e: float = x * x * (3.0 - 2.0 * x)
-			f["at"] = (f["from"] as Vector3).lerp(f["to"], e) + Vector3.UP * sin(x * PI) * minf(0.24, 0.06 + 0.16 * (f["from"] as Vector3).distance_to(f["to"]))
-			f["yaw"] = lerp_angle(f["from_yaw"], yaw, e)
+			var far: float = (f["from"] as Vector3).distance_to(f["to"])
+			var way: Vector3 = (f["from"] as Vector3).lerp(f["to"], e)
+			f["at"] = way.lerp(_in_reach(way), smoothstep(0.0, 0.4, x)) + Vector3.UP * pow(sin(x * PI), 2.0) * minf(0.26, 0.05 + 0.13 * far)
+			f["yaw"] = lerp_angle(f["from_yaw"], goal[1], e)
+			f["heel"] = (sin(x * PI) * smoothstep(1.0, 0.25, x) * 0.9 - 0.30 * sin(x * PI) * smoothstep(0.5, 0.9, x)) * minf(1.0, far) # off the toes, down on the heel
 			if x >= 1.0:
-				lab.footfall(f["at"], minf(1.0, (f["from"] as Vector3).distance_to(f["to"])))
+				f["at"] = (f["at"] as Vector3) * Vector3(1, 0, 1)
+				f["heel"] = 0.0
+				_sink_v -= minf(1.0, far) * 0.55
+				lab.footfall(f["at"], minf(1.0, far))
 			continue
 		var off: float = (f["at"] as Vector3).distance_to(_home(i)) + absf(angle_difference(f["yaw"], yaw)) * 0.4
 		if off > most:
 			most = off
 			worst = i
 	var stepping: bool = float(_feet[0]["t"]) < 1.0 or float(_feet[1]["t"]) < 1.0
-	var limit: float = 0.30 if move == "" and walk.length() > 0.5 else 0.16
-	if worst >= 0 and most > limit and (not stepping or most > 1.15):
-		var f: Dictionary = _feet[worst]
-		f["from"] = f["at"]
-		f["from_yaw"] = f["yaw"]
-		f["to"] = _home(worst)
-		f["t"] = 0.0
-		f["s"] = clampf(0.62 / maxf(walk.length(), 0.8), 0.24, STEP_S) if move == "" else clampf(0.30 - most * 0.10, 0.10, 0.26)
+	var limit: float = maxf(0.15, fast * stride * 0.46) if move == "" else 0.18 if own.is_empty() else 0.62
+	if worst >= 0 and most > limit and (not stepping or most > 1.25):
+		_lift(worst, stride if move == "" else clampf(0.34 - most * 0.10, 0.16, 0.30))
 
 func _show_pose() -> void: # the pose of this very tick, for what the blade touches
 	body.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
 	body.pose = _pose
-	_give_feet()
+	_lean_from_blows()
+	_give_feet(1.0)
 	body.tick(0.0)
 
-func _give_feet() -> void:
+func _lean_from_blows() -> void: # a blow goes through the chest first and rings on in the bell
+	var by: Vector3 = Basis(Vector3.UP, -yaw) * _nudge
+	var late: Vector3 = Basis(Vector3.UP, -yaw) * _nod
+	body.push[0] = Vector3(by.x * 0.30, _sink, -by.z * 0.30)
+	body.push[1] = Vector3(-by.z * 48.0 - _sink * 60.0, by.x * 48.0, 0.0)
+	body.push[2] = Vector3(-late.z * 60.0 - _sink * 90.0, late.x * 60.0, 0.0)
+
+func _sole(i: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, float(_feet[i]["yaw"])), _feet[i]["at"])
+
+func _give_feet(x: float) -> void: # x = how far the picture is between the last tick and this one, for the feet as for the rest of him
 	for i in range(2):
-		body.feet_world[i] = Transform3D(Basis(Vector3.UP, float(_feet[i]["yaw"])), _feet[i]["at"])
+		var up: float = float(_feet[i].get("heel", 0.0))
+		var was: Array = _soles_was[i] if x < 0.999 and not _soles_was.is_empty() else [_sole(i), up]
+		body.feet_world[i] = (was[0] as Transform3D).interpolate_with(_sole(i), x)
+		body.heel[i] = lerpf(was[1], up, x)
+
+func _cutting() -> bool: # only a blow leaves a smear, not the way back
+	if move in ["run_through", "fling", "parried"]:
+		return t < 0.8
+	var m: Dictionary = spec()
+	return m.has("hit") and not m.has("hand") and t > float(m["hit"][0]) - 0.10 and t < float(m["hit"][1]) + 0.10
 
 func _process(delta: float) -> void:
 	if body == null or not is_instance_valid(body):
 		return
 	var x: float = Engine.get_physics_interpolation_fraction()
 	var turn := Basis(Vector3.UP, lerp_angle(_yaw_was, yaw, x))
-	if _nudge.length() > 0.002:
-		turn = Basis(Vector3.UP.cross(_nudge).normalized(), minf(_nudge.length() * 0.5, 0.16)) * turn
 	body.global_transform = Transform3D(turn, _pos_was.lerp(pos, x))
 	body.pose = Moves.between(_pose_was, _pose, Body.BASE, x) if x < 0.999 else _pose
-	_give_feet()
+	_lean_from_blows()
+	_give_feet(x)
 	body.tick(delta)
+	body.smear(delta, _cutting())
 	var hot: float = 0.75 + 0.12 * sin(_clock * 3.1) + flare * 1.9 + (0.5 if angry() else 0.0)
 	body.lit(Body.Slot.GLOW, Color(1.0, 0.50, 0.20) * hot if not lab.quiet_glow else Color(0.02, 0.01, 0.01))

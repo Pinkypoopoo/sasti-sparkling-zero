@@ -73,6 +73,10 @@ func _main() -> void:
 	check(player.weapon_armed() and wait <= 20, "one tap on the button: they are in his hands after %.2f s" % (wait / 60.0))
 	await _ticks(50)
 	check(str(player.current_anim_clip) == "w_idle" and player.weapon.held >= 1.0, "he stands in his armed stance (%s)" % player.current_anim_clip)
+	var harness := player.custom_model_root.find_child("Prop_BackBlades", true, false) as MeshInstance3D
+	var left: int = harness.mesh.surface_get_array_index_len(0)
+	player.apply_quality_tier()
+	check(harness.mesh.surface_get_array_index_len(0) == left and left < 100, "a change of tier does not hang the drawn blades on his back a second time (%d triangles there)" % (harness.mesh.surface_get_array_index_len(0) / 3.0))
 	for what in ["1", "2", "3", "heavy"]:
 		var cut: Dictionary = await _cut(what, 1.9)
 		var fist: Dictionary = bare[what]

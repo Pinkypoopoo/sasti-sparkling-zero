@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Quick look at the baked movement: each clip as a row of drawings, his model under a plain light, from beside, from ahead or from behind his shoulder.
-#   godot --path . --resolution 1600x900 -s res://tools/pose_sheet.gd -- <out dir> [clips=a,b] [view=side|front|back|eyes] [every=1]
+#   godot --path . --resolution 1600x900 -s res://tools/pose_sheet.gd -- <out dir> [clips=a,b] [view=side|front|back|eyes] [every=1] [who=Neris (another fighter in the borrowed drawings)]
 const LIB: String = "res://models/moves/target_varkhen.res"
 const MODEL: String = "res://models/vrm/target/Varkhen_B.fighter.scn"
 var opt: Dictionary = {"clips": "", "view": "side", "every": "1"}
@@ -33,7 +33,8 @@ func _main() -> void:
 	dark.albedo_color = Color(0.40, 0.40, 0.43)
 	floor_mesh.material_override = dark
 	root.add_child(floor_mesh)
-	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
+	var who: String = str(opt.get("who", ""))
+	var model: Node3D = (load(MODEL if who == "" else "res://models/vrm/%s.fighter.scn" % who) as PackedScene).instantiate()
 	var meta: Dictionary = model.get_meta("vrm_fighter")
 	var skin := StandardMaterial3D.new()
 	skin.albedo_texture = load(str(meta.get("albedo_atlas", "")))
@@ -45,9 +46,16 @@ func _main() -> void:
 	var ap: AnimationPlayer = model.get_node("AnimationPlayer")
 	if ap.has_animation_library(""):
 		ap.remove_animation_library("")
-	ap.add_animation_library("", ResourceLoader.load(LIB, "", ResourceLoader.CACHE_MODE_IGNORE))
-	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	if who == "":
+		ap.add_animation_library("", ResourceLoader.load(LIB, "", ResourceLoader.CACHE_MODE_IGNORE))
+	else:
+		var game: GDScript = load("res://vrm_fighter.gd")
+		var moves: Dictionary = game.call("_json_moves", who.to_lower())
+		var lib: AnimationLibrary = game.call("_build_library", "res://models/hero.glb", model, skel, {"drop": 28.0, "spread": 14.0}, moves)["library"]
+		(load("res://borrowed_moves.gd") as GDScript).call("lay", lib, skel, str(ap.get_node(ap.root_node).get_path_to(skel)), moves, game.get_script_constant_map()["LIBRARY_NAMES"])
+		ap.add_animation_library("", lib)
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var rig: Array = (load("res://vrm_fighter.gd") as GDScript).call("_hand_rig", skel)
 	var cam := Camera3D.new()
 	root.add_child(cam)

@@ -222,7 +222,10 @@ func follow(lens: Vector3, now: bool = false) -> void:
 		var gap: Vector2 = ((sq["lo"] as Vector2) - p).max(p - (sq["hi"] as Vector2)).max(Vector2.ZERO)
 		var d: float = gap.length()
 		var sort: Array = SORTS[sq["sort"]]
-		var full: bool = d < float(sort[1]) * reach * detail + (6.0 if sq.get("full", false) else 0.0) # it does not flicker on the border
+		var until: float = float(sort[1]) * reach * detail
+		if sq["far"] == null: # it has no plain copy: it is there in full until it is small enough to be lost in the grass (on a phone graves and stones used to spring up 16 m before him)
+			until = float(sort[2]) * reach * (1.0 if detail > 0.9 else 0.72)
+		var full: bool = d < until + (6.0 if sq.get("full", false) else 0.0) # it does not flicker on the border
 		if sq.get("pen") != null:
 			(sq["pen"] as Node3D).visible = not full and d < 95.0 * reach
 		if sq.get("full", null) == full and sq["sort"] != "tiny":

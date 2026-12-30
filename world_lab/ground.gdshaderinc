@@ -3,6 +3,7 @@
 // LIGHT = for a phone: the same drawing with fewer looks into pictures.
 #include "res://world_lab/ink.gdshaderinc"
 #include "res://world_lab/field.gdshaderinc"
+#include "res://world_lab/sea.gdshaderinc"
 #ifdef LIGHT
 #include "res://world_lab/phone.gdshaderinc"
 #endif
@@ -54,6 +55,18 @@ vec2 cobble(vec2 p) {
 void fragment() {
 	float d = length(VERTEX);
 	vec2 p = v_w.xz;
+	float sunk = -0.03 - v_w.y; // m of water over it
+	if (sunk > 3.0) { // down there it is only dark
+		ALBEDO = vec3(0.0);
+#ifndef LIGHT
+		EMISSION = tone(0.25);
+		c_lit = c_dark = tone(0.25);
+#else
+		ALBEDO = tone(0.25);
+#endif
+	} else {
+	vec2 waver = sunk > 0.02 ? (swell(p, sunk, 1.0).yz + lean_of(rip_tex, rip_at, p)) * 1.6 : vec2(0.0);
+	p += waver * min(sunk, 1.2); // the water bends what lies under it
 	vec4 scar = scars(p);
 	vec4 f = land(p, scar);
 	vec4 fine = texture(noise_tex, p * 0.16);
@@ -114,7 +127,16 @@ void fragment() {
 	t = mix(t, 0.7 + 0.9 * cut(0.55, fine.g), torn);
 	// the shore: dark wet mud
 	float mud = 1.0 - cut(0.0, v_w.y + 0.03 + (fine.r - 0.5) * 0.10);
-	t = mix(t, 1.1, mud);
+	float floor_t = 1.25 + 0.55 * cut(0.50, big.r * 0.6 + fine.g * 0.4) + 0.75 * cut(0.70, fine.r); // silt, and stones in it
+	floor_t = mix(floor_t, t * 0.75, paved * step(0.02, sunk));
+	t = mix(t, mix(1.1, floor_t, smoothstep(0.03, 0.08, sunk)), mud);
+	if (sunk > 0.05) { // the net of light that the waves throw on it
+		vec2 q = p * 0.23 + waver * 0.5;
+		float a1 = abs(texture(noise_tex, q + clock * vec2(0.013, 0.008)).r - 0.5);
+		float a2 = abs(texture(noise_tex, q * 1.37 - clock * vec2(0.010, 0.014) + 0.3).r - 0.5);
+		float net = min(a1, a2) - length(waver) * 0.10;
+		t += 1.5 * (1.0 - cut(0.006 + 0.026 * big.b, net)) * smoothstep(0.05, 0.20, sunk) * (1.0 - smoothstep(20.0, 50.0, d));
+	}
 	float a = air(v_w, d);
 	v_brush = (fine.r - 0.5) * 0.35;
 	c_lit = tone(mix(t, 3.9, a));
@@ -143,6 +165,7 @@ void fragment() {
 	ALBEDO = vec3(1.0);
 	EMISSION = c_dark;
 #endif
+	}
 }
 
 #ifndef LIGHT
