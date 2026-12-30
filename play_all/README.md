@@ -32,7 +32,7 @@ version is installed from `download/ssz.apk` (Git LFS; `.lfsconfig` keeps it out
 
 ## The robot: the phone tests itself
 
-MEASURE THE SPEED takes no finger from the glass, plays every test by itself (about 15 minutes), measures it and shows this build beside the last one. A volume key twice =
+MEASURE THE SPEED takes no finger from the glass, plays every test by itself (about 17 minutes), measures it and shows this build beside the last one. A volume key twice =
 stop. The player's own save waits in `user://robot/own_save` meanwhile. Files: `robot/` (`plan.gd` = what is played and measured, `meter.gd` = the measuring and the search
 for what makes a picture hang). Results: `Documents/ssz_robot/<build>_<time>/` on the phone.
 

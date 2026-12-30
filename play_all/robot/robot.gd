@@ -294,6 +294,8 @@ func _part(step: Dictionary, part: Array, load_ms: int) -> void:
 	elif set_it == "dragon":
 		_without("") # the animals are back
 		_tap(KEY_F3)
+	elif set_it == "boss":
+		await _with("guest").on_the_round()
 	elif set_it.begins_with("off:"):
 		_without(set_it.substr(4))
 	_lend({"render_scale": float(part[2])})
@@ -368,9 +370,24 @@ func _play(how: String) -> void:
 				_meter.doing = "giant spell"
 				_tap(KEY_F8)
 				await _real(2.5)
+			"signs":
+				await _signs(Plan.SIGNS[_move % Plan.SIGNS.size()])
+				_move += 1
 			_:
 				_meter.doing = "standing"
 				await _real(0.25)
+
+func _signs(row: Array) -> void:
+	var c: Node = _studio.combat
+	_meter.doing = "hand signs " + " ".join(PackedStringArray(row))
+	_studio.player.mana = _studio.player.max_mana
+	c.signs.rest_s = 0.0
+	if c.signs.begin(c):
+		for one: String in row:
+			await _real(0.35)
+			if c.signs.on and not _ending:
+				c.signs._sign(c, one)
+	await _real(5.0 if row.size() == 4 else 1.4)
 
 func _do(what: String, secs: float) -> void:
 	var binds: Dictionary = _studio.player.data_store.key_binds

@@ -1,6 +1,6 @@
 extends Node
 
-# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F3 the dragon, F8 giant spell, F9 heal, F7 how fast it runs with
+# The living arena inside the phone app: what world_lab/play.gd does as a program of its own, as a node. F5 next place, F2 the dragon as a boss, F11 F12 the two planets, F3 the dragon looks up, F8 giant spell, F9 heal, F7 how fast it runs with
 # and without the costly parts (the keys are pressed by phone_bar.gd).
 const Tests := preload("res://play_all/tests.gd")
 const Guest := preload("res://world_lab/guest.gd")
@@ -24,7 +24,7 @@ func _start() -> void:
 		"perf_auto_bench": false, "teach_seen": true})
 	player.apply_quality_tier()
 	studio.travel_to_region(0)
-	studio.guest_place = "DROWNED COUNTRY"
+	studio.guest_place = "THE DROWNED COUNTRY" # from now on; guest.gd says it anew at every gate
 	studio.combat.practice = true
 	studio.combat.seat_rival_slot(-1)
 	guest = Guest.new()
@@ -33,7 +33,6 @@ func _start() -> void:
 	guest.samples = int(Tests.arg("samples", "-1"))
 	add_child(guest)
 	guest.move_in(studio)
-	guest.world.set_meta("own_colours", true) # fight_director.gd: nothing in it is graded, so it need not be searched
 	await guest.warm_both()
 	warm = true
 	studio.combat.reset_duel()
@@ -56,12 +55,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	match (e as InputEventKey).keycode:
 		KEY_F5:
-			guest.go_to(guest.place + 1)
-			if not busy:
-				_text.text = "%s   (%d of %d)" % [str(guest.Map.STARTS[guest.place][0]).to_upper(), guest.place + 1, guest.Map.STARTS.size()]
-				await get_tree().create_timer(3.0).timeout
-				if not busy:
-					_text.text = ""
+			_go(guest.place + 1)
+		KEY_F2:
+			_go(guest.Map.start("round"))
+		KEY_F11:
+			_go(guest.Map.start("planet of light"))
+		KEY_F12:
+			_go(guest.Map.start("planet of dark"))
 		KEY_F3:
 			_dragon()
 		KEY_F7:
@@ -73,8 +73,32 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_F9:
 			guest.world.heal()
 
+func _go(n: int) -> void:
+	if guest.alone or guest.crossing: # the boss fight and the way through a gate end by themselves
+		_say("NOT WHILE THE DRAGON FIGHTS" if guest.alone else "")
+		return
+	guest.go_to(n)
+	_say("%s   (%d of %d)" % [str(guest.Map.STARTS[guest.place][0]).to_upper(), guest.place + 1, guest.Map.STARTS.size()])
+
+# For the speed robot: he does not walk there, he stands on the round at once and the dragon comes.
+func on_the_round() -> void:
+	guest.go_to(guest.Map.start("round"))
+	await _wait(3)
+	studio.player.global_position = guest.Boss.mid() + Vector3.UP * (guest.Boss.LAND + 1.0)
+	studio.player.reset_physics_interpolation()
+
+func _say(words: String) -> void:
+	if busy:
+		return
+	_text.text = words
+	await get_tree().create_timer(3.0).timeout
+	if not busy and _text.text == words:
+		_text.text = ""
+
 # The dragon comes up beside the great stair. Meanwhile the rival stands behind the player and waits, and the look is turned to the deep water.
 func _dragon() -> void:
+	if guest.alone or guest.crossing:
+		return
 	var player: Node3D = studio.player
 	var combat: Node = studio.combat
 	var dragon: Node3D = guest.world.flock.dragon
