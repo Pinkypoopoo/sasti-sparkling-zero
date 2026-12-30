@@ -22,7 +22,7 @@ void vertex() {
 	if (dot(UV, UV) > 0.0) { // on the seam to the coarser net it sits on the straight line between its neighbours, so there is no crack
 		h = 0.5 * (height_at(p + UV) + height_at(p - UV));
 	}
-	VERTEX = vec3(p.x, h, p.y);
+	VERTEX = over_edge(vec3(p.x, h, p.y), 1.6).xyz;
 	v_w = VERTEX;
 	float s = max(0.5, UV2.x);
 	float gx = height_at(p + vec2(s, 0.0)) - height_at(p - vec2(s, 0.0));

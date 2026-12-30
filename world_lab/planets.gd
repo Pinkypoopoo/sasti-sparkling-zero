@@ -273,9 +273,15 @@ func _dark() -> void:
 				off = maxf(off, sqrt(maxf(pow(float(DARK["round_r"]) + 13.0, 2.0) - by.y * by.y, 0.0)))
 			var turn: float = -s * PI * 0.5
 			var high: int = 1 + (i * 5) % 3 if s > 0.0 else 2 + (i * 5 + 3) % 4 # low on the side the light comes from
+			var body: Dictionary = {"t": Transform3D(Basis.IDENTITY, Vector3(s * (off + 4.0), TALL * 0.5 * float(mini(high, 2)), z)), "box": Vector3(8.0, TALL * float(mini(high, 2)), LONG), "of": [], "of_at": []}
+			world.bodies.append(body)
 			for k in range(high):
-				yard.put("wall%d" % ((i + k * 3 + (1 if s > 0.0 else 0)) % 4), Transform3D(Basis(Vector3.UP, turn), Vector3(s * (off + 1.2 * float(k)), TALL * float(k) - 0.4, z)))
-			box(Transform3D(Basis.IDENTITY, Vector3(s * (off + 4.0), TALL * 0.5 * float(mini(high, 2)), z)), Vector3(8.0, TALL * float(mini(high, 2)), LONG))
+				var piece: String = "wall%d" % ((i + k * 3 + (1 if s > 0.0 else 0)) % 4)
+				var at := Transform3D(Basis(Vector3.UP, turn), Vector3(s * (off + 1.2 * float(k)), TALL * float(k) - 0.4, z))
+				yard.put(piece, at)
+				if k < 2:
+					body["of"].append(piece)
+					body["of_at"].append(at)
 			for k in range(3): # small warm windows, never two alike
 				yard.put("glow", Transform3D(Basis(Vector3.UP, turn).scaled_local(Vector3(rng.randf_range(0.5, 2.4), rng.randf_range(0.35, 0.9), 0.3)), Vector3(s * (off - 0.55), rng.randf_range(5.0, TALL * float(high) - 4.0), z + rng.randf_range(-9.0, 9.0))))
 	# ways that cross over one's head

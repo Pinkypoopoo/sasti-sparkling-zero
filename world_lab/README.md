@@ -77,6 +77,8 @@ anybody's music, only our own notes and the CC0 sounds of `AUDIO.md`, so it may 
 - **Far city**: built from the same kit, 20 million triangles, photographed once into three round tone pictures. At run time it costs three cylinders.
 - **Softer world** (slider `soft`, 1 = Pumpkin's choice of 12-30, 0 = the heavy ink of before): pen lines end between 13 and 28 m, less hatching, tones closer together, a paler far city.
   The fighter keeps his full range (`colours()` is not touched), so he stands out. In the shaders it is called `hush`; the inked page stays hard, the Planet of Dark gets 0.6 of it and keeps its lamps lit.
+- **No invisible walls** (Pumpkin's rule, 12-30). The country ends 480 m out in a visible edge: the sea falls into the abyss (`over_edge` in `field.gdshaderinc`, `falls` in `water.gdshaderinc`).
+  Whoever goes over is brought back to the shallows behind closing ink (`guest.gd _edge`). Bodies take the shape that is drawn (`bodies` with `of`), so one can go through every window one sees through.
 - **Meadow**: tufts in 8 m cells, three rings of detail, moving smoothly (slider wind_fps holds the drawings instead). One wind, one list of blows. Grass, plants, water rings, animals and
   sound all read that same list, so everything answers to one hit, and nothing has to be sent online.
 

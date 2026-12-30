@@ -19,6 +19,7 @@ uniform int neck = 0;           // what of the dragon stands over the water: bal
 uniform vec4 neck_at[10];
 varying vec3 v_w;
 varying float v_up;
+varying float v_fall; // m this point has fallen over the edge of the country
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -36,6 +37,9 @@ void vertex() {
 	}
 	w.y += high;
 	v_up = high;
+	vec4 over = over_edge(w, 3.4);
+	w = over.xyz;
+	v_fall = over.w;
 	v_w = w;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -71,8 +75,26 @@ float stands(vec2 p, vec3 dir) {
 	return dark;
 }
 
+// The sea goes over the edge: long torn strips that fall, white where they break, and far below nothing but mist.
+float falls(float d) {
+	float along = atan(v_w.x, v_w.z) * EDGE;
+	float a = textureLod(noise_tex, vec2(along * 0.05504, v_fall * 0.0055 - clock * 0.15), clamp(log2(d * 0.031), 0.0, 7.0)).r;
+	float b = textureLod(noise_tex, vec2(along * 0.31031, v_fall * 0.017 - clock * 0.40), clamp(log2(d * 0.17), 0.0, 7.0)).g;
+	float t = 1.25 + 0.9 * cut(0.50, a);
+	t = mix(t, 3.3, cut(0.57, b * 0.65 + a * 0.35));
+	t = mix(t, 4.8, cut(0.50 + 0.35 * smoothstep(0.5, 9.0, v_fall) - 0.10 * smoothstep(20.0, 60.0, v_fall), b * 0.55 + a * 0.45));
+	float k = smoothstep(5.0, 95.0, v_fall + (a - 0.5) * 40.0);
+	return mix(t, 3.35, floor(k * 6.0 + 0.5) / 6.0);
+}
+
 void fragment() {
 	float d = length(VERTEX);
+	if (v_fall > 0.25) {
+		ALBEDO = tone(falls(d));
+#ifdef LIGHT
+		ALPHA = 1.0;
+#endif
+	} else {
 	vec2 p = v_w.xz;
 	float bed = height_at(p);
 	bool pool = v_w.y - v_up < -0.0315; // the water of one crater on its way up, a small sheet of its own; the big sheet has a hole there as long
@@ -225,4 +247,5 @@ void fragment() {
 	all = mix(all, tone(4.9), max(glint, foam));
 	ALBEDO = mix(all, tone(mix(1.9, 3.9, mist_k)), mist_k);
 #endif
+	}
 }

@@ -71,7 +71,7 @@ var void_mat: ShaderMaterial
 var carved: ShaderMaterial           # figures, rock, bones: one piece, no joints
 var ground: MeshInstance3D = null
 var solids: Array[Dictionary] = []   # what can be brought down: {"at", "r", "high", "id" (yard.gd), "swap" (what is left), "kind"}
-var bodies: Array[Dictionary] = []   # walls one runs into or along: {"t": middle and turn, "box": size}
+var bodies: Array[Dictionary] = []   # walls one runs into or along: {"t": middle and turn, "box": size}; with "of" and "of_at" the body is what is drawn there, piece by piece (yard kinds), and the box only says where nobody is set down
 var perch: Array[Vector3] = []       # high places for the crows
 var bells: Array[Vector3] = [Vector3(-1.5, 3.0, -56.0)]
 var yard: Yard = null
@@ -732,7 +732,7 @@ func _light() -> void:
 func _land() -> void:
 	ground = _plain(_net(), mat("ground", true))
 	ground.name = "Ground"
-	ground.custom_aabb = AABB(Vector3(-1100, -12, -1100), Vector3(2200, 80, 2200))
+	ground.custom_aabb = AABB(Vector3(-1100, -320, -1100), Vector3(2200, 388, 2200))
 	var w: ShaderMaterial = mat("water", true)
 	w.set_shader_parameter("moon_way", moon_way)
 	if phone:
@@ -741,7 +741,7 @@ func _land() -> void:
 	sheet_mat = w
 	var water: MeshInstance3D = _plain(_net(true), w, Transform3D(Basis.IDENTITY, Vector3(0, WATER_Y, 0)))
 	water.name = "Water"
-	water.custom_aabb = AABB(Vector3(-4600, -4, -4600), Vector3(9200, 12, 9200))
+	water.custom_aabb = AABB(Vector3(-4600, -320, -4600), Vector3(9200, 328, 9200))
 	for i in range(2):
 		var r := Ripples.new([48.0, 384.0][i], [3.2, 10.0][i], [0.50, 0.22][i], [2.6, 7.0][i])
 		r.name = ["Ripples", "Tide"][i]
@@ -958,7 +958,7 @@ func _ruin() -> void:
 		at.y = minf(field.at(at.x, at.z), 0.0) - 0.4
 		yard.put("nave_window" if a[2] == 0 else "nave_low", Transform3D(Basis(Vector3.UP, PI * 0.5), at))
 		var tall_wall: float = 19.0 if a[2] == 0 else 13.0
-		bodies.append({"t": Transform3D(Basis.IDENTITY, at + Vector3.UP * tall_wall * 0.5), "box": Vector3(1.6, tall_wall, 10.0)})
+		bodies.append({"t": Transform3D(Basis.IDENTITY, at + Vector3.UP * tall_wall * 0.5), "box": Vector3(1.6, tall_wall, 10.0), "of": ["nave_window" if a[2] == 0 else "nave_low"], "of_at": [Transform3D(Basis(Vector3.UP, PI * 0.5), at)]})
 	yard.define("nave_pin", kit.pinnacle(9.0, 1.7), kit.far_pinnacle(9.0, 1.7), "small")
 	yard.define("nave_butt", _buttress(), _far_buttress(), "small")
 	for a in [[-1, 30], [-1, 20], [-1, 10], [-1, 0], [-1, -10], [-1, -20], [-1, -30], [-1, -40], [1, 20], [1, 10], [1, 0], [1, -10], [1, -20], [1, -30], [1, -40], [1, -50]]:
