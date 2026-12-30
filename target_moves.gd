@@ -156,6 +156,7 @@ func tick(p: Node, delta: float) -> void:
 		body.host = p
 		body.wall = p.wall.plane() if p.is_wall_running and p.WallRun.mine(p) else null
 		body.eyes = p.fpp_lens_active()
+		p.show_own_legs(body.eyes and body.kicks())
 		var rival: Node3D = p.combat.primary_rival() if p.combat != null else null
 		body.aim = null
 		if rival != null and is_instance_valid(rival):

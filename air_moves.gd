@@ -24,7 +24,7 @@ static func _levels(out: Dictionary, from: Dictionary, P: Callable, flip: Callab
 	var past: Dictionary = P.call(takes, {"pelvis": Vector3(8.0, 18.0, -78.0), "chest": Vector3(28.0, 6.0, -14.0), "yl": 90.0, "lr": Vector3(0.62, 0.84, 0.08), "yr": -80.0, "ar": Vector3(-0.50, 0.60, 0.06)})
 	var gathers: Dictionary = P.call(V, {"hips": Vector3(0.02, -0.02, -0.44), "pelvis": Vector3(26.0, 0.0, 4.0), "chest": Vector3(26.0, 0.0, 6.0), "ll": Vector3(0.22, 0.24, 0.0), "lr": Vector3(-0.20, -0.20, 0.0), "tr": -34.0})
 	out["sweep"] = {"keys": [[0, P.call(high, {"hips": Vector3(0.06, 0.02, -0.24), "chest": Vector3(14.0, 0.0, -10.0)}), "hold"], [1, drops, "hold"], [3, swings, "hold"], [4, P.call(takes, {"lr": Vector3(-0.60, 0.86, 0.08), "pelvis": Vector3(10.0, 20.0, -20.0)}), "hold"], [5, takes, "hold"], [6, takes, "out"], [9, past, "io"], [12, P.call(gathers, {"pelvis": Vector3(20.0, 6.0, -40.0), "lr": Vector3(0.10, 0.44, 0.08), "ll": Vector3(0.20, 0.10, 0.0), "hips": Vector3(0.08, -0.06, -0.44), "kr": Vector3(0.3, 1.0, 0.2)}), "io"], [15, gathers, "io"], [19, V]],
-		"contact": 5, "limb": "Foot_R", "reach": 1.05, "hold": 1, "in": 0.05, "feet": 0.0}
+		"contact": 5, "limb": "Foot_R", "reach": 1.05, "hold": 1, "in": 0.05, "feet": 0.0, "eyes_down": 0.6}
 	# The other way: the whole man drops, eyes and hand go for the legs ...
 	var low: Dictionary = P.call(V, {"hips": Vector3(0.02, 0.12, -0.52), "pelvis": Vector3(30.0, 0.0, 4.0), "chest": Vector3(36.0, 0.0, 50.0), "look": Vector3(26.0, 0.0, 0.0), "ll": Vector3(0.24, 0.44, 0.0), "kl": Vector3(0.5, 1.0, 0.0), "lr": Vector3(-0.28, -0.44, 0.0), "tr": -44.0,
 		"al": Vector3(0.10, 0.74, -0.62), "el": Vector3(1.0, 0.0, 0.2), "ar": Vector3(-0.54, -0.10, -0.50), "er": Vector3(-0.7, -1.0, 0.2)})

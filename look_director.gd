@@ -278,7 +278,7 @@ func _paint_fighter(root: Node, data: Dictionary, force: bool) -> void:
 	if root == player.custom_model_root:
 		player.set_near_cut(root, near_cut != 0.0 or ab_off == "near_cut")
 	for node in root.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut)
+		(node as MeshInstance3D).set_instance_shader_parameter("fpp_near", near_cut if near_cut == 0.0 or not player.legs_shown or not str(node.name).begins_with("Slot_LowerSkirt_") else -0.3)
 		(node as MeshInstance3D).set_instance_shader_parameter("fpp_cut_params", cut_params)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D

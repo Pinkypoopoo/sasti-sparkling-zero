@@ -775,6 +775,17 @@ func _hide_from_first_person(meshes: Array) -> void:
 			mi.layers = FPP_CULLED_LAYER
 			mi.add_to_group("fx_mesh")
 
+const FEET_M: float = 0.9     # the floor under the middle of the player's body
+const FLAMES_M: float = 2.3   # how high the flames round him may reach
+const DOME_S: float = 0.48
+
+func _burst(core: Color, edge: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://flame_burst.gdshader")
+	mat.set_shader_parameter("core_color", core)
+	mat.set_shader_parameter("edge_color", edge)
+	return mat
+
 func _build_flame_and_explosion_nodes() -> void:
 	if not player_ref: return
 	var vis: Node3D = player_ref.get("visual_root") as Node3D
@@ -782,45 +793,28 @@ func _build_flame_and_explosion_nodes() -> void:
 
 	flame_aura_mesh = MeshInstance3D.new()
 	var fcyl: CylinderMesh = CylinderMesh.new()
-	fcyl.top_radius = 0.18; fcyl.bottom_radius = 0.78; fcyl.height = 2.5; fcyl.rings = 12; fcyl.radial_segments = 16
+	fcyl.top_radius = 1.45; fcyl.bottom_radius = 1.05; fcyl.height = FLAMES_M; fcyl.rings = 1; fcyl.radial_segments = 20; fcyl.cap_top = false; fcyl.cap_bottom = false
 	flame_aura_mesh.mesh = fcyl
-	flame_aura_mesh.position = Vector3(0.0, 1.0, 0.0)
+	flame_aura_mesh.position = Vector3(0.0, FLAMES_M * 0.5 - FEET_M, 0.0)
 	flame_aura_mesh.visible = false
 
 	var fmat: ShaderMaterial = ShaderMaterial.new()
-	fmat.shader = Shader.new()
-	fmat.shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, blend_add;
-#include "res://grade.gdshaderinc"
-void vertex() {
-	float w1 = sin(TIME * 16.0 - VERTEX.y * 6.0 + VERTEX.x * 8.0) * 0.18;
-	float w2 = cos(TIME * 22.0 - VERTEX.y * 9.0 + VERTEX.z * 8.0) * 0.14;
-	VERTEX.xz += vec2(w1, w2) * clamp(VERTEX.y + 1.25, 0.1, 2.3);
-}
-void fragment() {
-	float h = clamp((VERTEX.y + 1.25) / 2.5, 0.0, 1.0);
-	float flk = sin(TIME * 28.0 - UV.y * 18.0 + UV.x * 12.0) * 0.5 + 0.5;
-	float m = (1.0 - h) * smoothstep(0.15, 0.65, flk + (1.0 - h) * 0.4);
-	vec3 col = mix(vec3(1.0, 0.14, 0.02), vec3(1.0, 0.86, 0.18), (1.0 - h) * 0.7 + flk * 0.3);
-	ALBEDO = grade_glow(col * m * 2.2);
-	ALPHA = clamp(m * 0.85, 0.0, 1.0);
-}
-"""
+	fmat.shader = preload("res://flame_aura.gdshader")
+	fmat.set_shader_parameter("height_m", FLAMES_M)
 	flame_aura_mesh.material_override = fmat
 	vis.add_child(flame_aura_mesh)
 
 	var emat: StandardMaterial3D = StandardMaterial3D.new()
 	emat.shading_mode = StandardMaterial3D.SHADING_MODE_UNSHADED
 	emat.albedo_color = Color(1.0, 0.68, 0.12)
-	var ebox: BoxMesh = BoxMesh.new(); ebox.size = Vector3(0.07, 0.22, 0.07)
+	var ebox: BoxMesh = BoxMesh.new(); ebox.size = Vector3(0.025, 0.10, 0.025)
 	for i in range(8):
 		var em: MeshInstance3D = MeshInstance3D.new()
 		em.mesh = ebox; em.visible = false; em.material_override = emat
 		vis.add_child(em)
 		flame_embers.append(em)
 
-	var mat_outer := _cel_fx(Color(1.0, 0.75, 0.3), Color(1.0, 0.32, 0.02), 1.0)
+	var mat_outer := _burst(Color(1.0, 0.75, 0.3), Color(1.0, 0.32, 0.02))
 	var mat_inner := _cel_fx(Color(1.0, 0.96, 0.75), Color(1.0, 0.75, 0.2), 1.0)
 
 	dome_outer = MeshInstance3D.new()
@@ -828,9 +822,10 @@ void fragment() {
 	dome_outer.mesh = s1; dome_outer.top_level = true; dome_outer.visible = false; dome_outer.material_override = mat_outer
 	player_ref.add_child(dome_outer)
 
+	var mat_shell := _burst(Color(1.0, 0.96, 0.75), Color(1.0, 0.75, 0.2))
 	dome_inner = MeshInstance3D.new()
 	var s2: SphereMesh = SphereMesh.new(); s2.radius = 0.68; s2.height = 0.68; s2.is_hemisphere = true
-	dome_inner.mesh = s2; dome_inner.top_level = true; dome_inner.visible = false; dome_inner.material_override = mat_inner
+	dome_inner.mesh = s2; dome_inner.top_level = true; dome_inner.visible = false; dome_inner.material_override = mat_shell
 	player_ref.add_child(dome_inner)
 
 	shock_ring = MeshInstance3D.new()
@@ -860,15 +855,15 @@ func toggle_flame_awakening() -> void:
 		combat_ref.set("last_combat_action", "FLAME AWAKENING IGNITED!!" if is_flame_awakened else "BASE FORM")
 
 func trigger_flame_explosion(pos: Vector3) -> void:
-	var g_pos: Vector3 = Vector3(pos.x, 0.5, pos.z)
+	var g_pos: Vector3 = pos - Vector3(0.0, FEET_M, 0.0)
 	flame_aura_mesh.scale = Vector3(_fx_tune("fx_flame_aura_width", 0.8), 1.0, _fx_tune("fx_flame_aura_width", 0.8))
 	dome_outer.global_position = g_pos; dome_outer.scale = Vector3.ONE * minf(1.2, _fx_tune("fx_dome_max_scale", 2.0)); dome_outer.visible = true
 	dome_inner.global_position = g_pos; dome_inner.scale = Vector3.ONE * 1.0; dome_inner.visible = true
-	shock_ring.global_position = g_pos + Vector3(0.0, 0.15, 0.0); shock_ring.scale = Vector3(1.4, 0.2, 1.4); shock_ring.visible = true
-	dome_timer = 0.48
+	shock_ring.global_position = g_pos + Vector3(0.0, 0.06, 0.0); shock_ring.scale = Vector3(1.4, 0.2, 1.4); shock_ring.visible = true
+	dome_timer = DOME_S
 	if player_ref and player_ref.get("dash_vfx"):
 		player_ref.get("dash_vfx").call("play_sfx", "shatter")
-		player_ref.get("dash_vfx").call("check_destruction", g_pos, 6.0, Vector3.UP, true)
+		player_ref.get("dash_vfx").call("check_destruction", Vector3(pos.x, 0.5, pos.z), 6.0, Vector3.UP, true)
 
 func toggle_p5_pause() -> bool:
 	p5_pause_active = not p5_pause_active
@@ -1608,6 +1603,12 @@ func _process(delta: float) -> void:
 		dome_outer.scale = (dome_outer.scale + Vector3.ONE * (delta * 8.0)).minf(dome_cap)
 		dome_inner.scale = (dome_inner.scale + Vector3.ONE * (delta * 6.0)).minf(dome_cap * 0.85)
 		shock_ring.scale = Vector3(minf(shock_ring.scale.x + delta * 10.0, 3.0), shock_ring.scale.y, minf(shock_ring.scale.z + delta * 10.0, 3.0))
+		if player_ref != null: # it goes along with him, it does not stay behind empty
+			var feet: Vector3 = player_ref.global_position - Vector3(0.0, FEET_M, 0.0)
+			dome_outer.global_position = feet
+			dome_inner.global_position = feet
+		for shell: MeshInstance3D in [dome_outer, dome_inner]:
+			(shell.material_override as ShaderMaterial).set_shader_parameter("left", clampf(dome_timer / DOME_S, 0.0, 1.0))
 		if dome_timer <= 0.0:
 			dome_outer.visible = false; dome_inner.visible = false; shock_ring.visible = false
 
@@ -1615,7 +1616,7 @@ func _process(delta: float) -> void:
 		var t_sec: float = Time.get_ticks_msec() * 0.004
 		for i in range(flame_embers.size()):
 			var ang: float = t_sec * 2.2 + float(i) * (TAU / 8.0)
-			var y_c: float = fmod(t_sec * 1.8 + float(i) * 0.35, 2.2)
+			var y_c: float = fmod(t_sec * 1.8 + float(i) * 0.35, 2.2) - FEET_M
 			var rad: float = 0.55 + sin(t_sec + float(i)) * 0.2
 			flame_embers[i].position = Vector3(cos(ang) * rad, y_c, sin(ang) * rad)
 

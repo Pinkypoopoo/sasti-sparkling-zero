@@ -7,6 +7,7 @@ As of 2026-12-27 · block FINISHING ORDER done (docs/BACKLOG.md, top) · base 68
 **iPad (iPhone too):** paused: Apple's login refuses iLoader (-29004) and Impactor (503), see `docs/IPAD.md`; the last good file is run 51948166079 (cde0912). No new ones until the user asks.
 
 ## Built
+- First person hits the body (2026-12-30, from the iQOO test): the striking fist, elbow or foot is on the skin and in the picture, no cut-off arms, kicks show the leg; the awakening flames burn behind the fighter instead of over him; `docs/NEW_COMBAT.md`; gate [49]. Not yet seen on a phone.
 - New combat (in the game since 2026-12-29, still being tuned): blows on the face, feint into an elbow, parry with a counter, grabs and throws, smooth motion, trick director, gore slider, swipe steps, fakes up and down, air fight, all of it for all fighters (SETTINGS > NEW MOVES); `docs/NEW_COMBAT.md`; gates [45] [46] [47].
 - Hand signs (first version to try, 2026-12-30, switch `hand_signs`, solo only): a mode where both thumbs draw, two quick arts, a black weapon, a summoned Tollkeeper; `docs/HAND_SIGNS.md`; gate [48].
 - Finishing round (2026-12-27, Varkhen on TARGET): hair of ten flat wedges without scalp (`head_varkhen.py`); low tilted shoulder plates, eyes and mouth free from both sides (`tools/face_free.gd`); pose loop 4: axe kick, hurts from the left, right and in the body, run with start and skid, knock-down with bounce and slide, first-person fists of their own (`varkhen_moves.gd`, `target_moves.gd`); reach pinned per clip (`strike_reach.gd`); gates [37] [38].

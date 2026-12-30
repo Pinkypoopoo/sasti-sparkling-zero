@@ -292,6 +292,7 @@ POOL=(   # log|arguments, the longest first
     "hits|--fixed-fps 60 --script res://hits_test.gd"
     "close|--fixed-fps 60 --script res://close_test.gd"
     "steps|--fixed-fps 60 --script res://steps_test.gd"
+    "eyes|--fixed-fps 60 --script res://eyes_test.gd"
     "signs|--fixed-fps 60 --script res://signs_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
@@ -808,6 +809,15 @@ scan "steps, fakes up and down, air" "$TMP_DIR/steps.log"
 grep -q "STEPS_TEST_PASS" "$TMP_DIR/steps.log" \
     || fail "the test of the newer moves did not reach STEPS_TEST_PASS (exit $STEPS_RC): $(grep -m3 'FAIL' "$TMP_DIR/steps.log" | tr '\n' ' ')"
 ok "one flick is a step, two a dash, three a leap; he looks high and sweeps, looks low and rises; four blows in the air end in the floor; all fighters can"
+
+# --- GUARDRAIL 49: first person really hits, the awakening does not hide him ----------
+echo "[49] first person hits, awakening flames"
+result eyes
+EYES_RC=$?
+scan "first person hits, awakening flames" "$TMP_DIR/eyes.log"
+grep -q "EYES_TEST_PASS" "$TMP_DIR/eyes.log" \
+    || fail "the first-person test did not reach EYES_TEST_PASS (exit $EYES_RC): $(grep -m3 'FAIL' "$TMP_DIR/eyes.log" | tr '\n' ' ')"
+ok "in first person the limb that strikes is on his skin and in the picture; no cut-off shoulders; the flames burn behind the fighter and go along"
 
 # --- GUARDRAIL 34: iPad build ---------------------------------------------------------
 echo "[34] iPad build"

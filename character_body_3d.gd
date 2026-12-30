@@ -1643,6 +1643,18 @@ func _tag_head_mask_layer(n: Node) -> void:
 	for c in n.get_children():
 		_tag_head_mask_layer(c)
 
+# First person hides his trunk and his legs. Who kicks sees the leg that does it.
+var legs_shown: bool = false
+
+func show_own_legs(yes: bool) -> void:
+	if yes == legs_shown or custom_model_root == null or not is_instance_valid(custom_model_root):
+		return
+	legs_shown = yes
+	for n in custom_model_root.find_children("Slot_LowerSkirt_*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).set_layer_mask_value(1, yes)
+		if fpp_lens_active(): # under nought the near cut lets him keep what is no arm (look_director.gd)
+			(n as MeshInstance3D).set_instance_shader_parameter("fpp_near", -0.3 if yes else data_store.tuning_get("fpp_near_cut", 0.47))
+
 const CLOAK_MAX_ROLL: float = 30.0
 var _cloak_last_pos: Vector3 = Vector3.INF
 var cloak_reset_count: int = 0

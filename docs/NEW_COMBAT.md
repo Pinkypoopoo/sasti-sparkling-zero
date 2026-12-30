@@ -73,6 +73,17 @@ SETTINGS > NEW MOVES shows how each one is done and switches all four together (
 
 Gate [47] `steps_test.gd`. Pictures and movie: `tools/new_moves_clip.gd`; single drawings of any fighter: `tools/pose_sheet.gd ... who=Neris`.
 
+## First person: the hands really arrive (2026-12-30, from the iQOO test)
+
+The drawn first-person poses were laid at the body, not at the lens: with the look down at a rival, or from the air, the fists stopped 47 to 97 cm short while the flash stood on him, and the shoulders came into the picture as cut-off arms.
+
+- `target_body.gd _before_the_eyes`: the arms go along with the look (`eyes_carry`, from the slope `eyes_level_deg`), the shoulder line stands square behind the lens and out of the picture, and the arm that strikes may be up to `eyes_long_arm` times as long to reach the skin. Nobody else sees that body. Now 0 to 2 cm, the spinning elbow 20, the hand of the parry answer 16.
+- A leg that strikes is shown (`player.show_own_legs`, `legs_shown`): the leg meshes leave layer 3 and the near cut (`fpp_near` -0.3) for as long as the kick lasts.
+- The other ten fighters use Varkhen's first-person drawings for their own blows too (`borrowed_moves.gd`). Slots 11 to 14 (other skeleton) are as before.
+- Awakening: `flame_aura.gdshader` and `flame_burst.gdshader` draw only their far side, so the flames stand behind the fighter; they begin at the floor and go along with him.
+
+Gate [49] `eyes_test.gd`. Blow by blow, with pictures: `tools/eyes_check.gd`.
+
 ## Rig names
 
 `Arm_L` of the rig is the fighter's true right arm; the bones of the face are named truly. In a pose a positive pelvis or chest turns him to his true left.

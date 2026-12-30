@@ -38,6 +38,12 @@ static func lay(lib: AnimationLibrary, skel: Skeleton3D, skel_path: String, move
 			if lib.has_animation(str(names[game]) + end) and not (own.has(game) and OWN.values().has(game) and lib.has_animation(game + end)):
 				_put(lib, game + end, lib.get_animation(str(names[game]) + end))
 
+	# Through his own eyes there are only two arms: those are drawn for that view, his own clip without a trunk would strike short of the rival.
+	for word: String in OWN:
+		var seen: String = word + "_fpp"
+		if own.has(OWN[word]) and lib.has_animation(seen) and lib.get_animation(seen).has_meta("in"):
+			_put(lib, OWN[word] + "_fpp", lib.get_animation(seen))
+
 static func _put(lib: AnimationLibrary, clip: String, anim: Animation) -> void:
 	if lib.has_animation(clip):
 		if lib.get_animation(clip) == anim:

@@ -187,6 +187,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		if absf(_turned) > 0.01:
 			_turn_legs(skel)
 		_turn_to_rival(skel)
+	else:
+		_before_the_eyes(skel)
 	_catch(skel)
 	_hold_on(skel, 0.0 if held and not _grips_on else delta) # nobody lets go while the picture stands
 	_touch(skel)
@@ -197,6 +199,63 @@ func _process_modification_with_delta(delta: float) -> void:
 	_hands(skel, delta)
 	if springs != null and is_instance_valid(springs):
 		_carry_cloth(skel)
+
+# First person: he sees two arms and no trunk. So the shoulders have to stay where no picture shows them, close under and beside the lens, wherever he
+# looks and however far a drawing leans: seen from outside a sleeve ends in nothing. The drawings are made for a look straight at the rival; when he looks
+# down or up they go along. The hands stay where they are drawn, the arms are as long as that takes.
+const SHOULDERS_FROM := Vector3(-0.04, -0.32, -0.05) # where the middle between them may be, seen from the lens (right, up, back)
+const SHOULDERS_TO := Vector3(0.04, -0.19, 0.16)
+
+func _before_the_eyes(skel: Skeleton3D) -> void:
+	var share: float = _tune("eyes_carry", 1.0)
+	var lens: Camera3D = host.get("camera") as Camera3D if host != null and is_instance_valid(host) else null
+	if share <= 0.0 or lens == null or not lens.is_inside_tree():
+		return
+	var ahead: Vector3 = -lens.global_basis.z
+	var flat := Vector3(ahead.x, 0.0, ahead.z)
+	if flat.length_squared() < 0.0001:
+		return
+	var right: Vector3 = flat.normalized().cross(Vector3.UP)
+	var look: float = asin(clampf(ahead.y, -1.0, 1.0))
+	var level := Basis(right, look) * Basis(right, Vector3.UP, -flat.normalized()) # the lens without its lean to the side
+	var place: Transform3D = skel.global_transform
+	var tilt := Basis(right, (look - deg_to_rad(_tune("eyes_level_deg", -14.0))) * share)
+	var hips: Transform3D = place * skel.get_bone_global_pose(_id["Hips"])
+	var turned := Transform3D(tilt * hips.basis.orthonormalized(), lens.global_position + tilt * (hips.origin - lens.global_position))
+	skel.set_bone_pose_rotation(_id["Hips"], _local_turn(skel, _id["Hips"], turned.basis))
+	_hips_to(skel, turned.origin)
+	var hands: Array[Vector3] = []
+	for s in ["L", "R"]:
+		hands.append(skel.get_bone_global_pose(_id["Hand_" + s]).origin)
+	# A chest that is turned far brings one of them before the lens: it stands square to where he looks.
+	var line: Vector3 = place.basis * (skel.get_bone_global_pose(_id["Arm_L"]).origin - skel.get_bone_global_pose(_id["Arm_R"]).origin)
+	var still := place.basis.orthonormalized()
+	_spin(skel, _id["Spine"], still.inverse() * Basis(Quaternion.IDENTITY.slerp(Quaternion(line.normalized(), level.x), share)) * still)
+	var mid: Vector3 = place * ((skel.get_bone_global_pose(_id["Arm_L"]).origin + skel.get_bone_global_pose(_id["Arm_R"]).origin) * 0.5)
+	var seen: Vector3 = level.inverse() * (mid - lens.global_position)
+	_hips_to(skel, turned.origin + level * (seen.clamp(SHOULDERS_FROM, SHOULDERS_TO) - seen) * share)
+	for i in range(2):
+		var s: String = ["L", "R"][i]
+		var wrist: Quaternion = skel.get_bone_pose_rotation(_id["Hand_" + s])
+		_leg(skel, {"hip": _id["Arm_" + s], "knee": _id["Elbow_" + s], "foot": _id["Hand_" + s]}, hands[i], Basis.IDENTITY)
+		skel.set_bone_pose_rotation(_id["Hand_" + s], wrist)
+
+func _local_turn(skel: Skeleton3D, bone: int, world: Basis) -> Quaternion:
+	var p: int = skel.get_bone_parent(bone)
+	var over: Basis = skel.global_basis.orthonormalized() * (skel.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis.IDENTITY)
+	return (over.inverse() * world).get_rotation_quaternion()
+
+func _hips_to(skel: Skeleton3D, world: Vector3) -> void:
+	var p: int = skel.get_bone_parent(_id["Hips"])
+	var over: Transform3D = skel.global_transform * (skel.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY)
+	skel.set_bone_pose_position(_id["Hips"], over.affine_inverse() * world)
+
+# Only his eyes know how long his arm is: what it cannot reach it grows by, both halves alike. The hips could not help, they are out of the picture.
+func _grow(skel: Skeleton3D, upper: int, lower: int, times: float) -> void:
+	for bone: int in [upper, lower]:
+		var now: Vector3 = skel.get_bone_pose_position(bone)
+		var most: float = skel.get_bone_rest(bone).origin.length() * _tune("eyes_long_arm", 3.0)
+		skel.set_bone_pose_position(bone, now * minf(times, maxf(1.0, most / maxf(now.length(), 0.001))))
 
 # Who borrows these drawings wears the add-on's springs (skirt, hair), made for a calm walk: thrown up, turned over or dashing their ends stayed behind so
 # far that the skirt hung over his head. Most of the way of the hips is given to the ends as well; the rest still streams.
@@ -245,6 +304,7 @@ var _mark_now: bool = false
 var _mark_spot := Callable()
 var _mark_on := Vector3.ZERO       # where the way ended when it landed: the fist goes on with the face from there, a hand's breadth at most
 const FOLLOW_M: float = 0.16
+const EYES_WAY_M: float = 1.6      # first person: the arm alone goes the way that arm and hips go together
 var _mark_exact: bool = false
 
 func _touch(skel: Skeleton3D) -> void:
@@ -276,14 +336,14 @@ func _touch(skel: Skeleton3D) -> void:
 		_mark_exact = not exact.is_empty()
 		if _mark_exact: # a little into it, the way the blow goes
 			way = (exact["at"] as Vector3) - (exact["out"] as Vector3) * 0.012 - fist
-			_mark_by = way.limit_length(_tune("face_arm_m", 0.75))
+			_mark_by = way.limit_length(_tune("face_arm_m", 0.75) if not eyes else EYES_WAY_M)
 			if _mark_now or (from_contact > 0.2 and _mark_on == Vector3.ZERO):
 				_mark_on = _mark_by
 			elif _mark_on != Vector3.ZERO:
 				_mark_by = _mark_on + (_mark_by - _mark_on).limit_length(FOLLOW_M)
 				_mark_done = from_contact > 1.2 and float(host.get("hitstop_timer") if host != null and is_instance_valid(host) else 0.0) <= 0.0
 		else:
-			_mark_by = way.limit_length(_tune("hit_arm_m", 0.6))
+			_mark_by = way.limit_length(_tune("hit_arm_m", 0.6) if not eyes else EYES_WAY_M)
 			if _mark_now or from_contact > 0.2:
 				_mark_done = true
 	_mark_now = false
@@ -298,6 +358,8 @@ func _touch(skel: Skeleton3D) -> void:
 		if not eyes:
 			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + by)
 			_keep_soles(skel, soles)
+		else:
+			_elbow_to(skel, side, by)
 		return
 	if not soles.is_empty():
 		var rise := Vector3(0.0, clampf(by.y * 0.5, -0.12, 0.26), 0.0)
@@ -309,7 +371,7 @@ func _touch(skel: Skeleton3D) -> void:
 		var sole: Transform3D = skel.get_bone_global_pose(foot["foot"])
 		var leg: float = hip.distance_to(skel.get_bone_global_pose(foot["knee"]).origin) + skel.get_bone_global_pose(foot["knee"]).origin.distance_to(sole.origin)
 		var far: float = (sole.origin + by).distance_to(hip) - leg * 0.985
-		if far > 0.0:
+		if far > 0.0 and not eyes:
 			skel.set_bone_pose_position(_id["Hips"], skel.get_bone_pose_position(_id["Hips"]) + (sole.origin + by - hip).normalized() * minf(far, 0.36))
 		_leg(skel, foot, sole.origin + by, sole.basis.orthonormalized())
 		return
@@ -341,6 +403,25 @@ func _touch(skel: Skeleton3D) -> void:
 			_leg(skel, {"hip": _id["Arm_" + h], "knee": _id["Elbow_" + h], "foot": bone}, goal, Basis.IDENTITY)
 			skel.set_bone_pose_rotation(bone, wrist)
 			goal += point - skel.global_transform.affine_inverse() * Touch.fist(skel, h)
+
+# Is it a leg that strikes now?
+func kicks() -> bool:
+	var clip: String = str(ap.assigned_animation) if ap != null and is_instance_valid(ap) else ""
+	return clip.begins_with("knee_him") or clip.begins_with("dive_off") or (clip != "" and ap.has_animation(clip) and str(ap.get_animation(clip).get_meta("limb", "")).begins_with("Foot"))
+
+# First person, the elbow: the upper arm goes there, the forearm stays as it lies across the picture.
+func _elbow_to(skel: Skeleton3D, side: String, by: Vector3) -> void:
+	var arm: int = _id["Arm_" + side]
+	var bone: int = _id["Elbow_" + side]
+	var root: Vector3 = skel.get_bone_global_pose(arm).origin
+	var now: Transform3D = skel.get_bone_global_pose(bone)
+	var to: Vector3 = now.origin + by - root
+	if to.length() < 0.05:
+		return
+	var lies: Basis = now.basis.orthonormalized()
+	_spin(skel, arm, Basis(Quaternion((now.origin - root).normalized(), to.normalized())))
+	skel.set_bone_pose_position(bone, skel.get_bone_pose_position(bone) * clampf(to.length() / maxf(now.origin.distance_to(root), 0.01), 1.0, 4.0))
+	_spin(skel, bone, lies * skel.get_bone_global_pose(bone).basis.orthonormalized().inverse())
 
 # The hand that catches a blow at the wrist (gesture_combat.gd): it is there on the first drawing of the clip, goes along with the pushed arm and lets go.
 var _catch_side: String = ""
@@ -575,6 +656,12 @@ func _leg(skel: Skeleton3D, f: Dictionary, ankle: Vector3, foot: Basis) -> void:
 	var l1: float = a.distance_to(b)
 	var l2: float = b.distance_to(c)
 	var to: Vector3 = ankle - a
+	if eyes and to.length() > (l1 + l2) * 0.985:
+		_grow(skel, f["knee"], f["foot"], to.length() / ((l1 + l2) * 0.985))
+		b = skel.get_bone_global_pose(f["knee"]).origin
+		c = skel.get_bone_global_pose(f["foot"]).origin
+		l1 = a.distance_to(b)
+		l2 = b.distance_to(c)
 	var d: float = clampf(to.length(), absf(l1 - l2) + 0.05, (l1 + l2) * 0.995)
 	var u: Vector3 = to.normalized()
 	var pole: Vector3 = b - a - (c - a).normalized() * (b - a).dot((c - a).normalized())
