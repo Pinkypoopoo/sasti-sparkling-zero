@@ -240,147 +240,156 @@ void fragment() {
 	bool skin = kind == 8;
 	bool hair = kind == 7;
 	bool metal = v_col.b > 0.3 && !skin && !hair;
-	vec3 n = normalize(NORMAL);
-	if (!FRONT_FACING) { n = -n; }
-	vec3 v = normalize(VIEW);
-	vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
-	bool hangs = v_hang > 0.5;
-	float gone = rip(v_rest, v_hang);
-	if (gone > 0.0) { discard; }
-	bool cloth = !skin && !hair && !metal && (slot == 8 || hangs);
-	float hole = slot == 8 ? bared(v_rest) : -1.0;               // the sleeve is open here
-	float slit = -1.0;                                            // ... or a blow has cut it open
-	vec4 cut_c = vec4(0.0);                                       // a cut in plate, flesh or skin: its colour lies over everything
-	vec2 sore = vec2(1.0, 0.0);                                   // blood: metres to its edge, how fresh
-	vec3 old = vec3(0.0);
-	for (int i = 0; i < wounds; i++) {
-		vec4 w = tg_wound[i];
-		if (w.w <= 0.0 || distance(v_rest, w.xyz) > w.w * 3.2 || on_arm(w.xyz) != on_arm(v_rest)) { continue; }
-		float dice = h1(floor(w.x * 311.0) + floor(w.y * 173.0) * 3.0);
-		vec2 q = seen_from(v_rest, w.xyz);
-		float lean = (0.35 + 0.65 * dice) * (dice > 0.5 ? 1.0 : -1.0);
-		vec2 p = vec2(q.x * cos(lean) - q.y * sin(lean), q.y * cos(lean) + q.x * sin(lean)); // x across the cut, y along it
-		float l = w.w * 0.85;
-		float s = p.y / l;
-		float open = max(1.0 - s * s, 0.0);
-		float gash = l * 0.085 * open * (1.0 - closed[i]);
-		if (metal) {                                              // plate is dented, not opened: a dark groove with one bright lip
-			cut_c = mix(cut_c, vec4(INK, 1.0), pen(p.x, l * 0.040 * open));
-			cut_c = mix(cut_c, vec4(vec3(0.80, 0.86, 0.84), 1.0), pen(p.x + l * 0.075, l * 0.022 * max(open - 0.25, 0.0)) * (1.0 - cut_c.a));
-		} else {
-			if (cloth && !hangs) { slit = max(slit, l * 0.24 * open - abs(p.x) - 0.0035 * tri(p.y * 60.0 + dice)); }
-			vec3 h = healed(p, l * 0.92, dice * 9.0) * step(0.55, closed[i]);
-			old = max(old, h);
-			if (closed[i] < 0.55 && tg_blood.a > 0.0) { cut_c = mix(cut_c, vec4(tg_blood.rgb * 0.30, 1.0), step(abs(p.x), gash)); }
-		}
-		if (tg_blood.a > 0.0) {                                   // one spot with a few big lobes, and it runs down in three threads
-			float round_at = atan(q.y, q.x);
-			float blot = length(q * vec2(1.0, 0.85)) - w.w * (0.40 + 0.10 * sin(round_at * 3.0 + dice * 20.0) + 0.05 * sin(round_at * 5.0 + dice * 50.0));
-			for (int k = 0; k < 3; k++) {
-				float r1 = h1(dice * 71.0 + float(k));
-				float x = q.x - w.w * (0.30 * (float(k) - 1.0) + 0.12 * (r1 - 0.5)) - 0.003 * sin(q.y * 45.0 + r1 * 6.0);
-				float len = w.w * (0.75 + 1.10 * r1);
-				float down = clamp(-q.y / len, 0.0, 1.0);
-				float thick = w.w * mix(0.075, 0.035, down) + w.w * 0.030 * smoothstep(0.86, 0.95, down);
-				blot = min(blot, q.y > 0.0 ? 1.0 : length(vec2(x, max(-q.y - len, 0.0))) - thick);
-			}
-			sore = blot < sore.x ? vec2(blot, 1.0 - closed[i]) : sore;
-		}
-	}
-	hole = max(hole, slit);
-	bool bare = hole > 0.0;
-	if (bare) {
-		skin = true;
-		metal = false;
-	}
-	if (hangs) { body = fold(v_rest); }
-	vec3 base = bare && skin_own.x >= 0.0 ? skin_own : texture(albedo_tex, UV).rgb;
-	if (cloth && !hangs) { body = max(body, sinew(v_rest)); }
-	bool by_ear = false;
-	if (head > 0.5 && skin) {
-		body = ear(v_rest) * drawn;
-		by_ear = abs(v_rest.x) > 0.050 && length(v_rest.zy - vec2(-0.0195, 1.636)) < 0.046;
-		if (skin_own.x >= 0.0) { base = skin_own; }
-	}
-	bool neck = skin && !bare && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14; // under the chin it is always dark, and that hides where head and collar meet
-	bool collar = v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14;
-	if (neck && head < 0.5) { discard; }                         // slivers of skin on the coat's and sleeves' own meshes: the head brings the neck
-	vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
-	vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
-	vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
-	l = normalize(l * vec3(1.0, 0.7, 0.5) + vec3(-0.10, 0.45, front));
-	float nl = skin ? dot(n, face_l) - 0.30 : dot(n, l) - cut - dark_col[slot].a;
-	if (chest_at.w > 0.0 && !hair) {
-		float behind = (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).z - VERTEX.z;
-		nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
-	}
-	float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING || hangs ? 1.0 : 0.0); // where the coat bends its lining comes through the cloth: from outside both are one
-	if (neck || hair && hair_flat > 0.5) { lit = 0.0; }
-	vec3 light_c;
-	vec3 shade_c;
-	if (skin) {
-		light_c = base * skin_lit;
-		shade_c = base * skin_dark;
-	} else if (lit_col[slot].a > 0.5 && !(hair && own_hair > 0.5)) {
-		light_c = lit_col[slot].rgb;
-		shade_c = dark_col[slot].rgb;
+	vec3 c;
+	if (!FRONT_FACING && v_hang < 0.5) {
+		// The inside of sleeve, collar and cuff is one flat shadow. Nearly all of it lies hidden behind what one sees, yet a phone paid for every line on it.
+		if (skin && head < 0.5 && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14) { discard; }
+		vec3 own = skin && head > 0.5 && skin_own.x >= 0.0 ? skin_own : texture(albedo_tex, UV).rgb;
+		c = skin ? own * skin_dark : (lit_col[slot].a > 0.5 && !(hair && own_hair > 0.5) ? dark_col[slot].rgb :
+			(own * mix(1.05, 1.7, clamp(1.0 - lum(own) * 6.0, 0.0, 1.0)) + vec3(0.008, 0.007, 0.014)) * vec3(0.30, 0.20, 0.32));
 	} else {
-		float b = lum(base);
-		light_c = base * mix(1.05, 1.7, clamp(1.0 - b * 6.0, 0.0, 1.0)) + vec3(0.008, 0.007, 0.014);
-		shade_c = light_c * vec3(0.30, 0.20, 0.32);
-	}
-	vec3 c = mix(shade_c, light_c, lit);
-	if (bare) {
-		c = mix(c, shade_c * 0.80, step(hole, 0.0065) * lit);        // the cloth stands off and throws a shadow on him
-		if (v_rest.x < 0.0 && on_arm(v_rest)) {                     // what he brought from older fights
-			vec2 a = vec2((arm_at(v_rest).x - 0.60) * 0.226, (arm_at(v_rest).y - 1.20) * 0.050);
-			old = max(old, healed(vec2(a.y * 0.88 + a.x * 0.47, a.x * 0.88 - a.y * 0.47), 0.046, 1.0));
-			old = max(old, healed(vec2(a.y * 0.80 - a.x * 0.60 - 0.020, a.x * 0.80 + a.y * 0.60 - 0.012), 0.024, 4.0));
+		vec3 n = normalize(NORMAL);
+		if (!FRONT_FACING) { n = -n; }
+		vec3 v = normalize(VIEW);
+		vec2 body = torso > 0.5 ? anatomy(v_rest) * drawn : vec2(0.0);
+		bool hangs = v_hang > 0.5;
+		float gone = rip(v_rest, v_hang);
+		if (gone > 0.0) { discard; }
+		bool cloth = !skin && !hair && !metal && (slot == 8 || hangs);
+		float hole = slot == 8 ? bared(v_rest) : -1.0;               // the sleeve is open here
+		float slit = -1.0;                                            // ... or a blow has cut it open
+		vec4 cut_c = vec4(0.0);                                       // a cut in plate, flesh or skin: its colour lies over everything
+		vec2 sore = vec2(1.0, 0.0);                                   // blood: metres to its edge, how fresh
+		vec3 old = vec3(0.0);
+		for (int i = 0; i < wounds; i++) {
+			vec4 w = tg_wound[i];
+			if (w.w <= 0.0 || distance(v_rest, w.xyz) > w.w * 3.2 || on_arm(w.xyz) != on_arm(v_rest)) { continue; }
+			float dice = h1(floor(w.x * 311.0) + floor(w.y * 173.0) * 3.0);
+			vec2 q = seen_from(v_rest, w.xyz);
+			float lean = (0.35 + 0.65 * dice) * (dice > 0.5 ? 1.0 : -1.0);
+			vec2 p = vec2(q.x * cos(lean) - q.y * sin(lean), q.y * cos(lean) + q.x * sin(lean)); // x across the cut, y along it
+			float l = w.w * 0.85;
+			float s = p.y / l;
+			float open = max(1.0 - s * s, 0.0);
+			float gash = l * 0.085 * open * (1.0 - closed[i]);
+			if (metal) {                                              // plate is dented, not opened: a dark groove with one bright lip
+				cut_c = mix(cut_c, vec4(INK, 1.0), pen(p.x, l * 0.040 * open));
+				cut_c = mix(cut_c, vec4(vec3(0.80, 0.86, 0.84), 1.0), pen(p.x + l * 0.075, l * 0.022 * max(open - 0.25, 0.0)) * (1.0 - cut_c.a));
+			} else {
+				if (cloth && !hangs) { slit = max(slit, l * 0.24 * open - abs(p.x) - 0.0035 * tri(p.y * 60.0 + dice)); }
+				vec3 h = healed(p, l * 0.92, dice * 9.0) * step(0.55, closed[i]);
+				old = max(old, h);
+				if (closed[i] < 0.55 && tg_blood.a > 0.0) { cut_c = mix(cut_c, vec4(tg_blood.rgb * 0.30, 1.0), step(abs(p.x), gash)); }
+			}
+			if (tg_blood.a > 0.0) {                                   // one spot with a few big lobes, and it runs down in three threads
+				float round_at = atan(q.y, q.x);
+				float blot = length(q * vec2(1.0, 0.85)) - w.w * (0.40 + 0.10 * sin(round_at * 3.0 + dice * 20.0) + 0.05 * sin(round_at * 5.0 + dice * 50.0));
+				for (int k = 0; k < 3; k++) {
+					float r1 = h1(dice * 71.0 + float(k));
+					float x = q.x - w.w * (0.30 * (float(k) - 1.0) + 0.12 * (r1 - 0.5)) - 0.003 * sin(q.y * 45.0 + r1 * 6.0);
+					float len = w.w * (0.75 + 1.10 * r1);
+					float down = clamp(-q.y / len, 0.0, 1.0);
+					float thick = w.w * mix(0.075, 0.035, down) + w.w * 0.030 * smoothstep(0.86, 0.95, down);
+					blot = min(blot, q.y > 0.0 ? 1.0 : length(vec2(x, max(-q.y - len, 0.0))) - thick);
+				}
+				sore = blot < sore.x ? vec2(blot, 1.0 - closed[i]) : sore;
+			}
 		}
+		hole = max(hole, slit);
+		bool bare = hole > 0.0;
+		if (bare) {
+			skin = true;
+			metal = false;
+		}
+		if (hangs) { body = fold(v_rest); }
+		vec3 base = bare && skin_own.x >= 0.0 ? skin_own : texture(albedo_tex, UV).rgb;
+		if (cloth && !hangs) { body = max(body, sinew(v_rest)); }
+		bool by_ear = false;
+		if (head > 0.5 && skin) {
+			body = ear(v_rest) * drawn;
+			by_ear = abs(v_rest.x) > 0.050 && length(v_rest.zy - vec2(-0.0195, 1.636)) < 0.046;
+			if (skin_own.x >= 0.0) { base = skin_own; }
+		}
+		bool neck = skin && !bare && v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14; // under the chin it is always dark, and that hides where head and collar meet
+		bool collar = v_rest.y > 1.40 && v_rest.y < 1.532 && length(v_rest.xz) < 0.14;
+		if (neck && head < 0.5) { discard; }                         // slivers of skin on the coat's and sleeves' own meshes: the head brings the neck
+		vec3 key_w = fighter_key.w > 0.5 ? normalize(fighter_key.xyz) : anime_key_dir;
+		vec3 l = normalize((VIEW_MATRIX * vec4(key_w, 0.0)).xyz);
+		vec3 face_l = normalize(l + vec3(0.0, 0.25, 1.1));
+		l = normalize(l * vec3(1.0, 0.7, 0.5) + vec3(-0.10, 0.45, front));
+		float nl = skin ? dot(n, face_l) - 0.30 : dot(n, l) - cut - dark_col[slot].a;
+		if (chest_at.w > 0.0 && !hair) {
+			float behind = (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).z - VERTEX.z;
+			nl -= smoothstep(0.12, 0.42, behind) * chest_at.w * (skin ? 0.5 : 1.0);
+		}
+		float lit = hard(nl) * (1.0 - body.y) * (FRONT_FACING || hangs ? 1.0 : 0.0); // where the coat bends its lining comes through the cloth: from outside both are one
+		if (neck || hair && hair_flat > 0.5) { lit = 0.0; }
+		vec3 light_c;
+		vec3 shade_c;
+		if (skin) {
+			light_c = base * skin_lit;
+			shade_c = base * skin_dark;
+		} else if (lit_col[slot].a > 0.5 && !(hair && own_hair > 0.5)) {
+			light_c = lit_col[slot].rgb;
+			shade_c = dark_col[slot].rgb;
+		} else {
+			float b = lum(base);
+			light_c = base * mix(1.05, 1.7, clamp(1.0 - b * 6.0, 0.0, 1.0)) + vec3(0.008, 0.007, 0.014);
+			shade_c = light_c * vec3(0.30, 0.20, 0.32);
+		}
+		c = mix(shade_c, light_c, lit);
+		if (bare) {
+			c = mix(c, shade_c * 0.80, step(hole, 0.0065) * lit);        // the cloth stands off and throws a shadow on him
+			if (v_rest.x < 0.0 && on_arm(v_rest)) {                     // what he brought from older fights
+				vec2 a = vec2((arm_at(v_rest).x - 0.60) * 0.226, (arm_at(v_rest).y - 1.20) * 0.050);
+				old = max(old, healed(vec2(a.y * 0.88 + a.x * 0.47, a.x * 0.88 - a.y * 0.47), 0.046, 1.0));
+				old = max(old, healed(vec2(a.y * 0.80 - a.x * 0.60 - 0.020, a.x * 0.80 + a.y * 0.60 - 0.012), 0.024, 4.0));
+			}
+		}
+		if (skin) {
+			c = mix(c, shade_c, old.y);
+			c = mix(c, mix(shade_c * 1.45, min(light_c * 1.20 + vec3(0.05, 0.03, 0.03), vec3(1.0)), lit), old.x);
+			c = mix(c, vec3(0.10, 0.022, 0.026), old.z);
+		}
+		if (hatch > 0.0 && !skin && !hair) { // laid down on the paper, not on the plate: slanting strokes that run out into the light
+			vec2 q = VERTEX.xy - (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).xy;
+			float y = (q.y * 0.80 + q.x * 0.60) / 0.017;
+			float along = (q.x * 0.80 - q.y * 0.60) / 0.017;
+			float id = floor(y + 0.10 * sin(along * 0.55));
+			y += 0.10 * sin(along * 0.55);
+			float edge = 0.05 + 0.24 * h1(id + 2.0);                 // how far into the light this stroke runs
+			float w = clamp(1.0 - nl / edge, 0.0, 1.0) * 0.62;
+			float px = max(fwidth(y) * 2.0, 0.0001);
+			float stroke = clamp((w - abs(fract(y) - 0.5) * 2.0) / px + 0.5, 0.0, 1.0) * step(0.001, w) * (1.0 - smoothstep(0.5, 1.1, px));
+			c = mix(c, shade_c, stroke * hatch * lit);
+		}
+		vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); // the plate as it stands, not as it is shaded
+		float turned = 1.0 - abs(dot(flat_n, v));
+		if (torso > 0.5 && slot == 9 && v_rest.z > 0.0) { // the gleam on the breastplate: two slanting strokes, always at the same place
+			float along = v_rest.y - 1.385 + v_rest.x * 0.55;
+			float across = v_rest.x + 0.085 - (v_rest.y - 1.385) * 0.45;
+			float g = max(step(abs(across), 0.012 * (1.0 - smoothstep(0.02, 0.036, abs(along)))), step(abs(across - 0.026), 0.004 * (1.0 - smoothstep(0.012, 0.028, abs(along + 0.006)))));
+			c = mix(c, vec3(0.93, 0.90, 0.90), g * lit * shine);
+		}
+		if (hair) { // one band of light round the crown, as a comb would leave it
+			float band = dot(n, normalize(vec3(-0.35, 0.80, 0.50))) + 0.03 * sin(v_rest.x * 260.0 + v_rest.z * 210.0);
+			c = mix(c, light_c * 3.2 + vec3(0.030, 0.022, 0.040), hard(band - 0.965) * lit);
+		}
+		c = mix(c, skin ? vec3(0.030, 0.008, 0.012) : INK, body.x);
+		// The light from behind: one thin ribbon on the shadow side.
+		float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+		float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
+		float rim = hard(away - (1.0 - ribbon)) * step(0.55, turned) * (skin || slot == 11 ? 0.0 : 1.0) * hard(side - 0.45) * (by_ear || hangs || collar ? 0.0 : 1.0) * (FRONT_FACING ? 1.0 : 0.0);
+		c = mix(c, rim_col * (metal ? 1.0 : 0.62), rim * (1.0 - lit));
+		c = mix(c, INK, max(pen(hole, slot == 8 ? 0.0022 : 0.0), pen(gone, hangs ? 0.0026 : 0.0)));
+		if (sore.y > 0.0 && !hair) {                                 // as it closes, the spot shrinks and dries
+			float edge = sore.x + (1.0 - sore.y) * 0.05;
+			vec3 red = tg_blood.rgb * mix(0.42, 1.0, lit) * mix(0.45, 1.0, sore.y);
+			c = mix(c, red, hard(-edge));
+			c = mix(c, tg_blood.rgb * 0.22, pen(edge, 0.0013));
+		}
+		c = mix(c, cut_c.rgb, cut_c.a);
 	}
-	if (skin) {
-		c = mix(c, shade_c, old.y);
-		c = mix(c, mix(shade_c * 1.45, min(light_c * 1.20 + vec3(0.05, 0.03, 0.03), vec3(1.0)), lit), old.x);
-		c = mix(c, vec3(0.10, 0.022, 0.026), old.z);
-	}
-	if (hatch > 0.0 && !skin && !hair) { // laid down on the paper, not on the plate: slanting strokes that run out into the light
-		vec2 q = VERTEX.xy - (VIEW_MATRIX * vec4(chest_at.xyz, 1.0)).xy;
-		float y = (q.y * 0.80 + q.x * 0.60) / 0.017;
-		float along = (q.x * 0.80 - q.y * 0.60) / 0.017;
-		float id = floor(y + 0.10 * sin(along * 0.55));
-		y += 0.10 * sin(along * 0.55);
-		float edge = 0.05 + 0.24 * h1(id + 2.0);                 // how far into the light this stroke runs
-		float w = clamp(1.0 - nl / edge, 0.0, 1.0) * 0.62;
-		float px = max(fwidth(y) * 2.0, 0.0001);
-		float stroke = clamp((w - abs(fract(y) - 0.5) * 2.0) / px + 0.5, 0.0, 1.0) * step(0.001, w) * (1.0 - smoothstep(0.5, 1.1, px));
-		c = mix(c, shade_c, stroke * hatch * lit);
-	}
-	vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); // the plate as it stands, not as it is shaded
-	float turned = 1.0 - abs(dot(flat_n, v));
-	if (torso > 0.5 && slot == 9 && v_rest.z > 0.0) { // the gleam on the breastplate: two slanting strokes, always at the same place
-		float along = v_rest.y - 1.385 + v_rest.x * 0.55;
-		float across = v_rest.x + 0.085 - (v_rest.y - 1.385) * 0.45;
-		float g = max(step(abs(across), 0.012 * (1.0 - smoothstep(0.02, 0.036, abs(along)))), step(abs(across - 0.026), 0.004 * (1.0 - smoothstep(0.012, 0.028, abs(along + 0.006)))));
-		c = mix(c, vec3(0.93, 0.90, 0.90), g * lit * shine);
-	}
-	if (hair) { // one band of light round the crown, as a comb would leave it
-		float band = dot(n, normalize(vec3(-0.35, 0.80, 0.50))) + 0.03 * sin(v_rest.x * 260.0 + v_rest.z * 210.0);
-		c = mix(c, light_c * 3.2 + vec3(0.030, 0.022, 0.040), hard(band - 0.965) * lit);
-	}
-	c = mix(c, skin ? vec3(0.030, 0.008, 0.012) : INK, body.x);
-	// The light from behind: one thin ribbon on the shadow side.
-	float away = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-	float side = dot(n, normalize(vec3(l.x > 0.0 ? -0.80 : 0.80, 0.30, -0.45)));
-	float rim = hard(away - (1.0 - ribbon)) * step(0.55, turned) * (skin || slot == 11 ? 0.0 : 1.0) * hard(side - 0.45) * (by_ear || hangs || collar ? 0.0 : 1.0) * (FRONT_FACING ? 1.0 : 0.0);
-	c = mix(c, rim_col * (metal ? 1.0 : 0.62), rim * (1.0 - lit));
-	c = mix(c, INK, max(pen(hole, slot == 8 ? 0.0022 : 0.0), pen(gone, hangs ? 0.0026 : 0.0)));
-	if (sore.y > 0.0 && !hair) {                                 // as it closes, the spot shrinks and dries
-		float edge = sore.x + (1.0 - sore.y) * 0.05;
-		vec3 red = tg_blood.rgb * mix(0.42, 1.0, lit) * mix(0.45, 1.0, sore.y);
-		c = mix(c, red, hard(-edge));
-		c = mix(c, tg_blood.rgb * 0.22, pen(edge, 0.0013));
-	}
-	c = mix(c, cut_c.rgb, cut_c.a);
 	if (hit_flash.a > 1.5) {
 		c = vec3(step(0.3, lum(c)));
 	} else if (hit_flash.a > 0.001) {
