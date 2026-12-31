@@ -80,7 +80,7 @@ func _do_bout() -> void: # a film of both: she opens, he answers (reel=2 keeps e
 			var across: Vector3 = (guest._rival_at() - player.global_position).cross(Vector3.UP).normalized()
 			if side != Vector3.ZERO and across.dot(side) < 0.0:
 				across = -across # they changed places: the lens stays
-			side = across if side == Vector3.ZERO else side.slerp(across, 0.08).normalized()
+			side = across if side == Vector3.ZERO else side.lerp(across, 0.08).normalized()
 			across = side
 			_look_from(mid + across * (wide + 1.2) + Vector3(0.0, 0.15, 0.0), mid + Vector3(0.0, 0.15, 0.0), 46.0, 0.0)
 		await _frames(1)

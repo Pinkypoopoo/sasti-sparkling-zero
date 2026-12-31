@@ -94,7 +94,7 @@ func live(delta: float, own: bool) -> void:
 	var yaw: float = skel.global_basis.get_euler().y
 	var chest: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest"))).origin
 	var spine: Vector3 = (chest - hips).normalized()
-	_up = _up.slerp((Vector3.UP if spine.y > 0.75 else spine.lerp(Vector3.UP, 0.35).normalized()), 1.0 - exp(-delta * 6.0)).normalized() # thrown to the ground it goes with him, a little late
+	_up = _up.lerp((Vector3.UP if spine.y > 0.75 else spine.lerp(Vector3.UP, 0.35).normalized()), 1.0 - exp(-delta * 6.0)).normalized() # thrown to the ground it goes with him, a little late
 	global_transform = Transform3D(Basis(Quaternion(Vector3.UP, _up)) * Basis(Vector3.UP, yaw), _at + Vector3(0.0, 1.07, 0.0) - _up * 1.07)
 	var o: float = smoothstep(0.0, 1.0, _open)
 	_coil.basis = Basis(Vector3.UP, sin(_t * 0.5) * 0.22 + o * 2.4).scaled(Vector3(1.0 + o * 0.7, 1.0 - o * 0.25, 1.0 + o * 0.7))
