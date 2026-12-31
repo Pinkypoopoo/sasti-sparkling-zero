@@ -1,4 +1,5 @@
 """Her armour, skull and sword, put together out of single plates (plates.py)."""
+import os
 import numpy as np
 import body, sculpt as S
 import plates as P
@@ -184,6 +185,26 @@ def turned(v, yaw, pitch, roll=0.0):
     c, s = np.cos(roll), np.sin(roll)
     Z = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
     return v @ (Y @ X @ Z).T
+
+
+def beast(sk):
+    """The horned helmet of a dead beast (parts/skull.npz, made ready by found.py). Its long snout is pushed back and broadened here."""
+    q = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts", "skull.npz"))
+    v, n = q["v"].astype(float), q["n"].astype(float)
+    front, top = v[:, 2].max(), v[:, 1].max()
+    z0 = front - 0.95 * 0.5 * np.ptp(v[:, 2])
+    t = np.clip((v[:, 2] - z0) / (front - z0), 0, 1)
+    face = t * np.clip((0.42 - v[:, 1]) / 0.25, 0, 1)
+    v[:, 2] -= 0.42 * (front - z0) * face ** 1.3 * 1.0
+    v[:, 0] *= 1 + 0.55 * face
+    v[:, 1] += 0.10 * face
+    k = 0.215 / np.ptp(v[:, 0])
+    v *= k
+    m = {"v": turned(v - [0, 0.02, 0.015], 0.42, 0.10, -0.05) + SKULL_AT, "n": turned(n, 0.42, 0.10, -0.05), "f": q["f"].astype(int), "ao": q["ao"].astype(float), "edge": q["edge"] * 0.75, "uv": np.stack([v[:, 0] + v[:, 2] * 0.6, v[:, 1]], 1) * 3, "bone": np.full(len(v), 0.12)}
+    W = np.zeros((len(v), len(sk.names)))
+    W[:, sk.index["Arm_R"]] = 0.18
+    W[:, sk.index["LeftShoulder"]] = 0.82
+    return m, W
 
 
 def skull(sk, rng, step=0.0023):

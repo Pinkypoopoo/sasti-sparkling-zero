@@ -601,7 +601,7 @@ def main(path):
     B = Body(SHAPE, sk, eyes_wide, plain=True, head_scale=1.10, girth=1.04)
     L = forge.limbs(B, sk)
     a = forge.arm(B, sk, L, rng)
-    steel = [forge.cuirass(B, sk, L, rng), a, forge.mirrored(*a, sk), forge.shoulder(sk, L, rng, True), forge.mirrored(*forge.shoulder(sk, L, rng), sk), forge.skull(sk, rng), padding(B, sk)]
+    steel = [forge.cuirass(B, sk, L, rng), a, forge.mirrored(*a, sk), forge.shoulder(sk, L, rng, True), forge.mirrored(*forge.shoulder(sk, L, rng), sk), (forge.beast(sk) if os.environ.get("SKULL") == "beast" else forge.skull(sk, rng)), padding(B, sk)]
     pair = [forge.foot(sk, L), forge.knee(B, sk, L)] + ([forge.iron_legs(B, sk, L)] + forge.tassets(sk) if FULL else [])
     steel += [q for one in pair for q in (one, forge.mirrored(*one, sk))]
     B0 = B
