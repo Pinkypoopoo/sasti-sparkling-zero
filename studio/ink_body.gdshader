@@ -14,9 +14,11 @@ uniform vec3 mid_col : source_color = vec3(0.36, 0.355, 0.375);
 uniform vec3 light_col : source_color = vec3(0.90, 0.89, 0.86);
 uniform vec3 rim_col : source_color = vec3(0.86, 0.93, 1.0);
 uniform vec3 skin_lit : source_color = vec3(0.88, 0.865, 0.845);
-uniform vec3 skin_mid : source_color = vec3(0.57, 0.555, 0.56);
+uniform vec3 skin_mid : source_color = vec3(0.62, 0.605, 0.625);
 uniform vec3 skin_dark : source_color = vec3(0.20, 0.19, 0.205);
 uniform vec3 glow_col : source_color = vec3(1.0, 0.5, 0.2);
+uniform vec3 eye_dark : source_color = vec3(0.10, 0.20, 0.34);
+uniform vec3 eye_light : source_color = vec3(0.60, 0.86, 0.98);
 uniform float relief = 1.0;
 uniform float shine = 1.0;
 uniform float rim = 1.0;
@@ -77,23 +79,28 @@ void fragment() {
 			col = mix(col, mid_col * 1.2, cut(COLOR.g + g.b * 0.25, 0.86, 0.02) * step(0.3, lit));
 		}
 	} else if (part == 1) {
+		if (COLOR.b > 0.0) { // a face is lit as it is drawn: one clean soft shade on the far side, nothing across the features
+			vec3 front = normalize(vec3(v.x, 0.0, v.z));
+			lit = mix(lit, dot(big, normalize(k * 0.95 + front * 0.62)) * 0.5 + 0.5, COLOR.b);
+		}
 		float tone = lit * open;
 		vec4 paint = texture(face, UV2) * step(0.5, COLOR.b);
 		float hatch = 0.0;
-		float body = 1.0 - step(0.5, COLOR.b); // a painted body, a cleanly cut face
-		col = mix(skin_dark, skin_mid, mix(cut(tone + hatch * 0.6, 0.40, 0.010), smoothstep(0.18, 0.50, tone + hatch * 0.5), body));
-		col = mix(col, skin_lit, mix(cut(tone + hatch, 0.57, 0.010), smoothstep(0.46, 0.64, tone + hatch * 0.6), body));
-		col = mix(col, paint.rgb * mix(0.55, 1.0, cut(tone, 0.40, 0.01)), paint.a);
+		float body = 1.0 - COLOR.b; // a painted body, a cleanly cut face
+		col = mix(skin_dark, skin_mid, mix(1.0, smoothstep(0.18, 0.50, tone + hatch * 0.5), body));
+		col = mix(col, skin_lit, mix(smoothstep(0.60, 0.68, tone), smoothstep(0.46, 0.64, tone + hatch * 0.6), body));
+		col = mix(col, paint.rgb * mix(0.80, 1.0, smoothstep(0.60, 0.68, tone)), paint.a);
 	} else if (part == 2) {
-		vec2 c = UV - 0.5;
-		float r = length(c * vec2(1.0, 1.0));
-		col = mix(vec3(0.66, 0.65, 0.64), vec3(0.30, 0.29, 0.31), cut(UV.y, 0.0, 0.01) * cut(0.44 - UV.y, 0.0, 0.02));
-		float iris = 1.0 - cut(r, 0.255, 0.008);
-		vec3 ic = mix(vec3(0.10, 0.13, 0.17), vec3(0.62, 0.74, 0.80), smoothstep(-0.10, 0.22, c.y) * (0.75 + 0.25 * sin(atan(c.y, c.x) * 26.0)));
-		ic = mix(vec3(0.02), ic, cut(0.232 - r, 0.0, 0.008));
-		ic = mix(ic, vec3(0.01), 1.0 - cut(r, 0.085, 0.008));
-		col = mix(col, ic, iris);
-		col = mix(col, vec3(1.0), 1.0 - cut(length(c - vec2(-0.085, -0.105)), 0.045, 0.008));
+		vec2 c = UV - 0.5; // white, a clear iris that is dark above and full of light below, two lights
+		float r = length(c * vec2(1.0, 0.94));
+		col = mix(vec3(0.93, 0.93, 0.945), vec3(0.56, 0.56, 0.62), smoothstep(-0.10, -0.26, c.y));
+		vec3 ic = mix(eye_dark, eye_light, smoothstep(-0.16, 0.20, c.y));
+		ic += vec3(0.10, 0.12, 0.14) * smoothstep(0.55, 1.0, sin(atan(c.y, c.x) * 30.0)) * smoothstep(0.10, 0.20, r) * step(-0.05, c.y);
+		ic = mix(ic, eye_dark * 0.35, smoothstep(0.215, 0.245, r));
+		ic = mix(ic, vec3(0.012, 0.014, 0.022), 1.0 - cut(length(c * vec2(1.0, 0.85)), 0.088, 0.008));
+		col = mix(col, ic, 1.0 - cut(r, 0.272, 0.008));
+		col = mix(col, vec3(1.0), 1.0 - cut(length((c - vec2(-0.085, -0.095)) * vec2(1.0, 0.8)), 0.052, 0.008));
+		col = mix(col, vec3(0.95, 0.98, 1.0), (1.0 - cut(length(c - vec2(0.10, 0.12)), 0.026, 0.008)) * 0.9);
 	} else if (part == 3) {
 		float tone = lit * 0.9 + sin(UV.x * 90.0 + UV.y * 5.0) * 0.07;
 		float strip = UV.x * 11.0 + 0.10 * sin(UV.y * 7.0);
@@ -109,10 +116,10 @@ void fragment() {
 		// one smooth sheet: soft light over the whole fall, a few fine dark strokes, a band of gloss
 		float strand = texture(ink, vec2(UV.x * 0.16 + COLOR.b, UV.y * 0.06)).b;
 		float fine = texture(ink, vec2(UV.x * 0.42 + COLOR.b * 3.0, UV.y * 0.05)).b;
-		float tone = lit * 0.80 + COLOR.r * 0.16 + (strand - 0.5) * 0.30 - smoothstep(0.55, 1.0, COLOR.g) * 0.14;
+		float tone = lit * 0.80 + COLOR.r * 0.16 + (strand - 0.5) * 0.16 - smoothstep(0.55, 1.0, COLOR.g) * 0.14;
 		col = mix(skin_dark * 1.2, skin_mid * 1.05, smoothstep(0.20, 0.50, tone));
 		col = mix(col, light_col * 0.92, smoothstep(0.44, 0.68, tone));
-		col *= 1.0 - 0.42 * cut(0.36 - fine, 0.0, 0.03) * (1.0 - 0.4 * smoothstep(0.5, 0.9, tone));
+		col *= 1.0 - 0.30 * cut(0.33 - fine, 0.0, 0.03) * (1.0 - 0.4 * smoothstep(0.5, 0.9, tone));
 		float band = abs(COLOR.g - 0.17 - 0.012 * sin(COLOR.b * 40.0) - (fine - 0.5) * 0.05);
 		col = mix(col, vec3(1.0, 0.995, 0.98), smoothstep(0.045, 0.0, band) * smoothstep(0.45, 0.7, tone) * 0.85);
 	}

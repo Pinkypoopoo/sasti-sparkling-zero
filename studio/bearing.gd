@@ -6,10 +6,14 @@ const CALM: Array[String] = ["idle", "w_idle", "stand", "fist_idle"]
 var stands: Dictionary = {}     # "bare", "armed": pose
 var armed: bool = false
 var forced: bool = false
+var planted: bool = false      # the sword stands in the ground: after a while without a fight
+var _still: float = 0.0
+const PATIENCE: float = 3.0
 var player: AnimationPlayer = null
 var _solver: RefCounted = Solver.new()
 var _w: float = 0.0
 var _t: float = 0.0
+var _p: float = 0.0
 var _hips: int = -1
 
 func setup(skel: Skeleton3D, ap: AnimationPlayer, poses: Dictionary) -> void:
@@ -26,16 +30,21 @@ func _process_modification_with_delta(delta: float) -> void:
 	var calm: bool = forced
 	for c in CALM:
 		calm = calm or clip == c or clip.begins_with(c + "_")
-	calm = calm and not clip.ends_with("_fpp")
+	calm = (calm or planted and clip == "taunt") and not clip.ends_with("_fpp")
 	_w = move_toward(_w, 1.0 if calm else 0.0, delta * (4.0 if calm else 14.0))
+	_still = _still + delta if calm and armed else 0.0
+	planted = _still > PATIENCE and stands.has("planted")
 	if _w <= 0.0:
 		return
 	_t += delta
+	_p = move_toward(_p, 1.0 if planted else 0.0, delta * 3.0)
 	var was: Array = []
 	for b in _solver.driven:
 		was.append(skel.get_bone_pose_rotation(b))
 	var at: Vector3 = skel.get_bone_pose_position(_hips)
 	var pose: Dictionary = (stands["armed"] if armed and stands.has("armed") else stands["bare"]).duplicate()
+	if _p > 0.0:
+		pose = Solver.between(pose, stands["planted"], smoothstep(0.0, 1.0, _p)).duplicate()
 	var b1: float = sin(_t * 1.9)
 	pose["chest"] = (pose["chest"] as Vector3) + Vector3(-1.6 * b1, 0.0, 0.5 * sin(_t * 0.7))
 	pose["hips"] = (pose["hips"] as Vector3) + Vector3(0.006 * sin(_t * 0.7), 0.0, 0.004 * b1)

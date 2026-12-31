@@ -12,8 +12,12 @@ const STANDS: Dictionary = {
 			"al": Vector3(0.40, 0.16, -0.82), "el": Vector3(0.9, -0.7, 0.0), "pl": Vector3(-0.8, -0.2, 0.0), "ar": Vector3(-0.46, 0.02, -0.80), "er": Vector3(-0.9, -0.7, 0.0), "pr": Vector3(0.8, 0.0, 0.0)},
 		"armed": {"hips": Vector3(0.05, -0.02, -0.07), "pelvis": Vector3(0.0, 7.0, -14.0), "chest": Vector3(-3.0, -5.0, -10.0), "look": Vector3(-2.0, -4.0, 0.0),
 			"ll": Vector3(0.17, -0.12, 0.0), "yl": 28.0, "kl": Vector3(0.45, 1.0, 0.0), "lr": Vector3(-0.13, 0.16, 0.0), "yr": 10.0, "kr": Vector3(-0.2, 1.0, 0.0),
-			"al": Vector3(0.52, 0.10, -0.74), "el": Vector3(0.7, -1.0, 0.0), "pl": Vector3(-1.0, 0.0, 0.0), "fl": Vector3(0.25, -0.75, -0.75), "ar": Vector3(-0.44, 0.20, -0.72), "er": Vector3(-1.0, -0.5, 0.0), "pr": Vector3(0.7, 0.0, -0.5)}},
+			"al": Vector3(0.52, 0.10, -0.74), "el": Vector3(0.7, -1.0, 0.0), "pl": Vector3(-1.0, 0.0, 0.0), "fl": Vector3(0.25, -0.75, -0.75), "ar": Vector3(-0.44, 0.20, -0.72), "er": Vector3(-1.0, -0.5, 0.0), "pr": Vector3(0.7, 0.0, -0.5)},
+		"planted": {"hips": Vector3(-0.05, 0.0, -0.05), "pelvis": Vector3(-4.0, -6.0, -8.0), "chest": Vector3(-7.0, 5.0, -4.0), "look": Vector3(-9.0, 5.0, 4.0),
+			"ll": Vector3(0.15, -0.06, 0.0), "yl": 22.0, "kl": Vector3(0.35, 1.0, 0.0), "lr": Vector3(-0.17, 0.16, 0.0), "yr": 16.0, "kr": Vector3(-0.4, 1.0, 0.0),
+			"al": Vector3(0.12, 0.70, -0.42), "el": Vector3(1.0, -0.5, -0.2), "pl": Vector3(-1.0, 0.1, 0.0), "ar": Vector3(-0.36, 0.0, -0.88), "er": Vector3(-1.0, -0.5, 0.0), "pr": Vector3(0.8, 0.2, 0.0)}},
 }
+const PLANT := Vector3(-0.27, 1.10, 0.40) # where the grip is while the sword stands in the ground
 static var _cache: Dictionary = {}
 var who: String = ""
 var model: Node3D = null
@@ -96,6 +100,10 @@ func wear(on: Node3D, name: String) -> void:
 			m.set_shader_parameter("face", load("res://studio/art/%s_face.png" % name))
 		if part != "eyes" and part != "cloth":
 			m.next_pass = line
+			if part == "skin":
+				var calm: ShaderMaterial = line.duplicate()
+				calm.set_shader_parameter("behind", 0.012) # the pen goes round the face, never into it
+				m.next_pass = calm
 			if part == "hair":
 				var soft: ShaderMaterial = line.duplicate()
 				soft.set_shader_parameter("behind", 0.07)
@@ -154,6 +162,10 @@ func armed(yes: bool) -> void:
 		return
 	var i: int = (body.mesh.get_meta("bones") as Array).find("Blade")
 	var skin: Skin = body.skin
+	if yes and bearing != null and bearing.planted: # it stands in the ground before her, the hand rests on it
+		skin.set_bind_name(i, skel.get_bone_name(0))
+		skin.set_bind_pose(i, skel.get_bone_global_rest(0).affine_inverse() * Transform3D(Basis(Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0), Vector3(0.0, -1.0, 0.0)), PLANT) * Transform3D(Basis.IDENTITY, -Vector3(at[0], at[1], at[2])))
+		return
 	if yes:
 		skin.set_bind_name(i, "Blade")
 		skin.set_bind_pose(i, skel.get_bone_global_rest(skel.find_bone("Blade")).affine_inverse())
@@ -175,7 +187,7 @@ func tune(key: String, value: Variant) -> void:
 # The light goes with the lens in steps, high from the side, and a second one stands behind: one clear black side in every view.
 func light(eye: Camera3D) -> void:
 	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
-	tune("key_dir", Vector3(-0.50, 0.78, 0.42).normalized().rotated(Vector3.UP, yaw))
+	tune("key_dir", Vector3(-0.52, 0.84, 0.06).normalized().rotated(Vector3.UP, yaw))
 	tune("back_dir", Vector3(0.62, 0.40, -0.68).normalized().rotated(Vector3.UP, yaw))
 
 # What the game hangs on him later (blades, another tier's clothes) stays hidden too.
@@ -216,11 +228,12 @@ var _armed: int = -1
 var _own: int = -1
 var _clock: float = 0.0
 var _blink: float = 2.0
-const LID: float = 0.36
+const LID: float = 0.12
 
 func draw_blade(yes: bool) -> void:
-	if int(yes) != _armed:
-		_armed = int(yes)
+	var how: int = int(yes) + int(yes and bearing != null and bearing.planted)
+	if how != _armed:
+		_armed = how
 		armed(yes)
 
 func eyes(own: bool) -> void:

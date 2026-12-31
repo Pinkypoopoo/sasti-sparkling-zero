@@ -28,6 +28,16 @@ func _do_low() -> void:
 		await _shot("low_%03d" % deg)
 	_tell()
 
+func _do_plant() -> void: # nobody comes: the sword goes into the ground
+	await _marks(14.0)
+	_calm()
+	await _frames(int(opt.get("wait", "260")))
+	for row in [[-20, 2.2, -0.80, 0.15, 46.0, "low"], [-20, 3.6, 0.05, 0.0, 40.0, "whole"], [-12, 1.35, 0.50, 0.55, 30.0, "face"]]:
+		_ring(row[0], row[1], row[2], row[3], row[4])
+		await _frames(12)
+		await _shot("plant_" + str(row[5]))
+	_tell()
+
 func _do_duel() -> void:
 	await _marks(3.0)
 	_look_from(player.global_position + _ahead() * 1.4 + _ahead().cross(Vector3.UP) * 4.6 + Vector3(0.0, 0.1, 0.0), player.global_position + _ahead() * 1.5 + Vector3(0.0, 0.05, 0.0), 40.0, 0.0)

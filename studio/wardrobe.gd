@@ -64,6 +64,7 @@ func _process(delta: float) -> void:
 		one.eyes(mine and player.fpp_lens_active())
 		var weapon: Node = player.WeaponMode.of(m) if mine else null
 		one.draw_blade(weapon != null and weapon.armed)
+	_weather()
 	if worn.is_empty():
 		return
 	var look: Node = _studio.get("target_tier") if _studio != null else null
@@ -73,6 +74,25 @@ func _process(delta: float) -> void:
 		var line: Variant = (look.get("_scene") as ShaderMaterial).get_shader_parameter("edge_col")
 		if line is Color:
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, 0.0))
+
+# Her light and her sky come with her: the country turns to charcoal under deep blue.
+const WEATHER: Dictionary = {"thorn": "storm"}
+var _land: Node = null
+func _weather() -> void:
+	var now: Node = player.get_node("Look4")._land() if player.has_node("Look4") else null
+	if now != _land:
+		_land = now
+		_mood = ""
+	if _land == null:
+		return
+	var want: String = ""
+	for id in worn:
+		if worn[id].model == player.custom_model_root and player.tune_f("studio_mood", 1.0) > 0.5:
+			want = str(WEATHER.get(worn[id].who, ""))
+	if want != _mood:
+		_mood = want
+		_land.mood(want)
+var _mood: String = ""
 
 func _exit_tree() -> void:
 	for id in worn:

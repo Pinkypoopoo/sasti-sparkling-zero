@@ -12,7 +12,7 @@ SHAPE = {Y + "caucasian-female-young": .5, Y + "asian-female-young": .5, Y + "un
          Y + "proportions/female-young-averagemuscle-averageweight-idealproportions": 1, "macrodetails/../breast/female-young-averagemuscle-averageweight-maxcup-averagefirmness": .55, "breast/breast-volume-vert-up": .25, "hip/hip-scale-horiz-incr": .25, "torso/measure-waist-circ-decr": .9,
          "nose/nose-scale-horiz-decr": .6, "nose/nose-scale-vert-decr": .3, "nose/nose-scale-depth-decr": .55, "nose/nose-volume-decr": .5, "nose/nose-point-width-decr": .5, "nose/nose-nostrils-width-decr": .6, "nose/nose-hump-decr": .4, "nose/nose-point-up": .3,
          "chin/chin-width-decr": .8, "chin/chin-triangle": .5, "head/head-fat-decr": .2, "head/head-invertedtriangular": .4, "cheek/l-cheek-bones-incr": .3, "cheek/l-cheek-volume-decr": .2,
-         "mouth/mouth-lowerlip-volume-incr": .35, "mouth/mouth-upperlip-volume-incr": .3, "mouth/mouth-scale-horiz-decr": .3, "mouth/mouth-scale-depth-decr": .5, "mouth/mouth-angles-up": .55, "mouth/mouth-scale-vert-incr": .25, "chin/chin-height-decr": .35, "chin/chin-jaw-drop-decr": .4, "eyes/l-eye-corner2-up": .7, "neck/neck-scale-horiz-decr": .5, "ears/l-ear-scale-decr": .6}
+         "mouth/mouth-lowerlip-volume-incr": .2, "mouth/mouth-upperlip-volume-incr": .15, "mouth/mouth-scale-horiz-decr": .55, "mouth/mouth-scale-depth-decr": .5, "mouth/mouth-angles-up": .55, "mouth/mouth-scale-vert-incr": .25, "chin/chin-height-decr": .35, "chin/chin-jaw-drop-decr": .4, "eyes/l-eye-corner2-up": .7, "neck/neck-scale-horiz-decr": .5, "ears/l-ear-scale-decr": .6}
 
 
 def eyes_wide(v, joint, names):
@@ -22,7 +22,7 @@ def eyes_wide(v, joint, names):
         d = np.linalg.norm((v - c) * [1, 1.15, .7], axis=1)
         f = 1 - np.clip((d - .013) / .026, 0, 1)
         f = f * f * (3 - 2 * f)
-        v += f[:, None] * (v - c) * np.array([.34, .46, 0])
+        v += f[:, None] * (v - c) * np.array([.42, .60, 0])
     return v
 
 
@@ -68,11 +68,16 @@ class Body:
         self.tree = cKDTree(self.v)
         self.other = {s: [i for i, n in enumerate(skel.names) if s * skel.at[i][0] < -0.01] for s in (1, -1)}
 
-    def dist(self, p):
+    def dist(self, p, side=0):
         s = p.shape[:-1]
         p = p.reshape(-1, 3)
-        d, i = self.tree.query(p, k=3, distance_upper_bound=0.12)
-        i = np.minimum(i, len(self.v) - 1)
+        if side:  # the inside of a thigh must not feel the other one
+            own = np.where((self.v[:, 0] * side > -0.004) & (self.W[:, self.other[side]].sum(1) < 0.1))[0]
+            d, i = cKDTree(self.v[own]).query(p, k=3, distance_upper_bound=0.12)
+            i = own[np.minimum(i, len(own) - 1)]
+        else:
+            d, i = self.tree.query(p, k=3, distance_upper_bound=0.12)
+            i = np.minimum(i, len(self.v) - 1)
         w = 1 / (d + 1e-4)
         w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
         out = (np.einsum("nkj,nkj->nk", p[:, None] - self.v[i], self.n[i]) * w).sum(1)
@@ -199,22 +204,24 @@ def pauldron(sk, side, rng):
     F = S.Field(c - 0.21, c + [0.21, 0.27, 0.21], 0.0034)
     p = F.p - c
     q = p * [side, 1, 1]
-    if side > 0:
-        out = S.ball(q, (0.005, 0.005, -0.012), (0.102, 0.080, 0.098))                       # cranium
-        out = S.smin(out, S.ball(q, (0.030, -0.035, 0.062), (0.052, 0.045, 0.050)), 0.03)    # muzzle
-        out = S.smin(out, S.ball(q, (0.030, 0.020, 0.072), (0.072, 0.017, 0.026)), 0.012)    # brow
-        for s in (-1, 1):
-            out = S.smin(out, S.ball(q, (0.030 + s * 0.052, -0.018, 0.055), (0.020, 0.017, 0.030)), 0.012)
-        F.d = out
-        for s in (-1, 1):
-            F.carve(S.ball(q, (0.030 + s * 0.031, 0.000, 0.090), (0.0225, 0.0175, 0.034)), 0.006)
-        F.carve(S.ball(q, (0.030, -0.026, 0.112), (0.010, 0.014, 0.022)), 0.004)
-        F.carve(S.ball(q, (0.030, -0.062, 0.085), (0.043, 0.009, 0.060)), 0.004)
-        F.gnarl(0.0050, 30, 41)
-        for i, x in enumerate(np.linspace(-0.008, 0.068, 8)):  # teeth
-            z = 0.106 - 6.0 * (x - 0.030) ** 2
-            w = c + np.array([side * x, -0.050, z])
-            F.spike(w, (0, -1, 0.10), 0.026 + 0.012 * (i in (1, 6)), 0.0058, (0, 0, 0), k=0.002)
+    if side > 0:  # a dead beast looks ahead over her arm: long brow, deep sockets, a snout, a row of fangs
+        q = q / 1.16
+        m = q * [1, 1, 1] - [0.030, 0, 0]  # its own middle
+        mx = np.abs(m[..., 0])
+        sq = np.stack([mx, m[..., 1], m[..., 2]], -1)
+        out = S.ball(m, (-0.010, 0.012, -0.020), (0.090, 0.066, 0.092))
+        out = S.smin(out, S.cone(m, (0, -0.002, 0.040), (0, -0.034, 0.128), 0.046, 0.026), 0.022)          # snout
+        out = S.smin(out, S.cone(sq, (0.012, 0.030, 0.098), (0.074, 0.040, 0.030), 0.010, 0.017), 0.008)     # brows, drawn down to the nose
+        out = S.smin(out, S.cone(sq, (0.026, -0.034, 0.098), (0.076, -0.022, 0.012), 0.010, 0.014), 0.009)   # cheekbone
+        out = S.smin(out, S.cone(sq, (0.072, -0.022, 0.012), (0.066, -0.080, 0.000), 0.014, 0.009), 0.010)   # hinge of the jaw
+        F.d = out * 1.16
+        F.carve(S.ball(sq, (0.043, 0.006, 0.074), (0.025, 0.018, 0.040)) * 1.16, 0.004)
+        F.carve(S.ball(sq, (0.010, -0.016, 0.138), (0.0065, 0.013, 0.020)) * 1.16, 0.003)
+        F.carve(S.ball(sq, (0.050, -0.060, 0.045), (0.022, 0.026, 0.040)) * 1.16, 0.005)
+        F.gnarl(0.0030, 30, 41)
+        for i, a in enumerate(np.linspace(-1.35, 1.35, 13)):  # fangs along the gum
+            g = np.array([0.030 + 0.044 * np.sin(a), -0.046 + 0.006 * abs(a), 0.052 + 0.078 * np.cos(a)]) * 1.16
+            F.spike(c + g * [side, 1, 1], (0.25 * np.sin(a) * side, -1, 0.16 * np.cos(a)), 0.030 + 0.026 * (i in (3, 9)) + 0.010 * (i % 2), 0.0085, (0, 0, -0.12), k=0.004)
         horns = [((0.045, 0.060, 0.030), (0.45, 1, 0.1), 0.17, 0.020, (0.1, 0.5, -0.1)), ((0.085, 0.030, 0.000), (1, 0.75, 0.0), 0.15, 0.019, (0, 0.6, -0.1)),
                  ((0.000, 0.070, -0.010), (0.0, 1, -0.1), 0.13, 0.017, (0.25, 0.2, -0.2)), ((0.095, -0.010, -0.040), (1, 0.25, -0.4), 0.12, 0.016, (0, 0.5, 0)),
                  ((0.040, 0.055, -0.060), (0.4, 0.9, -0.8), 0.13, 0.016, (0, 0.3, 0)), ((0.090, 0.000, 0.050), (1, 0.2, 0.5), 0.08, 0.012, (0, 0.6, 0)), ((0.030, 0.045, 0.080), (0.1, 0.8, 0.9), 0.06, 0.010, (0, 0.7, 0))]
@@ -242,7 +249,7 @@ def leg(B, sk, side, rng):
     F = S.Field(lo, hi, 0.0033)
     p = F.p
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
-    d = B.dist(p)
+    d = B.dist(p, side)
     cx = np.interp(y, [0.1, 0.6, 1.0], [0.04, 0.053, 0.075]) * side
     ang = np.arctan2(z + 0.005, (x - cx) * side)
     # shin and foot: plates; thigh: a net of black sinew over bare skin
@@ -261,7 +268,7 @@ def leg(B, sk, side, rng):
     F.d = S.smin(plate, net, 0.006)
     inner = np.maximum(0.0, 0.0)
     F.d = np.maximum(F.d, y - 1.0 + inner)
-    F.d = np.maximum(F.d, 0.004 - x * side)
+    F.d = np.maximum(F.d, np.where(y > 0.93, 0.004, -0.014) - x * side)
     F.gnarl(0.0026, 38, 55, (1, 0.45, 1))
     knee = np.array([side * 0.052, 0.625, 0.045])
     F.spike(knee, (side * 0.1, 0.55, 1), 0.12, 0.024, (0, 0.6, 0), k=0.02)
@@ -410,10 +417,12 @@ def hair(B, sk, rng):
         path = np.array(path)
         k = np.linspace(0, len(path) - 1, int(len(path) * 1.7))
         path = CubicSpline(range(len(path)), path)(k)
-        for _ in range(3):  # lies on the skin, never under it
+        for _ in range(9):  # lies on the skin, never under it
             d = B.dist(path)
             i = B.tree.query(path)[1]
             path = path + B.n[i] * np.maximum(over - d, 0)[:, None] * (path[:, 1] > sk["Neck"][1] + 0.03)[:, None]
+            path[1:-1] = (path[:-2] + path[1:-1] * 2 + path[2:]) / 4
+        for _ in range(8):
             path[1:-1] = (path[:-2] + path[1:-1] * 2 + path[2:]) / 4
         n = len(path)
         tan = np.gradient(path, axis=0)
@@ -496,8 +505,8 @@ def hair(B, sk, rng):
             end = (1.02 if front else 0.98) + rng.normal(0, 0.05) + (0.10 if ring == 2 else 0)
             hang(aa, h0, end, wide * rng.uniform(0.8, 1.2), lift, i * 0.37, 0.55 + 0.25 * ring)
             i += 1
-    for ring, (count, lift) in enumerate(((19, 0.004), (14, 0.010))):  # the fringe, cut straight
-        for a in np.linspace(np.radians(-56), np.radians(56), count):
+    for ring, (count, lift) in enumerate(((21, 0.004), (17, 0.010))):  # the fringe, cut straight
+        for a in list(np.linspace(np.radians(-56), np.radians(56), count)) + ([] if ring else list(np.radians([-9, -3, 3, 9, 14]))):
             path = []
             for h in np.linspace(0.06, 0.60, 7):
                 q, w = scalp(a * (0.35 + 0.65 * min(1, h * 1.6)), h)
@@ -507,7 +516,7 @@ def hair(B, sk, rng):
             o = np.array([np.sin(a), 0, np.cos(a)])
             for t in np.linspace(0.2, 1, 6):
                 path.append(np.array([q[0] * (1 + 0.04 * t), q[1] + (eye - q[1]) * t, q[2]]) + o * 0.014 * np.sin(t * 2.4))
-            lock(path, 0.0105 * rng.uniform(0.85, 1.2), 0.004, i * 0.37, 0.75 + 0.25 * ring, 0.26, 0.008 + 0.005 * ring)
+            lock(path, 0.0105 * rng.uniform(0.85, 1.2), 0.004, i * 0.37, 0.75 + 0.25 * ring, 0.26, 0.010 + 0.005 * ring)
             i += 1
     for a in (-68, -61, -54, -48, 48, 54, 61, 68):  # straight side locks close the frame of the face
         hang(np.radians(a + rng.normal(0, 1)), 0.04, 1.20 + rng.normal(0, 0.03) - 0.10 * (abs(a) > 60), 0.0165, 0.017, i * 0.37, 1.0)
@@ -582,17 +591,18 @@ def main(path):
     hidden = (ax > 0.17) & (y > 1.2) | (y < 0.60) | (y < 1.33) & (y > 1.02) & (ax < 0.17)
     f = B.f[~hidden[B.f].all(1)]
     keep, inv = np.unique(f, return_inverse=True)
-    head = (y > sk["Head"][1] - 0.045)[keep].astype(float)
+    head = np.clip((y[keep] - sk["Head"][1] + 0.115) / 0.05, 0, 1)  # face light runs out softly down the neck
     m = {"v": B.v[keep], "n": B.n[keep], "f": inv.reshape(-1, 3), "uv": B.v[keep][:, [0, 1]] * 3, "uv2": face_uv(B.v[keep], mid),
          "col": np.stack([np.ones(len(keep)), np.full(len(keep), .5), head, np.zeros(len(keep))], 1), "shapes": {k: d[keep] for k, d in B.shapes.items()}}
-    egg = (m["v"] - (mid + [0, -0.015, -0.075])) / [0.075, 0.115, 0.095]
+    egg = (m["v"] - (mid + [0, -0.012, -0.085])) / [0.074, 0.150, 0.100]
     egg /= np.linalg.norm(egg, axis=1, keepdims=True)
-    soft = (head * np.clip((m["v"][:, 1] - mid[1] + 0.115) / 0.03, 0, 1) * 0.62)[:, None]
+    under = np.clip((-m["n"][:, 1] - 0.40) / 0.60, 0, 1) * np.clip((mid[1] - 0.088 - m["v"][:, 1]) / 0.02, 0, 1)  # only what looks down under the chin keeps its own shade
+    soft = (head * np.clip((m["v"][:, 1] - mid[1] + 0.185) / 0.05, 0, 1) * (1 - under))[:, None]
     m["n"] = m["n"] * (1 - soft) + egg * soft
     m["n"] /= np.linalg.norm(m["n"], axis=1, keepdims=True)
     # contact shadow where armour lies on skin
     t = cKDTree(A["v"])
-    m["col"][:, 0] = np.clip(t.query(m["v"])[0] / 0.022, 0, 1) * 0.35 + 0.65
+    m["col"][:, 0] = np.clip(t.query(m["v"])[0] / 0.022, 0, 1) * 0.16 + 0.84
     out.add("skin", m, B.W[keep])
     # eyes
     es = []
