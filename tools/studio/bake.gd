@@ -7,13 +7,15 @@ func _initialize() -> void:
 	var raw := FileAccess.get_file_as_bytes(a[0] + ".bin")
 	var mesh := ArrayMesh.new()
 	mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var face := ArrayMesh.new() # what moves in the face is a mesh of its own, the rest carries no shapes
+	face.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	var names: Array = []
 	for s in info["surfaces"]:
 		for k in s["shapes"]:
 			if not names.has(k):
 				names.append(k)
 	for k in names:
-		mesh.add_blend_shape(k)
+		face.add_blend_shape(k)
 	for s in info["surfaces"]:
 		var n: int = s["verts"]
 		var arr: Array = []
@@ -28,15 +30,21 @@ func _initialize() -> void:
 		arr[Mesh.ARRAY_BONES] = raw.slice(int(s["b"]), int(s["b"]) + n * 16).to_int32_array()
 		arr[Mesh.ARRAY_WEIGHTS] = raw.slice(int(s["w"]), int(s["w"]) + n * 16).to_float32_array()
 		arr[Mesh.ARRAY_INDEX] = raw.slice(int(s["f"]), int(s["f"]) + int(s["tris"]) * 12).to_int32_array()
+		if s.has("tan"):
+			arr[Mesh.ARRAY_TANGENT] = raw.slice(int(s["tan"]), int(s["tan"]) + n * 16).to_float32_array()
 		var shapes: Array[Array] = []
-		for k in names:
+		var to: ArrayMesh = mesh if s["shapes"].is_empty() else face
+		for k in (names if to == face else []):
 			var b: Array = []
 			b.resize(Mesh.ARRAY_MAX)
 			b[Mesh.ARRAY_VERTEX] = vec3.call(int(s["shapes"].get(k, s["v"])))
 			b[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+			b[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
 			shapes.append(b)
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, shapes, {}, 0)
-		mesh.surface_set_name(mesh.get_surface_count() - 1, s["name"])
+		to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, shapes, {}, 0)
+		to.surface_set_name(to.get_surface_count() - 1, s["name"])
+	if face.get_surface_count() > 0:
+		mesh.set_meta("face", face)
 	mesh.set_meta("bones", info["bones"])
 	mesh.set_meta("extra", info.get("extra", []))
 	mesh.set_meta("move", info.get("move", {}))

@@ -3,6 +3,7 @@ extends RefCounted
 # A studio fighter: a body of its own (studio/<who>.res, made by tools/studio) worn on the game's own skeleton, so every move, blow and flinch stays as it is.
 # wear(model) hides what the model shows and puts the new body on; off() gives everything back. Picture only.
 const PARTS: Dictionary = {"armour": 0, "skin": 1, "eyes": 2, "cloth": 3, "hair": 4, "sword": 5}
+const WEAVE: Dictionary = {"armour": "steel", "sword": "steel", "hair": "hair", "cloth": "rag"} # her own shaders, one for each stuff
 const LOOK: Dictionary = {"scribe": "ember"} # whose shaders he is drawn with; "ink" otherwise
 const Band := preload("res://studio/band.gd")
 const Bearing := preload("res://studio/bearing.gd")
@@ -32,6 +33,7 @@ var who: String = ""
 var model: Node3D = null
 var skel: Skeleton3D = null
 var body: MeshInstance3D = null
+var head: MeshInstance3D = null # skin with the shapes of the face
 var mats: Array[ShaderMaterial] = []
 var _hidden: Array = []
 var _moved: Array = []
@@ -49,6 +51,7 @@ func wear(on: Node3D, name: String) -> void:
 	model = on
 	skel = on.find_children("*", "Skeleton3D", true, false)[0]
 	var mesh: ArrayMesh = load_mesh(name)
+	var base: String = name.trim_suffix("_full") # another outfit, the same person
 	for n in on.find_children("*", "MeshInstance3D", true, false):
 		if _his(n) and not str(n.name).begins_with("Prop_Blade_"):
 			_hidden.append([n, (n as MeshInstance3D).layers])
@@ -83,9 +86,9 @@ func wear(on: Node3D, name: String) -> void:
 			k = skel.get_bone_parent(k)
 		skin.add_named_bind(name_, Transform3D(skel.get_bone_global_rest(i).basis, stand[name_] + d).affine_inverse())
 	bearing = null
-	if STANDS.has(name):
+	if STANDS.has(base):
 		bearing = Bearing.new()
-		bearing.setup(skel, _player(), STANDS[name])
+		bearing.setup(skel, _player(), STANDS[base])
 		skel.add_child(bearing)
 	_hair_swings(mesh)
 	body = MeshInstance3D.new()
@@ -96,36 +99,57 @@ func wear(on: Node3D, name: String) -> void:
 	body.custom_aabb = AABB(Vector3(-1.6, -0.6, -1.6), Vector3(3.2, 3.4, 3.2))
 	skel.add_child(body)
 	body.skeleton = NodePath("..")
-	body.set_blend_shape_value(mesh.get_blend_shape_count() - 3, 0.22) # lids a little low
+	if mesh.has_meta("face"):
+		head = body.duplicate() as MeshInstance3D
+		head.name = "StudioFace_" + name
+		head.mesh = mesh.get_meta("face")
+		skel.add_child(head)
 	if name == "scribe":
 		band = Band.new()
 		skel.add_child(band)
 		band.setup(skel, _player())
 	var line := ShaderMaterial.new()
 	line.shader = load("res://studio/ink_line.gdshader")
+	for one in [body, head]:
+		if one != null:
+			_dress(one, name, base, line)
+
+func _dress(on: MeshInstance3D, name: String, base: String, line: ShaderMaterial) -> void:
+	var mesh: ArrayMesh = on.mesh
 	for s in range(mesh.get_surface_count()):
 		var part: String = mesh.surface_get_name(s)
 		var m := ShaderMaterial.new()
-		m.shader = load("res://studio/%s_%s.gdshader" % [LOOK.get(name, "ink"), "cloth" if part == "cloth" else "body"])
+		var own: String = "" if LOOK.has(name) else str(WEAVE.get(part, ""))
+		m.shader = load("res://studio/%s.gdshader" % own) if own != "" else load("res://studio/%s_%s.gdshader" % [LOOK.get(name, "ink"), "cloth" if part == "cloth" else "body"])
+		match own:
+			"steel":
+				m.set_shader_parameter("ball", load("res://studio/art/steel_ball.png"))
+				m.set_shader_parameter("marks", load("res://studio/art/steel.png"))
+			"hair":
+				m.set_shader_parameter("strands", load("res://studio/art/hair.png"))
+			"rag":
+				m.set_shader_parameter("cloth", load("res://studio/art/cloth.png"))
 		m.set_shader_parameter("part", PARTS[part])
 		m.set_shader_parameter("gnarl", load("res://studio/art/gnarl.png"))
 		m.set_shader_parameter("ink", load("res://studio/art/ink.png"))
-		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_face.png" % name):
-			m.set_shader_parameter("face", load("res://studio/art/%s_face.png" % name))
-		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_chest.png" % name):
-			m.set_shader_parameter("chest", load("res://studio/art/%s_chest.png" % name))
+		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_face.png" % base):
+			m.set_shader_parameter("face", load("res://studio/art/%s_face.png" % base))
+		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_chest.png" % base):
+			m.set_shader_parameter("chest", load("res://studio/art/%s_chest.png" % base))
 		if part != "eyes" and part != "cloth":
 			m.next_pass = line
 			if part == "skin":
 				var calm: ShaderMaterial = line.duplicate()
 				calm.set_shader_parameter("behind", 0.012) # the pen goes round the face, never into it
 				m.next_pass = calm
-			if part == "hair":
+			if part == "hair" and own == "hair":
+				m.next_pass = null # hair is drawn hair by hair, no pen goes round it
+			elif part == "hair":
 				var soft: ShaderMaterial = line.duplicate()
 				soft.set_shader_parameter("behind", 0.07)
 				soft.set_shader_parameter("line_col", Color(0.09, 0.085, 0.10))
 				m.next_pass = soft
-		body.set_surface_override_material(s, m)
+		on.set_surface_override_material(s, m)
 		mats.append(m)
 
 func _joint(b: String, above: String, at: Vector3, stand: Dictionary) -> void:
@@ -200,6 +224,18 @@ func tune(key: String, value: Variant) -> void:
 	for m in mats:
 		m.set_shader_parameter(key, value)
 
+# Eyes and lips to choose: 0 grey, 1 ice, 2 violet, 3 red, 4 gold, 5 green; lips 0 charcoal, 1 natural
+const EYES: Array = [[Color(0.13, 0.135, 0.15), Color(0.74, 0.76, 0.79)], [Color(0.10, 0.20, 0.34), Color(0.60, 0.86, 0.98)], [Color(0.16, 0.09, 0.30), Color(0.74, 0.58, 0.98)], [Color(0.26, 0.02, 0.04), Color(0.96, 0.28, 0.24)], [Color(0.28, 0.15, 0.03), Color(0.98, 0.78, 0.34)], [Color(0.05, 0.20, 0.13), Color(0.50, 0.90, 0.66)]]
+var _face: Vector2i = Vector2i(-1, -1)
+func face(eyes_: int, lips: int) -> void:
+	if LOOK.has(who) or _face == Vector2i(eyes_, lips):
+		return
+	_face = Vector2i(eyes_, lips)
+	var two: Array = EYES[clampi(eyes_, 0, EYES.size() - 1)]
+	tune("eye_dark", two[0])
+	tune("eye_light", two[1])
+	tune("lip_own", float(lips))
+
 # The light goes with the lens in steps, high from the side, and a second one stands behind: one clear black side in every view.
 func light(eye: Camera3D) -> void:
 	var yaw: float = snappedf(eye.global_rotation.y, deg_to_rad(15.0))
@@ -208,7 +244,7 @@ func light(eye: Camera3D) -> void:
 
 # What the game hangs on him later (blades, another tier's clothes) stays hidden too.
 func _his(mi: MeshInstance3D) -> bool:
-	return mi != body and (str(mi.name).begins_with("Prop_") or str(mi.name).begins_with("Outline") or mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 and mi.mesh.surface_get_name(0).begins_with("Vrm"))
+	return mi != body and mi != head and (str(mi.name).begins_with("Prop_") or str(mi.name).begins_with("Outline") or mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 and mi.mesh.surface_get_name(0).begins_with("Vrm"))
 
 func keep() -> void:
 	for n in model.find_children("*", "MeshInstance3D", true, false):
@@ -236,8 +272,9 @@ func off() -> void:
 		band.queue_free()
 	if is_instance_valid(_springs):
 		_springs.queue_free()
-	if is_instance_valid(body):
-		body.queue_free()
+	for one in [body, head]:
+		if is_instance_valid(one):
+			one.queue_free()
 	_hidden.clear()
 	_moved.clear()
 	mats.clear()
@@ -266,8 +303,7 @@ func eyes(own: bool) -> void:
 func live(delta: float) -> void:
 	if band != null:
 		band.live(delta, _own == 1)
-	var mesh: ArrayMesh = body.mesh
-	if mesh.get_blend_shape_count() == 0:
+	if head == null:
 		return
 	_clock += delta
 	if _clock > _blink + 0.16:
@@ -282,6 +318,6 @@ func live(delta: float) -> void:
 		want["pain"] = 1.0
 		want["blink"] = 0.0
 	for k in want:
-		var i: int = body.find_blend_shape_by_name(k)
+		var i: int = head.find_blend_shape_by_name(k)
 		if i >= 0:
-			body.set_blend_shape_value(i, move_toward(body.get_blend_shape_value(i), want[k], delta * (14.0 if k == "blink" else 9.0)))
+			head.set_blend_shape_value(i, move_toward(head.get_blend_shape_value(i), want[k], delta * (14.0 if k == "blink" else 9.0)))

@@ -4,7 +4,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import body, sculpt as S
+import body, sculpt as S, forge, rags
 from out import Writer, box_uv, weld
 
 Y = "macrodetails/"
@@ -415,7 +415,7 @@ def hair(B, sk, rng):
         near = np.linalg.norm((skull - head) - t[:, None] * w, axis=1)
         k = np.argsort(near + (t < 0) * 9)[:4]
         return head + w * (t[k].mean() + 0.009), w
-    vs, fs, uvs, Ws, ns, cs = [], [], [], [], [], []
+    vs, fs, uvs, Ws, ns, cs, tans, paths = [], [], [], [], [], [], [], []
     names = sk.names
 
     def lock(path, wide, thick, seed, shade, blunt=0.30, over=0.007):
@@ -447,8 +447,9 @@ def hair(B, sk, rng):
             whole /= np.linalg.norm(whole, axis=1, keepdims=True) + 1e-9
             nn = whole + (s * su * 0.55 + o * (1 if ou >= 0 else -1)) * 0.16
             ns.append(nn / np.linalg.norm(nn, axis=1, keepdims=True))
-            uvs.append(np.stack([np.full(n, seed + (su + 1) * 0.5 * 0.9), t * np.linalg.norm(np.diff(path, axis=0), axis=1).sum()], 1))
-            cs.append(np.stack([np.full(n, shade), t, np.full(n, seed % 1.0), np.full(n, 3.0)], 1))
+            uvs.append(np.stack([np.full(n, seed + (su + 1) * 0.5 * wide / 0.105), t * np.linalg.norm(np.diff(path, axis=0), axis=1).sum()], 1))
+            cs.append(np.stack([np.full(n, shade * 0.75), t, np.full(n, seed % 1.0), np.zeros(n)], 1))
+            tans.append(tan)
             W = np.zeros((n, len(names)))
             hang = np.clip((sk["Head"][1] + 0.075 - v[:, 1]) / 0.115, 0, JOINTS - 1.001)
             a0 = np.arctan2(path[n // 2][0], path[n // 2][2] - head[2])
@@ -465,6 +466,8 @@ def hair(B, sk, rng):
                     W[q, names.index("Lock_%d_%d" % (c, min(j[q] + 1, JOINTS - 1)))] += gg * f[q] * (1 - held[q])
             W[:, names.index("Head")] += held
             Ws.append(W)
+            if k == 1:
+                paths.append((path, s, o, wide, shade, W, whole))
         for r in range(n - 1):
             for k in range(5):
                 a, b = base + k * n + r, base + ((k + 1) % 5) * n + r
@@ -526,13 +529,14 @@ def hair(B, sk, rng):
     for a in (-68, -61, -54, -48, 48, 54, 61, 68):  # straight side locks close the frame of the face
         hang(np.radians(a + rng.normal(0, 1)), 0.04, 1.20 + rng.normal(0, 0.03) - 0.10 * (abs(a) > 60), 0.0165, 0.017, i * 0.37, 1.0)
         i += 1
-    m = {"v": np.concatenate(vs), "f": np.array(fs), "n": np.concatenate(ns), "uv": np.concatenate(uvs), "col": np.concatenate(cs)}
+    m = {"v": np.concatenate(vs), "f": np.array(fs), "n": np.concatenate(ns), "uv": np.concatenate(uvs), "col": np.concatenate(cs), "tan": np.concatenate(tans)}
     # the five corners go round against the clock on some: let the outside decide
     f = m["f"]
     g = np.cross(m["v"][f[:, 1]] - m["v"][f[:, 0]], m["v"][f[:, 2]] - m["v"][f[:, 0]])
     bad = (g * m["n"][f].sum(1)).sum(1) < 0
     f[bad] = f[bad][:, ::-1]
-    return m, np.concatenate(Ws)
+    fine, w2 = rags.strands(paths, 1500, rng)
+    return weld(m, fine), np.concatenate(Ws + [w2])
 
 
 def sword():
@@ -568,13 +572,39 @@ def face_uv(v, eye):
     return np.stack([0.5 + a * 0.115 / 0.30, 0.42 - y / 0.30], 1)
 
 
+FULL = False  # the second outfit, "thorn_full": iron from head to toe
+
+
+def metal(m):
+    """What steel.gdshader reads: r open, g worn edge, b pale, a = iron / blade / ground edge / leather / bone."""
+    k = m.get("bone", np.zeros(len(m["v"])))
+    kind = np.select([k == 3, k == -2, k == -1, k > 0.9], [0.75, 0.5, 0.25, 1.0], 0.0)
+    m["col"] = np.stack([m["ao"], m["edge"], np.clip(k, 0, 1) * (kind != 0.75), kind], 1)
+    return m
+
+
+def padding(B, sk):
+    """The dark leather below the plates, so no gap shows skin."""
+    y, ax = B.v[:, 1], np.abs(B.v[:, 0])
+    on = (ax > 0.108) & (y > 1.36) | (y > 0.90) & (y < 1.385) & (ax < 0.2) | (y > 1.385) & (y < 1.47) & (B.v[:, 2] < -0.01) & (ax < 0.2)
+    f = B.f[on[B.f].all(1)]
+    u, inv = np.unique(f, return_inverse=True)
+    m = {"v": B.v[u] + B.n[u] * 0.0014, "n": B.n[u], "f": inv.reshape(-1, 3), "uv": B.v[u][:, :2] * 6, "ao": np.full(len(u), 0.45), "edge": np.zeros(len(u)), "bone": np.full(len(u), 3.0)}
+    return m, B.W[u]
+
+
 def main(path):
     rng = np.random.default_rng(3)
     sk = body.Skeleton(move={"LeftShoulder": np.zeros(3), "Arm_R": np.array([-0.018, 0, 0]), "Arm_L": np.array([0.018, 0, 0])})
     if os.environ.get("ONLY") == "body":
         pass
-    B = Body(SHAPE, sk, eyes_wide, head_scale=1.10, girth=1.04)
-    parts = [arm(B, sk, 1, rng), arm(B, sk, -1, rng), trunk(B, sk, rng), leg(B, sk, 1, rng), leg(B, sk, -1, rng), pauldron(sk, 1, rng), pauldron(sk, -1, rng)] + hips(sk, rng)
+    B = Body(SHAPE, sk, eyes_wide, plain=True, head_scale=1.10, girth=1.04)
+    L = forge.limbs(B, sk)
+    a = forge.arm(B, sk, L, rng)
+    steel = [forge.cuirass(B, sk, L, rng), a, forge.mirrored(*a, sk), forge.shoulder(sk, L, rng, True), forge.mirrored(*forge.shoulder(sk, L, rng), sk), forge.skull(sk, rng), padding(B, sk)]
+    pair = [forge.foot(sk, L), forge.knee(B, sk, L)] + ([forge.iron_legs(B, sk, L)] + forge.tassets(sk) if FULL else [])
+    steel += [q for one in pair for q in (one, forge.mirrored(*one, sk))]
+    B0 = B
     extra = hair_bones(sk) + [{"name": "Blade", "parent": "Hand_L", "at": BLADE_AT.tolist()}]
     for b in extra:
         sk.index[b["name"]] = len(sk.names)
@@ -585,15 +615,14 @@ def main(path):
     B.W = wide(B.W)
     B.eye = float(np.mean([B.raw["v"][B.raw["quads"][B.raw["part"] == "helper-l-eye"]][..., 1].mean()]))
     out = Writer(sk.names)
-    boxed = [box_uv({**m, "W": wide(W)}, 3.0) for m, W in parts]
     keys = ("v", "n", "f", "uv", "col", "W")
-    A = weld(*[{k: b[k] for k in keys} for b in boxed])
+    A = weld(*[{k: b[k] for k in keys} for b in [{**metal(m), "W": wide(W)} for m, W in steel]])
     out.add("armour", A, A["W"])
     # skin: what the armour hides is cut away
     eye = {s: B.raw["v"][np.unique(B.raw["quads"][B.raw["part"] == "helper-%s-eye" % s])] for s in "lr"}
     mid = (eye["l"].mean(0) + eye["r"].mean(0)) / 2
     y, ax = B.v[:, 1], np.abs(B.v[:, 0])
-    hidden = (ax > 0.17) & (y > 1.2) | (y < 0.60) | (y < 1.33) & (y > 1.02) & (ax < 0.17)
+    hidden = (ax > 0.17) & (y > 1.2) | (y < 0.56) | (y < 1.33) & (y > 1.02) & (ax < 0.17)
     f = B.f[~hidden[B.f].all(1)]
     keep, inv = np.unique(f, return_inverse=True)
     head = np.clip((y[keep] - sk["Head"][1] + 0.115) / 0.05, 0, 1)  # face light runs out softly down the neck
@@ -622,11 +651,11 @@ def main(path):
         es.append({"v": v, "n": body.normals(v, f), "f": f, "uv": (v[:, :2] - c[:2]) / r * [0.5, -0.5] + 0.5, "col": np.tile([1, .5, 0, 4.0], (len(v), 1))})
     m = weld(*es)
     out.add("eyes", m, wide(rigid(body.Skeleton(), m, "Head")))
-    m, W = skirt(sk, rng)
-    out.add("cloth", {**m}, wide(W))
+    m = weld(*rags.skirt(sk, FULL), rags.legs(B0, sk, FULL), *rags.windings(B0, sk, L, FULL))
+    out.add("cloth", m, wide(m["W"]))
     m, W = hair(B, sk, rng)
     out.add("hair", m, W)
-    m = box_uv(sword(), 3.0)
+    m = metal(forge.sword(rng))
     m["v"], m["n"] = (m["v"] * 0.86 + [0, 0.10, 0])[:, [2, 0, 1]] + BLADE_AT, m["n"][:, [2, 0, 1]]  # out of the fist, forwards, edge down
     out.add("sword", {k: m[k] for k in ("v", "n", "f", "uv", "col")}, blade_w(m, sk))
     lm = {"eye_l": eye["l"].mean(0).tolist(), "eye_r": eye["r"].mean(0).tolist(), "mid": mid.tolist()}
@@ -636,4 +665,5 @@ def main(path):
 
 
 if __name__ == "__main__":
+    FULL = sys.argv[1].endswith("_full")
     main(sys.argv[1])

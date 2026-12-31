@@ -94,9 +94,11 @@ def belt(B, sk):
     F = S.Field((-0.22, 0.93, -0.19), (0.22, 1.12, 0.20), 0.0034)
     p = F.p
     d = B.dist(p)
-    y = p[..., 1] - 0.10 * p[..., 0]
-    F.d = np.maximum(d - 0.014 - 0.006 * (1 - np.abs((y / 0.018) % 1 * 2 - 1)), np.abs(y - 1.030) - 0.034)
-    F.d = S.smin(F.d, S.ball(p, (0, 1.030, 0.135), (0.036, 0.036, 0.016)), 0.004)
+    y = p[..., 1] - 0.06 * p[..., 0]
+    rim = np.abs(np.abs(y - 1.036) - 0.027)
+    F.d = np.maximum(d - 0.012 - 0.0035 * np.clip(1 - rim / 0.005, 0, 1), np.abs(y - 1.036) - 0.032)  # one broad smooth band, a rolled rim above and below
+    q = np.abs(p - [0, 1.036, 0.142])  # a cut iron plate closes it
+    F.d = np.minimum(F.d, np.maximum(np.maximum(q[..., 0] - 0.046, q[..., 1] - 0.036), np.maximum((q[..., 0] + q[..., 1] - 0.066) * 0.7, q[..., 2] - 0.012)))
     m = F.mesh(5000)
     W = B.weights(m["v"])
     for n in ("Hip_L", "Hip_R", "Knee_L", "Knee_R"):
@@ -162,6 +164,21 @@ def cape(sk):
     return T.colours(m, 2.0), np.array(W)
 
 
+def with_flap(sk, m, W):
+    """A long cloth hangs from the belt in front."""
+    import rags
+    for f in rags.skirt(sk)[-3:-1]:
+        n = len(f["v"])
+        k = f["col"][:, 1]
+        x = f["v"][:, 0]
+        add = {"v": f["v"] + [0, 0, 0.022], "f": f["f"], "n": f["n"], "uv": np.stack([0.5 + x * 0.9, k], 1), "ao": f["col"][:, 0], "edge": np.full(n, .5)}
+        add = T.colours(add, 2.0)
+        b = len(m["v"])
+        m = {**{q: np.concatenate([m[q], add[q]]) for q in ("v", "n", "uv", "col")}, "f": np.concatenate([m["f"], add["f"] + b])}
+        W = np.concatenate([W, f["W"]])
+    return m, W
+
+
 def nib():
     """A pole and a blade like the nib of a pen: slit, breathing hole, two shoulders. Grip at the origin, point along +y."""
     F = S.Field((-0.13, -0.62, -0.035), (0.13, 1.42, 0.035), 0.0045)
@@ -223,6 +240,7 @@ def main(path):
     m = weld(*es)
     out.add("eyes", m, wide(T.rigid(body.Skeleton(), m, "Head")))
     m, W = cape(sk)
+    m, W = with_flap(sk, m, W)
     out.add("cloth", m, W)
     m = box_uv(nib(), 3.0)
     m["v"], m["n"] = m["v"][:, [2, 0, 1]] + T.BLADE_AT, m["n"][:, [2, 0, 1]]

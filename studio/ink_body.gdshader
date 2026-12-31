@@ -13,12 +13,14 @@ uniform vec3 dark_col : source_color = vec3(0.145, 0.143, 0.158);
 uniform vec3 mid_col : source_color = vec3(0.36, 0.355, 0.375);
 uniform vec3 light_col : source_color = vec3(0.90, 0.89, 0.86);
 uniform vec3 rim_col : source_color = vec3(0.86, 0.93, 1.0);
-uniform vec3 skin_lit : source_color = vec3(0.88, 0.865, 0.845);
-uniform vec3 skin_mid : source_color = vec3(0.62, 0.605, 0.625);
-uniform vec3 skin_dark : source_color = vec3(0.20, 0.19, 0.205);
+uniform vec3 skin_lit : source_color = vec3(0.800, 0.762, 0.742);
+uniform vec3 skin_mid : source_color = vec3(0.520, 0.470, 0.470);
+uniform vec3 skin_dark : source_color = vec3(0.185, 0.160, 0.170);
 uniform vec3 glow_col : source_color = vec3(1.0, 0.5, 0.2);
-uniform vec3 eye_dark : source_color = vec3(0.10, 0.20, 0.34);
-uniform vec3 eye_light : source_color = vec3(0.60, 0.86, 0.98);
+uniform vec3 eye_dark : source_color = vec3(0.13, 0.135, 0.15);
+uniform vec3 eye_light : source_color = vec3(0.74, 0.76, 0.79);
+uniform vec3 lip_col : source_color = vec3(0.66, 0.36, 0.38);
+uniform float lip_own = 0.0; // 0 charcoal as painted, 1 lip_col
 uniform float relief = 1.0;
 uniform float shine = 1.0;
 uniform float rim = 1.0;
@@ -85,10 +87,12 @@ void fragment() {
 		}
 		float tone = lit * open;
 		vec4 paint = texture(face, UV2) * step(0.5, COLOR.b);
+		vec2 mouth = abs(UV2 - vec2(0.5, 0.6055)) / vec2(0.054, 0.023);
+		paint.rgb = mix(paint.rgb, lip_col * (0.45 + 1.5 * paint.r), lip_own * step(max(mouth.x, mouth.y), 1.0) * smoothstep(0.55, 0.85, paint.a));
 		float hatch = 0.0;
 		float body = 1.0 - COLOR.b; // a painted body, a cleanly cut face
-		col = mix(skin_dark, skin_mid, mix(1.0, smoothstep(0.18, 0.50, tone + hatch * 0.5), body));
-		col = mix(col, skin_lit, mix(smoothstep(0.60, 0.68, tone), smoothstep(0.46, 0.64, tone + hatch * 0.6), body));
+		col = mix(skin_dark, skin_mid, mix(smoothstep(0.10, 0.42, tone), smoothstep(0.18, 0.52, tone + hatch * 0.5), body));
+		col = mix(col, skin_lit, mix(smoothstep(0.50, 0.78, tone), smoothstep(0.44, 0.84, tone + hatch * 0.6), body));
 		col = mix(col, paint.rgb * mix(0.80, 1.0, smoothstep(0.60, 0.68, tone)), paint.a);
 	} else if (part == 2) {
 		vec2 c = UV - 0.5; // white, a clear iris that is dark above and full of light below, two lights

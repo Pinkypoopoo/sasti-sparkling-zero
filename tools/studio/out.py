@@ -45,6 +45,9 @@ class Writer:
         for key, arr, t in (("v", m["v"], "<f4"), ("n", m["n"], "<f4"), ("uv", m["uv"], "<f4"), ("uv2", uv2, "<f4"), ("col", m["col"], "<f4"), ("b", order, "<i4"), ("w", w, "<f4"), ("f", m["f"][:, ::-1], "<i4")):
             s[key] = len(self.blob)
             self.blob += np.ascontiguousarray(arr).astype(t).tobytes()
+        if "tan" in m:
+            s["tan"] = len(self.blob)
+            self.blob += np.concatenate([m["tan"], np.ones((len(m["v"]), 1))], 1).astype("<f4").tobytes()
         s["shapes"] = {}
         for k, d in m.get("shapes", {}).items():
             s["shapes"][k] = len(self.blob)

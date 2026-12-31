@@ -20,6 +20,7 @@ func _main() -> void:
 	root.add_child(model)
 	var fig := Figure.new()
 	fig.wear(model, str(opt["who"]))
+	fig.face(int(opt.get("eyes", "0")), int(opt.get("lips", "0")))
 	fig.armed(str(opt.get("armed", "0")) == "1")
 	var skel: Skeleton3D = fig.skel
 	if opt["pose"] != "rest":

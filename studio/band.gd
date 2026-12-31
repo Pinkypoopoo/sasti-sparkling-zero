@@ -25,7 +25,7 @@ func _coil_points() -> Array:
 		var t: float = i / 120.0
 		var a: float = lerpf(-0.36, 0.86, t) * TAU
 		var r: float = 0.66 + 0.20 * sin(t * PI) + 0.10 * t
-		out.append(Vector3(sin(a) * r, 0.62 + 1.42 * pow(t, 1.05) + 0.16 * sin(a), cos(a) * r))
+		out.append(Vector3(sin(a) * r, 0.50 + 0.98 * t + 0.13 * sin(a), cos(a) * r))
 	return out
 
 func _ring_points() -> Array:

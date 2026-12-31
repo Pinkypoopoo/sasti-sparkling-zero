@@ -2,7 +2,7 @@ extends Node
 
 # Who wears a studio body (figure.gd) in the running game: sliders "studio_me" and "studio_rival". TARGET only. Picture only: reach, damage, moves and the wire stay.
 const Figure := preload("res://studio/figure.gd")
-const WHO: Array[String] = ["", "thorn", "scribe"]
+const WHO: Array[String] = ["", "thorn", "scribe", "thorn_full"]
 const TIER: int = 4
 const GRADE: float = 0.20 # the arena's one colour lies thin over them
 var player: Node3D = null
@@ -59,6 +59,7 @@ func _process(delta: float) -> void:
 		var one: Figure = worn[id]
 		one.keep()
 		one.light(eye)
+		one.face(int(player.tune_f("studio_eyes", 0.0)), int(player.tune_f("studio_lips", 0.0)))
 		one.live(delta)
 		var mine: bool = m == player.custom_model_root
 		one.eyes(mine and player.fpp_lens_active())
@@ -76,7 +77,7 @@ func _process(delta: float) -> void:
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, 0.0))
 
 # Her light and her sky come with her: the country turns to charcoal under deep blue.
-const WEATHER: Dictionary = {"thorn": "storm", "scribe": "ember"}
+const WEATHER: Dictionary = {"thorn": "storm", "thorn_full": "storm", "scribe": "ember"}
 var _land: Node = null
 func _weather() -> void:
 	var now: Node = player.get_node("Look4")._land() if player.has_node("Look4") else null
