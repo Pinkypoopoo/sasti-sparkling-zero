@@ -34,7 +34,7 @@ def expression(name):
 
 class Body:
     """The skin once refined, and how far any point is from it."""
-    def __init__(self, shape, skel, face=None, **kw):
+    def __init__(self, shape, skel, face=None, plain=False, **kw):
         b = body.make(shape, skel, face=face, **kw)
         self.raw = b
         keep = b["part"] == "body"
@@ -52,6 +52,14 @@ class Body:
         self.shapes = dict(zip(names, d))
         self.f = body.split(self.q)
         self.n = body.normals(self.v, self.f)
+        if not plain:
+            self.dress()
+        self.n = body.normals(self.v, self.f)
+        self.tree = cKDTree(self.v)
+        self.other = {s: [i for i, n in enumerate(skel.names) if s * skel.at[i][0] < -0.01] for s in (1, -1)}
+
+    def dress(self):
+        """What only she has: a smooth breastplate form, strong round thighs."""
         from scipy.sparse import coo_matrix
         e = np.concatenate([self.f[:, [0, 1]], self.f[:, [1, 2]], self.f[:, [2, 0]]])
         A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(self.v),) * 2).tocsr()
@@ -64,9 +72,6 @@ class Body:
         y = self.v[:, 1]  # strong round thighs
         full = np.exp(-((y - 0.82) / 0.085) ** 2) * (np.abs(self.v[:, 0]) < 0.24) * np.clip(np.abs(self.v[:, 0]) / 0.05, 0, 1)
         self.v = self.v + self.n * [1, 0, 1] * (0.011 * full)[:, None]
-        self.n = body.normals(self.v, self.f)
-        self.tree = cKDTree(self.v)
-        self.other = {s: [i for i, n in enumerate(skel.names) if s * skel.at[i][0] < -0.01] for s in (1, -1)}
 
     def dist(self, p, side=0):
         s = p.shape[:-1]
@@ -630,4 +635,5 @@ def main(path):
     np.savez("/tmp/w/thorn_body.npz", v=B.v, f=B.f, uv=face_uv(B.v, mid), n=B.n)
 
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(sys.argv[1])

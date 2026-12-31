@@ -23,7 +23,7 @@ func _do_low() -> void:
 	await _marks(14.0)
 	_calm()
 	for deg in [20, -35]:
-		_ring(deg, 2.1, -0.75, 0.15, 48.0)
+		_ring(deg, 2.1, -0.75, float(opt.get("look_at", "0.15")), 48.0)
 		await _frames(10)
 		await _shot("low_%03d" % deg)
 	_tell()
@@ -43,3 +43,10 @@ func _do_duel() -> void:
 	_look_from(player.global_position + _ahead() * 1.4 + _ahead().cross(Vector3.UP) * 4.6 + Vector3(0.0, 0.1, 0.0), player.global_position + _ahead() * 1.5 + Vector3(0.0, 0.05, 0.0), 40.0, 0.0)
 	await _frames(12)
 	await _shot("duel")
+
+func _do_face() -> void:
+	await _marks(14.0)
+	_calm()
+	_ring(12, 1.5, 0.45, 0.42, 36.0)
+	await _frames(30)
+	await _shot("face")

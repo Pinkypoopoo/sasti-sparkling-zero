@@ -3,6 +3,8 @@ extends RefCounted
 # A studio fighter: a body of its own (studio/<who>.res, made by tools/studio) worn on the game's own skeleton, so every move, blow and flinch stays as it is.
 # wear(model) hides what the model shows and puts the new body on; off() gives everything back. Picture only.
 const PARTS: Dictionary = {"armour": 0, "skin": 1, "eyes": 2, "cloth": 3, "hair": 4, "sword": 5}
+const LOOK: Dictionary = {"scribe": "ember"} # whose shaders he is drawn with; "ink" otherwise
+const Band := preload("res://studio/band.gd")
 const Bearing := preload("res://studio/bearing.gd")
 # How they stand (x = sword hand side, y ahead, z up; pose_solver.gd)
 const STANDS: Dictionary = {
@@ -16,6 +18,13 @@ const STANDS: Dictionary = {
 		"planted": {"hips": Vector3(-0.05, 0.0, -0.05), "pelvis": Vector3(-4.0, -6.0, -8.0), "chest": Vector3(-7.0, 5.0, -4.0), "look": Vector3(-9.0, 5.0, 4.0),
 			"ll": Vector3(0.15, -0.06, 0.0), "yl": 22.0, "kl": Vector3(0.35, 1.0, 0.0), "lr": Vector3(-0.17, 0.16, 0.0), "yr": 16.0, "kr": Vector3(-0.4, 1.0, 0.0),
 			"al": Vector3(0.12, 0.70, -0.42), "el": Vector3(1.0, -0.5, -0.2), "pl": Vector3(-1.0, 0.1, 0.0), "ar": Vector3(-0.36, 0.0, -0.88), "er": Vector3(-1.0, -0.5, 0.0), "pr": Vector3(0.8, 0.2, 0.0)}},
+	"scribe": {
+		"bare": {"hips": Vector3(0.02, 0.0, -0.03), "pelvis": Vector3(-2.0, 0.0, 12.0), "chest": Vector3(-6.0, 4.0, 8.0), "look": Vector3(6.0, 6.0, -4.0),
+			"ll": Vector3(0.14, 0.05, 0.0), "yl": 18.0, "kl": Vector3(0.3, 1.0, 0.0), "lr": Vector3(-0.15, -0.08, 0.0), "yr": 24.0, "kr": Vector3(-0.4, 1.0, 0.0),
+			"al": Vector3(0.40, 0.05, -0.84), "el": Vector3(0.9, -0.8, 0.0), "pl": Vector3(-0.8, 0.0, 0.0), "ar": Vector3(-0.50, 0.30, 0.46), "er": Vector3(-0.9, -0.1, -0.7), "pr": Vector3(0.5, 0.6, 0.4), "fr": Vector3(0.25, 0.35, 1.0)},
+		"armed": {"hips": Vector3(0.02, -0.02, -0.08), "pelvis": Vector3(2.0, 0.0, -16.0), "chest": Vector3(2.0, 0.0, -10.0), "look": Vector3(4.0, 0.0, 0.0),
+			"ll": Vector3(0.18, -0.16, 0.0), "yl": 30.0, "kl": Vector3(0.5, 1.0, 0.0), "lr": Vector3(-0.14, 0.20, 0.0), "yr": 8.0, "kr": Vector3(-0.2, 1.0, 0.0),
+			"al": Vector3(0.50, 0.12, -0.72), "el": Vector3(0.8, -1.0, 0.0), "pl": Vector3(-1.0, 0.0, 0.0), "fl": Vector3(0.25, -0.75, -0.75), "ar": Vector3(-0.42, 0.60, 0.10), "er": Vector3(-1.0, -0.4, -0.6), "pr": Vector3(0.0, 1.0, 0.2), "fr": Vector3(0.1, 0.3, 1.0)}},
 }
 const PLANT := Vector3(-0.27, 1.10, 0.40) # where the grip is while the sword stands in the ground
 static var _cache: Dictionary = {}
@@ -27,6 +36,7 @@ var mats: Array[ShaderMaterial] = []
 var _hidden: Array = []
 var _moved: Array = []
 var bearing: SkeletonModifier3D = null
+var band: Node3D = null
 var _springs: SpringBoneSimulator3D = null
 
 static func load_mesh(name: String) -> ArrayMesh:
@@ -87,17 +97,23 @@ func wear(on: Node3D, name: String) -> void:
 	skel.add_child(body)
 	body.skeleton = NodePath("..")
 	body.set_blend_shape_value(mesh.get_blend_shape_count() - 3, 0.22) # lids a little low
+	if name == "scribe":
+		band = Band.new()
+		skel.add_child(band)
+		band.setup(skel, _player())
 	var line := ShaderMaterial.new()
 	line.shader = load("res://studio/ink_line.gdshader")
 	for s in range(mesh.get_surface_count()):
 		var part: String = mesh.surface_get_name(s)
 		var m := ShaderMaterial.new()
-		m.shader = load("res://studio/ink_cloth.gdshader" if part == "cloth" else "res://studio/ink_body.gdshader")
+		m.shader = load("res://studio/%s_%s.gdshader" % [LOOK.get(name, "ink"), "cloth" if part == "cloth" else "body"])
 		m.set_shader_parameter("part", PARTS[part])
 		m.set_shader_parameter("gnarl", load("res://studio/art/gnarl.png"))
 		m.set_shader_parameter("ink", load("res://studio/art/ink.png"))
 		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_face.png" % name):
 			m.set_shader_parameter("face", load("res://studio/art/%s_face.png" % name))
+		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_chest.png" % name):
+			m.set_shader_parameter("chest", load("res://studio/art/%s_chest.png" % name))
 		if part != "eyes" and part != "cloth":
 			m.next_pass = line
 			if part == "skin":
@@ -216,6 +232,8 @@ func off() -> void:
 			skel.set_bone_pose_position(m[0], m[1])
 	if is_instance_valid(bearing):
 		bearing.queue_free()
+	if is_instance_valid(band):
+		band.queue_free()
 	if is_instance_valid(_springs):
 		_springs.queue_free()
 	if is_instance_valid(body):
@@ -246,6 +264,8 @@ func eyes(own: bool) -> void:
 
 # Lids, breath through the mouth on a blow, pain when struck: read out of the clip he plays.
 func live(delta: float) -> void:
+	if band != null:
+		band.live(delta, _own == 1)
 	var mesh: ArrayMesh = body.mesh
 	if mesh.get_blend_shape_count() == 0:
 		return

@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, 0.0))
 
 # Her light and her sky come with her: the country turns to charcoal under deep blue.
-const WEATHER: Dictionary = {"thorn": "storm"}
+const WEATHER: Dictionary = {"thorn": "storm", "scribe": "ember"}
 var _land: Node = null
 func _weather() -> void:
 	var now: Node = player.get_node("Look4")._land() if player.has_node("Look4") else null
