@@ -377,6 +377,9 @@ func _ready() -> void:
 	var look4: Node = load("res://sprite_lab/look4.gd").new() # switch "look4", off by default
 	look4.name = "Look4"
 	add_child(look4)
+	var studio: Node = load("res://studio/wardrobe.gd").new() # studio fighters: whole new bodies on the same moves
+	studio.name = "Studio"
+	add_child(studio)
 	fx_rig = FxRigScript.new()
 	fx_rig.name = "FxRig"
 	fx_rig.player = self
