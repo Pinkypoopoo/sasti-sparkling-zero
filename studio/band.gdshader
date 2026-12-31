@@ -16,14 +16,14 @@ void fragment() {
 	float n = texture(noise_tex, vec2(x * 0.9, TIME * 0.12)).r - 0.5;
 	float n2 = texture(noise_tex, vec2(x * 3.7, TIME * 0.35 + 0.4)).g - 0.5;
 	float end = smoothstep(0.0, 0.5, x) * smoothstep(0.0, 0.9, long - x);   // runs out in a point
-	float half_w = 0.5 * mix(0.05, 1.0, end) + (n * 0.05 + n2 * 0.035);
+	float half_w = 0.5 * mix(0.05, 1.0, end) + (n * 0.05 + n2 * 0.055);
 	float d = abs(y) - half_w;
 	float px = fwidth(y);
 	float paper = 1.0 - smoothstep(-px, px, d);
-	float line = 1.0 - smoothstep(0.030, 0.030 + px * 1.5 + 0.012, abs(d + 0.035));
-	float glow = exp(-abs(d) * 9.0) * 0.55;
+	float line = 1.0 - smoothstep(0.016 + 0.010 * n2, 0.026 + 0.010 * n2 + px * 1.2, abs(d + 0.030));
+	float glow = exp(-abs(d) * 17.0) * 0.36;
 	// signs
-	float cell = wide * 0.78;
+	float cell = wide * 0.54;
 	float sx = (x + TIME * run) / cell;
 	float id = floor(sx);
 	float pick = floor(fract(sin(id * 127.1) * 43758.5) * 32.0);
@@ -32,7 +32,7 @@ void fragment() {
 	vec2 s = textureGrad(glyphs, uv, dFdx(vec2(sx / 16.0, c.y * 0.5)), dFdy(vec2(sx / 16.0, c.y * 0.5))).rg;
 	float in_row = step(abs(y), half_w * 0.74) * smoothstep(0.35, 0.8, end);
 	float sign_ = smoothstep(0.35, 0.60, s.r) * in_row;
-	float halo = s.g * in_row * 0.55;
+	float halo = s.g * in_row * 0.35;
 	// sparks beside it
 	vec2 sp = vec2(x * 26.0, y * 7.0 + TIME * 0.6 * sign(y));
 	float pickp = fract(sin(dot(floor(sp), vec2(12.98, 78.2))) * 43758.5);

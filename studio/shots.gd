@@ -59,3 +59,28 @@ func _do_fpp() -> void: # out of her own eyes: hands and blade, nothing before t
 			await _frames(70)
 	print("FPP ", player.fpp_view_active, " ", player.fpp_lens_active())
 	await _shot("fpp")
+
+func _do_bout() -> void: # a film of both: she opens, he answers (reel=2 keeps every second picture)
+	await _marks(3.2)
+	combat.ai_mode = combat.AIMode.ADAPTIVE_RIVAL if str(opt.get("bag", "0")) == "0" else combat.AIMode.STATIC_BAG
+	player.slash_anim_lock = 0.0
+	player.active_anim_player.play()
+	await _shot("bout")
+	var plan: Dictionary = {24: "light", 44: "light", 64: "heavy", 150: "dash", 176: "light", 196: "light", 220: "heavy", 300: "light", 322: "up", 350: "light", 370: "light"}
+	var side := Vector3.ZERO
+	for i in range(int(opt.get("pictures", "440"))):
+		match str(plan.get(i, "")):
+			"light": combat.trigger_tap_attack()
+			"heavy": combat.trigger_heavy_attack()
+			"dash": player.trigger_dash(_toward())
+			"up": combat.trigger_fast_swipe(Vector2.UP, 700.0)
+		if opt.get("eye", "side") == "side":
+			var mid: Vector3 = (player.global_position + guest._rival_at()) * 0.5
+			var wide: float = clampf(player.global_position.distance_to(guest._rival_at()) * 0.75, 1.9, 6.0)
+			var across: Vector3 = (guest._rival_at() - player.global_position).cross(Vector3.UP).normalized()
+			if side != Vector3.ZERO and across.dot(side) < 0.0:
+				across = -across # they changed places: the lens stays
+			side = across if side == Vector3.ZERO else side.slerp(across, 0.08).normalized()
+			across = side
+			_look_from(mid + across * (wide + 1.2) + Vector3(0.0, 0.15, 0.0), mid + Vector3(0.0, 0.15, 0.0), 46.0, 0.0)
+		await _frames(1)

@@ -28,7 +28,7 @@ def sharpen(B, much):
     for _ in range(40):
         s = s + (A @ s / deg - s) * 0.6
     y, ax = B.v[:, 1], np.abs(B.v[:, 0])
-    k = np.clip((1.50 - y) / 0.05, 0, 1) * np.clip((0.56 - ax) / 0.04, 0, 1) * np.clip((y - 0.95) / 0.05, 0, 1)
+    k = np.clip((1.50 - y) / 0.05, 0, 1) * np.clip((0.56 - ax) / 0.04, 0, 1) * np.clip((y - 0.42) / 0.06, 0, 1)
     d = ((B.v - s) * B.n).sum(1)
     B.cave = np.clip(d / 0.006, -1, 1) * k
     d = np.clip(d, -0.014, 0.014)
@@ -38,39 +38,46 @@ def sharpen(B, much):
 
 
 def hood(sk, B):
+    """A tall hood close to the head, a narrow night in it, and a mantle in one piece with it: over the left shoulder down to the chest, the right shoulder stays bare."""
     h = sk["Head"]
-    F = S.Field((-0.29, 1.33, -0.27), (0.29, 1.98, 0.25), 0.0040)
+    F = S.Field((-0.40, 1.24, -0.27), (0.29, 1.98, 0.26), 0.0042)
     p = F.p
-    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    x, y, z = -p[..., 0], p[..., 1], p[..., 2]  # the covered shoulder is at -x, the other arm is the raised one
     q = p - [0, h[1], h[2]]
-    head = S.ball(q, (0, 0.105, 0.000), (0.106, 0.152, 0.132))
-    peak = S.cone(q, (0, 0.17, 0.010), (0, 0.268, -0.080), 0.074, 0.010)
-    neck = S.cone(q, (0, 0.02, -0.02), (0, -0.09, -0.02), 0.112, 0.150)
-    cowl = S.ball(p, (0, 1.468, -0.010), (0.250, 0.074, 0.165))
-    d = S.smin(S.smin(S.smin(head, peak, 0.06), neck, 0.05), cowl, 0.045)
+    head = S.ball(q, (0, 0.100, 0.004), (0.104, 0.160, 0.134))
+    peak = S.cone(q, (0, 0.17, 0.004), (0, 0.262, -0.046), 0.070, 0.016)
+    chin = S.cone(q, (0, 0.03, 0.050), (0.012, -0.095, 0.052), 0.082, 0.060)
+    neck = S.cone(q, (0, 0.02, -0.02), (0, -0.09, -0.03), 0.106, 0.118)
+    d = S.smin(S.smin(S.smin(head, peak, 0.06), neck, 0.05), chin, 0.05)
     ang = np.arctan2(x, z)
-    # folds run from the peak down and gather on the shoulders
-    low = np.clip((1.62 - y) / 0.16, 0, 1)
-    d = d - 0.013 * low * S.ridged(np.stack([ang * 0.9, y * 0.8, y * 0 + 0.2], -1), 2.6, 5) - 0.007 * S.ridged(p * [1.0, 0.30, 1.0], 13, 6)
-    d = d - 0.017 * np.clip((1.55 - y) / 0.05, 0, 1) * S.ridged(np.stack([x * 0.2, y + 0.10 * np.cos(ang), z * 0], -1), 15, 8) 
-    shell = np.maximum(d, -(d + 0.0085))
-    # the way he looks out: a tall drop, pointed above
-    open_ = S.ball(q, (0, 0.070, 0.150), (0.068, 0.122, 0.150))
-    open_ = S.smin(open_, S.cone(q, (0, 0.14, 0.16), (0, 0.215, 0.10), 0.046, 0.004), 0.03)
-    open_ = S.smin(open_, S.cone(q, (0, 0.00, 0.15), (0, -0.075, 0.14), 0.052, 0.020), 0.03)
-    F.d = np.maximum(shell, np.maximum(-open_, -(y - 1.405 - 0.05 * np.cos(ang) * (z > 0) + 0.012 * S.noise(p, 18, 9))))
-    F.d = np.minimum(F.d, np.maximum(S.cone(q, (0, 0.205, -0.030), (0, 0.262, -0.076), 0.040, 0.012), d))  # the peak is filled, no hole behind
-    m = F.mesh(15000)
-    W = np.zeros((len(m["v"]), len(sk.names)))
-    k = np.clip((m["v"][:, 1] - 1.505) / 0.075, 0, 1)
-    axis = m["v"] - np.stack([m["v"][:, 0] * 0, np.clip(m["v"][:, 1], 1.47, h[1] + 0.12), m["v"][:, 0] * 0 + h[2] - 0.01], 1)
-    inside = ((m["n"] * axis).sum(1) < 0.01).astype(float)  # the night in the hood
-    side = np.clip((np.abs(m["v"][:, 0]) - 0.10) / 0.12, 0, 1) * 0.45 * (1 - k)
+    skin = np.minimum(B.dist(p), 0.12)
+    edge = y - np.interp(x, [-0.20, -0.10, 0.0, 0.10, 0.20, 0.27, 0.33], [1.550, 1.470, 1.392, 1.322, 1.272, 1.270, 1.36])  # where the mantle ends, slanting over the chest
+    edge = np.where(z < 0.0, np.maximum(edge, y - 1.36 - 0.1 * np.abs(x)), edge) + 0.007 * np.sin(x * 70 + 1.0)
+    roll = 0.006 * np.exp(-(edge / 0.012) ** 2)
+    way = y * 0.80 + x * 0.55  # the folds run from the throat over the shoulder
+    fold = 0.016 * S.ridged(np.stack([way, (x - y * 0.6) * 0.12, z * 0.25], -1), 17, 5) * np.clip((x + 0.16) / 0.1, 0.2, 1)
+    mantle = np.maximum(np.maximum(skin - 0.021 - fold - roll, -edge), np.maximum(x - 0.335, y - 1.545))
+    fd = 0.005 * S.ridged(p * [1.0, 0.30, 1.0], 13, 6) + 0.010 * np.clip((1.64 - y) / 0.10, 0, 1) * S.ridged(np.stack([ang * 0.10, y + 0.05 * np.cos(ang) - 0.12 * x, z * 0], -1), 17, 8)
+    d = np.maximum(d - fd, -(y - 1.455))
+    all_ = S.smin(d, mantle, 0.045)
+    cavity = np.maximum(d + 0.0085, -(y - 1.50))
+    # the way he looks out: a tall drop, pointed above, closing at the throat
+    open_ = S.ball(q, (0, 0.062, 0.160), (0.056, 0.112, 0.150))
+    open_ = S.smin(open_, S.cone(q, (0, 0.14, 0.17), (0, 0.205, 0.11), 0.036, 0.004), 0.03)
+    open_ = S.smin(open_, S.cone(q, (0, 0.00, 0.16), (0.006, -0.070, 0.16), 0.040, 0.012), 0.03)
+    F.d = np.maximum(all_, np.maximum(-cavity, -open_))
+    F.d = np.minimum(F.d, np.maximum(S.cone(q, (0, 0.205, -0.010), (0, 0.254, -0.044), 0.040, 0.016), all_))  # the peak is filled, no hole behind
+    m = F.mesh(19000)
+    k = np.clip((m["v"][:, 1] - 1.505) / 0.075, 0, 1) * np.clip((0.17 - np.abs(m["v"][:, 0])) / 0.03, 0, 1)
+    W = B.weights(m["v"])[:, :len(sk.names)]
+    for n in ("Head", "Neck"):
+        W[:, sk.index["Chest"]] += W[:, sk.index[n]]
+        W[:, sk.index[n]] = 0
+    W *= (1 - k)[:, None]
     W[:, sk.index["Head"]] = k
-    W[:, sk.index["Chest"]] = 1 - k - side
-    W[:, sk.index["LeftShoulder"]] = side * (m["v"][:, 0] > 0)
-    W[:, sk.index["RightShoulder"]] = side * (m["v"][:, 0] <= 0)
-    return T.colours(m, 0.0, inside), W
+    axis = m["v"] - np.stack([m["v"][:, 0] * 0, np.clip(m["v"][:, 1], 1.47, h[1] + 0.12), m["v"][:, 0] * 0 + h[2] - 0.01], 1)
+    inside = ((m["n"] * axis).sum(1) < 0.01) & (np.abs(m["v"][:, 0]) < 0.12) & (m["v"][:, 1] > 1.47)  # the night in the hood
+    return T.colours(m, 0.0, inside.astype(float)), W
 
 
 def legs(B, sk, side):
@@ -81,14 +88,17 @@ def legs(B, sk, side):
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
     d = B.dist(p, side)
     ang = np.arctan2(z, (x - side * 0.055) * side)
-    wide = 0.010 + 0.020 * np.exp(-((y - 0.62) / 0.13) ** 2) + 0.006 * (y > 0.5)
-    fold = 0.007 * S.ridged(np.stack([x, y * 0.55 + 0.05 * np.sin(ang), z], -1), 15, 21) * np.clip((y - 0.40) / 0.06, 0, 1)
+    wide = 0.004 + 0.007 * np.exp(-((y - 0.50) / 0.06) ** 2)
+    fold = 0.004 * S.ridged(np.stack([x * 0.4, y + 0.05 * np.sin(ang), z * 0.4], -1), 17, 21) * np.clip((y - 0.40) / 0.06, 0, 1) * np.clip((0.60 - y) / 0.08, 0, 1)
     bind = 0.005 * (1 - np.abs(((y + 0.018 * np.sin(ang * 1.0)) / 0.030) % 1 * 2 - 1)) * np.clip((0.43 - y) / 0.02, 0, 1) * np.clip((y - 0.11) / 0.02, 0, 1)
     F.d = d - wide - fold - bind
     F.d = S.smin(F.d, S.ball(p, (side * 0.045, 0.036, 0.075), (0.040, 0.034, 0.085)), 0.02)
     F.d = np.maximum(F.d, np.maximum(y - 1.045, np.where(y > 0.93, 0.0, -0.014) - x * side))
-    m = F.mesh(7000)
-    return T.colours(m), T.only(B.weights(m["v"], side=side), sk, side)
+    m = F.mesh(9000)
+    T.colours(m)
+    k = np.clip((m["v"][:, 1] - 0.50) / 0.1, 0, 1)  # above the knee the cloth is tight: the muscles are drawn on it
+    m["col"][:, 1] = m["col"][:, 1] * (1 - k) + k * (0.5 + 0.5 * np.clip(B.cave[B.tree.query(m["v"])[1]] * 2.2, -1, 1))
+    return m, T.only(B.weights(m["v"], side=side), sk, side)
 
 
 def belt(B, sk):
@@ -96,10 +106,9 @@ def belt(B, sk):
     p = F.p
     d = B.dist(p)
     y = p[..., 1] - 0.06 * p[..., 0]
-    rim = np.abs(np.abs(y - 1.036) - 0.027)
-    F.d = np.maximum(d - 0.012 - 0.0035 * np.clip(1 - rim / 0.005, 0, 1), np.abs(y - 1.036) - 0.032)  # one broad smooth band, a rolled rim above and below
-    q = np.abs(p - [0, 1.036, 0.142])  # a cut iron plate closes it
-    F.d = np.minimum(F.d, np.maximum(np.maximum(q[..., 0] - 0.046, q[..., 1] - 0.036), np.maximum((q[..., 0] + q[..., 1] - 0.066) * 0.7, q[..., 2] - 0.012)))
+    turn_ = ((y + 0.004 * np.sin(np.arctan2(p[..., 0], p[..., 2]) * 3)) / 0.019) % 1  # a sash wound three times
+    F.d = np.maximum(d - 0.006 - 0.007 * np.sin(np.pi * turn_) ** 0.7, np.abs(y - 1.036) - 0.028)
+    F.d = S.smin(F.d, S.ball(p, (0.050, 1.040, 0.128), (0.026, 0.022, 0.020)), 0.006)  # and its knot
     m = F.mesh(5000)
     W = B.weights(m["v"])
     for n in ("Hip_L", "Hip_R", "Knee_L", "Knee_R"):

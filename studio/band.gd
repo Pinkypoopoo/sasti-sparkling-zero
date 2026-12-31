@@ -8,6 +8,7 @@ var player: AnimationPlayer = null
 var _coil: MeshInstance3D = null
 var _ring: MeshInstance3D = null
 var _at := Vector3.ZERO
+var _up := Vector3.UP
 var _open: float = 0.0
 var _t: float = 0.0
 var _ready_once: bool = false
@@ -23,9 +24,9 @@ func _coil_points() -> Array:
 	var out: Array = []
 	for i in range(121):
 		var t: float = i / 120.0
-		var a: float = lerpf(-0.36, 0.86, t) * TAU
-		var r: float = 0.66 + 0.20 * sin(t * PI) + 0.10 * t
-		out.append(Vector3(sin(a) * r, 0.50 + 0.98 * t + 0.13 * sin(a), cos(a) * r))
+		var a: float = lerpf(-0.62, 0.50, t) * TAU # low behind him, across the hips, up past his covered shoulder, and out in a point over the hood
+		var r: float = 0.74 + 0.06 * sin(t * PI) - 0.16 * smoothstep(0.75, 1.0, t)
+		out.append(Vector3(-sin(a) * r, 0.30 + 0.35 * t + 1.70 * pow(t, 2.4), cos(a) * r))
 	return out
 
 func _ring_points() -> Array:
@@ -91,7 +92,10 @@ func live(delta: float, own: bool) -> void:
 	var hard: bool = clip.begins_with("heavy") or clip.begins_with("kick") or clip.contains("cast") or clip.begins_with("air")
 	_open = move_toward(_open, 1.0 if hard else 0.0, delta * (7.0 if hard else 2.0))
 	var yaw: float = skel.global_basis.get_euler().y
-	global_transform = Transform3D(Basis(Vector3.UP, yaw), _at)
+	var chest: Vector3 = (skel.global_transform * skel.get_bone_global_pose(skel.find_bone("Chest"))).origin
+	var spine: Vector3 = (chest - hips).normalized()
+	_up = _up.slerp((Vector3.UP if spine.y > 0.75 else spine.lerp(Vector3.UP, 0.35).normalized()), 1.0 - exp(-delta * 6.0)).normalized() # thrown to the ground it goes with him, a little late
+	global_transform = Transform3D(Basis(Quaternion(Vector3.UP, _up)) * Basis(Vector3.UP, yaw), _at + Vector3(0.0, 1.07, 0.0) - _up * 1.07)
 	var o: float = smoothstep(0.0, 1.0, _open)
 	_coil.basis = Basis(Vector3.UP, sin(_t * 0.5) * 0.22 + o * 2.4).scaled(Vector3(1.0 + o * 0.7, 1.0 - o * 0.25, 1.0 + o * 0.7))
 	_coil.position.y = 0.03 * sin(_t * 1.1)

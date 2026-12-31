@@ -20,6 +20,7 @@ const STANDS: Dictionary = {
 			"ll": Vector3(0.15, -0.06, 0.0), "yl": 22.0, "kl": Vector3(0.35, 1.0, 0.0), "lr": Vector3(-0.17, 0.16, 0.0), "yr": 16.0, "kr": Vector3(-0.4, 1.0, 0.0),
 			"al": Vector3(0.12, 0.70, -0.42), "el": Vector3(1.0, -0.5, -0.2), "pl": Vector3(-1.0, 0.1, 0.0), "ar": Vector3(-0.36, 0.0, -0.88), "er": Vector3(-1.0, -0.5, 0.0), "pr": Vector3(0.8, 0.2, 0.0)}},
 	"scribe": {
+		"open": {}, # his free hand is a claw
 		"bare": {"hips": Vector3(0.02, 0.0, -0.03), "pelvis": Vector3(-2.0, 0.0, 12.0), "chest": Vector3(-6.0, 4.0, 8.0), "look": Vector3(6.0, 6.0, -4.0),
 			"ll": Vector3(0.14, 0.05, 0.0), "yl": 18.0, "kl": Vector3(0.3, 1.0, 0.0), "lr": Vector3(-0.15, -0.08, 0.0), "yr": 24.0, "kr": Vector3(-0.4, 1.0, 0.0),
 			"al": Vector3(0.40, 0.05, -0.84), "el": Vector3(0.9, -0.8, 0.0), "pl": Vector3(-0.8, 0.0, 0.0), "ar": Vector3(-0.50, 0.30, 0.46), "er": Vector3(-0.9, -0.1, -0.7), "pr": Vector3(0.5, 0.6, 0.4), "fr": Vector3(0.25, 0.35, 1.0)},
@@ -177,9 +178,10 @@ func _hair_swings(mesh: ArrayMesh) -> void:
 		_springs.set_root_bone_name(i, "Lock_%s_0" % c)
 		_springs.set_end_bone_name(i, ends[c])
 		_springs.set_radius(i, 0.022)
-		_springs.set_stiffness(i, 0.7)
-		_springs.set_drag(i, 0.45)
-		_springs.set_gravity(i, 3.2)
+		var cape: bool = who == "scribe" # heavy cloth: it falls and swings, hair keeps its line
+		_springs.set_stiffness(i, 0.22 if cape else 0.7)
+		_springs.set_drag(i, 0.30 if cape else 0.45)
+		_springs.set_gravity(i, 5.5 if cape else 3.2)
 		_springs.set_enable_all_child_collisions(i, true)
 		i += 1
 	skel.add_child(_springs)
