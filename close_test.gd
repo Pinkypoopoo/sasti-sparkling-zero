@@ -26,6 +26,8 @@ func _ready_two() -> void:
 	combat = root.find_child("CombatManager", true, false)
 	studio = root.find_child("DevStudio", true, false)
 	ds = player.data_store
+	ds.tuning["studio_me"] = 0.0 # his own body and plates are measured here; the studio bodies have studio/studio_test.gd
+	ds.tuning["studio_rival"] = 0.0
 	ds.tuning["fighter_model"] = 1.0
 	ds.tuning["vrm_model"] = 1.0
 	ds.tuning["vrm_rival_model"] = 1.0

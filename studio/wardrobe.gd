@@ -66,14 +66,23 @@ func _process(delta: float) -> void:
 		var weapon: Node = player.WeaponMode.of(m) if mine else null
 		one.draw_blade(weapon != null and weapon.armed)
 	_weather()
-	if worn.is_empty():
-		return
 	var look: Node = _studio.get("target_tier") if _studio != null else null
+	if worn.is_empty():
+		if _line >= 0.0 and look != null and look.get("_scene") is ShaderMaterial: # his outline and the arena's colour come back
+			var had: Variant = (look.get("_scene") as ShaderMaterial).get_shader_parameter("edge_col")
+			if had is Color:
+				(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(had, _line))
+			if look.get("_finish") is ShaderMaterial:
+				(look.get("_finish") as ShaderMaterial).set_shader_parameter("grade", player.tune_f("target_grade", 0.6))
+		_line = -1.0
+		return
 	if look != null and look.get("_finish") is ShaderMaterial:
 		(look.get("_finish") as ShaderMaterial).set_shader_parameter("grade", minf(GRADE, player.tune_f("target_grade", 0.6)))
 	if look != null and look.get("_scene") is ShaderMaterial:
 		var line: Variant = (look.get("_scene") as ShaderMaterial).get_shader_parameter("edge_col")
 		if line is Color:
+			if (line as Color).a > 0.0:
+				_line = (line as Color).a
 			(look.get("_scene") as ShaderMaterial).set_shader_parameter("edge_col", Color(line, 0.0))
 
 # Her light and her sky come with her: the country turns to charcoal under deep blue.
@@ -94,6 +103,7 @@ func _weather() -> void:
 		_mood = want
 		_land.mood(want)
 var _mood: String = ""
+var _line: float = -1.0 # how strong the tier's own outline was before
 
 func _exit_tree() -> void:
 	for id in worn:
