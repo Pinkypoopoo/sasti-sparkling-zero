@@ -284,6 +284,7 @@ func off() -> void:
 		_springs.queue_free()
 	for one in [body, head]:
 		if is_instance_valid(one):
+			(one as MeshInstance3D).mesh = null # lets go of its materials before they are gone
 			one.queue_free()
 	_hidden.clear()
 	_moved.clear()
