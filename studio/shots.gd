@@ -50,3 +50,12 @@ func _do_face() -> void:
 	_ring(12, 1.5, 0.45, 0.42, 36.0)
 	await _frames(30)
 	await _shot("face")
+
+func _do_fpp() -> void: # out of her own eyes: hands and blade, nothing before the lens
+	await _marks(3.2)
+	for _i in 3:
+		if not player.fpp_view_active:
+			player.cycle_camera_mode()
+			await _frames(70)
+	print("FPP ", player.fpp_view_active, " ", player.fpp_lens_active())
+	await _shot("fpp")

@@ -59,6 +59,7 @@ def hood(sk, B):
     open_ = S.smin(open_, S.cone(q, (0, 0.14, 0.16), (0, 0.215, 0.10), 0.046, 0.004), 0.03)
     open_ = S.smin(open_, S.cone(q, (0, 0.00, 0.15), (0, -0.075, 0.14), 0.052, 0.020), 0.03)
     F.d = np.maximum(shell, np.maximum(-open_, -(y - 1.405 - 0.05 * np.cos(ang) * (z > 0) + 0.012 * S.noise(p, 18, 9))))
+    F.d = np.minimum(F.d, np.maximum(S.cone(q, (0, 0.205, -0.030), (0, 0.262, -0.076), 0.040, 0.012), d))  # the peak is filled, no hole behind
     m = F.mesh(15000)
     W = np.zeros((len(m["v"]), len(sk.names)))
     k = np.clip((m["v"][:, 1] - 1.505) / 0.075, 0, 1)

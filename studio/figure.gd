@@ -246,13 +246,23 @@ func light(eye: Camera3D) -> void:
 func _his(mi: MeshInstance3D) -> bool:
 	return mi != body and mi != head and (str(mi.name).begins_with("Prop_") or str(mi.name).begins_with("Outline") or mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 and mi.mesh.surface_get_name(0).begins_with("Vrm"))
 
+static func _nothing(surfaces: int) -> ArrayMesh: # as many surfaces, nothing to see: others go on setting materials on it
+	var m := ArrayMesh.new()
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
+	for _i in range(surfaces):
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.set_meta("nothing", true)
+	return m
+
 func keep() -> void:
 	for n in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if str(mi.name).begins_with("Prop_Blade_"): # the weapon mode sets its layers itself
-			if mi.mesh != null:
+			if mi.mesh != null and not mi.mesh.has_meta("nothing"):
 				_hidden.append([mi, mi.layers, mi.mesh])
-				mi.mesh = null
+				mi.mesh = _nothing(mi.mesh.get_surface_count())
 		elif mi.layers != 0 and _his(mi):
 			_hidden.append([mi, mi.layers])
 			mi.layers = 0
