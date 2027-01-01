@@ -28,7 +28,9 @@ signal ground_torn # a crater, or a new round: the height of the land is another
 const PALETTES: Dictionary = {
 	"moonlit": {"pal": ["#05090c", "#0c2429", "#1b4a4e", "#4f8f88", "#a9cfbd", "#f3f0dc"], "accent": "#d2321c"},
 	"light": {"pal": ["#22100c", "#5c3420", "#ad8052", "#dcbf8e", "#f4e7cb", "#fffdf4"], "accent": "#a80f22"},
-	"dark": {"pal": ["#050409", "#191231", "#322656", "#574884", "#8f80c0", "#ffe0a0"], "accent": "#e08a2a"}}
+	"dark": {"pal": ["#050409", "#191231", "#322656", "#574884", "#8f80c0", "#ffe0a0"], "accent": "#e08a2a"},
+	"storm": {"pal": ["#070708", "#1b1b1d", "#3a3a3c", "#706f6e", "#aeaba6", "#e6e2da"], "accent": "#8e1d18"},
+	"ember": {"pal": ["#050405", "#110e0f", "#282323", "#4d4542", "#8a7d75", "#f0b98c"], "accent": "#ff7426"}} # ink and charcoal under a blue sky: brought along by a studio fighter (mood)
 
 # name -> [now, least, most, what it costs]
 var look: Dictionary = {
@@ -248,6 +250,33 @@ var _painted: String = "moonlit"
 
 func colours() -> Array: # the six colours it is printed in now, ink to paper
 	return PALETTES[_painted]["pal"]
+
+
+# A studio fighter brings his own weather: other colours for the same country, and a sky of his own ("" = as it always is).
+const SKIES: Dictionary = {"storm": {}, "ember": {"high": Color("#060506"), "low": Color("#1a1312"), "shade": Color("#0f0c0c"), "cloud": Color("#241d1c"), "bright": Color("#5a4238")}}
+var _usual: String = ""
+var _dome: MeshInstance3D = null
+var _storm: ShaderMaterial = null
+func mood(what: String) -> void:
+	if plan != "middle" or what == "" and _usual == "":
+		return
+	if what == "":
+		_dome.material_override = sky_mat
+		paint(_usual)
+		_usual = ""
+		return
+	if _storm == null:
+		_storm = ShaderMaterial.new()
+		_storm.shader = load("res://studio/sky_storm.gdshader")
+		_storm.set_shader_parameter("noise_tex", load("res://world_lab/noise.png"))
+		_storm.set_shader_parameter("clouds", load("res://studio/art/clouds.png"))
+		_meadow_clock.append(_storm)
+	for k in ["high", "low", "shade", "cloud", "bright"]:
+		_storm.set_shader_parameter(k, SKIES[what].get(k)) # null = as the shader has it
+	if _usual == "":
+		_usual = _painted
+	_dome.material_override = _storm
+	paint(what)
 
 
 func repaint() -> void: # something new has come in
@@ -665,6 +694,7 @@ func _sky() -> void:
 	var dome: MeshInstance3D = _plain(ball, m)
 	dome.extra_cull_margin = 16384.0
 	dome.name = "Night"
+	_dome = dome
 	_meadow_clock.append(m)
 	# The three pictures were taken from the nave. Hung three to five times as far out as they were drawn they look the same from there, and are three to five
 	# times as large: what was a cathedral is a mountain, and it hardly moves when one walks a kilometre.

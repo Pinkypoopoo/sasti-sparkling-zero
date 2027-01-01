@@ -116,6 +116,8 @@ func _main() -> void:
 	player = studio.player
 	combat = studio.combat
 	tune = player.data_store.tuning
+	tune["studio_me"] = 0.0 # his own clothes are looked at here; the studio bodies have studio/studio_test.gd
+	tune["studio_rival"] = 0.0
 	for kv: Array in [["fighter_model", 1.0], ["vrm_model", 1.0], ["vrm_rival_model", 1.0], ["ink_v2", true], ["auto_quality", false], ["quality_tier", 4.0], ["cam_view_lock", 1.0], ["perf_auto_bench", false], ["teach_seen", true]]:
 		tune[kv[0]] = kv[1]
 	player.apply_quality_tier()

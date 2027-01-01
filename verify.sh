@@ -294,6 +294,7 @@ POOL=(   # log|arguments, the longest first
     "steps|--fixed-fps 60 --script res://steps_test.gd"
     "eyes|--fixed-fps 60 --script res://eyes_test.gd"
     "signs|--fixed-fps 60 --script res://signs_test.gd"
+    "studio|--fixed-fps 60 --script res://studio/studio_test.gd"
     "blast|--fixed-fps 60 --script res://blast_test.gd"
     "wall|--fixed-fps 60 --script res://wall_test.gd"
     "weapon|--fixed-fps 60 --script res://weapon_test.gd"
@@ -866,6 +867,15 @@ rm -f override.cfg
 grep -q "WARNINGS_PASS" "$TMP_DIR/warn.log" \
     || { grep -A1 'SCRIPT ERROR' "$TMP_DIR/warn.log" | head -20; fail "a script reload reports GDScript warnings"; }
 ok "no script reports a warning on reload"
+
+# --- GUARDRAIL 50: studio fighters ---------------------------------------------------
+echo "[50] studio fighters"
+result studio
+STUDIO_RC=$?
+scan "studio fighters" "$TMP_DIR/studio.log"
+grep -q "STUDIO_TEST_PASS" "$TMP_DIR/studio.log" \
+    || fail "the test of the studio fighters did not reach STUDIO_TEST_PASS (exit $STUDIO_RC): $(grep -m3 'FAIL' "$TMP_DIR/studio.log" | tr '\n' ' ')"
+ok "on TARGET both wear their studio bodies, blades and clothes below stay hidden, on LOW and at slider 0 everything is back as it was"
 
 # --- GUARDRAIL 48: hand signs --------------------------------------------------------
 echo "[48] hand signs"

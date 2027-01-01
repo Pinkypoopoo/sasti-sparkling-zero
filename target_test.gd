@@ -361,6 +361,8 @@ func _main() -> void:
 	player = studio.player
 	combat = studio.combat
 	ds = player.data_store
+	ds.tuning["studio_me"] = 0.0 # his own clothes are looked at here; the studio bodies have studio/studio_test.gd
+	ds.tuning["studio_rival"] = 0.0
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["auto_quality", false], ["ink_v2", false]]:
 		ds.tuning[kv[0]] = kv[1]

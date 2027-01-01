@@ -258,6 +258,8 @@ func _main() -> void:
 	player = studio.player
 	combat = studio.combat
 	ds = player.data_store
+	ds.tuning["studio_me"] = 0.0 # his own body and plates are measured here; the studio bodies have studio/studio_test.gd
+	ds.tuning["studio_rival"] = 0.0
 	combat.ai_mode = combat.AIMode.STATIC_BAG
 	for kv in [["fighter_model", 1.0], ["vrm_model", 1.0], ["auto_quality", false], ["quality_tier", 4.0], ["render_scale", 1.0], ["cam_view_lock", 1.0], ["immortal_mode", true], ["rival_hp_mult", 40.0], ["target_taunt_s", 0.0], ["target_cloth_step", 0.0]]:
 		ds.tuning[kv[0]] = kv[1]

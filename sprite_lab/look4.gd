@@ -187,7 +187,7 @@ func _models() -> Array[Node3D]:
 			if is_instance_valid(t):
 				ask.append((t as Node).get_node_or_null("BossVeilModel"))
 	for m in ask:
-		if m != null and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion() \
+		if m != null and is_instance_valid(m) and (m as Node).is_inside_tree() and not (m as Node).is_queued_for_deletion() and not m.has_meta("studio") \
 				and (m.get_meta("vrm_fighter", {}) as Dictionary).has("albedo_atlas"):
 			out.append(m)
 	return out
