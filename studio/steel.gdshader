@@ -45,13 +45,17 @@ void fragment() {
 	float worn = COLOR.g * (0.55 + 0.9 * m.b);
 	vec3 col;
 	if (kind == 0) { // worn iron: dull and rough on the flats, polished only where it is rubbed, at rims, keels and scratches
-		vec3 dull = textureLod(ball, at, 5.2).rgb;
-		dull *= (dull * 0.9 + 0.20) * (0.35 + 0.95 * lit);
-		float rubbed = clamp(smoothstep(0.10, 0.45, COLOR.g) + m.a * 0.8 + smoothstep(0.60, 0.80, m.b) * 0.75, 0.0, 1.0);
-		mirror = mix(dull, mirror, 0.10 + 0.90 * rubbed);
-		col = mirror * mix(0.55, 1.35, m.b) * mix(0.22, 1.0, open) * bright;
-		col += worn_col * m.a * smoothstep(0.40, 0.80, lit) * 0.30 * open;
-		float e = smoothstep(0.50, 0.72, worn) * smoothstep(0.22, 0.66, lit) * open;
+		// drawn steel: black, blue grey and a hard white streak with a grey border, as in the drawing; battle marks only where it is rubbed
+		float sheen = dot(textureLod(ball, at, 3.2).rgb, vec3(0.333));
+		float soft = max(fwidth(sheen), 0.012);
+		float tone = sheen * (0.55 + 0.75 * lit) + (m.b - 0.5) * 0.05;
+		col = mix(vec3(0.010, 0.011, 0.015), vec3(0.045, 0.050, 0.063), smoothstep(0.22 - soft, 0.22 + soft, tone));
+		col = mix(col, vec3(0.125, 0.136, 0.160), smoothstep(0.36 - soft, 0.36 + soft, tone));
+		col = mix(col, vec3(0.34, 0.37, 0.42), smoothstep(0.50 - soft, 0.50 + soft, tone));
+		col = mix(col, vec3(0.90, 0.93, 0.97), smoothstep(0.58 - soft, 0.58 + soft, tone));
+		col *= mix(0.25, 1.0, open) * (bright + 0.28);
+		col += worn_col * m.a * smoothstep(0.40, 0.80, lit) * 0.22 * open;
+		float e = smoothstep(0.50, 0.66, worn) * smoothstep(0.22, 0.66, lit) * open;
 		col = mix(col, worn_col * mix(0.30, 0.95, smoothstep(0.50, 0.82, lit)), e * 0.85);
 		col = mix(col, bone_col * 0.35 * (0.3 + lit), pale * 0.35);
 	} else if (kind < 3) { // the blade: pale worn steel, black streaks of old forge skin along it, a bright ground edge

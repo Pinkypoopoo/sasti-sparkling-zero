@@ -31,6 +31,10 @@ func _main() -> void:
 		ap.play(str(opt["pose"]).get_slice(":", 0))
 		ap.seek(float(str(opt["pose"]).get_slice(":", 1)) / 24.0, true)
 		ap.pause()
+	for s: String in ["blink", "shout", "pain"]: # an expression held still: shout=1
+		var i: int = fig.head.find_blend_shape_by_name(s)
+		if opt.has(s) and i >= 0:
+			fig.head.set_blend_shape_value(i, float(opt[s]))
 	for kv in opt:
 		if str(kv).begins_with("p_"):
 			fig.tune(str(kv).substr(2), float(opt[kv]))

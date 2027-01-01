@@ -385,7 +385,7 @@ const TUNING_SPEC: Dictionary = {
 	"punch_dash_ghosts":     [0.0,   3.0,  1.0,   "Dash: ink copies per step"],
 	"studio_me":             [0.0,   3.0,  1.0,   "STUDIO fighter on the player: 0 none, 1 the thorn swordswoman, 2 the hooded scribe, 3 the swordswoman in full armour"],
 	"studio_eyes":           [0.0,   5.0,  1.0,   "STUDIO swordswoman, her eyes: 0 grey, 1 ice, 2 violet, 3 red, 4 gold, 5 green"],
-	"studio_lips":           [0.0,   1.0,  1.0,   "STUDIO swordswoman, her lips: 0 charcoal, 1 natural"],
+	"studio_lips":           [0.0,   1.0,  1.0,   "STUDIO swordswoman, her lips: 0 as drawn, 1 mauve"],
 	"studio_mood":           [0.0,   1.0,  1.0,   "STUDIO fighter: brings his own sky and colours into the living map"],
 	"studio_rival":          [0.0,   3.0,  1.0,   "STUDIO fighter on the rival: 0 none, 1 the thorn swordswoman, 2 the hooded scribe, 3 the swordswoman in full armour"],
 	"look4_timing":          [0.0,   1.0,  0.1,   "DRAWN fighters: how much a held pose settles and drifts instead of standing still"],

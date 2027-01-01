@@ -4,7 +4,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import body, sculpt as S, forge, rags
+import body, sculpt as S, forge, rags, face_form
 from out import Writer, box_uv, weld
 
 Y = "macrodetails/"
@@ -28,14 +28,15 @@ def eyes_wide(v, joint, names):
 
 def expression(name):
     e = "expression/units/caucasian/"
-    return {"blink": {e + "eye-left-closure": 1, e + "eye-right-closure": 1}, "shout": {e + "mouth-open": 1.0, e + "eyebrows-left-down": .8, e + "eyebrows-right-down": .8, e + "nose-compression": .5},
-            "pain": {e + "eye-left-slit": 1, e + "eye-right-slit": 1, e + "mouth-retraction": .8, e + "mouth-open": .35, e + "eyebrows-left-inner-up": .7, e + "eyebrows-right-inner-up": .7}}[name]
+    return {"blink": {e + "eye-left-closure": 1, e + "eye-right-closure": 1}, "shout": {e + "mouth-open": .72, e + "eyebrows-left-down": .8, e + "eyebrows-right-down": .8, e + "nose-compression": .5},
+            "pain": {e + "eye-left-slit": .55, e + "eye-right-slit": .55, e + "mouth-depression": .9, e + "mouth-open": .16, e + "eyebrows-left-down": .9, e + "eyebrows-right-down": .9, e + "nose-compression": .8}}[name]
 
 
 class Body:
     """The skin once refined, and how far any point is from it."""
-    def __init__(self, shape, skel, face=None, plain=False, **kw):
+    def __init__(self, shape, skel, face=None, plain=False, drawn=False, **kw):
         b = body.make(shape, skel, face=face, **kw)
+        plain_v = b["v"].copy()
         self.raw = b
         keep = b["part"] == "body"
         q = b["quads"][keep]
@@ -46,7 +47,13 @@ class Body:
         self.q1 = new[q]
         self.shapes = {}
         for e in ("blink", "shout", "pain"):
-            self.shapes[e] = body.make({**shape, **expression(e)}, skel, face=face, **kw)["v"][used] - b["v"][used]
+            self.shapes[e] = body.make({**shape, **expression(e)}, skel, face=face, **kw)["v"][used] - plain_v[used]
+        if drawn:
+            at = lambda s: b["v"][np.unique(b["quads"][b["part"] == "helper-%s-eye" % s])].mean(0)
+            self.mid = (at("l") + at("r")) / 2
+            T = body.split(b["quads"][keep])
+            c = b["v"][T].mean(1)
+            b["v"] = b["v"] + face_form.shape(b["v"], self.mid, T[(c[:, 1] > 1.42) & (np.abs(c[:, 0]) < 0.25)], (b["v"][:, 1] > 1.42) * 1.0)
         names = list(self.shapes)
         self.q, (self.v, self.W, *d) = S.subdivide(self.q1, [b["v"][used], b["W"][used]] + [self.shapes[k] for k in names])
         self.shapes = dict(zip(names, d))
@@ -418,14 +425,15 @@ def hair(B, sk, rng):
     vs, fs, uvs, Ws, ns, cs, tans, paths = [], [], [], [], [], [], [], []
     names = sk.names
 
-    def lock(path, wide, thick, seed, shade, blunt=0.30, over=0.007):
+    def lock(path, wide, thick, seed, shade, blunt=0.30, over=0.007, dark=0.60):
         path = np.array(path)
         k = np.linspace(0, len(path) - 1, int(len(path) * 1.7))
         path = CubicSpline(range(len(path)), path)(k)
         for _ in range(9):  # lies on the skin, never under it
             d = B.dist(path)
             i = B.tree.query(path)[1]
-            path = path + B.n[i] * np.maximum(over - d, 0)[:, None] * (path[:, 1] > sk["Neck"][1] + 0.03)[:, None]
+            brow = ((path[:, 2] > 0.045) & (path[:, 1] < B.eye + 0.060))[:, None]  # the fringe hangs before the forehead: pushed forwards only, never aside
+            path = path + np.where(brow, [0, 0, 1.0], B.n[i]) * np.maximum(over - d, 0)[:, None] * (path[:, 1] > sk["Neck"][1] + 0.03)[:, None]
             path[1:-1] = (path[:-2] + path[1:-1] * 2 + path[2:]) / 4
         for _ in range(8):
             path[1:-1] = (path[:-2] + path[1:-1] * 2 + path[2:]) / 4
@@ -448,7 +456,7 @@ def hair(B, sk, rng):
             nn = whole + (s * su * 0.55 + o * (1 if ou >= 0 else -1)) * 0.16
             ns.append(nn / np.linalg.norm(nn, axis=1, keepdims=True))
             uvs.append(np.stack([np.full(n, seed + (su + 1) * 0.5 * wide / 0.105), t * np.linalg.norm(np.diff(path, axis=0), axis=1).sum()], 1))
-            cs.append(np.stack([np.full(n, shade * 0.75), t, np.full(n, seed % 1.0), np.zeros(n)], 1))
+            cs.append(np.stack([np.full(n, shade * (0.75 if abs(su) < 1 else dark)), t, np.full(n, seed % 1.0), np.zeros(n)], 1))
             tans.append(tan)
             W = np.zeros((n, len(names)))
             hang = np.clip((sk["Head"][1] + 0.075 - v[:, 1]) / 0.115, 0, JOINTS - 1.001)
@@ -473,7 +481,7 @@ def hair(B, sk, rng):
                 a, b = base + k * n + r, base + ((k + 1) % 5) * n + r
                 fs.extend([[a, b, b + 1], [a, b + 1, a + 1]])
 
-    def hang(a, h0, end, wide, lift, seed, shade=1.0):
+    def hang(a, h0, end, wide, lift, seed, shade=1.0, cut=None):
         """From the crown over the skull, then straight down to the height `end`."""
         path = []
         turn = 0.0 if abs(a) > 0.9 else 0
@@ -502,7 +510,11 @@ def hair(B, sk, rng):
         path = np.array(path)
         for _ in range(3):
             path[4:-1] = (path[3:-2] + path[4:-1] * 2 + path[5:]) / 4
-        lock(path, wide, 0.0055, seed, shade)
+        if cut:
+            lock(path, wide, 0.004, seed, shade, cut, 0.008)
+            cs[-5:] = [x * [1, 0.78, 1, 1] for x in cs[-5:]]  # cut with a blade: no end runs out
+        else:
+            lock(path, wide, 0.0055, seed, shade)
 
     i = 0
     for ring, (h0, lift, count, wide) in enumerate(((0.10, 0.002, 30, 0.026), (0.05, 0.009, 28, 0.022), (0.03, 0.014, 21, 0.014))):
@@ -513,22 +525,32 @@ def hair(B, sk, rng):
             end = (1.02 if front else 0.98) + rng.normal(0, 0.05) + (0.10 if ring == 2 else 0)
             hang(aa, h0, end, wide * rng.uniform(0.8, 1.2), lift, i * 0.37, 0.55 + 0.25 * ring)
             i += 1
-    for ring, (count, lift) in enumerate(((21, 0.004), (17, 0.010))):  # the fringe, cut straight
+    for ring, (count, lift) in enumerate(((21, 0.004), (15, 0.010))):  # the fringe, cut straight
         for a in list(np.linspace(np.radians(-56), np.radians(56), count)) + ([] if ring else list(np.radians([-9, -3, 3, 9, 14]))):
             path = []
             for h in np.linspace(0.06, 0.60, 7):
                 q, w = scalp(a * (0.35 + 0.65 * min(1, h * 1.6)), h)
                 path.append(q + w * lift)
             q = path[-1]
-            eye = B.eye + 0.006 - 0.014 * abs(a) ** 2 + rng.normal(0, 0.005)
+            eye = B.eye + 0.0115 + 0.006 * (1 - ring) + 0.003 * min(abs(a) * 1.5, 1) + (rng.uniform(-0.002, 0.007) if ring else rng.normal(0, 0.0016))
             o = np.array([np.sin(a), 0, np.cos(a)])
             for t in np.linspace(0.2, 1, 6):
                 path.append(np.array([q[0] * (1 + 0.04 * t), q[1] + (eye - q[1]) * t, q[2]]) + o * 0.014 * np.sin(t * 2.4))
-            lock(path, 0.0105 * rng.uniform(0.85, 1.2), 0.004, i * 0.37, 0.75 + 0.25 * ring, 0.26, 0.010 + 0.005 * ring)
+            lock(path, (0.0130 * rng.uniform(0.70, 1.40) if ring else 0.0105 * rng.uniform(0.85, 1.2)), 0.0055 if ring else 0.004, i * 0.37, 0.65 + 0.35 * ring, 0.34 if ring else 0.20, 0.010 + 0.005 * ring, 0.05 if ring else 0.60)
+            cs[-5:] = [x * [1, 0.78, 1, 1] for x in cs[-5:]]  # every clump ends in one clean point
             i += 1
-    for a in (-68, -61, -54, -48, 48, 54, 61, 68):  # straight side locks close the frame of the face
-        hang(np.radians(a + rng.normal(0, 1)), 0.04, 1.20 + rng.normal(0, 0.03) - 0.10 * (abs(a) > 60), 0.0165, 0.017, i * 0.37, 1.0)
+    for a in (-102, -94, -86, 86, 94, 102):  # the long hair beside the face
+        hang(np.radians(a + rng.normal(0, 1)), 0.04, 1.14 + rng.normal(0, 0.03), 0.0165, 0.013, i * 0.37, 1.0)
         i += 1
+    for a, low in ((52, 0.034), (59, 0.032), (66, 0.029), (73, 0.027)):  # two side locks, cut straight on the cheek
+        for m in (1, -1):
+            path = [scalp(np.radians(m * a * (0.5 + 0.5 * min(1, h * 1.6))), h)[0] + scalp(np.radians(m * a), h)[1] * 0.014 for h in np.linspace(0.06, 0.62, 6)]
+            q = path[-1]
+            to = B.v[np.argmin(np.abs(B.v[:, 1] - B.eye + low) * 3 + np.abs(B.v[:, 0] - m * (0.0400 + 0.0058 * (a - 52) / 7)) + (B.v[:, 2] < 0.0) * 9)] * [1, 0, 1] + [m * 0.004, B.eye - low, 0.011]
+            path += [q + (to - q) * t + np.array([m * 0.006, 0, 0.004]) * np.sin(t * np.pi) for t in np.linspace(0.14, 1, 8)]
+            lock(path, 0.0078, 0.003, i * 0.37, 1.0, 0.02, 0.006, 0.15)
+            cs[-5:] = [x * [1, 0.78, 1, 1] for x in cs[-5:]]  # cut with a blade: no end runs out
+            i += 1
     m = {"v": np.concatenate(vs), "f": np.array(fs), "n": np.concatenate(ns), "uv": np.concatenate(uvs), "col": np.concatenate(cs), "tan": np.concatenate(tans)}
     # the five corners go round against the clock on some: let the outside decide
     f = m["f"]
@@ -598,7 +620,7 @@ def main(path):
     sk = body.Skeleton(move={"LeftShoulder": np.zeros(3), "Arm_R": np.array([-0.018, 0, 0]), "Arm_L": np.array([0.018, 0, 0])})
     if os.environ.get("ONLY") == "body":
         pass
-    B = Body(SHAPE, sk, eyes_wide, plain=True, head_scale=1.10, girth=1.04)
+    B = Body(SHAPE, sk, eyes_wide, plain=True, drawn=True, head_scale=1.10, girth=1.04)
     L = forge.limbs(B, sk)
     a = forge.arm(B, sk, L, rng)
     steel = [forge.cuirass(B, sk, L, rng), a, forge.mirrored(*a, sk), forge.shoulder(sk, L, rng, True), forge.mirrored(*forge.shoulder(sk, L, rng), sk), (forge.beast(sk) if os.environ.get("SKULL") == "beast" else forge.skull(sk, rng)), padding(B, sk)]
@@ -613,21 +635,25 @@ def main(path):
         sk.parent.append(sk.index[b["parent"]])
     wide = lambda W: np.pad(W, ((0, 0), (0, len(sk.names) - W.shape[1])))
     B.W = wide(B.W)
-    B.eye = float(np.mean([B.raw["v"][B.raw["quads"][B.raw["part"] == "helper-l-eye"]][..., 1].mean()]))
+    B.eye = float(B.mid[1])
     out = Writer(sk.names)
     keys = ("v", "n", "f", "uv", "col", "W")
     A = weld(*[{k: b[k] for k in keys} for b in [{**metal(m), "W": wide(W)} for m, W in steel]])
     out.add("armour", A, A["W"])
     # skin: what the armour hides is cut away
-    eye = {s: B.raw["v"][np.unique(B.raw["quads"][B.raw["part"] == "helper-%s-eye" % s])] for s in "lr"}
-    mid = (eye["l"].mean(0) + eye["r"].mean(0)) / 2
+    mid = B.mid
     y, ax = B.v[:, 1], np.abs(B.v[:, 0])
     hidden = (ax > 0.17) & (y > 1.2) | (y < 0.56) | (y < 1.33) & (y > 1.02) & (ax < 0.17)
     f = B.f[~hidden[B.f].all(1)]
     keep, inv = np.unique(f, return_inverse=True)
     head = np.clip((y[keep] - sk["Head"][1] + 0.115) / 0.05, 0, 1)  # face light runs out softly down the neck
-    m = {"v": B.v[keep], "n": B.n[keep], "f": inv.reshape(-1, 3), "uv": B.v[keep][:, [0, 1]] * 3, "uv2": face_uv(B.v[keep], mid),
+    m = {"v": B.v[keep], "n": B.n[keep], "f": inv.reshape(-1, 3), "uv": B.v[keep][:, [0, 1]] * 3, "uv2": face_form.flat(B.v[keep], mid),
          "col": np.stack([np.ones(len(keep)), np.full(len(keep), .5), head, np.zeros(len(keep))], 1), "shapes": {k: d[keep] for k, d in B.shapes.items()}}
+    m["uv2"], m["col"][:, 1], deep = face_form.mouth(m["v"], m["f"], m["shapes"]["shout"], m["uv2"], mid)
+    deep = deep[:, None]  # the slim face leaves less room: the inside of her mouth draws in, so it never comes through a cheek
+    m["v"] = m["v"] + deep * np.stack([(mid[0] - m["v"][:, 0]) * 0.42, np.zeros(len(deep)), np.full(len(deep), -0.005)], 1)
+    for d in m["shapes"].values():
+        d[:, 0] *= 1 - 0.42 * deep[:, 0]
     egg = (m["v"] - (mid + [0, -0.012, -0.085])) / [0.074, 0.150, 0.100]
     egg /= np.linalg.norm(egg, axis=1, keepdims=True)
     under = np.clip((-m["n"][:, 1] - 0.40) / 0.60, 0, 1) * np.clip((mid[1] - 0.088 - m["v"][:, 1]) / 0.02, 0, 1)  # only what looks down under the chin keeps its own shade
@@ -639,17 +665,7 @@ def main(path):
     m["col"][:, 0] = np.clip(t.query(m["v"])[0] / 0.022, 0, 1) * 0.16 + 0.84
     out.add("skin", m, B.W[keep])
     # eyes
-    es = []
-    for s in "lr":
-        q = B.raw["quads"][B.raw["part"] == "helper-%s-eye" % s]
-        u, inv = np.unique(q, return_inverse=True)
-        v = B.raw["v"][u]
-        q, (v,) = S.subdivide(inv.reshape(-1, 4), [v])
-        c = (v.max(0) + v.min(0)) / 2
-        f = body.split(q)
-        r = (v[:, 0].max() - v[:, 0].min()) / 2
-        es.append({"v": v, "n": body.normals(v, f), "f": f, "uv": (v[:, :2] - c[:2]) / r * [0.5, -0.5] + 0.5, "col": np.tile([1, .5, 0, 4.0], (len(v), 1))})
-    m = weld(*es)
+    m = weld(*face_form.eyes(mid))
     out.add("eyes", m, wide(rigid(body.Skeleton(), m, "Head")))
     m = weld(*rags.skirt(sk, FULL), rags.legs(B0, sk, FULL), *rags.windings(B0, sk, L, FULL))
     out.add("cloth", m, wide(m["W"]))
@@ -658,10 +674,10 @@ def main(path):
     m = metal(forge.sword(rng))
     m["v"], m["n"] = (m["v"] * 0.86 + [0, 0.10, 0])[:, [2, 0, 1]] + BLADE_AT, m["n"][:, [2, 0, 1]]  # out of the fist, forwards, edge down
     out.add("sword", {k: m[k] for k in ("v", "n", "f", "uv", "col")}, blade_w(m, sk))
-    lm = {"eye_l": eye["l"].mean(0).tolist(), "eye_r": eye["r"].mean(0).tolist(), "mid": mid.tolist()}
+    lm = {"mid": mid.tolist()}
     raw = body.Skeleton()
     out.save(path, {"extra": extra, "rest": {n: raw.at[i].tolist() for i, n in enumerate(raw.names)}, "above": {n: raw.names[raw.parent[i]] if raw.parent[i] >= 0 else "" for i, n in enumerate(raw.names)}, "move": {"Arm_R": [-0.018, 0, 0], "Arm_L": [0.018, 0, 0]}, "marks": lm})
-    np.savez("/tmp/w/thorn_body.npz", v=B.v, f=B.f, uv=face_uv(B.v, mid), n=B.n)
+    np.savez("/tmp/w/thorn_body.npz", v=B.v, f=B.f, uv=face_form.flat(B.v, mid), n=B.n)
 
 
 if __name__ == "__main__":

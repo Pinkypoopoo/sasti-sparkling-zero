@@ -6,9 +6,9 @@ uniform sampler2D strands : filter_linear_mipmap_anisotropic, repeat_enable; // 
 uniform vec3 key_dir = vec3(-0.45, 0.72, 0.53);
 uniform vec3 back_dir = vec3(0.55, 0.45, -0.7);
 uniform vec3 rim_col : source_color = vec3(0.86, 0.93, 1.0);
-uniform vec3 deep_col : source_color = vec3(0.215, 0.205, 0.212);
-uniform vec3 mid_col : source_color = vec3(0.56, 0.545, 0.54);
-uniform vec3 silk_col : source_color = vec3(0.83, 0.812, 0.79);
+uniform vec3 deep_col : source_color = vec3(0.190, 0.198, 0.228);
+uniform vec3 mid_col : source_color = vec3(0.535, 0.552, 0.590);
+uniform vec3 silk_col : source_color = vec3(0.745, 0.765, 0.805);
 uniform float gloss = 1.0;
 uniform float rim = 1.0;
 uniform float grain = 0.5;
@@ -51,9 +51,10 @@ void fragment() {
 	float a = band(t, h, 0.10 + (id - 0.5) * 0.34, n, 46.0);
 	float b = band(t, h, -0.16 + (id - 0.5) * 0.50, n, 14.0);
 	float face = smoothstep(0.30, 0.75, lit) * mix(0.35, 1.0, COLOR.r);
-	col += vec3(0.62, 0.61, 0.60) * a * face * gloss * (0.25 + 0.95 * id);
+	col += vec3(0.34, 0.34, 0.34) * a * face * gloss * (0.25 + 0.95 * id);
 	col += vec3(0.20, 0.195, 0.20) * b * face * gloss * (0.4 + 0.6 * id);
-	col *= 1.0 - 0.38 * smoothstep(0.30, 0.06, id) * (1.0 - 0.5 * face);
+	col = mix(col, vec3(0.97, 0.98, 1.0), smoothstep(0.50, 0.62, a * face * (0.45 + 0.75 * id)) * 0.85 * gloss); // the drawn band of light: hard, broken hair by hair
+	col *= 1.0 - 0.62 * smoothstep(0.26, 0.10, id) * (1.0 - 0.5 * face);
 	float side = pow(1.0 - abs(dot(n, v)), 3.0) * (0.20 + 0.80 * max(dot(n, normalize(back_dir)), 0.0));
 	col = mix(col, rim_col, smoothstep(0.30, 0.62, side * rim * (0.6 + 0.8 * id)) * 0.55);
 	float speck = fract(sin(dot(floor(FRAGCOORD.xy * 0.75), vec2(12.9898, 78.233)) + floor(TIME * 12.0)) * 43758.5453) - 0.5;

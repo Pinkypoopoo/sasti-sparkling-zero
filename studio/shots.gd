@@ -51,6 +51,14 @@ func _do_face() -> void:
 	await _frames(30)
 	await _shot("face")
 
+func _do_portrait() -> void: # her face beside the drawing: front, three-quarter, side
+	await _marks(14.0)
+	_calm()
+	for a in [[4, "front"], [-38, "three_quarter"], [-82, "side"]]:
+		_ring(a[0], 0.95, 0.72, 0.72, 26.0)
+		await _frames(30)
+		await _shot("portrait_" + str(a[1]))
+
 func _do_fpp() -> void: # out of her own eyes: hands and blade, nothing before the lens
 	await _marks(3.2)
 	for _i in 3:

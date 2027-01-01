@@ -173,7 +173,8 @@ def strands(paths, count, rng, wide=0.00095, spread=1.0):
         n = len(c)
         t = np.linspace(0, 1, n)
         q = rng.uniform(-1, 1) * 1.10
-        stop = rng.uniform(0.90, 1.05)
+        short = c[0, 1] - c[-1, 1] < 0.3
+        stop = rng.uniform(0.90, 1.05) if not short else rng.uniform(0.80, 0.97)  # short hair is cut
         k = np.linspace(0, min(stop, 1), 18) * (n - 1)
         at = lambda x: np.stack([np.interp(k, np.arange(n), x[:, j]) for j in range(x.shape[1])], 1)
         C, SS, O, NN = at(c), at(s), at(o), at(nn)
@@ -181,12 +182,12 @@ def strands(paths, count, rng, wide=0.00095, spread=1.0):
         fly = rng.random() < 0.10 and c[0, 1] - c[-1, 1] > 0.3
         lift = (0.0026 + 0.0030 * rng.random()) * (1 - 0.3 * abs(q)) + fly * 0.010 * tt ** 1.5 * rng.random() * spread
         wave = 0.0022 * np.sin(tt * rng.uniform(4, 10) + rng.uniform(0, 6)) * tt
-        P = C + SS * (q * w * (0.7 + 0.3 * tt) + wave + fly * 0.018 * rng.normal() * tt ** 2)[:, None] + O * (lift + 0.0035 * np.sqrt(np.maximum(1 - q * q, 0)))[:, None]
+        P = C + SS * (q * w * (np.clip((1 - tt) / 0.34, 0, 1) ** 0.65 * 0.9 if short else 0.7 + 0.3 * tt) + wave + fly * 0.018 * rng.normal() * tt ** 2)[:, None] + O * (lift + 0.0035 * np.sqrt(np.maximum(1 - q * q, 0)))[:, None]
         T = np.gradient(P, axis=0)
         T /= np.linalg.norm(T, axis=1, keepdims=True)
         X = np.cross(T, NN)
         X /= np.linalg.norm(X, axis=1, keepdims=True) + 1e-9
-        ww = wide * rng.uniform(0.6, 1.35) * np.clip((1 - tt) / 0.25, 0.10, 1) * np.clip(tt / 0.03 + 0.4, 0, 1)
+        ww = wide * rng.uniform(0.6, 1.35) * np.clip((1 - tt / tt[-1]) / 0.35, 0.06, 1) * np.clip(tt / 0.03 + 0.4, 0, 1)
         m = len(P)
         vs += [P - X * ww[:, None], P + X * ww[:, None]]
         ns += [NN - X * 0.25, NN + X * 0.25]

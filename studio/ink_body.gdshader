@@ -6,6 +6,7 @@ uniform int part = 0; // 0 armour, 1 skin, 2 eyes, 3 cloth, 4 hair, 5 blade
 uniform sampler2D gnarl : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ink : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D face : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_transparent;
+uniform sampler2D lids : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_transparent; // what the drawn lids leave open of the eye
 uniform vec3 key_dir = vec3(-0.45, 0.72, 0.53); // world, towards the light
 uniform vec3 back_dir = vec3(0.55, 0.45, -0.7);
 uniform vec3 black_col : source_color = vec3(0.045, 0.043, 0.052);
@@ -13,14 +14,14 @@ uniform vec3 dark_col : source_color = vec3(0.145, 0.143, 0.158);
 uniform vec3 mid_col : source_color = vec3(0.36, 0.355, 0.375);
 uniform vec3 light_col : source_color = vec3(0.90, 0.89, 0.86);
 uniform vec3 rim_col : source_color = vec3(0.86, 0.93, 1.0);
-uniform vec3 skin_lit : source_color = vec3(0.800, 0.762, 0.742);
-uniform vec3 skin_mid : source_color = vec3(0.520, 0.470, 0.470);
+uniform vec3 skin_lit : source_color = vec3(0.855, 0.800, 0.770);
+uniform vec3 skin_mid : source_color = vec3(0.600, 0.530, 0.512);
 uniform vec3 skin_dark : source_color = vec3(0.185, 0.160, 0.170);
 uniform vec3 glow_col : source_color = vec3(1.0, 0.5, 0.2);
 uniform vec3 eye_dark : source_color = vec3(0.13, 0.135, 0.15);
 uniform vec3 eye_light : source_color = vec3(0.74, 0.76, 0.79);
 uniform vec3 lip_col : source_color = vec3(0.66, 0.36, 0.38);
-uniform float lip_own = 0.0; // 0 charcoal as painted, 1 lip_col
+uniform float lip_own = 0.0; // 0 as drawn, 1 lip_col
 uniform float relief = 1.0;
 uniform float shine = 1.0;
 uniform float rim = 1.0;
@@ -87,24 +88,31 @@ void fragment() {
 		}
 		float tone = lit * open;
 		vec4 paint = texture(face, UV2) * step(0.5, COLOR.b);
-		vec2 mouth = abs(UV2 - vec2(0.5, 0.6055)) / vec2(0.054, 0.023);
-		paint.rgb = mix(paint.rgb, lip_col * (0.45 + 1.5 * paint.r), lip_own * step(max(mouth.x, mouth.y), 1.0) * smoothstep(0.55, 0.85, paint.a));
+		float away = smoothstep(1.0, 4.5, distance(CAMERA_POSITION_WORLD, wp)); // seen small, lashes and brows are drawn with a thicker pen
+		paint.a = min(paint.a * (1.0 + 1.3 * away), 1.0);
+		paint.rgb *= 1.0 - 0.55 * away * smoothstep(0.62, 0.35, paint.g);
+		vec2 mouth = abs(UV2 - vec2(0.5, 0.800)) / vec2(0.145, 0.052);
+		paint.rgb = mix(paint.rgb, lip_col * paint.r / 0.66, lip_own * step(max(mouth.x, mouth.y), 1.0) * smoothstep(0.55, 0.85, paint.a));
 		float hatch = 0.0;
 		float body = 1.0 - COLOR.b; // a painted body, a cleanly cut face
 		col = mix(skin_dark, skin_mid, mix(smoothstep(0.10, 0.42, tone), smoothstep(0.18, 0.52, tone + hatch * 0.5), body));
-		col = mix(col, skin_lit, mix(smoothstep(0.50, 0.78, tone), smoothstep(0.44, 0.84, tone + hatch * 0.6), body));
+		col = mix(col, skin_lit, mix(smoothstep(0.50, 0.78, tone), smoothstep(0.44, 0.84, tone + hatch * 0.6), body) * (1.0 - COLOR.b) + smoothstep(0.40, 0.66, tone) * COLOR.b);
 		col = mix(col, paint.rgb * mix(0.80, 1.0, smoothstep(0.60, 0.68, tone)), paint.a);
+		col = mix(col, vec3(0.045, 0.009, 0.014), smoothstep(0.10, 0.25, COLOR.g) * step(0.5, COLOR.b)); // the inside of her mouth
 	} else if (part == 2) {
 		vec2 c = UV - 0.5; // white, a clear iris that is dark above and full of light below, two lights
 		float r = length(c * vec2(1.0, 0.94));
-		col = mix(vec3(0.93, 0.93, 0.945), vec3(0.56, 0.56, 0.62), smoothstep(-0.10, -0.26, c.y));
-		vec3 ic = mix(eye_dark, eye_light, smoothstep(-0.16, 0.20, c.y));
-		ic += vec3(0.10, 0.12, 0.14) * smoothstep(0.55, 1.0, sin(atan(c.y, c.x) * 30.0)) * smoothstep(0.10, 0.20, r) * step(-0.05, c.y);
-		ic = mix(ic, eye_dark * 0.35, smoothstep(0.215, 0.245, r));
-		ic = mix(ic, vec3(0.012, 0.014, 0.022), 1.0 - cut(length(c * vec2(1.0, 0.85)), 0.088, 0.008));
+		col = mix(vec3(0.95, 0.95, 0.96), vec3(0.66, 0.67, 0.72), cut(-c.y, 0.135, 0.01)); // the lid throws its shade
+		vec3 ic = mix(eye_dark * 1.7, eye_light, smoothstep(-0.10, 0.17, c.y));
+		ic *= 1.0 - 0.22 * (1.0 - cut(r, 0.150, 0.008)); // an inner ring, then rays
+		ic += vec3(0.09, 0.10, 0.11) * smoothstep(0.35, 1.0, sin(atan(c.y, c.x) * 42.0)) * smoothstep(0.12, 0.16, r) * smoothstep(0.235, 0.20, r) * step(-0.02, c.y);
+		ic = mix(ic, eye_dark * 0.30, cut(r, 0.232, 0.008)); // the dark outer ring
+		ic = mix(ic, vec3(0.012, 0.014, 0.022), 1.0 - cut(length(c), 0.078, 0.008));
 		col = mix(col, ic, 1.0 - cut(r, 0.272, 0.008));
-		col = mix(col, vec3(1.0), 1.0 - cut(length((c - vec2(-0.085, -0.095)) * vec2(1.0, 0.8)), 0.052, 0.008));
-		col = mix(col, vec3(0.95, 0.98, 1.0), (1.0 - cut(length(c - vec2(0.10, 0.12)), 0.026, 0.008)) * 0.9);
+		col = mix(col, vec3(1.0), 1.0 - cut(length((c - vec2(-0.165, 0.012)) * vec2(0.55, 1.0)), 0.040, 0.008));
+		col = mix(col, vec3(0.95, 0.98, 1.0), (1.0 - cut(length((c - vec2(0.150, 0.130)) * vec2(0.8, 1.0)), 0.026, 0.008)) * 0.9);
+		vec4 lid = texture(lids, vec2(UV2.x, (UV2.y - 0.24) / 0.22));
+		col = mix(col, lid.rgb, lid.a);
 	} else if (part == 3) {
 		float tone = lit * 0.9 + sin(UV.x * 90.0 + UV.y * 5.0) * 0.07;
 		float strip = UV.x * 11.0 + 0.10 * sin(UV.y * 7.0);
@@ -128,7 +136,7 @@ void fragment() {
 		col = mix(col, vec3(1.0, 0.995, 0.98), smoothstep(0.045, 0.0, band) * smoothstep(0.45, 0.7, tone) * 0.85);
 	}
 	// light from behind draws the shape out of the dark
-	float edge_light = pow(up, part == 1 ? 3.4 : 2.4) * (0.25 + 0.75 * back) * mix(0.6, 1.0, open);
+	float edge_light = pow(up, part == 1 ? 3.4 : 2.4) * (0.25 + 0.75 * back) * mix(0.6, 1.0, open) * (part == 1 ? 1.0 - 0.40 * COLOR.b : 1.0);
 	if (part != 2) {
 		col = mix(col, rim_col, cut(edge_light * rim + 0.0, part == 4 ? 0.62 : 0.52, 0.03) * (part == 4 ? 0.5 : 0.85));
 	}

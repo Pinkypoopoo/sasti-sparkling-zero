@@ -135,6 +135,8 @@ func _dress(on: MeshInstance3D, name: String, base: String, line: ShaderMaterial
 		m.set_shader_parameter("ink", load("res://studio/art/ink.png"))
 		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_face.png" % base):
 			m.set_shader_parameter("face", load("res://studio/art/%s_face.png" % base))
+		if part == "eyes" and ResourceLoader.exists("res://studio/art/%s_lids.png" % base):
+			m.set_shader_parameter("lids", load("res://studio/art/%s_lids.png" % base))
 		if part == "skin" and ResourceLoader.exists("res://studio/art/%s_chest.png" % base):
 			m.set_shader_parameter("chest", load("res://studio/art/%s_chest.png" % base))
 		if part != "eyes" and part != "cloth":
@@ -226,7 +228,7 @@ func tune(key: String, value: Variant) -> void:
 	for m in mats:
 		m.set_shader_parameter(key, value)
 
-# Eyes and lips to choose: 0 grey, 1 ice, 2 violet, 3 red, 4 gold, 5 green; lips 0 charcoal, 1 natural
+# Eyes and lips to choose: 0 grey, 1 ice, 2 violet, 3 red, 4 gold, 5 green; lips 0 as drawn, 1 mauve
 const EYES: Array = [[Color(0.13, 0.135, 0.15), Color(0.74, 0.76, 0.79)], [Color(0.10, 0.20, 0.34), Color(0.60, 0.86, 0.98)], [Color(0.16, 0.09, 0.30), Color(0.74, 0.58, 0.98)], [Color(0.26, 0.02, 0.04), Color(0.96, 0.28, 0.24)], [Color(0.28, 0.15, 0.03), Color(0.98, 0.78, 0.34)], [Color(0.05, 0.20, 0.13), Color(0.50, 0.90, 0.66)]]
 var _face: Vector2i = Vector2i(-1, -1)
 func face(eyes_: int, lips: int) -> void:
